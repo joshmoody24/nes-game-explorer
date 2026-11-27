@@ -303,6 +303,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--minutes", type=float, default=4)
+    parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume", help="start from this run's checkpointed archive")
@@ -425,6 +426,7 @@ def main():
     started = last_log = last_checkpoint = time.perf_counter()
     first_line = None  # the first metrics line, the baseline for --stop-at-gain
     deadline = started + args.minutes * 60
+    segments_done = 0
     stop_test = None
     if args.stop_when:
         from bench import WALLS
@@ -434,6 +436,10 @@ def main():
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
+                segments_done += 1
+                if args.segments and segments_done >= args.segments:
+                    deadline = time.perf_counter()
+                    break
                 frames += segment.frames
                 progress.merge(segment.progress)
                 gaps.extend(segment.gaps)
@@ -530,7 +536,8 @@ def main():
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
-    print(json.dumps(line), flush=True)
+    if first_line is not None:
+        print(json.dumps(line), flush=True)
 
 
 if __name__ == "__main__":
