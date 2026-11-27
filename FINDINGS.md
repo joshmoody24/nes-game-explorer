@@ -1241,3 +1241,10 @@ the state-level danger prediction to choose which states to keep and explore fro
   it picked Ridley lair (wasted 3 chunks). Fixed rule: healthiest best-holdings save in the most recently discovered
   room (offline check on the stalled archive: lands at (21,29), next to the hand pick (20,30)). Remaining slowness:
   the "no new room" stall test never fires while side rooms trickle in.
+- **Wall benchmark** (bench.py: 13 walls of the winning route, fixed start save + success test, one config, 3 min x
+  20 workers each). No history: 4/13 (lava corridor, Ridley door, Ridley exit, escape). One shared history list for all
+  walls: worse on column 11, because later runs that already climbed it mark its road worn out. Per-wall history =
+  the runs before that wall in the chain (what a real chain has): 9/13 seed 1; failing Kraid shaft (bottom start,
+  ~20 min in the real chain), Ridley fight (two layers), Zebetites and Mother Brain (needed --stay). Column 11 with
+  prefix history: broken at 48-52% of the archive in both checks. Laptop set up (~/code/metroid-explorer, ROM and
+  cache copied from the unit) and runs seed-2 halves at 10 workers x 6 min.
