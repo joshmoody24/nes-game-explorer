@@ -249,6 +249,24 @@ def worn_rooms(familiar, start_place):
     return frozenset(r for r, n in rooms.items() if n > median and r != tuple(start_place[:3]))
 
 
+def location_tries(name, emulator):
+    """(permanent progress at the run's start, {location: tries}) for one earlier run, cached next to its archive
+    because decompressing a whole archive for these few numbers took seconds per run."""
+    run = Path("runs") / name
+    cache, checkpoint = run / "location_tries.pkl", run / "checkpoint.pkl.z"
+    if cache.exists() and cache.stat().st_mtime >= checkpoint.stat().st_mtime:
+        return pickle.loads(cache.read_bytes())
+    run_start = Path(json.loads((run / "config.json").read_text())["start_state"]).read_bytes()
+    saved = pickle.loads(zlib.decompress(checkpoint.read_bytes()))
+    counts = {}
+    for place, chosen in zip(saved["places"], saved["times_chosen"]):
+        if place[0] != "record":
+            counts[tuple(place[:LOCATION_SIZE])] = counts.get(tuple(place[:LOCATION_SIZE]), 0) + chosen
+    result = (permanent_progress(emulator.view(run_start)), counts)
+    cache.write_bytes(pickle.dumps(result))
+    return result
+
+
 def familiar_counts(run_names, start, emulator):
     """Choices earlier runs spent at each location, so this run's novelty is judged against earlier experience.
     Only runs that began with the same permanent progress count: a new item or a beaten boss can open up places
@@ -256,13 +274,10 @@ def familiar_counts(run_names, start, emulator):
     progress = permanent_progress(emulator.view(start))
     counts = {}
     for name in filter(None, run_names.split(",")):
-        run_start = Path(json.loads((Path("runs") / name / "config.json").read_text())["start_state"]).read_bytes()
-        if permanent_progress(emulator.view(run_start)) != progress:
-            continue
-        saved = pickle.loads(zlib.decompress((Path("runs") / name / "checkpoint.pkl.z").read_bytes()))
-        for place, chosen in zip(saved["places"], saved["times_chosen"]):
-            if place[0] != "record":
-                counts[tuple(place[:LOCATION_SIZE])] = counts.get(tuple(place[:LOCATION_SIZE]), 0) + chosen
+        run_progress, run_counts = location_tries(name, emulator)
+        if run_progress == progress:
+            for location, n in run_counts.items():
+                counts[location] = counts.get(location, 0) + n
     return counts
 
 
