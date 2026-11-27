@@ -104,7 +104,7 @@ def beats(a, b):
     return all(x >= y for x, y in zip(held_a, held_b)) and (held_a != held_b or length_a <= length_b)
 
 
-RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count toward change patterns
+RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count as rarely changing (see novel_values)
 WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records), for novel_values
