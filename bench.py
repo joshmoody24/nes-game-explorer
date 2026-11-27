@@ -5,6 +5,8 @@ Usage: python bench.py <name> <seed> [wall ...]   (config: BENCH_ARGS env, defau
 """
 import json, os, pickle, subprocess, sys, time, zlib
 from pathlib import Path
+import numpy as np
+
 from emulator import Emulator
 from explorers import ROM
 from metroid import MAP_X, MAP_Y, at
@@ -48,7 +50,8 @@ if __name__ == "__main__":
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         states = pickle.loads(zlib.decompress((Path("runs") / run / "checkpoint.pkl.z").read_bytes()))["states"]
         first = next((i for i, s in enumerate(states) if test(emulator.view(s))), None)
-        results[wall] = None if first is None else round(time.time() - began)
-        print(f"{name} seed {seed} {wall}: " + ("not broken" if first is None else f"broken in {results[wall]}s"), flush=True)
+        frames = int(np.load(Path("runs") / run / "segments.npz")["frames"].sum())
+        results[wall] = None if first is None else {"seconds": round(time.time() - began), "frames": frames, "play hours": round(frames / 60 / 3600, 2)}
+        print(f"{name} seed {seed} {wall}: " + ("not broken" if first is None else f"broken in {results[wall]['seconds']}s, {results[wall]['frames'] / 1e6:.1f}M frames = {results[wall]['play hours']} hours of play"), flush=True)
     out = Path("runs/bench") / name / f"s{seed}.json"; out.write_text(json.dumps(results))
     print(name, seed, "broke", sum(1 for v in results.values() if v), "of", len(results), "walls")
