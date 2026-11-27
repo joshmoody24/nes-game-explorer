@@ -15,7 +15,7 @@ from multiprocessing.connection import wait
 
 import numpy as np
 
-from controls import ACTIONS, FRAMES_PER_STEP
+from controls import FRAMES_PER_STEP, TURBO_FROM_ENVIRONMENT, actions
 from emulator import Emulator, button_mask
 from metroid import ENERGY_TANKS, GAME_MODE, GAME_OVER, ITEMS, MAP_X, MAP_Y, MAX_MISSILES, ROOM_X, ROOM_Y, area_of, at
 from progress import Progress
@@ -54,6 +54,9 @@ class Settings:
     # that has set records both ways in a room is not a progress counter; one counts only from its PROGRESS_RECORDS-th
     # one-way record on.
     novel_values: bool = False
+    # Add turbo copies of the A/B buttons (see controls.actions). TURBO=1 in the environment turns it on by default,
+    # as it does for controls.ACTIONS, which replay scripts use.
+    turbo: bool = TURBO_FROM_ENVIRONMENT
     # Chance a try starts by continuing the last button that led to its start visit (at a frontier, the way
     # you were heading is usually the way on), instead of a random one.
     momentum: float = 0.0
@@ -80,7 +83,7 @@ class Segment:
     progress: Progress
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
-    actions: bytes  # index into ACTIONS for every step taken, so the segment can be replayed exactly
+    actions: bytes  # index into controls.actions(turbo) for every step taken, so the segment can be replayed exactly
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
 
@@ -123,9 +126,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     rare_values, changed = [], None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
-    weights = np.array([settings.select_weight if a & button_mask("SELECT") else 1.0 for a in ACTIONS])
+    buttons = actions(settings.turbo)
+    weights = np.array([settings.select_weight if a & button_mask("SELECT") else 1.0 for a in buttons])
     probabilities = weights / weights.sum()
-    action = rng.choice(len(ACTIONS), p=probabilities)
+    action = rng.choice(len(buttons), p=probabilities)
     if last_action is not None and rng.random() < settings.momentum:
         action = last_action
     stale = 0
@@ -133,8 +137,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
     for step in range(settings.steps_per_segment):
         if rng.random() > repeat_probability:
-            action = rng.choice(len(ACTIONS), p=probabilities)
-        emulator.run(ACTIONS[action], FRAMES_PER_STEP)
+            action = rng.choice(len(buttons), p=probabilities)
+        emulator.run(buttons[action], FRAMES_PER_STEP)
         pressed.append(action)
         state = emulator.save()
         memory = emulator.view(state)
