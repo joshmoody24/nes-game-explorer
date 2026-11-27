@@ -307,6 +307,7 @@ def parse_arguments():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume", help="start from this run's checkpointed archive")
     parser.add_argument("--skip-worn", action="store_true", help="don't keep new saves in rooms history wore out (more than the median room's history)")
+    parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--familiar", default="", help="runs whose choices count as already spent here: novelty is judged against all earlier experience, not just this run")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
     parser.add_argument("--stop-at-item", help="diagnostic: stop once progress shows this item (e.g. \"long beam\")")
@@ -424,6 +425,10 @@ def main():
     started = last_log = last_checkpoint = time.perf_counter()
     first_line = None  # the first metrics line, the baseline for --stop-at-gain
     deadline = started + args.minutes * 60
+    stop_test = None
+    if args.stop_when:
+        from bench import WALLS
+        stop_test = WALLS[args.stop_when][1]
     stall_window = args.stop_after_stall * 60 if args.stop_after_stall else None
     sizes = [(started, len(archive.places))]
     with open(run_dir / "metrics.jsonl", "a") as metrics:
@@ -439,6 +444,9 @@ def main():
                                                   None if start_path is None else start_path + segment.actions[:length - len(start_path)]))
                     if outcomes[-1]:
                         created.append(archive.last_slot)
+                        if stop_test and stop_test(emulator.view(state)):
+                            print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
+                            deadline = time.perf_counter()
                         if settings.refill:
                             while len(archive.routes) < len(archive.states):
                                 archive.routes.append(())
