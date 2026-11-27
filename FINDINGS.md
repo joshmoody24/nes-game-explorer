@@ -1259,3 +1259,12 @@ the state-level danger prediction to choose which states to keep and explore fro
 - Testing: --skip-worn (new saves aren't kept in rooms where history spent more than the median room; record
   places always kept; start room never worn). For the Zebetite wall it marks 89 rooms worn incl. the whole corridor
   (11,5)-(11,10) and the column-10 shaft, not (11,4)/(11,3): the stay cells, derived from history.
+- **autochain frontier rules, checked offline on four stalled archives** (Norfair stall auto1/c06, Mother Brain fight
+  mbr-a, Ridley fight ratchet-1, honest8e): "newest discovery incl. record places" picked noise records 4/4 wrong.
+  "Newest room, then its main record counter" got only the Norfair stall right (and picked a 0-energy save there).
+  Newest room is a frontier only while a run keeps pushing outward; wandering runs (honest8e back into Kraid lair, a
+  late side room in Ridley's lair) and fights (progress inside one old room) fool it. My hand picks used an idea of
+  where the run was heading: this is the job for a learned heuristic. Kept: newest room + best holdings after 20 idle
+  steps (no pass/fail health threshold) + stall when a chunk makes fewer new discoveries than the previous one.
+- **Reproducible runs** (cleanup branch): workers were seeded with their pid; now by worker index. Same seed, one
+  worker, --segments 300: identical archive fingerprints (refcheck.py). Enables exact before/after checks.
