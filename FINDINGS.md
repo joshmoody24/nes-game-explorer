@@ -1248,3 +1248,14 @@ the state-level danger prediction to choose which states to keep and explore fro
   ~20 min in the real chain), Ridley fight (two layers), Zebetites and Mother Brain (needed --stay). Column 11 with
   prefix history: broken at 48-52% of the archive in both checks. Laptop set up (~/code/metroid-explorer, ROM and
   cache copied from the unit) and runs seed-2 halves at 10 workers x 6 min.
+- **Measurement trap: times_chosen includes history credit.** Each new place starts at its location's --familiar
+  credit, so "tries by cell" from times_chosen mostly shows inherited credit. Real tries: count segments.npz starts.
+  Re-measured: with no stay, Mother Brain's wall already puts 95% of real tries in her three rooms (attention was
+  never the issue; the fight takes several layers, as in the chain's 5-layer ratchet). The Zebetite wall (start at the
+  Zebetite room's right door) really does drift: 94% of real tries in the corridor, no save reaches (11,3).
+- Rejected: --place-nametable + per-wall history without stay (Zebetites 0/2, Mother Brain 0/2). Rejected:
+  --selection rooms (each room one share, fading with its tries): spreads tries evenly over ~15 rooms, (11,4) 7%,
+  Mother Brain's room 7% (vs 40% without it); 0/4.
+- Testing: --skip-worn (new saves aren't kept in rooms where history spent more than the median room; record
+  places always kept; start room never worn). For the Zebetite wall it marks 89 rooms worn incl. the whole corridor
+  (11,5)-(11,10) and the column-10 shaft, not (11,4)/(11,3): the stay cells, derived from history.
