@@ -215,7 +215,9 @@ class Explorers:
         return [(self._connections.index(connection), connection.recv()) for connection in ready]
 
     def close(self):
-        for connection in self._connections:
-            connection.send(None)
+        """Ends the workers at once: their unfinished tries are thrown away, and waiting for each to finish cost
+        about a minute per run."""
         for process in self._processes:
-            process.join(timeout=5)
+            process.terminate()
+        for process in self._processes:
+            process.join()
