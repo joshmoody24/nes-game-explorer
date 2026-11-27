@@ -62,7 +62,7 @@ class Archive:
 
     def offer(self, place, state, held, parent=-1, path=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
-        if self.worn_rooms and place[0] not in ("record", "climb") and tuple(place[:3]) in self.worn_rooms and place not in self.index:
+        if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else len(path))
         visits = self.index.get(place, [])
@@ -83,7 +83,7 @@ class Archive:
         self.index.setdefault(place, []).append(len(self.places))
         self.places.append(place)
         self.states.append(state)
-        self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] not in ("record", "climb") else 0)
+        self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] != "record" else 0)
         self.parents.append(parent)
         self.paths.append(path)
         self.holdings.append(held)
@@ -124,7 +124,7 @@ GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fiel
 def choice_group(place):
     """What choose() splits weight over: a room's record places (Settings.novel_values) count as one place, so
     progress inside a fight is explored without crowding out the map."""
-    return place[:2] if place[0] in ("record", "climb") else place
+    return place[:2] if place[0] == "record" else place
 
 
 def stalled(history, now, window_seconds):
@@ -148,7 +148,7 @@ def resumed_archive(run_name, settings, emulator):
     paths = saved.get("paths") or [None] * len(saved["states"])
     for state, place, path in zip(saved["states"], places, paths):
         memory = emulator.view(state)
-        archive.offer(place if place is not None and place[0] in ("record", "climb") else hand_made_place(memory, settings),
+        archive.offer(place if place is not None and place[0] == "record" else hand_made_place(memory, settings),
                       state, holdings(memory, settings), path=path)
     return archive
 
@@ -261,7 +261,7 @@ def familiar_counts(run_names, start, emulator):
             continue
         saved = pickle.loads(zlib.decompress((Path("runs") / name / "checkpoint.pkl.z").read_bytes()))
         for place, chosen in zip(saved["places"], saved["times_chosen"]):
-            if place[0] not in ("record", "climb"):
+            if place[0] != "record":
                 counts[tuple(place[:LOCATION_SIZE])] = counts.get(tuple(place[:LOCATION_SIZE]), 0) + chosen
     return counts
 
