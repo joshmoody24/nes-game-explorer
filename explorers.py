@@ -116,6 +116,9 @@ class Settings:
     # byte is an ability or an item, and its value joins every place (like hand places' items fields). Learns from the
     # examples a run meets; assumes nothing about items being permanent. Probe frames count toward the budget.
     abilities: bool = False
+    # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
+    # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
+    inventory_bytes: str = ""
     ability_evidence: bool = False  # with abilities: accumulate tests across places instead of one test per byte
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
@@ -663,6 +666,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 if not settings.milestone_holdings:
                     extra = extra + (milestone_count,)
             values = player_values(emulator, state, memory, settings)
+            if settings.inventory_bytes:
+                extra = extra + tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(","))
             if settings.player_look:
                 extra = extra + player_look(emulator, state, memory, settings)
             if settings.player_world:
