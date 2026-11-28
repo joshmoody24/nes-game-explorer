@@ -1532,3 +1532,6 @@ the state-level danger prediction to choose which states to keep and explore fro
   ball-holding saves (items field makes every place new), generic keeps a trickle. Milestones in the place still explode
   with a 1e-4 change-rate filter (counts in the hundreds): many RAM bytes are set once during the first room's setup and
   look like inventory relative to power-on. Parked; needs a sharper definition of "new inventory".
+- **32-seed verdict** (4 walls, 2M cap): world-auto 84/128 walls vs hand 78/128 (+0.19, -0.09 to +0.47; ahead, not yet
+  significant) and +1.3 map cells/run (+0.7 to +2.0, significant). lava 29/32 vs 14/32, ridley-door 31 vs 31,
+  ridley-exit 24 vs 29, first-shaft 0 vs 4. world-auto + milestone holdings rejected (-0.38, -0.72 to -0.03).
