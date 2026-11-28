@@ -1563,3 +1563,6 @@ the state-level danger prediction to choose which states to keep and explore fro
   +1.2 cells/run vs hand; first-shaft still 0. Item-bit identity on the coarse level only: 98 ball holders, all in
   columns 1-4. Hand places give ball holders ~half of all places (a ball twin of every place visited after pickup);
   coarse-only keys give them ~2%. Testing identity on every level.
+- **Item-bit identity on every level: worse** (power-on, 4M): 18 ball holders, all in column 1; junk-bit twins of every
+  place swamp the real ones. Eight generic item-pickup detectors tried (4 milestone variants, item bits x3 forms,
+  sound, player look): none precise enough; Metroid RAM has many rare one-way bytes that look like inventory.
