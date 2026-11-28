@@ -361,6 +361,8 @@ ABILITY_RATE, ABILITY_SHARE, ABILITY_ROLLOUTS, ABILITY_STEPS = 0.001, 0.25, 12, 
 # ABILITY_GAP steps apart; adopted once its best loss reaches ABILITY_ADOPT without ever collapsing reach (a reset that
 # loses more than ABILITY_COLLAPSE broke the game: not an ability).
 ABILITY_TESTS, ABILITY_GAP, ABILITY_ADOPT, ABILITY_COLLAPSE = 8, 500, 0.08, 0.8
+ABILITY_WATCH, ABILITY_RARE, ABILITY_STANDOUT = 20000, 0.0005, 2.0  # judge rarity over a long window; adopt only a byte
+# whose best score is at least ABILITY_STANDOUT times every other candidate's (one clear winner, not a fixed bar)
 _ability_evidence = {}  # byte -> [losses], plus the step of its last test
 INVENTORY_VALUES = 4  # inventory takes few values; a byte seen taking more is a state, and leaves the inventory
 _inventory_values = {}
@@ -599,9 +601,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if settings.abilities and settings.ability_evidence and _reference_memory is not None:
                 candidates = [b for b in _candidate_bytes if b not in _inventory and full_memory[b] != _reference_memory[b]]
                 for b, value in rare_values:
-                    if (value != _reference_memory[b] and _matters_loose(b)
-                            and _change_counts[b] <= ABILITY_RATE * _steps_watched):
+                    if (value != _reference_memory[b] and _matters_loose(b) and _steps_watched >= ABILITY_WATCH
+                            and _change_counts[b] <= ABILITY_RARE * _steps_watched):
                         _candidate_bytes.add(b)
+                for b in list(_candidate_bytes):  # a byte that turns out to change often stops being a candidate
+                    if _change_counts[b] > ABILITY_RARE * _steps_watched:
+                        _candidate_bytes.discard(b)
+                        _ability_evidence.pop(b, None)
                 for b in candidates:
                     losses, last = _ability_evidence.setdefault(b, ([], -ABILITY_GAP))
                     if len(losses) >= ABILITY_TESTS or _steps_watched - last < ABILITY_GAP:
@@ -611,7 +617,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     emulator.load(state)
                     if max(losses) >= ABILITY_COLLAPSE:
                         _ability_evidence[b] = ([1.0] * ABILITY_TESTS, _steps_watched)  # broke the game: never adopt
-                    elif max(losses) >= ABILITY_ADOPT and b not in _ability_tested:
+                    elif (max(losses) >= ABILITY_ADOPT and b not in _ability_tested
+                          and all(max(losses) >= ABILITY_STANDOUT * max(other) for c, (other, _) in _ability_evidence.items()
+                                  if c != b and other and max(other) < ABILITY_COLLAPSE)):
                         _ability_tested.add(b)  # adopted once; leaves for good if it takes too many values
                         _inventory.append(b)
                         print(f"learned inventory byte {b} after {len(losses)} tests (best loss {max(losses):.0%})", flush=True)
