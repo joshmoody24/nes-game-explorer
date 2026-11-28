@@ -1588,3 +1588,8 @@ the state-level danger prediction to choose which states to keep and explore fro
   adopted 86 (both runs; 60-72% asymmetry, just under the collapse cutoff), 88, 944, 912; never the items byte; ball
   holders stayed in columns 1-2, no shaft. With these measurements an online item learner isn't reliable for Metroid.
   Parked; the offline asymmetric signal remains the best lead.
+- **Breadth walls** (kraid-shaft, column-11, ice-beam, tourian-entry; 16 paired seeds, 2M): neither passes; world-auto
+  -3.7 map cells/run vs hand (-7.0 to -0.5), down from -22.6 for the older generic scheme. Overall picture: generic
+  places match or beat hand places where inventory doesn't change (lava, ridley door/exit), and trail where exploration
+  turns on pickups (first shaft: Morph Ball; Brinstar: missile and energy pickups, which hand places split on).
+  Learning inventory without game knowledge is the remaining problem.
