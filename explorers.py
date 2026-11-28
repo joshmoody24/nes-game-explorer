@@ -346,6 +346,8 @@ _change_counts, _steps_watched = None, 0  # per worker process: how often each m
 _milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per worker process (Settings.milestones)
 _poke_share = None
 _bits_cleared = None  # per worker process: every bit ever seen going 1 -> 0 (Settings.item_bits)
+_bits_first_set = None  # per worker process: step each bit was first seen set (vs the warm-up reference), or -1
+ITEM_PERSIST = 5000  # steps a bit must stay set, never cleared anywhere, before it counts: toggles drop out first
 
 
 def _matters_bytes():
@@ -522,10 +524,16 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     _bits_cleared = cleared if _bits_cleared is None else (_bits_cleared | cleared)
                 previous_memory_for_bits = full_memory
                 if _reference_memory is not None and _bits_cleared is not None:
-                    gained = full_memory & ~_reference_memory & ~_bits_cleared
+                    global _bits_first_set
+                    set_now = np.unpackbits(full_memory & ~_reference_memory)
+                    if _bits_first_set is None:
+                        _bits_first_set = np.full(set_now.shape, -1, np.int64)
+                    _bits_first_set[(set_now == 1) & (_bits_first_set < 0)] = _steps_watched
+                    settled = (_bits_first_set >= 0) & (_steps_watched - _bits_first_set >= ITEM_PERSIST)
+                    allowed = settled & (np.unpackbits(_bits_cleared) == 0)
                     if _matters_mask is not None:
-                        gained = gained & _matters_mask
-                    extra = extra + (int(np.unpackbits(gained).sum()),)
+                        allowed &= np.unpackbits(_matters_mask) == 1
+                    extra = extra + (int((set_now & allowed).sum()),)
                 else:
                     extra = extra + (0,)
             if settings.milestones and _reference_memory is not None:
