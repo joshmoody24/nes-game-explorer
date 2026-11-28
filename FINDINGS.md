@@ -1551,3 +1551,7 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Item bits rejected** (16 seeds, 4 walls): world-ib 31/64 (-0.31) vs world-auto 43/64; first-shaft 0/16, lava 7/16.
   Like every milestone variant: inventory signals cost lava and don't fix the first shaft. Doubting the diagnosis;
   testing hand places without inventory on the first shaft.
+- **Inventory confirmed as the whole first-shaft cause** (16 seeds, 4M frames): hand 11/16, hand without inventory
+  0/16 and -1.9 map cells/run: exactly the generic scheme's result. Generic places = hand places minus inventory there.
+  Remaining open problem: detect an item pickup without game knowledge, precisely enough not to fire where inventory is
+  constant (every RAM detector so far also fired on the lava wall and cost it ~half its passes).
