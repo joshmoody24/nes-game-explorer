@@ -360,7 +360,7 @@ ABILITY_RATE, ABILITY_SHARE, ABILITY_ROLLOUTS, ABILITY_STEPS = 0.001, 0.25, 12, 
 # Evidence over time (Settings.ability_evidence): a byte is retested at new places, at most ABILITY_TESTS times,
 # ABILITY_GAP steps apart; adopted once its best loss reaches ABILITY_ADOPT without ever collapsing reach (a reset that
 # loses more than ABILITY_COLLAPSE broke the game: not an ability).
-ABILITY_TESTS, ABILITY_GAP, ABILITY_ADOPT, ABILITY_COLLAPSE = 8, 500, 0.15, 0.8
+ABILITY_TESTS, ABILITY_GAP, ABILITY_ADOPT, ABILITY_COLLAPSE = 8, 500, 0.08, 0.8
 _ability_evidence = {}  # byte -> [losses], plus the step of its last test
 INVENTORY_VALUES = 4  # inventory takes few values; a byte seen taking more is a state, and leaves the inventory
 _inventory_values = {}
@@ -378,8 +378,8 @@ def _matters_loose(b):
     return _poke_share[b] >= 0.05
 
 
-def _reach(emulator, state, settings, seed, carry):
-    """Distinct (player x, player y, screen) positions random play reaches from state; its frames count as probes."""
+def _reach_set(emulator, state, settings, seed, carry):
+    """The (player x, player y, screen) positions random play reaches from state; its frames count as probes."""
     rng, buttons, seen = np.random.default_rng(seed), actions(settings.turbo), set()
     player = [int(b) for b in settings.player_bytes.split(",") if b][:2]
     for _ in range(ABILITY_ROLLOUTS):
@@ -393,15 +393,17 @@ def _reach(emulator, state, settings, seed, carry):
             view = emulator.view(now)
             seen.add(tuple(int(view[b]) // 8 for b in player) + tuple(s // 64 for s in emulator.scroll(now)))
     carry["probe_frames"] += ABILITY_ROLLOUTS * ABILITY_STEPS * FRAMES_PER_STEP
-    return len(seen)
+    return seen
 
 
 def ability_share(emulator, state, byte, earlier, settings, carry, seed):
     """The share of positions random play reaches from state that it loses with byte reset to its earlier value."""
     reset = bytearray(state)
     reset[int(emulator.state_offsets([byte])[0])] = earlier
-    base = _reach(emulator, state, settings, seed, carry)
-    return (base - _reach(emulator, bytes(reset), settings, seed, carry)) / max(base, 1)
+    base, without = _reach_set(emulator, state, settings, seed, carry), _reach_set(emulator, bytes(reset), settings, seed, carry)
+    # Asymmetric: ground the current value opens that the reset never reaches, minus the reverse. An item opens ground;
+    # an enemy or object state just shifts reach around both ways.
+    return (len(base - without) - len(without - base)) / max(len(base), 1)
 
 
 def _matters_bytes():
@@ -609,7 +611,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     emulator.load(state)
                     if max(losses) >= ABILITY_COLLAPSE:
                         _ability_evidence[b] = ([1.0] * ABILITY_TESTS, _steps_watched)  # broke the game: never adopt
-                    elif max(losses) >= ABILITY_ADOPT:
+                    elif max(losses) >= ABILITY_ADOPT and b not in _ability_tested:
+                        _ability_tested.add(b)  # adopted once; leaves for good if it takes too many values
                         _inventory.append(b)
                         print(f"learned inventory byte {b} after {len(losses)} tests (best loss {max(losses):.0%})", flush=True)
                 for b in list(_inventory):
