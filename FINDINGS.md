@@ -1597,3 +1597,6 @@ the state-level danger prediction to choose which states to keep and explore fro
   resets losing >30% of ground rejected as game-breaking, keep >=5%): learned bytes 59 (one value per area) and 4216
   (the items byte), no labels. First shaft at 4M, 16 seeds: world-inv 5/16 (median 3.63M) vs world-auto 0/16 and hand
   11/16; gap vs hand -0.38 walls/seed (was -0.69), -0.8 cells/run (was -1.9). First generic passes of the first shaft.
+- **Learned inventory on the 4 benchmark walls** (16 seeds, 2M): world-inv 44/64 vs hand 39/64 (+0.31, -0.19 to +0.81),
+  +1.1 cells/run (+0.4 to +2.0). On lava/ridley-door/ridley-exit its runs are identical to world-auto's (inventory
+  constant there: the learned bytes add a constant), so it costs nothing; first-shaft 1/16 at 2M.
