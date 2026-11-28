@@ -111,6 +111,11 @@ class Settings:
     # Which item bits are set, not how many: a junk bit and a real item then make different keys (a count lets a save
     # holding the item land on places held by saves whose junk bit gave the same count).
     item_bits_identity: bool = False
+    # Learned inventory (ability test): the first time a rarely changing byte changes, try random play from the current
+    # save with the byte as it is and reset to its warm-up value; if the reset clearly shrinks where play reaches, the
+    # byte is an ability or an item, and its value joins every place (like hand places' items fields). Learns from the
+    # examples a run meets; assumes nothing about items being permanent. Probe frames count toward the budget.
+    abilities: bool = False
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
@@ -349,9 +354,47 @@ WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
 _milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per worker process (Settings.milestones)
 _poke_share = None
+_inventory, _ability_tested = [], set()  # per worker process: learned inventory bytes, bytes already tested
+ABILITY_RATE, ABILITY_SHARE, ABILITY_ROLLOUTS, ABILITY_STEPS = 0.001, 0.25, 12, 60
+INVENTORY_VALUES = 4  # inventory takes few values; a byte seen taking more is a state, and leaves the inventory
+_inventory_values = {}
 _bits_cleared = None  # per worker process: every bit ever seen going 1 -> 0 (Settings.item_bits)
 _bits_first_set = None  # per worker process: step each bit was first seen set (vs the warm-up reference), or -1
 ITEM_PERSIST = 5000  # steps a bit must stay set, never cleared anywhere, before it counts: toggles drop out first
+
+
+def _matters_loose(b):
+    """Poking b changes the future at all (5%+ of saves): bytes that never matter can't be abilities."""
+    global _poke_share
+    if _poke_share is None:
+        _poke_share = np.load("cache/poke_share.npy") if Path("cache/poke_share.npy").exists() else np.ones(2048 + 8192)
+    return _poke_share[b] >= 0.05
+
+
+def _reach(emulator, state, settings, seed, carry):
+    """Distinct (player x, player y, screen) positions random play reaches from state; its frames count as probes."""
+    rng, buttons, seen = np.random.default_rng(seed), actions(settings.turbo), set()
+    player = [int(b) for b in settings.player_bytes.split(",") if b][:2]
+    for _ in range(ABILITY_ROLLOUTS):
+        emulator.load(state)
+        action = rng.integers(len(buttons))
+        for _ in range(ABILITY_STEPS):
+            if rng.random() > 0.9:
+                action = rng.integers(len(buttons))
+            emulator.run(buttons[action], FRAMES_PER_STEP)
+            now = emulator.save()
+            view = emulator.view(now)
+            seen.add(tuple(int(view[b]) // 8 for b in player) + tuple(s // 64 for s in emulator.scroll(now)))
+    carry["probe_frames"] += ABILITY_ROLLOUTS * ABILITY_STEPS * FRAMES_PER_STEP
+    return len(seen)
+
+
+def ability_share(emulator, state, byte, earlier, settings, carry, seed):
+    """The share of positions random play reaches from state that it loses with byte reset to its earlier value."""
+    reset = bytearray(state)
+    reset[int(emulator.state_offsets([byte])[0])] = earlier
+    base = _reach(emulator, state, settings, seed, carry)
+    return (base - _reach(emulator, bytes(reset), settings, seed, carry)) / max(base, 1)
 
 
 def _matters_bytes():
@@ -498,7 +541,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 changed = full_memory != previous_memory
                 _change_counts = changed.astype(np.int64) if _change_counts is None else _change_counts + changed
                 _steps_watched += 1
-                if (settings.milestones or settings.item_bits) and _reference_memory is None and _steps_watched >= WARMUP_STEPS:
+                if (settings.milestones or settings.item_bits or settings.abilities) and _reference_memory is None and _steps_watched >= WARMUP_STEPS:
                     _reference_memory = full_memory.copy()
                 if _steps_watched > WARMUP_STEPS:
                     rare = np.flatnonzero(changed & (_change_counts < RARE_CHANGE_RATE * _steps_watched))
@@ -544,6 +587,22 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 else:
                     item_count = 0
                     extra = extra + ((0,) if not settings.item_bits_coarse else ())
+            if settings.abilities and _reference_memory is not None:
+                for b, value in rare_values:
+                    if (b in _ability_tested or value == _reference_memory[b] or not _matters_loose(b)
+                            or _change_counts[b] > ABILITY_RATE * _steps_watched):
+                        continue
+                    _ability_tested.add(b)
+                    if all(ability_share(emulator, state, b, int(_reference_memory[b]), settings, carry, seed) >= ABILITY_SHARE
+                           for seed in (b, b + 7919)):
+                        _inventory.append(b)
+                        print(f"learned inventory byte {b} (value {value}, warm-up value {int(_reference_memory[b])})", flush=True)
+                    emulator.load(state)
+                for b in list(_inventory):
+                    _inventory_values.setdefault(b, set()).add(int(full_memory[b]))
+                    if len(_inventory_values[b]) > INVENTORY_VALUES:
+                        _inventory.remove(b)
+                extra = extra + tuple(int(full_memory[b]) for b in _inventory)
             if settings.milestones and _reference_memory is not None:
                 # Inventory-like bytes only: rare, never seen back at their start value, few distinct values.
                 for b, value in rare_values:
