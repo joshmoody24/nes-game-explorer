@@ -108,6 +108,9 @@ class Settings:
     # count is part of the place. Inventory bits only ever get set; timers and toggles clear sooner or later.
     item_bits: bool = False
     item_bits_coarse: bool = False  # attach the item-bit count only to the coarsest grid level, not to every level
+    # Which item bits are set, not how many: a junk bit and a real item then make different keys (a count lets a save
+    # holding the item land on places held by saves whose junk bit gave the same count).
+    item_bits_identity: bool = False
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
@@ -535,7 +538,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     allowed = settled & (np.unpackbits(_bits_cleared) == 0)
                     if _matters_mask is not None:
                         allowed &= np.unpackbits(_matters_mask) == 1
-                    item_count = int((set_now & allowed).sum())
+                    item_count = (zlib.crc32(np.flatnonzero(set_now & allowed).astype(np.int32).tobytes())
+                                  if settings.item_bits_identity else int((set_now & allowed).sum()))
                     extra = extra + ((item_count,) if not settings.item_bits_coarse else ())
                 else:
                     item_count = 0
