@@ -104,6 +104,9 @@ class Settings:
     # The player's look is part of the place: the sprite tiles drawn within 12 px of the player's screen position, in
     # groups of 16, so a new form (curled into a ball, a new suit) makes places new and its saves are kept.
     player_look: bool = False
+    # Item bits: bits set since warm-up that this worker has never seen cleared, in bytes that matter when poked; their
+    # count is part of the place. Inventory bits only ever get set; timers and toggles clear sooner or later.
+    item_bits: bool = False
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
@@ -342,6 +345,15 @@ WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
 _milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per worker process (Settings.milestones)
 _poke_share = None
+_bits_cleared = None  # per worker process: every bit ever seen going 1 -> 0 (Settings.item_bits)
+
+
+def _matters_bytes():
+    share = np.load("cache/poke_share.npy") if Path("cache/poke_share.npy").exists() else None
+    return None if share is None else np.where(share >= 0.5, 255, 0).astype(np.uint8)
+
+
+_matters_mask = _matters_bytes()
 
 
 def _matters(b):
@@ -460,6 +472,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         carry = _extras(emulator, settings).start(start_place)
         last_block = tuple(p // 32 for p in position)
         previous_gray = None
+        previous_memory_for_bits = None
     start_world = None
     pressed = bytearray()
     repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
@@ -478,7 +491,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 changed = full_memory != previous_memory
                 _change_counts = changed.astype(np.int64) if _change_counts is None else _change_counts + changed
                 _steps_watched += 1
-                if settings.milestones and _reference_memory is None and _steps_watched >= WARMUP_STEPS:
+                if (settings.milestones or settings.item_bits) and _reference_memory is None and _steps_watched >= WARMUP_STEPS:
                     _reference_memory = full_memory.copy()
                 if _steps_watched > WARMUP_STEPS:
                     rare = np.flatnonzero(changed & (_change_counts < RARE_CHANGE_RATE * _steps_watched))
@@ -502,6 +515,19 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 position = stitched(position, scroll, emulator.nametable(state), scroll_block(settings))
             probe_block = tuple(p // 32 for p in position)  # probe add-ons rerun only when this coarse block changes
             extra = _extras(emulator, settings).part(state, memory, carry, probe_block, position)
+            if settings.item_bits:
+                global _bits_cleared
+                if previous_memory_for_bits is not None:
+                    cleared = previous_memory_for_bits & ~full_memory
+                    _bits_cleared = cleared if _bits_cleared is None else (_bits_cleared | cleared)
+                previous_memory_for_bits = full_memory
+                if _reference_memory is not None and _bits_cleared is not None:
+                    gained = full_memory & ~_reference_memory & ~_bits_cleared
+                    if _matters_mask is not None:
+                        gained = gained & _matters_mask
+                    extra = extra + (int(np.unpackbits(gained).sum()),)
+                else:
+                    extra = extra + (0,)
             if settings.milestones and _reference_memory is not None:
                 # Inventory-like bytes only: rare, never seen back at their start value, few distinct values.
                 for b, value in rare_values:
