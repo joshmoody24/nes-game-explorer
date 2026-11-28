@@ -1546,3 +1546,5 @@ the state-level danger prediction to choose which states to keep and explore fro
   step (music never stops), so a pickup jingle doesn't stand out without tune recognition (parked). The player's look
   (sprite tiles within 12-24 px of the player) takes 247 values (shots and enemies nearby), ~30K places in 1.5M frames,
   3 ball-form saves: rejected.
+- **First shaft at 4M frames** (16 seeds): hand 11/16 (median 2.74M), world-auto 0/16, -1.9 map cells/run (-2.4 to
+  -1.6). Not a budget artifact: generic places can't get the Morph Ball through the tunnel at all. Item bits next.
