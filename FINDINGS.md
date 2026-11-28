@@ -1548,3 +1548,6 @@ the state-level danger prediction to choose which states to keep and explore fro
   3 ball-form saves: rejected.
 - **First shaft at 4M frames** (16 seeds): hand 11/16 (median 2.74M), world-auto 0/16, -1.9 map cells/run (-2.4 to
   -1.6). Not a budget artifact: generic places can't get the Morph Ball through the tunnel at all. Item bits next.
+- **Item bits rejected** (16 seeds, 4 walls): world-ib 31/64 (-0.31) vs world-auto 43/64; first-shaft 0/16, lava 7/16.
+  Like every milestone variant: inventory signals cost lava and don't fix the first shaft. Doubting the diagnosis;
+  testing hand places without inventory on the first shaft.
