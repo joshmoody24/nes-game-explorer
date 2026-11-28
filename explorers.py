@@ -101,6 +101,9 @@ class Settings:
     # inventory (an item picked up, a capacity raised) makes places new again, as hand places' items fields do.
     # Inventory-like = novel_values' rare bytes never seen back at their start value and with few distinct values.
     milestones: bool = False
+    # The player's look is part of the place: the sprite tiles drawn within 12 px of the player's screen position, in
+    # groups of 16, so a new form (curled into a ball, a new suit) makes places new and its saves are kept.
+    player_look: bool = False
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
@@ -232,6 +235,22 @@ def world_position(camera, scroll, memory, settings):
         scrolled = [True, not settings.player_y_screen]
         on_screen = [(v - s) % r if on else v for v, s, r, on in zip(on_screen, scroll, (256, 240), scrolled)]
     return tuple(c + o for c, o in zip(camera, on_screen + [0] * (2 - len(on_screen))))
+
+
+def player_look(emulator, state, memory, settings):
+    """Which tile groups the sprites right around the player use (Settings.player_look)."""
+    on_screen = [int(memory[int(b)]) for b in settings.player_bytes.split(",") if b][:2]
+    if len(on_screen) < 2:
+        return ()
+    scroll = emulator.scroll(state)
+    if settings.player_x_scrolled:
+        on_screen[0] = (on_screen[0] - scroll[0]) % 256
+        if not settings.player_y_screen:
+            on_screen[1] = (on_screen[1] - scroll[1]) % 240
+    sprites = np.frombuffer(emulator.block(state, "SPRT"), np.uint8).reshape(64, 4)
+    near = sprites[(sprites[:, 0] < 0xEF) & (np.abs(sprites[:, 3].astype(int) - on_screen[0]) <= 12)
+                   & (np.abs(sprites[:, 0].astype(int) - on_screen[1]) <= 24)]
+    return (tuple(sorted({int(t) >> 4 for t in near[:, 1]})),)
 
 
 def player_part(values, settings):
@@ -502,6 +521,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 if not settings.milestone_holdings:
                     extra = extra + (milestone_count,)
             values = player_values(emulator, state, memory, settings)
+            if settings.player_look:
+                extra = extra + player_look(emulator, state, memory, settings)
             if settings.player_world:
                 values, at = (), world_position(position, emulator.scroll(state), memory, settings)
             else:
