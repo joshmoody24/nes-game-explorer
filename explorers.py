@@ -107,6 +107,7 @@ class Settings:
     # Item bits: bits set since warm-up that this worker has never seen cleared, in bytes that matter when poked; their
     # count is part of the place. Inventory bits only ever get set; timers and toggles clear sooner or later.
     item_bits: bool = False
+    item_bits_coarse: bool = False  # attach the item-bit count only to the coarsest grid level, not to every level
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
@@ -475,6 +476,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         last_block = tuple(p // 32 for p in position)
         previous_gray = None
         previous_memory_for_bits = None
+        item_count = 0
     start_world = None
     pressed = bytearray()
     repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
@@ -533,9 +535,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     allowed = settled & (np.unpackbits(_bits_cleared) == 0)
                     if _matters_mask is not None:
                         allowed &= np.unpackbits(_matters_mask) == 1
-                    extra = extra + (int((set_now & allowed).sum()),)
+                    item_count = int((set_now & allowed).sum())
+                    extra = extra + ((item_count,) if not settings.item_bits_coarse else ())
                 else:
-                    extra = extra + (0,)
+                    item_count = 0
+                    extra = extra + ((0,) if not settings.item_bits_coarse else ())
             if settings.milestones and _reference_memory is not None:
                 # Inventory-like bytes only: rare, never seen back at their start value, few distinct values.
                 for b, value in rare_values:
@@ -580,6 +584,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     nearest = len(keys) - 1
                 place = keys[nearest] + extra
             levels = [("level", level) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
+                      + ((item_count,) if settings.item_bits_coarse and level == len(grids(settings)) - 1 else ())
                       for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
         elif uses_picture(settings):
             place, history = screen_place(history, emulator.gray(), settings)
