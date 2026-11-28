@@ -1559,3 +1559,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   6/16; first shaft at 4M: 0/16 (hand 11/16), identical to world-auto (-1.9 cells). Keeping ball-holding saves isn't
   enough by itself. Item bits also run ~3x slower (82K bits unpacked per step). Coarse-only variant queued; power-on
   diagnosis with saves kept running on the laptop.
+- **Coarse-only item bits are harmless** (16 seeds, 4 walls, 2M): world-ibc 42/64 vs world-auto 43/64, lava 14/16,
+  +1.2 cells/run vs hand; first-shaft still 0. Item-bit identity on the coarse level only: 98 ball holders, all in
+  columns 1-4. Hand places give ball holders ~half of all places (a ball twin of every place visited after pickup);
+  coarse-only keys give them ~2%. Testing identity on every level.
