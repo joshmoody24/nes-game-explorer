@@ -1584,3 +1584,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   7-12 object/enemy-state bytes at 8-30%, and neither run picked up the Morph Ball. Early in a run too many bytes look
   rare (few steps watched), and single tests at an 8% bar are noisy. Would need: rarity judged over a long window, more
   rollouts per test, and adoption only when one byte clearly stands out from the rest.
+- **Strict online ability learner** (20K-step rarity window, <0.05% change rate, stand-out rule; 2 power-on runs, 4M):
+  adopted 86 (both runs; 60-72% asymmetry, just under the collapse cutoff), 88, 944, 912; never the items byte; ball
+  holders stayed in columns 1-2, no shaft. With these measurements an online item learner isn't reliable for Metroid.
+  Parked; the offline asymmetric signal remains the best lead.
