@@ -1593,3 +1593,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   places match or beat hand places where inventory doesn't change (lava, ridley door/exit), and trail where exploration
   turns on pickups (first shaft: Morph Ball; Brinstar: missile and energy pickups, which hand places split on).
   Learning inventory without game knowledge is the remaining problem.
+- **Learned inventory works** (checks/learn_inventory.py over 3,000 saves of 10 generic runs: asymmetric ability test,
+  resets losing >30% of ground rejected as game-breaking, keep >=5%): learned bytes 59 (one value per area) and 4216
+  (the items byte), no labels. First shaft at 4M, 16 seeds: world-inv 5/16 (median 3.63M) vs world-auto 0/16 and hand
+  11/16; gap vs hand -0.38 walls/seed (was -0.69), -0.8 cells/run (was -1.9). First generic passes of the first shaft.
