@@ -1574,3 +1574,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   (6K) but adopted bytes 30 and 1864 (resetting them breaks the game: reach collapses), and would exclude the items byte
   (~4% effect: the Morph Ball only pays off at tunnels). Needs a moderate-loss band plus evidence accumulated across
   many saves and places.
+- **Evidence-accumulating ability test** (2 power-on runs, 2.5M frames): adopted bytes 30 (75%, game control), 86,
+  1094, 1110, 1112, 4891, 4930, 4939 (enemy/object state) and never the items byte; ball holders stayed in column 1.
+  "Reset shrinks reach" is true of enemy and object states too. Sharper test to try: does the new value make positions
+  reachable that are never reached without it (items open new ground; enemy states shift reach around)? Parked.
