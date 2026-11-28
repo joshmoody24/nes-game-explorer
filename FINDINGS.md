@@ -1542,3 +1542,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   tied) and +1.2 map cells/run (+0.7 to +1.6: better). lava 51 vs 25, ridley-door 58 vs 59, ridley-exit 52 vs 60,
   first-shaft 0 vs 13. Generic places explore better and break walls equally well; the first shaft (items kept via the
   hand places' inventory field) is the deciding gap.
+- **Item-pickup detection, two more generic tries:** the sound chip's registers change in 17-31 of 72 bytes every
+  step (music never stops), so a pickup jingle doesn't stand out without tune recognition (parked). The player's look
+  (sprite tiles within 12-24 px of the player) takes 247 values (shots and enemies nearby), ~30K places in 1.5M frames,
+  3 ball-form saves: rejected.
