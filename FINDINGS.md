@@ -1535,3 +1535,6 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **32-seed verdict** (4 walls, 2M cap): world-auto 84/128 walls vs hand 78/128 (+0.19, -0.09 to +0.47; ahead, not yet
   significant) and +1.3 map cells/run (+0.7 to +2.0, significant). lava 29/32 vs 14/32, ridley-door 31 vs 31,
   ridley-exit 24 vs 29, first-shaft 0 vs 4. world-auto + milestone holdings rejected (-0.38, -0.72 to -0.03).
+- **Poke-filtered milestones rejected** (16 seeds, 4 walls): 29/64 walls (-0.62, -1.06 to -0.19), lava 5/16,
+  first-shaft still 0. Flooding the archive with item-holding saves costs more than it gains. All milestone variants
+  (in place, in keep rule, warm-up reference, poke filter) are worse than none.
