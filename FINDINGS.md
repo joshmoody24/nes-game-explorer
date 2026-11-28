@@ -1555,3 +1555,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   0/16 and -1.9 map cells/run: exactly the generic scheme's result. Generic places = hand places minus inventory there.
   Remaining open problem: detect an item pickup without game knowledge, precisely enough not to fire where inventory is
   constant (every RAM detector so far also fired on the lava wall and cost it ~half its passes).
+- **Persistent item bits (5000-step persistence) rejected:** 4 walls at 2M: 32/64 (-0.44) vs world-auto 43/64, lava
+  6/16; first shaft at 4M: 0/16 (hand 11/16), identical to world-auto (-1.9 cells). Keeping ball-holding saves isn't
+  enough by itself. Item bits also run ~3x slower (82K bits unpacked per step). Coarse-only variant queued; power-on
+  diagnosis with saves kept running on the laptop.
