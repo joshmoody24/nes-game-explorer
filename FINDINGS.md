@@ -1566,3 +1566,11 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Item-bit identity on every level: worse** (power-on, 4M): 18 ball holders, all in column 1; junk-bit twins of every
   place swamp the real ones. Eight generic item-pickup detectors tried (4 milestone variants, item bits x3 forms,
   sound, player look): none precise enough; Metroid RAM has many rare one-way bytes that look like inventory.
+- **Learned inventory by an ability test** (Josh: learn from examples, don't assume permanence). Offline, resetting a
+  candidate byte to its power-on value and comparing random-play reach from 8 ball-holding saves ranks the items byte
+  4th of ~90 (6.1 of ~140 cells lost); the top 3 are Samus's own state bytes (780, 790, 776), which change often; with a
+  <0.1%-of-steps change filter the items byte is first (vs 4898: 3.0, 4891: 2.0). Online version (--abilities): an
+  absolute 5-cell bar adopted 6 junk bytes (113K places); a 25% bar (x2 rollout sets, <=4 values) kept places sane
+  (6K) but adopted bytes 30 and 1864 (resetting them breaks the game: reach collapses), and would exclude the items byte
+  (~4% effect: the Morph Ball only pays off at tunnels). Needs a moderate-loss band plus evidence accumulated across
+  many saves and places.
