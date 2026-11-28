@@ -116,6 +116,7 @@ class Settings:
     # byte is an ability or an item, and its value joins every place (like hand places' items fields). Learns from the
     # examples a run meets; assumes nothing about items being permanent. Probe frames count toward the budget.
     abilities: bool = False
+    ability_evidence: bool = False  # with abilities: accumulate tests across places instead of one test per byte
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
@@ -356,8 +357,14 @@ _milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per w
 _poke_share = None
 _inventory, _ability_tested = [], set()  # per worker process: learned inventory bytes, bytes already tested
 ABILITY_RATE, ABILITY_SHARE, ABILITY_ROLLOUTS, ABILITY_STEPS = 0.001, 0.25, 12, 60
+# Evidence over time (Settings.ability_evidence): a byte is retested at new places, at most ABILITY_TESTS times,
+# ABILITY_GAP steps apart; adopted once its best loss reaches ABILITY_ADOPT without ever collapsing reach (a reset that
+# loses more than ABILITY_COLLAPSE broke the game: not an ability).
+ABILITY_TESTS, ABILITY_GAP, ABILITY_ADOPT, ABILITY_COLLAPSE = 8, 500, 0.15, 0.8
+_ability_evidence = {}  # byte -> [losses], plus the step of its last test
 INVENTORY_VALUES = 4  # inventory takes few values; a byte seen taking more is a state, and leaves the inventory
 _inventory_values = {}
+_candidate_bytes = set()
 _bits_cleared = None  # per worker process: every bit ever seen going 1 -> 0 (Settings.item_bits)
 _bits_first_set = None  # per worker process: step each bit was first seen set (vs the warm-up reference), or -1
 ITEM_PERSIST = 5000  # steps a bit must stay set, never cleared anywhere, before it counts: toggles drop out first
@@ -587,7 +594,30 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 else:
                     item_count = 0
                     extra = extra + ((0,) if not settings.item_bits_coarse else ())
-            if settings.abilities and _reference_memory is not None:
+            if settings.abilities and settings.ability_evidence and _reference_memory is not None:
+                candidates = [b for b in _candidate_bytes if b not in _inventory and full_memory[b] != _reference_memory[b]]
+                for b, value in rare_values:
+                    if (value != _reference_memory[b] and _matters_loose(b)
+                            and _change_counts[b] <= ABILITY_RATE * _steps_watched):
+                        _candidate_bytes.add(b)
+                for b in candidates:
+                    losses, last = _ability_evidence.setdefault(b, ([], -ABILITY_GAP))
+                    if len(losses) >= ABILITY_TESTS or _steps_watched - last < ABILITY_GAP:
+                        continue
+                    losses.append(ability_share(emulator, state, b, int(_reference_memory[b]), settings, carry, len(losses)))
+                    _ability_evidence[b] = (losses, _steps_watched)
+                    emulator.load(state)
+                    if max(losses) >= ABILITY_COLLAPSE:
+                        _ability_evidence[b] = ([1.0] * ABILITY_TESTS, _steps_watched)  # broke the game: never adopt
+                    elif max(losses) >= ABILITY_ADOPT:
+                        _inventory.append(b)
+                        print(f"learned inventory byte {b} after {len(losses)} tests (best loss {max(losses):.0%})", flush=True)
+                for b in list(_inventory):
+                    _inventory_values.setdefault(b, set()).add(int(full_memory[b]))
+                    if len(_inventory_values[b]) > INVENTORY_VALUES:
+                        _inventory.remove(b)
+                extra = extra + tuple(int(full_memory[b]) for b in _inventory)
+            elif settings.abilities and _reference_memory is not None:
                 for b, value in rare_values:
                     if (b in _ability_tested or value == _reference_memory[b] or not _matters_loose(b)
                             or _change_counts[b] > ABILITY_RATE * _steps_watched):
