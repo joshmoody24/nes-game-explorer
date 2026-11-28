@@ -322,6 +322,16 @@ RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count as rar
 WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
 _milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per worker process (Settings.milestones)
+_poke_share = None
+
+
+def _matters(b):
+    """Whether poking byte b changes the future in at least half the saves (per-game cache/poke_share.npy, see
+    checks/poke_check.py): inventory does; one-way junk flags mostly don't."""
+    global _poke_share
+    if _poke_share is None:
+        _poke_share = np.load("cache/poke_share.npy") if Path("cache/poke_share.npy").exists() else np.ones(2048 + 8192)
+    return _poke_share[b] >= 0.5
 MILESTONE_VALUES = 3  # a byte taking more values than this is a counter or a state, not inventory
 MILESTONE_RATE = 1e-4  # inventory changes far more rarely than doors or enemy states (which change in every room)
 _reference_memory = None
@@ -408,8 +418,8 @@ def nearest_center(feature, centers, radius):
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None):
     """known: {place: [(holdings, path length) of every visit the archive kept there]}."""
     global _change_counts, _steps_watched, _records, _reference_memory
-    if settings.milestones and _reference_memory is None:
-        _reference_memory = emulator.memory(Path(settings.reference_state).read_bytes() if settings.reference_state else start_state)
+    # Milestones are measured against memory once warm-up ends, not power-on: many bytes are set once while the first
+    # room loads, and against power-on they'd all look like new inventory.
     died = False
     emulator.load(start_state)
     stay = {tuple(int(v) for v in cell.split(",")) for cell in settings.stay.split(";") if cell}
@@ -449,6 +459,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 changed = full_memory != previous_memory
                 _change_counts = changed.astype(np.int64) if _change_counts is None else _change_counts + changed
                 _steps_watched += 1
+                if settings.milestones and _reference_memory is None and _steps_watched >= WARMUP_STEPS:
+                    _reference_memory = full_memory.copy()
                 if _steps_watched > WARMUP_STEPS:
                     rare = np.flatnonzero(changed & (_change_counts < RARE_CHANGE_RATE * _steps_watched))
                     # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
@@ -471,10 +483,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 position = stitched(position, scroll, emulator.nametable(state), scroll_block(settings))
             probe_block = tuple(p // 32 for p in position)  # probe add-ons rerun only when this coarse block changes
             extra = _extras(emulator, settings).part(state, memory, carry, probe_block, position)
-            if settings.milestones:
+            if settings.milestones and _reference_memory is not None:
                 # Inventory-like bytes only: rare, never seen back at their start value, few distinct values.
                 for b, value in rare_values:
-                    if b in _not_milestones or _change_counts[b] > MILESTONE_RATE * _steps_watched + 1:
+                    if b in _not_milestones or _change_counts[b] > MILESTONE_RATE * _steps_watched + 1 or not _matters(b):
                         continue
                     seen = _milestone_values.setdefault(b, set())
                     seen.add(value)
@@ -484,6 +496,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     else:
                         _milestone_bytes.add(b)
                 milestone_count = sum(int(full_memory[b] != _reference_memory[b]) for b in _milestone_bytes)
+            else:
+                milestone_count = 0
+            if settings.milestones:
                 if not settings.milestone_holdings:
                     extra = extra + (milestone_count,)
             values = player_values(emulator, state, memory, settings)
