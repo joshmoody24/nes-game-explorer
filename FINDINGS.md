@@ -1578,3 +1578,9 @@ the state-level danger prediction to choose which states to keep and explore fro
   1094, 1110, 1112, 4891, 4930, 4939 (enemy/object state) and never the items byte; ball holders stayed in column 1.
   "Reset shrinks reach" is true of enemy and object states too. Sharper test to try: does the new value make positions
   reachable that are never reached without it (items open new ground; enemy states shift reach around)? Parked.
+- **Asymmetric ability score works offline, not yet online.** Offline (8 ball-holding saves; change rates from 30 varied
+  saves): positions reached only with the current value minus only with the reset value ranks the items byte first of
+  15 rare bytes (mean 3.9%, best 13.3%; next 4898 1.8%/2.4%, 4891 1.2%/6.5%, rest ~0). Online (2 power-on runs): adopted
+  7-12 object/enemy-state bytes at 8-30%, and neither run picked up the Morph Ball. Early in a run too many bytes look
+  rare (few steps watched), and single tests at an 8% bar are noisy. Would need: rarity judged over a long window, more
+  rollouts per test, and adoption only when one byte clearly stands out from the rest.
