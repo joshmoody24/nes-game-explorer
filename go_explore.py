@@ -85,13 +85,14 @@ class Archive:
     # rank of each --capable-bytes value among the values seen for that byte, summed (capacities and item flags only
     # rise, so a higher rank is more). After a pickup, attention goes to the lineage that made it.
     capability: list = field(default_factory=list)
+    styles: list = field(default_factory=list)  # each visit's inherited button odds (Settings.style_mutation), or None
     capable_fade: float = 1.0
     fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else len(self.paths[i])
 
-    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=()):
+    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
@@ -109,6 +110,7 @@ class Archive:
             self.positions[slot] = position
             self.generations[slot] = self.generation
             self.capability[slot] = capability
+            self.styles[slot] = style
             self.parents[slot] = parent
             if parent >= 0:
                 self.children[parent] += 1
@@ -124,6 +126,7 @@ class Archive:
         self.positions.append(position)
         self.generations.append(self.generation)
         self.capability.append(capability)
+        self.styles.append(style)
         self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] != "record" else 0)
         self.parents.append(parent)
         self.children.append(0)
@@ -252,12 +255,13 @@ def resumed_archive(run_name, settings, emulator, first=0):
     paths = saved.get("paths") or [None] * len(saved["states"])
     positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
     generations = saved.get("generations") or [0] * len(saved["states"])
-    for state, place, path, position, generation in list(zip(saved["states"], places, paths, positions, generations))[first:]:
+    styles = saved.get("styles") or [None] * len(saved["states"])
+    for state, place, path, position, generation, style in list(zip(saved["states"], places, paths, positions, generations, styles))[first:]:
         archive.generation = generation
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings))
+                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style)
     return archive
 
 
@@ -473,7 +477,7 @@ def main():
         index = archive.choose(rng)
         start_paths[worker_index] = archive.paths[index]
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.updates)
+                       archive.positions[index], archive.styles[index], archive.updates)
 
     for worker_index in range(explorers.count):
         assign(worker_index)
@@ -504,7 +508,7 @@ def main():
                 start_path = start_paths[worker_index]
                 outcomes = []
                 for place, (state, length, held, position) in segment.found.items():
-                    outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None, path=
+                    outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), style=segment.style, scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None, path=
                                                   None if start_path is None else start_path + segment.actions[:length - len(start_path)], position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(state)):

@@ -29,6 +29,7 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 100
+    style_mutation: float = 0.0  # see explore: inherited button odds, mutated by this (log scale) each try; 0 is off
     long_try_share: float = 0.0  # see explore: this share of tries is long_try_factor times longer
     long_try_factor: int = 4
     turbo: bool = TURBO_FROM_ENVIRONMENT  # also offer A/B pressed every step instead of held (see controls.actions)
@@ -343,6 +344,7 @@ class Segment:
     actions: bytes  # index into controls.actions(Settings.turbo) for every step, so it can be replayed exactly
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
+    style: tuple = None  # the button odds (log weights) this try used; what it found inherits them
 
 
 def holdings(memory, settings):
@@ -516,7 +518,7 @@ def nearest_center(feature, centers, radius):
     return best if distance[best] <= radius else None
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None):
     """known: {place: [(holdings, path length) of every visit the archive kept there]}."""
     global _change_counts, _steps_watched, _records, _reference_memory
     # Milestones are measured against memory once warm-up ends, not power-on: many bytes are set once while the first
@@ -528,7 +530,17 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
     buttons = actions(settings.turbo)
-    action = rng.integers(len(buttons))
+    # Inherited styles (Settings.style_mutation): each try presses buttons with its start save's odds, mutated a little;
+    # what it finds inherits them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
+    style = None
+    if settings.style_mutation:
+        style = (np.zeros(len(buttons)) if start_style is None else np.asarray(start_style)) + rng.normal(0, settings.style_mutation, len(buttons))
+        odds = np.exp(style - style.max())
+        odds /= odds.sum()
+
+    def pick():
+        return rng.choice(len(buttons), p=odds) if style is not None else rng.integers(len(buttons))
+    action = pick()
     stale = 0
     history = start_place[1] if start_place[0] == "screen" else ()
     scrolling = settings.place_scheme.startswith("scroll:")
@@ -553,7 +565,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     length = settings.steps_per_segment * (settings.long_try_factor if long else 1)
     for step in range(length):
         if rng.random() > repeat_probability:
-            action = rng.integers(len(buttons))
+            action = pick()
         emulator.run(buttons[action], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(action)
         state = emulator.save()
@@ -770,7 +782,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         del moves[:-RULER_TRIES]
     probe_frames = carry["probe_frames"] if scrolling else 0  # probes are play too: they count toward the budget
     return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
-                   died)
+                   died, None if style is None else tuple(float(s) for s in style))
 
 
 _worker_extras = None  # per worker process: the place add-ons (they precompute weights once)
@@ -789,10 +801,10 @@ def worker(connection, settings, seed, index):
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = {}
     while (task := connection.recv()) is not None:
-        start, start_state, start_path_length, start_place, start_position, updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates = task
         for place, visit in updates:
             known.setdefault(place, []).append(visit)
-        connection.send(explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position))
+        connection.send(explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style))
 
 
 class Explorers:
@@ -807,9 +819,9 @@ class Explorers:
         self._updates_sent = [0] * count
         self.count = count
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, updates):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates):
         """updates is the main process's full, append-only log of (place, (holdings, path length)) updates."""
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position,
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style,
                                               updates[self._updates_sent[worker_index]:]))
         self._updates_sent[worker_index] = len(updates)
 
