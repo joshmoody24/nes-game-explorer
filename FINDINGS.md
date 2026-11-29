@@ -1670,3 +1670,5 @@ the state-level danger prediction to choose which states to keep and explore fro
   never climb above row 10 (decoded vertical scroll tracks Metroid's own $FC 88% of steps in that shaft, so not
   obviously the cause). Item pickups freeze the game 59 steps (> 50-step tries): --long-try-share added.
 - Plan: full game with hand places + fading + styles first (the goal's order), then swap in generic places.
+- **Long Beam from power-on, zero hand picks** (ac-hs1: hand places + power-law fading + --style-mutation 0.3 +
+  --long-try-share 0.1, 15 workers): chunk 16, ~460M frames, 121 rooms. Evolving styles cracked the red door.
