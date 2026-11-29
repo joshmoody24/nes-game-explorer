@@ -59,11 +59,16 @@ def holdings_after_idle(emulator, state):
 def frontier_start(emulator, saved):
     """The save holding the most after standing still, in the most recently discovered room."""
     states, places = saved["states"], saved["places"]
+    # Only saves whose own tries led somewhere new: a dying save or a game-over screen never does, though to generic
+    # places their jumpy positions look like the newest room of all.
+    fertile = [c > 0 for c in saved.get("children") or [1] * len(states)]
     first = {}
     for i, place in enumerate(places):
-        first.setdefault(room(place), i)
+        if fertile[i]:
+            first.setdefault(room(place), i)
     newest = max(first, key=first.get)
-    here = [i for i, p in enumerate(places) if room(p) == newest and p[0] != "record"] or [i for i, p in enumerate(places) if room(p) == newest]
+    here = ([i for i, p in enumerate(places) if room(p) == newest and p[0] != "record" and fertile[i]]
+            or [i for i, p in enumerate(places) if room(p) == newest and fertile[i]])
     tops = [max(int(emulator.view(s)[b]) for s in states) or 1 for b in HOLDINGS]
     return max((states[i] for i in here[:200]), key=lambda s: sum(v / t for v, t in zip(holdings_after_idle(emulator, s), tops)))
 

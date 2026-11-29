@@ -1643,3 +1643,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   change that): **resumed archives dropped every save's exact position** (65K of 153K by chunk 8), so resumed tries
   restarted at their cell's corner, up to 128 px off at the coarsest level, compounding each chunk. Fixed: resume and
   autochain's layer subsets carry positions. Hand runs were unaffected (no positions).
+- **Second try (ac-gen2)**: positions fixed, but layers 2-5 started from dying saves (energy 0) and the game-over
+  screen: death animations make jumpy, never-seen positions, so to generic places they're "the newest room". Fix: a new
+  layer starts only from saves whose own tries created saves (dying/game-over saves never do). From ac-gen2's chunk 3
+  that now picks map (11,11), alive, instead of energy 0 at (7,14).
