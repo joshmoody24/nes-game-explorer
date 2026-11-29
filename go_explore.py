@@ -81,6 +81,7 @@ class Archive:
     generations: list = field(default_factory=list)
     generation: int = 0
     fade: float = 1.0
+    fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else len(self.paths[i])
@@ -159,6 +160,8 @@ class Archive:
         weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
         if self.fade != 1.0:
             weights = weights * self.fade ** (self.generation - np.array(self.generations))
+        if self.fade_power:
+            weights = weights / (1 + self.generation - np.array(self.generations)) ** self.fade_power
         if any(self.place_level):
             # Every grid size at once: each level gets an equal share, split over that level's places.
             level = np.array(self.place_level)
@@ -291,6 +294,7 @@ def parse_arguments():
     parser.add_argument("--room-first", action="store_true", help="split attention evenly over rooms first, then over places in each room")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
     parser.add_argument("--fade", type=float, default=1.0, help="a visit found g generations ago weighs fade ** g (see --generation)")
+    parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
     parser.add_argument("--place-productivity", type=float, default=0.0, help="weight places by their saves' pooled rate of creating new saves ** this")
@@ -419,7 +423,7 @@ def main():
     archive.place_productivity = args.place_productivity
     archive.coarse_bias = args.coarse_bias
     archive.level_recency = args.level_recency
-    archive.fade, archive.generation = args.fade, args.generation
+    archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.room_first = args.room_first
     archive.descendant_weight = args.descendants
     archive.scenery_recency = args.scenery_recency

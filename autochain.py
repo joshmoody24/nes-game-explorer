@@ -19,6 +19,7 @@ MULTISTART = os.environ.get("MULTISTART") == "1"
 # FADE=f: no layers or restart picks. A stall raises the generation instead: everything found so far weighs f times
 # less from then on (go_explore --fade), so attention moves to what's new while old saves stay reachable.
 FADE = float(os.environ.get("FADE", 0))
+FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
 
 
 def load(run):
@@ -80,7 +81,8 @@ if __name__ == "__main__":
     name, start, chunks, extra = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     history = [r for r in os.environ.get("FAMILIAR", "").split(",") if r]
-    run, resume_after, previous_found, seen, layer = os.environ.get("CONTINUE_RUN"), int(os.environ.get("CONTINUE_AFTER", 0)), None, set(), 0
+    run, resume_after, previous_found, seen = os.environ.get("CONTINUE_RUN"), int(os.environ.get("CONTINUE_AFTER", 0)), None, set()
+    layer = max(load(run).get("generations") or [0]) if run else 0  # a continued fading chain keeps counting stalls
     inherited = {room(p) for p in load(run)["places"][resume_after:]} if run else set()
     seen = set(inherited)
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
@@ -91,6 +93,8 @@ if __name__ == "__main__":
             args += ["--resume", run, "--resume-after", str(resume_after)]
         if FADE:
             args += ["--fade", str(FADE), "--generation", str(layer)]
+        if FADE_POWER:
+            args += ["--fade-power", str(FADE_POWER), "--generation", str(layer)]
         if history:
             args += ["--familiar", ",".join(history)]
         carried = len(load(run)["states"]) - resume_after if run else 0
@@ -103,9 +107,10 @@ if __name__ == "__main__":
         stalled = found == 0 or (previous_found is not None and found < previous_found)
         print(f"chunk {chunk}: {new_run} rooms {m['rooms']} areas {m['areas']} items {m['items']} bosses {m.get('bosses')} "
               f"| {found} new discoveries, {m['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''}", flush=True)
-        if stalled and FADE:
+        if stalled and (FADE or FADE_POWER):
             layer += 1
-            print(f"  generation {layer}: everything found so far now weighs {FADE ** layer:g} of new saves at most", flush=True)
+            oldest = FADE ** layer if FADE else (1 + layer) ** -FADE_POWER
+            print(f"  generation {layer}: the oldest saves now weigh {oldest:g} of new ones", flush=True)
             run, resume_after, previous_found = new_run, 0, None
         elif stalled and MULTISTART:
             # The stalled run isn't history here: its saves ARE the new layer, and history would mark them worn.
