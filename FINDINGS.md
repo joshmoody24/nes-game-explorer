@@ -1662,3 +1662,11 @@ the state-level danger prediction to choose which states to keep and explore fro
   0.1: a save weighs 0.1 ** (best capability rank - its own), ranks of max missiles/tanks/items values; ac-capf1),
   both with power-law fading from power-on: plateau at 111 / 97 rooms, Morph Ball only, same Long Beam wall. Next:
   the same chain with hand places, to tell whether the wall is the place scheme or the search.
+- **Long Beam wall, from the first missiles at map (18,11)** (15 workers, 15 min each, door = room (8,5)): hand places
+  (old settings or current) reach the door room unarmed only (44 saves, 0 armed); generic places never reach rows <= 8;
+  current missiles carried in generic places (all levels / coarsest): door never reached. **Evolving button styles**
+  (--style-mutation 0.3: saves inherit button odds, mutated each try) keep missiles (86-92% of saves armed) and with
+  hand places carry armed saves up both shafts to (11,5), beside the door corridor; generic places with styles still
+  never climb above row 10 (decoded vertical scroll tracks Metroid's own $FC 88% of steps in that shaft, so not
+  obviously the cause). Item pickups freeze the game 59 steps (> 50-step tries): --long-try-share added.
+- Plan: full game with hand places + fading + styles first (the goal's order), then swap in generic places.
