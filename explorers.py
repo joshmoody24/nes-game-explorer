@@ -29,6 +29,8 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 100
+    long_try_share: float = 0.0  # see explore: this share of tries is long_try_factor times longer
+    long_try_factor: int = 4
     turbo: bool = TURBO_FROM_ENVIRONMENT  # also offer A/B pressed every step instead of held (see controls.actions)
     # End a segment after this many steps in a row without a new place. None never ends early.
     stale_steps: int | None = None
@@ -545,7 +547,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     start_world = None
     pressed = bytearray()
     repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
-    for step in range(settings.steps_per_segment):
+    # A share of tries runs long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try,
+    # and a try that ends inside one finds nothing new, so the lineage would stop there.
+    long = settings.long_try_share and rng.random() < settings.long_try_share  # off: draws nothing, so runs replay
+    length = settings.steps_per_segment * (settings.long_try_factor if long else 1)
+    for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.integers(len(buttons))
         emulator.run(buttons[action], FRAMES_PER_STEP, picture=uses_picture(settings))
