@@ -22,6 +22,25 @@ FADE = float(os.environ.get("FADE", 0))
 FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
 
 
+def _rooms(run, first=0):
+    return {room(p) for p in load(run)["places"][first:]}
+
+
+def _top_generation(run):
+    return max(load(run).get("generations") or [0])
+
+
+def in_child(function, *args):
+    """function(*args) in a child process: a big archive decoded here kept ~10 GB resident for the whole chain."""
+    from multiprocessing import get_context
+    with get_context("spawn").Pool(1) as pool:
+        return pool.apply(function, args)
+
+
+def rooms_of(run, first=0):
+    return in_child(_rooms, run, first)
+
+
 def load(run):
     return pickle.loads(zlib.decompress((Path("runs") / run / "checkpoint.pkl.z").read_bytes()))
 
@@ -82,8 +101,8 @@ if __name__ == "__main__":
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     history = [r for r in os.environ.get("FAMILIAR", "").split(",") if r]
     run, resume_after, previous_found, seen = os.environ.get("CONTINUE_RUN"), int(os.environ.get("CONTINUE_AFTER", 0)), None, set()
-    layer = max(load(run).get("generations") or [0]) if run else 0  # a continued fading chain keeps counting stalls
-    inherited = {room(p) for p in load(run)["places"][resume_after:]} if run else set()
+    layer = in_child(_top_generation, run) if run else 0  # a continued fading chain keeps counting stalls
+    inherited = rooms_of(run, resume_after) if run else set()
     seen = set(inherited)
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
     for chunk in range(chunks):
@@ -100,8 +119,7 @@ if __name__ == "__main__":
         carried = len(load(run)["states"]) - resume_after if run else 0
         subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         m = last_metrics(new_run)
-        saved = load(new_run)
-        now = {room(p) for p in saved["places"]}  # rooms only: record places churn by the hundred and made stalls noisy
+        now = rooms_of(new_run)  # rooms only: record places churn by the hundred and made stalls noisy
         found = len(now - seen)
         seen |= now
         stalled = found == 0 or (previous_found is not None and found < previous_found)
@@ -116,6 +134,7 @@ if __name__ == "__main__":
             # The stalled run isn't history here: its saves ARE the new layer, and history would mark them worn.
             layer += 1
             discovered = now - inherited
+            saved = load(new_run)
             keep = [i for i, p in enumerate(saved["places"]) if room(p) in discovered] or list(range(len(saved["states"])))
             run = f"{name}/layer{layer}"
             write_subset(run, saved, keep)
@@ -126,7 +145,7 @@ if __name__ == "__main__":
             layer += 1
             history.append(new_run)
             start = f"cache/auto/{name.replace('/', '-')}-layer{layer}.state"
-            Path(start).write_bytes(frontier_start(emulator, saved))
+            Path(start).write_bytes(frontier_start(emulator, load(new_run)))
             print(f"  new layer {layer} from {start}", flush=True)
             run, resume_after, previous_found, seen = None, 0, None, set()
         else:
