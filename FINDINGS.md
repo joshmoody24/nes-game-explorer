@@ -1674,3 +1674,4 @@ the state-level danger prediction to choose which states to keep and explore fro
   --long-try-share 0.1, 15 workers): chunk 16, ~460M frames, 121 rooms. Evolving styles cracked the red door.
 - ac-hs1 continued: **Bombs at chunk 35** (~1B frames). Chunks 17-34 found 0-1 new rooms each; every one counted as
   a stall, so fading reached generation 23.
+- ac-hs1: **Ice Beam and Kraid's area at chunk 54** (~1.5B frames), 154 rooms; archive 118K places, 18G in use.
