@@ -1620,3 +1620,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   (+0.12, -0.31 to +0.50), +2.1 cells/run (+1.1 to +3.3; world-auto +1.0), but ridley-exit 10/16 vs 13/16; Brinstar
   walls -2.8 cells/run (-5.8 to +0.2; world-auto -3.7). Coarser helps exploration; trying coarser still and wider
   level ranges next.
+- **Coarser and wider grids** (16 paired seeds, 2M): scroll:32,64 benchmark walls -0.69 walls/seed vs hand (-1.25 to
+  -0.12; loses ridley-door 7/16), Brinstar -4.1 cells; levels 6 on scroll:8,16 -0.38 walls (-0.88 to +0.12), Brinstar
+  -2.2 cells (-5.0 to +0.8). Coarse (16,32) stays the best size, still a tie on walls. Grid size isn't the Brinstar
+  lever either. compare.py segfaulted (exit 139) twice mid-run on the thinkpad; reruns from cache finished cleanly.
