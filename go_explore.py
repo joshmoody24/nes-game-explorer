@@ -81,12 +81,17 @@ class Archive:
     generations: list = field(default_factory=list)
     generation: int = 0
     fade: float = 1.0
+    # --favor-capable: a visit weighs capable_fade ** (the most capability any visit has - its own). Capability: the
+    # rank of each --capable-bytes value among the values seen for that byte, summed (capacities and item flags only
+    # rise, so a higher rank is more). After a pickup, attention goes to the lineage that made it.
+    capability: list = field(default_factory=list)
+    capable_fade: float = 1.0
     fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else len(self.paths[i])
 
-    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None):
+    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=()):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
@@ -103,6 +108,7 @@ class Archive:
             self.states[slot], self.paths[slot], self.holdings[slot] = state, path, held
             self.positions[slot] = position
             self.generations[slot] = self.generation
+            self.capability[slot] = capability
             self.parents[slot] = parent
             if parent >= 0:
                 self.children[parent] += 1
@@ -117,6 +123,7 @@ class Archive:
         self.states.append(state)
         self.positions.append(position)
         self.generations.append(self.generation)
+        self.capability.append(capability)
         self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] != "record" else 0)
         self.parents.append(parent)
         self.children.append(0)
@@ -160,6 +167,10 @@ class Archive:
         weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
         if self.fade != 1.0:
             weights = weights * self.fade ** (self.generation - np.array(self.generations))
+        if self.capable_fade != 1.0:
+            values = np.array(self.capability).reshape(len(self.capability), -1)
+            capability = sum(np.searchsorted(np.unique(column), column) for column in values.T)
+            weights = weights * self.capable_fade ** (capability.max() - capability)
         if self.fade_power:
             weights = weights / (1 + self.generation - np.array(self.generations)) ** self.fade_power
         if any(self.place_level):
@@ -227,6 +238,11 @@ def directory_gigabytes(path):
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
 
 
+def capability_of(memory, settings):
+    """The Settings.capable_bytes values of a state (see Archive.capability)."""
+    return tuple(int(memory[int(b)]) for b in settings.capable_bytes.split(",") if b)
+
+
 def resumed_archive(run_name, settings, emulator, first=0):
     """An earlier run's saved states from index first on, re-sorted into places under the current settings."""
     saved = pickle.loads(zlib.decompress((RUNS / run_name / "checkpoint.pkl.z").read_bytes()))
@@ -241,7 +257,7 @@ def resumed_archive(run_name, settings, emulator, first=0):
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=path, position=position)
+                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings))
     return archive
 
 
@@ -294,6 +310,7 @@ def parse_arguments():
     parser.add_argument("--room-first", action="store_true", help="split attention evenly over rooms first, then over places in each room")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
     parser.add_argument("--fade", type=float, default=1.0, help="a visit found g generations ago weighs fade ** g (see --generation)")
+    parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
@@ -415,7 +432,8 @@ def main():
     else:
         archive = Archive()
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=b"")
+        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=b"",
+                      capability=capability_of(memory, settings))
     archive.familiar = familiar_counts(args.familiar, start, emulator)
     archive.fertility = args.fertility
     archive.choice_power = args.choice_power
@@ -424,6 +442,7 @@ def main():
     archive.coarse_bias = args.coarse_bias
     archive.level_recency = args.level_recency
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
+    archive.capable_fade = args.favor_capable
     archive.room_first = args.room_first
     archive.descendant_weight = args.descendants
     archive.scenery_recency = args.scenery_recency
@@ -476,7 +495,7 @@ def main():
                 start_path = start_paths[worker_index]
                 outcomes = []
                 for place, (state, length, held, position) in segment.found.items():
-                    outcomes.append(archive.offer(place, state, held, segment.start, scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None, path=
+                    outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None, path=
                                                   None if start_path is None else start_path + segment.actions[:length - len(start_path)], position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(state)):

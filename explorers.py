@@ -122,7 +122,8 @@ class Settings:
     # With grid levels: the coarsest level's places also hold each hoarded amount (keep_more) rounded to a power of
     # two, so a save carrying more into an area explored empty-handed is new there, and its lineage gets attention.
     coarse_holdings: int = 0  # how many of the coarsest levels hold it (0: off)
-    carried_bytes: str = ""  # with coarse_holdings: these memory() indices instead of keep_more's
+    carried_bytes: str = ""
+    capable_bytes: str = ""  # memory() indices whose bit lengths sum to a state's capability (go_explore --favor-capable)  # with coarse_holdings: these memory() indices instead of keep_more's
     ability_evidence: bool = False  # with abilities: accumulate tests across places instead of one test per byte
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
