@@ -26,7 +26,13 @@ def last_metrics(run):
     return json.loads((Path("runs") / run / "metrics.jsonl").read_text().splitlines()[-1])
 
 
+TOP_LEVEL = int(os.environ.get("TOP_LEVEL", 3))  # with generic grid levels: the coarsest level's cell stands in for a room
+
+
 def room(place):
+    if place[0] == "level":  # (level, L, x, y, extras...): the cell's coarsest-level ancestor, extras (inventory) kept
+        up = TOP_LEVEL - place[1]
+        return ("level", place[2] >> up, place[3] >> up) + tuple(place[4:])
     return tuple(place[1]) if place[0] == "record" else tuple(place[:3])
 
 
