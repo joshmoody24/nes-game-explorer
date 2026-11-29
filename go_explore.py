@@ -222,11 +222,12 @@ def resumed_archive(run_name, settings, emulator, first=0):
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
     places = saved.get("places") or [None] * len(saved["states"])
     paths = saved.get("paths") or [None] * len(saved["states"])
-    for state, place, path in list(zip(saved["states"], places, paths))[first:]:
+    positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
+    for state, place, path, position in list(zip(saved["states"], places, paths, positions))[first:]:
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=path)
+                      state, holdings(memory, settings), path=path, position=position)
     return archive
 
 

@@ -43,7 +43,7 @@ def discovery(place):
 
 def write_subset(run, saved, keep):
     (Path("runs") / run).mkdir(parents=True, exist_ok=True)
-    subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths")}
+    subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths", "positions")}
     (Path("runs") / run / "checkpoint.pkl.z").write_bytes(zlib.compress(pickle.dumps(subset)))
 
 

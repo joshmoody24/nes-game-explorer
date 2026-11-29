@@ -1637,3 +1637,9 @@ the state-level danger prediction to choose which states to keep and explore fro
   better**. Per wall: first-shaft 9 vs 13, lava 58 vs 25, ridley-door 60 vs 59, ridley-exit 46 vs 60. Caveats: the
   inventory bytes come from one learner run on early-game saves (it was unstable on a wider pool); Brinstar walls still
   -2.6 cells/run (16 seeds, -5.6 to +0.3); ridley-exit loses ground; the lower bound is near zero.
+- **Full game, generic chain, first try (ac-gen1, thinkpad, 15 workers)**: 9 chunks / ~220M frames for 18 real rooms
+  (Brinstar, Morph Ball only) while logging 300-550 "new" coarse cells per chunk; one real screen sat at 109 different
+  screen-sized positions. Not dead-reckoning drift (a single 20M run: 3-7 per screen; --stitch and --pixel-scroll don't
+  change that): **resumed archives dropped every save's exact position** (65K of 153K by chunk 8), so resumed tries
+  restarted at their cell's corner, up to 128 px off at the coarsest level, compounding each chunk. Fixed: resume and
+  autochain's layer subsets carry positions. Hand runs were unaffected (no positions).
