@@ -1647,3 +1647,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   screen: death animations make jumpy, never-seen positions, so to generic places they're "the newest room". Fix: a new
   layer starts only from saves whose own tries created saves (dying/game-over saves never do). From ac-gen2's chunk 3
   that now picks map (11,11), alive, instead of energy 0 at (7,14).
+- **Third try (ac-gen3, both fixes)**: power-on -> through the first shaft -> Norfair by chunk 5 (78 rooms in that
+  layer), zero hand picks, generic places. Then 18 chunks (~430M frames) wandering Norfair with the Morph Ball only:
+  0 energy tanks, 0 missiles, no Long Beam/Bombs; layers shrank to 7-10 rooms. The newest-room restart rule
+  dives ahead and never goes back for items. Stopped at chunk 23.
