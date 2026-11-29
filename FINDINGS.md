@@ -1631,3 +1631,9 @@ the state-level danger prediction to choose which states to keep and explore fro
   walls 44/64 vs hand 39/64 (+0.31, -0.12 to +0.75), +2.5 cells/run (+1.5 to +3.7); first shaft at 2M 3/16 vs 2/16; at
   4M **11/16 vs hand 11/16, median 2.27M vs 2.74M** (first generic tie on the shaft); Brinstar -2.6 cells (-5.6 to
   +0.3). Best generic so far; running 64 seeds.
+- **Generic places beat hand places at 64 seeds** (coarse grid + learned inventory: --place-scheme scroll:16,32
+  --place-levels 4 --player-per-axis 1 --steps-per-segment 50 --player-world --inventory-bytes 59,4216; paired, 2M):
+  173/256 vs hand 157/256, **+0.25 walls/seed (95% +0.02 to +0.47), +2.0 map cells/run (+1.5 to +2.6), verdict
+  better**. Per wall: first-shaft 9 vs 13, lava 58 vs 25, ridley-door 60 vs 59, ridley-exit 46 vs 60. Caveats: the
+  inventory bytes come from one learner run on early-game saves (it was unstable on a wider pool); Brinstar walls still
+  -2.6 cells/run (16 seeds, -5.6 to +0.3); ridley-exit loses ground; the lower bound is near zero.
