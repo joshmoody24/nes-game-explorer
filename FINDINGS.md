@@ -1624,3 +1624,6 @@ the state-level danger prediction to choose which states to keep and explore fro
   -0.12; loses ridley-door 7/16), Brinstar -4.1 cells; levels 6 on scroll:8,16 -0.38 walls (-0.88 to +0.12), Brinstar
   -2.2 cells (-5.0 to +0.8). Coarse (16,32) stays the best size, still a tie on walls. Grid size isn't the Brinstar
   lever either. compare.py segfaulted (exit 139) twice mid-run on the thinkpad; reruns from cache finished cleanly.
+- **Level recency** (--level-recency 1: each grid level's share ~ 1 + its new places among the last 500; Brinstar start,
+  2 seeds): 30 and 25 map cells vs world-auto 30/26, coarse 44/27, hand 41/30. No help. (Per-room and per-place payoff
+  weighting were already tried and rejected: --room-first, --place-productivity.)

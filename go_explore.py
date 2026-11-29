@@ -34,6 +34,8 @@ LOG_EVERY_SECONDS = 2
 CHECKPOINT_EVERY_SECONDS = 300
 
 
+LEVEL_WINDOW = 500
+
 @dataclass
 class Archive:
     """
@@ -59,6 +61,7 @@ class Archive:
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: list = field(default_factory=list)  # each visit's place_numbers entry, kept as visits are added
     room_first: bool = False  # attention split evenly over rooms (screen-sized dead-reckoning blocks) before places
+    level_recency: float = 0.0  # with grid levels: level L's share ~ (1 + its new places among the last LEVEL_WINDOW) ** this
     coarse_bias: float = 1.0  # with grid levels: level L's share of attention is proportional to this ** L
     place_productivity: float = 0.0  # like productivity, but each place's rate pooled over its saves
     productivity: float = 0.0  # weight saves by ((1 + saves their tries created) / (1 + times chosen)) ** this
@@ -151,6 +154,8 @@ class Archive:
             # Every grid size at once: each level gets an equal share, split over that level's places.
             level = np.array(self.place_level)
             share = self.coarse_bias ** np.arange(level.max() + 1)  # each level's share of attention, coarser levels more
+            if self.level_recency:  # a level still finding new places earns attention; one gone quiet loses it
+                share = share * (1 + np.bincount(level[-LEVEL_WINDOW:], minlength=len(share))) ** self.level_recency
             weights = weights * (share / share.sum() / np.bincount(level))[level[place_of]]
         # Stepping stones to a breakthrough are saves whose tries keep creating saves (FINDINGS 2026-11-27).
         if self.productivity:
@@ -273,6 +278,7 @@ def parse_arguments():
     parser.add_argument("--scenery-recency", type=float, default=0.0, help="weight visits by 1 / (1 + generations since their scenery changed) ** this; 0 is off")
     parser.add_argument("--room-first", action="store_true", help="split attention evenly over rooms first, then over places in each room")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
+    parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
     parser.add_argument("--place-productivity", type=float, default=0.0, help="weight places by their saves' pooled rate of creating new saves ** this")
     parser.add_argument("--productivity", type=float, default=0.0, help="weight saves by their rate of creating new saves ** this; 0 is off")
     parser.add_argument("--choice-power", type=float, default=0.5, help="weight saves by 1 / (1 + times chosen) ** this")
@@ -398,6 +404,7 @@ def main():
     archive.productivity = args.productivity
     archive.place_productivity = args.place_productivity
     archive.coarse_bias = args.coarse_bias
+    archive.level_recency = args.level_recency
     archive.room_first = args.room_first
     archive.descendant_weight = args.descendants
     archive.scenery_recency = args.scenery_recency
