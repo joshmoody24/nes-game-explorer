@@ -1614,3 +1614,9 @@ the state-level danger prediction to choose which states to keep and explore fro
   enemy/graphics state. Also: in 3 Brinstar-start generic runs at 2M, energy tanks and max missiles never changed at all,
   so no detector could learn them from these runs. The Brinstar gap is generic search not reaching pickups, not
   failing to notice them.
+- **Brinstar diagnosis** (hand vs generic from after-kraid-brinstar, 2 seeds): neither picks anything up (start is
+  maxed), so the Brinstar gap isn't inventory. Generic makes 7-12x more saves (17-30K vs 2.6K) with attention piled in
+  one tall shaft. **Coarse grid** (scroll:16,32, levels 4; 16 paired seeds, 2M): benchmark walls 41/64 vs hand 39/64
+  (+0.12, -0.31 to +0.50), +2.1 cells/run (+1.1 to +3.3; world-auto +1.0), but ridley-exit 10/16 vs 13/16; Brinstar
+  walls -2.8 cells/run (-5.8 to +0.2; world-auto -3.7). Coarser helps exploration; trying coarser still and wider
+  level ranges next.
