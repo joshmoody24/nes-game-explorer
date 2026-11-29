@@ -1609,3 +1609,8 @@ the state-level danger prediction to choose which states to keep and explore fro
   inventory) and dropped the items byte; energy tanks (4215) and max missiles (4218) not in the top 8. Reach-loss in
   60-step random rollouts can't see tanks (more health, no new ground) or missile capacity (red doors need aimed
   shots). The learner is unstable to the pool: it worked once on early-game saves only. Not a general fix yet.
+- **History-based pickup test fails** (checks/pickup_history.py; subtree size of saves after a byte change vs saves
+  added around the same time, 6 runs): items byte ranks 80/140, 205/209, 154/158 among rare bytes; top bytes are
+  enemy/graphics state. Also: in 3 Brinstar-start generic runs at 2M, energy tanks and max missiles never changed at all,
+  so no detector could learn them from these runs. The Brinstar gap is generic search not reaching pickups, not
+  failing to notice them.
