@@ -1627,3 +1627,7 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Level recency** (--level-recency 1: each grid level's share ~ 1 + its new places among the last 500; Brinstar start,
   2 seeds): 30 and 25 map cells vs world-auto 30/26, coarse 44/27, hand 41/30. No help. (Per-room and per-place payoff
   weighting were already tried and rejected: --room-first, --place-productivity.)
+- **Coarse grid + learned inventory** (scroll:16,32 levels 4, --inventory-bytes 59,4216; 16 paired seeds): benchmark
+  walls 44/64 vs hand 39/64 (+0.31, -0.12 to +0.75), +2.5 cells/run (+1.5 to +3.7); first shaft at 2M 3/16 vs 2/16; at
+  4M **11/16 vs hand 11/16, median 2.27M vs 2.74M** (first generic tie on the shaft); Brinstar -2.6 cells (-5.6 to
+  +0.3). Best generic so far; running 64 seeds.
