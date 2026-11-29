@@ -16,6 +16,9 @@ from explorers import ROM
 CHUNK_MINUTES = float(os.environ.get("CHUNK_MINUTES", 3.0))
 HOLDINGS = (4217, 263)  # the bytes --keep-more hoards (missiles, energy)
 MULTISTART = os.environ.get("MULTISTART") == "1"
+# FADE=f: no layers or restart picks. A stall raises the generation instead: everything found so far weighs f times
+# less from then on (go_explore --fade), so attention moves to what's new while old saves stay reachable.
+FADE = float(os.environ.get("FADE", 0))
 
 
 def load(run):
@@ -86,6 +89,8 @@ if __name__ == "__main__":
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
         if run:
             args += ["--resume", run, "--resume-after", str(resume_after)]
+        if FADE:
+            args += ["--fade", str(FADE), "--generation", str(layer)]
         if history:
             args += ["--familiar", ",".join(history)]
         carried = len(load(run)["states"]) - resume_after if run else 0
@@ -98,7 +103,11 @@ if __name__ == "__main__":
         stalled = found == 0 or (previous_found is not None and found < previous_found)
         print(f"chunk {chunk}: {new_run} rooms {m['rooms']} areas {m['areas']} items {m['items']} bosses {m.get('bosses')} "
               f"| {found} new discoveries, {m['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''}", flush=True)
-        if stalled and MULTISTART:
+        if stalled and FADE:
+            layer += 1
+            print(f"  generation {layer}: everything found so far now weighs {FADE ** layer:g} of new saves at most", flush=True)
+            run, resume_after, previous_found = new_run, 0, None
+        elif stalled and MULTISTART:
             # The stalled run isn't history here: its saves ARE the new layer, and history would mark them worn.
             layer += 1
             discovered = now - inherited

@@ -76,6 +76,11 @@ class Archive:
     descendant_weight: float = 0.0  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
+    # Fading (--fade): each visit's generation is the chain stall count when it was found; a visit fade ** (generation
+    # - its generation) as heavy. A stall turns attention to what's new without dropping the old (items left behind).
+    generations: list = field(default_factory=list)
+    generation: int = 0
+    fade: float = 1.0
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else len(self.paths[i])
@@ -96,6 +101,7 @@ class Archive:
                 self.active[i] = False
             self.states[slot], self.paths[slot], self.holdings[slot] = state, path, held
             self.positions[slot] = position
+            self.generations[slot] = self.generation
             self.parents[slot] = parent
             if parent >= 0:
                 self.children[parent] += 1
@@ -109,6 +115,7 @@ class Archive:
         self.places.append(place)
         self.states.append(state)
         self.positions.append(position)
+        self.generations.append(self.generation)
         self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] != "record" else 0)
         self.parents.append(parent)
         self.children.append(0)
@@ -150,6 +157,8 @@ class Archive:
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
         weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
+        if self.fade != 1.0:
+            weights = weights * self.fade ** (self.generation - np.array(self.generations))
         if any(self.place_level):
             # Every grid size at once: each level gets an equal share, split over that level's places.
             level = np.array(self.place_level)
@@ -223,7 +232,9 @@ def resumed_archive(run_name, settings, emulator, first=0):
     places = saved.get("places") or [None] * len(saved["states"])
     paths = saved.get("paths") or [None] * len(saved["states"])
     positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
-    for state, place, path, position in list(zip(saved["states"], places, paths, positions))[first:]:
+    generations = saved.get("generations") or [0] * len(saved["states"])
+    for state, place, path, position, generation in list(zip(saved["states"], places, paths, positions, generations))[first:]:
+        archive.generation = generation
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
@@ -279,6 +290,8 @@ def parse_arguments():
     parser.add_argument("--scenery-recency", type=float, default=0.0, help="weight visits by 1 / (1 + generations since their scenery changed) ** this; 0 is off")
     parser.add_argument("--room-first", action="store_true", help="split attention evenly over rooms first, then over places in each room")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
+    parser.add_argument("--fade", type=float, default=1.0, help="a visit found g generations ago weighs fade ** g (see --generation)")
+    parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
     parser.add_argument("--place-productivity", type=float, default=0.0, help="weight places by their saves' pooled rate of creating new saves ** this")
     parser.add_argument("--productivity", type=float, default=0.0, help="weight saves by their rate of creating new saves ** this; 0 is off")
@@ -406,6 +419,7 @@ def main():
     archive.place_productivity = args.place_productivity
     archive.coarse_bias = args.coarse_bias
     archive.level_recency = args.level_recency
+    archive.fade, archive.generation = args.fade, args.generation
     archive.room_first = args.room_first
     archive.descendant_weight = args.descendants
     archive.scenery_recency = args.scenery_recency
