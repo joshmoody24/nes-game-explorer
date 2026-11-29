@@ -1658,3 +1658,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   it, and from an armed save at (13,10) no variant climbed even one row in 27M frames (plain, missiles carried at the
   coarsest level, at all levels). Current missiles get spent; capacity (max missiles, tanks) only rises: next, carry
   capacity at every level, as hand places do, so a pickup makes the map new for that lineage.
+- **Carried capacity** (max missiles + tanks on every place level; ac-cap1) and **capability favoring** (--favor-capable
+  0.1: a save weighs 0.1 ** (best capability rank - its own), ranks of max missiles/tanks/items values; ac-capf1),
+  both with power-law fading from power-on: plateau at 111 / 97 rooms, Morph Ball only, same Long Beam wall. Next:
+  the same chain with hand places, to tell whether the wall is the place scheme or the search.
