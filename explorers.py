@@ -119,6 +119,10 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    # With grid levels: the coarsest level's places also hold each hoarded amount (keep_more) rounded to a power of
+    # two, so a save carrying more into an area explored empty-handed is new there, and its lineage gets attention.
+    coarse_holdings: int = 0  # how many of the coarsest levels hold it (0: off)
+    carried_bytes: str = ""  # with coarse_holdings: these memory() indices instead of keep_more's
     ability_evidence: bool = False  # with abilities: accumulate tests across places instead of one test per byte
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
@@ -692,8 +696,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     centers = np.vstack([centers, feature])
                     nearest = len(keys) - 1
                 place = keys[nearest] + extra
+            # What's carried (Settings.coarse_holdings) as a coarse dimension: arriving somewhere old with more is new.
+            carried = (tuple(int(memory[int(b)]).bit_length() for b in settings.carried_bytes.split(",")) if settings.carried_bytes
+                       else tuple(int(h).bit_length() for h in holdings(memory, settings))) if settings.coarse_holdings else ()
             levels = [("level", level) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
                       + ((item_count,) if settings.item_bits_coarse and level == len(grids(settings)) - 1 else ())
+                      + (carried if level >= len(grids(settings)) - settings.coarse_holdings else ())
                       for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
         elif uses_picture(settings):
             place, history = screen_place(history, emulator.gray(), settings)

@@ -1651,3 +1651,10 @@ the state-level danger prediction to choose which states to keep and explore fro
   layer), zero hand picks, generic places. Then 18 chunks (~430M frames) wandering Norfair with the Morph Ball only:
   0 energy tanks, 0 missiles, no Long Beam/Bombs; layers shrank to 7-10 rooms. The newest-room restart rule
   dives ahead and never goes back for items. Stopped at chunk 23.
+- **Fading chain** (ac-fade1 exponential 0.1/stall, then ac-fade2 power-law 1/(1+g)^2 on the same archive): power-on ->
+  Norfair, 93 rooms / 1 tank / 10 missiles by chunk 11 (the restart-pick chain: 78 rooms, 0/0), then flat at 102-112
+  rooms for ~25 chunks, Morph Ball only. Wall = the Long Beam red door: 914 saves beside it, none with 5 missiles; 52K
+  armed saves, none above map row 9. Unarmed saves got there by falling down column 13; armed ones would have to climb
+  it, and from an armed save at (13,10) no variant climbed even one row in 27M frames (plain, missiles carried at the
+  coarsest level, at all levels). Current missiles get spent; capacity (max missiles, tanks) only rises: next, carry
+  capacity at every level, as hand places do, so a pickup makes the map new for that lineage.
