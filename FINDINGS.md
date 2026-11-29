@@ -1605,3 +1605,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   the 5/16 at 4M shows it helps only with more budget. Combined 4 walls at 64 seeds: generic 162/256 vs hand 157/256,
   still a tie. Hand places also split on energy tanks and max missiles; the learner's pool had no Brinstar saves, so
   rerunning it on a pool with later-game runs.
+- **Inventory learner, wider pool** (2,400 saves from 4 early + 4 Brinstar-start runs): picked 65, 800, 60 (not
+  inventory) and dropped the items byte; energy tanks (4215) and max missiles (4218) not in the top 8. Reach-loss in
+  60-step random rollouts can't see tanks (more health, no new ground) or missile capacity (red doors need aimed
+  shots). The learner is unstable to the pool: it worked once on early-game saves only. Not a general fix yet.
