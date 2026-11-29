@@ -310,6 +310,7 @@ def parse_arguments():
     parser.add_argument("--room-first", action="store_true", help="split attention evenly over rooms first, then over places in each room")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
     parser.add_argument("--fade", type=float, default=1.0, help="a visit found g generations ago weighs fade ** g (see --generation)")
+    parser.add_argument("--player-cache", help="a JSON file: reuse the player bytes found there, or save them there once found")
     parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
@@ -408,7 +409,13 @@ def main():
     args, settings = parse_arguments()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     start = Path(args.start_state).read_bytes() if args.start_state else start_game(emulator)
-    if player_step(settings) and not settings.player_bytes:
+    cached = json.loads(Path(args.player_cache).read_text()) if args.player_cache and Path(args.player_cache).exists() else None
+    if cached and player_step(settings) and not settings.player_bytes:
+        # Player bytes and their conventions are facts about the game, found once (normally from power-on): a mid-game
+        # start can freeze for a pickup jingle and fool contingency.
+        settings = dataclasses.replace(settings, **cached)
+        print(f"player bytes (cached in {args.player_cache}): {settings.player_bytes}", flush=True)
+    elif player_step(settings) and not settings.player_bytes:
         found = player_bytes(emulator, start, np.random.default_rng(args.seed), settings.turbo, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         if settings.player_y_sprite or settings.player_world or settings.compass or settings.ruler:
@@ -419,6 +426,8 @@ def main():
                 settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
             print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: {settings.player_y_screen}", flush=True)
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
+        if args.player_cache:
+            Path(args.player_cache).write_text(json.dumps({k: getattr(settings, k) for k in ("player_bytes", "player_x_scrolled", "player_y_screen")}))
     if settings.milestones and not settings.reference_state:
         settings = dataclasses.replace(settings, reference_state=args.start_state or "")
     if settings.place_extras:
