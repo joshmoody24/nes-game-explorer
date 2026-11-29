@@ -1600,3 +1600,8 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Learned inventory on the 4 benchmark walls** (16 seeds, 2M): world-inv 44/64 vs hand 39/64 (+0.31, -0.19 to +0.81),
   +1.1 cells/run (+0.4 to +2.0). On lava/ridley-door/ridley-exit its runs are identical to world-auto's (inventory
   constant there: the learned bytes add a constant), so it costs nothing; first-shaft 1/16 at 2M.
+- **Learned inventory, wider checks** (16-64 seeds): Brinstar walls none pass, world-inv -4.0 cells/run vs hand (no
+  better than world-auto's -3.7). First shaft at 2M, 64 seeds: world-inv 1/64 vs hand 13/64 (-0.19, -0.30 to -0.09);
+  the 5/16 at 4M shows it helps only with more budget. Combined 4 walls at 64 seeds: generic 162/256 vs hand 157/256,
+  still a tie. Hand places also split on energy tanks and max missiles; the learner's pool had no Brinstar saves, so
+  rerunning it on a pool with later-game runs.
