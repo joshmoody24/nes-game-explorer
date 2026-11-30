@@ -6,7 +6,7 @@ layer discovered first, in the whole chain. Older rooms are dropped: carrying th
 already done.
 Usage: [CONTINUE_RUN=<run> CONTINUE_AFTER=<index>] python autochain.py <name> <start.state> <chunks> [go_explore options...]
 """
-import json, os, pickle, subprocess, sys, zlib
+import json, os, pickle, shutil, subprocess, sys, zlib
 from pathlib import Path
 
 from controls import FRAMES_PER_STEP
@@ -125,6 +125,10 @@ if __name__ == "__main__":
         stalled = found == 0 or (previous_found is not None and found < previous_found)
         print(f"chunk {chunk}: {new_run} rooms {m['rooms']} areas {m['areas']} items {m['items']} bosses {m.get('bosses')} "
               f"| {found} new discoveries, {m['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''}", flush=True)
+        if (FADE or FADE_POWER) and chunk >= 2:
+            # A fading chain resumes each chunk from the one before, and every save's path runs from the start state, so
+            # older chunks' archives (0.5 GB+ each) are dead weight; runs/ has a disk cap.
+            shutil.rmtree(Path("runs") / f"{name}/c{chunk - 2:02d}", ignore_errors=True)
         if stalled and (FADE or FADE_POWER):
             layer += 1
             oldest = FADE ** layer if FADE else (1 + layer) ** -FADE_POWER
