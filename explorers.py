@@ -7,6 +7,7 @@ reached by a shorter path. The main process keeps an append-only log of (place, 
 so keeping a worker in sync just means sending the updates logged since its last task.
 """
 
+import json
 import os
 import zlib
 from pathlib import Path
@@ -29,6 +30,7 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 100
+    macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
     style_mutation: float = 0.0  # see explore: inherited button odds, mutated by this (log scale) each try; 0 is off
     long_try_share: float = 0.0  # see explore: this share of tries is long_try_factor times longer
     long_try_factor: int = 4
@@ -532,14 +534,24 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     buttons = actions(settings.turbo)
     # Inherited styles (Settings.style_mutation): each try presses buttons with its start save's odds, mutated a little;
     # what it finds inherits them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
+    # Macros (Settings.macros): button sequences mined from earlier tries, offered as extra choices; a chosen one plays
+    # out step by step (pressed keeps single buttons, so routes replay as before).
+    macros = _macros(settings)
+    choices = len(buttons) + len(macros)
     style = None
     if settings.style_mutation:
-        style = (np.zeros(len(buttons)) if start_style is None else np.asarray(start_style)) + rng.normal(0, settings.style_mutation, len(buttons))
+        inherited = np.zeros(choices) if start_style is None else np.resize(np.asarray(start_style), choices)
+        style = inherited + rng.normal(0, settings.style_mutation, choices)
         odds = np.exp(style - style.max())
         odds /= odds.sum()
+    queued = []
 
     def pick():
-        return rng.choice(len(buttons), p=odds) if style is not None else rng.integers(len(buttons))
+        choice = rng.choice(choices, p=odds) if style is not None else rng.integers(choices)
+        if choice >= len(buttons):
+            queued.extend(macros[choice - len(buttons)])
+            return queued.pop(0)
+        return choice
     action = pick()
     stale = 0
     history = start_place[1] if start_place[0] == "screen" else ()
@@ -564,7 +576,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     long = settings.long_try_share and rng.random() < settings.long_try_share  # off: draws nothing, so runs replay
     length = settings.steps_per_segment * (settings.long_try_factor if long else 1)
     for step in range(length):
-        if rng.random() > repeat_probability:
+        if queued:
+            action = queued.pop(0)
+        elif rng.random() > repeat_probability:
             action = pick()
         emulator.run(buttons[action], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(action)
@@ -786,6 +800,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
 
 
 _worker_extras = None  # per worker process: the place add-ons (they precompute weights once)
+_worker_macros = None
+
+
+def _macros(settings):
+    """The mined macros (lists of action indices, one per step) named by Settings.macros, loaded once per worker."""
+    global _worker_macros
+    if _worker_macros is None:
+        _worker_macros = json.loads(Path(settings.macros).read_text()) if settings.macros else []
+    return _worker_macros
 
 
 def _extras(emulator, settings):

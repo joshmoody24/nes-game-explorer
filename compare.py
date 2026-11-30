@@ -19,7 +19,9 @@ from pathlib import Path
 
 import numpy as np
 
-from bench import WALLS
+import checkpoints
+
+from bench import PROGRESS, WALLS
 from emulator import Emulator
 from explorers import ROM
 
@@ -57,9 +59,10 @@ def run_once(name, label, args, wall, seed):
         cached.write_text(json.dumps({"frames": "crashed", "cells": 0}))  # e.g. killed at RUN_MEMORY: counts as not breaking the wall
         return "crashed", 0
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    states = pickle.loads(zlib.decompress((directory / "checkpoint.pkl.z").read_bytes()))["states"]
+    states = checkpoints.load(directory / "checkpoint.pkl.z")["states"]
     frames = int(np.load(directory / "segments.npz")["frames"].sum()) if any(test(emulator.view(s)) for s in states) else None
-    cells = map_cells(emulator, states)
+    # "cells": map cells reached, or the wall's own progress score where it has one (bench.PROGRESS, e.g. boss damage)
+    cells = PROGRESS[wall]([emulator.view(s) for s in states], test) if wall in PROGRESS else map_cells(emulator, states)
     cached.write_text(json.dumps({"frames": frames, "cells": cells}))
     (directory / "checkpoint.pkl.z").unlink()  # the result is all a comparison needs; checkpoints are big
     return frames, cells

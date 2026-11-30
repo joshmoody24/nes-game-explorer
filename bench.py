@@ -37,7 +37,27 @@ WALLS = {
     # From the game's start: through the first corridor's door into the first shaft (map column 11). Not a wall a
     # hand-place chain picked, so it doesn't favor either kind of place.
     "first-shaft":    ("cache/power-on.state", lambda v: int(v[MAP_X]) == 11),
+    # Skill walls from saves the full-game chains really reached (Nov 29-30), where they stalled without hand steps:
+    # carry missiles back up to the Long Beam's red door; fight Kraid from an arrival at 40 energy; finish Ridley
+    # from 112 HP with 50 energy. See PROGRESS for how far a run got when it didn't break one.
+    "long-beam":      ("cache/start-first-missiles.state", lambda v: int(v[at(0x6878)]) & 0x04),
+    "kraid-kill":     ("cache/chain-kraid-room.state", lambda v: v[at(0x687B)] & 3),
+    "ridley-kill":    ("cache/chain-ridley-low.state", lambda v: v[at(0x687C)] & 3),
 }
+BOSS_HP, BOSS_FLAG = 0x040B, 0x040F  # enemy slot 0's health and mini-boss flag (bit 6): diagnostic only
+
+
+def boss_damage(start_hp):
+    """A fight's progress: health taken off the boss (all of it once he's gone) over the run's saves."""
+    def progress(views, test):
+        if any(test(v) for v in views):
+            return start_hp
+        present = [int(v[BOSS_HP]) for v in views if int(v[BOSS_FLAG]) & 0x40]
+        return start_hp - min(present) if present else 0
+    return progress
+
+
+PROGRESS = {"kraid-kill": boss_damage(96), "ridley-kill": boss_damage(112)}  # other walls: map cells reached
 
 if __name__ == "__main__":
     name, seed = sys.argv[1], sys.argv[2]
