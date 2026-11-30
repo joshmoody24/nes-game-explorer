@@ -1679,3 +1679,8 @@ the state-level danger prediction to choose which states to keep and explore fro
   then 8 empty chunks. Every empty stall still raised the generation (58): the oldest saves weighed 1/3,500, so
   attention narrowed to the last few saves. Fixed: only stalls that found something age the archive; continuing with
   FADE_POWER=1. Also: runs/ hit its 50 GB cap (600 MB+ per chunk archive); a fading chain now deletes old chunks.
+- ac-hs4 (gentler fading, ages only on productive stalls): 406 rooms by chunk 77 (time cap), same 5 items, 2 tanks,
+  20 max missiles, **no bosses**. The archive reaches both boss rooms but weak (Kraid room: best 10 missiles / 40
+  energy; Ridley room: 2 / 45); 40M-frame fight layers from those saves beat neither. Favoring the richest saves
+  (--capable-bytes 4215,263,4217 --favor-capable 0.5, 4 workers, 20 min from the Kraid-room save) farmed 40 -> 96
+  energy, no kill (the old honest kill came from ~299). Next: chain with rich-favoring + records as discoveries.
