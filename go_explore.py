@@ -9,6 +9,8 @@ Usage: python go_explore.py <run name> [--minutes M] [--workers N] [settings fla
 
 import argparse
 import dataclasses
+
+import checkpoints
 import json
 import os
 import pickle
@@ -248,7 +250,7 @@ def capability_of(memory, settings):
 
 def resumed_archive(run_name, settings, emulator, first=0):
     """An earlier run's saved states from index first on, re-sorted into places under the current settings."""
-    saved = pickle.loads(zlib.decompress((RUNS / run_name / "checkpoint.pkl.z").read_bytes()))
+    saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z")
     archive = Archive()
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
     places = saved.get("places") or [None] * len(saved["states"])
@@ -292,9 +294,8 @@ def checkpoint(run_dir, archive, segment_log, recordings):
     Plain data only, so a checkpoint loads without this module. segments.npz has one row per segment:
     the archive index it started from, how many new places it added, and its frames.
     """
-    temporary = run_dir / "checkpoint.tmp"
-    temporary.write_bytes(zlib.compress(pickle.dumps(dataclasses.asdict(archive)), level=1))
-    temporary.rename(run_dir / "checkpoint.pkl.z")
+    # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
+    checkpoints.save(run_dir / "checkpoint.pkl.z", {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive)})
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
 

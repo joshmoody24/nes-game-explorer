@@ -9,6 +9,7 @@ Usage: [CONTINUE_RUN=<run> CONTINUE_AFTER=<index>] python autochain.py <name> <s
 import json, os, pickle, shutil, subprocess, sys, zlib
 from pathlib import Path
 
+import checkpoints
 from controls import FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
@@ -42,7 +43,7 @@ def rooms_of(run, first=0):
 
 
 def load(run):
-    return pickle.loads(zlib.decompress((Path("runs") / run / "checkpoint.pkl.z").read_bytes()))
+    return checkpoints.load_run(run)
 
 
 def last_metrics(run):
@@ -67,7 +68,7 @@ def discovery(place):
 def write_subset(run, saved, keep):
     (Path("runs") / run).mkdir(parents=True, exist_ok=True)
     subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths", "positions")}
-    (Path("runs") / run / "checkpoint.pkl.z").write_bytes(zlib.compress(pickle.dumps(subset)))
+    checkpoints.save(Path("runs") / run / "checkpoint.pkl.z", subset)
 
 
 def holdings_after_idle(emulator, state):

@@ -10,6 +10,8 @@ import os
 
 import numpy as np
 
+import checkpoints
+
 from controls import FRAMES_PER_STEP, actions
 from emulator import TURBO, TURBO_BUTTONS, Emulator
 from explorers import ROM
@@ -18,7 +20,7 @@ SCALE = 3
 
 
 def archive(run):
-    return pickle.loads(zlib.decompress((Path("runs") / run / "checkpoint.pkl.z").read_bytes()))
+    return checkpoints.load_run(run)
 
 
 def full_path(saved, index, earlier, start_of):
