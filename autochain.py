@@ -71,6 +71,7 @@ def discovery(place):
 def write_subset(run, saved, keep):
     (Path("runs") / run).mkdir(parents=True, exist_ok=True)
     subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths", "positions")}
+    subset.update({k: saved[k] for k in ("route_parent", "route_tail", "route_length") if k in saved})  # paths are route ids
     checkpoints.save(Path("runs") / run / "checkpoint.pkl.z", subset)
 
 

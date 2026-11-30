@@ -11,6 +11,7 @@ import argparse
 import dataclasses
 
 import checkpoints
+from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
 import os
 import pickle
@@ -53,7 +54,8 @@ class Archive:
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(Settings.turbo)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    paths: list = field(default_factory=list)
+    paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
+    routes: Routes = field(default_factory=Routes)
     holdings: list = field(default_factory=list)  # see explorers.holdings
     active: list = field(default_factory=list)  # False once another visit to the same place beats it
     deaths: list = field(default_factory=list)  # segments started from each visit that ended in game over
@@ -92,13 +94,13 @@ class Archive:
     fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
     def path_length(self, i):
-        return UNKNOWN_PATH_LENGTH if self.paths[i] is None else len(self.paths[i])
+        return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
-        visit = (held, UNKNOWN_PATH_LENGTH if path is None else len(path))
+        visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
         visits = self.index.get(place, [])
         if any(self.active[i] and beats((self.holdings[i], self.path_length(i)), visit) for i in visits):
             return None
@@ -255,6 +257,10 @@ def resumed_archive(run_name, settings, emulator, first=0):
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
     places = saved.get("places") or [None] * len(saved["states"])
     paths = saved.get("paths") or [None] * len(saved["states"])
+    if "route_tail" in saved:
+        archive.routes = Routes.from_data(saved)
+    else:
+        archive.routes, paths = routes_from_paths(paths, saved.get("parents"))
     positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
     generations = saved.get("generations") or [0] * len(saved["states"])
     styles = saved.get("styles") or [None] * len(saved["states"])
@@ -295,7 +301,8 @@ def checkpoint(run_dir, archive, segment_log, recordings):
     the archive index it started from, how many new places it added, and its frames.
     """
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
-    checkpoints.save(run_dir / "checkpoint.pkl.z", {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive)})
+    data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name != "routes"}
+    checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()})
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
 
@@ -446,7 +453,7 @@ def main():
     else:
         archive = Archive()
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=b"",
+        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=archive.routes.add(ROOT, b""),
                       capability=capability_of(memory, settings))
     archive.familiar = familiar_counts(args.familiar, start, emulator)
     archive.fertility = args.fertility
@@ -510,7 +517,7 @@ def main():
                 outcomes = []
                 for place, (state, length, held, position) in segment.found.items():
                     outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), style=segment.style, scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None, path=
-                                                  None if start_path is None else start_path + segment.actions[:length - len(start_path)], position=position))
+                                                  None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(state)):
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)

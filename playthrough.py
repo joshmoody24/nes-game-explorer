@@ -11,6 +11,7 @@ import os
 import numpy as np
 
 import checkpoints
+from routes import visit_buttons
 
 from controls import FRAMES_PER_STEP, actions
 from emulator import TURBO, TURBO_BUTTONS, Emulator
@@ -25,7 +26,7 @@ def archive(run):
 
 def full_path(saved, index, earlier, start_of):
     """The buttons from the first run's start to saved's save index, joining legs through earlier runs."""
-    path = bytes(saved["paths"][index])
+    path = bytes(visit_buttons(saved, index))
     start = start_of(saved)
     for previous in earlier:
         if start in previous["states"]:
