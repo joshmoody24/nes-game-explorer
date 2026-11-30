@@ -1711,3 +1711,8 @@ the state-level danger prediction to choose which states to keep and explore fro
   left), adaptive compare: **kraid-kill better (+6.8 HP/seed, 95% +3.2 to +10.4, 7/8 seeds)**, long-beam no difference
   (-0.8 cells), ridley-kill still open at 12 seeds (-3.5, kills 1 vs 2). Each macro set helps the situation it was
   mined from: travel macros travel, record macros fights. Next: both sets together.
+- **Both macro sets together** (29 macros): long-beam better (+9.2 cells, 95% +5.0 to +13.0, 8 seeds); kraid-kill
+  flat (+0.2): the record macros' fight gain is diluted. Ridley noisy throughout (a kill = 112 points). Josh: a
+  net-good change is fine even if small things get slightly worse. Full-game stalls were fights, and styles already
+  got the chains through the Long Beam door, so the full run (ac-m1, power-on, no hand steps) uses record macros
+  alone; items dropped from --capable-bytes (value ranks of item flags favored lineages missing items).
