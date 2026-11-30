@@ -129,7 +129,12 @@ if __name__ == "__main__":
             # A fading chain resumes each chunk from the one before, and every save's path runs from the start state, so
             # older chunks' archives (0.5 GB+ each) are dead weight; runs/ has a disk cap.
             shutil.rmtree(Path("runs") / f"{name}/c{chunk - 2:02d}", ignore_errors=True)
-        if stalled and (FADE or FADE_POWER):
+        if stalled and (FADE or FADE_POWER) and found == 0:
+            # Age is counted in discoveries: a chunk that found nothing gives nothing new to turn to, and ageing everything
+            # anyway narrowed attention to the last few saves (generation 58 after a dry spell: tunnel vision).
+            print("  nothing new: generation stays", flush=True)
+            run, resume_after, previous_found = new_run, 0, None
+        elif stalled and (FADE or FADE_POWER):
             layer += 1
             oldest = FADE ** layer if FADE else (1 + layer) ** -FADE_POWER
             print(f"  generation {layer}: the oldest saves now weigh {oldest:g} of new ones", flush=True)
