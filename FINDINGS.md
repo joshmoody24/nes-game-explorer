@@ -1684,3 +1684,10 @@ the state-level danger prediction to choose which states to keep and explore fro
   energy; Ridley room: 2 / 45); 40M-frame fight layers from those saves beat neither. Favoring the richest saves
   (--capable-bytes 4215,263,4217 --favor-capable 0.5, 4 workers, 20 min from the Kraid-room save) farmed 40 -> 96
   energy, no kill (the old honest kill came from ~299). Next: chain with rich-favoring + records as discoveries.
+- **Ridley beaten from the chain's position**: chain archive (ac-hs8/c19) had Ridley down to 112 HP only in old,
+  faded saves. A fresh 15-min layer from the lowest-HP save (rf): 112 -> 99 but at 2 energy; one ratchet round
+  (lowest-HP save with >= 30 energy, 5 min x 4 workers, rc1): **Ridley dead** (7,165 saves). Picking a fight by
+  records doesn't generalize: Ridley's HP byte (1035) is the shared enemy-0 HP slot, with records in hundreds of
+  rooms, and the most-improved records are timers. Hand step (temporary, to automate in clean-up): ratchet layers
+  in front of a boss. New chain ac-pr1 from the richest post-Ridley save (99 energy, 85 missiles); video legs kept
+  in ~/keep-legs (hs8c19 -> rf -> rc1).
