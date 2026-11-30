@@ -117,7 +117,6 @@ if __name__ == "__main__":
             args += ["--fade-power", str(FADE_POWER), "--generation", str(layer)]
         if history:
             args += ["--familiar", ",".join(history)]
-        carried = len(load(run)["states"]) - resume_after if run else 0
         subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         m = last_metrics(new_run)
         now = rooms_of(new_run)  # rooms only: record places churn by the hundred and made stalls noisy
