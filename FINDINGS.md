@@ -1707,3 +1707,7 @@ the state-level danger prediction to choose which states to keep and explore fro
   seeds better)**; ridley-kill +3.3 HP (7/5; kills 3 vs 4, median 1.28M vs 7.2M frames); kraid-kill -2.0 HP (4/7).
   Macros help getting around; no clear effect on fights (they were mined mostly from travel). Next: macros mined
   only from record-setting tries (ONLY_RECORDS=1), compare now stops each (arm, wall) as soon as it's settled.
+- **Record-mined macros** (ONLY_RECORDS=1: 110K tries that set a record; mostly duck-jump-shoot and turbo jump-shoot
+  left), adaptive compare: **kraid-kill better (+6.8 HP/seed, 95% +3.2 to +10.4, 7/8 seeds)**, long-beam no difference
+  (-0.8 cells), ridley-kill still open at 12 seeds (-3.5, kills 1 vs 2). Each macro set helps the situation it was
+  mined from: travel macros travel, record macros fights. Next: both sets together.
