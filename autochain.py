@@ -23,8 +23,11 @@ FADE = float(os.environ.get("FADE", 0))
 FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
 
 
+RECORDS_COUNT = os.environ.get("RECORDS_COUNT") == "1"  # count new records (e.g. a boss's lowest health) as discoveries
+
+
 def _rooms(run, first=0):
-    return {room(p) for p in load(run)["places"][first:]}
+    return {(discovery if RECORDS_COUNT else room)(p) for p in load(run)["places"][first:]}
 
 
 def _top_generation(run):
