@@ -1701,3 +1701,9 @@ the state-level danger prediction to choose which states to keep and explore fro
   ratchet); the rest on walls that need a reused skill, not more coverage: carrying missiles to a door (solved
   generically by evolving button styles), building up energy and fighting a boss (not solved generically), keeping
   items while pushing on (not solved). ~430M frames/hour on the thinkpad; power-on to Ridley took ~3-4B frames.
+- **Mined macros** (mine_macros.py over 462K successful tries of the chain archive; 16 two-run sequences, lift ~2x,
+  e.g. turbo shoot-up then jump-shoot sideways; --macros, styles choose among buttons + macros), skill walls from
+  chain saves, 16 paired seeds, 10M frames, hand places + styles + long tries: **long-beam +11.5 map cells (16/16
+  seeds better)**; ridley-kill +3.3 HP (7/5; kills 3 vs 4, median 1.28M vs 7.2M frames); kraid-kill -2.0 HP (4/7).
+  Macros help getting around; no clear effect on fights (they were mined mostly from travel). Next: macros mined
+  only from record-setting tries (ONLY_RECORDS=1), compare now stops each (arm, wall) as soon as it's settled.
