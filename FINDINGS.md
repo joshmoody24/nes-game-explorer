@@ -1675,3 +1675,7 @@ the state-level danger prediction to choose which states to keep and explore fro
 - ac-hs1 continued: **Bombs at chunk 35** (~1B frames). Chunks 17-34 found 0-1 new rooms each; every one counted as
   a stall, so fading reached generation 23.
 - ac-hs1: **Ice Beam and Kraid's area at chunk 54** (~1.5B frames), 154 rooms; archive 118K places, 18G in use.
+- ac-hs2/3: Ridley's area (all four areas before Tourian), 346 rooms, 2 tanks, 15 max missiles, 5 items, no bosses;
+  then 8 empty chunks. Every empty stall still raised the generation (58): the oldest saves weighed 1/3,500, so
+  attention narrowed to the last few saves. Fixed: only stalls that found something age the archive; continuing with
+  FADE_POWER=1. Also: runs/ hit its 50 GB cap (600 MB+ per chunk archive); a fading chain now deletes old chunks.
