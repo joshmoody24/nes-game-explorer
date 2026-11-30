@@ -6,11 +6,12 @@ few iterations:
 - each run records frames to break its wall, or None for "more than the cap", not just pass/fail, and how many map
   cells it reached (read from the game's map bytes by the referee only; the explorer never sees it): a continuous
   score that separates configs with far fewer seeds than pass/fail on a hard wall;
-- runs go in batches; after each, a bootstrap interval on walls broken per seed (arm minus baseline) settles an arm
-  when it excludes 0 (better / worse) or fits inside +-MARGIN (no difference worth having). An arm is only ever
-  written off (worse, or no difference) after MIN_SEEDS_TO_REJECT seeds, so luck can't kill an idea.
+- runs go in rounds of ROUND seeds; after each, every (arm, wall) pair is judged on its own, by a bootstrap interval
+  on the paired score difference (map cells, or the wall's progress score): better once it excludes 0 from above
+  (MIN_SEEDS_BETTER seeds), worse once it does from below, or no difference once it fits inside +-10% of the
+  baseline's mean (both MIN_SEEDS_SETTLE seeds). Settled pairs stop running; MAX_SEEDS caps the rest.
 Usage: python compare.py <name> "baseline=<args>" "arm1=<args>" ["arm2=<args>" ...] -- [wall ...]
-Env: COMPARE_PARALLEL (runs at once, default 15), COMPARE_BATCH (seeds per batch, default 15), COMPARE_MAX_BATCHES,
+Env: COMPARE_PARALLEL (runs at once, default 15), COMPARE_ROUND (seeds per round, default 4), COMPARE_MAX_SEEDS (32),
 BENCH_MAX_FRAMES (cap per wall run, default 2e6).
 """
 import json, os, pickle, subprocess, sys, zlib
@@ -26,11 +27,11 @@ from emulator import Emulator
 from explorers import ROM
 
 PARALLEL = int(os.environ.get("COMPARE_PARALLEL", 15))
-BATCH = int(os.environ.get("COMPARE_BATCH", 15))
-MAX_BATCHES = int(os.environ.get("COMPARE_MAX_BATCHES", 4))
+ROUND = int(os.environ.get("COMPARE_ROUND", 4))  # seeds per round; every (arm, wall) is judged after each
+MAX_SEEDS = int(os.environ.get("COMPARE_MAX_SEEDS", 32))
+MIN_SEEDS_BETTER, MIN_SEEDS_SETTLE = 6, 8  # "better" needs fewer: a wrong "better" gets caught by the next experiment
+MARGIN_SHARE = 0.1  # a score difference under 10% of the baseline's mean isn't worth having
 MAX_FRAMES = int(float(os.environ.get("BENCH_MAX_FRAMES", 2e6)))
-MARGIN = 0.25  # walls per seed: a smaller difference isn't worth having
-MIN_SEEDS_TO_REJECT = 30
 RUN_MEMORY = os.environ.get("COMPARE_RUN_MEMORY", "1500M")  # per run: a scheme whose places explode kills only itself
 COMMON = "--turbo --repeat-probability 0.99 --repeat-spread 0.09 --novel-values --keep-more 4217,263 --workers 1"
 
@@ -85,43 +86,39 @@ if __name__ == "__main__":
     baseline = next(iter(arms))
     print(f"{name}: baseline {baseline} vs {list(arms)[1:]}, walls {walls}, cap {MAX_FRAMES / 1e6:.1f}M frames", flush=True)
     results, cells, verdicts, rng = {}, {}, {}, np.random.default_rng(0)
-    for batch in range(MAX_BATCHES):
-        open_arms = [label for label in arms if label == baseline or label not in verdicts]
-        if open_arms == [baseline]:
+    rivals = [label for label in arms if label != baseline]
+    for round_ in range(MAX_SEEDS // ROUND):
+        open_pairs = [(label, wall) for label in rivals for wall in walls if (label, wall) not in verdicts]
+        if not open_pairs:
             break
-        seeds = range(1 + batch * BATCH, 1 + (batch + 1) * BATCH)
-        jobs = [(label, wall, seed) for seed in seeds for wall in walls for label in open_arms]
+        seeds = range(1 + round_ * ROUND, 1 + (round_ + 1) * ROUND)
+        open_walls = sorted({wall for _, wall in open_pairs}, key=walls.index)
+        jobs = [(label, wall, seed) for seed in seeds for wall in open_walls
+                for label in [baseline] + [l for l in rivals if (l, wall) in open_pairs]]
         with ThreadPoolExecutor(PARALLEL) as pool:
             for job, (frames, reached) in zip(jobs, pool.map(lambda j: run_once(name, j[0], arms[j[0]], j[1], j[2]), jobs)):
                 results[job], cells[job] = frames, reached
         print(f"--- after {seeds[-1]} seeds", flush=True)
-        for label in open_arms:
-            seen = sorted({s for l, _, s in results if l == label})
-            per_wall = []
-            for wall in walls:
-                got = [results[(label, wall, s)] for s in seen]
-                times = sorted(f for f in got if broken(f))
-                per_wall.append(f"{wall} {len(times)}/{len(got)}" + (f" med {np.median(times) / 1e6:.2f}M" if times else ""))
-            line = f"  {label}: " + " | ".join(per_wall)
-            if label != baseline:
-                difference = np.array([sum(broken(results[(label, w, s)]) for w in walls) -
-                                       sum(broken(results[(baseline, w, s)]) for w in walls) for s in seen])
-                low, high = bootstrap(difference, rng)
-                line += f" || vs {baseline}: {difference.mean():+.2f} walls/seed (95% {low:+.2f} to {high:+.2f})"
-                more = np.array([cells[(label, w, s)] - cells[(baseline, w, s)] for w in walls for s in seen])
-                cell_low, cell_high = bootstrap(more, rng)
-                line += f", {more.mean():+.1f} map cells/run (95% {cell_low:+.1f} to {cell_high:+.1f})"
-                if low > 0:
-                    verdicts[label] = "better"
-                elif len(seen) >= MIN_SEEDS_TO_REJECT and high < 0:
-                    verdicts[label] = "worse"
-                elif len(seen) >= MIN_SEEDS_TO_REJECT and -MARGIN < low and high < MARGIN:
-                    verdicts[label] = "no difference"
-                if label in verdicts:
-                    line += f"  => {verdicts[label]}"
-            print(line, flush=True)
-        Path(f"runs/compare/{name}/results.json").write_text(json.dumps({f"{l}|{w}|{s}": f for (l, w, s), f in results.items()}))
-    for label in arms:
-        if label != baseline:
-            print(f"verdict {label}: {verdicts.get(label, 'undecided')}", flush=True)
+        for label, wall in open_pairs:
+            seen = sorted(s for l, w, s in results if l == label and w == wall)
+            base = np.array([cells[(baseline, wall, s)] for s in seen], float)
+            difference = np.array([cells[(label, wall, s)] for s in seen], float) - base
+            low, high = bootstrap(difference, rng)
+            margin = max(MARGIN_SHARE * abs(base.mean()), 1.0)
+            passes = sum(broken(results[(label, wall, s)]) for s in seen), sum(broken(results[(baseline, wall, s)]) for s in seen)
+            if len(seen) >= MIN_SEEDS_BETTER and low > 0:
+                verdicts[(label, wall)] = "better"
+            elif len(seen) >= MIN_SEEDS_SETTLE and high < 0:
+                verdicts[(label, wall)] = "worse"
+            elif len(seen) >= MIN_SEEDS_SETTLE and -margin < low and high < margin:
+                verdicts[(label, wall)] = "no difference worth having"
+            elif len(seen) >= MAX_SEEDS:
+                verdicts[(label, wall)] = "undecided at the seed cap"
+            print(f"  {label} on {wall}: {difference.mean():+.1f} score/seed vs {baseline} (95% {low:+.1f} to {high:+.1f}; "
+                  f"margin +-{margin:.1f}) over {len(seen)} seeds; passed {passes[0]} vs {passes[1]}"
+                  + (f"  => {verdicts[(label, wall)]}" if (label, wall) in verdicts else ""), flush=True)
+        Path(f"runs/compare/{name}/results.json").write_text(json.dumps({f"{l}|{w}|{s}": [f, cells[(l, w, s)]] for (l, w, s), f in results.items()}))
+    for label in rivals:
+        for wall in walls:
+            print(f"verdict {label} on {wall}: {verdicts.get((label, wall), 'undecided')}", flush=True)
     print("COMPARE DONE", flush=True)
