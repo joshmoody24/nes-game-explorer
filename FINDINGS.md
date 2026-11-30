@@ -1691,3 +1691,13 @@ the state-level danger prediction to choose which states to keep and explore fro
   rooms, and the most-improved records are timers. Hand step (temporary, to automate in clean-up): ratchet layers
   in front of a boss. New chain ac-pr1 from the richest post-Ridley save (99 energy, 85 missiles); video legs kept
   in ~/keep-legs (hs8c19 -> rf -> rc1).
+- **Post-Ridley chain stalled** (ac-pr1, 60 chunks, ~1.6B frames): 96 rooms in Norfair + Ridley's lair, items only
+  Morph Ball + Bombs. The Ridley-killing lineage never had High Jump / Ice Beam: capability ranked the items byte by
+  value, not by how many items it holds, so a save could rank "rich" while missing items. A ratchet from the 24
+  High Jump fight saves had no start (none held >= 30 energy). Both chains rest on a hand step (choosing the boss
+  fight and its start save), which doesn't meet the goal (no specialization shortcuts); stopped.
+- **Where the time went (Nov 28-30):** about half on my bugs and dead ends (resume dropped positions, layers from
+  dying saves, memory blowups from whole-path storage and archive copies, disk cap, self-killing restarts, a broken
+  ratchet); the rest on walls that need a reused skill, not more coverage: carrying missiles to a door (solved
+  generically by evolving button styles), building up energy and fighting a boss (not solved generically), keeping
+  items while pushing on (not solved). ~430M frames/hour on the thinkpad; power-on to Ridley took ~3-4B frames.
