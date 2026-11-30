@@ -5,13 +5,14 @@ The explorer picks each run independently, so a sequence seen far more often tha
 frequencies is structure that selection kept. The top ones, scored count * log(lift), become extra choices.
 Usage: python mine_macros.py <out.json> <run> [<run> ...]
 """
-import json, math, pickle, sys
+import json, math, os, pickle, sys
 from collections import Counter
 from pathlib import Path
 
 import checkpoints
 
 SIZES, TOP, MIN_COUNT, MAX_TRY = (2, 3, 4), 16, 50, 400
+ONLY_RECORDS = os.environ.get("ONLY_RECORDS") == "1"
 
 
 def runs_of(buttons):
@@ -57,7 +58,11 @@ if __name__ == "__main__":
     for run in runs:
         with open(Path("runs") / run / "checkpoint.pkl.z", "rb") as file:
             saved = pickle.load(checkpoints._Inflating(file))  # states left compressed: only routes are needed
-        tries += [t for t in saved.get("route_tail", []) if 0 < len(t) <= MAX_TRY]
+        if ONLY_RECORDS:  # only the tries that set a record (a rarely changing byte's new extreme, e.g. a boss's health)
+            nodes = {saved["paths"][i] for i, p in enumerate(saved["places"]) if p[0] == "record" and saved["paths"][i] is not None}
+            tries += [saved["route_tail"][n] for n in nodes if 0 < len(saved["route_tail"][n]) <= MAX_TRY]
+        else:
+            tries += [t for t in saved.get("route_tail", []) if 0 < len(t) <= MAX_TRY]
     top = mine(tries)
     for score, gram, count, lift in top:
         print(f"{gram}  count {count}  lift {lift:.1f}  steps {len(expand(gram))}")
