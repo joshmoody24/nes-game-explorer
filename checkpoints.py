@@ -53,8 +53,13 @@ class _Deflating:
 
 
 def load(path):
+    """A checkpoint as plain data, its states raw (go_explore keeps them compressed: see Archive.states_compressed)."""
     with open(path, "rb") as file:
-        return pickle.load(_Inflating(file))
+        data = pickle.load(_Inflating(file))
+    if data.get("states_compressed"):
+        data["states"] = [zlib.decompress(s) for s in data["states"]]
+        data["states_compressed"] = False
+    return data
 
 
 def load_run(run):

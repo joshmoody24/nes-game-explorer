@@ -54,6 +54,8 @@ class Archive:
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(Settings.turbo)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
+    # Each visit's save state, zlib-compressed (21 KB -> 7 KB; 300K+ saves didn't fit the memory cap raw); see state().
+    states_compressed: bool = True
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     holdings: list = field(default_factory=list)  # see explorers.holdings
@@ -93,6 +95,9 @@ class Archive:
     capable_fade: float = 1.0
     fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
+    def state(self, i):
+        return zlib.decompress(self.states[i])
+
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
@@ -110,7 +115,7 @@ class Archive:
             slot, *others = beaten
             for i in others:
                 self.active[i] = False
-            self.states[slot], self.paths[slot], self.holdings[slot] = state, path, held
+            self.states[slot], self.paths[slot], self.holdings[slot] = zlib.compress(state, 1), path, held
             self.positions[slot] = position
             self.generations[slot] = self.generation
             self.capability[slot] = capability
@@ -126,7 +131,7 @@ class Archive:
         self.place_of.append(number)
         self.index.setdefault(place, []).append(len(self.places))
         self.places.append(place)
-        self.states.append(state)
+        self.states.append(zlib.compress(state, 1))
         self.positions.append(position)
         self.generations.append(self.generation)
         self.capability.append(capability)
@@ -484,7 +489,7 @@ def main():
     def assign(worker_index):
         index = archive.choose(rng)
         start_paths[worker_index] = archive.paths[index]
-        explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
+        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates)
 
     for worker_index in range(explorers.count):
