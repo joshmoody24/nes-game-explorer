@@ -42,6 +42,11 @@ def _rooms(run, first=0):
 
 
 def _top_generation(run):
+    # A chunk stamps its new saves with the generation it ran with (config.json), the highest any of its saves holds;
+    # loading the whole archive for this one number took minutes.
+    config = json.loads((Path("runs") / run / "config.json").read_text())
+    if "generation" in config:
+        return config["generation"]
     return max(checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False).get("generations") or [0])
 
 
