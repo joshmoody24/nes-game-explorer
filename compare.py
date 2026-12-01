@@ -62,7 +62,7 @@ def run_once(name, label, args, wall, seed):
         return "crashed", 0
     with SCORING:  # one thread at a time: the emulator core is one shared library with global state (threads segfaulted)
         emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-        states = checkpoints.load(directory / "checkpoint.pkl.z")["states"]
+        states = [s for s in checkpoints.load(directory / "checkpoint.pkl.z")["states"] if s]  # b"": a retired record
         frames = int(np.load(directory / "segments.npz")["frames"].sum()) if any(test(emulator.view(s)) for s in states) else None
         # "cells": map cells reached, or the wall's own progress score where it has one (bench.PROGRESS, e.g. boss damage)
         cells = PROGRESS[wall]([emulator.view(s) for s in states], test) if wall in PROGRESS else map_cells(emulator, states)
