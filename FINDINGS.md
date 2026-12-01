@@ -1721,3 +1721,10 @@ the state-level danger prediction to choose which states to keep and explore fro
   (globally not rare, 3-4 records in a fight); now 17-36. Paired, adaptive (5M frames, laptop): **ridley-kill better,
   +57 HP/seed (95% +42 to +73), kills 2 vs 0 over 8 seeds**; kraid-kill open (+0.5). One-seed threshold scan: 0.2%
   4 HP records, 5% 17, 20% 16, none 9 (86% of saves became junk records): rarity still filters.
+- **Unit back** (network outage, never rebooted; 377K frames/s with 22 workers, ~3x the thinkpad). Roles: unit =
+  full runs, thinkpad = bench, laptop = lightest (<= 2 processes while Josh works). The laptop has a load cliff: 8
+  processes ran ~7x slower each. compare.py's recurring segfault: concurrent emulators scoring in threads (fixed).
+- **Long Beam door, from an armed save beside it (ac-m4, 10 missiles, 99 energy), 4M frames**: simple (hand + styles
+  + long tries) got the Long Beam in 7 of 18 runs (fastest 0.1M frames); the full settings (+ macros, fight records,
+  kind shares, rich favoring) in 1 of 16. The full run's stall at this door is the settings, not search depth.
+  Ablation running (each addition alone vs simple, scored on passes).
