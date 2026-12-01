@@ -42,6 +42,8 @@ WALLS = {
     # from 112 HP with 50 energy. See PROGRESS for how far a run got when it didn't break one.
     "long-beam":      ("cache/start-first-missiles.state", lambda v: int(v[at(0x6878)]) & 0x04),
     "kraid-kill":     ("cache/chain-kraid-room.state", lambda v: v[at(0x687B)] & 3),
+    # Kraid from the full run ac-m11's richest save beside his room (142 energy, 10 missiles): a real arrival.
+    "kraid-arrival":  ("cache/m11-rich-29-10.state", lambda v: v[at(0x687B)] & 3),
     "ridley-kill":    ("cache/chain-ridley-low.state", lambda v: v[at(0x687C)] & 3),
     # Standing armed (10 missiles, 99 energy) in the room beside the Long Beam's red door, from the Nov 30 run ac-m4.
     "long-beam-door": ("cache/door-armed.state", lambda v: int(v[at(0x6878)]) & 0x04),
@@ -59,7 +61,7 @@ def boss_damage(start_hp):
     return progress
 
 
-PROGRESS = {"kraid-kill": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
+PROGRESS = {"kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
             "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here
 
 if __name__ == "__main__":
