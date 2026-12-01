@@ -14,7 +14,7 @@ Usage: python compare.py <name> "baseline=<args>" "arm1=<args>" ["arm2=<args>" .
 Env: COMPARE_PARALLEL (runs at once, default 15), COMPARE_ROUND (seeds per round, default 4), COMPARE_MAX_SEEDS (32),
 BENCH_MAX_FRAMES (cap per wall run, default 2e6).
 """
-import json, os, pickle, subprocess, sys, zlib
+import json, os, pickle, subprocess, sys, threading, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -27,6 +27,7 @@ from emulator import Emulator
 from explorers import ROM
 
 PARALLEL = int(os.environ.get("COMPARE_PARALLEL", 15))
+SCORING = threading.Lock()
 ROUND = int(os.environ.get("COMPARE_ROUND", 4))  # seeds per round; every (arm, wall) is judged after each
 MAX_SEEDS = int(os.environ.get("COMPARE_MAX_SEEDS", 32))
 MIN_SEEDS_BETTER, MIN_SEEDS_SETTLE = 6, 8  # "better" needs fewer: a wrong "better" gets caught by the next experiment
@@ -59,11 +60,12 @@ def run_once(name, label, args, wall, seed):
         cached.parent.mkdir(parents=True, exist_ok=True)
         cached.write_text(json.dumps({"frames": "crashed", "cells": 0}))  # e.g. killed at RUN_MEMORY: counts as not breaking the wall
         return "crashed", 0
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    states = checkpoints.load(directory / "checkpoint.pkl.z")["states"]
-    frames = int(np.load(directory / "segments.npz")["frames"].sum()) if any(test(emulator.view(s)) for s in states) else None
-    # "cells": map cells reached, or the wall's own progress score where it has one (bench.PROGRESS, e.g. boss damage)
-    cells = PROGRESS[wall]([emulator.view(s) for s in states], test) if wall in PROGRESS else map_cells(emulator, states)
+    with SCORING:  # one thread at a time: the emulator core is one shared library with global state (threads segfaulted)
+        emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+        states = checkpoints.load(directory / "checkpoint.pkl.z")["states"]
+        frames = int(np.load(directory / "segments.npz")["frames"].sum()) if any(test(emulator.view(s)) for s in states) else None
+        # "cells": map cells reached, or the wall's own progress score where it has one (bench.PROGRESS, e.g. boss damage)
+        cells = PROGRESS[wall]([emulator.view(s) for s in states], test) if wall in PROGRESS else map_cells(emulator, states)
     cached.write_text(json.dumps({"frames": frames, "cells": cells}))
     (directory / "checkpoint.pkl.z").unlink()  # the result is all a comparison needs; checkpoints are big
     return frames, cells
