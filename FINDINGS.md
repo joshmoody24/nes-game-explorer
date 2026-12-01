@@ -1728,3 +1728,6 @@ the state-level danger prediction to choose which states to keep and explore fro
   + long tries) got the Long Beam in 7 of 18 runs (fastest 0.1M frames); the full settings (+ macros, fight records,
   kind shares, rich favoring) in 1 of 16. The full run's stall at this door is the settings, not search depth.
   Ablation running (each addition alone vs simple, scored on passes).
+- **Door ablation** (each addition alone vs simple, passes from the armed door save, 4M frames): simple 5/11, +macros
+  6/10, +fight records 4/10, **+rich favoring 0/8**. Favoring the saves that hold the most missiles/energy starves the
+  lineages that spend missiles on the door. Dropped from the full run (ac-m6 on the unit, continued from ac-m5).
