@@ -52,11 +52,12 @@ class _Deflating:
         self._file.write(self._deflate.flush())
 
 
-def load(path):
-    """A checkpoint as plain data, its states raw (go_explore keeps them compressed: see Archive.states_compressed)."""
+def load(path, raw_states=True):
+    """A checkpoint as plain data, its states raw (go_explore keeps them compressed: see Archive.states_compressed).
+    raw_states=False leaves them as stored: decompressing all at once held ~3x the archive (go_explore's resume)."""
     with open(path, "rb") as file:
         data = pickle.load(_Inflating(file))
-    if isinstance(data, dict) and data.get("states_compressed"):
+    if raw_states and isinstance(data, dict) and data.get("states_compressed"):
         data["states"] = [zlib.decompress(s) if s else b"" for s in data["states"]]  # b"": a retired record (freed)
         data["states_compressed"] = False
     return data

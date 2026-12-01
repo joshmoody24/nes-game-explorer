@@ -104,7 +104,7 @@ class Archive:
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
-    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None):
+    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
@@ -118,7 +118,7 @@ class Archive:
             slot, *others = beaten
             for i in others:
                 self.active[i] = False
-            self.states[slot], self.paths[slot], self.holdings[slot] = zlib.compress(state, 1), path, held
+            self.states[slot], self.paths[slot], self.holdings[slot] = stored or zlib.compress(state, 1), path, held
             self.positions[slot] = position
             self.generations[slot] = self.generation
             self.capability[slot] = capability
@@ -134,7 +134,7 @@ class Archive:
         self.place_of.append(number)
         self.index.setdefault(place, []).append(len(self.places))
         self.places.append(place)
-        self.states.append(zlib.compress(state, 1))
+        self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
         self.positions.append(position)
         self.generations.append(self.generation)
         self.capability.append(capability)
@@ -279,7 +279,8 @@ def capability_of(memory, settings):
 
 def resumed_archive(run_name, settings, emulator, first=0):
     """An earlier run's saved states from index first on, re-sorted into places under the current settings."""
-    saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z")
+    saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
+    compressed = saved.get("states_compressed", False)
     archive = Archive()
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
     places = saved.get("places") or [None] * len(saved["states"])
@@ -295,10 +296,11 @@ def resumed_archive(run_name, settings, emulator, first=0):
         archive.generation = generation
         if not state:  # a retired record (--supersede-records): nothing left to explore from
             continue
+        stored, state = (state, zlib.decompress(state)) if compressed else (None, state)
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style)
+                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style, stored=stored)
     return archive
 
 
