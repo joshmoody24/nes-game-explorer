@@ -392,6 +392,8 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
     places = saved.get("places") or [None] * len(saved["states"])
     paths = saved.get("paths") or [None] * len(saved["states"])
     routes, paths = (Routes.from_data(saved), paths) if "route_tail" in saved else routes_from_paths(paths, saved.get("parents"))
+    routes, renumbered = routes.subtree(p for p in paths[first:] if p is not None)  # only what the resumed saves use
+    paths = [None if i < first else renumbered[p] if p is not None and p >= 0 else p for i, p in enumerate(paths)]
     if graft:
         offset = archive.routes.graft(routes)
         paths = [p + offset if p is not None and p >= 0 else p for p in paths]

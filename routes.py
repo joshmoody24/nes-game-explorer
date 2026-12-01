@@ -49,6 +49,23 @@ class Routes:
         self.length += other.length
         return offset
 
+    def subtree(self, ids):
+        """
+        Only the routes ids use (and their beginnings), renumbered: (Routes, {old id: new id}). A route's parent is always
+        added before it, so keeping the original order keeps parents first. Without this every focused chunk copied, and
+        every merge grafted, the whole tree: it doubled per cycle (a 264K-save archive took 22 GB).
+        """
+        needed = set()
+        for route in ids:
+            while route is not None and route != ROOT and route not in needed:
+                needed.add(route)
+                route = self.parent[route]
+        order = sorted(needed)
+        renumbered = {old: new for new, old in enumerate(order)}
+        kept = Routes([renumbered[self.parent[o]] if self.parent[o] != ROOT else ROOT for o in order],
+                      [self.tail[o] for o in order], [self.length[o] for o in order])
+        return kept, renumbered
+
     def as_data(self):
         return {"route_parent": self.parent, "route_tail": self.tail, "route_length": self.length}
 

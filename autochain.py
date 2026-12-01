@@ -10,6 +10,7 @@ import json, os, pickle, shutil, subprocess, sys, zlib
 from pathlib import Path
 
 import checkpoints
+from routes import Routes
 from controls import FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
@@ -96,7 +97,10 @@ def discovery(place):
 def write_subset(run, saved, keep):
     (Path("runs") / run).mkdir(parents=True, exist_ok=True)
     subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths", "positions")}
-    subset.update({k: saved[k] for k in ("route_parent", "route_tail", "route_length") if k in saved})  # paths are route ids
+    if "route_tail" in saved:  # paths are route ids: keep only the routes the subset uses (the whole tree doubled per cycle)
+        routes, renumbered = Routes.from_data(saved).subtree(p for p in subset["paths"] if p is not None)
+        subset["paths"] = [renumbered.get(p, p) if p is not None and p >= 0 else p for p in subset["paths"]]
+        subset.update(routes.as_data())
     subset["states_compressed"] = saved.get("states_compressed", False)  # else a resume reads compressed states as raw
     checkpoints.save(Path("runs") / run / "checkpoint.pkl.z", subset)
 
