@@ -1731,3 +1731,9 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Door ablation** (each addition alone vs simple, passes from the armed door save, 4M frames): simple 5/11, +macros
   6/10, +fight records 4/10, **+rich favoring 0/8**. Favoring the saves that hold the most missiles/energy starves the
   lineages that spend missiles on the door. Dropped from the full run (ac-m6 on the unit, continued from ac-m5).
+- **Richest-save bias dropped** (Josh: "sucks that I have to waste my missiles, but it's worth doing sometimes").
+  The keep rule already prefers the save holding more at each place, while a save that spends ammo to reach new
+  ground is new there and gets explored: spending when it pays is built in. A global "be rich" push says spending
+  never pays (0/8 at the Long Beam door). A learned owned-vs-carried weighting was half built (weights came out right:
+  current missiles 0.00, energy 0.00) but finding the owned bytes needed per-save memory and code out of proportion
+  to a problem not yet seen; reverted. Revisit only if a boss stalls for lack of energy.
