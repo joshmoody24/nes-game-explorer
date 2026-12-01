@@ -21,6 +21,7 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from collections import Counter
 import numpy as np
 
 from emulator import Emulator
@@ -79,7 +80,8 @@ class Archive:
     descendants: list = field(default_factory=list)  # all saves descended from each visit
     since_scenery_change: list = field(default_factory=list)  # generations since an ancestor had different scenery
     scenery: list = field(default_factory=list)  # each visit's tile bag (see tile_bag)
-    descendant_weight: float = 0.0  # --descendants: weight by (1 + descendants) ** this; 0 is off
+    descendant_weight: float = 0.0
+    line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
     # Fading (--fade): each visit's generation is the chain stall count when it was found; a visit fade ** (generation
@@ -192,6 +194,12 @@ class Archive:
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
         weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
+        if self.line_momentum:
+            # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
+            # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
+            lines = [(p[1], p[2]) if p[0] == "record" else None for p in self.places]
+            counts = Counter(lines)
+            weights = weights * np.array([counts[line] if line else 1 for line in lines], float) ** self.line_momentum
         if self.kind_shares:
             # Each kind of novelty (map places, records) gets an equal share of attention, split over its own places:
             # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
@@ -358,6 +366,7 @@ def parse_arguments():
     parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
     parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
+    parser.add_argument("--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
@@ -497,6 +506,7 @@ def main():
     archive.coarse_bias = args.coarse_bias
     archive.level_recency = args.level_recency
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
+    archive.line_momentum = args.line_momentum
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
