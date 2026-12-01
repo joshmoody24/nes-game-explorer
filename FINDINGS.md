@@ -1757,3 +1757,17 @@ the state-level danger prediction to choose which states to keep and explore fro
   **momentum 2: +18.4 damage/seed (95% +5.9 to +31.2), best 58 of 96**; still no kill at 1e7 frames. So the fight
   needs both: attention on the moving line, and resources to spend. Momentum 2 added to the full run (it only
   reshuffles the records' half of attention).
+- **Two chain deaths were the disk cap, not memory**: go_explore refuses to start when runs/ is over 50 GB, and
+  autochain sent chunk stderr to /dev/null, so it looked like a kill. autochain now passes stderr through and stops
+  with "never started"; old experiments moved to ~/metroid-old-runs (not deleted); the watchdog also checks disk.
+- **Getting into Kraid's room is the wall, not the fight.** ~10 chunks after reaching (29,9)/(29,10), the run has no
+  place in (29,8), while a fresh 4-min run from one of those saves walks in. 975K places (860K records) leave the
+  door saves a sliver of attention. `--room-first` on the real archive (one 10-min chunk each, resumed from ac-m13/c01):
+  397 vs 396 rooms, 4 vs 3 new map cells, neither entered (29,8): no help.
+- **Throughput on a 1M-save archive** (cProfile of the main process, thinkpad, 14 workers): of 753 s, **300 s writing
+  two checkpoints** (zlib level 1 recompressing states that are already compressed; workers idle meanwhile), 134 s
+  resuming, 97 s recomputing choice weights every 200 choices (0.55 s each). Fixes: checkpoints stored at level 0
+  (152 s -> 14 s, file 7.0 -> 7.9 GB); weights recomputed every max(200, 0.1% of the archive) choices; line momentum
+  counted incrementally. Re-profile: 56.6K tries in the same 6 min (was 34.9K), checkpoints 35 s, weights off the
+  top list; the main process now mostly waits on workers. Unit chunks: 33-36M frames -> 54M after the checkpoint fix
+  alone (11.8K new discoveries vs ~5.5K).
