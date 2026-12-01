@@ -8,6 +8,7 @@ Usage: python go_explore.py <run name> [--minutes M] [--workers N] [settings fla
 """
 
 import argparse
+import ctypes
 import dataclasses
 
 import checkpoints
@@ -602,6 +603,9 @@ def main():
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.prune_recent)
+        # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
+        # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
     else:
         archive = Archive()
         memory = emulator.view(start)
