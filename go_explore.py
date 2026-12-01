@@ -143,7 +143,8 @@ class Archive:
         self.descendants.append(0)
         self.scenery.append(scenery)
         self.since_scenery_change.append(self.since_scenery_change[parent] + 1 if parent >= 0 and scenery is not None and scenery == self.scenery[parent] else 0)
-        ancestor, seen = parent, set()
+        # Walks the whole family line per save (thousands deep late in a run), so only when --descendants uses it.
+        ancestor, seen = (parent if self.descendant_weight else -1), set()
         while ancestor >= 0 and ancestor not in seen:  # a replaced visit can take a descendant as parent: loops
             seen.add(ancestor)
             self.descendants[ancestor] += 1
