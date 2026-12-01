@@ -21,7 +21,6 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from collections import Counter
 import numpy as np
 
 from emulator import Emulator
@@ -81,7 +80,10 @@ class Archive:
     since_scenery_change: list = field(default_factory=list)  # generations since an ancestor had different scenery
     scenery: list = field(default_factory=list)  # each visit's tile bag (see tile_bag)
     descendant_weight: float = 0.0
-    line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this  # --descendants: weight by (1 + descendants) ** this; 0 is off
+    line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this
+    line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
+    line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
+    line_records: list = field(default_factory=list)  # per measure: records it has set  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
     # Fading (--fade): each visit's generation is the chain stall count when it was found; a visit fade ** (generation
@@ -134,6 +136,12 @@ class Archive:
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
         self.place_of.append(number)
+        line = self.line_ids.setdefault((place[1], place[2]), len(self.line_ids)) if place[0] == "record" else -1
+        if line == len(self.line_records):
+            self.line_records.append(0)
+        if line >= 0:
+            self.line_records[line] += 1
+        self.line_of.append(line)
         self.index.setdefault(place, []).append(len(self.places))
         self.places.append(place)
         self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
@@ -197,9 +205,8 @@ class Archive:
         if self.line_momentum:
             # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
-            lines = [(p[1], p[2]) if p[0] == "record" else None for p in self.places]
-            counts = Counter(lines)
-            weights = weights * np.array([counts[line] if line else 1 for line in lines], float) ** self.line_momentum
+            records_set = np.append(np.array(self.line_records, float), 1.0)  # index -1 (not a record): weight 1
+            weights = weights * records_set[np.array(self.line_of)] ** self.line_momentum
         if self.kind_shares:
             # Each kind of novelty (map places, records) gets an equal share of attention, split over its own places:
             # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
