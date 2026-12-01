@@ -348,7 +348,7 @@ class Segment:
     actions: bytes  # index into controls.actions(Settings.turbo) for every step, so it can be replayed exactly
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
-    style: tuple = None  # the button odds (log weights) this try used; what it found inherits them
+    style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
 
 
 def holdings(memory, settings):
@@ -526,6 +526,12 @@ def nearest_center(feature, centers, radius):
     return best if distance[best] <= radius else None
 
 
+def style_values(style):
+    """A style as floats. Stored as float16 bytes: a tuple of ~70 Python floats per save was 1.4 GB of a 1M-save archive
+    (every try mutates its style, so none are shared); older checkpoints hold tuples."""
+    return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
+
+
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
     global _change_counts, _steps_watched, _records, _reference_memory
@@ -546,7 +552,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     choices = len(buttons) + len(macros)
     style = None
     if settings.style_mutation:
-        inherited = np.zeros(choices) if start_style is None else np.resize(np.asarray(start_style), choices)
+        inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
         style = inherited + rng.normal(0, settings.style_mutation, choices)
         odds = np.exp(style - style.max())
         odds /= odds.sum()
@@ -821,7 +827,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         del moves[:-RULER_TRIES]
     probe_frames = carry["probe_frames"] if scrolling else 0  # probes are play too: they count toward the budget
     return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
-                   died, None if style is None else tuple(float(s) for s in style))
+                   died, None if style is None else np.asarray(style, np.float16).tobytes())
 
 
 _worker_extras = None  # per worker process: the place add-ons (they precompute weights once)
