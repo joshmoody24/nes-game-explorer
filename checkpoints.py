@@ -57,7 +57,7 @@ def load(path):
     with open(path, "rb") as file:
         data = pickle.load(_Inflating(file))
     if isinstance(data, dict) and data.get("states_compressed"):
-        data["states"] = [zlib.decompress(s) for s in data["states"]]
+        data["states"] = [zlib.decompress(s) if s else b"" for s in data["states"]]  # b"": a retired record (freed)
         data["states_compressed"] = False
     return data
 

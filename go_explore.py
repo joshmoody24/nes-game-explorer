@@ -93,6 +93,8 @@ class Archive:
     capability: list = field(default_factory=list)
     styles: list = field(default_factory=list)  # each visit's inherited button odds (Settings.style_mutation), or None
     capable_fade: float = 1.0
+    supersede_records: bool = False  # --supersede-records: keep only the RECORDS_KEPT newest records per measure
+    record_lines: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     kind_shares: bool = False  # --kind-shares: map places and records each get half of the attention
     fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
@@ -151,6 +153,14 @@ class Archive:
             ancestor = self.parents[ancestor]
         if parent >= 0:
             self.children[parent] += 1
+        if self.supersede_records and place[0] == "record":
+            # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
+            # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them and free their state.
+            line = self.record_lines.setdefault((place[1], place[2]), [])
+            line.append(len(self.places) - 1)
+            while len(line) > RECORDS_KEPT:
+                old = line.pop(0)
+                self.active[old], self.states[old] = False, b""
         self.paths.append(path)
         self.holdings.append(held)
         self.active.append(True)
@@ -170,6 +180,9 @@ class Archive:
             weights = self.weights()
             size, probabilities, uses = len(self.places), weights / weights.sum(), 0
         index = int(rng.choice(size, p=probabilities))
+        if not self.states[index]:  # retired since these weights were computed (--supersede-records): recompute
+            self.cached_weights = None
+            return self.choose(rng)
         self.cached_weights = (size, probabilities, uses + 1)
         self.times_chosen[index] += 1
         return index
@@ -229,6 +242,7 @@ class Archive:
         return weights
 
 
+RECORDS_KEPT = 2  # with --supersede-records: records kept per measure (room, byte); older ones are retired
 WEIGHTS_REUSE = 200  # choices between recomputing choice weights (see Archive.choose)
 GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fields --stop-at-gain watches
 
@@ -279,6 +293,8 @@ def resumed_archive(run_name, settings, emulator, first=0):
     styles = saved.get("styles") or [None] * len(saved["states"])
     for state, place, path, position, generation, style in list(zip(saved["states"], places, paths, positions, generations, styles))[first:]:
         archive.generation = generation
+        if not state:  # a retired record (--supersede-records): nothing left to explore from
+            continue
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
@@ -338,6 +354,7 @@ def parse_arguments():
     parser.add_argument("--fade", type=float, default=1.0, help="a visit found g generations ago weighs fade ** g (see --generation)")
     parser.add_argument("--player-cache", help="a JSON file: reuse the player bytes found there, or save them there once found")
     parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
+    parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
@@ -480,6 +497,7 @@ def main():
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
+    archive.supersede_records = args.supersede_records
     archive.room_first = args.room_first
     archive.descendant_weight = args.descendants
     archive.scenery_recency = args.scenery_recency
