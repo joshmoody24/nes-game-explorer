@@ -23,6 +23,11 @@ FADE = float(os.environ.get("FADE", 0))
 FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
 
 
+# FRONTIER_GENERATIONS=K: after a stall, one focused chunk explores from only the saves in rooms first reached in the last K
+# generations, and the next chunk merges it back. A 1M-save archive left new ground a sliver of attention: from the
+# full archive a chunk never entered Kraid's room; from its newest rooms alone (208 of 394) it did, with 11 new map
+# cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
+FRONTIER_GENERATIONS = int(os.environ.get("FRONTIER_GENERATIONS", 0))
 RECORDS_COUNT = os.environ.get("RECORDS_COUNT") == "1"  # count new records (e.g. a boss's lowest health) as discoveries
 
 
@@ -34,6 +39,20 @@ def _rooms(run, first=0):
 
 def _top_generation(run):
     return max(checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False).get("generations") or [0])
+
+
+def _frontier_subset(run, out, generations):
+    """Writes run's live saves in its newest rooms (first reached in the last generations) as run out; returns how many."""
+    saved = checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
+    born = saved.get("generations") or [0] * len(saved["states"])
+    live = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i]]
+    first = {}
+    for i in live:
+        first[room(saved["places"][i])] = min(first.get(room(saved["places"][i]), born[i]), born[i])
+    newest = max(born) - generations
+    keep = [i for i in live if first[room(saved["places"][i])] >= newest]
+    write_subset(out, saved, keep)
+    return len(keep)
 
 
 def in_child(function, *args):
@@ -113,8 +132,9 @@ if __name__ == "__main__":
     inherited = rooms_of(run, resume_after) if run else set()
     seen = set(inherited)
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
-    for chunk in range(chunks):
-        new_run = f"{name}/c{chunk:02d}"
+    merged = []
+
+    def explore(new_run, run, resume_after):
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
         if run:
             args += ["--resume", run, "--resume-after", str(resume_after)]
@@ -127,7 +147,15 @@ if __name__ == "__main__":
         # stderr passes through: a chunk that refused to start (runs/ over its disk cap) looked like a memory kill
         finished = subprocess.run(args, stdout=subprocess.DEVNULL, check=False)
         if not (Path("runs") / new_run / "metrics.jsonl").exists():
-            sys.exit(f"chunk {chunk}: {new_run} exited {finished.returncode} without starting")
+            sys.exit(f"{new_run} exited {finished.returncode} without starting")
+
+    for chunk in range(chunks):
+        new_run = f"{name}/c{chunk:02d}"
+        args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
+        explore(new_run, run, resume_after)
+        for done in merged:  # the chunk just run has taken them in
+            shutil.rmtree(Path("runs") / done, ignore_errors=True)
+        merged = []
         m = last_metrics(new_run)
         now = rooms_of(new_run)  # rooms only: record places churn by the hundred and made stalls noisy
         found = len(now - seen)
@@ -149,6 +177,17 @@ if __name__ == "__main__":
             oldest = FADE ** layer if FADE else (1 + layer) ** -FADE_POWER
             print(f"  generation {layer}: the oldest saves now weigh {oldest:g} of new ones", flush=True)
             run, resume_after, previous_found = new_run, 0, None
+        if stalled and FRONTIER_GENERATIONS:
+            subset, focused = f"{name}/f{chunk:02d}-start", f"{name}/f{chunk:02d}"
+            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_GENERATIONS)
+            explore(focused, subset, 0)
+            shutil.rmtree(Path("runs") / subset, ignore_errors=True)
+            focused_rooms = rooms_of(focused, kept)
+            print(f"  focused chunk {focused} from {kept} saves in the newest rooms: {len(focused_rooms - seen)} new discoveries, "
+                  f"rooms {last_metrics(focused)['rooms']}, bosses {last_metrics(focused).get('bosses')}", flush=True)
+            seen |= focused_rooms
+            run, resume_after = f"{new_run},{focused}", f"0,{kept}"
+            merged = [focused]
         elif stalled and MULTISTART:
             # The stalled run isn't history here: its saves ARE the new layer, and history would mark them worn.
             layer += 1

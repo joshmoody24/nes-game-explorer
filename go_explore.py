@@ -294,18 +294,29 @@ def capability_of(memory, settings):
     return tuple(int(memory[int(b)]) for b in settings.capable_bytes.split(",") if b)
 
 
-def resumed_archive(run_name, settings, emulator, first=0):
-    """An earlier run's saved states from index first on, re-sorted into places under the current settings."""
+def resumed_archive(run_names, settings, emulator, firsts=(0,)):
+    """
+    Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
+    Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
+    """
+    archive = Archive()
+    for number, (run_name, first) in enumerate(zip(run_names, firsts)):
+        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0)
+    return archive
+
+
+def _resume_into(archive, run_name, settings, emulator, first, graft):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
-    archive = Archive()
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
     places = saved.get("places") or [None] * len(saved["states"])
     paths = saved.get("paths") or [None] * len(saved["states"])
-    if "route_tail" in saved:
-        archive.routes = Routes.from_data(saved)
+    routes, paths = (Routes.from_data(saved), paths) if "route_tail" in saved else routes_from_paths(paths, saved.get("parents"))
+    if graft:
+        offset = archive.routes.graft(routes)
+        paths = [p + offset if p is not None and p >= 0 else p for p in paths]
     else:
-        archive.routes, paths = routes_from_paths(paths, saved.get("parents"))
+        archive.routes = routes
     positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
     generations = saved.get("generations") or [0] * len(saved["states"])
     styles = saved.get("styles") or [None] * len(saved["states"])
@@ -318,7 +329,6 @@ def resumed_archive(run_name, settings, emulator, first=0):
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
                       state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style, stored=stored)
-    return archive
 
 
 class Recordings:
@@ -364,8 +374,8 @@ def parse_arguments():
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--resume-after", type=int, default=0, help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found)")
-    parser.add_argument("--resume", help="start from this run's checkpointed archive")
+    parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
+    parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--skip-worn", action="store_true", help="don't keep new saves in rooms history wore out (more than the median room's history)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--descendants", type=float, default=0.0, help="weight visits by (1 + saves descended from them) ** this; 0 is off")
@@ -503,7 +513,7 @@ def main():
         print(f"place add-ons {settings.place_extras}: {learned}", flush=True)
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
-        archive = resumed_archive(args.resume, settings, emulator, args.resume_after)
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")])
     else:
         archive = Archive()
         memory = emulator.view(start)
