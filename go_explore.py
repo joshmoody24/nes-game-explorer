@@ -348,7 +348,9 @@ def checkpoint(run_dir, archive, segment_log, recordings):
     """
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
     data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name != "routes"}
-    checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()})
+    # Level 0 (stored): the states are already compressed one by one, and recompressing them took ~150 s per save on a
+    # 975K-save archive, with every worker idle; stored is ~13% bigger and takes ~14 s.
+    checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()}, level=0 if archive.states_compressed else 1)
     checkpoints.save(run_dir / "places.pkl.z", archive.places)  # small: what autochain reads to judge a chunk
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
