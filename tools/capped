@@ -13,4 +13,7 @@ if [ -n "${LONG:-}" ]; then
   mkdir -p runs
   echo "$(date -Is) ${LONG_MINUTES:-30} min: ${LONG} :: $*" >> runs/long-runs.log
 fi
-exec systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@"
+# MemoryHigh a little under the cap: past it the kernel reclaims file cache (a 5 GB checkpoint just written and read
+# back) early, instead of the hard cap killing a run whose own memory was well under it.
+high=$(numfmt --from=iec "$limit" | awk '{printf "%d", $1 * 0.92}')
+exec systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@"

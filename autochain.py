@@ -33,7 +33,7 @@ def _rooms(run, first=0):
 
 
 def _top_generation(run):
-    return max(load(run).get("generations") or [0])
+    return max(checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False).get("generations") or [0])
 
 
 def in_child(function, *args):
