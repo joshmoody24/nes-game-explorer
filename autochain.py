@@ -27,7 +27,9 @@ RECORDS_COUNT = os.environ.get("RECORDS_COUNT") == "1"  # count new records (e.g
 
 
 def _rooms(run, first=0):
-    return {(discovery if RECORDS_COUNT else room)(p) for p in load(run)["places"][first:]}
+    small = Path("runs") / run / "places.pkl.z"  # the full archive is GBs; chunks also save their place list alone
+    places = checkpoints.load(small) if small.exists() else load(run)["places"]
+    return {(discovery if RECORDS_COUNT else room)(p) for p in places[first:]}
 
 
 def _top_generation(run):

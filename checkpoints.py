@@ -56,7 +56,7 @@ def load(path):
     """A checkpoint as plain data, its states raw (go_explore keeps them compressed: see Archive.states_compressed)."""
     with open(path, "rb") as file:
         data = pickle.load(_Inflating(file))
-    if data.get("states_compressed"):
+    if isinstance(data, dict) and data.get("states_compressed"):
         data["states"] = [zlib.decompress(s) for s in data["states"]]
         data["states_compressed"] = False
     return data
