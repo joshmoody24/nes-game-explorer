@@ -186,7 +186,7 @@ class Archive:
         time proportional to the archive, so they are reused for WEIGHTS_REUSE choices while it grows under 1%.
         """
         size, probabilities, uses = self.cached_weights or (0, None, WEIGHTS_REUSE)
-        if uses >= WEIGHTS_REUSE or len(self.places) > size * 1.01:
+        if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.places) > size * 1.01:
             weights = self.weights()
             size, probabilities, uses = len(self.places), weights / weights.sum(), 0
         index = int(rng.choice(size, p=probabilities))
@@ -258,7 +258,9 @@ class Archive:
 
 
 RECORDS_KEPT = 2  # with --supersede-records: records kept per measure (room, byte); older ones are retired
-WEIGHTS_REUSE = 200  # choices between recomputing choice weights (see Archive.choose)
+# Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
+# weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
+WEIGHTS_REUSE = 200
 GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fields --stop-at-gain watches
 
 
