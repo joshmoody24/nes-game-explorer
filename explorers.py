@@ -367,7 +367,9 @@ def beats(a, b):
 
 
 RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count as rarely changing (see novel_values)
+DOMINANCE = 2  # with room_rarity: progress's direction must lead the other at least this many times over
 ROOM_WARMUP_STEPS = 500  # with Settings.room_rarity: steps watched in a room before its change rates are trusted
+_last_values = {}  # per worker process, with room_rarity: (room, byte) -> its value the last time it changed there
 _room_changes = {}  # per worker process, with room_rarity: room -> (how often each byte changed there, steps watched)
 WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
@@ -788,12 +790,22 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             for b, value in rare_values:
                 low, high, went_down, went_up, count = _records.get((room, b), (value, value, False, False, 0))
                 record = value < low or value > high
-                went_down, went_up = went_down or value < low, went_up or value > high
+                if settings.room_rarity:
+                    # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever
+                    # way it jumps more (a boss that heals still counts; one-way-only would drop him).
+                    last = _last_values.get((room, b), value)
+                    went_down, went_up = went_down + (value < last), went_up + (value > last)
+                    _last_values[(room, b)] = value
+                    down = went_down > went_up
+                    one_way = max(went_down, went_up) >= DOMINANCE * min(went_down, went_up) + 1  # a clear lead, not a coin flip
+                else:
+                    went_down, went_up = went_down or value < low, went_up or value > high
+                    down, one_way = went_down, went_down != went_up
                 count += record
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
-                at_record = value <= low if went_down else value >= high
-                if at_record and went_down != went_up and count >= PROGRESS_RECORDS:
+                at_record = value <= low if down else value >= high
+                if at_record and one_way and count >= PROGRESS_RECORDS:
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
