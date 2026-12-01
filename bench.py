@@ -59,7 +59,8 @@ def boss_damage(start_hp):
     return progress
 
 
-PROGRESS = {"kraid-kill": boss_damage(96), "ridley-kill": boss_damage(112)}  # other walls: map cells reached
+PROGRESS = {"kraid-kill": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
+            "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here
 
 if __name__ == "__main__":
     name, seed = sys.argv[1], sys.argv[2]
