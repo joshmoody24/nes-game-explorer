@@ -123,7 +123,10 @@ if __name__ == "__main__":
             args += ["--fade-power", str(FADE_POWER), "--generation", str(layer)]
         if history:
             args += ["--familiar", ",".join(history)]
-        subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        # stderr passes through: a chunk that refused to start (runs/ over its disk cap) looked like a memory kill
+        finished = subprocess.run(args, stdout=subprocess.DEVNULL, check=False)
+        if not (Path("runs") / new_run / "metrics.jsonl").exists():
+            sys.exit(f"chunk {chunk}: {new_run} exited {finished.returncode} without starting")
         m = last_metrics(new_run)
         now = rooms_of(new_run)  # rooms only: record places churn by the hundred and made stalls noisy
         found = len(now - seen)
