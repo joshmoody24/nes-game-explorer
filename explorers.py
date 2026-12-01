@@ -527,7 +527,7 @@ def nearest_center(feature, centers, radius):
 
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None):
-    """known: {place: [(holdings, path length) of every visit the archive kept there]}."""
+    """known: the archive's kept visits per place (KnownPlaces)."""
     global _change_counts, _steps_watched, _records, _reference_memory
     # Milestones are measured against memory once warm-up ends, not power-on: many bytes are set once while the first
     # room loads, and against power-on they'd all look like new inventory.
@@ -567,7 +567,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
         if settings.place_radius:
             width = 2 + len([b for b in settings.player_bytes.split(",") if b])  # scroll x, y, then the player bytes
-            keys = list(dict.fromkeys(p[:1 + width] for p in known if p[0] == "radius"))
+            keys = list(dict.fromkeys(p[:1 + width] for p in known.radius_places))
             centers = np.array([k[1:] for k in keys], np.int64).reshape(len(keys), width)
         carry = _extras(emulator, settings).start(start_place)
         last_block = tuple(p // 32 for p in position)
@@ -844,14 +844,36 @@ def _extras(emulator, settings):
     return _worker_extras
 
 
+class KnownPlaces:
+    """
+    The archive's kept visits per place, as a worker needs them. Places are keyed by hash (every worker holds a copy, and
+    a 1.4M-place archive's tuples took ~0.8 GB each), and a visit a later one beats is dropped, as the archive drops it.
+    """
+
+    def __init__(self):
+        self._visits, self.radius_places = {}, {}
+
+    def add(self, place, visit):
+        key = hash(place)
+        self._visits[key] = [kept for kept in self._visits.get(key, []) if not beats(visit, kept)] + [visit]
+        if place[0] == "radius":
+            self.radius_places[place] = None
+
+    def __contains__(self, place):
+        return hash(place) in self._visits
+
+    def get(self, place, default):
+        return self._visits.get(hash(place), default)
+
+
 def worker(connection, settings, seed, index):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
-    known = {}
+    known = KnownPlaces()
     while (task := connection.recv()) is not None:
         start, start_state, start_path_length, start_place, start_position, start_style, updates = task
         for place, visit in updates:
-            known.setdefault(place, []).append(visit)
+            known.add(place, visit)
         connection.send(explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style))
 
 
