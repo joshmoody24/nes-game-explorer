@@ -1737,3 +1737,23 @@ the state-level danger prediction to choose which states to keep and explore fro
   never pays (0/8 at the Long Beam door). A learned owned-vs-carried weighting was half built (weights came out right:
   current missiles 0.00, energy 0.00) but finding the owned bytes needed per-save memory and code out of proportion
   to a problem not yet seen; reverted. Revisit only if a boss stalls for lack of energy.
+
+## 2026-12-01 (night): the full run meets Kraid
+
+- **Memory.** The unit run was killed at 46G (plus Josh's Chrome); now capped at 40G. Measured on a 690K-save
+  archive: resume peaked at 22 GB because every state was decompressed at once; now states stay compressed and are
+  decompressed one at a time: **peak 8 GB**. States are 5 GB of the archive, styles 1 GB.
+- **Where the run stood:** 289-380 rooms, 4 areas, 5 items, no boss. It had never had Kraid on screen. Its saves
+  beside his room ((29,9), (29,10)) were well armed (up to 182 energy, 15 missiles) but only a chunk or two old
+  (0.6% of tries). A fresh 4-min exploration from one of them reached him at once: no door wall, just new ground.
+- **Kraid from the run's real arrival** (`kraid-arrival` wall: 142 energy, 10 missiles; 1e7 frames, 1 worker):
+  current / `--productivity 1` / older settings (no room rarity, kind shares, superseding): 0 kills each; 8-36
+  damage per seed, no difference. 3 x 5 workers x 25 min with current settings: Kraid to 70 / 73 / 87, no kill.
+- Why: the fight's record line (Kraid's HP byte in his room) had 93 records, the busiest line, but records are
+  2,708 saves over hundreds of mostly noise bytes and the HP line got **0.23% of tries**. New
+  **`--line-momentum P`**: record saves weigh (records their line has set) ** P, so a measure that keeps moving gets
+  pushed; derived from the place list, no new state. On the real arrival: P=1 -3.1, P=2 +1.0 damage/seed (noise).
+- **Diagnostic** (`kraid-full`: the same arrival edited once to 299 energy, 15/15 missiles): current 10-22 damage;
+  **momentum 2: +18.4 damage/seed (95% +5.9 to +31.2), best 58 of 96**; still no kill at 1e7 frames. So the fight
+  needs both: attention on the moving line, and resources to spend. Momentum 2 added to the full run (it only
+  reshuffles the records' half of attention).
