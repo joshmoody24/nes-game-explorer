@@ -199,6 +199,15 @@ class Archive:
         self.updates.append((place, visit))
         return "better" if visits else "new"
 
+    def remember(self, place, held, path):
+        """A place known but without a state to explore from (pruned history): its keep rule still holds, so finding it again isn't new."""
+        if any(self.active[i] for i in self.index.get(place, [])):
+            return  # already known by a live visit, which a pruned one must not displace
+        self.offer(place, b"", held, path=path, stored=PRUNED)
+        for i in self.index[place]:
+            if self.states[i] is PRUNED:
+                self.states[i], self.active[i] = b"", False
+
     def choose(self, rng):
         """
         A rarely chosen visit still worth keeping. Chooses among places, not visits (each place's weight split
@@ -296,6 +305,7 @@ class Archive:
         return weights
 
 
+PRUNED = b"pruned"  # placeholder state while Archive.remember files a pruned visit
 DEPTH_WINDOW = 200  # --depth-share: how many of the newest saves count as the route being pushed
 RECORDS_KEPT = 2  # with --supersede-records: records kept per measure (room, byte); older ones are retired
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
@@ -343,18 +353,37 @@ def sprite_look(memory):
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,)):
+def recent_by_room(places, generations, recent):
+    """
+    Which saves keep their state: in each room the newest recent saves, then older ones at log spacing (the 2*recent-th
+    newest, 4*recent-th, ...), so history thins with age but no room is ever emptied. Older saves stay known as places.
+    """
+    room_of = lambda p: tuple(p[1])[:3] if p[0] == "record" else tuple(p[:3])
+    by_room = {}
+    for i in sorted((i for i, p in enumerate(places) if p is not None), key=lambda i: (generations[i], i), reverse=True):
+        by_room.setdefault(room_of(places[i]), []).append(i)
+    keep = set()
+    for members in by_room.values():
+        keep.update(members[:recent])
+        rank = recent * 2
+        while rank <= len(members):
+            keep.add(members[rank - 1])
+            rank *= 2
+    return keep
+
+
+def resumed_archive(run_names, settings, emulator, firsts=(0,), prune_recent=0):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
     """
     archive = Archive()
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
-        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0)
+        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, prune_recent=prune_recent)
     return archive
 
 
-def _resume_into(archive, run_name, settings, emulator, first, graft):
+def _resume_into(archive, run_name, settings, emulator, first, graft, prune_recent=0):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
@@ -369,9 +398,14 @@ def _resume_into(archive, run_name, settings, emulator, first, graft):
     positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
     generations = saved.get("generations") or [0] * len(saved["states"])
     styles = saved.get("styles") or [None] * len(saved["states"])
-    for state, place, path, position, generation, style in list(zip(saved["states"], places, paths, positions, generations, styles))[first:]:
+    kept = recent_by_room(places, generations, prune_recent) if prune_recent else None
+    saved_holdings = saved.get("holdings") or [None] * len(saved["states"])
+    for index, (state, place, path, position, generation, style) in list(enumerate(zip(saved["states"], places, paths, positions, generations, styles)))[first:]:
         archive.generation = generation
         if not state:  # a retired record (--supersede-records): nothing left to explore from
+            continue
+        if kept is not None and index not in kept and place is not None and saved_holdings[index] is not None:
+            archive.remember(place, saved_holdings[index], path)  # pruned (--prune-recent): known, never explored from
             continue
         stored, state = (state, zlib.decompress(state)) if compressed else (None, state)
         memory = emulator.view(state)
@@ -425,6 +459,7 @@ def parse_arguments():
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
+    parser.add_argument("--prune-recent", type=int, default=0, help="on resume, keep states of each room's newest N saves and older ones at log spacing (others stay known as places)")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--skip-worn", action="store_true", help="don't keep new saves in rooms history wore out (more than the median room's history)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
@@ -566,7 +601,7 @@ def main():
         print(f"place add-ons {settings.place_extras}: {learned}", flush=True)
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")])
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.prune_recent)
     else:
         archive = Archive()
         memory = emulator.view(start)
