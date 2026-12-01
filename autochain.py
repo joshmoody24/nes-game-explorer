@@ -50,8 +50,9 @@ def _frontier_subset(run, out, generations):
     born = saved.get("generations") or [0] * len(saved["states"])
     live = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i]]
     first = {}
-    for i in live:
-        first[room(saved["places"][i])] = min(first.get(room(saved["places"][i]), born[i]), born[i])
+    for i, p in enumerate(saved["places"]):  # every save, pruned ones too (--prune-recent): else every old room looks new
+        if p is not None:
+            first[room(p)] = min(first.get(room(p), born[i]), born[i])
     newest = max(born) - generations
     keep = [i for i in live if first[room(saved["places"][i])] >= newest]
     write_subset(out, saved, keep)
