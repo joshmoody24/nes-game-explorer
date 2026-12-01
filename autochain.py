@@ -130,9 +130,10 @@ if __name__ == "__main__":
     name, start, chunks, extra = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     history = [r for r in os.environ.get("FAMILIAR", "").split(",") if r]
-    run, resume_after, previous_found, seen = os.environ.get("CONTINUE_RUN"), int(os.environ.get("CONTINUE_AFTER", 0)), None, set()
-    layer = in_child(_top_generation, run) if run else 0  # a continued fading chain keeps counting stalls
-    inherited = rooms_of(run, resume_after) if run else set()
+    # CONTINUE_RUN may name several runs to merge (e.g. a chunk and its focused chunk), CONTINUE_AFTER one index each.
+    run, resume_after, previous_found, seen = os.environ.get("CONTINUE_RUN"), os.environ.get("CONTINUE_AFTER", "0"), None, set()
+    layer = in_child(_top_generation, run.split(",")[0]) if run else 0  # a continued fading chain keeps counting stalls
+    inherited = set().union(*(rooms_of(r, int(n)) for r, n in zip(run.split(","), resume_after.split(",")))) if run else set()
     seen = set(inherited)
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
     merged = []
