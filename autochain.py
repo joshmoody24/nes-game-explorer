@@ -10,6 +10,7 @@ import json, os, pickle, shutil, subprocess, sys, zlib
 from pathlib import Path
 
 import checkpoints
+from go_explore import room_of
 from routes import Routes
 from controls import FRAMES_PER_STEP
 from emulator import Emulator
@@ -24,11 +25,11 @@ FADE = float(os.environ.get("FADE", 0))
 FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
 
 
-# FRONTIER_GENERATIONS=K: after a stall, one focused chunk explores from only the saves in rooms first reached in the last K
-# generations, and the next chunk merges it back. A 1M-save archive left new ground a sliver of attention: from the
+# FRONTIER_SHARE=s: after a stall, one focused chunk explores from only the saves in the newest share s of rooms (by
+# discovery order), and the next chunk merges it back. A 1M-save archive left new ground a sliver of attention: from the
 # full archive a chunk never entered Kraid's room; from its newest rooms alone (208 of 394) it did, with 11 new map
 # cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
-FRONTIER_GENERATIONS = int(os.environ.get("FRONTIER_GENERATIONS", 0))
+FRONTIER_SHARE = float(os.environ.get("FRONTIER_SHARE", 0))
 # FOCUS_ALWAYS=1: a focused chunk after every chunk, not only stalls: on both test archives a focused chunk beat a
 # whole-archive chunk at the same frames on every seed (more new map cells, more of Kraid's room, 1.4-3x the speed).
 FOCUS_ALWAYS = os.environ.get("FOCUS_ALWAYS") == "1"
@@ -50,17 +51,15 @@ def _top_generation(run):
     return max(checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False).get("generations") or [0])
 
 
-def _frontier_subset(run, out, generations):
-    """Writes run's live saves in its newest rooms (first reached in the last generations) as run out; returns how many."""
+def _frontier_subset(run, out, share):
+    """Writes run's live saves in its newest rooms (the last share of them by discovery order) as run out; returns how many."""
     saved = checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
-    born = saved.get("generations") or [0] * len(saved["states"])
-    live = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i]]
-    first = {}
-    for i, p in enumerate(saved["places"]):  # every save, pruned ones too (--prune-recent): else every old room looks new
+    order = saved.get("room_order") or {}
+    for p in saved["places"]:  # older checkpoints: the order of first appearance
         if p is not None:
-            first[room(p)] = min(first.get(room(p), born[i]), born[i])
-    newest = max(born) - generations
-    keep = [i for i in live if first[room(saved["places"][i])] >= newest]
+            order.setdefault(room_of(p), len(order))
+    newest = len(order) * (1 - share)
+    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and order[room_of(p)] >= newest]
     write_subset(out, saved, keep)
     return len(keep)
 
@@ -211,9 +210,9 @@ if __name__ == "__main__":
             run, resume_after, previous_found, seen = None, 0, None, set()
         else:
             run, resume_after, previous_found = new_run, 0, found
-        if FRONTIER_GENERATIONS and (stalled or FOCUS_ALWAYS):
+        if FRONTIER_SHARE and (stalled or FOCUS_ALWAYS):
             subset, focused = f"{name}/f{chunk:02d}-start", f"{name}/f{chunk:02d}"
-            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_GENERATIONS)
+            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_SHARE)
             explore(focused, subset, 0)
             shutil.rmtree(Path("runs") / subset, ignore_errors=True)
             focused_rooms = rooms_of(focused, kept)

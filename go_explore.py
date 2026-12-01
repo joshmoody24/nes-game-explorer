@@ -83,6 +83,9 @@ class Archive:
     scenery: list = field(default_factory=list)  # each visit's tile bag (see tile_bag)
     descendant_weight: float = 0.0
     line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this
+    # Each room's discovery order (0 = first reached). Its own record because a save's generation is restamped when a
+    # better visit replaces it, and pruning drops old visits: inferred from saves, every old room came to look new.
+    room_order: dict = field(default_factory=dict)
     line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     line_records: list = field(default_factory=list)  # per measure: records it has set
@@ -150,6 +153,7 @@ class Archive:
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
         self.place_of.append(number)
+        self.room_order.setdefault(room_of(place), len(self.room_order))
         line = self.line_ids.setdefault((place[1], place[2]), len(self.line_ids)) if place[0] == "record" else -1
         if line == len(self.line_records):
             self.line_records.append(0)
@@ -355,12 +359,16 @@ def sprite_look(memory):
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
 
 
+def room_of(place):
+    """The room a place is in: (area, map y, map x), a record's room included."""
+    return tuple(place[1])[:3] if place[0] == "record" else tuple(place[:3])
+
+
 def recent_by_room(places, generations, recent):
     """
     Which saves keep their state: in each room the newest recent saves, then older ones at log spacing (the 2*recent-th
     newest, 4*recent-th, ...), so history thins with age but no room is ever emptied. Older saves stay known as places.
     """
-    room_of = lambda p: tuple(p[1])[:3] if p[0] == "record" else tuple(p[:3])
     by_room = {}
     for i in sorted((i for i, p in enumerate(places) if p is not None), key=lambda i: (generations[i], i), reverse=True):
         by_room.setdefault(room_of(places[i]), []).append(i)
@@ -403,6 +411,11 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
     generations = saved.get("generations") or [0] * len(saved["states"])
     styles = saved.get("styles") or [None] * len(saved["states"])
     kept = recent_by_room(places, generations, prune_recent) if prune_recent else None
+    # Rooms in the order this run reached them (older checkpoints: the order of first appearance, which is close).
+    saved_order = saved.get("room_order")
+    rooms = sorted(saved_order, key=saved_order.get) if saved_order else dict.fromkeys(room_of(p) for p in places if p is not None)
+    for room in rooms:
+        archive.room_order.setdefault(room, len(archive.room_order))
     saved_holdings = saved.get("holdings") or [None] * len(saved["states"])
     for index, (state, place, path, position, generation, style) in list(enumerate(zip(saved["states"], places, paths, positions, generations, styles)))[first:]:
         archive.generation = generation
