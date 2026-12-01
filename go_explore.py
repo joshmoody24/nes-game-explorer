@@ -83,7 +83,19 @@ class Archive:
     line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this
     line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
-    line_records: list = field(default_factory=list)  # per measure: records it has set  # --descendants: weight by (1 + descendants) ** this; 0 is off
+    line_records: list = field(default_factory=list)  # per measure: records it has set
+    # --payoff C: attention by arm (a room's map places, or one record measure): payoff per try plus C x a bonus for
+    # arms tried little (UCB1), then split over the arm's saves as before.
+    payoff: float = 0.0
+    arm_of: list = field(default_factory=list)
+    arm_ids: dict = field(default_factory=dict)
+    # --novelty P: saves weigh 1 / (saves sharing their look) ** P; a look is the set of sprite tiles on screen.
+    novelty: float = 0.0
+    look_of: list = field(default_factory=list)
+    look_ids: dict = field(default_factory=dict)
+    look_counts: list = field(default_factory=list)
+    # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
+    depth_share: float = 0.0  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
     # Fading (--fade): each visit's generation is the chain stall count when it was found; a visit fade ** (generation
@@ -108,7 +120,7 @@ class Archive:
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
-    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None):
+    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None, look=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
@@ -142,6 +154,14 @@ class Archive:
         if line >= 0:
             self.line_records[line] += 1
         self.line_of.append(line)
+        arm = ("line", line) if line >= 0 else ("room",) + tuple(place[:3])
+        self.arm_of.append(self.arm_ids.setdefault(arm, len(self.arm_ids)))
+        if look is not None:
+            self.look_ids.setdefault(look, len(self.look_ids))
+            if self.look_ids[look] == len(self.look_counts):
+                self.look_counts.append(0)
+            self.look_counts[self.look_ids[look]] += 1
+        self.look_of.append(self.look_ids[look] if look is not None else -1)
         self.index.setdefault(place, []).append(len(self.places))
         self.places.append(place)
         self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
@@ -185,6 +205,13 @@ class Archive:
         evenly between its kept visits), so places holding several kept visits don't slow coverage. Weights take
         time proportional to the archive, so they are reused for WEIGHTS_REUSE choices while it grows under 1%.
         """
+        if self.depth_share and rng.random() < self.depth_share:
+            newest = [i for i in range(max(0, len(self.places) - DEPTH_WINDOW), len(self.places)) if self.active[i] and self.states[i]]
+            if newest:
+                tried = np.array([self.times_chosen[i] for i in newest], float)
+                index = newest[int(rng.choice(len(newest), p=(w := (1 + tried) ** -self.choice_power) / w.sum()))]
+                self.times_chosen[index] += 1
+                return index
         size, probabilities, uses = self.cached_weights or (0, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.places) > size * 1.01:
             weights = self.weights()
@@ -207,6 +234,18 @@ class Archive:
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
             records_set = np.append(np.array(self.line_records, float), 1.0)  # index -1 (not a record): weight 1
             weights = weights * records_set[np.array(self.line_of)] ** self.line_momentum
+        if self.novelty:
+            counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
+            weights = weights * counts[np.array(self.look_of)] ** -self.novelty
+        if self.payoff:
+            arm = np.array(self.arm_of)
+            tried = np.bincount(arm, weights=np.array(self.times_chosen, float), minlength=len(self.arm_ids))
+            made = np.bincount(arm, weights=np.array(self.children, float), minlength=len(self.arm_ids))
+            score = made / (1 + tried) + self.payoff * np.sqrt(np.log(2 + tried.sum()) / (1 + tried))
+            within = np.bincount(arm, weights=weights, minlength=len(self.arm_ids))
+            alive = within > 0
+            score = np.where(alive, score, 0)
+            return np.where(within[arm] > 0, weights / np.maximum(within[arm], 1e-300) * score[arm], 0)
         if self.kind_shares:
             # Each kind of novelty (map places, records) gets an equal share of attention, split over its own places:
             # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
@@ -257,6 +296,7 @@ class Archive:
         return weights
 
 
+DEPTH_WINDOW = 200  # --depth-share: how many of the newest saves count as the route being pushed
 RECORDS_KEPT = 2  # with --supersede-records: records kept per measure (room, byte); older ones are retired
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
@@ -294,6 +334,15 @@ def capability_of(memory, settings):
     return tuple(int(memory[int(b)]) for b in settings.capable_bytes.split(",") if b)
 
 
+SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
+
+
+def sprite_look(memory):
+    """What's on screen, as the set of visible sprite tiles: a boss's tiles appear nowhere else."""
+    oam = memory.take(SPRITE_PAGE).reshape(64, 4)
+    return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
+
+
 def resumed_archive(run_names, settings, emulator, firsts=(0,)):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
@@ -328,7 +377,8 @@ def _resume_into(archive, run_name, settings, emulator, first, graft):
         memory = emulator.view(state)
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style, stored=stored)
+                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style, stored=stored,
+                      look=sprite_look(memory))  # cheap (one 256-byte read); --novelty uses it
 
 
 class Recordings:
@@ -387,6 +437,9 @@ def parse_arguments():
     parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
     parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
+    parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
+    parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
     parser.add_argument("--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
@@ -528,6 +581,7 @@ def main():
     archive.level_recency = args.level_recency
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.line_momentum = args.line_momentum
+    archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
@@ -583,7 +637,8 @@ def main():
                 start_path = start_paths[worker_index]
                 outcomes = []
                 for place, (state, length, held, position) in segment.found.items():
-                    outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), style=segment.style, scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None, path=
+                    outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), style=segment.style, scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None,
+                                                  look=sprite_look(emulator.view(state)) if archive.novelty else None, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(state)):
