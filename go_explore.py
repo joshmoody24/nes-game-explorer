@@ -93,6 +93,7 @@ class Archive:
     capability: list = field(default_factory=list)
     styles: list = field(default_factory=list)  # each visit's inherited button odds (Settings.style_mutation), or None
     capable_fade: float = 1.0
+    kind_shares: bool = False  # --kind-shares: map places and records each get half of the attention
     fade_power: float = 0.0  # instead of fade: a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
     def state(self, i):
@@ -177,6 +178,12 @@ class Archive:
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
         weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
+        if self.kind_shares:
+            # Each kind of novelty (map places, records) gets an equal share of attention, split over its own places:
+            # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
+            record = np.array([p[0] == "record" for p in self.places])
+            if record.any() and not record.all():
+                weights = np.where(record, weights / weights[record].sum(), weights / weights[~record].sum())
         if self.fade != 1.0:
             weights = weights * self.fade ** (self.generation - np.array(self.generations))
         if self.capable_fade != 1.0:
@@ -329,6 +336,7 @@ def parse_arguments():
     parser.add_argument("--fade", type=float, default=1.0, help="a visit found g generations ago weighs fade ** g (see --generation)")
     parser.add_argument("--player-cache", help="a JSON file: reuse the player bytes found there, or save them there once found")
     parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
+    parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
@@ -469,6 +477,7 @@ def main():
     archive.level_recency = args.level_recency
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.capable_fade = args.favor_capable
+    archive.kind_shares = args.kind_shares
     archive.room_first = args.room_first
     archive.descendant_weight = args.descendants
     archive.scenery_recency = args.scenery_recency
