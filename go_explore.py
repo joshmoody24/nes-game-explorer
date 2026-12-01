@@ -523,7 +523,7 @@ def prepare_run_dir(args, settings):
         {"minutes": args.minutes, "workers": args.workers, "seed": args.seed, "resume": args.resume,
          "start_state": args.start_state,
          "record": args.record,
-         "stop_after_stall": args.stop_after_stall}
+         "stop_after_stall": args.stop_after_stall, "generation": args.generation}
         | dataclasses.asdict(settings),
         indent=2))
     return run_dir
