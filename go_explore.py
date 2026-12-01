@@ -17,6 +17,7 @@ import json
 import os
 import pickle
 import shutil
+import sys
 import time
 import zlib
 from dataclasses import dataclass, field
@@ -602,10 +603,14 @@ def main():
         print(f"place add-ons {settings.place_extras}: {learned}", flush=True)
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
+        load_started = time.perf_counter()
         archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.prune_recent)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
+        resident_gb = int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e9
+        print(f"resumed {len(archive.places)} saves ({sum(1 for s in archive.states if s)} with states) in "
+              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: autochain keeps it
     else:
         archive = Archive()
         memory = emulator.view(start)
