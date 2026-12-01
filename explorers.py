@@ -877,6 +877,9 @@ def worker(connection, settings, seed, index):
         connection.send(explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style))
 
 
+UPDATES_PER_TASK = 50_000
+
+
 class Explorers:
     def __init__(self, count, settings, seed):
         context = get_context("spawn")
@@ -890,10 +893,15 @@ class Explorers:
         self.count = count
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates):
-        """updates is the main process's full, append-only log of (place, (holdings, path length)) updates."""
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style,
-                                              updates[self._updates_sent[worker_index]:]))
-        self._updates_sent[worker_index] = len(updates)
+        """
+        updates is the main process's full, append-only log of (place, (holdings, path length)) updates. A worker catches up
+        UPDATES_PER_TASK at a time: the whole 1.4M-entry log in one message left every worker ~0.85 GB at its peak. Until it
+        has caught up it only sends back some finds the archive already holds, which the archive then turns away.
+        """
+        sent = self._updates_sent[worker_index]
+        batch = updates[sent:sent + UPDATES_PER_TASK]
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch))
+        self._updates_sent[worker_index] = sent + len(batch)
 
     def finished(self):
         """Blocks until at least one worker is done. Returns [(worker index, Segment)]."""
