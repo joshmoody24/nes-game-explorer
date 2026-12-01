@@ -30,6 +30,8 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 100
+    room_rarity: bool = False  # with novel_values: judge "rarely changing" per room, not over the whole game
+    room_rarity_rate: float = 0.0  # with room_rarity: the change rate below which a byte counts (0: RARE_CHANGE_RATE)
     macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
     style_mutation: float = 0.0  # see explore: inherited button odds, mutated by this (log scale) each try; 0 is off
     long_try_share: float = 0.0  # see explore: this share of tries is long_try_factor times longer
@@ -365,6 +367,8 @@ def beats(a, b):
 
 
 RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count as rarely changing (see novel_values)
+ROOM_WARMUP_STEPS = 500  # with Settings.room_rarity: steps watched in a room before its change rates are trusted
+_room_changes = {}  # per worker process, with room_rarity: room -> (how often each byte changed there, steps watched)
 WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
 _milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per worker process (Settings.milestones)
@@ -772,6 +776,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # Records need a room-sized grouping to pile up (PROGRESS_RECORDS one-way records per room). For dead-reckoning
             # places that's the screen-sized block of the position, not the (much finer) place itself.
             room = ("screen",) + tuple(p // 256 for p in position) if scrolling and settings.screen_rooms else room_of(place)
+            if settings.room_rarity and changed is not None:
+                # Rarity judged in this room: a boss's health byte is a shared enemy slot that changes all over the map,
+                # so globally it isn't rare and his fight never set records.
+                counts, seen = _room_changes.get(room, (np.zeros(len(changed), np.int64), 0))
+                counts, seen = counts + changed, seen + 1
+                _room_changes[room] = (counts, seen)
+                rate = settings.room_rarity_rate or RARE_CHANGE_RATE
+                rare_values = ([(int(b), int(full_memory[b])) for b in np.flatnonzero(changed & (counts < rate * seen))
+                                if not changed_before[b]] if seen > ROOM_WARMUP_STEPS else [])
             for b, value in rare_values:
                 low, high, went_down, went_up, count = _records.get((room, b), (value, value, False, False, 0))
                 record = value < low or value > high
