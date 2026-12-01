@@ -28,6 +28,9 @@ FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old wei
 # full archive a chunk never entered Kraid's room; from its newest rooms alone (208 of 394) it did, with 11 new map
 # cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
 FRONTIER_GENERATIONS = int(os.environ.get("FRONTIER_GENERATIONS", 0))
+# FOCUS_ALWAYS=1: a focused chunk after every chunk, not only stalls: on both test archives a focused chunk beat a
+# whole-archive chunk at the same frames on every seed (more new map cells, more of Kraid's room, 1.4-3x the speed).
+FOCUS_ALWAYS = os.environ.get("FOCUS_ALWAYS") == "1"
 RECORDS_COUNT = os.environ.get("RECORDS_COUNT") == "1"  # count new records (e.g. a boss's lowest health) as discoveries
 
 
@@ -177,17 +180,6 @@ if __name__ == "__main__":
             oldest = FADE ** layer if FADE else (1 + layer) ** -FADE_POWER
             print(f"  generation {layer}: the oldest saves now weigh {oldest:g} of new ones", flush=True)
             run, resume_after, previous_found = new_run, 0, None
-        if stalled and FRONTIER_GENERATIONS:
-            subset, focused = f"{name}/f{chunk:02d}-start", f"{name}/f{chunk:02d}"
-            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_GENERATIONS)
-            explore(focused, subset, 0)
-            shutil.rmtree(Path("runs") / subset, ignore_errors=True)
-            focused_rooms = rooms_of(focused, kept)
-            print(f"  focused chunk {focused} from {kept} saves in the newest rooms: {len(focused_rooms - seen)} new discoveries, "
-                  f"rooms {last_metrics(focused)['rooms']}, bosses {last_metrics(focused).get('bosses')}", flush=True)
-            seen |= focused_rooms
-            run, resume_after = f"{new_run},{focused}", f"0,{kept}"
-            merged = [focused]
         elif stalled and MULTISTART:
             # The stalled run isn't history here: its saves ARE the new layer, and history would mark them worn.
             layer += 1
@@ -208,4 +200,15 @@ if __name__ == "__main__":
             run, resume_after, previous_found, seen = None, 0, None, set()
         else:
             run, resume_after, previous_found = new_run, 0, found
+        if FRONTIER_GENERATIONS and (stalled or FOCUS_ALWAYS):
+            subset, focused = f"{name}/f{chunk:02d}-start", f"{name}/f{chunk:02d}"
+            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_GENERATIONS)
+            explore(focused, subset, 0)
+            shutil.rmtree(Path("runs") / subset, ignore_errors=True)
+            focused_rooms = rooms_of(focused, kept)
+            print(f"  focused chunk {focused} from {kept} saves in the newest rooms: {len(focused_rooms - seen)} new discoveries, "
+                  f"rooms {last_metrics(focused)['rooms']}, bosses {last_metrics(focused).get('bosses')}", flush=True)
+            seen |= focused_rooms
+            run, resume_after = f"{new_run},{focused}", f"0,{kept}"
+            merged = [focused]
     print("DONE", flush=True)
