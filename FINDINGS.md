@@ -1716,3 +1716,8 @@ the state-level danger prediction to choose which states to keep and explore fro
   net-good change is fine even if small things get slightly worse. Full-game stalls were fights, and styles already
   got the chains through the Long Beam door, so the full run (ac-m1, power-on, no hand steps) uses record macros
   alone; items dropped from --capable-bytes (value ranks of item flags favored lineages missing items).
+- **Fight-aware records** (--room-rarity --room-rarity-rate 0.05: "rarely changing" judged per room, progress is the
+  dominant direction with a 2:1 lead): Ridley's HP (byte 1035, a shared enemy slot) was invisible to records
+  (globally not rare, 3-4 records in a fight); now 17-36. Paired, adaptive (5M frames, laptop): **ridley-kill better,
+  +57 HP/seed (95% +42 to +73), kills 2 vs 0 over 8 seeds**; kraid-kill open (+0.5). One-seed threshold scan: 0.2%
+  4 HP records, 5% 17, 20% 16, none 9 (86% of saves became junk records): rarity still filters.
