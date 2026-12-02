@@ -448,7 +448,12 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
         archive.activity = max(archive.activity, found_at)
     # Live saves keep their state; a retired record (--supersede-records) or a pruned save (--prune-recent) joins the
     # known table: no state, no route, but finding its place again isn't new.
-    kept = recent_by_room(places, generations, prune_recent, saved.get("known", {})) if prune_recent else None
+    # Only saves with a state compete for the keep slots (a retired record's extreme value keeps nothing, and pushed out
+    # the live save at the measure's best: Kraid's 50 HP save went, the stateless 39 stayed); stateless ones still count
+    # toward which measures are moving.
+    stateless = [p for p, state in zip(places, saved["states"]) if p is not None and not state]
+    kept = recent_by_room([p if state else None for p, state in zip(places, saved["states"])], generations, prune_recent,
+                          list(saved.get("known", {})) + stateless) if prune_recent else None
     live = [i >= first and bool(saved["states"][i]) and (kept is None or i in kept) for i in range(count)]
     for place, visit in saved.get("known", {}).items():
         archive.remember(place, visit)
