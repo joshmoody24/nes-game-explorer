@@ -1823,3 +1823,13 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Focus share sweep** (5/10/20%, thinkpad, 3 chunk pairs): 10, 16, 14 new map cells: noise; 10% kept.
 - **Progress over time** (chain logs ac-m5..m33, 8B frames): rooms 124 -> 475 by 4.7B frames, then flat ~3B frames;
   last item Wave Beam at 4.65B, Ridley at 5.1B. Chart on the Tapes page.
+- **Play from your best saves** (`--best-layers S`: holdings on the Pareto front, ~10 layers, share S of attention
+  equally). The 85-missile lineage got 0.7% of tries (its share of saves) and in the whole run never left Ridley's area
+  (42 of its 88 rooms; 0 elsewhere). From a recent unit archive, 40M frames, on top of `--dominated-weight 0.1`, seeds
+  7/8: new rooms reached at 85+ capacity 11/10 (S=0) -> 22/24 (0.3) -> 25/21 (0.6); new places 1438/1363 -> 2536/3238
+  -> 6152/5102. Adopted at 0.3 in the full run (ac-m36): 0.6 would cut the records' (boss fights') share from ~50% to 20%.
+  Softer outheld weight 0.3 vs 0.1 (seeds 5/6): equal within noise, both beat none.
+- **Pruning lost Kraid progress a third time**: ac-m34 reached Kraid at 31 HP, but those saves were records of two other
+  bytes in his room (his HP byte is shared with smaller enemies, so 31 wasn't a new value there); neither byte is a
+  moving measure, so the newest-256-per-room rule dropped them at the next resume (live best back to 62). Age-based
+  pruning is the weak point; for the design pass.
