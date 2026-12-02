@@ -3,6 +3,7 @@ A playthrough video of one save: its buttons from power-on, replayed and checked
 A save's stored path starts at its run's start state. A chain layer starts from a save of an earlier run, so the
 legs join: the start state is looked up among the earlier runs' saves and its own path goes in front.
 Usage: python playthrough.py <video name> <run> [<earlier run> ...] [--index i]   (default: the run's last save)
+       python playthrough.py <video name> --steps runs/<chain>/<chunk>/furthest.steps [--speed N]
 """
 import argparse
 import pickle, subprocess, zlib
@@ -78,23 +79,28 @@ def encode(picture_frames, path, fps=60):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
-    parser.add_argument("runs", nargs="+", help="the run holding the save, then the runs its legs started in, newest first")
+    parser.add_argument("runs", nargs="*", help="the run holding the save, then the runs its legs started in, newest first")
+    parser.add_argument("--steps", help="instead of runs: a file of action indices from the start state (a run's furthest.steps); "
+                                        "the .state file beside it is what the replay must end at")
     parser.add_argument("--index", type=int, default=-1)
     parser.add_argument("--speed", type=int, default=1, help="timelapse: picture every N-th frame (all are still played)")
     parser.add_argument("--start-state", default="cache/power-on.state")
     args = parser.parse_args()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons_of = actions(True)
-    saved, earlier = archive(args.runs[0]), [archive(r) for r in args.runs[1:]]
     first_start = Path(args.start_state).read_bytes()
-    starts = {id(a): a["states"][0] for a in [saved, *earlier]}
-    index = args.index % len(saved["states"])
-    steps = full_path(saved, index, earlier, lambda a: starts[id(a)])
+    if args.steps:
+        steps, end = Path(args.steps).read_bytes(), Path(args.steps).with_suffix(".state").read_bytes()
+    else:
+        saved, earlier = archive(args.runs[0]), [archive(r) for r in args.runs[1:]]
+        starts = {id(a): a["states"][0] for a in [saved, *earlier]}
+        index = args.index % len(saved["states"])
+        steps, end = full_path(saved, index, earlier, lambda a: starts[id(a)]), state(saved, index)
     buttons = [buttons_of[s] for s in steps]
     emulator.load(first_start)
     for b in buttons:
         emulator.run(b, FRAMES_PER_STEP)
-    matches = bytes(emulator.memory()) == bytes(emulator.memory(state(saved, index)))
+    matches = bytes(emulator.memory()) == bytes(emulator.memory(end))
     print(f"{len(buttons)} steps ({len(buttons) * FRAMES_PER_STEP / 3600:.1f} min of game time); replay ends at the save: {matches}", flush=True)
     Path("videos").mkdir(exist_ok=True)
     emulator.load(first_start)

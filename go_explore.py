@@ -30,7 +30,7 @@ from emulator import Emulator
 import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, capability_of, hand_made_place, holdings, place_of_state, player_step, sprite_look
-from metroid import permanent_progress, start_game
+from metroid import permanent_progress, progress_key, start_game
 from progress import Progress
 
 RUNS = Path("runs")
@@ -584,7 +584,7 @@ class Recordings:
                  actions=np.frombuffer(bytes(self.actions), np.uint8), offsets=np.array(self.offsets))
 
 
-def checkpoint(run_dir, archive, segment_log, recordings):
+def checkpoint(run_dir, archive, segment_log, recordings, emulator):
     """
     Plain data only, so a checkpoint loads without this module. segments.npz has one row per segment:
     the archive index it started from, how many new places it added, and its frames.
@@ -597,6 +597,32 @@ def checkpoint(run_dir, archive, segment_log, recordings):
     checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what autochain reads to judge a chunk
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
+    save_furthest(run_dir, archive, emulator)
+
+
+FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
+
+
+def save_furthest(run_dir, archive, emulator):
+    """
+    The save furthest along (metroid.progress_key), judged by state among the saves holding the most, as small files
+    for run_progress.py and playthrough.py, which loading a 9 GB checkpoint starved: furthest.json, furthest.steps
+    (action indices from the start state) and furthest.state (to check a replay against).
+    """
+    places = archive.places
+    held = sorted((i for i, p in enumerate(places) if archive.states[i] and archive.paths[i] is not None and p[0] != "record"
+                   and len(p) == LOCATION_SIZE + 3), key=lambda i: (places[i][7], places[i][6], bin(places[i][5]).count("1")), reverse=True)
+    raw = lambda i: zlib.decompress(archive.states[i]) if archive.states_compressed else archive.states[i]
+    scored = [(progress_key(emulator.memory(raw(i))), i) for i in held[:FURTHEST_CANDIDATES]]
+    if not scored:
+        return
+    key, index = max(scored)
+    steps = bytes(archive.routes.buttons(archive.paths[index]))
+    (run_dir / "furthest.steps").write_bytes(steps)
+    (run_dir / "furthest.state").write_bytes(raw(index))
+    (run_dir / "furthest.json").write_text(json.dumps(
+        {"furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index, "steps": len(steps),
+         "place": list(places[index])}) + "\n")
 
 
 def parse_arguments():
@@ -888,10 +914,10 @@ def main():
                     print(f"stopping: archive grew under 1% in the last {args.stop_after_stall} minutes", flush=True)
                     break
             if now - last_checkpoint > CHECKPOINT_EVERY_SECONDS:
-                checkpoint(run_dir, archive, segment_log, recordings)
+                checkpoint(run_dir, archive, segment_log, recordings, emulator)
                 last_checkpoint = now
     explorers.close()
-    checkpoint(run_dir, archive, segment_log, recordings)
+    checkpoint(run_dir, archive, segment_log, recordings, emulator)
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
