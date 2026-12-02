@@ -1854,3 +1854,12 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Boss-killers travel with START** (20 min, 14 thinkpad workers, full-run flags + `--start-when-idle`, from one
   save): a Ridley-killer reached 84 Ridley, 67 Norfair, 71 Kraid-area and 39 Brinstar rooms (none in Kraid's room
   yet); a Kraid-killer reached 88 Kraid-area and 25 Brinstar rooms. Before, each stayed where it won.
+- **Where a chunk's tries go** (ac-m40/c02: 244K tries, 127M frames; per-try log + places only): 96% of tries find
+  nothing. 52% start from record saves, which find something half as often (3% vs 6%) and yield a third as much. Of
+  18,133 new saves, 83% are records; of 3,064 new map saves, 32% are already outheld. Attention is flat (top 10 of
+  492 rooms: 8% of tries); half the new map saves come from rooms that got 21% of tries, 95% from rooms with 66%.
+  Long tries (10%, 4x length) yield 113 new saves per M frames vs 156. Each measurable leak is worth ~1.3-2x; record
+  share is being tested (`--record-share`, 0.5/0.2/0.05, scored on new non-outheld map saves and moving measures
+  reaching new extremes).
+- **START costs nothing in play**: 0 of 97,426 stored steps (early game); it fires only on waiting screens.
+- **Kraid's door isn't a wall**: from a Ridley-killer at the door, ~10% of 300-step tries enter his room.
