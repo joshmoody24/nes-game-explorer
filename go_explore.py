@@ -26,6 +26,8 @@ from pathlib import Path
 
 import numpy as np
 
+from column import Column
+
 from emulator import Emulator
 import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
@@ -51,7 +53,7 @@ class Archive:
     """
     places: list = field(default_factory=list)
     states: list = field(default_factory=list)
-    times_chosen: list = field(default_factory=list)
+    times_chosen: Column = field(default_factory=Column)
     familiar: dict = field(default_factory=dict)  # location -> choices earlier runs spent there (--familiar)
     worn_rooms: frozenset = frozenset()  # rooms history wore out (--skip-worn): new saves there aren't kept
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
@@ -62,25 +64,25 @@ class Archive:
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     holdings: list = field(default_factory=list)  # see explorers.holdings
-    active: list = field(default_factory=list)  # False once another visit to the same place beats it
-    deaths: list = field(default_factory=list)  # segments started from each visit that ended in game over
-    productive: list = field(default_factory=list)  # segments from each visit that found a new place
+    active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
+    deaths: Column = field(default_factory=Column)  # segments started from each visit that ended in game over
+    productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
     cached_weights: tuple = None  # (archive size, choice probabilities, uses) reused by choose
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
-    place_of: list = field(default_factory=list)  # each visit's place_numbers entry, kept as visits are added
+    place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
     room_first: bool = False  # attention split evenly over rooms (screen-sized dead-reckoning blocks) before places
     level_recency: float = 0.0  # with grid levels: level L's share ~ (1 + its new places among the last LEVEL_WINDOW) ** this
     coarse_bias: float = 1.0  # with grid levels: level L's share of attention is proportional to this ** L
     place_productivity: float = 0.0  # like productivity, but each place's rate pooled over its saves
     productivity: float = 0.0  # weight saves by ((1 + saves their tries created) / (1 + times chosen)) ** this
     choice_power: float = 0.5  # a save's weight falls as 1 / (1 + times chosen) ** this (Go-Explore: 0.5)
-    place_level: list = field(default_factory=list)  # each place number's grid level (Settings.place_levels), else 0
+    place_level: Column = field(default_factory=Column)  # each place number's grid level (Settings.place_levels), else 0
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
-    children: list = field(default_factory=list)  # saves each visit's tries created
+    children: Column = field(default_factory=Column)  # saves each visit's tries created
     fertility: float = 0.0  # --fertility: weight visits by (1 + children) ** fertility; 0 is off
-    descendants: list = field(default_factory=list)  # all saves descended from each visit
-    since_scenery_change: list = field(default_factory=list)  # generations since an ancestor had different scenery
+    descendants: Column = field(default_factory=Column)  # all saves descended from each visit
+    since_scenery_change: Column = field(default_factory=Column)  # generations since an ancestor had different scenery
     scenery: list = field(default_factory=list)  # each visit's tile bag (see tile_bag)
     descendant_weight: float = 0.0
     line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this
@@ -90,18 +92,18 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (holdings, path length) of pruned history: see remember
-    line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
+    line_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     line_records: list = field(default_factory=list)  # per measure: records it has set
     records_total: int = 0  # sum of line_records
     # --payoff C: attention by arm (a room's map places, or one record measure): payoff per try plus C x a bonus for
     # arms tried little (UCB1), then split over the arm's saves as before.
     payoff: float = 0.0
-    arm_of: list = field(default_factory=list)
+    arm_of: Column = field(default_factory=Column)
     arm_ids: dict = field(default_factory=dict)
     # --novelty P: saves weigh 1 / (saves sharing their look) ** P; a look is the set of sprite tiles on screen.
     novelty: float = 0.0
-    look_of: list = field(default_factory=list)
+    look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
     look_counts: list = field(default_factory=list)
     # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
@@ -115,7 +117,7 @@ class Archive:
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
     # Fading (--fade): each visit's generation is the chain stall count when it was found; a visit fade ** (generation
     # - its generation) as heavy. A stall turns attention to what's new without dropping the old (items left behind).
-    generations: list = field(default_factory=list)
+    generations: Column = field(default_factory=Column)
     generation: int = 0
     fade: float = 1.0
     # --favor-capable: a visit weighs capable_fade ** (the most capability any visit has - its own). Capability: the
@@ -134,6 +136,16 @@ class Archive:
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
+
+    def count_look(self, look):
+        """One more save shows look: its number (-1 for none)."""
+        if look is None:
+            return -1
+        number = self.look_ids.setdefault(look, len(self.look_ids))
+        if number == len(self.look_counts):
+            self.look_counts.append(0)
+        self.look_counts[number] += 1
+        return number
 
     def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None, look=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
@@ -160,6 +172,9 @@ class Archive:
             self.capability[slot] = capability
             self.styles[slot] = style
             self.parents[slot] = parent
+            if self.look_of[slot] >= 0:
+                self.look_counts[self.look_of[slot]] -= 1
+            self.look_of[slot] = self.count_look(look)
             if parent >= 0:
                 self.children[parent] += 1
             self.updates.append((place, visit))
@@ -183,12 +198,7 @@ class Archive:
             self.room_order[room_of(place)] = self.activity
         arm = ("line", line) if line >= 0 else ("room",) + tuple(place[:3])
         self.arm_of.append(self.arm_ids.setdefault(arm, len(self.arm_ids)))
-        if look is not None:
-            self.look_ids.setdefault(look, len(self.look_ids))
-            if self.look_ids[look] == len(self.look_counts):
-                self.look_counts.append(0)
-            self.look_counts[self.look_ids[look]] += 1
-        self.look_of.append(self.look_ids[look] if look is not None else -1)
+        self.look_of.append(self.count_look(look))
         self.index.setdefault(place, []).append(len(self.places))
         self.places.append(place)
         self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
