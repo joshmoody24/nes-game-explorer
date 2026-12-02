@@ -1839,4 +1839,15 @@ the state-level danger prediction to choose which states to keep and explore fro
   within minutes, before resume-time pruning (which keeps each moving measure's lowest and highest) ever saw it.
   (A first guess, that his HP byte is shared with other enemies so 31 wasn't new, was wrong: that byte recorded 13-96.)
   Keeping each measure's lowest and highest when superseding too fixes it. Keeping the deepest saves per room would
-  not have: the lowest-HP save ranked 791st of 1,245 by path length.
+  not have: the lowest-HP save ranked 791st of 1,245 by path length.- **Kraid beaten** (ac-m36/c06, Dec 2 ~09:10), three chunks after records kept their extremes: his lowest live HP
+  went 59 -> 69 -> 0 and stayed. Varia and room 492 followed. The killers hold Bombs, Morph Ball, Ice Beam, 2 tanks.
+- **No save has beaten both bosses**: 606 Kraid-only saves (all in Kraid's area), 17K Ridley-only saves (all in
+  Ridley's area, rows 27-30, with or without High Jump). Each lineage is stuck where it won.
+- **Game over was a dead end**: tries play on after a game over, but the action set has no START, so 40 of 40 dead
+  tries sat on the game-over screen for 600 steps. START there continues at the area's entrance with the boss kill
+  kept (Ridley: the elevator room (24,25), statue byte unchanged). `--start-when-idle` presses START once exactly the
+  same bytes have changed for 30 steps (game over: the same 6-7 timer bytes; play: a median 49, always shifting).
+  From a Ridley-killer's save, 4 minutes: the elevator room reached (none without). Adopted (ac-m37).
+- **Pruning by value, to a budget** (`--keep-saves 1000000`, replacing the age rule): never drops record extremes or
+  map saves nothing outholds (203K of a 580K-save archive); past the budget drops other records, then outheld saves,
+  least productive and oldest first. Adopted (ac-m38).
