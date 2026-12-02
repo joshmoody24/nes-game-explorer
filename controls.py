@@ -13,8 +13,14 @@ def actions(turbo):
     held = [button_mask(*direction, *buttons)
             for direction in [(), ("LEFT",), ("RIGHT",), ("UP",), ("DOWN",)]
             for buttons in [(), ("A",), ("B",), ("A", "B"), ("SELECT",)]]
-    # Turbo copies (A/B pressed every step instead of held) go last, so stored paths of older runs keep their meaning.
-    return (held + [action | TURBO for action in held if action & TURBO_BUTTONS]) if turbo else held
+    # Turbo copies (A/B pressed every step instead of held), then START, go last, so stored paths of older runs keep
+    # their meaning. START is never picked at random (see pickable); tries press it when the game idles (explorers).
+    return (held + [action | TURBO for action in held if action & TURBO_BUTTONS] if turbo else held) + [button_mask("START")]
+
+
+def pickable(buttons):
+    """How many of actions() random play picks from: all but START, the last."""
+    return len(buttons) - 1
 
 
 TURBO_FROM_ENVIRONMENT = bool(os.environ.get("TURBO"))

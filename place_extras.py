@@ -29,7 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions
+from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import button_mask
 
 CUT = 16
@@ -58,10 +58,10 @@ def wander(emulator, start_state, rng, turbo):
     buttons, walks = actions(turbo), []
     for _ in range(WANDER_WALKS):
         emulator.load(start_state)
-        action, walk = rng.integers(len(buttons)), []
+        action, walk = rng.integers(pickable(buttons)), []
         for _ in range(WANDER_STEPS):
             if rng.random() > 0.95:
-                action = rng.integers(len(buttons))
+                action = rng.integers(pickable(buttons))
             emulator.run(buttons[action], FRAMES_PER_STEP)
             state = emulator.save()
             walk.append((emulator.memory(state), emulator.scroll(state), oam(emulator, state)))
@@ -243,7 +243,7 @@ class Extras:
             self.emulator.load(state)
             readings = []
             for _ in range(WALK_STEPS):
-                self._run(self.buttons[rng.integers(len(self.buttons))], 1, carry)
+                self._run(self.buttons[rng.integers(pickable(self.buttons))], 1, carry)
                 readings.append(self.emulator.scroll(self.emulator.save()))
             yield readings
         self.emulator.load(state)

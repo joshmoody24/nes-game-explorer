@@ -17,7 +17,7 @@ from multiprocessing.connection import wait
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, TURBO_FROM_ENVIRONMENT, actions
+from controls import FRAMES_PER_STEP, TURBO_FROM_ENVIRONMENT, actions, pickable
 from emulator import Emulator
 from metroid import ENERGY_TANKS, GAME_MODE, GAME_OVER, ITEMS, MAP_X, MAP_Y, MAX_MISSILES, ROOM_X, ROOM_Y, area_of, at
 from place_extras import Extras
@@ -56,6 +56,7 @@ class Settings:
     # A try ends at game over (on) or plays on through the continue (off): dying can be a strategy (a continue refills
     # energy and keeps items), and a save whose tries only ever die is better faded for finding nothing (--productivity).
     stop_at_game_over: bool = True
+    start_when_idle: bool = False  # press START once the game idles (same bytes changing for IDLE_STEPS steps)
     # Add a fingerprint of the background tile layout to places, so scenery damage (e.g. a barrier being shot
     # down) counts as progress. Pair with stay: scrolling also changes it.
     place_nametable: bool = False
@@ -369,6 +370,7 @@ def beats(a, b):
     return all(x >= y for x, y in zip(held_a, held_b)) and (held_a != held_b or length_a <= length_b)
 
 
+IDLE_STEPS = 30  # Settings.start_when_idle: steps of the same bytes changing before START (a game over idled at once)
 RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count as rarely changing (see novel_values)
 DOMINANCE = 2  # with room_rarity: progress's direction must lead the other at least this many times over
 ROOM_WARMUP_STEPS = 500  # with Settings.room_rarity: steps watched in a room before its change rates are trusted
@@ -409,10 +411,10 @@ def _reach_set(emulator, state, settings, seed, carry):
     player = [int(b) for b in settings.player_bytes.split(",") if b][:2]
     for _ in range(ABILITY_ROLLOUTS):
         emulator.load(state)
-        action = rng.integers(len(buttons))
+        action = rng.integers(pickable(buttons))
         for _ in range(ABILITY_STEPS):
             if rng.random() > 0.9:
-                action = rng.integers(len(buttons))
+                action = rng.integers(pickable(buttons))
             emulator.run(buttons[action], FRAMES_PER_STEP)
             now = emulator.save()
             view = emulator.view(now)
@@ -552,7 +554,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # Macros (Settings.macros): button sequences mined from earlier tries, offered as extra choices; a chosen one plays
     # out step by step (pressed keeps single buttons, so routes replay as before).
     macros = _macros(settings)
-    choices = len(buttons) + len(macros)
+    choices = pickable(buttons) + len(macros)
     style = None
     if settings.style_mutation:
         inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
@@ -563,12 +565,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
 
     def pick():
         choice = rng.choice(choices, p=odds) if style is not None else rng.integers(choices)
-        if choice >= len(buttons):
-            queued.extend(macros[choice - len(buttons)])
+        if choice >= pickable(buttons):
+            queued.extend(macros[choice - pickable(buttons)])
             return queued.pop(0)
         return choice
     action = pick()
     stale = 0
+    idle_steps, last_changed = 0, None
     history = start_place[1] if start_place[0] == "screen" else ()
     scrolling = settings.place_scheme.startswith("scroll:")
     if scrolling:
@@ -595,12 +598,21 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             action = queued.pop(0)
         elif rng.random() > repeat_probability:
             action = pick()
-        emulator.run(buttons[action], FRAMES_PER_STEP, picture=uses_picture(settings))
-        pressed.append(action)
+        press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
+        idle_steps = 0 if press != action else idle_steps
+        emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
+        pressed.append(press)
         state = emulator.save()
         memory = emulator.view(state)
         full_memory = emulator.memory(state)
         if previous_memory is not None:
+            if settings.start_when_idle:
+                # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
+                # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
+                # over's continue was the only way out of Ridley's lair for the lineages that beat him.
+                now_changed = full_memory != previous_memory
+                idle_steps = idle_steps + 1 if last_changed is not None and np.array_equal(now_changed, last_changed) else 0
+                last_changed = now_changed
             progress.see_change(previous_memory, full_memory)
             if settings.novel_values:
                 changed_before = changed if changed is not None else np.zeros(len(full_memory), bool)
