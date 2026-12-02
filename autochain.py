@@ -224,6 +224,10 @@ if __name__ == "__main__":
         if (FRONTIER_SHARE or FRONTIER_EVENTS) and (stalled or FOCUS_ALWAYS):
             subset, focused = f"{name}/f{chunk:02d}-start", f"{name}/f{chunk:02d}"
             kept = in_child(_frontier_subset, new_run, subset, FRONTIER_SHARE, FRONTIER_EVENTS)
+            if not kept:  # the newest rooms hold no live save (a tiny archive): nothing to focus on
+                shutil.rmtree(Path("runs") / subset, ignore_errors=True)
+                print(f"  no focused chunk: no live saves in the newest rooms", flush=True)
+                continue
             explore(focused, subset, 0)
             shutil.rmtree(Path("runs") / subset, ignore_errors=True)
             focused_rooms = rooms_of(focused, kept)
