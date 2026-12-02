@@ -1863,3 +1863,11 @@ the state-level danger prediction to choose which states to keep and explore fro
   reaching new extremes).
 - **START costs nothing in play**: 0 of 97,426 stored steps (early game); it fires only on waiting screens.
 - **Kraid's door isn't a wall**: from a Ridley-killer at the door, ~10% of 300-step tries enter his room.
+- **CPU budget**: with a 1M-save archive the unit used ~10 of 24 threads; the main process can't feed 18 workers
+  (chunks fell from ~155M to ~130M frames). Profile (4 min, 1M saves): resume 130 s, of it ~60 s decompressing every
+  state to recompute what the checkpoint already stores (place, holdings, capability, look); weights 0.58 s per
+  refresh (list-to-array conversions ~0.33 s, outheld check ~0.3 s). Resume now uses the stored values (0 mismatches
+  against recomputing, 419 saves): 1M-save resume 130 s -> 36 s.
+- **Concentration, first look** (from the scout's 723K-save archive at Kraid's door; first save into Kraid's room,
+  10 min cap): current attention 0/2 seeds, depth share 0.5 1/2 (579 s), productivity 3 1/2 (406 s). Too few seeds;
+  4 more paired seeds of current vs productivity 3 running. Beating Kraid within 15 min: 0 of 2 arms.
