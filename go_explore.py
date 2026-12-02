@@ -264,6 +264,15 @@ class Archive:
         self.times_chosen[index] += 1
         return index
 
+    def outheld(self, active):
+        """dominated() for every place, recomputed only once the archive has grown 5% (it cost a third of the main
+        process when computed with every weights refresh); places added since then count as not outheld."""
+        size, mask = getattr(self, "outheld_cache", (0, np.zeros(0, bool)))
+        if len(self.places) > 1.05 * size:
+            size, mask = len(self.places), dominated(self.places, active)
+            self.outheld_cache = (size, mask)
+        return np.concatenate([mask, np.zeros(len(self.places) - len(mask), bool)])
+
     def weights(self):
         active = np.array(self.active)
         place_of = np.array(self.place_of)
@@ -281,7 +290,7 @@ class Archive:
         if self.dominated_weight != 1:
             # Don't keep reloading the old save: a save whose spot another save reached holding at least as much of
             # everything gets this share of attention. Soft, because more isn't always the milestone it looks like.
-            weights = weights * np.where(dominated(self.places, active), self.dominated_weight, 1.0)
+            weights = weights * np.where(self.outheld(active), self.dominated_weight, 1.0)
         if self.line_momentum:
             # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
