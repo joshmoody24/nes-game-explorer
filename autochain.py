@@ -150,7 +150,7 @@ def frontier_start(emulator, saved):
 
 
 def report_progress(name, running):
-    """Starts run_progress.py for the chunk just finished (a progress line, and a video when the furthest save got
+    """Starts run_progress.py for the chunk just finished (a progress line; it starts a video when the furthest save got
     further), in the background at the lowest priority, unless the last report is still running; returns its process."""
     if running is not None and running.poll() is None:
         return running

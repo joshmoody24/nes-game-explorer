@@ -54,10 +54,14 @@ def main():
         f.write(json.dumps(line) + "\n")
     print(json.dumps(line), flush=True)
     best_before = max((tuple(l["furthest"].values()) for l in lines), default=None)
-    if video and (best_before is None or key > best_before):
-        name = f"{chain}-best"
-        subprocess.run(["python", "playthrough.py", name, f"{chain}/{chunk.name}", "--index", str(index), "--speed", "8"], check=True)
-        print(f"videos/{name}.mp4: save {index} of {chain}/{chunk.name}", flush=True)
+    lock = Path("videos", f"{chain}-best.rendering")
+    if video and (best_before is None or key > best_before) and not lock.exists():
+        # Rendering takes minutes on a busy machine; it runs on its own so the next chunk's line isn't held up, one at a time.
+        lock.parent.mkdir(exist_ok=True)
+        lock.write_text(f"{chunk.name} save {index}\n")
+        subprocess.Popen(["sh", "-c", f"python playthrough.py {chain}-best {chain}/{chunk.name} --index {index} --speed 8; rm -f {lock}"],
+                         start_new_session=True)
+        print(f"rendering videos/{chain}-best.mp4: save {index} of {chain}/{chunk.name}", flush=True)
 
 
 if __name__ == "__main__":
