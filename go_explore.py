@@ -445,18 +445,8 @@ def recent_by_room(places, generations, recent, also_known=()):
     noise), thin with age like the rest. (Keeping every record of moving measures left 619K of 975K saves live.)
     also_known: places already pruned, which still count toward how far a measure has moved.
     """
-    moving = moving_lines(list(places) + list(also_known))
     newest_first = sorted((i for i, p in enumerate(places) if p is not None), key=lambda i: (generations[i], i), reverse=True)
-    lines = {}
-    for i in newest_first:
-        p = places[i]
-        if p[0] == "record" and (tuple(p[1]), p[2]) in moving:
-            lines.setdefault((tuple(p[1]), p[2]), []).append(i)
-    keep = set()
-    for members in lines.values():
-        keep.update(members[:RECORDS_KEPT])
-        keep.add(min(members, key=lambda i: places[i][3]))
-        keep.add(max(members, key=lambda i: places[i][3]))
+    keep = record_frontier(places, newest_first, also_known)
     by_room = {}
     for i in (i for i in newest_first if i not in keep):
         by_room.setdefault(room_of(places[i]), []).append(i)
@@ -469,18 +459,55 @@ def recent_by_room(places, generations, recent, also_known=()):
     return keep
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), prune_recent=0):
+def record_frontier(places, newest_first, also_known=()):
+    """Saves each clearly moving measure must keep: its lowest and highest record and its RECORDS_KEPT newest (see
+    recent_by_room)."""
+    moving = moving_lines(list(places) + list(also_known))
+    lines = {}
+    for i in newest_first:
+        p = places[i]
+        if p[0] == "record" and (tuple(p[1]), p[2]) in moving:
+            lines.setdefault((tuple(p[1]), p[2]), []).append(i)
+    keep = set()
+    for members in lines.values():
+        keep.update(members[:RECORDS_KEPT])
+        keep.add(min(members, key=lambda i: places[i][3]))
+        keep.add(max(members, key=lambda i: places[i][3]))
+    return keep
+
+
+def most_valuable(places, generations, times_chosen, children, budget, also_known=()):
+    """
+    Which saves keep their state: all of them while they fit the budget; past it, the least valuable go first.
+    Never dropped: each moving measure's extremes and newest records (record_frontier), and map saves no other save
+    at their spot outholds. Dropped first: other records, then outheld map saves; within each, saves tried most for
+    the fewest new saves, then the oldest. Pruning by age lost Kraid's best fight four times, and a pruned save stays
+    known, so finding it again counts for nothing.
+    """
+    alive = [i for i, p in enumerate(places) if p is not None]
+    if len(alive) <= budget:
+        return set(alive)
+    newest_first = sorted(alive, key=lambda i: (generations[i], i), reverse=True)
+    outheld = dominated(places, [p is not None for p in places])
+    keep = record_frontier(places, newest_first, also_known)
+    keep.update(i for i in alive if places[i][0] != "record" and not outheld[i])
+    rest = sorted((i for i in alive if i not in keep),
+                  key=lambda i: (places[i][0] != "record", (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
+    return keep | set(rest[:max(budget - len(keep), 0)])
+
+
+def resumed_archive(run_names, settings, emulator, firsts=(0,), prune_recent=0, keep_saves=0):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
     """
     archive = Archive()
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
-        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, prune_recent=prune_recent)
+        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, prune_recent=prune_recent, keep_saves=keep_saves)
     return archive
 
 
-def _resume_into(archive, run_name, settings, emulator, first, graft, prune_recent=0):
+def _resume_into(archive, run_name, settings, emulator, first, graft, prune_recent=0, keep_saves=0):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
     count = len(saved["states"])
@@ -507,8 +534,10 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
     # the live save at the measure's best: Kraid's 50 HP save went, the stateless 39 stayed); stateless ones still count
     # toward which measures are moving.
     stateless = [p for p, state in zip(places, saved["states"]) if p is not None and not state]
-    kept = recent_by_room([p if state else None for p, state in zip(places, saved["states"])], generations, prune_recent,
-                          list(saved.get("known", {})) + stateless) if prune_recent else None
+    live_places = [p if state else None for p, state in zip(places, saved["states"])]
+    kept = (most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
+                          keep_saves, list(saved.get("known", {})) + stateless) if keep_saves
+            else recent_by_room(live_places, generations, prune_recent, list(saved.get("known", {})) + stateless) if prune_recent else None)
     live = [i >= first and bool(saved["states"][i]) and (kept is None or i in kept) for i in range(count)]
     for place, visit in saved.get("known", {}).items():
         archive.remember(place, visit)
@@ -577,6 +606,7 @@ def parse_arguments():
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
+    parser.add_argument("--keep-saves", type=int, default=0, help="on resume, keep states of up to N saves, dropping the least valuable first (see most_valuable); replaces --prune-recent")
     parser.add_argument("--prune-recent", type=int, default=0, help="on resume, keep states of each room's newest N saves and older ones at log spacing (others stay known as places)")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--skip-worn", action="store_true", help="don't keep new saves in rooms history wore out (more than the median room's history)")
@@ -654,10 +684,10 @@ def dominated(places, active):
     place ends with (items bit mask, energy tanks, missile capacity))."""
     best = {}
     for place, alive in zip(places, active):
-        if alive and place[0] != "record" and len(place) == LOCATION_SIZE + 3:
+        if alive and place is not None and place[0] != "record" and len(place) == LOCATION_SIZE + 3:
             best.setdefault(place[:LOCATION_SIZE], set()).add(place[LOCATION_SIZE:])
     def beaten(place):
-        if place[0] == "record" or len(place) != LOCATION_SIZE + 3:
+        if place is None or place[0] == "record" or len(place) != LOCATION_SIZE + 3:
             return False
         return any(outholds(other, place[LOCATION_SIZE:]) for other in best.get(place[:LOCATION_SIZE], ()))
     return np.array([beaten(p) for p in places])
@@ -742,7 +772,7 @@ def main():
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.prune_recent)
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.prune_recent, args.keep_saves)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
