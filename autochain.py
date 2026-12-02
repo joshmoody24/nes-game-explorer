@@ -25,8 +25,8 @@ FADE = float(os.environ.get("FADE", 0))
 FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
 
 
-# FRONTIER_SHARE=s: after a stall, one focused chunk explores from only the saves in the newest share s of rooms (by
-# discovery order), and the next chunk merges it back. A 1M-save archive left new ground a sliver of attention: from the
+# FRONTIER_SHARE=s: after a stall, one focused chunk explores from only the saves in the share s of rooms with the most
+# recent new places (new rooms, and old rooms where e.g. a boss fight keeps setting records), and the next chunk merges it back. A 1M-save archive left new ground a sliver of attention: from the
 # full archive a chunk never entered Kraid's room; from its newest rooms alone (208 of 394) it did, with 11 new map
 # cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
 FRONTIER_SHARE = float(os.environ.get("FRONTIER_SHARE", 0))
@@ -52,14 +52,13 @@ def _top_generation(run):
 
 
 def _frontier_subset(run, out, share):
-    """Writes run's live saves in its newest rooms (the last share of them by discovery order) as run out; returns how many."""
+    """Writes run's live saves in its most recently active rooms (the last share by latest new place) as run out; returns how many."""
     saved = checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
-    order = saved.get("room_order") or {}
-    for p in saved["places"]:  # older checkpoints: the order of first appearance
-        if p is not None:
-            order.setdefault(room_of(p), len(order))
-    newest = len(order) * (1 - share)
-    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and order[room_of(p)] >= newest]
+    listed = list(saved.get("room_order") or {})
+    rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
+    rank = {room: i for i, room in enumerate(rooms)}
+    newest = len(rooms) * (1 - share)
+    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and rank[room_of(p)] >= newest]
     write_subset(out, saved, keep)
     return len(keep)
 

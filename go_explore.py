@@ -83,8 +83,9 @@ class Archive:
     scenery: list = field(default_factory=list)  # each visit's tile bag (see tile_bag)
     descendant_weight: float = 0.0
     line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this
-    # Each room's discovery order (0 = first reached). Its own record because a save's generation is restamped when a
-    # better visit replaces it, and pruning drops old visits: inferred from saves, every old room came to look new.
+    # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
+    # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a save's
+    # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)
     known: dict = field(default_factory=dict)  # place -> (holdings, path length) of pruned history: see remember
     line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
@@ -159,7 +160,8 @@ class Archive:
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
         self.place_of.append(number)
-        self.room_order.setdefault(room_of(place), len(self.room_order))
+        self.room_order.pop(room_of(place), None)
+        self.room_order[room_of(place)] = True
         line = self.line_ids.setdefault((place[1], place[2]), len(self.line_ids)) if place[0] == "record" else -1
         if line == len(self.line_records):
             self.line_records.append(0)
@@ -366,11 +368,13 @@ def recent_by_room(places, generations, recent):
     """
     Which saves keep their state: in each room the newest recent saves, then older ones at log spacing (the 2*recent-th
     newest, 4*recent-th, ...), so history thins with age but no room is ever emptied. Older saves stay known as places.
+    Records are always kept: they are the progress so far (a boss's lowest health), already capped per measure by
+    --supersede-records; thinned by age, Kraid's best fight saves (39-52 HP) were pruned and the fight restarted at 64.
     """
     by_room = {}
-    for i in sorted((i for i, p in enumerate(places) if p is not None), key=lambda i: (generations[i], i), reverse=True):
+    keep = {i for i, p in enumerate(places) if p is not None and p[0] == "record"}
+    for i in sorted((i for i, p in enumerate(places) if p is not None and p[0] != "record"), key=lambda i: (generations[i], i), reverse=True):
         by_room.setdefault(room_of(places[i]), []).append(i)
-    keep = set()
     for members in by_room.values():
         keep.update(members[:recent])
         rank = recent * 2
@@ -403,10 +407,10 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
     holdings_of = saved.get("holdings") or [None] * count
-    # Rooms in the order this run reached them (older checkpoints: the order of first appearance, which is close).
-    saved_order = saved.get("room_order")
-    for room in sorted(saved_order, key=saved_order.get) if saved_order else dict.fromkeys(room_of(p) for p in places if p is not None):
-        archive.room_order.setdefault(room, len(archive.room_order))
+    # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance).
+    for room in saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None):
+        archive.room_order.pop(room, None)
+        archive.room_order[room] = True
     # Live saves keep their state; a retired record (--supersede-records) or a pruned save (--prune-recent) joins the
     # known table: no state, no route, but finding its place again isn't new.
     kept = recent_by_room(places, generations, prune_recent) if prune_recent else None
