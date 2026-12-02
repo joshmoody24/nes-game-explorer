@@ -553,8 +553,18 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
         paths = [p + offset if p is not None and p >= 0 else p for p in paths]
     else:
         archive.routes = routes
+    look_of_id = {number: look for look, number in saved.get("look_ids", {}).items()}
+    looks = [look_of_id.get(n) for n in saved.get("look_of", [])]
+    capabilities = saved.get("capability") or []
     for index in (i for i in range(count) if live[i]):
         archive.generation = generations[index]
+        # A save's place, holdings, capability and look were stored with it: recomputing them meant decompressing every
+        # state (~60 s of a 1M-save resume). Older checkpoints without them still decompress.
+        if (compressed and places[index] is not None and holdings_of[index] is not None and index < len(capabilities)
+                and index < len(looks) and looks[index] is not None):
+            archive.offer(places[index], None, holdings_of[index], path=paths[index], position=positions[index],
+                          capability=capabilities[index], style=styles[index], stored=saved["states"][index], look=looks[index])
+            continue
         stored, state = (saved["states"][index], zlib.decompress(saved["states"][index])) if compressed else (None, saved["states"][index])
         memory = emulator.view(state)
         place = places[index]
