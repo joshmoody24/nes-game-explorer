@@ -125,7 +125,7 @@ class Archive:
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
-    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None, look=None):
+    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None, look=None, announce=True):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
@@ -147,7 +147,8 @@ class Archive:
             self.parents[slot] = parent
             if parent >= 0:
                 self.children[parent] += 1
-            self.updates.append((place, visit))
+            if announce:
+                self.updates.append((place, visit))
             return "better"
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         if number == len(self.place_level):
@@ -202,14 +203,16 @@ class Archive:
         self.active.append(True)
         self.deaths.append(0)
         self.productive.append(0)
-        self.updates.append((place, visit))
+        if announce:
+            self.updates.append((place, visit))
         return "better" if visits else "new"
 
     def remember(self, place, held, path):
         """A place known but without a state to explore from (pruned history): its keep rule still holds, so finding it again isn't new."""
         if any(self.active[i] for i in self.index.get(place, [])):
             return  # already known by a live visit, which a pruned one must not displace
-        self.offer(place, b"", held, path=path, stored=PRUNED)
+        # Not announced to workers: they would each catch up on ~1M of these; the archive still turns away their finds here.
+        self.offer(place, b"", held, path=path, stored=PRUNED, announce=False)
         for i in self.index[place]:
             if self.states[i] is PRUNED:
                 self.states[i], self.active[i] = b"", False
