@@ -87,7 +87,8 @@ class Archive:
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
     # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a save's
     # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
-    room_order: dict = field(default_factory=dict)
+    room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
+    activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (holdings, path length) of pruned history: see remember
     line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
@@ -172,8 +173,9 @@ class Archive:
         # A room is active when something new happens there: any map place, or a record of a measure that is clearly
         # moving. Every record counting kept half the rooms "recent", and a stalled fight should drop out of focus.
         if line < 0 or self.line_records[line] > DOMINANCE * self.records_total / len(self.line_records):
+            self.activity += 1
             self.room_order.pop(room_of(place), None)
-            self.room_order[room_of(place)] = True
+            self.room_order[room_of(place)] = self.activity
         arm = ("line", line) if line >= 0 else ("room",) + tuple(place[:3])
         self.arm_of.append(self.arm_ids.setdefault(arm, len(self.arm_ids)))
         if look is not None:
@@ -424,10 +426,15 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
     holdings_of = saved.get("holdings") or [None] * count
-    # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance).
-    for room in saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None):
+    # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance),
+    # each with the number of its latest find; older checkpoints without numbers get their rank.
+    saved_order = saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None)
+    archive.activity = max(archive.activity, saved.get("activity", 0))
+    for rank, room in enumerate(saved_order):
+        found_at = saved_order[room] if type(saved_order[room]) is int else rank
         archive.room_order.pop(room, None)
-        archive.room_order[room] = True
+        archive.room_order[room] = found_at
+        archive.activity = max(archive.activity, found_at)
     # Live saves keep their state; a retired record (--supersede-records) or a pruned save (--prune-recent) joins the
     # known table: no state, no route, but finding its place again isn't new.
     kept = recent_by_room(places, generations, prune_recent, saved.get("known", {})) if prune_recent else None

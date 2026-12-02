@@ -30,6 +30,8 @@ FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old wei
 # full archive a chunk never entered Kraid's room; from its newest rooms alone (208 of 394) it did, with 11 new map
 # cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
 FRONTIER_SHARE = float(os.environ.get("FRONTIER_SHARE", 0))
+# FRONTIER_EVENTS=e: the rooms of the most recent share e of meaningful finds instead (as many rooms as that takes).
+FRONTIER_EVENTS = float(os.environ.get("FRONTIER_EVENTS", 0))
 # FOCUS_ALWAYS=1: a focused chunk after every chunk, not only stalls: on both test archives a focused chunk beat a
 # whole-archive chunk at the same frames on every seed (more new map cells, more of Kraid's room, 1.4-3x the speed).
 FOCUS_ALWAYS = os.environ.get("FOCUS_ALWAYS") == "1"
@@ -51,14 +53,24 @@ def _top_generation(run):
     return max(checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False).get("generations") or [0])
 
 
-def _frontier_subset(run, out, share):
-    """Writes run's live saves in its most recently active rooms (the last share by latest new place) as run out; returns how many."""
+def _frontier_subset(run, out, share, events=0):
+    """
+    Writes run's live saves in its most recently active rooms as run out; returns how many. share: the last share of
+    rooms by latest find. events: instead, the rooms of the last share of all finds (as many rooms as that takes).
+    """
     saved = checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
-    listed = list(saved.get("room_order") or {})
-    rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
-    rank = {room: i for i, room in enumerate(rooms)}
-    newest = len(rooms) * (1 - share)
-    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and rank[room_of(p)] >= newest]
+    order = saved.get("room_order") or {}
+    if events and order and all(type(n) is int for n in order.values()):
+        latest = max(order.values())
+        recent = {room for room, n in order.items() if n > latest * (1 - events)}
+        in_focus = lambda p: room_of(p) in recent
+    else:
+        listed = list(order)
+        rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
+        rank = {room: i for i, room in enumerate(rooms)}
+        newest = len(rooms) * (1 - share)
+        in_focus = lambda p: rank[room_of(p)] >= newest
+    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and in_focus(p)]
     write_subset(out, saved, keep)
     return len(keep)
 
@@ -209,9 +221,9 @@ if __name__ == "__main__":
             run, resume_after, previous_found, seen = None, 0, None, set()
         else:
             run, resume_after, previous_found = new_run, 0, found
-        if FRONTIER_SHARE and (stalled or FOCUS_ALWAYS):
+        if (FRONTIER_SHARE or FRONTIER_EVENTS) and (stalled or FOCUS_ALWAYS):
             subset, focused = f"{name}/f{chunk:02d}-start", f"{name}/f{chunk:02d}"
-            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_SHARE)
+            kept = in_child(_frontier_subset, new_run, subset, FRONTIER_SHARE, FRONTIER_EVENTS)
             explore(focused, subset, 0)
             shutil.rmtree(Path("runs") / subset, ignore_errors=True)
             focused_rooms = rooms_of(focused, kept)
