@@ -86,6 +86,7 @@ class Archive:
     # Each room's discovery order (0 = first reached). Its own record because a save's generation is restamped when a
     # better visit replaces it, and pruning drops old visits: inferred from saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)
+    known: dict = field(default_factory=dict)  # place -> (holdings, path length) of pruned history: see remember
     line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     line_records: list = field(default_factory=list)  # per measure: records it has set
@@ -125,11 +126,16 @@ class Archive:
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
-    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None, look=None, announce=True):
+    def offer(self, place, state, held, parent=-1, path=None, scenery=None, position=None, capability=(), style=None, stored=None, look=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         if self.worn_rooms and place[0] != "record" and tuple(place[:3]) in self.worn_rooms and place not in self.index:
             return None
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
+        seen_before = place in self.known
+        if seen_before:
+            if beats(self.known[place], visit):
+                return None
+            del self.known[place]  # a better visit than the pruned one: a live save again (not a discovery)
         visits = self.index.get(place, [])
         if any(self.active[i] and beats((self.holdings[i], self.path_length(i)), visit) for i in visits):
             return None
@@ -147,8 +153,7 @@ class Archive:
             self.parents[slot] = parent
             if parent >= 0:
                 self.children[parent] += 1
-            if announce:
-                self.updates.append((place, visit))
+            self.updates.append((place, visit))
             return "better"
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         if number == len(self.place_level):
@@ -203,19 +208,20 @@ class Archive:
         self.active.append(True)
         self.deaths.append(0)
         self.productive.append(0)
-        if announce:
-            self.updates.append((place, visit))
-        return "better" if visits else "new"
+        self.updates.append((place, visit))
+        return "better" if visits or seen_before else "new"
 
-    def remember(self, place, held, path):
-        """A place known but without a state to explore from (pruned history): its keep rule still holds, so finding it again isn't new."""
+    def remember(self, place, visit):
+        """
+        A place known without a state to explore from (pruned history), kept in the known table: finding it again isn't
+        new unless better. As full save rows these were 3.4M of 3.56M entries and most of a 39 s resume. Not announced to
+        workers (each would catch up on millions); the archive turns away their finds here.
+        """
         if any(self.active[i] for i in self.index.get(place, [])):
-            return  # already known by a live visit, which a pruned one must not displace
-        # Not announced to workers: they would each catch up on ~1M of these; the archive still turns away their finds here.
-        self.offer(place, b"", held, path=path, stored=PRUNED, announce=False)
-        for i in self.index[place]:
-            if self.states[i] is PRUNED:
-                self.states[i], self.active[i] = b"", False
+            return  # already known by a live visit
+        if place not in self.known or beats(visit, self.known[place]):
+            self.known[place] = visit
+        self.room_order.setdefault(room_of(place), len(self.room_order))
 
     def choose(self, rng):
         """
@@ -318,7 +324,6 @@ class Archive:
         return weights
 
 
-PRUNED = b"pruned"  # placeholder state while Archive.remember files a pruned visit
 DEPTH_WINDOW = 200  # --depth-share: how many of the newest saves count as the route being pushed
 RECORDS_KEPT = 2  # with --supersede-records: records kept per measure (room, byte); older ones are retired
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
@@ -389,41 +394,44 @@ def resumed_archive(run_names, settings, emulator, firsts=(0,), prune_recent=0):
 def _resume_into(archive, run_name, settings, emulator, first, graft, prune_recent=0):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
+    count = len(saved["states"])
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
-    places = saved.get("places") or [None] * len(saved["states"])
-    paths = saved.get("paths") or [None] * len(saved["states"])
+    places = saved.get("places") or [None] * count
+    paths = saved.get("paths") or [None] * count
     routes, paths = (Routes.from_data(saved), paths) if "route_tail" in saved else routes_from_paths(paths, saved.get("parents"))
-    routes, renumbered = routes.subtree(p for p in paths[first:] if p is not None)  # only what the resumed saves use
-    paths = [None if i < first else renumbered[p] if p is not None and p >= 0 else p for i, p in enumerate(paths)]
+    positions = saved.get("positions") or [None] * count  # without them a resumed try restarts at its cell's corner
+    generations = saved.get("generations") or [0] * count
+    styles = saved.get("styles") or [None] * count
+    holdings_of = saved.get("holdings") or [None] * count
+    # Rooms in the order this run reached them (older checkpoints: the order of first appearance, which is close).
+    saved_order = saved.get("room_order")
+    for room in sorted(saved_order, key=saved_order.get) if saved_order else dict.fromkeys(room_of(p) for p in places if p is not None):
+        archive.room_order.setdefault(room, len(archive.room_order))
+    # Live saves keep their state; a retired record (--supersede-records) or a pruned save (--prune-recent) joins the
+    # known table: no state, no route, but finding its place again isn't new.
+    kept = recent_by_room(places, generations, prune_recent) if prune_recent else None
+    live = [i >= first and bool(saved["states"][i]) and (kept is None or i in kept) for i in range(count)]
+    for place, visit in saved.get("known", {}).items():
+        archive.remember(place, visit)
+    for i in range(first, count):
+        if not live[i] and places[i] is not None and holdings_of[i] is not None:
+            archive.remember(places[i], (holdings_of[i], UNKNOWN_PATH_LENGTH if paths[i] is None else routes.length[paths[i]]))
+    routes, renumbered = routes.subtree(paths[i] for i in range(count) if live[i] and paths[i] is not None)  # live saves' routes only
+    paths = [renumbered[p] if live[i] and p is not None and p >= 0 else p if live[i] else None for i, p in enumerate(paths)]
     if graft:
         offset = archive.routes.graft(routes)
         paths = [p + offset if p is not None and p >= 0 else p for p in paths]
     else:
         archive.routes = routes
-    positions = saved.get("positions") or [None] * len(saved["states"])  # without them a resumed try restarts at its cell's corner
-    generations = saved.get("generations") or [0] * len(saved["states"])
-    styles = saved.get("styles") or [None] * len(saved["states"])
-    kept = recent_by_room(places, generations, prune_recent) if prune_recent else None
-    # Rooms in the order this run reached them (older checkpoints: the order of first appearance, which is close).
-    saved_order = saved.get("room_order")
-    rooms = sorted(saved_order, key=saved_order.get) if saved_order else dict.fromkeys(room_of(p) for p in places if p is not None)
-    for room in rooms:
-        archive.room_order.setdefault(room, len(archive.room_order))
-    saved_holdings = saved.get("holdings") or [None] * len(saved["states"])
-    for index, (state, place, path, position, generation, style) in list(enumerate(zip(saved["states"], places, paths, positions, generations, styles)))[first:]:
-        archive.generation = generation
-        # Nothing to explore from: a retired record (--supersede-records), a save pruned earlier, or one pruned now
-        # (--prune-recent). Each stays known, so finding its place again isn't new (skipping them lost 890K places).
-        if not state or (kept is not None and index not in kept):
-            if place is not None and saved_holdings[index] is not None:
-                archive.remember(place, saved_holdings[index], path)
-            continue
-        stored, state = (state, zlib.decompress(state)) if compressed else (None, state)
+    for index in (i for i in range(count) if live[i]):
+        archive.generation = generations[index]
+        stored, state = (saved["states"][index], zlib.decompress(saved["states"][index])) if compressed else (None, saved["states"][index])
         memory = emulator.view(state)
+        place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=path, position=position, capability=capability_of(memory, settings), style=style, stored=stored,
-                      look=sprite_look(memory))  # cheap (one 256-byte read); --novelty uses it
+                      state, holdings(memory, settings), path=paths[index], position=positions[index], capability=capability_of(memory, settings),
+                      style=styles[index], stored=stored, look=sprite_look(memory))
 
 
 class Recordings:
@@ -458,7 +466,7 @@ def checkpoint(run_dir, archive, segment_log, recordings):
     # Level 0 (stored): the states are already compressed one by one, and recompressing them took ~150 s per save on a
     # 975K-save archive, with every worker idle; stored is ~13% bigger and takes ~14 s.
     checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()}, level=0 if archive.states_compressed else 1)
-    checkpoints.save(run_dir / "places.pkl.z", archive.places)  # small: what autochain reads to judge a chunk
+    checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what autochain reads to judge a chunk
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
 
