@@ -23,7 +23,7 @@ FIXTURE = "perf-fixture"
 SETTINGS = ("--start-state cache/power-on.state --turbo --repeat-probability 0.99 --repeat-spread 0.09 --novel-values "
             "--keep-more 4217,263 --place-scheme hand --style-mutation 0.3 --long-try-share 0.1 --macros cache/macros-both.json "
             "--room-rarity --room-rarity-rate 0.05 --kind-shares --supersede-records --line-momentum 2 --novelty 1 "
-            "--prune-recent 256 --dominated-weight 0.1 --seed 1").split()
+            "--prune-recent 256 --dominated-weight 0.1 --best-layers 0.3 --seed 1").split()
 HIGHER_IS_BETTER = {"fresh_fps": True, "big_fps": True, "resume_seconds": False, "resume_gb": False, "checkpoint_gb": False}
 
 
