@@ -230,15 +230,19 @@ class Archive:
                 index = newest[int(rng.choice(len(newest), p=(w := (1 + tried) ** -self.choice_power) / w.sum()))]
                 self.times_chosen[index] += 1
                 return index
-        size, probabilities, uses = self.cached_weights or (0, None, WEIGHTS_REUSE)
+        size, cumulative, uses = self.cached_weights or (0, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.places) > size * 1.01:
             weights = self.weights()
-            size, probabilities, uses = len(self.places), weights / weights.sum(), 0
-        index = int(rng.choice(size, p=probabilities))
+            cumulative = np.cumsum(weights / weights.sum())
+            cumulative /= cumulative[-1]
+            size, uses = len(self.places), 0
+        # What rng.choice(size, p=...) does, but with the running sum kept: it rebuilt it over every save per draw (~5 ms
+        # each at 1M saves, most of the main process's time while workers waited). Same draws, same choices.
+        index = int(cumulative.searchsorted(rng.random(), side="right"))
         if not self.states[index]:  # retired since these weights were computed (--supersede-records): recompute
             self.cached_weights = None
             return self.choose(rng)
-        self.cached_weights = (size, probabilities, uses + 1)
+        self.cached_weights = (size, cumulative, uses + 1)
         self.times_chosen[index] += 1
         return index
 
