@@ -106,6 +106,7 @@ class Archive:
     look_counts: list = field(default_factory=list)
     # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
     depth_share: float = 0.0
+    dominated_weight: float = 1.0  # --dominated-weight (see weights)
     cell_uniform: bool = False  # --cell-uniform: a thoroughness pass, equal attention per spot (see weights)  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
@@ -277,6 +278,10 @@ class Archive:
             weights = np.where(cell >= 0, weights, 0.0)
             per_cell = np.bincount(np.maximum(cell, 0), weights=weights, minlength=len(ids))
             return np.where(cell >= 0, weights / np.maximum(per_cell[np.maximum(cell, 0)], 1e-300), 0.0)
+        if self.dominated_weight != 1:
+            # Don't keep reloading the old save: a save whose spot another save reached holding at least as much of
+            # everything gets this share of attention. Soft, because more isn't always the milestone it looks like.
+            weights = weights * np.where(dominated(self.places, active), self.dominated_weight, 1.0)
         if self.line_momentum:
             # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
@@ -547,6 +552,7 @@ def parse_arguments():
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
     parser.add_argument("--cell-uniform", action="store_true", help="thoroughness: every spot (room, 32-px block) gets equal attention; records none")
     parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
     parser.add_argument("--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
@@ -600,6 +606,22 @@ def prepare_run_dir(args, settings):
 
 
 LOCATION_SIZE = 5  # a hand-made place starts with (area, map y, map x, block x, block y)
+
+
+def dominated(places, active):
+    """For each place: whether an active place at the same location holds at least as much of everything (a hand-made
+    place ends with (items bit mask, energy tanks, missile capacity))."""
+    best = {}
+    for place, alive in zip(places, active):
+        if alive and place[0] != "record" and len(place) == LOCATION_SIZE + 3:
+            best.setdefault(place[:LOCATION_SIZE], set()).add(place[LOCATION_SIZE:])
+    def beaten(place):
+        if place[0] == "record" or len(place) != LOCATION_SIZE + 3:
+            return False
+        items, tanks, capacity = place[LOCATION_SIZE:]
+        return any(other != (items, tanks, capacity) and other[0] | items == other[0] and other[1] >= tanks and other[2] >= capacity
+                   for other in best.get(place[:LOCATION_SIZE], ()))
+    return np.array([beaten(p) for p in places])
 
 
 def worn_rooms(familiar, start_place):
@@ -698,7 +720,7 @@ def main():
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.line_momentum = args.line_momentum
     archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
-    archive.cell_uniform = args.cell_uniform
+    archive.cell_uniform, archive.dominated_weight = args.cell_uniform, args.dominated_weight
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
