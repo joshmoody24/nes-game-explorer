@@ -106,6 +106,7 @@ class Archive:
     look_counts: list = field(default_factory=list)
     # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
     depth_share: float = 0.0
+    best_layers: float = 0.0  # --best-layers (see weights)
     dominated_weight: float = 1.0  # --dominated-weight (see weights)
     cell_uniform: bool = False  # --cell-uniform: a thoroughness pass, equal attention per spot (see weights)  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
@@ -355,7 +356,30 @@ class Archive:
         if self.scenery_recency:
             # Saves that just crossed into new scenery were the likeliest to lead on (FINDINGS 2026-11-27, breadth test).
             weights = weights / (1 + np.array(self.since_scenery_change)) ** self.scenery_recency
+        if self.best_layers:
+            # Play from your best saves: holdings no other holdings outhold anywhere (the Pareto front, a handful) share
+            # this much attention equally, however few saves they have; otherwise the strongest lineage (85 missiles after
+            # Ridley) got 0.7% of tries, its share of saves, and never left Ridley's area.
+            layer = self.front_layers(active)
+            total = weights.sum()
+            front = layer >= 0
+            if front.any() and total > 0:
+                per_layer = np.bincount(np.maximum(layer, 0), weights=np.where(front, weights, 0.0))
+                share = self.best_layers / (per_layer > 0).sum()
+                weights = (1 - self.best_layers) * weights / total + np.where(
+                    front, share * weights / np.maximum(per_layer[np.maximum(layer, 0)], 1e-300), 0.0)
         return weights
+
+    def front_layers(self, active):
+        """For each place: the index of its holdings among the Pareto-front holdings, or -1; cached like outheld."""
+        size, layer = getattr(self, "front_cache", (0, np.zeros(0, np.int64)))
+        if len(self.places) > 1.05 * size:
+            held = {p[LOCATION_SIZE:] for p, a in zip(self.places, active) if a and p[0] != "record" and len(p) == LOCATION_SIZE + 3}
+            front = {h: i for i, h in enumerate(h for h in held if not any(outholds(o, h) for o in held))}
+            layer = np.array([front.get(p[LOCATION_SIZE:], -1) if p[0] != "record" else -1 for p in self.places], np.int64)
+            size = len(self.places)
+            self.front_cache = (size, layer)
+        return np.concatenate([layer, np.full(len(self.places) - len(layer), -1, np.int64)])
 
 
 DEPTH_WINDOW = 200  # --depth-share: how many of the newest saves count as the route being pushed
@@ -561,6 +585,7 @@ def parse_arguments():
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--best-layers", type=float, default=0.0, help="attention share for the Pareto-front holdings, split equally")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
     parser.add_argument("--cell-uniform", action="store_true", help="thoroughness: every spot (room, 32-px block) gets equal attention; records none")
     parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
@@ -627,10 +652,13 @@ def dominated(places, active):
     def beaten(place):
         if place[0] == "record" or len(place) != LOCATION_SIZE + 3:
             return False
-        items, tanks, capacity = place[LOCATION_SIZE:]
-        return any(other != (items, tanks, capacity) and other[0] | items == other[0] and other[1] >= tanks and other[2] >= capacity
-                   for other in best.get(place[:LOCATION_SIZE], ()))
+        return any(outholds(other, place[LOCATION_SIZE:]) for other in best.get(place[:LOCATION_SIZE], ()))
     return np.array([beaten(p) for p in places])
+
+
+def outholds(a, b):
+    """Whether hand-made holdings a = (items bit mask, energy tanks, missile capacity) beat b: at least as much of each."""
+    return a != b and a[0] | b[0] == a[0] and a[1] >= b[1] and a[2] >= b[2]
 
 
 def worn_rooms(familiar, start_place):
@@ -729,7 +757,7 @@ def main():
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.line_momentum = args.line_momentum
     archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
-    archive.cell_uniform, archive.dominated_weight = args.cell_uniform, args.dominated_weight
+    archive.cell_uniform, archive.dominated_weight, archive.best_layers = args.cell_uniform, args.dominated_weight, args.best_layers
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
