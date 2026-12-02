@@ -53,6 +53,9 @@ class Settings:
     block_size: int = 32  # pixels per side of the position blocks that split a room into places
     # Diagnostic focus: map cells "y,x;y,x;..." a try must stay in (leaving ends it like a death). Empty: off.
     stay: str = ""
+    # A try ends at game over (on) or plays on through the continue (off): dying can be a strategy (a continue refills
+    # energy and keeps items), and a save whose tries only ever die is better faded for finding nothing (--productivity).
+    stop_at_game_over: bool = True
     # Add a fingerprint of the background tile layout to places, so scenery damage (e.g. a barrier being shot
     # down) counts as progress. Pair with stay: scrolling also changes it.
     place_nametable: bool = False
@@ -611,7 +614,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
                     rare_values = [(int(b), int(full_memory[b])) for b in rare if not changed_before[b]]
         previous_memory = full_memory
-        if memory[GAME_MODE] == GAME_OVER or (stay and (int(memory[MAP_Y]), int(memory[MAP_X])) not in stay):
+        game_over = memory[GAME_MODE] == GAME_OVER
+        died = died or game_over
+        if (game_over and settings.stop_at_game_over) or (stay and (int(memory[MAP_Y]), int(memory[MAP_X])) not in stay):
             died = True
             break
         if scrolling:
