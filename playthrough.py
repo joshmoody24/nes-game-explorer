@@ -4,7 +4,8 @@ A save's stored path starts at its run's start state. A chain layer starts from 
 legs join: the start state is looked up among the earlier runs' saves and its own path goes in front.
 Usage: python playthrough.py <video name> <run> [<earlier run> ...] [--index i]   (default: the run's last save)
 """
-import argparse, pickle, subprocess, zlib
+import argparse
+import pickle, subprocess, zlib
 from pathlib import Path
 import os
 
@@ -21,7 +22,13 @@ SCALE = 3
 
 
 def archive(run):
-    return checkpoints.load_run(run)
+    return checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
+
+
+def state(saved, index):
+    """One save's state; a lone run's states stay compressed (decompressing them all took minutes)."""
+    stored = saved["states"][index]
+    return zlib.decompress(stored) if saved.get("states_compressed") else stored
 
 
 def full_path(saved, index, earlier, start_of):
@@ -35,8 +42,10 @@ def full_path(saved, index, earlier, start_of):
     return path
 
 
-def frames(emulator, buttons):
-    """Every frame of the replay, as a run(button, FRAMES_PER_STEP) would play it (turbo lets go halfway)."""
+def frames(emulator, buttons, speed=1):
+    """The replay's frames, as a run(button, FRAMES_PER_STEP) would play it (turbo lets go halfway). Every frame is
+    played (the replay must stay exact); speed > 1 pictures only every speed-th one (a timelapse)."""
+    count = 0
     for button in buttons:
         if button & TURBO:
             held = button & ~TURBO
@@ -45,7 +54,11 @@ def frames(emulator, buttons):
         else:
             per_frame = [button] * FRAMES_PER_STEP
         for b in per_frame:
-            yield emulator.frame(b)
+            count += 1
+            if count % speed:
+                emulator.run(b, 1)
+            else:
+                yield emulator.frame(b)
 
 
 def encode(picture_frames, path, fps=60):
@@ -53,7 +66,7 @@ def encode(picture_frames, path, fps=60):
     height, width, _ = first.shape
     encoder = subprocess.Popen(
         ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", str(fps),
-         "-i", "-", "-vf", f"scale={width * SCALE}:{height * SCALE}:flags=neighbor", "-pix_fmt", "yuv420p", "-c:v", "libx264",
+         "-i", "-", "-vf", f"scale={width * SCALE}:{height * SCALE}:flags=neighbor", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast",
          "-crf", "22", str(path)], stdin=subprocess.PIPE)
     for frame in [first, *picture_frames]:
         encoder.stdin.write(frame.tobytes())
@@ -67,6 +80,7 @@ if __name__ == "__main__":
     parser.add_argument("name")
     parser.add_argument("runs", nargs="+", help="the run holding the save, then the runs its legs started in, newest first")
     parser.add_argument("--index", type=int, default=-1)
+    parser.add_argument("--speed", type=int, default=1, help="timelapse: picture every N-th frame (all are still played)")
     parser.add_argument("--start-state", default="cache/power-on.state")
     args = parser.parse_args()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
@@ -80,9 +94,9 @@ if __name__ == "__main__":
     emulator.load(first_start)
     for b in buttons:
         emulator.run(b, FRAMES_PER_STEP)
-    matches = bytes(emulator.memory()) == bytes(emulator.memory(saved["states"][index]))
+    matches = bytes(emulator.memory()) == bytes(emulator.memory(state(saved, index)))
     print(f"{len(buttons)} steps ({len(buttons) * FRAMES_PER_STEP / 3600:.1f} min of game time); replay ends at the save: {matches}", flush=True)
     Path("videos").mkdir(exist_ok=True)
     emulator.load(first_start)
-    encode(frames(emulator, buttons), Path("videos") / f"{args.name}.mp4")
+    encode(frames(emulator, buttons, args.speed), Path("videos") / f"{args.name}.mp4")
     print(f"wrote videos/{args.name}.mp4", flush=True)
