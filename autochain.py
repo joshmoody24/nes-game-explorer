@@ -32,6 +32,9 @@ FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old wei
 FRONTIER_SHARE = float(os.environ.get("FRONTIER_SHARE", 0))
 # FRONTIER_EVENTS=e: the rooms of the most recent share e of meaningful finds instead (as many rooms as that takes).
 FRONTIER_EVENTS = float(os.environ.get("FRONTIER_EVENTS", 0))
+# THOROUGH_EVERY=k: every k-th chunk is a thoroughness pass (go_explore --cell-uniform: equal attention per spot), to comb
+# visited rooms for what random wandering passes by (25 of 30 tanks and missile packs were in visited rooms, uncollected).
+THOROUGH_EVERY = int(os.environ.get("THOROUGH_EVERY", 0))
 # FOCUS_ALWAYS=1: a focused chunk after every chunk, not only stalls: on both test archives a focused chunk beat a
 # whole-archive chunk at the same frames on every seed (more new map cells, more of Kraid's room, 1.4-3x the speed).
 FOCUS_ALWAYS = os.environ.get("FOCUS_ALWAYS") == "1"
@@ -158,8 +161,10 @@ if __name__ == "__main__":
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
     merged = []
 
-    def explore(new_run, run, resume_after):
+    def explore(new_run, run, resume_after, thorough=False):
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
+        if thorough:
+            args += ["--cell-uniform"]
         if run:
             args += ["--resume", run, "--resume-after", str(resume_after)]
         if FADE:
@@ -176,7 +181,7 @@ if __name__ == "__main__":
     for chunk in range(chunks):
         new_run = f"{name}/c{chunk:02d}"
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
-        explore(new_run, run, resume_after)
+        explore(new_run, run, resume_after, thorough=THOROUGH_EVERY > 0 and chunk % THOROUGH_EVERY == THOROUGH_EVERY - 1)
         for done in merged:  # the chunk just run has taken them in
             shutil.rmtree(Path("runs") / done, ignore_errors=True)
         merged = []

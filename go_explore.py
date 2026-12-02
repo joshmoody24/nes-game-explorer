@@ -105,7 +105,8 @@ class Archive:
     look_ids: dict = field(default_factory=dict)
     look_counts: list = field(default_factory=list)
     # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
-    depth_share: float = 0.0  # --descendants: weight by (1 + descendants) ** this; 0 is off
+    depth_share: float = 0.0
+    cell_uniform: bool = False  # --cell-uniform: a thoroughness pass, equal attention per spot (see weights)  # --descendants: weight by (1 + descendants) ** this; 0 is off
     scenery_recency: float = 0.0  # --scenery-recency: weight by 1 / (1 + since_scenery_change) ** this; 0 is off
     updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
     # Fading (--fade): each visit's generation is the chain stall count when it was found; a visit fade ** (generation
@@ -267,6 +268,15 @@ class Archive:
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
         weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
+        if self.cell_uniform:
+            # A thoroughness pass: every spot (room and 32-px block) gets an equal share, however many saves it holds
+            # (the usual weights follow place counts, so a pocket beside a well-trodden spot gets a sliver); records none.
+            cells = [None if p[0] == "record" else p[:LOCATION_SIZE] for p in self.places]
+            ids = {}
+            cell = np.array([ids.setdefault(c, len(ids)) if c is not None else -1 for c in cells])
+            weights = np.where(cell >= 0, weights, 0.0)
+            per_cell = np.bincount(np.maximum(cell, 0), weights=weights, minlength=len(ids))
+            return np.where(cell >= 0, weights / np.maximum(per_cell[np.maximum(cell, 0)], 1e-300), 0.0)
         if self.line_momentum:
             # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
@@ -537,6 +547,7 @@ def parse_arguments():
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--cell-uniform", action="store_true", help="thoroughness: every spot (room, 32-px block) gets equal attention; records none")
     parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
     parser.add_argument("--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
@@ -687,6 +698,7 @@ def main():
     archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
     archive.line_momentum = args.line_momentum
     archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
+    archive.cell_uniform = args.cell_uniform
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
