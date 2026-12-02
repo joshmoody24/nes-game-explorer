@@ -1,80 +1,64 @@
 """
-How far exploration has got. The generic measures work for any NES game; the Metroid ones read
-documented addresses and exist only to check that the generic ones aren't misleading us. None of
-this is ever shown to the agent.
+The full run's progress: after each chunk, one line in runs/<chain>/progress.jsonl, and, when the furthest save got
+further, a best-so-far video (videos/<chain>-best.mp4, an 8x timelapse from power-on).
+
+Usage: python progress.py <chain> [--video]
 """
+import json
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
 
-from dataclasses import dataclass, field
+import checkpoints
+from emulator import Emulator
+from explorers import ROM
+from metroid import progress_key
+import os
 
-import numpy as np
-
-from metroid import (ENERGY_TANKS, GAME_MODE, ITEMS, KRAID_STATUE, MAP_X, MAP_Y, MAX_MISSILES, PLAYING,
-                     RIDLEY_STATUE, area_of, at)
-
-ITEM_BITS = {0x01: "bombs", 0x02: "high jump", 0x04: "long beam", 0x08: "screw attack",
-             0x10: "morph ball", 0x20: "varia", 0x40: "wave beam", 0x80: "ice beam"}
-AREAS = {0: "Brinstar", 1: "Norfair", 2: "Kraid", 3: "Tourian", 4: "Ridley"}
+CANDIDATES = 300  # saves whose state is read: ranking all of a ~1M-save archive by state would take many minutes
 
 
-@dataclass
-class Progress:
-    """
-    Accumulates what has ever been seen. Feed it states with see(), and pairs of memories a few steps
-    apart within one run with see_change(). Pairs must be consecutive in time: comparing everything to
-    one shared start state would make every bit that moves away from it look one-way.
-    """
-    layouts: set = field(default_factory=set)
-    ever_up: np.ndarray = None  # uint8 masks: memory bits ever seen going 0 -> 1 between a before and an after
-    ever_down: np.ndarray = None
-    rooms: set = field(default_factory=set)
-    areas: set = field(default_factory=set)
-    items: int = 0
-    max_tanks: int = 0
-    max_missiles: int = 0
-    statues: int = 0  # bit 0 Kraid, bit 1 Ridley: statue raised, i.e. boss defeated
+def latest_chunk(chain):
+    """The chain's newest chunk that has finished (its segments are written last)."""
+    done = [d for d in Path("runs", chain).glob("c*") if (d / "segments.npz").exists()]
+    return max(done, key=lambda d: int(d.name[1:])) if done else None
 
-    def see_change(self, before, after):
-        # Bitwise on bytes, not unpacked bits: cheap enough to run on every step.
-        if self.ever_up is None:
-            self.ever_up = np.zeros(len(before), dtype=np.uint8)
-            self.ever_down = np.zeros(len(before), dtype=np.uint8)
-        self.ever_up |= after & ~before
-        self.ever_down |= before & ~after
 
-    def see(self, memory, nametable):
-        self.layouts.add(hash(nametable))
-        if memory[GAME_MODE] != PLAYING:
-            return
-        self.rooms.add((area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X])))
-        self.areas.add(AREAS.get(area_of(memory), str(area_of(memory))))
-        self.items |= int(memory[at(ITEMS)])
-        self.max_tanks = max(self.max_tanks, int(memory[at(ENERGY_TANKS)]))
-        self.max_missiles = max(self.max_missiles, int(memory[at(MAX_MISSILES)]))
-        # A statue byte's low bits are set when its boss dies (Kraid showed 0x01, Ridley 0x02); bit 7 only once
-        # the statues are raised later.
-        self.statues |= int(memory[at(KRAID_STATUE)] & 3 != 0) | (int(memory[at(RIDLEY_STATUE)] & 3 != 0) << 1)
+def furthest(saved, emulator):
+    """(progress key, save index) of the furthest save, judged by state among the saves holding the most."""
+    places = saved["places"]
+    held = sorted((i for i, (p, st) in enumerate(zip(places, saved["states"])) if st and p is not None and p[0] != "record" and len(p) >= 8),
+                  key=lambda i: (places[i][7], places[i][6], bin(places[i][5]).count("1")), reverse=True)
+    keys = ((progress_key(emulator.memory(zlib.decompress(saved["states"][i]))), i) for i in held[:CANDIDATES])
+    return max(keys, default=None)
 
-    def merge(self, other):
-        """Folds in what another Progress (e.g. from a worker process) has seen."""
-        self.layouts |= other.layouts
-        if other.ever_up is not None:
-            self.ever_up = other.ever_up if self.ever_up is None else self.ever_up | other.ever_up
-            self.ever_down = other.ever_down if self.ever_down is None else self.ever_down | other.ever_down
-        self.rooms |= other.rooms
-        self.areas |= other.areas
-        self.items |= other.items
-        self.max_tanks = max(self.max_tanks, other.max_tanks)
-        self.max_missiles = max(self.max_missiles, other.max_missiles)
-        self.statues |= other.statues
 
-    def summary(self):
-        return {
-            "background layouts": len(self.layouts),
-            "one-way bits": int(np.unpackbits(self.ever_up & ~self.ever_down).sum()) if self.ever_up is not None else 0,
-            "rooms": len(self.rooms),
-            "areas": sorted(self.areas),
-            "items": [name for bit, name in ITEM_BITS.items() if self.items & bit],
-            "energy tanks": self.max_tanks,
-            "max missiles": self.max_missiles,
-            "bosses": [name for bit, name in [(1, "Kraid"), (2, "Ridley")] if self.statues & bit],
-        }
+def main():
+    chain, video = sys.argv[1], "--video" in sys.argv
+    chunk = latest_chunk(chain)
+    if chunk is None:
+        sys.exit(f"{chain}: no finished chunk yet")
+    log = Path("runs", chain, "progress.jsonl")
+    lines = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+    if lines and lines[-1]["chunk"] == chunk.name:
+        return
+    saved = checkpoints.load(chunk / "checkpoint.pkl.z", raw_states=False)
+    key, index = furthest(saved, Emulator(os.environ["QUICKNES_CORE"], ROM))
+    places = [p for p, st in zip(saved["places"], saved["states"]) if st and p is not None]
+    line = {"time": time.strftime("%Y-%m-%d %H:%M"), "chunk": chunk.name, "saves": len(places),
+            "rooms": len({tuple(p[:3]) for p in places if p[0] != "record"}),
+            "furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index}
+    with log.open("a") as f:
+        f.write(json.dumps(line) + "\n")
+    print(json.dumps(line), flush=True)
+    best_before = max((tuple(l["furthest"].values()) for l in lines), default=None)
+    if video and (best_before is None or key > best_before):
+        name = f"{chain}-best"
+        subprocess.run(["python", "playthrough.py", name, f"{chain}/{chunk.name}", "--index", str(index), "--speed", "8"], check=True)
+        print(f"videos/{name}.mp4: save {index} of {chain}/{chunk.name}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

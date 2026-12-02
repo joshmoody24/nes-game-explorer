@@ -45,3 +45,10 @@ def energy_of(memory):
 def permanent_progress(memory):
     """What can't be lost: items held and bosses beaten."""
     return int(memory[at(ITEMS)]), int(memory[at(KRAID_STATUE)]) & 3, int(memory[at(RIDLEY_STATUE)]) & 3
+
+
+def progress_key(memory):
+    """How far along a save is, for reports and videos (higher is further): bosses beaten, items, energy tanks, missile
+    capacity."""
+    bosses = bool(memory[at(KRAID_STATUE)] & 3) + bool(memory[at(RIDLEY_STATUE)] & 3)
+    return bosses, bin(int(memory[at(ITEMS)])).count("1"), int(memory[at(ENERGY_TANKS)]), int(memory[at(MAX_MISSILES)])
