@@ -106,6 +106,7 @@ class Archive:
     look_counts: list = field(default_factory=list)
     # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
     depth_share: float = 0.0
+    record_share: float = 0.5  # --record-share: with kind_shares, the records' share of attention (map places get the rest)
     best_layers: float = 0.0  # --best-layers (see weights)
     dominated_weight: float = 1.0  # --dominated-weight (see weights)
     cell_uniform: bool = False  # --cell-uniform: a thoroughness pass, equal attention per spot (see weights)  # --descendants: weight by (1 + descendants) ** this; 0 is off
@@ -317,11 +318,12 @@ class Archive:
             score = np.where(alive, score, 0)
             return np.where(within[arm] > 0, weights / np.maximum(within[arm], 1e-300) * score[arm], 0)
         if self.kind_shares:
-            # Each kind of novelty (map places, records) gets an equal share of attention, split over its own places:
+            # Each kind of novelty (map places, records) gets a fixed share of attention, split over its own places:
             # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
             record = np.array([p[0] == "record" for p in self.places])
             if record.any() and not record.all():
-                weights = np.where(record, weights / weights[record].sum(), weights / weights[~record].sum())
+                weights = np.where(record, self.record_share * weights / weights[record].sum(),
+                                   (1 - self.record_share) * weights / weights[~record].sum())
         if self.fade != 1.0:
             weights = weights * self.fade ** (self.generation - np.array(self.generations))
         if self.capable_fade != 1.0:
@@ -648,6 +650,7 @@ def parse_arguments():
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--record-share", type=float, default=0.5, help="with --kind-shares: records' share of attention")
     parser.add_argument("--best-layers", type=float, default=0.0, help="attention share for the Pareto-front holdings, split equally")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
     parser.add_argument("--cell-uniform", action="store_true", help="thoroughness: every spot (room, 32-px block) gets equal attention; records none")
@@ -821,6 +824,7 @@ def main():
     archive.line_momentum = args.line_momentum
     archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
     archive.cell_uniform, archive.dominated_weight, archive.best_layers = args.cell_uniform, args.dominated_weight, args.best_layers
+    archive.record_share = args.record_share
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
