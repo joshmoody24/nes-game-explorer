@@ -1771,3 +1771,39 @@ the state-level danger prediction to choose which states to keep and explore fro
   counted incrementally. Re-profile: 56.6K tries in the same 6 min (was 34.9K), checkpoints 35 s, weights off the
   top list; the main process now mostly waits on workers. Unit chunks: 33-36M frames -> 54M after the checkpoint fix
   alone (11.8K new discoveries vs ~5.5K).
+
+## 2026-12-01/02: attention, memory and the first boss
+
+- **Ridley beaten** by the no-hand-steps full run (ac-m29/c00), at 482 rooms with 7 items (Wave Beam and Screw Attack
+  found on the way). Kraid not yet: best live fight saves around HP 50-72.
+- **Attention ideas on the real archive** (40M frames per run, scored on saves each run itself created; scoring on
+  all saves first made every arm look identical). Focused chunks (explore only the newest rooms, merge back) beat
+  whole-archive chunks on every seed: unit archive Kraid-room saves 287/90/556 vs 74/59/53, lowest Kraid HP 78/86/66
+  vs 88/90/82; thinkpad archive new map cells 9/11 vs 2/3; 1.4-3x the speed. Novelty (rare on-screen sprite tiles)
+  added to focus: Kraid 79/65/46 (mean 63 vs 77). Payoff bandit over rooms/record lines: over-rewarded record lines
+  and stopped exploring (map saves 6K vs 36K) - rejected. Depth (newest saves): map cells on one archive only.
+- **Death as a strategy** (`--no-stop-at-game-over`, tries play through the continue; `--productivity 1` fades saves
+  whose tries find nothing): Kraid damage per run 17 current / 19 nostop / 18.5 fade / 22.8 both (11-12 seeds, noise
+  +-10): no harm, maybe help; adopted (removes a Metroid-specific stop).
+- **Focus share**: 50% of rooms grew to nearly all rooms (map places churn everywhere); 10% of rooms put Kraid back
+  in focus (69 -> 50 in one focused chunk). Rooms are ordered by their latest meaningful find (new map place, or a
+  record of a measure over 2x the average measure's records). Adaptive focus (rooms of the last 10% of finds) was
+  wider, not narrower (110-203K saves), 13 vs 18 new map cells for fixed 10%.
+- **Memory and speed bugs found by profiling**: checkpoint recompressing compressed states (300 s of 753); weights
+  recomputed every 200 choices; rng.choice rebuilding a 1M-entry cumulative sum per draw (~5 ms, most of the main
+  process); route tree doubling every focus/merge cycle (111M nodes, 16 GB of a 9 GB checkpoint); each worker holding
+  the whole update log; pruned places kept as full rows (3.4M of 3.56M entries); pruning keeping every record of moving
+  measures (619K of 975K live). After the fixes: thinkpad ratchet 147K fps fresh, 136K on a 1M-place archive, resume
+  10 s / 1.3 GB; the unit run's resume 620K saves / 56 s / 7.8 GB -> 183K / 26 s / 4.1 GB. `checks/perf_ratchet.py`
+  guards speed and memory (fails at >15% worse than the machine's best).
+- **Pruning lost progress twice**: recency pruning dropped Kraid's 39-52 HP fight saves; then extremes were picked over
+  stateless rows. Records of moving measures now keep their lowest, highest and 2 newest live saves.
+- **Pickups**: all 9 energy tanks and 21 missile packs (ROM item tables) are in rooms the run visited; saves stood in
+  the item's 32-px block for 28 of 30. From such saves random 50-step tries collect some easily (92/100, 66/100) and
+  most never (0-1/100: pockets, bomb blocks). Upgraded lineages exist (122 places with 3 tanks; 2,491 with 85 missiles
+  after Ridley) but every Kraid arrival has 2 tanks and 15 missiles.
+- **Learned permanence** (up-only, rare bytes) ranks play-time clocks and a world-state table above tanks, items and
+  boss flags; real progress is too rare to learn from (1 tank pickup in 3,000 replayed tries). Parked.
+- **Favoring tanks and capacity** (hand-listed diagnostic): the 85-missile lineage got 38x the attention but stayed in
+  Ridley's area; Kraid-room saves fell 192 -> 5. Upgrades don't travel: nothing pulls a stronger lineage to where it
+  would matter. Next problem.
