@@ -106,6 +106,7 @@ class Archive:
     look_counts: list = field(default_factory=list)
     # --depth-share Q: a share Q of choices go to the DEPTH_WINDOW newest saves, pushing a route while it keeps paying.
     depth_share: float = 0.0
+    layer_frontier: float = 0.0  # --layer-frontier (see weights)
     record_share: float = 0.5  # --record-share: with kind_shares, the records' share of attention (map places get the rest)
     best_layers: float = 0.0  # --best-layers (see weights)
     dominated_weight: float = 1.0  # --dominated-weight (see weights)
@@ -365,6 +366,15 @@ class Archive:
         if self.scenery_recency:
             # Saves that just crossed into new scenery were the likeliest to lead on (FINDINGS 2026-11-27, breadth test).
             weights = weights / (1 + np.array(self.since_scenery_change)) ** self.scenery_recency
+        if self.layer_frontier:
+            # Go where this version of you hasn't been: a save whose room borders a room other lineages reached but its
+            # holdings never did (a Ridley-killer at Kraid's door) shares this much attention with the others like it.
+            # Otherwise such saves were ~70 of ~700K and got almost no tries.
+            frontier = self.frontier_saves(active)
+            total = weights.sum()
+            if frontier.any() and total > 0:
+                inside = np.where(frontier, weights, 0.0)
+                weights = (1 - self.layer_frontier) * weights / total + self.layer_frontier * inside / max(inside.sum(), 1e-300)
         if self.best_layers:
             # Play from your best saves: holdings no other holdings outhold anywhere (the Pareto front, a handful) share
             # this much attention equally, however few saves they have; otherwise the strongest lineage (85 missiles after
@@ -378,6 +388,27 @@ class Archive:
                 weights = (1 - self.best_layers) * weights / total + np.where(
                     front, share * weights / np.maximum(per_layer[np.maximum(layer, 0)], 1e-300), 0.0)
         return weights
+
+    def frontier_saves(self, active):
+        """For each place: whether it is a map save whose room borders (on the world map) a room some save reached but
+        none with its holdings did; cached like outheld."""
+        size, mask = getattr(self, "frontier_cache", (0, np.zeros(0, bool)))
+        if len(self.places) > 1.05 * size:
+            rooms, rooms_of_layer = set(), {}
+            for p in self.places:
+                if p is not None and p[0] != "record" and len(p) == LOCATION_SIZE + 3:
+                    rooms.add(p[:3])
+                    rooms_of_layer.setdefault(p[LOCATION_SIZE:], set()).add(p[:3])
+            def borders_unvisited(p):
+                if p is None or p[0] == "record" or len(p) != LOCATION_SIZE + 3:
+                    return False
+                area, y, x = p[:3]
+                mine = rooms_of_layer[p[LOCATION_SIZE:]]
+                return any(n in rooms and n not in mine for n in ((area, y + 1, x), (area, y - 1, x), (area, y, x + 1), (area, y, x - 1)))
+            mask = np.array([borders_unvisited(p) for p in self.places])
+            size = len(self.places)
+            self.frontier_cache = (size, mask)
+        return np.concatenate([mask, np.zeros(len(self.places) - len(mask), bool)])
 
     def front_layers(self, active):
         """For each place: the index of its holdings among the Pareto-front holdings, or -1; cached like outheld."""
@@ -660,6 +691,7 @@ def parse_arguments():
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for saves beside rooms their holdings never reached")
     parser.add_argument("--record-share", type=float, default=0.5, help="with --kind-shares: records' share of attention")
     parser.add_argument("--best-layers", type=float, default=0.0, help="attention share for the Pareto-front holdings, split equally")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
@@ -834,7 +866,7 @@ def main():
     archive.line_momentum = args.line_momentum
     archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
     archive.cell_uniform, archive.dominated_weight, archive.best_layers = args.cell_uniform, args.dominated_weight, args.best_layers
-    archive.record_share = args.record_share
+    archive.record_share, archive.layer_frontier = args.record_share, args.layer_frontier
     archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
