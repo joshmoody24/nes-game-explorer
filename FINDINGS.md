@@ -1851,3 +1851,6 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Pruning by value, to a budget** (`--keep-saves 1000000`, replacing the age rule): never drops record extremes or
   map saves nothing outholds (203K of a 580K-save archive); past the budget drops other records, then outheld saves,
   least productive and oldest first. Adopted (ac-m38).
+- **Boss-killers travel with START** (20 min, 14 thinkpad workers, full-run flags + `--start-when-idle`, from one
+  save): a Ridley-killer reached 84 Ridley, 67 Norfair, 71 Kraid-area and 39 Brinstar rooms (none in Kraid's room
+  yet); a Kraid-killer reached 88 Kraid-area and 25 Brinstar rooms. Before, each stayed where it won.
