@@ -149,6 +149,16 @@ def frontier_start(emulator, saved):
     return max((states[i] for i in here[:200]), key=lambda s: sum(v / t for v, t in zip(holdings_after_idle(emulator, s), tops)))
 
 
+def report_progress(name, running):
+    """Starts run_progress.py for the chunk just finished (a progress line, and a video when the furthest save got
+    further), in the background at the lowest priority, unless the last report is still running; returns its process."""
+    if running is not None and running.poll() is None:
+        return running
+    with open(Path("runs") / name / "progress.out", "a") as out:
+        return subprocess.Popen(["nice", "-n", "19", "tools/capped", "12G", "python", "run_progress.py", name, "--video"],
+                                stdout=out, stderr=subprocess.STDOUT)
+
+
 if __name__ == "__main__":
     name, start, chunks, extra = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
@@ -159,7 +169,7 @@ if __name__ == "__main__":
     inherited = set().union(*(rooms_of(r, int(n)) for r, n in zip(run.split(","), resume_after.split(",")))) if run else set()
     seen = set(inherited)
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
-    merged = []
+    merged, report = [], None
 
     def explore(new_run, run, resume_after, thorough=False):
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
@@ -192,6 +202,7 @@ if __name__ == "__main__":
         stalled = found == 0 or (previous_found is not None and found < previous_found)
         print(f"chunk {chunk}: {new_run} rooms {m['rooms']} areas {m['areas']} items {m['items']} bosses {m.get('bosses')} "
               f"| {found} new discoveries, {m['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''}", flush=True)
+        report = report_progress(name, report)
         if (FADE or FADE_POWER) and chunk >= 2:
             # A fading chain resumes each chunk from the one before, and every save's path runs from the start state, so
             # older chunks' archives (0.5 GB+ each) are dead weight; runs/ has a disk cap.
