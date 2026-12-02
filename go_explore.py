@@ -35,7 +35,7 @@ from progress import Progress
 
 RUNS = Path("runs")
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a resumed place, whose path is unknown, below any place with one
-MAX_RUNS_GIGABYTES = 50
+MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
 CHECKPOINT_EVERY_SECONDS = 300
 
