@@ -1834,7 +1834,9 @@ the state-level danger prediction to choose which states to keep and explore fro
   hard either way: 0 of 200 random 300-step tries climb it with or without High Jump (20-94% die). So whether it's
   impassable without High Jump is unproven. Energy is not the cause (its saves' energy matches
   other 2+-tank saves; it holds more missiles: median 28 vs 6).
-- **Pruning lost Kraid progress a third time**: ac-m34 reached Kraid at 31 HP, but those saves were records of two other
-  bytes in his room (his HP byte is shared with smaller enemies, so 31 wasn't a new value there); neither byte is a
-  moving measure, so the newest-256-per-room rule dropped them at the next resume (live best back to 62). Age-based
-  pruning is the weak point; for the design pass.
+- **Superseding records threw away Kraid's best fight, twice** (31 HP in ac-m34, 13 HP in ac-m35): `--supersede-records`
+  kept the 2 *newest* records per measure while a chunk ran, so two newer, worse fight records retired the best one
+  within minutes, before resume-time pruning (which keeps each moving measure's lowest and highest) ever saw it.
+  (A first guess, that his HP byte is shared with other enemies so 31 wasn't new, was wrong: that byte recorded 13-96.)
+  Keeping each measure's lowest and highest when superseding too fixes it. Keeping the deepest saves per room would
+  not have: the lowest-HP save ranked 791st of 1,245 by path length.

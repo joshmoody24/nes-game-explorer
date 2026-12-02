@@ -210,12 +210,19 @@ class Archive:
             self.children[parent] += 1
         if self.supersede_records and place[0] == "record":
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
-            # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them and free their state.
+            # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them and free their state,
+            # except the measure's lowest and highest (as recent_by_room keeps): retiring by age alone threw away Kraid at
+            # 13 HP within minutes, once two newer, worse fight records came in.
             line = self.record_lines.setdefault((place[1], place[2]), [])
             line.append(len(self.places) - 1)
-            while len(line) > RECORDS_KEPT:
-                old = line.pop(0)
-                self.active[old], self.states[old] = False, b""
+            if len(line) > RECORDS_KEPT:
+                lowest = min(line, key=lambda i: self.places[i][3])
+                highest = max(line, key=lambda i: self.places[i][3])
+                kept = set(line[-RECORDS_KEPT:]) | {lowest, highest}
+                for old in line:
+                    if old not in kept:
+                        self.active[old], self.states[old] = False, b""
+                line[:] = [i for i in line if i in kept]
         self.paths.append(path)
         self.holdings.append(held)
         self.active.append(True)
@@ -383,7 +390,7 @@ class Archive:
 
 
 DEPTH_WINDOW = 200  # --depth-share: how many of the newest saves count as the route being pushed
-RECORDS_KEPT = 2  # with --supersede-records: records kept per measure (room, byte); older ones are retired
+RECORDS_KEPT = 2  # with --supersede-records: newest records kept per measure (room, byte), besides its lowest and highest
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
