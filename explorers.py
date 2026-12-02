@@ -872,7 +872,26 @@ class KnownPlaces:
         return self._visits.get(hash(place), default)
 
 
+SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
+
+
+def sprite_look(memory):
+    """What's on screen, as the set of visible sprite tiles: a boss's tiles appear nowhere else."""
+    oam = memory.take(SPRITE_PAGE).reshape(64, 4)
+    return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
+
+
+def capability_of(memory, settings):
+    """The Settings.capable_bytes values of a state (see go_explore.Archive.capability)."""
+    return tuple(int(memory[int(b)]) for b in settings.capable_bytes.split(",") if b)
+
+
 def worker(connection, settings, seed, index):
+    """
+    Explores from the saves the main process sends. States travel compressed both ways, and each find arrives already
+    described (look, capability): compressing and reading them in the main process took a third of its time on a big
+    archive while the workers waited.
+    """
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = KnownPlaces()
@@ -880,7 +899,10 @@ def worker(connection, settings, seed, index):
         start, start_state, start_path_length, start_place, start_position, start_style, updates = task
         for place, visit in updates:
             known.add(place, visit)
-        connection.send(explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style))
+        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style)
+        segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)), capability_of(emulator.view(state), settings))
+                         for place, (state, length, held, position) in segment.found.items()}
+        connection.send(segment)
 
 
 UPDATES_PER_TASK = 50_000

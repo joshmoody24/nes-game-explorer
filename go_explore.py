@@ -28,7 +28,7 @@ import numpy as np
 from emulator import Emulator
 import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
-from explorers import ROM, Explorers, Settings, beats, hand_made_place, holdings, place_of_state, player_step
+from explorers import ROM, Explorers, Settings, beats, capability_of, hand_made_place, holdings, place_of_state, player_step, sprite_look
 from metroid import permanent_progress, start_game
 from progress import Progress
 
@@ -345,20 +345,6 @@ def directory_gigabytes(path):
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
 
 
-def capability_of(memory, settings):
-    """The Settings.capable_bytes values of a state (see Archive.capability)."""
-    return tuple(int(memory[int(b)]) for b in settings.capable_bytes.split(",") if b)
-
-
-SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
-
-
-def sprite_look(memory):
-    """What's on screen, as the set of visible sprite tiles: a boss's tiles appear nowhere else."""
-    oam = memory.take(SPRITE_PAGE).reshape(64, 4)
-    return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
-
-
 def room_of(place):
     """The room a place is in: (area, map y, map x), a record's room included."""
     return tuple(place[1])[:3] if place[0] == "record" else tuple(place[:3])
@@ -419,10 +405,11 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
     saved_holdings = saved.get("holdings") or [None] * len(saved["states"])
     for index, (state, place, path, position, generation, style) in list(enumerate(zip(saved["states"], places, paths, positions, generations, styles)))[first:]:
         archive.generation = generation
-        if not state:  # a retired record (--supersede-records): nothing left to explore from
-            continue
-        if kept is not None and index not in kept and place is not None and saved_holdings[index] is not None:
-            archive.remember(place, saved_holdings[index], path)  # pruned (--prune-recent): known, never explored from
+        # Nothing to explore from: a retired record (--supersede-records), a save pruned earlier, or one pruned now
+        # (--prune-recent). Each stays known, so finding its place again isn't new (skipping them lost 890K places).
+        if not state or (kept is not None and index not in kept):
+            if place is not None and saved_holdings[index] is not None:
+                archive.remember(place, saved_holdings[index], path)
             continue
         stored, state = (state, zlib.decompress(state)) if compressed else (None, state)
         memory = emulator.view(state)
@@ -664,7 +651,7 @@ def main():
     def assign(worker_index):
         index = archive.choose(rng)
         start_paths[worker_index] = archive.paths[index]
-        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
+        explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates)
 
     for worker_index in range(explorers.count):
@@ -695,12 +682,13 @@ def main():
                 gaps.extend(segment.gaps)
                 start_path = start_paths[worker_index]
                 outcomes = []
-                for place, (state, length, held, position) in segment.found.items():
-                    outcomes.append(archive.offer(place, state, held, segment.start, capability=capability_of(emulator.view(state), settings), style=segment.style, scenery=tile_bag(emulator.nametable(state)) if archive.scenery_recency else None,
-                                                  look=sprite_look(emulator.view(state)) if archive.novelty else None, path=
+                for place, (stored, length, held, position, look, capability) in segment.found.items():
+                    outcomes.append(archive.offer(place, None, held, segment.start, capability=capability, style=segment.style, stored=stored,
+                                                  scenery=tile_bag(emulator.nametable(zlib.decompress(stored))) if archive.scenery_recency else None,
+                                                  look=look if archive.novelty else None, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
-                        if stop_test and stop_test(emulator.view(state)):
+                        if stop_test and stop_test(emulator.view(zlib.decompress(stored))):
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
