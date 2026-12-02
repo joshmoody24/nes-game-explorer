@@ -383,16 +383,27 @@ def recent_by_room(places, generations, recent, also_known=()):
     """
     Which saves keep their state: in each room the newest recent saves, then older ones at log spacing (the 2*recent-th
     newest, 4*recent-th, ...), so history thins with age but no room is ever emptied. Older saves stay known as places.
-    Records of clearly moving measures are always kept: they are the progress so far (a boss's lowest health), capped
-    per measure by --supersede-records; thinned by age, Kraid's best fight saves (39-52 HP) were pruned and the fight
-    restarted at 64. Records of quiet measures (most of them: noise) thin with age like everything else.
+    Each clearly moving measure keeps its lowest and highest record and its RECORDS_KEPT newest: the progress so far
+    (a boss's lowest health) whichever way progress runs, and the newest work. Thinned by age, Kraid's best fight
+    saves (39-52 HP) were pruned and the fight restarted at 64; a chunk's workers judge records only against what they
+    have seen, so the newest records can be worse ones. Other records, and records of quiet measures (most of them:
+    noise), thin with age like the rest. (Keeping every record of moving measures left 619K of 975K saves live.)
     also_known: places already pruned, which still count toward how far a measure has moved.
     """
     moving = moving_lines(list(places) + list(also_known))
-    is_kept_record = lambda p: p[0] == "record" and (tuple(p[1]), p[2]) in moving
+    newest_first = sorted((i for i, p in enumerate(places) if p is not None), key=lambda i: (generations[i], i), reverse=True)
+    lines = {}
+    for i in newest_first:
+        p = places[i]
+        if p[0] == "record" and (tuple(p[1]), p[2]) in moving:
+            lines.setdefault((tuple(p[1]), p[2]), []).append(i)
+    keep = set()
+    for members in lines.values():
+        keep.update(members[:RECORDS_KEPT])
+        keep.add(min(members, key=lambda i: places[i][3]))
+        keep.add(max(members, key=lambda i: places[i][3]))
     by_room = {}
-    keep = {i for i, p in enumerate(places) if p is not None and is_kept_record(p)}
-    for i in sorted((i for i, p in enumerate(places) if p is not None and not is_kept_record(p)), key=lambda i: (generations[i], i), reverse=True):
+    for i in (i for i in newest_first if i not in keep):
         by_room.setdefault(room_of(places[i]), []).append(i)
     for members in by_room.values():
         keep.update(members[:recent])
