@@ -20,6 +20,7 @@ import shutil
 import sys
 import time
 import zlib
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,7 +29,7 @@ import numpy as np
 from emulator import Emulator
 import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
-from explorers import ROM, Explorers, Settings, beats, capability_of, hand_made_place, holdings, place_of_state, player_step, sprite_look
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, capability_of, hand_made_place, holdings, place_of_state, player_step, sprite_look
 from metroid import permanent_progress, start_game
 from progress import Progress
 
@@ -91,6 +92,7 @@ class Archive:
     line_of: list = field(default_factory=list)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     line_records: list = field(default_factory=list)  # per measure: records it has set
+    records_total: int = 0  # sum of line_records
     # --payoff C: attention by arm (a room's map places, or one record measure): payoff per try plus C x a bonus for
     # arms tried little (UCB1), then split over the arm's saves as before.
     payoff: float = 0.0
@@ -160,14 +162,18 @@ class Archive:
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
         self.place_of.append(number)
-        self.room_order.pop(room_of(place), None)
-        self.room_order[room_of(place)] = True
         line = self.line_ids.setdefault((place[1], place[2]), len(self.line_ids)) if place[0] == "record" else -1
         if line == len(self.line_records):
             self.line_records.append(0)
         if line >= 0:
             self.line_records[line] += 1
+            self.records_total += 1
         self.line_of.append(line)
+        # A room is active when something new happens there: any map place, or a record of a measure that is clearly
+        # moving. Every record counting kept half the rooms "recent", and a stalled fight should drop out of focus.
+        if line < 0 or self.line_records[line] > DOMINANCE * self.records_total / len(self.line_records):
+            self.room_order.pop(room_of(place), None)
+            self.room_order[room_of(place)] = True
         arm = ("line", line) if line >= 0 else ("room",) + tuple(place[:3])
         self.arm_of.append(self.arm_ids.setdefault(arm, len(self.arm_ids)))
         if look is not None:
@@ -364,16 +370,27 @@ def room_of(place):
     return tuple(place[1])[:3] if place[0] == "record" else tuple(place[:3])
 
 
-def recent_by_room(places, generations, recent):
+def moving_lines(places):
+    """Record measures (room, byte) that are clearly moving: over DOMINANCE times the average measure's records."""
+    counts = Counter((tuple(p[1]), p[2]) for p in places if p is not None and p[0] == "record")
+    average = sum(counts.values()) / max(len(counts), 1)
+    return {line for line, count in counts.items() if count > DOMINANCE * average}
+
+
+def recent_by_room(places, generations, recent, also_known=()):
     """
     Which saves keep their state: in each room the newest recent saves, then older ones at log spacing (the 2*recent-th
     newest, 4*recent-th, ...), so history thins with age but no room is ever emptied. Older saves stay known as places.
-    Records are always kept: they are the progress so far (a boss's lowest health), already capped per measure by
-    --supersede-records; thinned by age, Kraid's best fight saves (39-52 HP) were pruned and the fight restarted at 64.
+    Records of clearly moving measures are always kept: they are the progress so far (a boss's lowest health), capped
+    per measure by --supersede-records; thinned by age, Kraid's best fight saves (39-52 HP) were pruned and the fight
+    restarted at 64. Records of quiet measures (most of them: noise) thin with age like everything else.
+    also_known: places already pruned, which still count toward how far a measure has moved.
     """
+    moving = moving_lines(list(places) + list(also_known))
+    is_kept_record = lambda p: p[0] == "record" and (tuple(p[1]), p[2]) in moving
     by_room = {}
-    keep = {i for i, p in enumerate(places) if p is not None and p[0] == "record"}
-    for i in sorted((i for i, p in enumerate(places) if p is not None and p[0] != "record"), key=lambda i: (generations[i], i), reverse=True):
+    keep = {i for i, p in enumerate(places) if p is not None and is_kept_record(p)}
+    for i in sorted((i for i, p in enumerate(places) if p is not None and not is_kept_record(p)), key=lambda i: (generations[i], i), reverse=True):
         by_room.setdefault(room_of(places[i]), []).append(i)
     for members in by_room.values():
         keep.update(members[:recent])
@@ -413,7 +430,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, prune_rece
         archive.room_order[room] = True
     # Live saves keep their state; a retired record (--supersede-records) or a pruned save (--prune-recent) joins the
     # known table: no state, no route, but finding its place again isn't new.
-    kept = recent_by_room(places, generations, prune_recent) if prune_recent else None
+    kept = recent_by_room(places, generations, prune_recent, saved.get("known", {})) if prune_recent else None
     live = [i >= first and bool(saved["states"][i]) and (kept is None or i in kept) for i in range(count)]
     for place, visit in saved.get("known", {}).items():
         archive.remember(place, visit)
