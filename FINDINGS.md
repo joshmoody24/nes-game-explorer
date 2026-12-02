@@ -1807,3 +1807,19 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Favoring tanks and capacity** (hand-listed diagnostic): the 85-missile lineage got 38x the attention but stayed in
   Ridley's area; Kraid-room saves fell 192 -> 5. Upgrades don't travel: nothing pulls a stronger lineage to where it
   would matter. Next problem.
+- **Pickups are found, not combined** (game's collected-items list, 40K live saves of a recent unit archive): 28 of
+  ~30 tanks and missile packs were collected by some save (7 of 8 tanks, 21 packs), but no save holds more than 8
+  (median 4). Lineages each grab a few and never go on to the others. So a thoroughness pass (`--cell-uniform`) aims at
+  the wrong problem; its frequency test was stopped.
+- **Copies of the map**: 76% of (spot, holdings) places are outheld by another place at the same spot (66 holdings
+  combinations, each its own copy of the map, all sharing attention). Kraid's area never saw more than 25 missile
+  capacity. `--dominated-weight 0.1` (an outheld save gets 0.1 of its attention; 2 seeds x 40M frames from a recent
+  unit archive): tries on outheld saves 23% -> 6-7%, new map places 1054/977 -> 1540/1641 (+55-68%), nearly all at
+  their spot's top holdings; 0.01 no better (1503/1416). Adopted in the full run (ac-m34). Frontier maxima (best
+  holdings, new rooms) don't move in 40M frames for any arm: too short to score on those.
+- **"Settled values" don't mark one-time changes**: bytes fixed among a spot's other saves but different in one are
+  mostly enemy/scratch bytes (flagged in ~400 rooms each) vs energy tanks in 155, capacity in 85, clocks rarely. With
+  learned permanence also failing, statistics over RAM alone haven't found milestones.
+- **Focus share sweep** (5/10/20%, thinkpad, 3 chunk pairs): 10, 16, 14 new map cells: noise; 10% kept.
+- **Progress over time** (chain logs ac-m5..m33, 8B frames): rooms 124 -> 475 by 4.7B frames, then flat ~3B frames;
+  last item Wave Beam at 4.65B, Ridley at 5.1B. Chart on the Tapes page.
