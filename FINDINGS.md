@@ -1829,8 +1829,10 @@ the state-level danger prediction to choose which states to keep and explore fro
   further. (A first score, "rooms of new 85+ places", looked like 2x travel; it counted rooms it already knew.) Not
   adopted. Softer outheld weight 0.3 vs 0.1 (seeds 5/6): equal within noise, both beat none.
 - **Why the strongest lineage is stuck**: its items are Bombs + Morph Ball only (no High Jump); it lives in Ridley's
-  bottom corridors (map rows 29-30), 6-9 rooms below the elevator to Norfair, and climbs no further. Likely a pit it
-  can't climb out of without High Jump; lineages with High Jump never beat Ridley. Energy is not the cause (its saves' energy matches
+  bottom corridors (map rows 29-30), 6-9 rooms below the elevator to Norfair, and climbs no further. No save without
+  High Jump has ever been in row 22 (the top); lineages with High Jump never beat Ridley. The shaft up from (26,30) is
+  hard either way: 0 of 200 random 300-step tries climb it with or without High Jump (20-94% die). So whether it's
+  impassable without High Jump is unproven. Energy is not the cause (its saves' energy matches
   other 2+-tank saves; it holds more missiles: median 28 vs 6).
 - **Pruning lost Kraid progress a third time**: ac-m34 reached Kraid at 31 HP, but those saves were records of two other
   bytes in his room (his HP byte is shared with smaller enemies, so 31 wasn't a new value there); neither byte is a
