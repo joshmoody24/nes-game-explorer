@@ -31,6 +31,9 @@ ROM = "roms/metroid.nes"
 PROGRESS_SAMPLE_EVERY = 25
 
 
+CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
+
+
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 100
@@ -148,6 +151,7 @@ class Settings:
     # Split a place when it earns it (crowding version): >0 starts each place as a coarse scroll block (8x the scheme's
     # block) and splits it into finer ones once play has landed in it on this many steps, down to the scheme's block.
     place_split: int = 0
+    scroll_cut: int = CUT  # experiment: a camera move above this many px in one step counts as a jump, not travel
     settled_saves: bool = False  # see explore: offer only steps where the player's height didn't change
     # Stitched world map: after each camera jump, look the background layout up in a map of layouts seen so far and put
     # the position back where that layout was first seen (shifted by the scroll difference), so every path into a room
@@ -309,16 +313,15 @@ def travelled(start_place, scroll, settings):
     return tuple(b * block + s % block for b, s in zip(cell, scroll))
 
 
-CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
 
 
-def moved(position, previous_scroll, scroll, block):
+def moved(position, previous_scroll, scroll, block, cut=CUT):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
     (see CUT) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
     in step modulo block (travelled relies on that) and keeps position continuous across a room change."""
     def step(p, q, s, r):
         move = (s - q + r // 2) % r - r // 2
-        return p + (move if abs(move) <= CUT else (move + block // 2) % block - block // 2)
+        return p + (move if abs(move) <= cut else (move + block // 2) % block - block // 2)
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
 
 
@@ -651,7 +654,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             scroll = emulator.scroll(state)
             jump = settings.stitch and any(min(abs(a - b), r - abs(a - b)) > CUT for a, b, r in zip(previous_scroll, scroll, SCROLL_RANGE))
             if not settings.pixel_scroll:
-                position = moved(position, previous_scroll, scroll, scroll_block(settings))
+                position = moved(position, previous_scroll, scroll, scroll_block(settings), settings.scroll_cut)
             previous_scroll = scroll
             if jump:
                 position = stitched(position, scroll, emulator.nametable(state), scroll_block(settings))
