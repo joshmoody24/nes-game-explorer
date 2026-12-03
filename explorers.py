@@ -148,6 +148,7 @@ class Settings:
     # Split a place when it earns it (crowding version): >0 starts each place as a coarse scroll block (8x the scheme's
     # block) and splits it into finer ones once play has landed in it on this many steps, down to the scheme's block.
     place_split: int = 0
+    settled_saves: bool = False  # see explore: offer only steps where the player's height didn't change
     # Stitched world map: after each camera jump, look the background layout up in a map of layouts seen so far and put
     # the position back where that layout was first seen (shifted by the scroll difference), so every path into a room
     # agrees on where it is. Off: positions only stay continuous.
@@ -581,6 +582,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         return choice
     action = pick()
     stale = 0
+    last_height = None
     idle_steps, last_changed = 0, None
     history = start_place[1] if start_place[0] == "screen" else ()
     scrolling = settings.place_scheme.startswith("scroll:")
@@ -797,6 +799,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             world = world_position(position, emulator.scroll(state), memory, settings)
             room = tuple(w // 256 for w in world)
             offers = [(("compass",) + room + (d,), held + (dx * world[0] + dy * world[1],)) for d, (dx, dy) in enumerate(COMPASS)]
+        if settings.settled_saves and scrolling:
+            # Only saves where the player's height held still for a step (standing, not mid-jump): the top of a jump
+            # looks like progress but can't be built on.
+            height = int(memory[int(settings.player_bytes.split(",")[-1])]) if settings.player_bytes else None
+            if height != last_height:
+                offers = []
+            last_height = height
         new = False
         for offered, offered_held in offers:
             new = new or (offered not in known and offered not in found)
