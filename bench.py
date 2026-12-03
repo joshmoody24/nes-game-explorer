@@ -73,15 +73,21 @@ def boss_damage(start_hp):
     return progress
 
 
-def climb(views, test):
-    """A shaft climb's progress: the most pixels any save got above the start save (the first), in column 11 (map row *
-    240 + on-screen y)."""
+def climb(start):
+    """A shaft climb's progress: the most pixels any save got above the start save (map row * 240 + on-screen y), in
+    column 11. Measured from the start state itself: the archive's first live save needn't be it (it can be retired)."""
     height = lambda v: int(v[MAP_Y]) * 240 + int(v[ROOM_Y])
-    heights = [height(v) for v in views if brinstar(v) and int(v[MAP_X]) == 11]
-    return max(0, height(views[0]) - min(heights)) if heights else 0
+    begin = []
+
+    def progress(views, test):
+        if not begin:
+            begin.append(height(Emulator(os.environ["QUICKNES_CORE"], ROM).view(Path(start).read_bytes())))
+        heights = [height(v) for v in views if brinstar(v) and int(v[MAP_X]) == 11]
+        return max(0, begin[0] - min(heights)) if heights else 0
+    return progress
 
 
-PROGRESS = {"shaft-climb": climb, "shaft-top": climb, "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
+PROGRESS = {"shaft-climb": climb("cache/shaft-r13.state"), "shaft-top": climb("cache/shaft-top13.state"), "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
             "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here
 
 if __name__ == "__main__":
