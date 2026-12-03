@@ -59,6 +59,9 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = False
+    # Diagnostic, Metroid-specific: grid places on the game's own coordinates (map cell * screen + position in it)
+    # instead of tracked ones, to tell bad coordinates from bad grain or save choice (audit, Dec 3).
+    true_world: bool = False
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
@@ -330,7 +333,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
-            if settings.player_world:
+            if settings.true_world:  # diagnostic (Metroid's own map cell and position), see Settings.true_world
+                values, at = (), (int(memory[MAP_X]) * 256 + int(memory[ROOM_X]), int(memory[MAP_Y]) * 240 + int(memory[ROOM_Y]))
+            elif settings.player_world:
                 values, at = (), world_position(position, scroll, memory, settings)
             else:
                 at = position
