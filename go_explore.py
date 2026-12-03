@@ -69,6 +69,8 @@ class Archive:
     productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
     cached_pools: tuple = None  # (archive size, pools with running sums, uses) reused by choose
     last_pool: str = None  # the pool of the latest choice
+    learn_shares: float = 0.0  # --learn-shares FLOOR (see learned_share); 0: fixed shares
+    pool_results: dict = field(default_factory=dict)  # pool -> [recent tries, recent new places], fading (see credit)
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
@@ -314,8 +316,25 @@ class Archive:
         for name, share, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, rest * share, members, merit[members] / merit[members].sum()))
+        if self.learn_shares:
+            pools = [(name, self.learned_share(name, [p[0] for p in pools]), members, within) for name, _, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
         return [(name, share / total, members, within) for name, share, members, within in pools]
+
+    def credit(self, pool, new_places):
+        """A try from pool found new_places: what learned shares follow. Older results fade (SHARE_MEMORY tries), so
+        shares follow what pays now."""
+        fade = 1 - 1 / SHARE_MEMORY
+        for name in self.pool_results:
+            self.pool_results[name] = [v * fade for v in self.pool_results[name]]
+        tries, found = self.pool_results.get(pool, [0.0, 0.0])
+        self.pool_results[pool] = [tries + 1, found + new_places]
+
+    def learned_share(self, name, names):
+        """With --learn-shares FLOOR: each pool gets FLOOR, and the rest in proportion to its recent new places per try.
+        The floor keeps every pool alive: what pays rarely (a boss fight, in the records) may matter most."""
+        rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
+        return self.learn_shares + (1 - self.learn_shares * len(names)) * rate[name] / sum(rate.values())
 
     def weights(self):
         """Each save's chance of being chosen next, all pools together (for analysis; choose draws pool by pool)."""
@@ -356,6 +375,7 @@ RECORDS_KEPT = 2  # with --supersede-records: newest records kept per measure (r
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
+SHARE_MEMORY = 20_000  # with --learn-shares: a try's result counts for about this many tries (a few minutes on the unit)
 GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fields --stop-at-gain watches
 
 
@@ -583,7 +603,7 @@ def configure_archive(archive, args):
     archive.measure_momentum = args.measure_momentum
     archive.novelty, archive.depth_share = args.novelty, args.depth_share
     archive.dominated_weight = args.dominated_weight
-    archive.record_share, archive.layer_frontier = args.record_share, args.layer_frontier
+    archive.record_share, archive.layer_frontier, archive.learn_shares = args.record_share, args.layer_frontier, args.learn_shares
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
 
@@ -604,6 +624,7 @@ def parse_arguments():
     parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
+    parser.add_argument("--learn-shares", type=float, default=0.0, help="pools' shares follow their recent new places per try, each at least this")
     parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for the strongest kits' unexplored neighbouring rooms, equal per (kit, room)")
     parser.add_argument("--record-share", type=float, default=0.5, help="with --kind-shares: records' share of attention")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
@@ -811,6 +832,7 @@ def main():
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
+                archive.credit(pool, new_places)
                 archive.deaths[segment.start] += segment.died
                 archive.productive[segment.start] += new_places > 0
                 if rng.random() < args.record:
