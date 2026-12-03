@@ -39,8 +39,9 @@ def settings_of(name):
 
 
 def complete(chunk):
-    """A chunk is complete once its checkpoint, per-try log and furthest save are all written (furthest is last)."""
-    return all((chunk / f).exists() for f in ("checkpoint.pkl.z", "segments.npz", "furthest.json"))
+    """A chunk is complete once its checkpoint and per-try log are written (not its furthest save: generic places have
+    none)."""
+    return all((chunk / f).exists() for f in ("checkpoint.pkl.z", "segments.npz"))
 
 
 def last_complete(name):
