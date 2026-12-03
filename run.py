@@ -31,6 +31,7 @@ RUNS = Path("runs").resolve()
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
+SOURCE = Path(__file__).read_bytes()  # this program as started: the file itself may be the pinned copy, moved since
 
 
 def settings_of(name):
@@ -152,7 +153,7 @@ def run(name):
     while True:
         settings = settings_of(name)
         code = pin_code(name, settings.get("code", "HEAD"))
-        if (code / "run.py").read_bytes() != Path(__file__).read_bytes():
+        if (code / "run.py").read_bytes() != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
