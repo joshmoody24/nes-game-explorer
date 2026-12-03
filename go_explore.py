@@ -461,7 +461,7 @@ def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None):
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
         _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store)
     if archive.states.path.exists() and archive.states.path.stat().st_size > 2 * archive.states.live_bytes() + COMPACT_WASTE:
-        archive.states = archive.states.compacted(archive.states.path.with_name(f"{archive.states.path.stem.split('.')[0]}-{int(time.time())}.bin"))
+        archive.states = archive.states.compacted(archive.states.path.with_name(f"{archive.states.path.stem.split('-')[0]}-{int(time.time())}.bin"))
     return archive
 
 
