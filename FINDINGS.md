@@ -1871,3 +1871,18 @@ the state-level danger prediction to choose which states to keep and explore fro
 - **Concentration, first look** (from the scout's 723K-save archive at Kraid's door; first save into Kraid's room,
   10 min cap): current attention 0/2 seeds, depth share 0.5 1/2 (579 s), productivity 3 1/2 (406 s). Too few seeds;
   4 more paired seeds of current vs productivity 3 running. Beating Kraid within 15 min: 0 of 2 arms.
+- **Concentration, more seeds** (first save into Kraid's room within 10 min, scout archive): current 0/10, hill-climbing
+  (productivity 3) 1/6, depth share 0.5 1/2, layer frontier (per save) 1/4. From the best door save, 4.5% of 100-step
+  tries get in (11.5% at 300 steps), so the room is reachable; attention is what's missing.
+- **Attention measured offline** (`configure_archive` + a resumed archive's weights): the scout's 79 door-room saves get
+  0.04% of tries under every rule (current 2.7x their share of saves, productivity 3 the same at the start, depth
+  share 1.3x, per-save frontier 3.2x). The per-save frontier spread over ~15K saves of stale weak holdings; and the
+  scout's archive never saw Kraid's room, so no frontier could point at it. Sharpened: only Pareto-front holdings,
+  equal share per (holdings, unexplored known neighbouring room). In the full run (ac-m41/c00) the door room holds only
+  weak pre-boss lineages; the two front holdings (a Ridley-killer with High Jump, 3 tanks, 100 capacity; a Kraid-killer
+  with 100 capacity) are in Kraid's area facing 42 and 23 unexplored known rooms. Scoring by new rooms reached by 90+
+  capacity lineages now.
+- **Do paying saves keep paying?** (scout archive, 723K saves) 62% of saves never tried. Yield per try rises with
+  tries (map saves: 1.1 tried once, 1.5 at 2-3, 2.0 at 4-9, 2.4 at 10+; partly selection). No sign of diminishing
+  returns. Records yield 0.8 new saves per try against 1.9 for map saves, with 40% of tries.
+- **Fixed**: a save replaced by a better visit kept its old look in the novelty counts (resume shortcut exposed it).
