@@ -67,7 +67,8 @@ class Archive:
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     deaths: Column = field(default_factory=Column)  # segments started from each visit that ended in game over
     productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
-    cached_weights: tuple = None  # (archive size, choice probabilities, uses) reused by choose
+    cached_pools: tuple = None  # (archive size, pools with running sums, uses) reused by choose
+    last_pool: str = None  # the pool of the latest choice
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
@@ -218,30 +219,22 @@ class Archive:
 
     def choose(self, rng):
         """
-        A rarely chosen visit still worth keeping. Chooses among places, not visits (each place's weight split
-        evenly between its kept visits), so places holding several kept visits don't slow coverage. Weights take
-        time proportional to the archive, so they are reused for WEIGHTS_REUSE choices while it grows under 1%.
+        The next save to try: a pool by its share of attention (see pools), then a save in it by its weight there.
+        Remembers the pool (last_pool) so a try's results can be credited to it. Pools take time proportional to the
+        archive, so they are reused for WEIGHTS_REUSE choices while it grows under 1%.
         """
-        if self.depth_share and rng.random() < self.depth_share:
-            newest = [i for i in range(max(0, len(self.places) - DEPTH_WINDOW), len(self.places)) if self.active[i] and self.states[i]]
-            if newest:
-                tried = np.array([self.times_chosen[i] for i in newest], float)
-                index = newest[int(rng.choice(len(newest), p=(w := (1 + tried) ** -self.choice_power) / w.sum()))]
-                self.times_chosen[index] += 1
-                return index
-        size, cumulative, uses = self.cached_weights or (0, None, WEIGHTS_REUSE)
+        size, pools, uses = self.cached_pools or (0, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.places) > size * 1.01:
-            weights = self.weights()
-            cumulative = np.cumsum(weights / weights.sum())
-            cumulative /= cumulative[-1]
+            pools = [(name, share, members, cumulative_of(within)) for name, share, members, within in self.pools()]
             size, uses = len(self.places), 0
-        # What rng.choice(size, p=...) does, but with the running sum kept: it rebuilt it over every save per draw (~5 ms
-        # each at 1M saves, most of the main process's time while workers waited). Same draws, same choices.
-        index = int(cumulative.searchsorted(rng.random(), side="right"))
-        if not self.states[index]:  # retired since these weights were computed (--supersede-records): recompute
-            self.cached_weights = None
+        # One pool: no draw for it, so a run without pools makes exactly the choices it always made.
+        name, _, members, cumulative = pools[0] if len(pools) == 1 else pools[int(cumulative_of(np.array([p[1] for p in pools])).searchsorted(rng.random(), side="right"))]
+        index = int(members[cumulative.searchsorted(rng.random(), side="right")])
+        if not self.states[index]:  # retired since these pools were computed: recompute
+            self.cached_pools = None
             return self.choose(rng)
-        self.cached_weights = (size, cumulative, uses + 1)
+        self.cached_pools = (size, pools, uses + 1)
+        self.last_pool = name
         self.times_chosen[index] += 1
         return index
 
@@ -254,57 +247,82 @@ class Archive:
             self.outheld_cache = (size, mask)
         return np.concatenate([mask, np.zeros(len(self.places) - len(mask), bool)])
 
-    def weights(self):
-        active = np.array(self.active)
+    def merit(self, active):
+        """A save's own worth, before pools share attention out: rarely tried, one of few saves at its place, not
+        outheld, showing a rare look, its measure moving, recent, its tries paying. Zero for retired saves."""
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
-        weights = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
+        merit = active / (1 + np.array(self.times_chosen)) ** self.choice_power / np.maximum(visits_per_place[place_of], 1)
         if self.dominated_weight != 1:
             # Don't keep reloading the old save: a save whose spot another save reached holding at least as much of
-            # everything gets this share of attention. Soft, because more isn't always the milestone it looks like.
-            weights = weights * np.where(self.outheld(active), self.dominated_weight, 1.0)
+            # everything weighs this much. Soft, because more isn't always the milestone it looks like.
+            merit = merit * np.where(self.outheld(active), self.dominated_weight, 1.0)
         if self.measure_momentum:
             # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
             records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-            weights = weights * records_set[np.array(self.measure_of)] ** self.measure_momentum
+            merit = merit * records_set[np.array(self.measure_of)] ** self.measure_momentum
         if self.novelty:
             counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
-            weights = weights * counts[np.array(self.look_of)] ** -self.novelty
-        if self.kind_shares:
-            # Each kind of novelty (map places, records) gets a fixed share of attention, split over its own places:
-            # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
-            record = np.array([is_record(p) for p in self.places])
-            if record.any() and not record.all():
-                weights = np.where(record, self.record_share * weights / weights[record].sum(),
-                                   (1 - self.record_share) * weights / weights[~record].sum())
+            merit = merit * counts[np.array(self.look_of)] ** -self.novelty
         if self.fade_power:
-            weights = weights / (1 + self.generation - np.array(self.generations)) ** self.fade_power
+            merit = merit / (1 + self.generation - np.array(self.generations)) ** self.fade_power
         if any(self.place_level):
             # Every grid size at once: each level gets an equal share, split over that level's places.
             level = np.array(self.place_level)
             share = self.coarse_bias ** np.arange(level.max() + 1)  # each level's share of attention, coarser levels more
             if self.level_recency:  # a level still finding new places earns attention; one gone quiet loses it
                 share = share * (1 + np.bincount(level[-LEVEL_WINDOW:], minlength=len(share))) ** self.level_recency
-            weights = weights * (share / share.sum() / np.bincount(level))[level[place_of]]
-        # Stepping stones to a breakthrough are saves whose tries keep creating saves (FINDINGS 2026-11-27).
+            merit = merit * (share / share.sum() / np.bincount(level))[level[place_of]]
         if self.productivity:
-            # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools.
-            weights = weights * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** self.productivity
+            # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing
+            # cools (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
+            merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** self.productivity
+        return merit
+
+    def pools(self):
+        """
+        Named sets of saves that share attention, each with a fixed share; inside a pool, saves weigh by merit.
+        Returns [(name, share, member rows, weights over them summing to 1)], shares summing to 1.
+          frontier  (--layer-frontier) take your best kit somewhere it hasn't been: for each kit on the Pareto front,
+                    each room bordering it that other saves reached but none with that kit did is one direction;
+                    directions get equal parts. Spread per save over ~15K weak frontier saves, Kraid's door got 0.05%.
+          newest    (--depth-share) the DEPTH_WINDOW newest saves: push a route while it keeps paying
+          records   (--kind-shares, --record-share) records; per-room records number in the hundreds of thousands and
+                    otherwise took ~90% of attention
+          map       (--kind-shares) every other save; without --kind-shares, records and map saves are one pool, all
+        """
+        active = np.array(self.active)
+        merit = self.merit(active)
+        alive = merit > 0
+        pools = []
         if self.layer_frontier:
-            # Take your best kit somewhere it hasn't been: for each kit on the Pareto front, each room bordering it that
-            # other saves reached but none with that kit did is one direction; directions share this much attention
-            # equally, split over the saves facing them. Per save instead, ~15K frontier saves of stale weak kits diluted it
-            # (Kraid's door got 0.05% of tries either way).
-            direction = self.frontier_directions(active)
-            total = weights.sum()
-            facing = direction >= 0
-            if facing.any() and total > 0:
-                per_direction = np.bincount(np.maximum(direction, 0), weights=np.where(facing, weights, 0.0))
-                live = (per_direction > 0).sum()
-                weights = (1 - self.layer_frontier) * weights / total + np.where(
-                    facing, self.layer_frontier / max(live, 1) * weights / np.maximum(per_direction[np.maximum(direction, 0)], 1e-300), 0.0)
-        return weights
+            direction = np.where(alive, self.frontier_directions(active), -1)
+            facing = np.flatnonzero(direction >= 0)
+            if len(facing):
+                per_direction = np.bincount(direction[facing], weights=merit[facing])
+                within = merit[facing] / per_direction[direction[facing]] / (per_direction > 0).sum()
+                pools.append(("frontier", self.layer_frontier, facing, within))
+        if self.depth_share:
+            newest = np.flatnonzero(alive[-DEPTH_WINDOW:]) + max(0, len(self.places) - DEPTH_WINDOW)
+            if len(newest):
+                pools.append(("newest", self.depth_share, newest, merit[newest] / merit[newest].sum()))
+        rest = 1 - sum(share for _, share, _, _ in pools)
+        record = np.array([is_record(p) for p in self.places]) & alive if self.kind_shares else np.zeros(len(alive), bool)
+        kinds = [("records", self.record_share, record), ("map", 1 - self.record_share, alive & ~record)] if record.any() and (alive & ~record).any() \
+            else [("all", 1.0, alive)]
+        for name, share, mask in kinds:
+            members = np.flatnonzero(mask)
+            pools.append((name, rest * share, members, merit[members] / merit[members].sum()))
+        total = sum(share for _, share, _, _ in pools)
+        return [(name, share / total, members, within) for name, share, members, within in pools]
+
+    def weights(self):
+        """Each save's chance of being chosen next, all pools together (for analysis; choose draws pool by pool)."""
+        chance = np.zeros(len(self.places))
+        for _, share, members, within in self.pools():
+            chance[members] += share * within
+        return chance
 
     def frontier_directions(self, active):
         """For each place: the number of the direction it faces (see weights), or -1; cached like outheld. A save faces
@@ -339,6 +357,13 @@ RECORDS_KEPT = 2  # with --supersede-records: newest records kept per measure (r
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
 GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fields --stop-at-gain watches
+
+
+def cumulative_of(weights):
+    """What rng.choice(len(weights), p=weights) draws from, kept: rebuilt for every draw it took ~5 ms at 1M saves, most of
+    the main process's time while workers waited. searchsorted(rng.random(), side="right") on it gives the same draws."""
+    cumulative = np.cumsum(weights / weights.sum())
+    return cumulative / cumulative[-1]
 
 
 def choice_group(place):
@@ -512,7 +537,7 @@ def checkpoint(run_dir, archive, segment_log, recordings, emulator):
     the archive index it started from, how many new places it added, and its frames.
     """
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
-    data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name != "routes"}
+    data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name not in ("routes", "cached_pools")}
     # Level 0 (stored): the states are already compressed one by one, and recompressing them took ~150 s per save on a
     # 975K-save archive, with every worker idle; stored is ~13% bigger and takes ~14 s.
     checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()}, level=0 if archive.states_compressed else 1)
@@ -736,11 +761,12 @@ def main():
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
     # worker explores from it). With --prefetch N each worker holds N tasks, so it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    start_paths = [deque() for _ in range(explorers.count)]
+    start_paths = [deque() for _ in range(explorers.count)]  # (path, pool) per queued task
+    pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     def assign(worker_index):
         index = archive.choose(rng)
-        start_paths[worker_index].append(archive.paths[index])
+        start_paths[worker_index].append((archive.paths[index], archive.last_pool))
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates)
 
@@ -771,7 +797,7 @@ def main():
                 frames += segment.frames
                 progress.merge(segment.progress)
                 gaps.extend(segment.gaps)
-                start_path = start_paths[worker_index].popleft()
+                start_path, pool = start_paths[worker_index].popleft()
                 outcomes = []
                 for place, (stored, length, held, position, look) in segment.found.items():
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
@@ -782,6 +808,9 @@ def main():
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
+                pool_results.setdefault(pool, [0, 0])
+                pool_results[pool][0] += 1
+                pool_results[pool][1] += new_places
                 archive.deaths[segment.start] += segment.died
                 archive.productive[segment.start] += new_places > 0
                 if rng.random() < args.record:
@@ -795,7 +824,7 @@ def main():
                 line = {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                         "frames per second": round(frames / (now - started)),
                         "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist()
-                        if gaps else None} | progress.summary()
+                        if gaps else None, "pools (tries, new places)": dict(pool_results)} | progress.summary()
                 metrics.write(json.dumps(line) + "\n")
                 metrics.flush()
                 last_log = now
