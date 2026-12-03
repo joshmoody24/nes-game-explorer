@@ -56,7 +56,7 @@ class Archive:
     times_chosen: Column = field(default_factory=Column)
     familiar: dict = field(default_factory=dict)  # location -> choices earlier runs spent there (--familiar)
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
-    # Buttons (indices into controls.actions(Settings.turbo)) from the start state to the kept state: every visit
+    # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
     # Each visit's save state, zlib-compressed (21 KB -> 7 KB; 300K+ saves didn't fit the memory cap raw); see state().
     states_compressed: bool = True
@@ -100,7 +100,7 @@ class Archive:
     # less. A stall turns attention to what's new without dropping the old (items left behind).
     generations: Column = field(default_factory=Column)
     generation: int = 0
-    styles: list = field(default_factory=list)  # each visit's inherited button odds (Settings.style_mutation), or None
+    styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     supersede_records: bool = False  # --supersede-records: keep only the RECORDS_KEPT newest records per measure
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     kind_shares: bool = False  # --kind-shares: map places and records each get half of the attention
@@ -376,7 +376,7 @@ def cumulative_of(weights):
 
 
 def choice_group(place):
-    """What choose() splits weight over: a room's record places (Settings.novel_values) count as one place, so
+    """What choose() splits weight over: a room's record places count as one place, so
     progress inside a fight is explored without crowding out the map."""
     return place[:2] if is_record(place) else place
 
@@ -467,7 +467,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         # A resumed archive stays in its source's store; store only places states that aren't in one yet.
         archive.states = StateStore(source.path if in_store else store or RUNS / run_name / "states.bin")
     count = len(source)
-    # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
+    # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place).
     places = saved.get("places") or [None] * count
     paths = saved.get("paths") or [None] * count
     routes, paths = (Routes.from_data(saved), paths) if "route_tail" in saved else routes_from_paths(paths, saved.get("parents"))
@@ -530,7 +530,7 @@ class Recordings:
     """
     Button sequences of sampled segments, saved as trajectories.npz: for recording i, the segment started
     from archive index start[i] (whose state had checksum start_checksum[i]) and pressed
-    actions[offsets[i]:offsets[i + 1]] (indices into controls.actions(Settings.turbo)). Emulation is
+    actions[offsets[i]:offsets[i + 1]] (indices into controls.actions(True)). Emulation is
     deterministic, so replaying those buttons from that state regenerates every frame.
     """
 
@@ -708,10 +708,10 @@ def main():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     start = Path(args.start_state).read_bytes() if args.start_state else start_game(emulator)
     if player_step(settings) and not settings.player_bytes:
-        found = player_bytes(emulator, start, np.random.default_rng(args.seed), settings.turbo, settings.player_per_axis)
+        found = player_bytes(emulator, start, np.random.default_rng(args.seed), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         if settings.player_world:
-            saves = varied_saves(emulator, start, np.random.default_rng(args.seed + 1), 60, settings.turbo)
+            saves = varied_saves(emulator, start, np.random.default_rng(args.seed + 1), 60, True)
             settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
             if len(found) > 1:
                 y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)

@@ -13,7 +13,7 @@ from metroid import MAP_X, MAP_Y, ROOM_Y, at
 
 MINUTES = float(os.environ.get("BENCH_MINUTES", 3.0))
 MAX_FRAMES = int(float(os.environ.get("BENCH_MAX_FRAMES", 0)))  # e.g. 3e6 (about 14 hours of play); 0 = time budget only
-DEFAULT_ARGS = "--keep-more 4217,263 --repeat-probability 0.99 --repeat-spread 0.09 --novel-values --workers 20"
+DEFAULT_ARGS = "--keep-more 4217,263 --workers 20"
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
 SHAFT = {(14, 6), (15, 6), (16, 6), (17, 6), (18, 6), (19, 6), (18, 7), (19, 7), (18, 8)}

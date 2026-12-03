@@ -10,10 +10,9 @@ import go_explore
 from emulator import Emulator
 from explorers import ROM, Settings, sprite_look, supplies
 
-FLAGS = ("--turbo --repeat-probability 0.99 --repeat-spread 0.09 --novel-values --keep-more 4217,263 --place-scheme hand "
-         "--style-mutation 0.3 --long-try-share 0.1 --room-rarity --room-rarity-rate 0.05 --kind-shares --supersede-records "
-         "--measure-momentum 2 --novelty 1 --keep-saves 1000000 --no-stop-at-game-over --productivity 1 --dominated-weight 0.1 "
-         "--start-when-idle --layer-frontier 0.3 --learn-shares 0.05 --start-state cache/power-on.state --seed 1").split()
+FLAGS = ("--keep-more 4217,263 --place-scheme hand --kind-shares --supersede-records --measure-momentum 2 --novelty 1 "
+         "--keep-saves 1000000 --productivity 1 --dominated-weight 0.1 --layer-frontier 0.3 --learn-shares 0.05 "
+         "--start-state cache/power-on.state --seed 1").split()
 
 
 def explore(run, minutes, *extra):
@@ -33,7 +32,7 @@ def run():
 def test_resume_matches_the_states(run):
     """Resume reads each save's place, supplies and look from the checkpoint; recomputed from its state they agree."""
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    settings = Settings(place_scheme="hand", keep_more="4217,263", novel_values=True)
+    settings = Settings(place_scheme="hand", keep_more="4217,263")
     archive = go_explore.resumed_archive([run], settings, emulator)
     look_of_number = {number: look for look, number in archive.look_ids.items()}
     assert len(archive.places) > 50
@@ -56,7 +55,7 @@ def test_a_compacted_store_still_matches(run, monkeypatch):
     """With retired states taking most of the file, resume writes a new file with only the live ones."""
     monkeypatch.setattr(go_explore, "COMPACT_WASTE", -1e12)  # compact whatever the waste
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    settings = Settings(place_scheme="hand", keep_more="4217,263", novel_values=True)
+    settings = Settings(place_scheme="hand", keep_more="4217,263")
     archive = go_explore.resumed_archive([run], settings, emulator)
     assert archive.states.path.name != "states.bin"
     for i in range(len(archive.places)):

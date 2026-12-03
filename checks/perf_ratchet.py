@@ -20,10 +20,10 @@ MARGIN = 0.15  # run-to-run noise in frames/s is ~5-10%
 WORKERS = 14
 BASELINE = Path("perf_baseline.json")
 FIXTURE = "perf-fixture"
-SETTINGS = ("--start-state cache/power-on.state --turbo --repeat-probability 0.99 --repeat-spread 0.09 --novel-values "
-            "--keep-more 4217,263 --place-scheme hand --style-mutation 0.3 --long-try-share 0.1 --macros cache/macros-both.json "
-            "--room-rarity --room-rarity-rate 0.05 --kind-shares --supersede-records --line-momentum 2 --novelty 1 "
-            "--keep-saves 1000000 --dominated-weight 0.1 --no-stop-at-game-over --start-when-idle --seed 1").split()
+SETTINGS = ("--start-state cache/power-on.state "
+            "--keep-more 4217,263 --place-scheme hand --macros cache/macros-both.json "
+            "--kind-shares --supersede-records --line-momentum 2 --novelty 1 "
+            "--keep-saves 1000000 --dominated-weight 0.1 --seed 1").split()
 HIGHER_IS_BETTER = {"fresh_fps": True, "big_fps": True, "resume_seconds": False, "resume_gb": False, "checkpoint_gb": False}
 
 

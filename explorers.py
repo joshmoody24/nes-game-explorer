@@ -21,7 +21,7 @@ from multiprocessing.connection import wait
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, TURBO_FROM_ENVIRONMENT, actions, pickable
+from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
 import learned_places
 
@@ -35,34 +35,13 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 100
-    room_rarity: bool = False  # with novel_values: judge "rarely changing" per room, not over the whole game
-    room_rarity_rate: float = 0.0  # with room_rarity: the change rate below which a byte counts (0: RARE_CHANGE_RATE)
     macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
-    style_mutation: float = 0.0  # see explore: inherited button odds, mutated by this (log scale) each try; 0 is off
-    long_try_share: float = 0.0  # see explore: this share of tries is long_try_factor times longer
-    long_try_factor: int = 4
-    turbo: bool = TURBO_FROM_ENVIRONMENT  # also offer A/B pressed every step instead of held (see controls.actions)
-    # Go-Explore's random exploration repeats the previous action most of the time, so it makes
-    # sustained moves (a full jump, a run across a room) instead of jittering in place.
-    repeat_probability: float = 0.9
-    # Each segment lowers its repeat probability by a random amount up to this, so some segments jitter: tapping
-    # a button many times in a row (firing several shots) is near impossible when presses are long holds.
-    repeat_spread: float = 0.0
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
     # keeps just the shortest path.
     keep_more: str = ""
     block_size: int = 32  # pixels per side of the position blocks that split a room into places
-    # A try ends at game over (on) or plays on through the continue (off): dying can be a strategy (a continue refills
-    # energy and keeps items), and a save whose tries only ever die is better faded for finding nothing (--productivity).
-    stop_at_game_over: bool = True
-    start_when_idle: bool = False  # press START once the game idles (same bytes changing for IDLE_STEPS steps)
-    # Keep a save whenever a rarely-changing byte sets a new record low or high in this room (e.g. a boss's hit
-    # points dropping, a hit counter rising), as its own place: progress that rooms and positions can't see. A byte
-    # that has set records both ways in a room is not a progress counter; one counts only from its PROGRESS_RECORDS-th
-    # one-way record on.
-    novel_values: bool = False
     # What a place is: "hand" (Metroid's map and inventory bytes, see hand_made_place), or a game-agnostic scheme:
     # "screen:W,H,D[,N]", the picture shrunk to W x H cells of D gray levels (Go-Explore's domain-agnostic cell),
     # together with the N different cells seen before it: look-alike screens are told apart by where play came from.
@@ -206,7 +185,7 @@ def place_of_state(emulator, state, settings):
 
 
 def room_of(place):
-    """The coarse part of a place: what record places (novel_values) and layer rules count as one room."""
+    """The coarse part of a place: what record places and layer rules count as one room."""
     if place[0] == "record":
         return place[1]
     if place[0] == "room":
@@ -223,7 +202,7 @@ class Segment:
     progress: Progress
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
-    actions: bytes  # index into controls.actions(Settings.turbo) for every step, so it can be replayed exactly
+    actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
@@ -245,16 +224,25 @@ def beats(a, b):
     return all(x >= y for x, y in zip(held_a, held_b)) and (held_a != held_b or length_a <= length_b)
 
 
-IDLE_STEPS = 30  # Settings.start_when_idle: steps of the same bytes changing before START (a game over idled at once)
-RARE_CHANGE_RATE = 0.002  # bytes changing on fewer steps than this count as rarely changing (see novel_values)
-DOMINANCE = 2  # with room_rarity: progress's direction must lead the other at least this many times over
-ROOM_WARMUP_STEPS = 500  # with Settings.room_rarity: steps watched in a room before its change rates are trusted
-_last_values = {}  # per worker process, with room_rarity: (room, byte) -> its value the last time it changed there
-_room_changes = {}  # per worker process, with room_rarity: room -> (how often each byte changed there, steps watched)
-WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
-_change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
-_records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records), for novel_values
+# Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full
+# jump, a run across a room) instead of jittering in place. Each try lowers it by a random amount up to REPEAT_SPREAD, so
+# some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
+REPEAT_PROBABILITY, REPEAT_SPREAD = 0.99, 0.09  # FINDINGS "Long holds"
+STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FINDINGS "Evolving button styles")
+# A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
+# try that ends inside one finds nothing new, so the lineage would stop there.
+LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
+IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
+# Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
+# boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
+# room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
+ROOM_RARE_RATE = 0.05  # a byte changing on fewer of a room's steps than this counts as rarely changing there
+ROOM_WARMUP_STEPS = 500  # steps watched in a room before its change rates are trusted
+DOMINANCE = 2  # progress's direction must lead the other at least this many times over
 PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its records count (junk bytes stop sooner)
+_last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
+_room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
+_records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
 
 
 @functools.cache
@@ -272,47 +260,41 @@ def style_values(style):
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
-    global _change_counts, _steps_watched
     died = False
     emulator.load(start_state)
-    rare_values, changed = [], None
+    changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
-    buttons = actions(settings.turbo)
-    # Inherited styles (Settings.style_mutation): each try presses buttons with its start save's odds, mutated a little;
-    # what it finds inherits them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
+    buttons = actions(True)
+    # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
+    # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
     # Macros (Settings.macros): button sequences mined from earlier tries, offered as extra choices; a chosen one plays
     # out step by step (pressed keeps single buttons, so routes replay as before).
     macros = _macros(settings)
     choices = pickable(buttons) + len(macros)
-    style = None
-    if settings.style_mutation:
-        inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-        style = inherited + rng.normal(0, settings.style_mutation, choices)
-        odds = np.exp(style - style.max())
-        odds /= odds.sum()
+    inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
+    style = inherited + rng.normal(0, STYLE_MUTATION, choices)
+    odds = np.exp(style - style.max())
+    odds /= odds.sum()
     queued = []
 
     def pick():
-        choice = rng.choice(choices, p=odds) if style is not None else rng.integers(choices)
+        choice = rng.choice(choices, p=odds)
         if choice >= pickable(buttons):
             queued.extend(macros[choice - pickable(buttons)])
             return queued.pop(0)
         return choice
     action = pick()
     stale = 0
-    idle_steps, last_changed = 0, None
+    idle_steps = 0
     history = start_place[1] if start_place[0] == "screen" else ()
     scrolling = settings.place_scheme.startswith("scroll:")
     if scrolling:
         previous_scroll = emulator.scroll(start_state)
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
     pressed = bytearray()
-    repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
-    # A share of tries runs long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try,
-    # and a try that ends inside one finds nothing new, so the lineage would stop there.
-    long = settings.long_try_share and rng.random() < settings.long_try_share  # off: draws nothing, so runs replay
-    length = settings.steps_per_segment * (settings.long_try_factor if long else 1)
+    repeat_probability = REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD
+    length = settings.steps_per_segment * (LONG_TRY_FACTOR if rng.random() < LONG_TRY_SHARE else 1)
     for step in range(length):
         if queued:
             action = queued.pop(0)
@@ -326,29 +308,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         memory = emulator.view(state)
         full_memory = emulator.memory(state)
         if previous_memory is not None:
-            if settings.start_when_idle:
-                # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
-                # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
-                # over's continue was the only way out of Ridley's lair for the lineages that beat him.
-                now_changed = full_memory != previous_memory
-                idle_steps = idle_steps + 1 if last_changed is not None and np.array_equal(now_changed, last_changed) else 0
-                last_changed = now_changed
+            changed_before, changed = changed, full_memory != previous_memory
+            # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
+            # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
+            # over's continue was the only way out of Ridley's lair for the lineages that beat him.
+            idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
-            if settings.novel_values:
-                changed_before = changed if changed is not None else np.zeros(len(full_memory), bool)
-                changed = full_memory != previous_memory
-                _change_counts = changed.astype(np.int64) if _change_counts is None else _change_counts + changed
-                _steps_watched += 1
-                if _steps_watched > WARMUP_STEPS:
-                    rare = np.flatnonzero(changed & (_change_counts < RARE_CHANGE_RATE * _steps_watched))
-                    # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
-                    rare_values = [(int(b), int(full_memory[b])) for b in rare if not changed_before[b]]
         previous_memory = full_memory
-        game_over = memory[GAME_MODE] == GAME_OVER
-        died = died or game_over
-        if game_over and settings.stop_at_game_over:
-            died = True
-            break
+        # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
+        died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
             position = moved(position, previous_scroll, scroll, scroll_block(settings))
@@ -382,33 +350,25 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale = 0
         else:
             stale += 1
-        if settings.novel_values:
-            # Records need a room-sized grouping to pile up (PROGRESS_RECORDS one-way records per room).
-            room = room_of(place)
-            if settings.room_rarity and changed is not None:
-                # Rarity judged in this room: a boss's health byte is a shared enemy slot that changes all over the map,
-                # so globally it isn't rare and his fight never set records.
-                counts, seen = _room_changes.get(room, (np.zeros(len(changed), np.int64), 0))
-                counts, seen = counts + changed, seen + 1
-                _room_changes[room] = (counts, seen)
-                rate = settings.room_rarity_rate or RARE_CHANGE_RATE
-                rare_values = ([(int(b), int(full_memory[b])) for b in np.flatnonzero(changed & (counts < rate * seen))
-                                if not changed_before[b]] if seen > ROOM_WARMUP_STEPS else [])
-            for b, value in rare_values:
-                low, high, went_down, went_up, count = _records.get((room, b), (value, value, False, False, 0))
-                record = value < low or value > high
-                if settings.room_rarity:
-                    # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever
-                    # way it jumps more (a boss that heals still counts; one-way-only would drop him).
-                    last = _last_values.get((room, b), value)
-                    went_down, went_up = went_down + (value < last), went_up + (value > last)
-                    _last_values[(room, b)] = value
-                    down = went_down > went_up
-                    one_way = max(went_down, went_up) >= DOMINANCE * min(went_down, went_up) + 1  # a clear lead, not a coin flip
-                else:
-                    went_down, went_up = went_down or value < low, went_up or value > high
-                    down, one_way = went_down, went_down != went_up
-                count += record
+        if changed is not None:
+            room = room_of(place)  # records need a room-sized grouping to pile up (PROGRESS_RECORDS per room)
+            counts, seen = _room_changes.get(room, (np.zeros(len(changed), np.int64), 0))
+            counts, seen = counts + changed, seen + 1
+            _room_changes[room] = (counts, seen)
+            # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
+            isolated = changed if changed_before is None else changed & ~changed_before
+            rare = np.flatnonzero(isolated & (counts < ROOM_RARE_RATE * seen)) if seen > ROOM_WARMUP_STEPS else []
+            for b in rare:
+                b, value = int(b), int(full_memory[b])
+                low, high, went_down, went_up, count = _records.get((room, b), (value, value, 0, 0, 0))
+                # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever
+                # way it jumps more (a boss that heals still counts; one-way-only would drop him).
+                last = _last_values.get((room, b), value)
+                went_down, went_up = went_down + (value < last), went_up + (value > last)
+                _last_values[(room, b)] = value
+                down = went_down > went_up
+                one_way = max(went_down, went_up) >= DOMINANCE * min(went_down, went_up) + 1  # a clear lead, not a coin flip
+                count += value < low or value > high
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
@@ -418,11 +378,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     if not any(beats(rival, (held, length)) for rival in rivals):
                         found[value_place] = (state, length, held, tuple(position) if scrolling else None)
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
-            rare_values = []
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
     return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
-                   died, None if style is None else np.asarray(style, np.float16).tobytes())
+                   died, np.asarray(style, np.float16).tobytes())
 
 
 _worker_macros = None
