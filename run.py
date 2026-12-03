@@ -95,10 +95,38 @@ def discoveries(run, count_records):
 
 
 def focus(code, name, number, share):
-    """Copies the saves in the share of rooms with the most recent finds to runs/<name>/fNN-start; returns how many."""
-    out = subprocess.run(["python", "-c", f"import autochain; print(autochain._frontier_subset('{name}/c{number:02d}', '{name}/f{number:02d}-start', {share}))"],
+    """Copies the saves in the share of rooms with the most recent finds to runs/<name>/fNN-start; returns how many.
+    In a child process (focus_subset): the chunk's archive is GBs, and the run lives for days."""
+    out = subprocess.run(["python", "run.py", "focus-subset", f"{name}/c{number:02d}", f"{name}/f{number:02d}-start", str(share)],
                          cwd=code, check=True, stdout=subprocess.PIPE, text=True).stdout
     return int(out.split()[-1])
+
+
+def focus_subset(run, out, share):
+    """
+    Writes run's live saves in its share of rooms with the most recent finds (Archive.room_order: new rooms, and old
+    rooms where e.g. a boss fight keeps setting records) as run out; returns how many. A 1M-save archive left new
+    ground a sliver of attention: from the full archive a chunk never entered Kraid's room; from its newest rooms alone
+    it did, with 11 new map cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
+    """
+    import checkpoints
+    from places import room_of
+    from routes import Routes
+    saved = checkpoints.load(RUNS / run / "checkpoint.pkl.z", raw_states=False)
+    listed = list(saved.get("room_order") or {})
+    rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
+    rank = {room: i for i, room in enumerate(rooms)}
+    newest = len(rooms) * (1 - share)
+    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and rank[room_of(p)] >= newest]
+    subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths", "positions")}
+    # Only the routes the subset uses: copying the whole route tree doubled it every focus-and-merge cycle.
+    routes, renumbered = Routes.from_data(saved).subtree(p for p in subset["paths"] if p is not None)
+    subset["paths"] = [renumbered.get(p, p) if p is not None and p >= 0 else p for p in subset["paths"]]
+    subset.update(routes.as_data())
+    subset["states_compressed"] = saved.get("states_compressed", False)
+    (RUNS / out).mkdir(parents=True, exist_ok=True)
+    checkpoints.save(RUNS / out / "checkpoint.pkl.z", subset)
+    return len(keep)
 
 
 def passed_goal(run):
@@ -181,6 +209,8 @@ def snapshot(name, fixture):
 if __name__ == "__main__":
     if sys.argv[1] == "snapshot":
         snapshot(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "focus-subset":
+        print(focus_subset(sys.argv[2], sys.argv[3], float(sys.argv[4])))
     else:
         name = sys.argv[1]
         (RUNS / name).mkdir(parents=True, exist_ok=True)

@@ -567,7 +567,7 @@ def checkpoint(run_dir, archive, segment_log, recordings, emulator):
     # Level 0 (stored): the states are already compressed one by one, and recompressing them took ~150 s per save on a
     # 975K-save archive, with every worker idle; stored is ~13% bigger and takes ~14 s.
     checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()}, level=0 if archive.states_compressed else 1)
-    checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what autochain reads to judge a chunk
+    checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what run.py reads to judge a chunk
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
     save_furthest(run_dir, archive, emulator)
@@ -637,7 +637,7 @@ def parse_arguments():
     parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
     parser.add_argument("--measure-momentum", "--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
-    parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
+    parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
     parser.add_argument("--productivity", type=float, default=0.0, help="weight saves by their rate of creating new saves ** this; 0 is off")
     parser.add_argument("--choice-power", type=float, default=0.5, help="weight saves by 1 / (1 + times chosen) ** this")
@@ -765,7 +765,7 @@ def main():
         ctypes.CDLL("libc.so.6").malloc_trim(0)
         resident_gb = int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e9
         print(f"resumed {len(archive.places)} saves ({sum(1 for s in archive.states if s)} with states) in "
-              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: autochain keeps it
+              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive()
         memory = emulator.view(start)
