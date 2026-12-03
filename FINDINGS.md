@@ -1959,3 +1959,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - Generic's highest saves are mid-jump (screenshot): the top of a jump reads as new height but can't be built on.
   `--settled-saves` (offer a step only when the player's height held still): 1/4 seeds climbed (first generic climb);
   2/4 went back to explore the corridor instead. Running the same at 40M frames.
+- **Shaft-climb compares** (`bench.py shaft-climb`, compare.py, 8 paired seeds, 10M frames, 1 worker; climbed / 8):
+  hand places 6; hand without items/tanks 6 (identical); generic (best setup) 0, worse; generic + settled saves 2 and
+  screen + settled 1 (not proven, removed); hand-shaped generic (camera screen + 32 px on-screen blocks) 0, worse;
+  32 px camera cells 0; generic with the game's own on-screen bytes (0x30D/0x30E) 0-1, worse; dead-reckoning jump
+  threshold 32/64/128 px 1/0/0, worse (removed). So neither kit, place shape, position bytes nor the jump threshold
+  explains the gap: what's left is the camera (dead reckoning) vs the game's map-cell bytes.
+- **Dead reckoning checked offline** against Metroid's truth (map row * 240 + $FC) along hand routes: per-step moves
+  agree on ~99% of steps; a jump's remainder adds +1/+3 px errors (209/67 steps of ~31K), which a no-remainder rule
+  cuts to 82/7, but the end-of-route camera spread per map row didn't change (row 13: ~365 px, room 240 + where the
+  camera sits relative to the player's row). So the earlier "600 px drift" read was mostly that, not a bug. Open.
