@@ -71,15 +71,15 @@ def boss_damage(start_hp):
     return progress
 
 
-def climb(start_row, start_y):
-    """A shaft climb's progress: the most pixels any save got above the start, in column 11 (map row * 240 + on-screen y)."""
-    def progress(views, test):
-        heights = [int(v[MAP_Y]) * 240 + int(v[ROOM_Y]) for v in views if brinstar(v) and int(v[MAP_X]) == 11]
-        return max(0, start_row * 240 + start_y - min(heights)) if heights else 0
-    return progress
+def climb(views, test):
+    """A shaft climb's progress: the most pixels any save got above the start save (the first), in column 11 (map row *
+    240 + on-screen y)."""
+    height = lambda v: int(v[MAP_Y]) * 240 + int(v[ROOM_Y])
+    heights = [height(v) for v in views if brinstar(v) and int(v[MAP_X]) == 11]
+    return max(0, height(views[0]) - min(heights)) if heights else 0
 
 
-PROGRESS = {"shaft-climb": climb(13, 97), "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
+PROGRESS = {"shaft-climb": climb, "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
             "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here
 
 if __name__ == "__main__":
