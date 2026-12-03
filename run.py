@@ -32,6 +32,10 @@ ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 SOURCE = Path(__file__).read_bytes()  # this program as started: the file itself may be the pinned copy, moved since
+# The per-save rows go_explore._resume_into reads (a focused chunk's subset keeps them): without them a resume
+# recomputes each save from its state (slow) and loses its style and history.
+RESUMED_PER_SAVE = ("places", "paths", "positions", "supplies", "look_of", "styles", "generations", "times_chosen", "children",
+                    "productive", "deaths")
 
 
 def settings_of(name):
@@ -134,21 +138,18 @@ def focus_subset(run, out, share):
     rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
     rank = {room: i for i, room in enumerate(rooms)}
     newest = len(rooms) * (1 - share)
-    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and rank[room_of(p)] >= newest]
-    subset = {k: [saved[k][i] for i in keep] for k in ("places", "paths", "positions")}
     from storage import StateStore
     states = saved["states"]
-    if isinstance(states, StateStore):  # the subset's states stay where they are: referenced, not copied
-        subset["states"] = StateStore(states.path)
-        for i in keep:
-            subset["states"].add(states, i)
-    else:
-        subset["states"] = [states[i] for i in keep]
+    keep = [i for i, p in enumerate(saved["places"]) if p is not None and states.live(i) and rank[room_of(p)] >= newest]
+    subset = {k: [saved[k][i] for i in keep] for k in RESUMED_PER_SAVE if saved.get(k) is not None}
+    subset |= {k: saved[k] for k in ("look_ids", "known", "room_order", "activity", "states_compressed") if k in saved}
+    subset["states"] = StateStore(states.path)  # referenced, not copied
+    for i in keep:
+        subset["states"].add(states, i)
     # Only the routes the subset uses: copying the whole route tree doubled it every focus-and-merge cycle.
     routes, renumbered = Routes.from_data(saved).subtree(p for p in subset["paths"] if p is not None)
     subset["paths"] = [renumbered.get(p, p) if p is not None and p >= 0 else p for p in subset["paths"]]
     subset.update(routes.as_data())
-    subset["states_compressed"] = saved.get("states_compressed", False)
     (RUNS / out).mkdir(parents=True, exist_ok=True)
     checkpoints.save(RUNS / out / "checkpoint.pkl.z", subset)
     return len(keep)
