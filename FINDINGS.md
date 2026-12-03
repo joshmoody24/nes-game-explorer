@@ -1979,3 +1979,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Equal attention per screen** (`--room-share`, shaft climb, 8 seeds, 10M frames, unit): worse than generic (0 vs 3
   climbs, -76 px/seed); removed. Note this run's generic climbed 3/8 (0/8 in the thinkpad compares): seed noise or a
   difference I haven't found.
+- **Machine difference explained:** generic runs picked a different player height byte per machine for the same seed
+  (556 unit, 784 thinkpad): 5 bytes tie exactly in the button test (8 of 150 probes), numpy's default sort breaks ties
+  per CPU. Fixed with a stable sort (picks are now repeatable, still arbitrary among ties). Forcing each tied byte
+  (shaft climb, 4 seeds, 10M): 556 1 climb, 781 (the game's real one) / 552 / 784 / 7 none; too few seeds to rank.
+- **Inverse-dynamics encoder** (Josh: learn places, don't hand-build button probes): system RAM -> 32 dims, trained to
+  tell from two states up to 32 steps apart how much each button was held in between (355K states in 64-step windows
+  of 60 replayed routes; 227 s on the GPU). Learns it (cross-entropy 0.14 train / 0.17 held-out routes vs 0.41 for
+  guessing averages). First version read the buttons straight off byte 0x14 (the game's copy of the controller); bytes
+  that tell the step's buttons (information > 0.5) are now dropped. It then relies on 0x18, 0x4d, 0x309, 0x315, 0x305
+  (player motion/animation state, it seems), and its places don't follow rooms: 26% purity at 3,940 places. It learns
+  how the player is moving, not where they are.
