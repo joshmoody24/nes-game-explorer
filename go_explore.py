@@ -799,6 +799,12 @@ def main():
         stop_test = WALLS[args.stop_when][1]
     stall_window = args.stop_after_stall * 60 if args.stop_after_stall else None
     sizes = [(started, len(archive.places))]
+    def metrics_line(now):
+        return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
+                "frames per second": round(frames / max(now - started, 1e-9)),
+                "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
+                "pools (tries, new places)": dict(pool_results)} | progress.summary()
+
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
@@ -842,10 +848,7 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if now - last_log > LOG_EVERY_SECONDS:
-                line = {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
-                        "frames per second": round(frames / (now - started)),
-                        "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist()
-                        if gaps else None, "pools (tries, new places)": dict(pool_results)} | progress.summary()
+                line = metrics_line(now)
                 metrics.write(json.dumps(line) + "\n")
                 metrics.flush()
                 last_log = now
@@ -870,8 +873,10 @@ def main():
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
-    if first_line is not None:
-        print(json.dumps(line), flush=True)
+    final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
+    with open(run_dir / "metrics.jsonl", "a") as metrics:
+        metrics.write(json.dumps(final) + "\n")
+    print(json.dumps(final), flush=True)
 
 
 if __name__ == "__main__":
