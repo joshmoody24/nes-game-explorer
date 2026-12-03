@@ -15,8 +15,9 @@ import numpy as np
 @functools.cache
 def model(path):
     data = np.load(path)
-    layers = [(data[f"w{n}"], data[f"b{n}"]) for n in range(len([k for k in data.files if k.startswith("w")]))]
-    return layers, data["mean"], data["directions"], float(data["cell"])
+    # float32 throughout: numpy would otherwise do these per-step multiplies in float64, at half the speed
+    layers = [(data[f"w{n}"].astype(np.float32), data[f"b{n}"].astype(np.float32)) for n in range(len([k for k in data.files if k.startswith("w")]))]
+    return layers, data["mean"].astype(np.float32), data["directions"].astype(np.float32), float(data["cell"])
 
 
 def gelu(x):
@@ -26,7 +27,7 @@ def gelu(x):
 def embed(gray, path):
     """gray: Emulator.gray() (brightness 0-1, every 4th pixel); the network saw it as uint8, every 2nd of those."""
     layers, _, _, _ = model(path)
-    h = (gray * 255).astype(np.uint8)[::2, ::2].reshape(-1) / 255.0
+    h = (gray * 255).astype(np.uint8)[::2, ::2].reshape(-1).astype(np.float32) / np.float32(255)
     for w, b in layers[:-1]:
         h = gelu(h @ w + b)
     return h @ layers[-1][0] + layers[-1][1]
