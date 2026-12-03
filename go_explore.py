@@ -377,14 +377,18 @@ class Archive:
             # Saves that just crossed into new scenery were the likeliest to lead on (FINDINGS 2026-11-27, breadth test).
             weights = weights / (1 + np.array(self.since_scenery_change)) ** self.scenery_recency
         if self.layer_frontier:
-            # Go where this version of you hasn't been: a save whose room borders a room other lineages reached but its
-            # holdings never did (a Ridley-killer at Kraid's door) shares this much attention with the others like it.
-            # Otherwise such saves were ~70 of ~700K and got almost no tries.
-            frontier = self.frontier_saves(active)
+            # Take your best kit somewhere it hasn't been: for each holdings on the Pareto front, each room bordering it
+            # that other saves reached but it never did is one direction; directions share this much attention equally,
+            # split over the saves facing them. Per save instead, ~15K frontier saves of stale weak holdings diluted it
+            # (Kraid's door got 0.05% of tries either way).
+            direction = self.frontier_directions(active)
             total = weights.sum()
-            if frontier.any() and total > 0:
-                inside = np.where(frontier, weights, 0.0)
-                weights = (1 - self.layer_frontier) * weights / total + self.layer_frontier * inside / max(inside.sum(), 1e-300)
+            facing = direction >= 0
+            if facing.any() and total > 0:
+                per_direction = np.bincount(np.maximum(direction, 0), weights=np.where(facing, weights, 0.0))
+                live = (per_direction > 0).sum()
+                weights = (1 - self.layer_frontier) * weights / total + np.where(
+                    facing, self.layer_frontier / max(live, 1) * weights / np.maximum(per_direction[np.maximum(direction, 0)], 1e-300), 0.0)
         if self.best_layers:
             # Play from your best saves: holdings no other holdings outhold anywhere (the Pareto front, a handful) share
             # this much attention equally, however few saves they have; otherwise the strongest lineage (85 missiles after
@@ -399,26 +403,32 @@ class Archive:
                     front, share * weights / np.maximum(per_layer[np.maximum(layer, 0)], 1e-300), 0.0)
         return weights
 
-    def frontier_saves(self, active):
-        """For each place: whether it is a map save whose room borders (on the world map) a room some save reached but
-        none with its holdings did; cached like outheld."""
-        size, mask = getattr(self, "frontier_cache", (0, np.zeros(0, bool)))
+    def frontier_directions(self, active):
+        """For each place: the number of the direction it faces (see weights), or -1; cached like outheld. A save faces
+        a direction when its holdings are on the Pareto front and its room borders (on the world map) a room some save
+        reached but none with its holdings did."""
+        size, direction = getattr(self, "frontier_cache", (0, np.zeros(0, np.int64)))
         if len(self.places) > 1.05 * size:
             rooms, rooms_of_layer = set(), {}
-            for p in self.places:
-                if p is not None and p[0] != "record" and len(p) == LOCATION_SIZE + 3:
+            for p, alive in zip(self.places, active):
+                if alive and p is not None and p[0] != "record" and len(p) == LOCATION_SIZE + 3:
                     rooms.add(p[:3])
                     rooms_of_layer.setdefault(p[LOCATION_SIZE:], set()).add(p[:3])
-            def borders_unvisited(p):
-                if p is None or p[0] == "record" or len(p) != LOCATION_SIZE + 3:
-                    return False
+            front = {h for h in rooms_of_layer if not any(outholds(o, h) for o in rooms_of_layer)}
+            numbers = {}
+            def facing(p):
+                if p is None or p[0] == "record" or len(p) != LOCATION_SIZE + 3 or p[LOCATION_SIZE:] not in front:
+                    return -1
                 area, y, x = p[:3]
                 mine = rooms_of_layer[p[LOCATION_SIZE:]]
-                return any(n in rooms and n not in mine for n in ((area, y + 1, x), (area, y - 1, x), (area, y, x + 1), (area, y, x - 1)))
-            mask = np.array([borders_unvisited(p) for p in self.places])
+                for n in ((area, y + 1, x), (area, y - 1, x), (area, y, x + 1), (area, y, x - 1)):
+                    if n in rooms and n not in mine:
+                        return numbers.setdefault((p[LOCATION_SIZE:], n), len(numbers))
+                return -1
+            direction = np.array([facing(p) for p in self.places], np.int64)
             size = len(self.places)
-            self.frontier_cache = (size, mask)
-        return np.concatenate([mask, np.zeros(len(self.places) - len(mask), bool)])
+            self.frontier_cache = (size, direction)
+        return np.concatenate([direction, np.full(len(self.places) - len(direction), -1, np.int64)])
 
     def front_layers(self, active):
         """For each place: the index of its holdings among the Pareto-front holdings, or -1; cached like outheld."""
@@ -722,7 +732,7 @@ def parse_arguments():
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--payoff", type=float, default=0.0, help="attention by arm (room or record measure): payoff per try + this x a UCB bonus")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
-    parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for saves beside rooms their holdings never reached")
+    parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for the strongest holdings' unexplored neighbouring rooms, equal per (holdings, room)")
     parser.add_argument("--record-share", type=float, default=0.5, help="with --kind-shares: records' share of attention")
     parser.add_argument("--best-layers", type=float, default=0.0, help="attention share for the Pareto-front holdings, split equally")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
