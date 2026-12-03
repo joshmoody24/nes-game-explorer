@@ -637,6 +637,8 @@ def parse_arguments():
     parser.add_argument("--prefetch", type=int, default=1, help="tasks queued per worker (2+: workers don't wait on the main process)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
+    parser.add_argument("--credit-better", action="store_true",
+                        help="a try that beats a kept save at a known place counts as a find, like a new place (productivity, learned shares)")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
     parser.add_argument("--keep-saves", type=int, default=0, help="on resume, keep states of up to N saves, dropping the least valuable first (see most_valuable)")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
@@ -857,12 +859,15 @@ def main():
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
+                # What a try earns: new places, and with --credit-better also visits that beat a kept save (more
+                # supplies, e.g. a refill, or a shorter path), which otherwise look like nothing found.
+                finds = new_places + (outcomes.count("better") if args.credit_better else 0)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
-                archive.credit(pool, new_places)
+                archive.credit(pool, finds)
                 archive.deaths[segment.start] += segment.died
-                archive.productive[segment.start] += new_places > 0
+                archive.productive[segment.start] += finds > 0
                 if rng.random() < args.record:
                     recordings.add(segment)
                 segment_log["start"].append(segment.start)
