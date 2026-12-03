@@ -50,3 +50,16 @@ def test_a_resumed_run_keeps_going(run):
     explore("test-resumed", 0.2, "--resume", run)
     places = [p for p in go_explore.checkpoints.load("runs/test-resumed/places.pkl.z") if p is not None]
     assert len(set(places)) > 50
+
+
+def test_a_compacted_store_still_matches(run, monkeypatch):
+    """With retired states taking most of the file, resume writes a new file with only the live ones."""
+    monkeypatch.setattr(go_explore, "COMPACT_WASTE", -1e12)  # compact whatever the waste
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    settings = Settings(place_scheme="hand", keep_more="4217,263", novel_values=True)
+    archive = go_explore.resumed_archive([run], settings, emulator)
+    assert archive.states.path.name != "states.bin"
+    for i in range(len(archive.places)):
+        if archive.states.live(i):
+            assert supplies(emulator.view(zlib.decompress(archive.states[i])), settings) == archive.supplies[i]
+    archive.states.path.unlink()

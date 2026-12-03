@@ -68,7 +68,8 @@ def load(path, raw_states=True):
             if old in data and new not in data:
                 data[new] = data.pop(old)
     if raw_states and isinstance(data, dict) and data.get("states_compressed"):
-        data["states"] = [zlib.decompress(s) if s else b"" for s in data["states"]]  # b"": a retired record (freed)
+        states = data["states"]  # a storage.StateStore, or (before Dec 2) a list
+        data["states"] = [zlib.decompress(states[i]) if states[i] else b"" for i in range(len(states))]  # b"": retired
         data["states_compressed"] = False
     return data
 
@@ -106,7 +107,8 @@ class Saves:
     config: dict  # the run's config.json
 
     def live(self):
-        return [i for i, state in enumerate(self.states) if state]
+        has = self.states.live if hasattr(self.states, "live") else (lambda i: bool(self.states[i]))
+        return [i for i in range(len(self.states)) if has(i)]
 
     def state(self, i):
         return zlib.decompress(self.states[i])

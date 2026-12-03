@@ -75,7 +75,7 @@ def pin_code(name, ref):
 def explore(code, settings, run, resume, generation):
     """One chunk: go_explore from the pinned code, resuming [(run, first save to take)]. Returns its last metrics line."""
     command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]),
-               "--start-state", settings["start_state"]] + settings["flags"]
+               "--start-state", settings["start_state"], "--store", str(store_of(run.split("/")[0]))] + settings["flags"]
     if resume:
         command += ["--resume", ",".join(r for r, _ in resume), "--resume-after", ",".join(str(first) for _, first in resume)]
     if settings.get("fade_power"):
@@ -87,6 +87,19 @@ def explore(code, settings, run, resume, generation):
     if not metrics.exists():
         sys.exit(f"{run} didn't start")
     return json.loads(metrics.read_text().splitlines()[-1])
+
+
+def store_of(name):
+    """The run's saved states: one file all its chunks share (storage.StateStore; compaction makes new ones)."""
+    return RUNS / name / "states.bin"
+
+
+def drop_unused_stores(name):
+    """Deletes the run's state files no remaining chunk names (a compaction's old file, once its chunks are gone)."""
+    named = {Path(f.read_text().strip()) for f in (RUNS / name).glob("[cf][0-9]*/store_path.txt")}
+    for store in (RUNS / name).glob("states*.bin"):
+        if store.resolve() not in named:
+            store.unlink()
 
 
 def discoveries(run, count_records):
@@ -121,7 +134,15 @@ def focus_subset(run, out, share):
     rank = {room: i for i, room in enumerate(rooms)}
     newest = len(rooms) * (1 - share)
     keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and rank[room_of(p)] >= newest]
-    subset = {k: [saved[k][i] for i in keep] for k in ("states", "places", "paths", "positions")}
+    subset = {k: [saved[k][i] for i in keep] for k in ("places", "paths", "positions")}
+    from storage import StateStore
+    states = saved["states"]
+    if isinstance(states, StateStore):  # the subset's states stay where they are: referenced, not copied
+        subset["states"] = StateStore(states.path)
+        for i in keep:
+            subset["states"].add(states, i)
+    else:
+        subset["states"] = [states[i] for i in keep]
     # Only the routes the subset uses: copying the whole route tree doubled it every focus-and-merge cycle.
     routes, renumbered = Routes.from_data(saved).subtree(p for p in subset["paths"] if p is not None)
     subset["paths"] = [renumbered.get(p, p) if p is not None and p >= 0 else p for p in subset["paths"]]
@@ -194,6 +215,7 @@ def run(name):
         for old in (RUNS / name).glob("[cf][0-9]*"):  # every save's path starts at the start state: older chunks are dead weight
             if int(old.name[1:3]) < number:
                 shutil.rmtree(old, ignore_errors=True)
+        drop_unused_stores(name)
 
 
 def finish(code, name, settings, run):

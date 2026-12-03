@@ -1,5 +1,6 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
 from go_explore import Archive, most_valuable, records_to_keep
+from storage import StateStore
 
 KRAID = (2, 29, 8)
 HP = 1035
@@ -15,8 +16,8 @@ def test_records_to_keep_keeps_extremes_and_newest():
     assert {values[i] for i in kept} == {13, 96, 60, 70}
 
 
-def test_superseding_during_a_chunk_keeps_the_best_fight():
-    archive = Archive()
+def test_superseding_during_a_chunk_keeps_the_best_fight(tmp_path):
+    archive = Archive(states=StateStore(tmp_path / "states.bin"))
     archive.supersede_records = True
     for value in [96, 80, 50, 13, 40, 60, 70]:
         archive.offer(record(value), b"state", ())

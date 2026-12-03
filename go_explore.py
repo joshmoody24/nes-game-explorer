@@ -34,6 +34,7 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, place_of_state, player_step, sprite_look, supplies
 from metroid import permanent_progress, progress_key, start_game
 from places import has_kit, is_record, kit, location, measure, outholds, room_of, value
+from storage import StateStore
 from progress import Progress
 
 RUNS = Path("runs")
@@ -53,7 +54,7 @@ class Archive:
     to saves by row), never overwritten.
     """
     places: list = field(default_factory=list)
-    states: list = field(default_factory=list)
+    states: StateStore = None  # each save's compressed state (see storage.py), b"" once retired
     times_chosen: Column = field(default_factory=Column)
     familiar: dict = field(default_factory=dict)  # location -> choices earlier runs spent there (--familiar)
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
@@ -169,7 +170,10 @@ class Archive:
         self.look_of.append(self.count_look(look))
         self.index.setdefault(place, []).append(index)
         self.places.append(place)
-        self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
+        if isinstance(stored, tuple):  # (store, row): a resumed save, referenced in its store rather than copied
+            self.states.add(*stored)
+        else:
+            self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (from a worker)
         self.positions.append(position)
         self.generations.append(self.generation)
         self.styles.append(style)
@@ -232,7 +236,7 @@ class Archive:
         # One pool: no draw for it, so a run without pools makes exactly the choices it always made.
         name, _, members, cumulative = pools[0] if len(pools) == 1 else pools[int(cumulative_of(np.array([p[1] for p in pools])).searchsorted(rng.random(), side="right"))]
         index = int(members[cumulative.searchsorted(rng.random(), side="right")])
-        if not self.states[index]:  # retired since these pools were computed: recompute
+        if not self.states.live(index):  # retired since these pools were computed: recompute
             self.cached_pools = None
             return self.choose(rng)
         self.cached_pools = (size, pools, uses + 1)
@@ -375,6 +379,7 @@ RECORDS_KEPT = 2  # with --supersede-records: newest records kept per measure (r
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
+COMPACT_WASTE = 1e9  # a resumed store over twice its live states' size plus this many bytes is compacted (storage.py)
 SHARE_MEMORY = 20_000  # with --learn-shares: a try's result counts for about this many tries (a few minutes on the unit)
 GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fields --stop-at-gain watches
 
@@ -461,21 +466,31 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), keep_saves=0):
+def resumed_archive(run_names, settings, emulator, firsts=(0,), keep_saves=0, store=None):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
+    States stay in the first run's store file (referenced, not copied); store names the file for states that aren't in
+    one yet (older checkpoints). A store that is mostly retired states is compacted into a new file.
     """
     archive = Archive()
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
-        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, keep_saves=keep_saves)
+        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, keep_saves=keep_saves, store=store)
+    if archive.states.path.exists() and archive.states.path.stat().st_size > 2 * archive.states.live_bytes() + COMPACT_WASTE:
+        archive.states = archive.states.compacted(archive.states.path.with_name(f"{archive.states.path.stem.split('.')[0]}-{int(time.time())}.bin"))
     return archive
 
 
-def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves=0):
+def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves=0, store=None):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
-    count = len(saved["states"])
+    source = saved["states"]  # a StateStore, or (checkpoints before Dec 2) a list of the states themselves
+    in_store = isinstance(source, StateStore)
+    has_state = (lambda i: source.live(i)) if in_store else (lambda i: bool(source[i]))
+    if archive.states is None:
+        # A resumed archive stays in its source's store; store only places states that aren't in one yet.
+        archive.states = StateStore(source.path if in_store else store or RUNS / run_name / "states.bin")
+    count = len(source)
     # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place, see Settings.novel_values).
     places = saved.get("places") or [None] * count
     paths = saved.get("paths") or [None] * count
@@ -498,11 +513,11 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
     # Only saves with a state compete for the keep slots (a retired record's extreme value keeps nothing, and pushed out
     # the live save at the measure's best: Kraid's 50 HP save went, the stateless 39 stayed); stateless ones still count
     # toward which measures are moving.
-    stateless = [p for p, state in zip(places, saved["states"]) if p is not None and not state]
-    live_places = [p if state else None for p, state in zip(places, saved["states"])]
+    stateless = [p for i, p in enumerate(places) if p is not None and not has_state(i)]
+    live_places = [p if has_state(i) else None for i, p in enumerate(places)]
     kept = (most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
                           keep_saves, list(saved.get("known", {})) + stateless) if keep_saves else None)
-    live = [i >= first and bool(saved["states"][i]) and (kept is None or i in kept) for i in range(count)]
+    live = [i >= first and has_state(i) and (kept is None or i in kept) for i in range(count)]
     for place, visit in saved.get("known", {}).items():
         archive.remember(place, visit)
     for i in range(first, count):
@@ -524,9 +539,9 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         if (compressed and places[index] is not None and supplies_of[index] is not None
                 and index < len(looks) and looks[index] is not None):
             archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
-                          style=styles[index], stored=saved["states"][index], look=looks[index])
+                          style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index])
             continue
-        stored, state = (saved["states"][index], zlib.decompress(saved["states"][index])) if compressed else (None, saved["states"][index])
+        stored, state = ((source, index) if in_store else source[index], zlib.decompress(source[index])) if compressed else (None, source[index])
         memory = emulator.view(state)
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
@@ -584,7 +599,7 @@ def save_furthest(run_dir, archive, emulator):
     """
     places = archive.places
     by_kit = lambda i: (kit(places[i])[2], kit(places[i])[1], bin(kit(places[i])[0]).count("1"))  # capacity, tanks, items
-    held = sorted((i for i, p in enumerate(places) if archive.states[i] and archive.paths[i] is not None and has_kit(p)),
+    held = sorted((i for i, p in enumerate(places) if archive.states.live(i) and archive.paths[i] is not None and has_kit(p)),
                   key=by_kit, reverse=True)
     raw = lambda i: zlib.decompress(archive.states[i]) if archive.states_compressed else archive.states[i]
     scored = [(progress_key(emulator.memory(raw(i))), i) for i in held[:FURTHEST_CANDIDATES]]
@@ -622,6 +637,7 @@ def parse_arguments():
     parser.add_argument("--prefetch", type=int, default=1, help="tasks queued per worker (2+: workers don't wait on the main process)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
+    parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
     parser.add_argument("--keep-saves", type=int, default=0, help="on resume, keep states of up to N saves, dropping the least valuable first (see most_valuable)")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
@@ -759,17 +775,18 @@ def main():
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.keep_saves)
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.keep_saves, args.store)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
         resident_gb = int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e9
-        print(f"resumed {len(archive.places)} saves ({sum(1 for s in archive.states if s)} with states) in "
+        print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.lengths))} with states) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
-        archive = Archive()
+        archive = Archive(states=StateStore(args.store or run_dir / "states.bin"))
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
+    (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
     archive.familiar = familiar_counts(args.familiar, start, emulator)
     configure_archive(archive, args)
     progress = Progress()
