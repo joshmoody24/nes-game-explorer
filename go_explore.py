@@ -64,7 +64,7 @@ class Archive:
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    # Each visit's save state, zlib-compressed (21 KB -> 7 KB; 300K+ saves didn't fit the memory cap raw); see state().
+    # Each visit's save state, zlib-compressed (21 KB -> 7 KB; 300K+ saves didn't fit the memory cap raw).
     states_compressed: bool = True
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
@@ -97,7 +97,7 @@ class Archive:
     look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
     look_counts: list = field(default_factory=list)
-    layer_frontier: float = 0.0  # --layer-frontier (see weights)
+    layer_frontier: float = 0.0  # --layer-frontier (see pools)
     updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
     # Fading (--fade-power): each visit's generation is the chain stall count when it was found; older generations weigh
     # less. A stall turns attention to what's new without dropping the old (items left behind).
@@ -106,9 +106,6 @@ class Archive:
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     fade_power: float = 0.0  # a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
-
-    def state(self, i):
-        return zlib.decompress(self.states[i])
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
@@ -326,15 +323,8 @@ class Archive:
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
-    def weights(self):
-        """Each save's chance of being chosen next, all pools together (for analysis; choose draws pool by pool)."""
-        chance = np.zeros(len(self.places))
-        for _, share, members, within in self.pools():
-            chance[members] += share * within
-        return chance
-
     def frontier_directions(self, active):
-        """For each place: the number of the direction it faces (see weights), or -1; cached like outheld. A save faces
+        """For each place: the number of the direction it faces (see pools), or -1; cached like outheld. A save faces
         a direction when its kit is on the Pareto front and its room borders (on the world map) a room some save
         reached but none with its kit did."""
         size, direction = getattr(self, "frontier_cache", (0, np.zeros(0, np.int64)))
