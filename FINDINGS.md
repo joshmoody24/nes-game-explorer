@@ -2086,3 +2086,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Likely mechanism: positions drift by whatever the camera lost at each room load on a save's route, so one spot gets
   many coordinates (copies of the shaft), spreading attention (the breakdown's 0.5% vs 3%). Room-load-only RAM bytes
   (changed at a load, ~never otherwise) don't include the map bytes (0x4F/0x50 also change while scrolling a shaft).
+- **Audit (Dec 3, evening).** The tracked arms of the 2x2 used player bytes 81 (x) and 6 (y; the lowest-index of 5
+  exact ties), while the true-world arm used the game's own position, so the 2x2 varied coordinates and player bytes
+  together: "the tracked camera breaks generic places" doesn't follow. Room-load drift can't explain the shaft (no
+  loads while climbing; anchoring 0/4 tests nothing there); a junk y byte also explains the failure breakdown's 4x
+  corridor saves. Stale (ran with has_kit active and/or an arbitrary y byte): game bytes 0x30D/0x30E "worse",
+  the tied-byte forcing, 32 px camera cells, jump thresholds, settled saves, and the MILESTONES "generic places" win.
+  Confirmed and fixed: `--player-bytes` skipped the scroll-convention detection (both False; for 0x30E/0x30D both
+  should be "counts on the background"), so a forced-bytes arm was misconfigured; stopped that test. Acting on: the
+  clean factorial (tracked + picked bytes / tracked + game bytes / camera only, 4 seeds, running); then pick y by
+  sprite matching instead of breaking ties by index; then anchoring only on power-on -> first shaft. Guards to add:
+  compare prints each arm's picked bytes and flags and warns on ties; fixes list the past entries they make stale.
