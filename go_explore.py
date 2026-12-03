@@ -678,6 +678,27 @@ def save_furthest(run_dir, archive, emulator):
          "place": list(places[index])}) + "\n")
 
 
+def configure_archive(archive, args):
+    """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
+    archive.fertility = args.fertility
+    archive.choice_power = args.choice_power
+    archive.productivity = args.productivity
+    archive.place_productivity = args.place_productivity
+    archive.coarse_bias = args.coarse_bias
+    archive.level_recency = args.level_recency
+    archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
+    archive.line_momentum = args.line_momentum
+    archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
+    archive.cell_uniform, archive.dominated_weight, archive.best_layers = args.cell_uniform, args.dominated_weight, args.best_layers
+    archive.record_share, archive.layer_frontier = args.record_share, args.layer_frontier
+    archive.capable_fade = args.favor_capable
+    archive.kind_shares = args.kind_shares
+    archive.supersede_records = args.supersede_records
+    archive.room_first = args.room_first
+    archive.descendant_weight = args.descendants
+    archive.scenery_recency = args.scenery_recency
+
+
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
@@ -866,23 +887,7 @@ def main():
         archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=archive.routes.add(ROOT, b""),
                       capability=capability_of(memory, settings))
     archive.familiar = familiar_counts(args.familiar, start, emulator)
-    archive.fertility = args.fertility
-    archive.choice_power = args.choice_power
-    archive.productivity = args.productivity
-    archive.place_productivity = args.place_productivity
-    archive.coarse_bias = args.coarse_bias
-    archive.level_recency = args.level_recency
-    archive.fade, archive.fade_power, archive.generation = args.fade, args.fade_power, args.generation
-    archive.line_momentum = args.line_momentum
-    archive.payoff, archive.novelty, archive.depth_share = args.payoff, args.novelty, args.depth_share
-    archive.cell_uniform, archive.dominated_weight, archive.best_layers = args.cell_uniform, args.dominated_weight, args.best_layers
-    archive.record_share, archive.layer_frontier = args.record_share, args.layer_frontier
-    archive.capable_fade = args.favor_capable
-    archive.kind_shares = args.kind_shares
-    archive.supersede_records = args.supersede_records
-    archive.room_first = args.room_first
-    archive.descendant_weight = args.descendants
-    archive.scenery_recency = args.scenery_recency
+    configure_archive(archive, args)
     if args.skip_worn and archive.familiar:
         archive.worn_rooms = worn_rooms(archive.familiar, hand_made_place(emulator.view(start), settings))
     progress = Progress()
