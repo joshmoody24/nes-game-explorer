@@ -47,6 +47,8 @@ WALLS = {
     # The same arrival edited to 2 full tanks + 99 and 15/15 missiles (diagnostic: does the fight need more resources?).
     "kraid-full":     ("cache/m11-rich-full.state", lambda v: v[at(0x687B)] & 3),
     "ridley-kill":    ("cache/chain-ridley-low.state", lambda v: v[at(0x687C)] & 3),
+    # The Morph Ball, from power-on: a minute or two of exploring (run.py's end-to-end test).
+    "morph-ball":     ("cache/power-on.state", lambda v: v[at(0x6878)] & 0x10),
     # Into Kraid's room, from a Ridley-killer at his door (scout run travel60, Dec 2).
     "kraid-room":     ("cache/scout-kraid-door.state", lambda v: v[0x74] == 0x12 and cell(v) == (29, 8)),
     # Both bosses beaten in one save: from a Ridley-killer at Kraid's door (scout run travel60, Dec 2).

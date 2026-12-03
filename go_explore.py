@@ -821,6 +821,10 @@ def main():
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(zlib.decompress(stored))):
+                            # The save that passed, as small files like the furthest save's: the run's final video.
+                            passed = len(archive.places) - 1
+                            (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
+                            (run_dir / "goal.state").write_bytes(zlib.decompress(stored))
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")

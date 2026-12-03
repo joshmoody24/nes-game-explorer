@@ -1,0 +1,185 @@
+"""
+The full run, as one program: chunks of go_explore, each resuming the last, with a focused chunk after each, a
+progress line and best-so-far video after each, and a final video when the run passes its goal.
+
+    python run.py <name> [settings.json]     start, or continue from the last complete chunk (same command)
+    python run.py snapshot <name> <fixture>  link the last complete chunk as runs/<fixture> (instant, for tests)
+
+The settings file (runs/<name>/settings.json; given once, then kept there) is re-read before every chunk, so a change
+takes effect at the next chunk without a restart. Its "code" names the git commit (or ref) chunks run: each chunk runs
+from the run's own worktree (runs/<name>/code), moved only between chunks, so no chunk ever sees code change under it
+(a pull mid-chunk once gave a main process old code and its workers new code). Keys:
+    code             git ref chunks run (e.g. "github/main"); fetched before each chunk
+    flags            go_explore flags for every chunk
+    start_state      the state every save's path starts from
+    chunk_minutes    length of a chunk
+    focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none)
+    fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
+    count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
+    goal             a bench.py wall: when a chunk passes it, render the final video and stop
+The run's own state (the stall generation) is kept in runs/<name>/state.json.
+"""
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+RUNS = Path("runs").resolve()
+REPO = Path(__file__).resolve().parent
+
+
+def settings_of(name):
+    return json.loads((RUNS / name / "settings.json").read_text())
+
+
+def complete(chunk):
+    """A chunk is complete once its checkpoint, per-try log and furthest save are all written (furthest is last)."""
+    return all((chunk / f).exists() for f in ("checkpoint.pkl.z", "segments.npz", "furthest.json"))
+
+
+def last_complete(name):
+    """(number, [(run, first save to take)]) of the newest complete normal chunk, its focused chunk merged in if that
+    is complete too (taking only the focused chunk's own finds: it began from a copy of some of the chunk's saves)."""
+    chunks = sorted((int(d.name[1:]), d) for d in (RUNS / name).glob("c[0-9]*") if complete(d))
+    if not chunks:
+        return -1, []
+    number, chunk = chunks[-1]
+    focused = RUNS / name / f"f{number:02d}"
+    resume = [(f"{name}/{chunk.name}", 0)]
+    if complete(focused) and (focused / "subset_size").exists():
+        resume.append((f"{name}/{focused.name}", int((focused / "subset_size").read_text())))
+    return number, resume
+
+
+def pin_code(name, ref):
+    """runs/<name>/code: a worktree of this repo at ref, with the untracked inputs (ROM, cached states) and runs/ linked."""
+    code = RUNS / name / "code"
+    if not code.exists():
+        subprocess.run(["git", "-C", str(REPO), "worktree", "add", "-q", "--detach", str(code), "HEAD"], check=True)
+        for linked in ("roms", "cache"):
+            (code / linked).symlink_to(REPO / linked)
+        (code / "runs").symlink_to(RUNS)
+    subprocess.run(["git", "-C", str(REPO), "fetch", "-q", "--all"], check=False)
+    subprocess.run(["git", "-C", str(code), "checkout", "-q", "--detach", ref], check=True)
+    return code
+
+
+def explore(code, settings, run, resume, generation):
+    """One chunk: go_explore from the pinned code, resuming [(run, first save to take)]. Returns its last metrics line."""
+    command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]),
+               "--start-state", settings["start_state"]] + settings["flags"]
+    if resume:
+        command += ["--resume", ",".join(r for r, _ in resume), "--resume-after", ",".join(str(first) for _, first in resume)]
+    if settings.get("fade_power"):
+        command += ["--fade-power", str(settings["fade_power"]), "--generation", str(generation)]
+    if settings.get("goal"):
+        command += ["--stop-when", settings["goal"]]
+    subprocess.run(command, cwd=code, stdout=subprocess.DEVNULL, check=False)  # stderr passes through
+    metrics = RUNS / run / "metrics.jsonl"
+    if not metrics.exists():
+        sys.exit(f"{run} didn't start")
+    return json.loads(metrics.read_text().splitlines()[-1])
+
+
+def discoveries(run, count_records):
+    """What a chunk has found (from its small place list; the full archive is GBs): rooms, and with count_records each
+    record too."""
+    import checkpoints
+    from places import is_record, room_of
+    return {tuple(p[:4]) if count_records and is_record(p) else room_of(p) for p in checkpoints.load(RUNS / run / "places.pkl.z") if p is not None}
+
+
+def focus(code, name, number, share):
+    """Copies the saves in the share of rooms with the most recent finds to runs/<name>/fNN-start; returns how many."""
+    out = subprocess.run(["python", "-c", f"import autochain; print(autochain._frontier_subset('{name}/c{number:02d}', '{name}/f{number:02d}-start', {share}))"],
+                         cwd=code, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return int(out.split()[-1])
+
+
+def passed_goal(run):
+    return (RUNS / run / "goal.steps").exists()
+
+
+def report(code, name):
+    """A progress line, and a best-so-far video when the furthest save got further (run_progress.py); in the background."""
+    command = ["nice", "-n", "19", "tools/capped", "12G", "python", "run_progress.py", name, "--video"]
+    with open(RUNS / name / "progress.out", "a") as out:
+        subprocess.Popen(command, cwd=code, stdout=out, stderr=subprocess.STDOUT)
+
+
+def run(name):
+    number, resume = last_complete(name)
+    state_path = RUNS / name / "state.json"
+    state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
+    count_records = settings_of(name).get("count_records", False)
+    seen = set().union(*(discoveries(r, count_records) for r, _ in resume)) if resume else set()
+    previous_found = None
+    while True:
+        settings = settings_of(name)
+        code = pin_code(name, settings.get("code", "HEAD"))
+        number += 1
+        chunk = f"{name}/c{number:02d}"
+        for half_done in (RUNS / name).glob(f"[cf]{number:02d}*"):  # what a crash left of this chunk
+            shutil.rmtree(half_done, ignore_errors=True)
+        metrics = explore(code, settings, chunk, resume, state["generation"])
+        now = discoveries(chunk, settings.get("count_records", False))
+        found = len(now - seen)
+        seen |= now
+        stalled = found == 0 or (previous_found is not None and found < previous_found)
+        print(f"chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
+              f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''} | "
+              f"pools {metrics.get('pools (tries, new places)')}", flush=True)
+        if passed_goal(chunk):
+            return finish(code, name, settings, chunk)
+        report(code, name)
+        # Age is counted in discoveries: a chunk that found nothing gives nothing new to turn to (ageing anyway narrowed
+        # attention to the last few saves); one that found less than the one before turns attention to what's newest.
+        if stalled and found and settings.get("fade_power"):
+            state["generation"] += 1
+            state_path.write_text(json.dumps(state) + "\n")
+            print(f"  generation {state['generation']}", flush=True)
+        previous_found = None if stalled else found
+        resume = [(chunk, 0)]
+        if settings.get("focus_share"):
+            kept = focus(code, name, number, settings["focus_share"])
+            subset, focused = f"{name}/f{number:02d}-start", f"{name}/f{number:02d}"
+            if kept:
+                explore(code, settings, focused, [(subset, 0)], state["generation"])
+                (RUNS / focused / "subset_size").write_text(str(kept))
+                seen |= discoveries(focused, settings.get("count_records", False))
+                if passed_goal(focused):
+                    return finish(code, name, settings, focused)
+                resume.append((focused, kept))
+            shutil.rmtree(RUNS / subset, ignore_errors=True)
+        for old in (RUNS / name).glob("[cf][0-9]*"):  # every save's path starts at the start state: older chunks are dead weight
+            if int(old.name[1:3]) < number:
+                shutil.rmtree(old, ignore_errors=True)
+
+
+def finish(code, name, settings, run):
+    """The final video: from the start state to the save that passed the goal (go_explore writes it as goal.steps)."""
+    print(f"goal {settings['goal']} passed in {run}: rendering videos/{name}-final.mp4", flush=True)
+    report(code, name)
+    subprocess.run(["python", "playthrough.py", f"{name}-final", "--steps", str(RUNS / run / "goal.steps"), "--speed", "8",
+                    "--start-state", settings["start_state"]], cwd=code, check=True)
+    print(f"videos/{name}-final.mp4 written", flush=True)
+
+
+def snapshot(name, fixture):
+    _, resume = last_complete(name)
+    source = RUNS / resume[0][0]
+    shutil.rmtree(RUNS / fixture, ignore_errors=True)
+    subprocess.run(["cp", "-al", str(source), str(RUNS / fixture)], check=True)
+    print(f"runs/{fixture}: linked from {source.relative_to(RUNS)}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "snapshot":
+        snapshot(sys.argv[2], sys.argv[3])
+    else:
+        name = sys.argv[1]
+        (RUNS / name).mkdir(parents=True, exist_ok=True)
+        if len(sys.argv) > 2:
+            shutil.copy(sys.argv[2], RUNS / name / "settings.json")
+        run(name)
