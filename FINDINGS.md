@@ -1990,3 +1990,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   that tell the step's buttons (information > 0.5) are now dropped. It then relies on 0x18, 0x4d, 0x309, 0x315, 0x305
   (player motion/animation state, it seems), and its places don't follow rooms: 26% purity at 3,940 places. It learns
   how the player is moving, not where they are.
+- **"What's around you soon" encoder** (predict the background 8-64 steps ahead): the target is nearly "the background
+  stays the same" (that guess scores 0.0019 vs the model's 0.014 after 100 steps on 10% of the data); a fixed short
+  horizon can't carry what tells look-alike rooms apart. (On the unit the full run hit 30 GB in its GPU setup and the
+  time cap; on the laptop the same code used 1.9 GB.) Dropped.
+- **Neighbourhood refinement along routes** (Josh: "I only know where I am because of what's around me, recursively";
+  Weisfeiler-Lehman / bisimulation). 120 replayed routes, a picture every 8 steps (rendering only those frames). A visit
+  = consecutive samples with the same look (picture averaged to a coarse grid, 3 brightness levels); each round relabels
+  a visit by (its label, the labels of the visits before and after it). 8x7 grid: round 0 3,837 places, purity 52%,
+  shaft rows 12/13 merged (identical pillars); round 2 12,365 / 95%, round 3 13,242 / 98% with rows 12/13 apart (5/4
+  places, none shared). 16x14 starts finer (20K places, 81%) and separates them after one round; 4x4 never fully does.
+  Caveats: labels depend on the direction a route took (37 places per room at round 3, vs ~14 for PCA at 6K places),
+  and purity at equal place counts still needs a fair side-by-side.
