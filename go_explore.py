@@ -49,8 +49,8 @@ LEVEL_WINDOW = 500
 class Archive:
     """
     Visits worth keeping: for each place, every visit that no other visit there beats (see explorers.beats).
-    A visit that beats a kept one takes over its slot; any others it beats stay in the lists (others refer
-    to them by position) but are no longer chosen.
+    Rows are only ever added: a visit that beats kept ones is a new row, and the beaten rows are retired (others refer
+    to saves by row), never overwritten.
     """
     places: list = field(default_factory=list)
     states: list = field(default_factory=list)
@@ -138,23 +138,13 @@ class Archive:
         if any(self.active[i] and beats((self.supplies[i], self.path_length(i)), visit) for i in visits):
             return None
         beaten = [i for i in visits if self.active[i] and beats(visit, (self.supplies[i], self.path_length(i)))]
-        if beaten:
-            # The new visit takes over the first beaten one's slot, so the lists don't fill with dead visits.
-            slot, *others = beaten
-            for i in others:
-                self.active[i] = False
-            self.states[slot], self.paths[slot], self.supplies[slot] = stored or zlib.compress(state, 1), path, held
-            self.positions[slot] = position
-            self.generations[slot] = self.generation
-            self.styles[slot] = style
-            self.parents[slot] = parent
-            if self.look_of[slot] >= 0:
-                self.look_counts[self.look_of[slot]] -= 1
-            self.look_of[slot] = self.count_look(look)
-            if parent >= 0:
-                self.children[parent] += 1
-            self.updates.append((place, visit))
-            return "better"
+        # A better visit is a new save; the ones it beats are retired, never overwritten (overwriting a save's row in a
+        # dozen lists missed one: the novelty counts). It inherits the first beaten save's tries and children, so the
+        # place's attention carries on as before.
+        inherited = beaten[0] if beaten else None
+        for i in beaten:
+            self.retire(i)
+        index = len(self.places)
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
@@ -162,50 +152,61 @@ class Archive:
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
-        if number >= 0:
+        if number >= 0 and inherited is None:
             self.records_per_measure[number] += 1
             self.records_total += 1
         self.measure_of.append(number)
         # A room is active when something new happens there: any map place, or a record of a measure that is clearly
-        # moving. Every record counting kept half the rooms "recent", and a stalled fight should drop out of focus.
-        if number < 0 or self.records_per_measure[number] > DOMINANCE * self.records_total / len(self.records_per_measure):
+        # moving. Every record counting kept half the rooms "recent", and a stalled fight should drop out of focus. A
+        # better visit to a known place isn't new.
+        if inherited is None and (number < 0 or self.records_per_measure[number] > DOMINANCE * self.records_total / len(self.records_per_measure)):
             self.activity += 1
             self.room_order.pop(room_of(place), None)
             self.room_order[room_of(place)] = self.activity
         self.look_of.append(self.count_look(look))
-        self.index.setdefault(place, []).append(len(self.places))
+        self.index.setdefault(place, []).append(index)
         self.places.append(place)
         self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
         self.positions.append(position)
         self.generations.append(self.generation)
         self.styles.append(style)
-        self.times_chosen.append(0 if is_record(place) else self.familiar.get(location(place), 0))
+        fresh_tries = 0 if is_record(place) else self.familiar.get(location(place), 0)
+        self.times_chosen.append(fresh_tries if inherited is None else self.times_chosen[inherited])
         self.parents.append(parent)
-        self.children.append(0)
+        self.children.append(0 if inherited is None else self.children[inherited])
         if parent >= 0:
             self.children[parent] += 1
+        self.paths.append(path)
+        self.supplies.append(held)
+        self.active.append(True)
+        self.deaths.append(0 if inherited is None else self.deaths[inherited])
+        self.productive.append(0 if inherited is None else self.productive[inherited])
         if self.supersede_records and is_record(place):
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
-            # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them and free their state,
-            # except the measure's lowest and highest (as record_frontier keeps): retiring by age alone threw away Kraid at
-            # 13 HP within minutes, once two newer, worse fight records came in.
+            # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them, except the
+            # measure's lowest and highest (as record_frontier keeps): retiring by age alone threw away Kraid at 13 HP
+            # within minutes, once two newer, worse fight records came in.
             records = self.records_of_measure.setdefault(measure(place), [])
-            records.append(len(self.places) - 1)
+            records[:] = [index if i == inherited else i for i in records]
+            if inherited is None:
+                records.append(index)
             if len(records) > RECORDS_KEPT:
                 lowest = min(records, key=lambda i: value(self.places[i]))
                 highest = max(records, key=lambda i: value(self.places[i]))
                 kept = set(records[-RECORDS_KEPT:]) | {lowest, highest}
                 for old in records:
                     if old not in kept:
-                        self.active[old], self.states[old] = False, b""
+                        self.retire(old)
                 records[:] = [i for i in records if i in kept]
-        self.paths.append(path)
-        self.supplies.append(held)
-        self.active.append(True)
-        self.deaths.append(0)
-        self.productive.append(0)
         self.updates.append((place, visit))
         return "better" if visits or seen_before else "new"
+
+    def retire(self, i):
+        """Save i is no longer chosen and its state is freed; its row stays (others refer to saves by row)."""
+        if self.active[i] and self.look_of[i] >= 0:
+            self.look_counts[self.look_of[i]] -= 1
+        self.look_of[i] = -1  # a retired save shows nothing: its look's count can reach 0, and 0 ** -novelty is infinite
+        self.active[i], self.states[i] = False, b""
 
     def remember(self, place, visit):
         """
@@ -730,8 +731,8 @@ def main():
     recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
-    # The paths to each worker's queued start states, as they were when assigned: the archive may replace a state
-    # (with a shorter path) while the worker explores from it. With --prefetch N each worker holds N tasks, so it
+    # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
+    # worker explores from it). With --prefetch N each worker holds N tasks, so it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]
 
@@ -789,7 +790,7 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if now - last_log > LOG_EVERY_SECONDS:
-                line = {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.places),
+                line = {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                         "frames per second": round(frames / (now - started)),
                         "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist()
                         if gaps else None} | progress.summary()
