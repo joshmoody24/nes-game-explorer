@@ -151,7 +151,7 @@ class Archive:
         index = len(self.places)
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         if number == len(self.place_level):
-            self.place_level.append(place[1] if place[0] == "level" else 0)
+            self.place_level.append(place[3] if place[0] == "room" else 0)
         self.place_of.append(number)
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
@@ -545,7 +545,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         memory = emulator.view(state)
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
-        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
+        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory))
 

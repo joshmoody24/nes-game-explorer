@@ -91,7 +91,7 @@ class Settings:
     common_tiles: str = ""
     reference_state: str = ""  # file of the run's start save (the fuzzy add-on hashes RAM relative to it)
     # Every grid size at once: >1 files each save under this many scroll places, the block (and player step) doubling
-    # each level ("level", L, ...). A save is new if new at any level; go_explore shares attention evenly across levels.
+    # each level (("room", screen x, screen y, L, ...): see explore). A save is new if new at any level; go_explore shares attention evenly across levels.
     place_levels: int = 1
     level_player: bool = True  # with place_levels: the player step doubles per level too (False keeps it fixed)
     # Every grid shape at once: "B1xP1,B2xP2,..." files each save under every listed grid (scroll block B px, player
@@ -216,6 +216,7 @@ def pixel_move(previous_gray, gray):
     return (0, 0) if max(poor_x, poor_y) > POOR_MATCH else (dx, dy)
 
 
+SCREEN = 256  # px: a room of a scrolling place (see the levels in explore)
 SCROLL_RANGE = (512, 480)  # the picture chip scrolls over two name tables each way: 2 x 256 wide, 2 x 240 tall
 
 
@@ -298,11 +299,13 @@ def player_part(values, settings):
 def travelled(start_place, scroll, settings):
     """Where dead reckoning starts a try: the exact position its start place stands for (see Settings.place_scheme)."""
     block = scroll_block(settings)
-    if start_place[0] == "level":
-        block, start_place = block << start_place[1], start_place[1:]
-    elif start_place[0] != "scroll":
+    if start_place[0] == "room":  # ("room", screen x, screen y, level, cell x, cell y, ...)
+        block, cell = block << start_place[3], start_place[4:]
+    elif start_place[0] == "scroll":
+        cell = start_place[1:]
+    else:
         return scroll
-    return tuple(b * block + s % block for b, s in zip(start_place[1:], scroll))
+    return tuple(b * block + s % block for b, s in zip(cell, scroll))
 
 
 CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
@@ -340,9 +343,9 @@ def room_of(place):
     """The coarse part of a place: what record places (novel_values) and layer rules count as one room."""
     if place[0] == "record":
         return place[1]
-    if place[0] in ("compass", "ruler"):
+    if place[0] in ("compass", "ruler", "room"):
         return place[:3]
-    return place if place[0] in ("screen", "scroll", "level", "radius", "split", "group") else tuple(place[:3])
+    return place if place[0] in ("screen", "scroll", "radius", "split", "group") else tuple(place[:3])
 
 
 @dataclass
@@ -768,7 +771,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # What's carried (Settings.coarse_holdings) as a coarse dimension: arriving somewhere old with more is new.
             carried = (tuple(int(memory[int(b)]).bit_length() for b in settings.carried_bytes.split(",")) if settings.carried_bytes
                        else tuple(int(h).bit_length() for h in supplies(memory, settings))) if settings.coarse_holdings else ()
-            levels = [("level", level) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
+            # Each place starts with its room, the screen it's on (SCREEN px of the world): what records, focus and
+            # room order count as one room, as a hand-made place's map cell is.
+            room = ("room",) + tuple(p // SCREEN for p in at)
+            levels = [room + (level,) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
                       + ((item_count,) if settings.item_bits_coarse and level == len(grids(settings)) - 1 else ())
                       + (carried if level >= len(grids(settings)) - settings.coarse_holdings else ())
                       for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
