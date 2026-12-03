@@ -17,12 +17,13 @@ RUNS = Path("runs")
 
 
 def chunks(run):
-    """A run's go_explore runs in the order they ran."""
+    """The metrics logs of a run's go_explore runs, in the order they ran."""
     folder = RUNS / run
     if (folder / "metrics.jsonl").exists():
-        return [folder]
-    return sorted((c for c in folder.glob("[cf][0-9]*") if (c / "metrics.jsonl").exists()),
-                  key=lambda c: (c / "metrics.jsonl").stat().st_ctime)
+        return [folder / "metrics.jsonl"]
+    logs = {p.stem: p for p in (folder / "metrics").glob("*.jsonl")}  # chunks run.py has deleted
+    logs |= {c.name: c / "metrics.jsonl" for c in folder.glob("[cf][0-9]*") if (c / "metrics.jsonl").exists()}
+    return sorted(logs.values(), key=lambda p: p.stat().st_mtime)
 
 
 def milestones(summary):
@@ -34,8 +35,8 @@ def milestones(summary):
 def first_frames(run):
     """Milestone -> frames (all chunks before counted) when a metrics line first showed it."""
     seen, spent = {}, 0
-    for chunk in chunks(run):
-        lines = [json.loads(line) for line in (chunk / "metrics.jsonl").read_text().splitlines() if line.strip()]
+    for log in chunks(run):
+        lines = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
         for line in lines:
             for milestone in milestones(line):
                 seen.setdefault(milestone, spent + line["frames"])

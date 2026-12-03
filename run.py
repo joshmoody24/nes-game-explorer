@@ -214,6 +214,9 @@ def run(name):
             shutil.rmtree(RUNS / subset, ignore_errors=True)
         for old in (RUNS / name).glob("[cf][0-9]*"):  # every save's path starts at the start state: older chunks are dead weight
             if int(old.name[1:3]) < number:
+                (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
+                if (old / "metrics.jsonl").exists():
+                    shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
                 shutil.rmtree(old, ignore_errors=True)
         drop_unused_stores(name)
 
