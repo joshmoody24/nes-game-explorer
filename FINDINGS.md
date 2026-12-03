@@ -2070,3 +2070,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   no furthest.json without hand kits (run.py never marks such a chunk complete); chunk 100 name parsing; focus_subset
   reads every state and drops supplies/styles/generations; --segments/--max-frames off by one; background-layout
   count per worker hash seed; bench.py main broken; same RNG streams every chunk.
+- **After the has_kit / per-cell-record fixes** (shaft climb, 8 seeds, 10M frames, thinkpad): generic still worse than
+  hand, 1 vs 5 climbs (-85 px/seed, 95% -152 to -16). Equal attention per screen (`--room-share`, retested with the
+  fixes, unit): 0 vs generic's 1, -29 px/seed (95% -79 to +5): no help. RAM-learned places (cells 2/3, 4 seeds, at
+  full speed after the numpy-threads fix): 0 climbs. Failure breakdown (one run each, 4 workers, 10M, archives kept):
+  generic reaches ~120 px up and keeps its top saves with as many tries as hand's top band (51 vs 41), but spends
+  0.5% of all tries in the shaft vs hand's 3% (4x more live saves, mostly in the corridor). Running the auditor's
+  2x2 (true vs tracked coordinates x hand vs grid shape).
+- **numpy threads**: each process's math library started a thread per core; with 16 one-worker runs in parallel the
+  learned (RAM) places crawled at 70 frames/s. One thread per process: 13.6-14.2K frames/s each with 8 in parallel.
