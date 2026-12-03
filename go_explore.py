@@ -987,7 +987,9 @@ def main():
                 if stalled(sizes, now, stall_window):
                     print(f"stopping: archive grew under 1% in the last {args.stop_after_stall} minutes", flush=True)
                     break
-            if now - last_checkpoint > CHECKPOINT_EVERY_SECONDS:
+            # Not when the run ends within an interval anyway: a 1M-save checkpoint stalls every worker for 35-90 s,
+            # and a 10-minute chain chunk took one at 5 minutes and another at 10.
+            if now - last_checkpoint > CHECKPOINT_EVERY_SECONDS and deadline - now > CHECKPOINT_EVERY_SECONDS:
                 checkpoint(run_dir, archive, segment_log, recordings, emulator)
                 last_checkpoint = now
     explorers.close()
