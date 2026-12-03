@@ -1939,3 +1939,23 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - Full run stopped and deleted (Josh: remove Metroid-specific parts first, then start fresh). Kept: a labeled dataset
   (`cache/fullrun-labeled`, 336K saves + 13K parents with hand labels, a check for generic detectors, not a target),
   wall start states (`cache/walls`). New yardstick: `checks/milestones.py` (frames to each item/tank/pack/boss).
+
+## 2026-12-03 (night): the generic setup from power-on, and the first shaft
+
+- **Yardstick** (`checks/milestones.py`, run.py now keeps each chunk's metrics in `runs/<name>/metrics/`): hand-made
+  setup from power-on, 2 seeds on the unit: 5 missiles at 45M frames, tank 1 at 57M, Bombs 413M, Long Beam 648M,
+  Ice Beam 662M, tank 2 678M, 25 missiles 746M; ~190 rooms by 1.2B frames.
+- **Generic from power-on stalls at 13-14 rooms** (Morph Ball only) in every variant tried, 40M-120M frames: the old
+  best generic setup (scroll:16,32, levels 4, player-world, 50-step tries, learned inventory bytes), without the record
+  machinery, bare, and with screen-sized rooms. Hand at 40M: 41 / 75 rooms (2 seeds).
+- **Fixed: generic places had no room.** places.room_of took a grid place's first 3 fields, so records, focus and room
+  order treated every fine cell (or "level, L, x") as a room. Grid places now start with ("room", screen x, screen y),
+  the 256 px world screen. Right on its own terms; didn't move the 13-room wall.
+- **The wall is climbing the first shaft** (column 11, row 13 -> 12). Fast test: from a hand save at row 13
+  (`cache/shaft-r13.state`), 10M frames, thinkpad ~2 min. Hand places (no macros, no hand supplies) climb in 4/5 seeds,
+  without the record machinery 2/2; generic 0/15 across 11 variants (grid sizes, levels, no player-world, no inventory
+  bytes, no records/novelty/productivity, 100-step tries). Dead reckoning is fine there (a replayed hand climb gives a
+  continuous world height); attention on the highest saves is the same share as hand (~5%).
+- Generic's highest saves are mid-jump (screenshot): the top of a jump reads as new height but can't be built on.
+  `--settled-saves` (offer a step only when the player's height held still): 1/4 seeds climbed (first generic climb);
+  2/4 went back to explore the corridor instead. Running the same at 40M frames.
