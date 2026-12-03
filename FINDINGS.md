@@ -2045,3 +2045,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a shaft of identical pillars looks the same at every height (offline rows 12/13 shared ~12 places), so climbing
   shows nothing new. Remembering recent pictures' places: 8.3K -> 19.7K frames/s in a 30 s smoke; ~10.5K in a 2M
   run with the full option set (fewer repeats as exploration spreads).
+- **Literature check (subagent, Dec 3; abstracts mostly):** our learned fewest-moves distance is close to Time-Myopic
+  Go-Explore (Höftmann et al. 2023, arXiv 2301.05635: capped learned time distance as Go-Explore's cells). No paper
+  fixes "same spot, different route, pushed apart" with a loss alone: quasimetric/TD methods (QRL, HILP, TMD) join
+  routes only through states that already land close. Leads: (1) cross-route positives from matching RAM after
+  masking nuisance bytes, and dropping those pairs from push-apart; (2) graph shortest-path targets (route edges +
+  match edges, BFS) instead of random push (SoRB/SPTM idea), maybe an IQE/MRN quasimetric head; (3) clone-structured
+  HMM (CSCG, George et al. 2021) over discretized screen tokens for aliased rooms; (4) OCAtari-style position-byte
+  discovery (bytes that track the sprite moving with input); (5) multi-step inverse models (AC-State) or a GRU.
