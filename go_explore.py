@@ -79,6 +79,9 @@ class Archive:
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
     place_level: Column = field(default_factory=Column)  # each place number's grid level (Settings.place_levels), else 0
+    place_room: Column = field(default_factory=Column)  # each place number's (room, level) number, for room_share
+    room_numbers: dict = field(default_factory=dict)
+    room_share: bool = False  # experiment: each room gets an equal share of its level's attention, split over its places
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
@@ -143,6 +146,7 @@ class Archive:
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         if number == len(self.place_level):
             self.place_level.append(place[3] if place[0] == "room" else 0)
+            self.place_room.append(self.room_numbers.setdefault((room_of(place), self.place_level[-1]), len(self.room_numbers)))
         self.place_of.append(number)
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
@@ -264,7 +268,12 @@ class Archive:
         if any(self.place_level):
             # Every grid size at once: each level gets an equal share, split over that level's places.
             level = np.array(self.place_level)
-            merit = merit * (1 / (level.max() + 1) / np.bincount(level))[level[place_of]]
+            if self.room_share:  # a room's places share one room's worth: more places don't mean more attention
+                room = np.array(self.place_room)
+                rooms_per_level = np.bincount(level[np.unique(room, return_index=True)[1]], minlength=level.max() + 1)
+                merit = merit * (1 / (level.max() + 1) / np.maximum(rooms_per_level, 1))[level[place_of]] / np.bincount(room)[room[place_of]]
+            else:
+                merit = merit * (1 / (level.max() + 1) / np.bincount(level))[level[place_of]]
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
@@ -608,6 +617,7 @@ def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
     archive.layer_frontier = args.layer_frontier
+    archive.room_share = args.room_share
 
 
 def parse_arguments():
@@ -617,6 +627,7 @@ def parse_arguments():
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
+    parser.add_argument("--room-share", action="store_true", help="experiment: equal attention per room (screen) at each grid level")
     parser.add_argument("--credit-better", action="store_true",
                         help="a try that beats a kept save at a known place counts as a find, like a new place (productivity, learned shares)")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
