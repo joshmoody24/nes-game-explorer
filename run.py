@@ -21,6 +21,7 @@ The run's own state (the stall generation) is kept in runs/<name>/state.json.
 """
 import fcntl
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,8 @@ from pathlib import Path
 
 RUNS = Path("runs").resolve()
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
-REPO = Path(__file__).resolve().parent
+# The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
+REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 
 
 def settings_of(name):
@@ -150,6 +152,10 @@ def run(name):
     while True:
         settings = settings_of(name)
         code = pin_code(name, settings.get("code", "HEAD"))
+        if (code / "run.py").read_bytes() != Path(__file__).read_bytes():
+            # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
+            print(f"run.py changed: continuing as {code / 'run.py'}", flush=True)
+            os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
         number += 1
         chunk = f"{name}/c{number:02d}"
         for half_done in (RUNS / name).glob(f"[cf]{number:02d}*"):  # what a crash left of this chunk
