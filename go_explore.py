@@ -710,14 +710,16 @@ def main():
     if player_step(settings) and not settings.player_bytes:
         found = player_bytes(emulator, start, np.random.default_rng(args.seed), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
-        if settings.player_world:
-            saves = varied_saves(emulator, start, np.random.default_rng(args.seed + 1), 60, True)
-            settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
-            if len(found) > 1:
-                y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
-                settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
-            print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: {settings.player_y_screen}", flush=True)
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
+    if settings.player_world and settings.player_bytes:
+        # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
+        found = [int(b) for b in settings.player_bytes.split(",")]
+        saves = varied_saves(emulator, start, np.random.default_rng(args.seed + 1), 60, True)
+        settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
+        if len(found) > 1:
+            y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
+            settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
+        print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: {settings.player_y_screen}", flush=True)
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
