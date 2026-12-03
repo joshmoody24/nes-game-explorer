@@ -80,6 +80,9 @@ class Archive:
     productivity: float = 0.0  # weight saves by ((1 + saves their tries created) / (1 + times chosen)) ** this
     choice_power: float = 0.5  # a save's weight falls as 1 / (1 + times chosen) ** this (Go-Explore: 0.5)
     place_level: Column = field(default_factory=Column)  # each place number's grid level (Settings.place_levels), else 0
+    place_room: Column = field(default_factory=Column)  # each place number's (room, level) number (see room_share)
+    room_numbers: dict = field(default_factory=dict)
+    room_share: bool = False  # experiment: each room gets an equal share of its level's attention, split over its places
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
     measure_momentum: float = 0.0  # --measure-momentum: record saves weigh (records their measure has set) ** this
@@ -152,6 +155,8 @@ class Archive:
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         if number == len(self.place_level):
             self.place_level.append(place[3] if place[0] == "room" else 0)
+            room_level = (room_of(place), self.place_level[-1])
+            self.place_room.append(self.room_numbers.setdefault(room_level, len(self.room_numbers)))
         self.place_of.append(number)
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
@@ -279,7 +284,13 @@ class Archive:
             share = self.coarse_bias ** np.arange(level.max() + 1)  # each level's share of attention, coarser levels more
             if self.level_recency:  # a level still finding new places earns attention; one gone quiet loses it
                 share = share * (1 + np.bincount(level[-LEVEL_WINDOW:], minlength=len(share))) ** self.level_recency
-            merit = merit * (share / share.sum() / np.bincount(level))[level[place_of]]
+            if self.room_share:  # a room's places share one room's worth: more places don't mean more attention
+                room = np.array(self.place_room)
+                first = np.unique(room, return_index=True)[1]
+                rooms_per_level = np.bincount(level[first], minlength=len(share))
+                merit = merit * (share / share.sum() / np.maximum(rooms_per_level, 1))[level[place_of]] / np.bincount(room)[room[place_of]]
+            else:
+                merit = merit * (share / share.sum() / np.bincount(level))[level[place_of]]
         if self.productivity:
             # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing
             # cools (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
@@ -619,6 +630,7 @@ def configure_archive(archive, args):
     archive.choice_power = args.choice_power
     archive.productivity = args.productivity
     archive.coarse_bias = args.coarse_bias
+    archive.room_share = args.room_share
     archive.level_recency = args.level_recency
     archive.fade_power, archive.generation = args.fade_power, args.generation
     archive.measure_momentum = args.measure_momentum
@@ -643,6 +655,7 @@ def parse_arguments():
     parser.add_argument("--keep-saves", type=int, default=0, help="on resume, keep states of up to N saves, dropping the least valuable first (see most_valuable)")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
+    parser.add_argument("--room-share", action="store_true", help="experiment: equal attention per room (screen) at each grid level, split over its places")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
     parser.add_argument("--player-cache", help="a JSON file: reuse the player bytes found there, or save them there once found")
     parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
