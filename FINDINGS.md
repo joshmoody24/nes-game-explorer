@@ -1886,3 +1886,26 @@ the state-level danger prediction to choose which states to keep and explore fro
   tries (map saves: 1.1 tried once, 1.5 at 2-3, 2.0 at 4-9, 2.4 at 10+; partly selection). No sign of diminishing
   returns. Records yield 0.8 new saves per try against 1.9 for map saves, with 40% of tries.
 - **Fixed**: a save replaced by a better visit kept its old look in the novelty counts (resume shortcut exposed it).
+- **Design pass (Dec 2 evening)**, each step checked by the reference fingerprint (`python refcheck.py`), resume
+  round-trip and `python -m pytest tests`:
+  - Deleted ~20 rejected options (payoff, best layers, thoroughness pass, descendants, scenery recency, room first,
+    fertility, place productivity, multiplicative fade, worn rooms, age pruning, capability diagnostic).
+  - Words: `places.py` glossary; a place's permanent part is its *kit*, the hoarded missiles/energy are *supplies*
+    (both were "holdings"); a record's "line" is its *measure*.
+  - Saves are values: a better visit is a new row, the beaten one retired, never overwritten. A first version left
+    retired rows pointing at looks whose count hit 0, so novelty weights went NaN (a crash, and runs stuck on a few
+    saves: 82 vs 177 places); fixed. Old vs new: 177 vs 189 distinct places (5 seeds).
+  - One forgetting rule (`records_to_keep`) for in-chunk superseding and resume pruning, pinned by tests.
+  - Attention as pools (frontier, records, map; exact shares), each try credited to its pool in the metrics:
+    665 -> 714 places (5 seeds). Learned pool shares (`--learn-shares 0.05`, shares follow recent new places per
+    try): 714 -> 841 places, 9.4 -> 12.2 rooms (5 seeds). In the full run's first chunk with them: frontier 136K
+    tries / 20K new places, map 104K / 12K, records 50K / 2.3K.
+  - `run.py`: the full run as one program (settings re-read each chunk, code pinned per run in its own worktree,
+    continues in place after a crash, one copy per run, focused chunks, progress and best video each chunk, final
+    video when its goal wall passes; `tools/supervise` restarts it). End-to-end test: goal "morph-ball" from
+    power-on -> stopped itself and wrote videos/e2e-final.mp4, replay checked.
+  - Speed: prefetch 2 +2.6% (thinkpad, 2 pairs). A chunk is ~600 s exploring + ~45 s resume + ~15 s checkpoint;
+    an attention refresh is 0.06-0.2 s on 500K rows (outheld/frontier recomputes 0.5/0.2 s, only per 5% growth).
+    Resume is the one big remaining overhead (~7%): the storage redesign (append-only state store) would cut it.
+- **A pull under a running chain crashed it** (19:19): a focused chunk's main process had old code, its workers new
+  code. Tests on the unit now run from a separate worktree; run.py pins each run's code.
