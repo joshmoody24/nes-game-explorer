@@ -2079,3 +2079,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   2x2 (true vs tracked coordinates x hand vs grid shape).
 - **numpy threads**: each process's math library started a thread per core; with 16 one-worker runs in parallel the
   learned (RAM) places crawled at 70 frames/s. One thread per process: 13.6-14.2K frames/s each with 8 in parallel.
+- **The 2x2 settles it: coordinates, not grain** (shaft climb, 4 seeds, 10M frames): grid places on the game's own
+  coordinates (`--true-world`: map cell * screen + on-screen position) climbed 4/4 (3.3-5.7M frames), better than
+  hand places 3/4; the same grid on tracked coordinates 0/4; hand-shaped cells on tracked coordinates 1/4. So grid
+  shape and attention are fine once coordinates are consistent; the tracked camera is what breaks generic places.
+  Likely mechanism: positions drift by whatever the camera lost at each room load on a save's route, so one spot gets
+  many coordinates (copies of the shaft), spreading attention (the breakdown's 0.5% vs 3%). Room-load-only RAM bytes
+  (changed at a load, ~never otherwise) don't include the map bytes (0x4F/0x50 also change while scrolling a shaft).
