@@ -2028,3 +2028,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and 748 / 65% / 9.6, vs the tracked hardware camera 1,901 / 73% / 13.2 and 910 / 66% / 8.3 on the same pictures:
   pure pixels and learning match the hardware tracker at equal place counts. Push weight 0.03-0.3: more push, better.
   Distance tracks steps apart only loosely (correlation 0.59 with log steps on held-out routes).
+- **Convolutions on the unit's GPU** (RX 7900 XT, ROCm 7.14 nightly, JAX plugin): the CNN encoder trained at 132 ms
+  per step (1,024 pairs) where ~2 ms is about right. Matrix multiply runs at 5.8 TFLOPS fp32, a stride-1 3x3 conv
+  forward at 20 TFLOPS, but stride-2 convs at 0.6 TFLOPS, the 1-channel first conv at 0.06, and every conv's weight
+  gradient ~15x slower than its forward (49 ms vs 3.3 ms; MIOpen find mode FAST/NORMAL, NCHW and bf16 no help, bf16
+  worse). Workaround (`fastconv.py`): fold 2x2 blocks into channels instead of striding, and compute the weight
+  gradient as nine shifted copies times one matrix multiply (8 ms): 132 -> 48 ms per step. Worth a ROCm bug report /
+  newer nightly; the plain MLP encoder doesn't hit any of this.
+- **Learned places in the explorer** (first race, shaft climb, 4 seeds, 10M frames): learned-c1 / c2 made 57-66K /
+  5-6K places, but ran at 7.6K frames/s (embedding ~140 us per step, a picture every step), so they hit compare's
+  20-minute run cap before 10M frames and before writing a checkpoint: scored 0 (invalid). Run cap now settable
+  (COMPARE_RUN_MINUTES). The float32 change made no speed difference (143 vs 144 us).
