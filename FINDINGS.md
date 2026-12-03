@@ -1909,3 +1909,19 @@ the state-level danger prediction to choose which states to keep and explore fro
     Resume is the one big remaining overhead (~7%): the storage redesign (append-only state store) would cut it.
 - **A pull under a running chain crashed it** (19:19): a focused chunk's main process had old code, its workers new
   code. Tests on the unit now run from a separate worktree; run.py pins each run's code.
+
+## 2026-12-02: saved states in one append-only file per run (storage.py)
+
+A checkpoint used to hold every saved state: ~10 GB at a million saves, written each chunk and loaded whole at each
+resume. Now the states live in `runs/<name>/states.bin`, which is only ever appended to, and a checkpoint holds where
+each state sits. At ~1M saves:
+
+| | before (unit, live run) | after |
+|---|---|---|
+| checkpoint | 10.2 GB | 1.1 GB |
+| main process after resume | 14 GB | 4.8 GB |
+| resume | 47 s | 40 s (unit), 35 s (thinkpad) |
+
+Speed is unchanged. The full run switched at chunk 7 (12,557 new discoveries, about the same as earlier chunks).
+Freed states stay in the file until a resume finds it more than twice its live size plus 1 GB, then it copies the
+live ones to a new file. run.py deletes state files that no remaining chunk refers to.
