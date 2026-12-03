@@ -1969,3 +1969,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   agree on ~99% of steps; a jump's remainder adds +1/+3 px errors (209/67 steps of ~31K), which a no-remainder rule
   cuts to 82/7, but the end-of-route camera spread per map row didn't change (row 13: ~365 px, room 240 + where the
   camera sits relative to the player's row). So the earlier "600 px drift" read was mostly that, not a bug. Open.
+- **Places, Dec 3 (offline on the labeled full-run data unless said; room purity = share of saves in a place holding
+  one hand-labeled room):** PCA of varying RAM bytes 45-68% at 640-6,000 places, shaft rows 12/13 merged; rarely
+  changing bytes 18-43%; slow features 2-8% (they group by game progress). Learned step-distance encoder (heuristic/
+  distance model, trained on 240 replayed routes of one hand run, 36-58 s on the unit's GPU; tested on the other run):
+  distance correlation 0.92 (0.96 trained on near pairs only), but train loss 0.27 vs held-out 1.7 and room purity
+  43% / 31% at ~3,500 places, below PCA: "steps apart" mixes where with when. Background tiles alone: 57% at 1,665
+  places, shaft rows 12/13 share places (Metroid repeats rooms; Josh: a screenshot alone doesn't say where you are).
+- **Equal attention per screen** (`--room-share`, shaft climb, 8 seeds, 10M frames, unit): worse than generic (0 vs 3
+  climbs, -76 px/seed); removed. Note this run's generic climbed 3/8 (0/8 in the thinkpad compares): seed noise or a
+  difference I haven't found.
