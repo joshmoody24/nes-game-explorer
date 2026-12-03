@@ -2053,3 +2053,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   match edges, BFS) instead of random push (SoRB/SPTM idea), maybe an IQE/MRN quasimetric head; (3) clone-structured
   HMM (CSCG, George et al. 2021) over discretized screen tokens for aliased rooms; (4) OCAtari-style position-byte
   discovery (bytes that track the sprite moving with input); (5) multi-step inverse models (AC-State) or a GRU.
+- **Audit (Dec 3, ~15:30)**, first independent audit. Top points: (1) broken setups score as results (removed
+  options -> argparse exit -> "0 rooms" / "crashed = 0"): add a preflight per arm and make empty results errors;
+  (2) learned places trained on the hand run's routes leak knowledge past the shaft, and route-level hold-out isn't
+  held out: train on the explorer's own data, hold out by run; (3) the bottleneck may be which save stands for a
+  place (mid-jump), not how places split: 2x2 diagnostic (y from tracking vs the game's truth, hand cell shape vs
+  grid) and a failure breakdown of one kept generic archive before more encoder work; (4) re-test settled saves
+  with the tied-byte issue fixed; (5) pin code per experiment (quick.py pulls per run; mixed worker counts).
+  Acting on: 1, 3, 5 now; 2 and 4 next. The auditor and code review now run on a schedule (agents/).
