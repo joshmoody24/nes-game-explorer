@@ -1925,3 +1925,17 @@ each state sits. At ~1M saves:
 Speed is unchanged. The full run switched at chunk 7 (12,557 new discoveries, about the same as earlier chunks).
 Freed states stay in the file until a resume finds it more than twice its live size plus 1 GB, then it copies the
 live ones to a new file. run.py deletes state files that no remaining chunk refers to.
+
+## 2026-12-02 (night): refills, and the end of the hand-made full run
+
+- **Why the full run stalled**: no save beat both bosses. 191 Ridley-killer saves reached the room next to Kraid's
+  (map 28,8) holding at most 8 missiles and little energy (capacity 110); Kraid-killers had up to 85. Some
+  Ridley-killers elsewhere held 88 missiles, but those weren't the ones that travelled.
+- **Random play does refill, slowly**: from the 72K Ridley-killer saves, 10 min: ~2% of new saves hold more missiles
+  than their parent (median +2), ~2% more energy. Best at Kraid's door 8 -> 12 missiles.
+- **`--credit-better`** (a try that beats a kept save counts as a find for productivity and learned shares), same
+  start, 10 min, 2 seeds: refill rate unchanged (1.9%/1.7% vs 2.0%/1.5%), door missiles unchanged (12/12 vs 12/10);
+  seed 1 entered Kraid's room (41 saves, 6 missiles), base never did. One seed: no verdict; retest in the generic setup.
+- Full run stopped and deleted (Josh: remove Metroid-specific parts first, then start fresh). Kept: a labeled dataset
+  (`cache/fullrun-labeled`, 336K saves + 13K parents with hand labels, a check for generic detectors, not a target),
+  wall start states (`cache/walls`). New yardstick: `checks/milestones.py` (frames to each item/tank/pack/boss).
