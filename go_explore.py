@@ -770,7 +770,6 @@ def main():
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
     deadline = started + args.minutes * 60
-    segments_done = frames_done = 0
     stop_test = None
     if args.stop_when:
         from bench import WALLS
@@ -784,14 +783,6 @@ def main():
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
-                segments_done += 1
-                frames_done += segment.frames
-                if args.max_frames and frames_done >= args.max_frames:
-                    deadline = time.perf_counter()
-                    break
-                if args.segments and segments_done >= args.segments:
-                    deadline = time.perf_counter()
-                    break
                 frames += segment.frames
                 progress.merge(segment.progress)
                 gaps.extend(segment.gaps)
@@ -824,6 +815,9 @@ def main():
                 segment_log["start"].append(segment.start)
                 segment_log["new_places"].append(new_places)
                 segment_log["frames"].append(segment.frames)
+                if (args.max_frames and frames >= args.max_frames) or (args.segments and len(segment_log["start"]) >= args.segments):
+                    deadline = time.perf_counter()
+                    break
                 assign(worker_index)
             now = time.perf_counter()
             if now - last_log > LOG_EVERY_SECONDS:
