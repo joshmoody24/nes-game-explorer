@@ -2061,3 +2061,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   grid) and a failure breakdown of one kept generic archive before more encoder work; (4) re-test settled saves
   with the tied-byte issue fixed; (5) pin code per experiment (quick.py pulls per run; mixed worker counts).
   Acting on: 1, 3, 5 now; 2 and 4 next. The auditor and code review now run on a schedule (agents/).
+- **Code review (Dec 3, ~16:00)**, first scheduled-style review. Fixed now (f66b83d): (1) `has_kit` took any 8-field
+  place for a hand place, so generic grid places with 2 inventory bytes got Metroid "kits": 45% marked outheld (0.1
+  weight), dropped first on resume; (2) generic records were grouped per 16 px cell, not per screen (596 record
+  "rooms" for 36, warm-up never reached, a 80 KB count array per cell per worker). Both affected every generic run
+  and compare since the levels scheme; the shaft compares are being rerun. Also: compare.py preflight + crashes stop
+  the comparison (a47dd3a). Open: resume scrambles room_order and resets times_chosen/children (question for Josh);
+  no furthest.json without hand kits (run.py never marks such a chunk complete); chunk 100 name parsing; focus_subset
+  reads every state and drops supplies/styles/generations; --segments/--max-frames off by one; background-layout
+  count per worker hash seed; bench.py main broken; same RNG streams every chunk.
