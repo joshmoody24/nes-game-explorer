@@ -545,7 +545,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         memory = emulator.view(state)
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
-        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
+        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "radius", "split", "group", "compass", "ruler", "learned") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory))
 

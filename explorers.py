@@ -23,6 +23,8 @@ import numpy as np
 
 from controls import FRAMES_PER_STEP, TURBO_FROM_ENVIRONMENT, actions, pickable
 from emulator import Emulator
+import learned_places
+
 from metroid import ENERGY_TANKS, GAME_MODE, GAME_OVER, ITEMS, MAP_X, MAP_Y, MAX_MISSILES, ROOM_X, ROOM_Y, area_of, at
 from place_extras import Extras
 from progress import Progress
@@ -194,7 +196,14 @@ def screen_place(history, gray, settings):
 
 
 def uses_picture(settings):
-    return settings.place_scheme.startswith("screen:") or settings.pixel_scroll
+    return settings.place_scheme.startswith(("screen:", "learned:")) or settings.pixel_scroll
+
+
+def picture_place(history, gray, settings):
+    """The place of the drawn picture (and the history a screen scheme extends)."""
+    if settings.place_scheme.startswith("learned:"):
+        return learned_places.place(gray, settings.place_scheme.removeprefix("learned:")), history
+    return screen_place(history, gray, settings)
 
 
 PIXEL_SHIFT_MOST, STATUS_ROWS, POOR_MATCH = 16, 40, 0.5  # status bars usually sit in the top rows; they don't scroll
@@ -336,7 +345,7 @@ def place_of_state(emulator, state, settings):
         return hand_made_place(emulator.view(state), settings)
     emulator.load(state)
     emulator.run(0, 1, picture=True)
-    return screen_place((), emulator.gray(), settings)[0]
+    return picture_place((), emulator.gray(), settings)[0]
 
 
 def room_of(place):
@@ -779,7 +788,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                       + (carried if level >= len(grids(settings)) - settings.coarse_holdings else ())
                       for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
         elif uses_picture(settings):
-            place, history = screen_place(history, emulator.gray(), settings)
+            place, history = picture_place(history, emulator.gray(), settings)
         else:
             place = hand_made_place(memory, settings)
         place += (zlib.crc32(emulator.nametable(state)),) if settings.place_nametable else ()

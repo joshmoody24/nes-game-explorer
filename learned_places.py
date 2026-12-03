@@ -1,0 +1,37 @@
+"""
+Places from a learned "fewest moves apart" distance on screenshots (FINDINGS 2026-12-03). A small network maps the
+drawn picture (every 8th pixel each way) to a vector whose distances approximate how many moves apart two moments are;
+a place is a grid cell of that vector's top principal directions.
+
+Model file (.npz): w0, b0, w1, b1, ... (the network, gelu between layers), mean and directions (principal directions of
+its outputs on the training pictures), cell (grid cell width, in its log-steps units).
+Settings.place_scheme "learned:<model file>".
+"""
+import functools
+
+import numpy as np
+
+
+@functools.cache
+def model(path):
+    data = np.load(path)
+    layers = [(data[f"w{n}"], data[f"b{n}"]) for n in range(len([k for k in data.files if k.startswith("w")]))]
+    return layers, data["mean"], data["directions"], float(data["cell"])
+
+
+def gelu(x):
+    return 0.5 * x * (1 + np.tanh(0.7978845608 * (x + 0.044715 * x ** 3)))
+
+
+def embed(gray, path):
+    """gray: Emulator.gray() (brightness 0-1, every 4th pixel); the network saw it as uint8, every 2nd of those."""
+    layers, _, _, _ = model(path)
+    h = (gray * 255).astype(np.uint8)[::2, ::2].reshape(-1) / 255.0
+    for w, b in layers[:-1]:
+        h = gelu(h @ w + b)
+    return h @ layers[-1][0] + layers[-1][1]
+
+
+def place(gray, path):
+    _, mean, directions, cell = model(path)
+    return ("learned",) + tuple(int(v) for v in np.floor((embed(gray, path) - mean) @ directions.T / cell))
