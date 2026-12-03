@@ -9,7 +9,7 @@ import numpy as np
 
 from emulator import Emulator
 from explorers import ROM
-from metroid import MAP_X, MAP_Y, at
+from metroid import MAP_X, MAP_Y, ROOM_Y, at
 
 MINUTES = float(os.environ.get("BENCH_MINUTES", 3.0))
 MAX_FRAMES = int(float(os.environ.get("BENCH_MAX_FRAMES", 0)))  # e.g. 3e6 (about 14 hours of play); 0 = time budget only
@@ -71,7 +71,15 @@ def boss_damage(start_hp):
     return progress
 
 
-PROGRESS = {"kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
+def climb(start_row, start_y):
+    """A shaft climb's progress: the most pixels any save got above the start, in column 11 (map row * 240 + on-screen y)."""
+    def progress(views, test):
+        heights = [int(v[MAP_Y]) * 240 + int(v[ROOM_Y]) for v in views if brinstar(v) and int(v[MAP_X]) == 11]
+        return max(0, start_row * 240 + start_y - min(heights)) if heights else 0
+    return progress
+
+
+PROGRESS = {"shaft-climb": climb(13, 97), "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
             "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here
 
 if __name__ == "__main__":
