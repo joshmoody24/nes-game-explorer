@@ -20,7 +20,7 @@ import shutil
 import sys
 import time
 import zlib
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -714,6 +714,7 @@ def parse_arguments():
     parser.add_argument("name")
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=18)
+    parser.add_argument("--prefetch", type=int, default=1, help="tasks queued per worker (2+: workers don't wait on the main process)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--keep-saves", type=int, default=0, help="on resume, keep states of up to N saves, dropping the least valuable first (see most_valuable); replaces --prune-recent")
@@ -908,18 +909,20 @@ def main():
     recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
-    # The path to each worker's start state, as it was when assigned: the archive may replace that state
-    # (with a shorter path) while the worker explores from it.
-    start_paths = [None] * explorers.count
+    # The paths to each worker's queued start states, as they were when assigned: the archive may replace a state
+    # (with a shorter path) while the worker explores from it. With --prefetch N each worker holds N tasks, so it
+    # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
+    start_paths = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
         index = archive.choose(rng)
-        start_paths[worker_index] = archive.paths[index]
+        start_paths[worker_index].append(archive.paths[index])
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates)
 
-    for worker_index in range(explorers.count):
-        assign(worker_index)
+    for _ in range(args.prefetch):
+        for worker_index in range(explorers.count):
+            assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
     first_line = None  # the first metrics line, the baseline for --stop-at-gain
     deadline = started + args.minutes * 60
@@ -944,7 +947,7 @@ def main():
                 frames += segment.frames
                 progress.merge(segment.progress)
                 gaps.extend(segment.gaps)
-                start_path = start_paths[worker_index]
+                start_path = start_paths[worker_index].popleft()
                 outcomes = []
                 for place, (stored, length, held, position, look, capability) in segment.found.items():
                     outcomes.append(archive.offer(place, None, held, segment.start, capability=capability, style=segment.style, stored=stored,
