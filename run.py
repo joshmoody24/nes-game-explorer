@@ -53,13 +53,15 @@ def last_complete(name):
 
 
 def pin_code(name, ref):
-    """runs/<name>/code: a worktree of this repo at ref, with the untracked inputs (ROM, cached states) and runs/ linked."""
+    """runs/<name>/code: a worktree of this repo at ref, with the untracked inputs (ROM, cached states) and outputs
+    (runs/, videos/) linked to the repo's."""
     code = RUNS / name / "code"
     if not code.exists():
         subprocess.run(["git", "-C", str(REPO), "worktree", "add", "-q", "--detach", str(code), "HEAD"], check=True)
-        for linked in ("roms", "cache"):
-            (code / linked).symlink_to(REPO / linked)
-        (code / "runs").symlink_to(RUNS)
+    (REPO / "videos").mkdir(exist_ok=True)
+    for linked, target in (("roms", REPO / "roms"), ("cache", REPO / "cache"), ("videos", REPO / "videos"), ("runs", RUNS)):
+        if not (code / linked).exists():
+            (code / linked).symlink_to(target)
     subprocess.run(["git", "-C", str(REPO), "fetch", "-q", "--all"], check=False)
     subprocess.run(["git", "-C", str(code), "checkout", "-q", "--detach", ref], check=True)
     return code
