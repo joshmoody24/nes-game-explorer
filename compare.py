@@ -34,7 +34,7 @@ MIN_SEEDS_BETTER, MIN_SEEDS_SETTLE = 6, 8  # "better" needs fewer: a wrong "bett
 MARGIN_SHARE = 0.1  # a score difference under 10% of the baseline's mean isn't worth having
 MAX_FRAMES = int(float(os.environ.get("BENCH_MAX_FRAMES", 2e6)))
 RUN_MEMORY = os.environ.get("COMPARE_RUN_MEMORY", "1500M")  # per run: a scheme whose places explode kills only itself
-COMMON = "--turbo --repeat-probability 0.99 --repeat-spread 0.09 --novel-values --keep-more 4217,263 --workers 1"
+COMMON = "--workers 1"  # everything else comes from the arms, so a generic arm carries no hand-named bytes
 
 
 def map_cells(emulator, states):
