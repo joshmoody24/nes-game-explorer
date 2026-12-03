@@ -6,6 +6,7 @@ import zlib
 
 import pytest
 
+import checkpoints
 import go_explore
 from emulator import Emulator
 from explorers import ROM, Settings, sprite_look, supplies
@@ -60,3 +61,14 @@ def test_a_compacted_store_still_matches(run, monkeypatch):
         if archive.states.live(i):
             assert supplies(emulator.view(zlib.decompress(archive.states[i])), settings) == archive.supplies[i]
     archive.states.path.unlink()
+
+
+def test_resume_keeps_attention_history_and_room_order(run):
+    """A resumed save keeps how often it was tried and what its tries created; rooms keep their order of activity."""
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
+    live = [i for i in range(len(saved["places"])) if saved["states"].live(i)]
+    archive = go_explore.resumed_archive([run], Settings(place_scheme="hand", keep_more="4217,263"), emulator)
+    assert sum(archive.times_chosen) == sum(saved["times_chosen"][i] for i in live) > 0
+    assert sum(archive.children) == sum(saved["children"][i] for i in live) > 0
+    assert list(archive.room_order)[:len(saved["room_order"])] == list(saved["room_order"])

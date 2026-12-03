@@ -501,7 +501,18 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
         archive.routes = routes
     look_of_id = {number: look for look, number in saved.get("look_ids", {}).items()}
     looks = [look_of_id.get(n) for n in saved.get("look_of", [])]
+    # A save's attention history carries over (Josh, Dec 3: worth keeping), and so does the rooms' order of activity:
+    # re-offering the saves in index order would otherwise reset the one and scramble the other.
+    history = {name: saved[name] for name in ("times_chosen", "children", "productive", "deaths") if saved.get(name) is not None}
+    order, activity = dict(archive.room_order), archive.activity
+
+    def carry_history(index, rows_before):
+        if len(archive.places) > rows_before:
+            for name, values in history.items():
+                getattr(archive, name)[len(archive.places) - 1] = values[index]
+
     for index in (i for i in range(count) if live[i]):
+        rows_before = len(archive.places)
         archive.generation = generations[index]
         # A save's place, supplies and look were stored with it: recomputing them meant decompressing every
         # state (~60 s of a 1M-save resume). Older checkpoints without them still decompress.
@@ -509,6 +520,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
                 and index < len(looks) and looks[index] is not None):
             archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
                           style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index], supersede=False)
+            carry_history(index, rows_before)
             continue
         stored, state = ((source, index) if in_store else source[index], zlib.decompress(source[index])) if compressed else (None, source[index])
         memory = emulator.view(state)
@@ -517,6 +529,9 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "learned") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory), supersede=False)
+        carry_history(index, rows_before)
+    archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
+    archive.activity = max(activity, archive.activity)
 
 
 class Recordings:
