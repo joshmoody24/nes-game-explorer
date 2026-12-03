@@ -14,13 +14,9 @@ import checkpoints
 
 # Changes on purpose only, with the reason: 2026-12-02, saves became rows that are only added (a better visit is a new
 # row, the beaten one retired), so the archive keeps retired rows: 177 saves bb7934959738c76a -> 673 d68b5738486c2de9.
-# 2026-12-03, the reference run uses the full run's proven settings (about to become built in): -> 295 3c799215cd97dc4f.
+# 2026-12-03, the reference run uses the full run's proven settings (since built in): -> 295 3c799215cd97dc4f.
 REFERENCE = "295 saves 3c799215cd97dc4f"
-REFERENCE_RUN = ("refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1 "
-                 "--keep-more 4217,263 "
-                 "--kind-shares --supersede-records "
-                 "--measure-momentum 2 --novelty 1 --keep-saves 1000000 --productivity 1 "
-                 "--dominated-weight 0.1 --learn-shares 0.05 --prefetch 2").split()
+REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1 --keep-more 4217,263".split()
 
 
 def fingerprint(run):

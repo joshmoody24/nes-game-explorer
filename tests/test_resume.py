@@ -10,9 +10,7 @@ import go_explore
 from emulator import Emulator
 from explorers import ROM, Settings, sprite_look, supplies
 
-FLAGS = ("--keep-more 4217,263 --place-scheme hand --kind-shares --supersede-records --measure-momentum 2 --novelty 1 "
-         "--keep-saves 1000000 --productivity 1 --dominated-weight 0.1 --layer-frontier 0.3 --learn-shares 0.05 "
-         "--start-state cache/power-on.state --seed 1").split()
+FLAGS = "--keep-more 4217,263 --place-scheme hand --layer-frontier 0.3 --start-state cache/power-on.state --seed 1".split()
 
 
 def explore(run, minutes, *extra):

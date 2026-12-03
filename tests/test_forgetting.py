@@ -18,7 +18,6 @@ def test_records_to_keep_keeps_extremes_and_newest():
 
 def test_superseding_during_a_chunk_keeps_the_best_fight(tmp_path):
     archive = Archive(states=StateStore(tmp_path / "states.bin"))
-    archive.supersede_records = True
     for value in [96, 80, 50, 13, 40, 60, 70]:
         archive.offer(record(value), b"state", ())
     alive = {p[3] for p, active in zip(archive.places, archive.active) if active}

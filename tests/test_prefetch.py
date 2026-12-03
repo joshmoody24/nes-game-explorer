@@ -1,4 +1,4 @@
-"""Workers holding two tasks don't deadlock when big messages cross on a pipe (--prefetch, Dec 2: the main process
+"""Workers holding two tasks don't deadlock when big messages cross on a pipe (go_explore.PREFETCH, Dec 2: the main process
 blocked sending a second task while the worker blocked sending its result; froze a 1M-save run until killed)."""
 import signal
 import zlib

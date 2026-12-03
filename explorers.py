@@ -433,7 +433,7 @@ def worker(connection, settings, seed, index):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = KnownPlaces()
-    # A reader thread takes tasks off the pipe as they arrive: with --prefetch the main process sends the next task
+    # A reader thread takes tasks off the pipe as they arrive: with go_explore's PREFETCH the main process sends the next task
     # while this worker sends back a result, and two big messages crossing on a pipe deadlocked them.
     tasks = queue.SimpleQueue()
 

@@ -10,9 +10,8 @@ from emulator import Emulator
 from explorers import ROM
 from views import Facts, Grid
 
-FLAGS = ("--place-scheme scroll:16,32 --place-levels 4 "
-         "--player-per-axis 1 --player-world --steps-per-segment 50 --keep-more none "
-         "--start-state cache/power-on.state --seed 1 --workers 1").split()
+FLAGS = ("--place-scheme scroll:16,32 --place-levels 4 --player-per-axis 1 --player-world --steps-per-segment 50 "
+         "--keep-more none --start-state cache/power-on.state --seed 1 --workers 1").split()
 
 
 def test_grid_view_matches_the_explorer(tmp_path):

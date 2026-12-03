@@ -68,16 +68,13 @@ class Archive:
     productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
     cached_pools: tuple = None  # (archive size, pools with running sums, uses) reused by choose
     last_pool: str = None  # the pool of the latest choice
-    learn_shares: float = 0.0  # --learn-shares FLOOR (see learned_share); 0: fixed shares
     pool_results: dict = field(default_factory=dict)  # pool -> [recent tries, recent new places], fading (see credit)
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
-    productivity: float = 0.0  # weight saves by ((1 + saves their tries created) / (1 + times chosen)) ** this
     place_level: Column = field(default_factory=Column)  # each place number's grid level (Settings.place_levels), else 0
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
-    measure_momentum: float = 0.0  # --measure-momentum: record saves weigh (records their measure has set) ** this
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
     # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a save's
     # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
@@ -88,22 +85,17 @@ class Archive:
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     records_per_measure: list = field(default_factory=list)  # per measure: records it has set
     records_total: int = 0  # sum of records_per_measure
-    # --novelty P: saves weigh 1 / (saves sharing their look) ** P; a look is the set of sprite tiles on screen.
-    novelty: float = 0.0
     look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
     look_counts: list = field(default_factory=list)
     layer_frontier: float = 0.0  # --layer-frontier (see weights)
-    dominated_weight: float = 1.0  # --dominated-weight (see weights)
     updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
     # Fading (--fade-power): each visit's generation is the chain stall count when it was found; older generations weigh
     # less. A stall turns attention to what's new without dropping the old (items left behind).
     generations: Column = field(default_factory=Column)
     generation: int = 0
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
-    supersede_records: bool = False  # --supersede-records: keep only the RECORDS_KEPT newest records per measure
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
-    kind_shares: bool = False  # --kind-shares: map places and records each get half of the attention
     fade_power: float = 0.0  # a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
     def state(self, i):
@@ -122,8 +114,9 @@ class Archive:
         self.look_counts[number] += 1
         return number
 
-    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None):
-        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
+    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True):
+        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
+        save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
         seen_before = place in self.known
         if seen_before:
@@ -180,7 +173,7 @@ class Archive:
         self.active.append(True)
         self.deaths.append(0 if inherited is None else self.deaths[inherited])
         self.productive.append(0 if inherited is None else self.productive[inherited])
-        if self.supersede_records and is_record(place):
+        if supersede and is_record(place):
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
             # exist, older ones have done their job (they were ~2/3 of a late archive): retire all but records_to_keep.
             records = self.records_of_measure.setdefault(measure(place), [])
@@ -251,40 +244,36 @@ class Archive:
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
         merit = active / (1 + np.array(self.times_chosen)) ** CHOICE_POWER / np.maximum(visits_per_place[place_of], 1)
-        if self.dominated_weight != 1:
-            # Don't keep reloading the old save: a save whose spot another save reached holding at least as much of
-            # everything weighs this much. Soft, because more isn't always the milestone it looks like.
-            merit = merit * np.where(self.outheld(active), self.dominated_weight, 1.0)
-        if self.measure_momentum:
-            # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
-            # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
-            records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-            merit = merit * records_set[np.array(self.measure_of)] ** self.measure_momentum
-        if self.novelty:
-            counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
-            merit = merit * counts[np.array(self.look_of)] ** -self.novelty
+        # Don't keep reloading the old save: one whose spot another save reached holding at least as much of everything
+        # weighs less. Soft, because more isn't always the milestone it looks like.
+        merit = merit * np.where(self.outheld(active), DOMINATED_WEIGHT, 1.0)
+        # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
+        # and stopped is likely noise.
+        records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
+        merit = merit * records_set[np.array(self.measure_of)] ** MEASURE_MOMENTUM
+        counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
+        merit = merit * counts[np.array(self.look_of)] ** -NOVELTY
         if self.fade_power:
             merit = merit / (1 + self.generation - np.array(self.generations)) ** self.fade_power
         if any(self.place_level):
             # Every grid size at once: each level gets an equal share, split over that level's places.
             level = np.array(self.place_level)
             merit = merit * (1 / (level.max() + 1) / np.bincount(level))[level[place_of]]
-        if self.productivity:
-            # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing
-            # cools (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
-            merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** self.productivity
+        # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
+        # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
+        merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
         return merit
 
     def pools(self):
         """
-        Named sets of saves that share attention, each with a fixed share; inside a pool, saves weigh by merit.
-        Returns [(name, share, member rows, weights over them summing to 1)], shares summing to 1.
+        Named sets of saves that share attention, each with a learned share (see learned_share); inside a pool, saves
+        weigh by merit. Returns [(name, share, member rows, weights over them summing to 1)], shares summing to 1.
           frontier  (--layer-frontier) take your best kit somewhere it hasn't been: for each kit on the Pareto front,
                     each room bordering it that other saves reached but none with that kit did is one direction;
                     directions get equal parts. Spread per save over ~15K weak frontier saves, Kraid's door got 0.05%.
-          records   (--kind-shares) records; per-room records number in the hundreds of thousands and
-                    otherwise took ~90% of attention
-          map       (--kind-shares) every other save; without --kind-shares, records and map saves are one pool, all
+          records   records: per-room records number in the hundreds of thousands, and in one pool with map saves
+                    they took ~90% of attention
+          map       every other save (all: records and map saves together, until the archive holds both)
         """
         active = np.array(self.active)
         merit = self.merit(active)
@@ -296,16 +285,14 @@ class Archive:
             if len(facing):
                 per_direction = np.bincount(direction[facing], weights=merit[facing])
                 within = merit[facing] / per_direction[direction[facing]] / (per_direction > 0).sum()
-                pools.append(("frontier", self.layer_frontier, facing, within))
-        rest = 1 - sum(share for _, share, _, _ in pools)
-        record = np.array([is_record(p) for p in self.places]) & alive if self.kind_shares else np.zeros(len(alive), bool)
-        kinds = [("records", RECORD_SHARE, record), ("map", 1 - RECORD_SHARE, alive & ~record)] if record.any() and (alive & ~record).any() \
-            else [("all", 1.0, alive)]
-        for name, share, mask in kinds:
+                pools.append(("frontier", facing, within))
+        record = np.array([is_record(p) for p in self.places]) & alive
+        kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
+        for name, mask in kinds:
             members = np.flatnonzero(mask)
-            pools.append((name, rest * share, members, merit[members] / merit[members].sum()))
-        if self.learn_shares:
-            pools = [(name, self.learned_share(name, [p[0] for p in pools]), members, within) for name, _, members, within in pools]
+            pools.append((name, members, merit[members] / merit[members].sum()))
+        names = [name for name, _, _ in pools]
+        pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
         return [(name, share / total, members, within) for name, share, members, within in pools]
 
@@ -319,10 +306,10 @@ class Archive:
         self.pool_results[pool] = [tries + 1, found + new_places]
 
     def learned_share(self, name, names):
-        """With --learn-shares FLOOR: each pool gets FLOOR, and the rest in proportion to its recent new places per try.
-        The floor keeps every pool alive: what pays rarely (a boss fight, in the records) may matter most."""
+        """Each pool gets SHARE_FLOOR, and the rest in proportion to its recent new places per try. The floor keeps every
+        pool alive: what pays rarely (a boss fight, in the records) may matter most."""
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
-        return self.learn_shares + (1 - self.learn_shares * len(names)) * rate[name] / sum(rate.values())
+        return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
     def weights(self):
         """Each save's chance of being chosen next, all pools together (for analysis; choose draws pool by pool)."""
@@ -359,13 +346,19 @@ class Archive:
         return np.concatenate([direction, np.full(len(self.places) - len(direction), -1, np.int64)])
 
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
-RECORD_SHARE = 0.5  # with --kind-shares: the records' share of attention (map saves get the rest)
-RECORDS_KEPT = 2  # with --supersede-records: newest records kept per measure (room, byte), besides its lowest and highest
+DOMINATED_WEIGHT = 0.1  # an outheld save's weight: +55-68% new map places, 0.01 no better (FINDINGS "Copies of the map")
+MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
+NOVELTY = 1  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
+PRODUCTIVITY = 1  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this (FINDINGS "Death as a strategy")
+SHARE_FLOOR = 0.05  # each pool's least share of attention (FINDINGS "Learned pool shares")
+KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
+PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
+RECORDS_KEPT = 2  # newest records kept per measure (room, byte), besides its lowest and highest
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
 COMPACT_WASTE = 1e9  # a resumed store over twice its live states' size plus this many bytes is compacted (storage.py)
-SHARE_MEMORY = 20_000  # with --learn-shares: a try's result counts for about this many tries (a few minutes on the unit)
+SHARE_MEMORY = 20_000  # a try's result counts for about this many tries (a few minutes on the unit)
 
 
 def cumulative_of(weights):
@@ -442,7 +435,7 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), keep_saves=0, store=None):
+def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
@@ -451,13 +444,13 @@ def resumed_archive(run_names, settings, emulator, firsts=(0,), keep_saves=0, st
     """
     archive = Archive()
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
-        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, keep_saves=keep_saves, store=store)
+        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store)
     if archive.states.path.exists() and archive.states.path.stat().st_size > 2 * archive.states.live_bytes() + COMPACT_WASTE:
         archive.states = archive.states.compacted(archive.states.path.with_name(f"{archive.states.path.stem.split('.')[0]}-{int(time.time())}.bin"))
     return archive
 
 
-def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves=0, store=None):
+def _resume_into(archive, run_name, settings, emulator, first, graft, store=None):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
     source = saved["states"]  # a StateStore, or (checkpoints before Dec 2) a list of the states themselves
@@ -484,16 +477,16 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         archive.room_order.pop(room, None)
         archive.room_order[room] = found_at
         archive.activity = max(archive.activity, found_at)
-    # Live saves keep their state; a retired record (--supersede-records) or a pruned save (--keep-saves) joins the
+    # Live saves keep their state; a retired record (superseded) or a pruned save (KEEP_SAVES) joins the
     # known table: no state, no route, but finding its place again isn't new.
     # Only saves with a state compete for the keep slots (a retired record's extreme value keeps nothing, and pushed out
     # the live save at the measure's best: Kraid's 50 HP save went, the stateless 39 stayed); stateless ones still count
     # toward which measures are moving.
     stateless = [p for i, p in enumerate(places) if p is not None and not has_state(i)]
     live_places = [p if has_state(i) else None for i, p in enumerate(places)]
-    kept = (most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
-                          keep_saves, list(saved.get("known", {})) + stateless) if keep_saves else None)
-    live = [i >= first and has_state(i) and (kept is None or i in kept) for i in range(count)]
+    kept = most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
+                         KEEP_SAVES, list(saved.get("known", {})) + stateless)
+    live = [i >= first and has_state(i) and i in kept for i in range(count)]
     for place, visit in saved.get("known", {}).items():
         archive.remember(place, visit)
     for i in range(first, count):
@@ -515,7 +508,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         if (compressed and places[index] is not None and supplies_of[index] is not None
                 and index < len(looks) and looks[index] is not None):
             archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
-                          style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index])
+                          style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index], supersede=False)
             continue
         stored, state = ((source, index) if in_store else source[index], zlib.decompress(source[index])) if compressed else (None, source[index])
         memory = emulator.view(state)
@@ -523,7 +516,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "learned") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
-                      style=styles[index], stored=stored, look=sprite_look(memory))
+                      style=styles[index], stored=stored, look=sprite_look(memory), supersede=False)
 
 
 class Recordings:
@@ -592,14 +585,8 @@ def save_furthest(run_dir, archive, emulator):
 
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
-    archive.productivity = args.productivity
     archive.fade_power, archive.generation = args.fade_power, args.generation
-    archive.measure_momentum = args.measure_momentum
-    archive.novelty = args.novelty
-    archive.dominated_weight = args.dominated_weight
-    archive.layer_frontier, archive.learn_shares = args.layer_frontier, args.learn_shares
-    archive.kind_shares = args.kind_shares
-    archive.supersede_records = args.supersede_records
+    archive.layer_frontier = args.layer_frontier
 
 
 def parse_arguments():
@@ -607,25 +594,16 @@ def parse_arguments():
     parser.add_argument("name")
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=18)
-    parser.add_argument("--prefetch", type=int, default=1, help="tasks queued per worker (2+: workers don't wait on the main process)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--credit-better", action="store_true",
                         help="a try that beats a kept save at a known place counts as a find, like a new place (productivity, learned shares)")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
-    parser.add_argument("--keep-saves", type=int, default=0, help="on resume, keep states of up to N saves, dropping the least valuable first (see most_valuable)")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
-    parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
-    parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
-    parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
-    parser.add_argument("--learn-shares", type=float, default=0.0, help="pools' shares follow their recent new places per try, each at least this")
     parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for the strongest kits' unexplored neighbouring rooms, equal per (kit, room)")
-    parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
-    parser.add_argument("--measure-momentum", "--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
-    parser.add_argument("--productivity", type=float, default=0.0, help="weight saves by their rate of creating new saves ** this; 0 is off")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--familiar", default="", help="runs whose choices count as already spent here: novelty is judged against all earlier experience, not just this run")
@@ -721,7 +699,7 @@ def main():
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.keep_saves, args.store)
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
@@ -744,7 +722,7 @@ def main():
     explorers = Explorers(args.workers, settings, args.seed)
 
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
-    # worker explores from it). With --prefetch N each worker holds N tasks, so it
+    # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
@@ -755,7 +733,7 @@ def main():
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates)
 
-    for _ in range(args.prefetch):
+    for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
@@ -789,7 +767,7 @@ def main():
                 outcomes = []
                 for place, (stored, length, held, position, look) in segment.found.items():
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
-                                                  look=look if archive.novelty else None, path=
+                                                  look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(zlib.decompress(stored))):
