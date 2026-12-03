@@ -97,8 +97,14 @@ def screen_place(history, gray, settings):
     return ("screen", history), history
 
 
+def learned_model(settings):
+    """The model file of a learned place scheme ("learned:<file>"), else None."""
+    return settings.place_scheme.removeprefix("learned:") if settings.place_scheme.startswith("learned:") else None
+
+
 def uses_picture(settings):
-    return settings.place_scheme.startswith(("screen:", "learned:"))
+    model = learned_model(settings)
+    return settings.place_scheme.startswith("screen:") or (model is not None and not learned_places.reads_ram(model))
 
 
 def picture_place(history, gray, settings):
@@ -176,6 +182,8 @@ def place_of_state(emulator, state, settings):
     """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
     if settings.place_scheme.startswith("scroll:"):
         return scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
+    if learned_model(settings) and not uses_picture(settings):
+        return learned_places.ram_place(emulator.memory(state), learned_model(settings))
     if not uses_picture(settings):
         return hand_made_place(emulator.view(state), settings)
     emulator.load(state)
@@ -334,6 +342,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                       for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
         elif uses_picture(settings):
             place, history = picture_place(history, emulator.gray(), settings)
+        elif learned_model(settings):
+            place = learned_places.ram_place(full_memory, learned_model(settings))
         else:
             place = hand_made_place(memory, settings)
         length = start_path_length + step + 1

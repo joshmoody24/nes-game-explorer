@@ -4,12 +4,24 @@ drawn picture (every 8th pixel each way) to a vector whose distances approximate
 a place is a grid cell of that vector's top principal directions.
 
 Model file (.npz): w0, b0, w1, b1, ... (the network, gelu between layers), mean and directions (principal directions of
-its outputs on the training pictures), cell (grid cell width, in its log-steps units).
+its outputs on the training data), cell (grid cell width, in its log-steps units). A model with ram_keep and ram_mode
+reads system RAM instead of the picture: each kept byte's value and whether it differs from its usual value.
 Settings.place_scheme "learned:<model file>".
 """
 import functools
 
 import numpy as np
+
+
+@functools.cache
+def reads_ram(path):
+    return "ram_keep" in np.load(path).files
+
+
+@functools.cache
+def ram_bytes(path):
+    data = np.load(path)
+    return data["ram_keep"], data["ram_mode"]
 
 
 @functools.cache
@@ -36,6 +48,18 @@ def embed(gray, path):
 _recent = {}  # per worker process: picture bytes -> place. Tries from one save replay the same first pictures, and
 # standing still repeats a picture; looking it up is ~100x cheaper than running the network.
 RECENT = 50_000
+
+
+def ram_place(memory, path):
+    """The place of a moment from its system RAM (memory: Emulator.memory, a uint8 array)."""
+    keep, mode = ram_bytes(path)
+    raw = memory[keep]
+    h = np.concatenate([raw, np.where(raw != mode, 255, 0)]).astype(np.float32) / np.float32(255)
+    layers, mean, directions, cell = model(path)
+    for w, b in layers[:-1]:
+        h = gelu(h @ w + b)
+    z = h @ layers[-1][0] + layers[-1][1]
+    return ("learned",) + tuple(int(v) for v in np.floor((z - mean) @ directions.T / cell))
 
 
 def place(gray, path):
