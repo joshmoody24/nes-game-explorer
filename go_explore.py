@@ -31,7 +31,7 @@ from column import Column
 from emulator import Emulator
 import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, capability_of, holdings, place_of_state, player_step, sprite_look
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, holdings, place_of_state, player_step, sprite_look
 from metroid import permanent_progress, progress_key, start_game
 from progress import Progress
 
@@ -103,12 +103,7 @@ class Archive:
     # less. A stall turns attention to what's new without dropping the old (items left behind).
     generations: Column = field(default_factory=Column)
     generation: int = 0
-    # --favor-capable: a visit weighs capable_fade ** (the most capability any visit has - its own). Capability: the
-    # rank of each --capable-bytes value among the values seen for that byte, summed (capacities and item flags only
-    # rise, so a higher rank is more). After a pickup, attention goes to the lineage that made it.
-    capability: list = field(default_factory=list)
     styles: list = field(default_factory=list)  # each visit's inherited button odds (Settings.style_mutation), or None
-    capable_fade: float = 1.0
     supersede_records: bool = False  # --supersede-records: keep only the RECORDS_KEPT newest records per measure
     record_lines: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     kind_shares: bool = False  # --kind-shares: map places and records each get half of the attention
@@ -130,7 +125,7 @@ class Archive:
         self.look_counts[number] += 1
         return number
 
-    def offer(self, place, state, held, parent=-1, path=None, position=None, capability=(), style=None, stored=None, look=None):
+    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
         seen_before = place in self.known
@@ -150,7 +145,6 @@ class Archive:
             self.states[slot], self.paths[slot], self.holdings[slot] = stored or zlib.compress(state, 1), path, held
             self.positions[slot] = position
             self.generations[slot] = self.generation
-            self.capability[slot] = capability
             self.styles[slot] = style
             self.parents[slot] = parent
             if self.look_of[slot] >= 0:
@@ -183,7 +177,6 @@ class Archive:
         self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (a resume)
         self.positions.append(position)
         self.generations.append(self.generation)
-        self.capability.append(capability)
         self.styles.append(style)
         self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] != "record" else 0)
         self.parents.append(parent)
@@ -287,10 +280,6 @@ class Archive:
             if record.any() and not record.all():
                 weights = np.where(record, self.record_share * weights / weights[record].sum(),
                                    (1 - self.record_share) * weights / weights[~record].sum())
-        if self.capable_fade != 1.0:
-            values = np.array(self.capability).reshape(len(self.capability), -1)
-            capability = sum(np.searchsorted(np.unique(column), column) for column in values.T)
-            weights = weights * self.capable_fade ** (capability.max() - capability)
         if self.fade_power:
             weights = weights / (1 + self.generation - np.array(self.generations)) ** self.fade_power
         if any(self.place_level):
@@ -478,22 +467,21 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         archive.routes = routes
     look_of_id = {number: look for look, number in saved.get("look_ids", {}).items()}
     looks = [look_of_id.get(n) for n in saved.get("look_of", [])]
-    capabilities = saved.get("capability") or []
     for index in (i for i in range(count) if live[i]):
         archive.generation = generations[index]
-        # A save's place, holdings, capability and look were stored with it: recomputing them meant decompressing every
+        # A save's place, holdings and look were stored with it: recomputing them meant decompressing every
         # state (~60 s of a 1M-save resume). Older checkpoints without them still decompress.
-        if (compressed and places[index] is not None and holdings_of[index] is not None and index < len(capabilities)
+        if (compressed and places[index] is not None and holdings_of[index] is not None
                 and index < len(looks) and looks[index] is not None):
             archive.offer(places[index], None, holdings_of[index], path=paths[index], position=positions[index],
-                          capability=capabilities[index], style=styles[index], stored=saved["states"][index], look=looks[index])
+                          style=styles[index], stored=saved["states"][index], look=looks[index])
             continue
         stored, state = (saved["states"][index], zlib.decompress(saved["states"][index])) if compressed else (None, saved["states"][index])
         memory = emulator.view(state)
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=paths[index], position=positions[index], capability=capability_of(memory, settings),
+                      state, holdings(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory))
 
 
@@ -571,7 +559,6 @@ def configure_archive(archive, args):
     archive.novelty, archive.depth_share = args.novelty, args.depth_share
     archive.dominated_weight = args.dominated_weight
     archive.record_share, archive.layer_frontier = args.record_share, args.layer_frontier
-    archive.capable_fade = args.favor_capable
     archive.kind_shares = args.kind_shares
     archive.supersede_records = args.supersede_records
 
@@ -589,7 +576,6 @@ def parse_arguments():
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--coarse-bias", type=float, default=1.0, help="with grid levels: level L gets attention in proportion to this ** L (1 = equal)")
     parser.add_argument("--player-cache", help="a JSON file: reuse the player bytes found there, or save them there once found")
-    parser.add_argument("--favor-capable", type=float, default=1.0, help="a visit weighs this ** (most capability - its own); see --capable-bytes")
     parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
@@ -742,8 +728,7 @@ def main():
     else:
         archive = Archive()
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=archive.routes.add(ROOT, b""),
-                      capability=capability_of(memory, settings))
+        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=archive.routes.add(ROOT, b""))
     archive.familiar = familiar_counts(args.familiar, start, emulator)
     configure_archive(archive, args)
     progress = Progress()
@@ -794,8 +779,8 @@ def main():
                 gaps.extend(segment.gaps)
                 start_path = start_paths[worker_index].popleft()
                 outcomes = []
-                for place, (stored, length, held, position, look, capability) in segment.found.items():
-                    outcomes.append(archive.offer(place, None, held, segment.start, capability=capability, style=segment.style, stored=stored,
+                for place, (stored, length, held, position, look) in segment.found.items():
+                    outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look if archive.novelty else None, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:

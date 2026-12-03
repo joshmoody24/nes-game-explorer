@@ -135,8 +135,7 @@ class Settings:
     # With grid levels: the coarsest level's places also hold each hoarded amount (keep_more) rounded to a power of
     # two, so a save carrying more into an area explored empty-handed is new there, and its lineage gets attention.
     coarse_holdings: int = 0  # how many of the coarsest levels hold it (0: off)
-    carried_bytes: str = ""
-    capable_bytes: str = ""  # memory() indices whose bit lengths sum to a state's capability (go_explore --favor-capable)  # with coarse_holdings: these memory() indices instead of keep_more's
+    carried_bytes: str = ""  # with coarse_holdings: these memory() indices instead of keep_more's
     ability_evidence: bool = False  # with abilities: accumulate tests across places instead of one test per byte
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
@@ -900,15 +899,10 @@ def sprite_look(memory):
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
 
 
-def capability_of(memory, settings):
-    """The Settings.capable_bytes values of a state (see go_explore.Archive.capability)."""
-    return tuple(int(memory[int(b)]) for b in settings.capable_bytes.split(",") if b)
-
-
 def worker(connection, settings, seed, index):
     """
     Explores from the saves the main process sends. States travel compressed both ways, and each find arrives already
-    described (look, capability): compressing and reading them in the main process took a third of its time on a big
+    described (its look): compressing and reading them in the main process took a third of its time on a big
     archive while the workers waited.
     """
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
@@ -928,7 +922,7 @@ def worker(connection, settings, seed, index):
         for place, visit in updates:
             known.add(place, visit)
         segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style)
-        segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)), capability_of(emulator.view(state), settings))
+        segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
         connection.send(segment)
 
