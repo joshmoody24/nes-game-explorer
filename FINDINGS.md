@@ -2039,3 +2039,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   5-6K places, but ran at 7.6K frames/s (embedding ~140 us per step, a picture every step), so they hit compare's
   20-minute run cap before 10M frames and before writing a checkpoint: scored 0 (invalid). Run cap now settable
   (COMPARE_RUN_MINUTES). The float32 change made no speed difference (143 vs 144 us).
+- **Learned places on the shaft climb** (offline-trained 512-wide encoder, grid cells 2 and 3, 4 seeds x 10M frames,
+  45-min run cap): 0 climbs vs hand 3/4; no save above the start in column 11 (checked again with the climb now
+  measured from the start state). They explore elsewhere (11 rooms, ~5.8K places). Like every picture-only place,
+  a shaft of identical pillars looks the same at every height (offline rows 12/13 shared ~12 places), so climbing
+  shows nothing new. Remembering recent pictures' places: 8.3K -> 19.7K frames/s in a 30 s smoke; ~10.5K in a 2M
+  run with the full option set (fewer repeats as exploration spreads).
