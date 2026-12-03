@@ -120,7 +120,7 @@ for lo, hi in [(0.00005, 0.0002), (0.0001, 0.0005), (0.0005, 0.005)]:
     report(f"N slow bytes {lo:.2%}..{hi:.1%}, low 2 bits dropped", [(m[where] >> 2).tobytes() for m in ram])
 holdings = np.full(len(labels), -1)
 for r_, run in enumerate(RUNS):
-    held = load_run(run)["holdings"]
+    held = load_run(run)["supplies"]
     rows_here = np.flatnonzero((d["run"] == r_) & saves)
     holdings[rows_here] = [hash(tuple(held[s]) if held[s] else ()) for s in d["slot"][rows_here]]
 top4 = [frozenset(np.argsort(-h, kind="stable")[:4]) for h in hist]

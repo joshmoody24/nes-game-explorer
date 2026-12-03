@@ -36,7 +36,7 @@ if __name__ == "__main__":
         rooms = Counter(room(p) for p in places[:n])
         same_place = Counter(tuple(p) for p in places[:n])
         children = Counter(p for p in parents[:n] if p is not None and p >= 0)
-        holdings = np.array([sum(h) if h else 0 for h in saved["holdings"][:n]], float)
+        holdings = np.array([sum(h) if h else 0 for h in saved["supplies"][:n]], float)
         feats = {
             "found-new rate (productive/tries)": productive / np.maximum(chosen, 1),
             "times chosen": chosen,

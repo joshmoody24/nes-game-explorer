@@ -25,7 +25,7 @@ NAMES = ["rarely chosen", "holdings", "danger", "surprise rate", "death rate", "
 
 def features(emulator, saved):
     chosen = np.array(saved["times_chosen"], float)
-    held = np.array([sum(h) if len(h) else 0 for h in saved.get("holdings", [()] * len(chosen))], float)
+    held = np.array([sum(h) if len(h) else 0 for h in saved.get("supplies", [()] * len(chosen))], float)
     dangers = np.array(saved.get("dangers") or [danger.score("cache/danger-model.pkl", emulator.memory(s))
                                                  for s in saved["states"]], float)
     tries = 1 + chosen

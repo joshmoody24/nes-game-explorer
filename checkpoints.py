@@ -5,6 +5,7 @@ streams. Decompressing to one buffer and unpickling it held both at once (twice 
 """
 import pickle
 import zlib
+from dataclasses import dataclass
 from pathlib import Path
 
 CHUNK = 1 << 24
@@ -52,11 +53,20 @@ class _Deflating:
         self._file.write(self._deflate.flush())
 
 
+# Names a checkpoint's fields had before (old -> today's words, see places.py): load renames them, so no reader has to.
+RENAMED = {"holdings": "supplies", "line_of": "measure_of", "line_ids": "measure_ids", "line_records": "records_per_measure",
+           "record_lines": "records_of_measure", "line_momentum": "measure_momentum"}
+
+
 def load(path, raw_states=True):
     """A checkpoint as plain data, its states raw (go_explore keeps them compressed: see Archive.states_compressed).
     raw_states=False leaves them as stored: decompressing all at once held ~3x the archive (go_explore's resume)."""
     with open(path, "rb") as file:
         data = pickle.load(_Inflating(file))
+    if isinstance(data, dict):
+        for old, new in RENAMED.items():
+            if old in data and new not in data:
+                data[new] = data.pop(old)
     if raw_states and isinstance(data, dict) and data.get("states_compressed"):
         data["states"] = [zlib.decompress(s) if s else b"" for s in data["states"]]  # b"": a retired record (freed)
         data["states_compressed"] = False
@@ -75,3 +85,49 @@ def save(path, data, level=1):
         pickle.dump(data, writer, protocol=pickle.HIGHEST_PROTOCOL)
         writer.close()
     temporary.rename(path)
+
+
+@dataclass
+class Saves:
+    """
+    A run's saves as stored, for scripts: one row per save (retired and pruned rows included; a live one has a state).
+    The stable way to read a checkpoint: these names, not the archive's internals.
+    """
+    places: list  # see places.py
+    states: list  # compressed; b"" for a retired or pruned save
+    paths: list  # route ids into routes, or None
+    supplies: list  # see explorers.supplies
+    times_chosen: list  # tries started from each save
+    children: list  # saves each save's tries created
+    parents: list  # row of the save whose try found each one (-1: none; reset at each resume)
+    generations: list
+    routes: object  # routes.Routes
+    known: dict  # pruned places -> (supplies, path length)
+    config: dict  # the run's config.json
+
+    def live(self):
+        return [i for i, state in enumerate(self.states) if state]
+
+    def state(self, i):
+        return zlib.decompress(self.states[i])
+
+    def buttons(self, i):
+        """Action indices from the run's start state to save i."""
+        return bytes(self.routes.buttons(self.paths[i]))
+
+    def path_length(self, i):
+        return self.routes.length[self.paths[i]]
+
+
+def open_saves(run):
+    """The saves of runs/<run> (a run, or a chain's chunk like "ac-m42/c03")."""
+    import json
+    from routes import Routes
+    data = load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
+    count = len(data["states"])
+    config_path = Path("runs") / run / "config.json"
+    return Saves(places=data["places"], states=data["states"], paths=data.get("paths") or [None] * count,
+                 supplies=data.get("supplies") or [None] * count, times_chosen=list(data.get("times_chosen", [0] * count)),
+                 children=list(data.get("children", [0] * count)), parents=list(data.get("parents", [-1] * count)),
+                 generations=list(data.get("generations", [0] * count)), routes=Routes.from_data(data), known=data.get("known", {}),
+                 config=json.loads(config_path.read_text()) if config_path.exists() else {})

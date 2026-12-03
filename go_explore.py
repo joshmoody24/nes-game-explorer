@@ -477,7 +477,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
     positions = saved.get("positions") or [None] * count  # without them a resumed try restarts at its cell's corner
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
-    supplies_of = saved.get("supplies") or saved.get("holdings") or [None] * count  # "holdings": before Dec 2
+    supplies_of = saved.get("supplies") or [None] * count
     # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance),
     # each with the number of its latest find; older checkpoints without numbers get their rank.
     saved_order = saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None)
@@ -667,13 +667,8 @@ def prepare_run_dir(args, settings):
     if run_dir.exists():
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
-    (run_dir / "config.json").write_text(json.dumps(
-        {"minutes": args.minutes, "workers": args.workers, "seed": args.seed, "resume": args.resume,
-         "start_state": args.start_state,
-         "record": args.record,
-         "stop_after_stall": args.stop_after_stall, "generation": args.generation}
-        | dataclasses.asdict(settings),
-        indent=2))
+    # Every flag (vars(args) holds the explorer Settings' flags too), so a run can be read and redone from its folder.
+    (run_dir / "config.json").write_text(json.dumps(vars(args) | dataclasses.asdict(settings), indent=2))
     return run_dir
 
 
