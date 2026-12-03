@@ -33,6 +33,16 @@ def embed(gray, path):
     return h @ layers[-1][0] + layers[-1][1]
 
 
+_recent = {}  # per worker process: picture bytes -> place. Tries from one save replay the same first pictures, and
+# standing still repeats a picture; looking it up is ~100x cheaper than running the network.
+RECENT = 50_000
+
+
 def place(gray, path):
-    _, mean, directions, cell = model(path)
-    return ("learned",) + tuple(int(v) for v in np.floor((embed(gray, path) - mean) @ directions.T / cell))
+    key = (gray * 255).astype(np.uint8)[::2, ::2].tobytes()
+    if key not in _recent:
+        if len(_recent) >= RECENT:
+            _recent.clear()
+        _, mean, directions, cell = model(path)
+        _recent[key] = ("learned",) + tuple(int(v) for v in np.floor((embed(gray, path) - mean) @ directions.T / cell))
+    return _recent[key]
