@@ -2009,3 +2009,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   only 73% purity at 4.8K places (rows 12/13 share 12 places); context (2-3 rounds) + camera moved since the stretch
   began 85-87% at 16-17K places, rows 12/13 still share 12-16. Distance from where a stretch began isn't consistent
   (stretches start wherever a route entered them), so it doesn't separate the shaft either.
+- **Context + tracked camera** (offline, per sample): 85-88% purity at 14-17K places; context alone 25% (round 0) ->
+  66-69% (2-4 rounds); camera alone 73% at 4.8K. Rows 12/13 still share 11-15 places, but that score is unfair to
+  position-based places (adjacent rows always share the cells their boundary cuts through). Better check: tracked y
+  minus the game's truth (map row * 240 + on-screen y) along a route: changes by more than 16 px between consecutive
+  samples ~700-900 times per route, and route medians differ by 2,200 px. The camera loses its place at every room
+  change (jumps are dropped), so it isn't one coordinate system across rooms: the landmark-corrected map is needed.
