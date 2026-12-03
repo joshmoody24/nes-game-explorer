@@ -2002,3 +2002,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   places, none shared). 16x14 starts finer (20K places, 81%) and separates them after one round; 4x4 never fully does.
   Caveats: labels depend on the direction a route took (37 places per room at round 3, vs ~14 for PCA at 6K places),
   and purity at equal place counts still needs a fair side-by-side.
+- **Context places, honest scoring** (Dec 3, per sample instead of per visit: a long uniform stretch counted once per
+  visit before, which flattered context). Picture + last 3/6 looks as live places on the shaft climb (4 seeds, 10M):
+  0 climbs, -210 px/seed vs hand; few places (55-216 in several seeds): climbing a shaft of identical pillars never
+  changes the coarse look, so the history never grows and nothing looks new. Offline per sample (120 routes): camera
+  only 73% purity at 4.8K places (rows 12/13 share 12 places); context (2-3 rounds) + camera moved since the stretch
+  began 85-87% at 16-17K places, rows 12/13 still share 12-16. Distance from where a stretch began isn't consistent
+  (stretches start wherever a route entered them), so it doesn't separate the shaft either.
