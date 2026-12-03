@@ -9,6 +9,8 @@ so keeping a worker in sync just means sending the updates logged since its last
 
 import json
 import os
+import queue
+import threading
 import zlib
 from pathlib import Path
 from dataclasses import dataclass
@@ -912,7 +914,16 @@ def worker(connection, settings, seed, index):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = KnownPlaces()
-    while (task := connection.recv()) is not None:
+    # A reader thread takes tasks off the pipe as they arrive: with --prefetch the main process sends the next task
+    # while this worker sends back a result, and two big messages crossing on a pipe deadlocked them.
+    tasks = queue.SimpleQueue()
+
+    def read_tasks():
+        while (task := connection.recv()) is not None:
+            tasks.put(task)
+        tasks.put(None)
+    threading.Thread(target=read_tasks, daemon=True).start()
+    while (task := tasks.get()) is not None:
         start, start_state, start_path_length, start_place, start_position, start_style, updates = task
         for place, visit in updates:
             known.add(place, visit)
