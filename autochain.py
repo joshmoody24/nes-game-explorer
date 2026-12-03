@@ -6,7 +6,7 @@ layer discovered first, in the whole chain. Older rooms are dropped: carrying th
 already done.
 Usage: [CONTINUE_RUN=<run> CONTINUE_AFTER=<index>] python autochain.py <name> <start.state> <chunks> [go_explore options...]
 """
-import json, os, pickle, shutil, subprocess, sys, zlib
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 
 import checkpoints
@@ -19,10 +19,9 @@ from explorers import ROM
 CHUNK_MINUTES = float(os.environ.get("CHUNK_MINUTES", 3.0))
 HOLDINGS = (4217, 263)  # the bytes --keep-more hoards (missiles, energy)
 MULTISTART = os.environ.get("MULTISTART") == "1"
-# FADE=f: no layers or restart picks. A stall raises the generation instead: everything found so far weighs f times
-# less from then on (go_explore --fade), so attention moves to what's new while old saves stay reachable.
-FADE = float(os.environ.get("FADE", 0))
-FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old weighs 1 / (1 + g) ** FADE_POWER
+# FADE_POWER=p: no layers or restart picks. A stall raises the generation instead: saves g stalls old weigh
+# 1 / (1 + g) ** p (go_explore --fade-power), so attention moves to what's new while old saves stay reachable.
+FADE_POWER = float(os.environ.get("FADE_POWER", 0))
 
 
 # FRONTIER_SHARE=s: after a stall, one focused chunk explores from only the saves in the share s of rooms with the most
@@ -32,9 +31,6 @@ FADE_POWER = float(os.environ.get("FADE_POWER", 0))  # instead: g stalls old wei
 FRONTIER_SHARE = float(os.environ.get("FRONTIER_SHARE", 0))
 # FRONTIER_EVENTS=e: the rooms of the most recent share e of meaningful finds instead (as many rooms as that takes).
 FRONTIER_EVENTS = float(os.environ.get("FRONTIER_EVENTS", 0))
-# THOROUGH_EVERY=k: every k-th chunk is a thoroughness pass (go_explore --cell-uniform: equal attention per spot), to comb
-# visited rooms for what random wandering passes by (25 of 30 tanks and missile packs were in visited rooms, uncollected).
-THOROUGH_EVERY = int(os.environ.get("THOROUGH_EVERY", 0))
 # FOCUS_ALWAYS=1: a focused chunk after every chunk, not only stalls: on both test archives a focused chunk beat a
 # whole-archive chunk at the same frames on every seed (more new map cells, more of Kraid's room, 1.4-3x the speed).
 FOCUS_ALWAYS = os.environ.get("FOCUS_ALWAYS") == "1"
@@ -171,14 +167,10 @@ if __name__ == "__main__":
     Path("cache/auto").mkdir(parents=True, exist_ok=True)
     merged, report = [], None
 
-    def explore(new_run, run, resume_after, thorough=False):
+    def explore(new_run, run, resume_after):
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
-        if thorough:
-            args += ["--cell-uniform"]
         if run:
             args += ["--resume", run, "--resume-after", str(resume_after)]
-        if FADE:
-            args += ["--fade", str(FADE), "--generation", str(layer)]
         if FADE_POWER:
             args += ["--fade-power", str(FADE_POWER), "--generation", str(layer)]
         if history:
@@ -191,7 +183,7 @@ if __name__ == "__main__":
     for chunk in range(chunks):
         new_run = f"{name}/c{chunk:02d}"
         args = ["python", "-u", "go_explore.py", new_run, "--minutes", str(CHUNK_MINUTES), "--start-state", start] + extra
-        explore(new_run, run, resume_after, thorough=THOROUGH_EVERY > 0 and chunk % THOROUGH_EVERY == THOROUGH_EVERY - 1)
+        explore(new_run, run, resume_after)
         for done in merged:  # the chunk just run has taken them in
             shutil.rmtree(Path("runs") / done, ignore_errors=True)
         merged = []
@@ -203,18 +195,18 @@ if __name__ == "__main__":
         print(f"chunk {chunk}: {new_run} rooms {m['rooms']} areas {m['areas']} items {m['items']} bosses {m.get('bosses')} "
               f"| {found} new discoveries, {m['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''}", flush=True)
         report = report_progress(name, report)
-        if (FADE or FADE_POWER) and chunk >= 2:
+        if FADE_POWER and chunk >= 2:
             # A fading chain resumes each chunk from the one before, and every save's path runs from the start state, so
             # older chunks' archives (0.5 GB+ each) are dead weight; runs/ has a disk cap.
             shutil.rmtree(Path("runs") / f"{name}/c{chunk - 2:02d}", ignore_errors=True)
-        if stalled and (FADE or FADE_POWER) and found == 0:
+        if stalled and FADE_POWER and found == 0:
             # Age is counted in discoveries: a chunk that found nothing gives nothing new to turn to, and ageing everything
             # anyway narrowed attention to the last few saves (generation 58 after a dry spell: tunnel vision).
             print("  nothing new: generation stays", flush=True)
             run, resume_after, previous_found = new_run, 0, None
-        elif stalled and (FADE or FADE_POWER):
+        elif stalled and FADE_POWER:
             layer += 1
-            oldest = FADE ** layer if FADE else (1 + layer) ** -FADE_POWER
+            oldest = (1 + layer) ** -FADE_POWER
             print(f"  generation {layer}: the oldest saves now weigh {oldest:g} of new ones", flush=True)
             run, resume_after, previous_found = new_run, 0, None
         elif stalled and MULTISTART:
@@ -242,7 +234,7 @@ if __name__ == "__main__":
             kept = in_child(_frontier_subset, new_run, subset, FRONTIER_SHARE, FRONTIER_EVENTS)
             if not kept:  # the newest rooms hold no live save (a tiny archive): nothing to focus on
                 shutil.rmtree(Path("runs") / subset, ignore_errors=True)
-                print(f"  no focused chunk: no live saves in the newest rooms", flush=True)
+                print("  no focused chunk: no live saves in the newest rooms", flush=True)
                 continue
             explore(focused, subset, 0)
             shutil.rmtree(Path("runs") / subset, ignore_errors=True)
