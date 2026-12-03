@@ -26,7 +26,6 @@ from emulator import Emulator
 import learned_places
 
 from metroid import ENERGY_TANKS, GAME_MODE, GAME_OVER, ITEMS, MAP_X, MAP_Y, MAX_MISSILES, ROOM_X, ROOM_Y, area_of, at
-from place_extras import Extras
 from progress import Progress
 
 ROM = "roms/metroid.nes"
@@ -86,12 +85,6 @@ class Settings:
     player_y_sprite: bool = False
     player_y_screen: bool = False  # diagnostic: the height byte is a screen y even when the x byte counts on the background
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
-    # Experimental add-ons to scroll places, comma-separated (see place_extras.py), and what they learned at run start.
-    place_extras: str = ""
-    byte_picker: str = "sticky"
-    extra_bytes: str = ""
-    common_tiles: str = ""
-    reference_state: str = ""  # file of the run's start save (the fuzzy add-on hashes RAM relative to it)
     # Every grid size at once: >1 files each save under this many scroll places, the block (and player step) doubling
     # each level (("room", screen x, screen y, L, ...): see explore). A save is new if new at any level; go_explore shares attention evenly across levels.
     place_levels: int = 1
@@ -338,9 +331,7 @@ def scroll_place(position, settings):
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
     if settings.place_scheme.startswith("scroll:"):
-        extras = Extras(emulator, settings, Path(settings.reference_state).read_bytes() if settings.reference_state else state)
-        return (scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator, state, emulator.view(state), settings), settings)
-                + extras.part(state, emulator.view(state), extras.start(("start",))))
+        return scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator, state, emulator.view(state), settings), settings)
     if not uses_picture(settings):
         return hand_made_place(emulator.view(state), settings)
     emulator.load(state)
@@ -600,7 +591,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             width = 2 + len([b for b in settings.player_bytes.split(",") if b])  # scroll x, y, then the player bytes
             keys = list(dict.fromkeys(p[:1 + width] for p in known.radius_places))
             centers = np.array([k[1:] for k in keys], np.int64).reshape(len(keys), width)
-        carry = _extras(emulator, settings).start(start_place)
+        carry = {"probe_frames": 0}
         last_block = tuple(p // 32 for p in position)
         previous_gray = None
         previous_memory_for_bits = None
@@ -662,8 +653,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             previous_scroll = scroll
             if jump:
                 position = stitched(position, scroll, emulator.nametable(state), scroll_block(settings))
-            probe_block = tuple(p // 32 for p in position)  # probe add-ons rerun only when this coarse block changes
-            extra = _extras(emulator, settings).part(state, memory, carry, probe_block, position)
+            extra = ()
             if settings.item_bits:
                 global _bits_cleared
                 if previous_memory_for_bits is not None:
@@ -869,7 +859,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                    died, None if style is None else np.asarray(style, np.float16).tobytes())
 
 
-_worker_extras = None  # per worker process: the place add-ons (they precompute weights once)
 _worker_macros = None
 
 
@@ -879,14 +868,6 @@ def _macros(settings):
     if _worker_macros is None:
         _worker_macros = json.loads(Path(settings.macros).read_text()) if settings.macros else []
     return _worker_macros
-
-
-def _extras(emulator, settings):
-    global _worker_extras
-    if _worker_extras is None:
-        reference = Path(settings.reference_state).read_bytes() if settings.reference_state else emulator.save()
-        _worker_extras = Extras(emulator, settings, reference)
-    return _worker_extras
 
 
 class KnownPlaces:

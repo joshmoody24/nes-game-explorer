@@ -29,7 +29,6 @@ import numpy as np
 from column import Column
 
 from emulator import Emulator
-import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, place_of_state, player_step, sprite_look, supplies
 from metroid import permanent_progress, progress_key, start_game
@@ -767,13 +766,6 @@ def main():
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
         if args.player_cache:
             Path(args.player_cache).write_text(json.dumps({k: getattr(settings, k) for k in ("player_bytes", "player_x_scrolled", "player_y_screen")}))
-    if settings.milestones and not settings.reference_state:
-        settings = dataclasses.replace(settings, reference_state=args.start_state or "")
-    if settings.place_extras:
-        share = np.load("cache/poke_share.npy") if settings.byte_picker == "poke" else None
-        learned = place_extras.pick(emulator, start, np.random.default_rng(args.seed), settings, share)
-        settings = dataclasses.replace(settings, reference_state=args.start_state or "", **learned)
-        print(f"place add-ons {settings.place_extras}: {learned}", flush=True)
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
