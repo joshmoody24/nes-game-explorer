@@ -4,6 +4,7 @@ documented addresses and exist only to check that the generic ones aren't mislea
 this is ever shown to the agent.
 """
 
+import zlib
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -42,7 +43,7 @@ class Progress:
         self.ever_down |= before & ~after
 
     def see(self, memory, nametable):
-        self.layouts.add(hash(nametable))
+        self.layouts.add(zlib.crc32(nametable))  # not hash(): bytes hash differently in each worker process
         if memory[GAME_MODE] != PLAYING:
             return
         self.rooms.add((area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X])))
