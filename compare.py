@@ -14,7 +14,7 @@ Usage: python compare.py <name> "baseline=<args>" "arm1=<args>" ["arm2=<args>" .
 Env: COMPARE_PARALLEL (runs at once, default 15), COMPARE_ROUND (seeds per round, default 4), COMPARE_MAX_SEEDS (32),
 BENCH_MAX_FRAMES (cap per wall run, default 2e6).
 """
-import json, os, pickle, subprocess, sys, threading, zlib
+import json, os, shutil, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -55,7 +55,7 @@ def run_once(name, label, args, wall, seed):
     subprocess.run(["tools/capped", RUN_MEMORY, "python", "-u", "go_explore.py", run, "--minutes", "60", "--seed", str(seed), "--start-state", start,
                     "--stop-when", wall, "--max-frames", str(MAX_FRAMES)] + COMMON.split() + args.split(),
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   env={**os.environ, "PYTHONHASHSEED": "0", "LONG": "compare run", "LONG_MINUTES": os.environ.get("COMPARE_RUN_MINUTES", "20")})
+                   env={**os.environ, "PYTHONHASHSEED": "0", "LONG": "compare run", "LONG_MINUTES": str(RUN_MINUTES)})
     if not (directory / "checkpoint.pkl.z").exists():
         cached.parent.mkdir(parents=True, exist_ok=True)
         cached.write_text(json.dumps({"frames": "crashed", "cells": 0}))  # e.g. killed at RUN_MEMORY: counts as not breaking the wall
@@ -69,6 +69,30 @@ def run_once(name, label, args, wall, seed):
     cached.write_text(json.dumps({"frames": frames, "cells": cells}))
     (directory / "checkpoint.pkl.z").unlink()  # the result is all a comparison needs; checkpoints are big
     return frames, cells
+
+
+RUN_MINUTES = float(os.environ.get("COMPARE_RUN_MINUTES", "20"))
+
+
+def preflight(name, arms, walls):
+    """Each arm, before any real run: its options parse, a short run writes a checkpoint and a metrics line, and its
+    speed fits MAX_FRAMES in the run time cap. A broken arm used to score as a real result ("crashed": 0)."""
+    for label, args in arms.items():
+        run = Path("runs") / "compare" / name / "preflight" / label
+        shutil.rmtree(run, ignore_errors=True)
+        started = time.perf_counter()
+        done = subprocess.run(["tools/capped", RUN_MEMORY, "python", "-u", "go_explore.py", str(run.relative_to("runs")), "--minutes", "5", "--seed", "1",
+                               "--start-state", WALLS[walls[0]][0], "--max-frames", "100000"] + COMMON.split() + args.split(),
+                              capture_output=True, text=True, env={**os.environ, "PYTHONHASHSEED": "0"})
+        lines = [json.loads(l) for l in (run / "metrics.jsonl").read_text().splitlines()] if (run / "metrics.jsonl").exists() else []
+        if done.returncode or not (run / "checkpoint.pkl.z").exists() or not lines:
+            sys.exit(f"preflight: arm {label} failed (exit {done.returncode}):\n{done.stderr[-2000:]}")
+        speed = lines[-1]["frames"] / max(time.perf_counter() - started, 1e-9)
+        minutes = MAX_FRAMES / speed / 60
+        print(f"preflight {label}: ok, ~{speed:,.0f} frames/s with startup, {MAX_FRAMES / 1e6:.0f}M frames in ~{minutes:.0f} of {RUN_MINUTES:.0f} min", flush=True)
+        if minutes > RUN_MINUTES:
+            sys.exit(f"preflight: arm {label} would need ~{minutes:.0f} min per run, over the {RUN_MINUTES:.0f} min cap (COMPARE_RUN_MINUTES)")
+        shutil.rmtree(run, ignore_errors=True)
 
 
 def bootstrap(differences, rng, draws=10000):
@@ -89,6 +113,7 @@ if __name__ == "__main__":
     print(f"{name}: baseline {baseline} vs {list(arms)[1:]}, walls {walls}, cap {MAX_FRAMES / 1e6:.1f}M frames", flush=True)
     results, cells, verdicts, rng = {}, {}, {}, np.random.default_rng(0)
     rivals = [label for label in arms if label != baseline]
+    preflight(name, arms, walls)
     for round_ in range(MAX_SEEDS // ROUND):
         open_pairs = [(label, wall) for label in rivals for wall in walls if (label, wall) not in verdicts]
         if not open_pairs:
@@ -100,6 +125,9 @@ if __name__ == "__main__":
         with ThreadPoolExecutor(PARALLEL) as pool:
             for job, (frames, reached) in zip(jobs, pool.map(lambda j: run_once(name, j[0], arms[j[0]], j[1], j[2]), jobs)):
                 results[job], cells[job] = frames, reached
+        crashed = [job for job in jobs if results[job] == "crashed"]
+        if crashed:  # a crash isn't "didn't break the wall": stop rather than score it as 0
+            sys.exit(f"runs crashed (no checkpoint; e.g. the memory or time cap): {crashed}")
         print(f"--- after {seeds[-1]} seeds", flush=True)
         for label, wall in open_pairs:
             seen = sorted(s for l, w, s in results if l == label and w == wall)
