@@ -62,6 +62,7 @@ class Settings:
     # Diagnostic, Metroid-specific: grid places on the game's own coordinates (map cell * screen + position in it)
     # instead of tracked ones, to tell bad coordinates from bad grain or save choice (audit, Dec 3).
     true_world: bool = False
+    anchor_rooms: bool = False  # experiment: after a room load the camera is placed by what the load shows (anchored)
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
@@ -174,6 +175,23 @@ def moved(position, previous_scroll, scroll, block):
         move = (s - q + r // 2) % r - r // 2
         return p + (move if abs(move) <= CUT else (move + block // 2) % block - block // 2)
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
+
+
+def room_load(previous_scroll, scroll):
+    """Whether the camera jumped (a room load) rather than moved; a flip of exactly one name table is no jump."""
+    return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
+
+
+ANCHOR_SPACING = 1 << 16  # px between rooms' anchored origins: far more than any room is wide
+
+
+def anchored(scroll, nametable):
+    """Where the camera is put after a room load (Settings.anchor_rooms): an origin that depends only on what the load
+    shows (the scroll it lands on and the background it draws), plus that scroll. Entering a room by the same door
+    always gives the same coordinates, whatever route led there; tracked coordinates kept every load's lost remainder,
+    so one spot had as many coordinates as routes had loads (FINDINGS 2026-12-03, the 2x2)."""
+    key = zlib.crc32(bytes(nametable) + bytes(f"{scroll}", "ascii"))
+    return tuple(ANCHOR_SPACING * (key >> (16 * axis) & 0xFFFF) + s for axis, s in enumerate(scroll))
 
 
 def scroll_place(position, settings):
@@ -329,7 +347,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            if settings.anchor_rooms and room_load(previous_scroll, scroll):
+                position = anchored(scroll, emulator.nametable(state))
+            else:
+                position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
