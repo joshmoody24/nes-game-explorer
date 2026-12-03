@@ -77,9 +77,9 @@ def pin_code(name, ref):
     return code
 
 
-def explore(code, settings, run, resume, generation):
+def explore(code, settings, run, resume, generation, seed):
     """One chunk: go_explore from the pinned code, resuming [(run, first save to take)]. Returns its last metrics line."""
-    command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]),
+    command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]), "--seed", str(seed),
                "--start-state", settings["start_state"], "--store", str(store_of(run.split("/")[0]))] + settings["flags"]
     if resume:
         command += ["--resume", ",".join(r for r, _ in resume), "--resume-after", ",".join(str(first) for _, first in resume)]
@@ -184,7 +184,7 @@ def run(name):
         chunk = f"{name}/c{number:02d}"
         for half_done in (RUNS / name).glob(f"[cf]{number:02d}*"):  # what a crash left of this chunk
             shutil.rmtree(half_done, ignore_errors=True)
-        metrics = explore(code, settings, chunk, resume, state["generation"])
+        metrics = explore(code, settings, chunk, resume, state["generation"], seed=2 * number)
         now = discoveries(chunk, settings.get("count_records", False))
         found = len(now - seen)
         seen |= now
@@ -207,7 +207,7 @@ def run(name):
             kept = focus(code, name, number, settings["focus_share"])
             subset, focused = f"{name}/f{number:02d}-start", f"{name}/f{number:02d}"
             if kept:
-                explore(code, settings, focused, [(subset, 0)], state["generation"])
+                explore(code, settings, focused, [(subset, 0)], state["generation"], seed=2 * number + 1)
                 (RUNS / focused / "subset_size").write_text(str(kept))
                 seen |= discoveries(focused, settings.get("count_records", False))
                 if passed_goal(focused):
