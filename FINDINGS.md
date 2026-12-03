@@ -2097,3 +2097,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   clean factorial (tracked + picked bytes / tracked + game bytes / camera only, 4 seeds, running); then pick y by
   sprite matching instead of breaking ties by index; then anchoring only on power-on -> first shaft. Guards to add:
   compare prints each arm's picked bytes and flags and warns on ties; fixes list the past entries they make stale.
+- **Clean factorial** (shaft climb, 4 seeds, 10M; player-byte conventions now detected for forced bytes): tracked
+  camera + picked bytes (81, 6) 0/4; tracked camera + the game's bytes (0x30E/0x30D, detected as background-relative)
+  1/4 (+42 px/seed, 95% -2 to +119); camera only (no player part) 0/4; true coordinates (earlier) 4/4. So the junk y
+  byte isn't the whole gap either. Offline, tracked height minus the game's (map row * 240 + 0x30D) along hand routes
+  sits at one offset 80% of the time with a second cluster 240 px off; but the "truth" itself jumps ~280 px at row
+  boundaries (map row and 0x30D don't change on the same step), so it isn't a clean reference. Confirming true vs
+  tracked (game bytes) with 8 seeds.
