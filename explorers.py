@@ -88,33 +88,9 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = False
-    # Milestones: how many inventory-like bytes now differ from the run's start state is part of the place, so new
-    # inventory (an item picked up, a capacity raised) makes places new again, as hand places' items fields do.
-    # Inventory-like = novel_values' rare bytes never seen back at their start value and with few distinct values.
-    milestones: bool = False
-    # Item bits: bits set since warm-up that this worker has never seen cleared, in bytes that matter when poked; their
-    # count is part of the place. Inventory bits only ever get set; timers and toggles clear sooner or later.
-    item_bits: bool = False
-    item_bits_coarse: bool = False  # attach the item-bit count only to the coarsest grid level, not to every level
-    # Which item bits are set, not how many: a junk bit and a real item then make different keys (a count lets a save
-    # holding the item land on places held by saves whose junk bit gave the same count).
-    item_bits_identity: bool = False
-    # Learned inventory (ability test): the first time a rarely changing byte changes, try random play from the current
-    # save with the byte as it is and reset to its warm-up value; if the reset clearly shrinks where play reaches, the
-    # byte is an ability or an item, and its value joins every place (like hand places' items fields). Learns from the
-    # examples a run meets; assumes nothing about items being permanent. Probe frames count toward the budget.
-    abilities: bool = False
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    # With grid levels: the coarsest level's places also hold each hoarded amount (keep_more) rounded to a power of
-    # two, so a save carrying more into an area explored empty-handed is new there, and its lineage gets attention.
-    coarse_holdings: int = 0  # how many of the coarsest levels hold it (0: off)
-    carried_bytes: str = ""  # with coarse_holdings: these memory() indices instead of keep_more's
-    ability_evidence: bool = False  # with abilities: accumulate tests across places instead of one test per byte
-    # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
-    # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
-    milestone_holdings: bool = False
     hand_inventory: bool = True  # diagnostic: False drops items, tanks and missiles from hand-made places
 
 
@@ -287,79 +263,6 @@ _last_values = {}  # per worker process, with room_rarity: (room, byte) -> its v
 _room_changes = {}  # per worker process, with room_rarity: room -> (how often each byte changed there, steps watched)
 WARMUP_STEPS = 2000  # steps a worker watches before it trusts its change rates
 _change_counts, _steps_watched = None, 0  # per worker process: how often each memory byte changed
-_milestone_bytes, _milestone_values, _not_milestones = set(), {}, set()  # per worker process (Settings.milestones)
-_poke_share = None
-_inventory, _ability_tested = [], set()  # per worker process: learned inventory bytes, bytes already tested
-ABILITY_RATE, ABILITY_SHARE, ABILITY_ROLLOUTS, ABILITY_STEPS = 0.001, 0.25, 12, 60
-# Evidence over time (Settings.ability_evidence): a byte is retested at new places, at most ABILITY_TESTS times,
-# ABILITY_GAP steps apart; adopted once its best loss reaches ABILITY_ADOPT without ever collapsing reach (a reset that
-# loses more than ABILITY_COLLAPSE broke the game: not an ability).
-ABILITY_TESTS, ABILITY_GAP, ABILITY_ADOPT, ABILITY_COLLAPSE = 8, 500, 0.08, 0.8
-ABILITY_WATCH, ABILITY_RARE, ABILITY_STANDOUT = 20000, 0.0005, 2.0  # judge rarity over a long window; adopt only a byte
-# whose best score is at least ABILITY_STANDOUT times every other candidate's (one clear winner, not a fixed bar)
-_ability_evidence = {}  # byte -> [losses], plus the step of its last test
-INVENTORY_VALUES = 4  # inventory takes few values; a byte seen taking more is a state, and leaves the inventory
-_inventory_values = {}
-_candidate_bytes = set()
-_bits_cleared = None  # per worker process: every bit ever seen going 1 -> 0 (Settings.item_bits)
-_bits_first_set = None  # per worker process: step each bit was first seen set (vs the warm-up reference), or -1
-ITEM_PERSIST = 5000  # steps a bit must stay set, never cleared anywhere, before it counts: toggles drop out first
-
-
-def _matters_loose(b):
-    """Poking b changes the future at all (5%+ of saves): bytes that never matter can't be abilities."""
-    global _poke_share
-    if _poke_share is None:
-        _poke_share = np.load("cache/poke_share.npy") if Path("cache/poke_share.npy").exists() else np.ones(2048 + 8192)
-    return _poke_share[b] >= 0.05
-
-
-def _reach_set(emulator, state, settings, seed, carry):
-    """The (player x, player y, screen) positions random play reaches from state; its frames count as probes."""
-    rng, buttons, seen = np.random.default_rng(seed), actions(settings.turbo), set()
-    player = [int(b) for b in settings.player_bytes.split(",") if b][:2]
-    for _ in range(ABILITY_ROLLOUTS):
-        emulator.load(state)
-        action = rng.integers(pickable(buttons))
-        for _ in range(ABILITY_STEPS):
-            if rng.random() > 0.9:
-                action = rng.integers(pickable(buttons))
-            emulator.run(buttons[action], FRAMES_PER_STEP)
-            now = emulator.save()
-            view = emulator.view(now)
-            seen.add(tuple(int(view[b]) // 8 for b in player) + tuple(s // 64 for s in emulator.scroll(now)))
-    carry["probe_frames"] += ABILITY_ROLLOUTS * ABILITY_STEPS * FRAMES_PER_STEP
-    return seen
-
-
-def ability_share(emulator, state, byte, earlier, settings, carry, seed):
-    """The share of positions random play reaches from state that it loses with byte reset to its earlier value."""
-    reset = bytearray(state)
-    reset[int(emulator.state_offsets([byte])[0])] = earlier
-    base, without = _reach_set(emulator, state, settings, seed, carry), _reach_set(emulator, bytes(reset), settings, seed, carry)
-    # Asymmetric: ground the current value opens that the reset never reaches, minus the reverse. An item opens ground;
-    # an enemy or object state just shifts reach around both ways.
-    return (len(base - without) - len(without - base)) / max(len(base), 1)
-
-
-def _matters_bytes():
-    share = np.load("cache/poke_share.npy") if Path("cache/poke_share.npy").exists() else None
-    return None if share is None else np.where(share >= 0.5, 255, 0).astype(np.uint8)
-
-
-_matters_mask = _matters_bytes()
-
-
-def _matters(b):
-    """Whether poking byte b changes the future in at least half the saves (per-game cache/poke_share.npy, see
-    checks/poke_check.py): inventory does; one-way junk flags mostly don't."""
-    global _poke_share
-    if _poke_share is None:
-        _poke_share = np.load("cache/poke_share.npy") if Path("cache/poke_share.npy").exists() else np.ones(2048 + 8192)
-    return _poke_share[b] >= 0.5
-MILESTONE_VALUES = 3  # a byte taking more values than this is a counter or a state, not inventory
-MILESTONE_RATE = 1e-4  # inventory changes far more rarely than doors or enemy states (which change in every room)
-_reference_memory = None
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records), for novel_values
 PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its records count (junk bytes stop sooner)
 
@@ -379,9 +282,7 @@ def style_values(style):
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
-    global _change_counts, _steps_watched, _records, _reference_memory
-    # Milestones are measured against memory once warm-up ends, not power-on: many bytes are set once while the first
-    # room loads, and against power-on they'd all look like new inventory.
+    global _change_counts, _steps_watched
     died = False
     emulator.load(start_state)
     stay = {tuple(int(v) for v in cell.split(",")) for cell in settings.stay.split(";") if cell}
@@ -417,9 +318,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if scrolling:
         previous_scroll = emulator.scroll(start_state)
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
-        carry = {"probe_frames": 0}
-        previous_memory_for_bits = None
-        item_count = 0
     pressed = bytearray()
     repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
     # A share of tries runs long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try,
@@ -452,8 +350,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 changed = full_memory != previous_memory
                 _change_counts = changed.astype(np.int64) if _change_counts is None else _change_counts + changed
                 _steps_watched += 1
-                if (settings.milestones or settings.item_bits or settings.abilities) and _reference_memory is None and _steps_watched >= WARMUP_STEPS:
-                    _reference_memory = full_memory.copy()
                 if _steps_watched > WARMUP_STEPS:
                     rare = np.flatnonzero(changed & (_change_counts < RARE_CHANGE_RATE * _steps_watched))
                     # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
@@ -468,110 +364,17 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             scroll = emulator.scroll(state)
             position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
-            extra = ()
-            if settings.item_bits:
-                global _bits_cleared
-                if previous_memory_for_bits is not None:
-                    cleared = previous_memory_for_bits & ~full_memory
-                    _bits_cleared = cleared if _bits_cleared is None else (_bits_cleared | cleared)
-                previous_memory_for_bits = full_memory
-                if _reference_memory is not None and _bits_cleared is not None:
-                    global _bits_first_set
-                    set_now = np.unpackbits(full_memory & ~_reference_memory)
-                    if _bits_first_set is None:
-                        _bits_first_set = np.full(set_now.shape, -1, np.int64)
-                    _bits_first_set[(set_now == 1) & (_bits_first_set < 0)] = _steps_watched
-                    settled = (_bits_first_set >= 0) & (_steps_watched - _bits_first_set >= ITEM_PERSIST)
-                    allowed = settled & (np.unpackbits(_bits_cleared) == 0)
-                    if _matters_mask is not None:
-                        allowed &= np.unpackbits(_matters_mask) == 1
-                    item_count = (zlib.crc32(np.flatnonzero(set_now & allowed).astype(np.int32).tobytes())
-                                  if settings.item_bits_identity else int((set_now & allowed).sum()))
-                    extra = extra + ((item_count,) if not settings.item_bits_coarse else ())
-                else:
-                    item_count = 0
-                    extra = extra + ((0,) if not settings.item_bits_coarse else ())
-            if settings.abilities and settings.ability_evidence and _reference_memory is not None:
-                candidates = [b for b in _candidate_bytes if b not in _inventory and full_memory[b] != _reference_memory[b]]
-                for b, value in rare_values:
-                    if (value != _reference_memory[b] and _matters_loose(b) and _steps_watched >= ABILITY_WATCH
-                            and _change_counts[b] <= ABILITY_RARE * _steps_watched):
-                        _candidate_bytes.add(b)
-                for b in list(_candidate_bytes):  # a byte that turns out to change often stops being a candidate
-                    if _change_counts[b] > ABILITY_RARE * _steps_watched:
-                        _candidate_bytes.discard(b)
-                        _ability_evidence.pop(b, None)
-                for b in candidates:
-                    losses, last = _ability_evidence.setdefault(b, ([], -ABILITY_GAP))
-                    if len(losses) >= ABILITY_TESTS or _steps_watched - last < ABILITY_GAP:
-                        continue
-                    losses.append(ability_share(emulator, state, b, int(_reference_memory[b]), settings, carry, len(losses)))
-                    _ability_evidence[b] = (losses, _steps_watched)
-                    emulator.load(state)
-                    if max(losses) >= ABILITY_COLLAPSE:
-                        _ability_evidence[b] = ([1.0] * ABILITY_TESTS, _steps_watched)  # broke the game: never adopt
-                    elif (max(losses) >= ABILITY_ADOPT and b not in _ability_tested
-                          and all(max(losses) >= ABILITY_STANDOUT * max(other) for c, (other, _) in _ability_evidence.items()
-                                  if c != b and other and max(other) < ABILITY_COLLAPSE)):
-                        _ability_tested.add(b)  # adopted once; leaves for good if it takes too many values
-                        _inventory.append(b)
-                        print(f"learned inventory byte {b} after {len(losses)} tests (best loss {max(losses):.0%})", flush=True)
-                for b in list(_inventory):
-                    _inventory_values.setdefault(b, set()).add(int(full_memory[b]))
-                    if len(_inventory_values[b]) > INVENTORY_VALUES:
-                        _inventory.remove(b)
-                extra = extra + tuple(int(full_memory[b]) for b in _inventory)
-            elif settings.abilities and _reference_memory is not None:
-                for b, value in rare_values:
-                    if (b in _ability_tested or value == _reference_memory[b] or not _matters_loose(b)
-                            or _change_counts[b] > ABILITY_RATE * _steps_watched):
-                        continue
-                    _ability_tested.add(b)
-                    if all(ability_share(emulator, state, b, int(_reference_memory[b]), settings, carry, seed) >= ABILITY_SHARE
-                           for seed in (b, b + 7919)):
-                        _inventory.append(b)
-                        print(f"learned inventory byte {b} (value {value}, warm-up value {int(_reference_memory[b])})", flush=True)
-                    emulator.load(state)
-                for b in list(_inventory):
-                    _inventory_values.setdefault(b, set()).add(int(full_memory[b]))
-                    if len(_inventory_values[b]) > INVENTORY_VALUES:
-                        _inventory.remove(b)
-                extra = extra + tuple(int(full_memory[b]) for b in _inventory)
-            if settings.milestones and _reference_memory is not None:
-                # Inventory-like bytes only: rare, never seen back at their start value, few distinct values.
-                for b, value in rare_values:
-                    if b in _not_milestones or _change_counts[b] > MILESTONE_RATE * _steps_watched + 1 or not _matters(b):
-                        continue
-                    seen = _milestone_values.setdefault(b, set())
-                    seen.add(value)
-                    if value == _reference_memory[b] or len(seen) > MILESTONE_VALUES:
-                        _not_milestones.add(b)
-                        _milestone_bytes.discard(b)
-                    else:
-                        _milestone_bytes.add(b)
-                milestone_count = sum(int(full_memory[b] != _reference_memory[b]) for b in _milestone_bytes)
-            else:
-                milestone_count = 0
-            if settings.milestones:
-                if not settings.milestone_holdings:
-                    extra = extra + (milestone_count,)
             values = player_values(memory, settings)
-            if settings.inventory_bytes:
-                extra = extra + tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(","))
+            extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
             if settings.player_world:
                 values, at = (), world_position(position, emulator.scroll(state), memory, settings)
             else:
                 at = position
             place = scroll_place(at, settings) + player_part(values, settings) + extra
-            # What's carried (Settings.coarse_holdings) as a coarse dimension: arriving somewhere old with more is new.
-            carried = (tuple(int(memory[int(b)]).bit_length() for b in settings.carried_bytes.split(",")) if settings.carried_bytes
-                       else tuple(int(h).bit_length() for h in supplies(memory, settings))) if settings.coarse_holdings else ()
             # Each place starts with its room, the screen it's on (SCREEN px of the world): what records, focus and
             # room order count as one room, as a hand-made place's map cell is.
             room = ("room",) + tuple(p // SCREEN for p in at)
             levels = [room + (level,) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
-                      + ((item_count,) if settings.item_bits_coarse and level == len(grids(settings)) - 1 else ())
-                      + (carried if level >= len(grids(settings)) - settings.coarse_holdings else ())
                       for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
         elif uses_picture(settings):
             place, history = picture_place(history, emulator.gray(), settings)
@@ -580,15 +383,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         place += (zlib.crc32(emulator.nametable(state)),) if settings.place_nametable else ()
         length = start_path_length + step + 1
         held = supplies(memory, settings)
-        if scrolling and settings.milestones and settings.milestone_holdings:
-            held = held + (milestone_count,)
-        offers = [(offered, held) for offered in (levels if scrolling else [place])]
         new = False
-        for offered, offered_held in offers:
+        for offered in levels if scrolling else [place]:
             new = new or (offered not in known and offered not in found)
             rivals = known.get(offered, []) + ([(found[offered][2], found[offered][1])] if offered in found else [])
-            if not any(beats(rival, (offered_held, length)) for rival in rivals):
-                found[offered] = (state, length, offered_held, tuple(position) if scrolling else None)
+            if not any(beats(rival, (held, length)) for rival in rivals):
+                found[offered] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
             stale = 0
@@ -597,8 +397,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if settings.stale_steps is not None and stale >= settings.stale_steps:
                 break
         if settings.novel_values:
-            # Records need a room-sized grouping to pile up (PROGRESS_RECORDS one-way records per room). For dead-reckoning
-            # places that's the screen-sized block of the position, not the (much finer) place itself.
+            # Records need a room-sized grouping to pile up (PROGRESS_RECORDS one-way records per room).
             room = room_of(place)
             if settings.room_rarity and changed is not None:
                 # Rarity judged in this room: a boss's health byte is a shared enemy slot that changes all over the map,
@@ -636,8 +435,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             rare_values = []
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
-    probe_frames = carry["probe_frames"] if scrolling else 0  # probes are play too: they count toward the budget
-    return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
+    return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
                    died, None if style is None else np.asarray(style, np.float16).tobytes())
 
 
