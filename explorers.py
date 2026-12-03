@@ -343,7 +343,7 @@ def room_of(place):
 
 @dataclass
 class Segment:
-    """What one stretch of random buttons found: {place: (state, path length from the start, holdings)} for
+    """What one stretch of random buttons found: {place: (state, path length from the start, supplies)} for
     places that were new, or reached by a visit no kept visit beats (see beats)."""
     start: int  # archive index it started from
     found: dict
@@ -356,15 +356,16 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
 
 
-def holdings(memory, settings):
-    """What a state holds of each hoarded byte (see keep_more), divided by its scale."""
+def supplies(memory, settings):
+    """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
+    scale. Not to be confused with a hand-made place's kit (items, tanks, missile capacity: see places.kit)."""
     return tuple(int(memory[int(index)]) / float(scale or 1)
                  for index, _, scale in (item.partition(":") for item in settings.keep_more.split(",") if item and item != "none"))
 
 
 def beats(a, b):
     """
-    Whether visit a = (holdings, path length) makes visit b unnecessary: a holds at least as much of
+    Whether visit a = (supplies, path length) makes visit b unnecessary: a holds at least as much of
     everything, and either more of something or the same with a path no longer.
     """
     (held_a, length_a), (held_b, length_b) = a, b
@@ -761,7 +762,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 place = keys[nearest] + extra
             # What's carried (Settings.coarse_holdings) as a coarse dimension: arriving somewhere old with more is new.
             carried = (tuple(int(memory[int(b)]).bit_length() for b in settings.carried_bytes.split(",")) if settings.carried_bytes
-                       else tuple(int(h).bit_length() for h in holdings(memory, settings))) if settings.coarse_holdings else ()
+                       else tuple(int(h).bit_length() for h in supplies(memory, settings))) if settings.coarse_holdings else ()
             levels = [("level", level) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
                       + ((item_count,) if settings.item_bits_coarse and level == len(grids(settings)) - 1 else ())
                       + (carried if level >= len(grids(settings)) - settings.coarse_holdings else ())
@@ -772,7 +773,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             place = hand_made_place(memory, settings)
         place += (zlib.crc32(emulator.nametable(state)),) if settings.place_nametable else ()
         length = start_path_length + step + 1
-        held = holdings(memory, settings)
+        held = supplies(memory, settings)
         if scrolling and settings.milestones and settings.milestone_holdings:
             held = held + (milestone_count,)
         offers = [(offered, held) for offered in (levels if scrolling else [place])]
@@ -944,7 +945,7 @@ class Explorers:
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates):
         """
-        updates is the main process's full, append-only log of (place, (holdings, path length)) updates. A worker catches up
+        updates is the main process's full, append-only log of (place, (supplies, path length)) updates. A worker catches up
         UPDATES_PER_TASK at a time: the whole 1.4M-entry log in one message left every worker ~0.85 GB at its peak. Until it
         has caught up it only sends back some finds the archive already holds, which the archive then turns away.
         """

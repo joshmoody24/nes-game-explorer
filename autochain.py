@@ -10,7 +10,7 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 
 import checkpoints
-from go_explore import room_of
+from places import room_of
 from routes import Routes
 from controls import FRAMES_PER_STEP
 from emulator import Emulator

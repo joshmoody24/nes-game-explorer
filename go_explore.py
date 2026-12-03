@@ -31,8 +31,9 @@ from column import Column
 from emulator import Emulator
 import place_extras
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, holdings, place_of_state, player_step, sprite_look
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, place_of_state, player_step, sprite_look, supplies
 from metroid import permanent_progress, progress_key, start_game
+from places import has_kit, is_record, kit, location, measure, outholds, room_of, value
 from progress import Progress
 
 RUNS = Path("runs")
@@ -62,7 +63,7 @@ class Archive:
     states_compressed: bool = True
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
-    holdings: list = field(default_factory=list)  # see explorers.holdings
+    supplies: list = field(default_factory=list)  # see explorers.supplies
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     deaths: Column = field(default_factory=Column)  # segments started from each visit that ended in game over
     productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
@@ -83,7 +84,7 @@ class Archive:
     # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
-    known: dict = field(default_factory=dict)  # place -> (holdings, path length) of pruned history: see remember
+    known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
     line_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     line_records: list = field(default_factory=list)  # per measure: records it has set
@@ -98,7 +99,7 @@ class Archive:
     layer_frontier: float = 0.0  # --layer-frontier (see weights)
     record_share: float = 0.5  # --record-share: with kind_shares, the records' share of attention (map places get the rest)
     dominated_weight: float = 1.0  # --dominated-weight (see weights)
-    updates: list = field(default_factory=list)  # append-only (place, (holdings, path length)) log workers sync from
+    updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
     # Fading (--fade-power): each visit's generation is the chain stall count when it was found; older generations weigh
     # less. A stall turns attention to what's new without dropping the old (items left behind).
     generations: Column = field(default_factory=Column)
@@ -134,15 +135,15 @@ class Archive:
                 return None
             del self.known[place]  # a better visit than the pruned one: a live save again (not a discovery)
         visits = self.index.get(place, [])
-        if any(self.active[i] and beats((self.holdings[i], self.path_length(i)), visit) for i in visits):
+        if any(self.active[i] and beats((self.supplies[i], self.path_length(i)), visit) for i in visits):
             return None
-        beaten = [i for i in visits if self.active[i] and beats(visit, (self.holdings[i], self.path_length(i)))]
+        beaten = [i for i in visits if self.active[i] and beats(visit, (self.supplies[i], self.path_length(i)))]
         if beaten:
             # The new visit takes over the first beaten one's slot, so the lists don't fill with dead visits.
             slot, *others = beaten
             for i in others:
                 self.active[i] = False
-            self.states[slot], self.paths[slot], self.holdings[slot] = stored or zlib.compress(state, 1), path, held
+            self.states[slot], self.paths[slot], self.supplies[slot] = stored or zlib.compress(state, 1), path, held
             self.positions[slot] = position
             self.generations[slot] = self.generation
             self.styles[slot] = style
@@ -158,7 +159,7 @@ class Archive:
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
         self.place_of.append(number)
-        line = self.line_ids.setdefault((place[1], place[2]), len(self.line_ids)) if place[0] == "record" else -1
+        line = self.line_ids.setdefault(measure(place), len(self.line_ids)) if is_record(place) else -1
         if line == len(self.line_records):
             self.line_records.append(0)
         if line >= 0:
@@ -178,28 +179,28 @@ class Archive:
         self.positions.append(position)
         self.generations.append(self.generation)
         self.styles.append(style)
-        self.times_chosen.append(self.familiar.get(place[:LOCATION_SIZE], 0) if place[0] != "record" else 0)
+        self.times_chosen.append(0 if is_record(place) else self.familiar.get(location(place), 0))
         self.parents.append(parent)
         self.children.append(0)
         if parent >= 0:
             self.children[parent] += 1
-        if self.supersede_records and place[0] == "record":
+        if self.supersede_records and is_record(place):
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
             # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them and free their state,
             # except the measure's lowest and highest (as record_frontier keeps): retiring by age alone threw away Kraid at
             # 13 HP within minutes, once two newer, worse fight records came in.
-            line = self.record_lines.setdefault((place[1], place[2]), [])
+            line = self.record_lines.setdefault(measure(place), [])
             line.append(len(self.places) - 1)
             if len(line) > RECORDS_KEPT:
-                lowest = min(line, key=lambda i: self.places[i][3])
-                highest = max(line, key=lambda i: self.places[i][3])
+                lowest = min(line, key=lambda i: value(self.places[i]))
+                highest = max(line, key=lambda i: value(self.places[i]))
                 kept = set(line[-RECORDS_KEPT:]) | {lowest, highest}
                 for old in line:
                     if old not in kept:
                         self.active[old], self.states[old] = False, b""
                 line[:] = [i for i in line if i in kept]
         self.paths.append(path)
-        self.holdings.append(held)
+        self.supplies.append(held)
         self.active.append(True)
         self.deaths.append(0)
         self.productive.append(0)
@@ -276,7 +277,7 @@ class Archive:
         if self.kind_shares:
             # Each kind of novelty (map places, records) gets a fixed share of attention, split over its own places:
             # per-room records number in the hundreds of thousands and otherwise took ~90% of it.
-            record = np.array([p[0] == "record" for p in self.places])
+            record = np.array([is_record(p) for p in self.places])
             if record.any() and not record.all():
                 weights = np.where(record, self.record_share * weights / weights[record].sum(),
                                    (1 - self.record_share) * weights / weights[~record].sum())
@@ -294,9 +295,9 @@ class Archive:
             # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools.
             weights = weights * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** self.productivity
         if self.layer_frontier:
-            # Take your best kit somewhere it hasn't been: for each holdings on the Pareto front, each room bordering it
-            # that other saves reached but it never did is one direction; directions share this much attention equally,
-            # split over the saves facing them. Per save instead, ~15K frontier saves of stale weak holdings diluted it
+            # Take your best kit somewhere it hasn't been: for each kit on the Pareto front, each room bordering it that
+            # other saves reached but none with that kit did is one direction; directions share this much attention
+            # equally, split over the saves facing them. Per save instead, ~15K frontier saves of stale weak kits diluted it
             # (Kraid's door got 0.05% of tries either way).
             direction = self.frontier_directions(active)
             total = weights.sum()
@@ -310,25 +311,25 @@ class Archive:
 
     def frontier_directions(self, active):
         """For each place: the number of the direction it faces (see weights), or -1; cached like outheld. A save faces
-        a direction when its holdings are on the Pareto front and its room borders (on the world map) a room some save
-        reached but none with its holdings did."""
+        a direction when its kit is on the Pareto front and its room borders (on the world map) a room some save
+        reached but none with its kit did."""
         size, direction = getattr(self, "frontier_cache", (0, np.zeros(0, np.int64)))
         if len(self.places) > 1.05 * size:
-            rooms, rooms_of_layer = set(), {}
+            rooms, rooms_of_kit = set(), {}
             for p, alive in zip(self.places, active):
-                if alive and p is not None and p[0] != "record" and len(p) == LOCATION_SIZE + 3:
-                    rooms.add(p[:3])
-                    rooms_of_layer.setdefault(p[LOCATION_SIZE:], set()).add(p[:3])
-            front = {h for h in rooms_of_layer if not any(outholds(o, h) for o in rooms_of_layer)}
+                if alive and p is not None and has_kit(p):
+                    rooms.add(room_of(p))
+                    rooms_of_kit.setdefault(kit(p), set()).add(room_of(p))
+            front = {k for k in rooms_of_kit if not any(outholds(o, k) for o in rooms_of_kit)}
             numbers = {}
             def facing(p):
-                if p is None or p[0] == "record" or len(p) != LOCATION_SIZE + 3 or p[LOCATION_SIZE:] not in front:
+                if p is None or not has_kit(p) or kit(p) not in front:
                     return -1
-                area, y, x = p[:3]
-                mine = rooms_of_layer[p[LOCATION_SIZE:]]
+                area, y, x = room_of(p)
+                mine = rooms_of_kit[kit(p)]
                 for n in ((area, y + 1, x), (area, y - 1, x), (area, y, x + 1), (area, y, x - 1)):
                     if n in rooms and n not in mine:
-                        return numbers.setdefault((p[LOCATION_SIZE:], n), len(numbers))
+                        return numbers.setdefault((kit(p), n), len(numbers))
                 return -1
             direction = np.array([facing(p) for p in self.places], np.int64)
             size = len(self.places)
@@ -346,7 +347,7 @@ GAIN_KEYS = ("items", "energy tanks", "max missiles", "bosses")  # progress fiel
 def choice_group(place):
     """What choose() splits weight over: a room's record places (Settings.novel_values) count as one place, so
     progress inside a fight is explored without crowding out the map."""
-    return place[:2] if place[0] == "record" else place
+    return place[:2] if is_record(place) else place
 
 
 def stalled(history, now, window_seconds):
@@ -361,14 +362,9 @@ def directory_gigabytes(path):
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
 
 
-def room_of(place):
-    """The room a place is in: (area, map y, map x), a record's room included."""
-    return tuple(place[1])[:3] if place[0] == "record" else tuple(place[:3])
-
-
 def moving_lines(places):
     """Record measures (room, byte) that are clearly moving: over DOMINANCE times the average measure's records."""
-    counts = Counter((tuple(p[1]), p[2]) for p in places if p is not None and p[0] == "record")
+    counts = Counter(measure(p) for p in places if p is not None and is_record(p))
     average = sum(counts.values()) / max(len(counts), 1)
     return {line for line, count in counts.items() if count > DOMINANCE * average}
 
@@ -381,13 +377,13 @@ def record_frontier(places, newest_first, also_known=()):
     lines = {}
     for i in newest_first:
         p = places[i]
-        if p[0] == "record" and (tuple(p[1]), p[2]) in moving:
-            lines.setdefault((tuple(p[1]), p[2]), []).append(i)
+        if is_record(p) and measure(p) in moving:
+            lines.setdefault(measure(p), []).append(i)
     keep = set()
     for members in lines.values():
         keep.update(members[:RECORDS_KEPT])
-        keep.add(min(members, key=lambda i: places[i][3]))
-        keep.add(max(members, key=lambda i: places[i][3]))
+        keep.add(min(members, key=lambda i: value(places[i])))
+        keep.add(max(members, key=lambda i: value(places[i])))
     return keep
 
 
@@ -405,9 +401,9 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     newest_first = sorted(alive, key=lambda i: (generations[i], i), reverse=True)
     outheld = dominated(places, [p is not None for p in places])
     keep = record_frontier(places, newest_first, also_known)
-    keep.update(i for i in alive if places[i][0] != "record" and not outheld[i])
+    keep.update(i for i in alive if not is_record(places[i]) and not outheld[i])
     rest = sorted((i for i in alive if i not in keep),
-                  key=lambda i: (places[i][0] != "record", (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
+                  key=lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
@@ -433,7 +429,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
     positions = saved.get("positions") or [None] * count  # without them a resumed try restarts at its cell's corner
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
-    holdings_of = saved.get("holdings") or [None] * count
+    supplies_of = saved.get("supplies") or saved.get("holdings") or [None] * count  # "holdings": before Dec 2
     # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance),
     # each with the number of its latest find; older checkpoints without numbers get their rank.
     saved_order = saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None)
@@ -456,8 +452,8 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
     for place, visit in saved.get("known", {}).items():
         archive.remember(place, visit)
     for i in range(first, count):
-        if not live[i] and places[i] is not None and holdings_of[i] is not None:
-            archive.remember(places[i], (holdings_of[i], UNKNOWN_PATH_LENGTH if paths[i] is None else routes.length[paths[i]]))
+        if not live[i] and places[i] is not None and supplies_of[i] is not None:
+            archive.remember(places[i], (supplies_of[i], UNKNOWN_PATH_LENGTH if paths[i] is None else routes.length[paths[i]]))
     routes, renumbered = routes.subtree(paths[i] for i in range(count) if live[i] and paths[i] is not None)  # live saves' routes only
     paths = [renumbered[p] if live[i] and p is not None and p >= 0 else p if live[i] else None for i, p in enumerate(paths)]
     if graft:
@@ -469,11 +465,11 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
     looks = [look_of_id.get(n) for n in saved.get("look_of", [])]
     for index in (i for i in range(count) if live[i]):
         archive.generation = generations[index]
-        # A save's place, holdings and look were stored with it: recomputing them meant decompressing every
+        # A save's place, supplies and look were stored with it: recomputing them meant decompressing every
         # state (~60 s of a 1M-save resume). Older checkpoints without them still decompress.
-        if (compressed and places[index] is not None and holdings_of[index] is not None
+        if (compressed and places[index] is not None and supplies_of[index] is not None
                 and index < len(looks) and looks[index] is not None):
-            archive.offer(places[index], None, holdings_of[index], path=paths[index], position=positions[index],
+            archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
                           style=styles[index], stored=saved["states"][index], look=looks[index])
             continue
         stored, state = (saved["states"][index], zlib.decompress(saved["states"][index])) if compressed else (None, saved["states"][index])
@@ -481,7 +477,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "level", "radius", "split", "group", "compass", "ruler") else place_of_state(emulator, state, settings),
-                      state, holdings(memory, settings), path=paths[index], position=positions[index],
+                      state, supplies(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory))
 
 
@@ -533,8 +529,9 @@ def save_furthest(run_dir, archive, emulator):
     (action indices from the start state) and furthest.state (to check a replay against).
     """
     places = archive.places
-    held = sorted((i for i, p in enumerate(places) if archive.states[i] and archive.paths[i] is not None and p[0] != "record"
-                   and len(p) == LOCATION_SIZE + 3), key=lambda i: (places[i][7], places[i][6], bin(places[i][5]).count("1")), reverse=True)
+    by_kit = lambda i: (kit(places[i])[2], kit(places[i])[1], bin(kit(places[i])[0]).count("1"))  # capacity, tanks, items
+    held = sorted((i for i, p in enumerate(places) if archive.states[i] and archive.paths[i] is not None and has_kit(p)),
+                  key=by_kit, reverse=True)
     raw = lambda i: zlib.decompress(archive.states[i]) if archive.states_compressed else archive.states[i]
     scored = [(progress_key(emulator.memory(raw(i))), i) for i in held[:FURTHEST_CANDIDATES]]
     if not scored:
@@ -579,7 +576,7 @@ def parse_arguments():
     parser.add_argument("--supersede-records", action="store_true", help="keep only the newest records per measure (frees memory)")
     parser.add_argument("--kind-shares", action="store_true", help="map places and records each get half of the attention")
     parser.add_argument("--novelty", type=float, default=0.0, help="saves weigh 1 / (saves sharing their on-screen sprite tiles) ** this")
-    parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for the strongest holdings' unexplored neighbouring rooms, equal per (holdings, room)")
+    parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for the strongest kits' unexplored neighbouring rooms, equal per (kit, room)")
     parser.add_argument("--record-share", type=float, default=0.5, help="with --kind-shares: records' share of attention")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
     parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
@@ -631,7 +628,6 @@ def prepare_run_dir(args, settings):
     return run_dir
 
 
-LOCATION_SIZE = 5  # a hand-made place starts with (area, map y, map x, block x, block y)
 
 
 def dominated(places, active):
@@ -639,18 +635,13 @@ def dominated(places, active):
     place ends with (items bit mask, energy tanks, missile capacity))."""
     best = {}
     for place, alive in zip(places, active):
-        if alive and place is not None and place[0] != "record" and len(place) == LOCATION_SIZE + 3:
-            best.setdefault(place[:LOCATION_SIZE], set()).add(place[LOCATION_SIZE:])
+        if alive and place is not None and has_kit(place):
+            best.setdefault(location(place), set()).add(kit(place))
     def beaten(place):
-        if place is None or place[0] == "record" or len(place) != LOCATION_SIZE + 3:
+        if place is None or not has_kit(place):
             return False
-        return any(outholds(other, place[LOCATION_SIZE:]) for other in best.get(place[:LOCATION_SIZE], ()))
+        return any(outholds(other, kit(place)) for other in best.get(location(place), ()))
     return np.array([beaten(p) for p in places])
-
-
-def outholds(a, b):
-    """Whether hand-made holdings a = (items bit mask, energy tanks, missile capacity) beat b: at least as much of each."""
-    return a != b and a[0] | b[0] == a[0] and a[1] >= b[1] and a[2] >= b[2]
 
 
 def location_tries(name, emulator):
@@ -664,8 +655,8 @@ def location_tries(name, emulator):
     saved = pickle.loads(zlib.decompress(checkpoint.read_bytes()))
     counts = {}
     for place, chosen in zip(saved["places"], saved["times_chosen"]):
-        if place[0] != "record":
-            counts[tuple(place[:LOCATION_SIZE])] = counts.get(tuple(place[:LOCATION_SIZE]), 0) + chosen
+        if not is_record(place):
+            counts[tuple(location(place))] = counts.get(tuple(location(place)), 0) + chosen
     result = (permanent_progress(emulator.view(run_start)), counts)
     cache.write_bytes(pickle.dumps(result))
     return result
@@ -728,7 +719,7 @@ def main():
     else:
         archive = Archive()
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, holdings(memory, settings), path=archive.routes.add(ROOT, b""))
+        archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     archive.familiar = familiar_counts(args.familiar, start, emulator)
     configure_archive(archive, args)
     progress = Progress()
