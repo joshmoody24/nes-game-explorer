@@ -8,6 +8,8 @@ so keeping a worker in sync just means sending the updates logged since its last
 """
 
 import json
+import cProfile
+import functools
 import os
 import queue
 import threading
@@ -217,10 +219,12 @@ def pixel_move(previous_gray, gray):
 SCROLL_RANGE = (512, 480)  # the picture chip scrolls over two name tables each way: 2 x 256 wide, 2 x 240 tall
 
 
+@functools.cache  # Settings is frozen: parsed once, not every step
 def scroll_block(settings):
     return int(settings.place_scheme.removeprefix("scroll:").split(",")[0])
 
 
+@functools.cache
 def player_step(settings):
     """P of a "scroll:B,P" scheme, or 0 when places don't include the player."""
     parts = settings.place_scheme.removeprefix("scroll:").split(",")
@@ -502,12 +506,13 @@ def split_cell(position, values, settings, level):
     return ("split", level) + tuple(p // (scroll_block(settings) << level) for p in position) + player
 
 
+@functools.cache
 def grids(settings):
     """The (scroll block, player step) of each grid a save is filed under (see place_grids and place_levels)."""
     if settings.place_grids:
-        return [tuple(int(v) for v in grid.split("x")) for grid in settings.place_grids.split(",")]
-    return [(scroll_block(settings) << level, player_step(settings) << (level if settings.level_player else 0))
-            for level in range(settings.place_levels)]
+        return tuple(tuple(int(v) for v in grid.split("x")) for grid in settings.place_grids.split(","))
+    return tuple((scroll_block(settings) << level, player_step(settings) << (level if settings.level_player else 0))
+                 for level in range(settings.place_levels))
 
 
 def ancestors(place, extra):
@@ -918,13 +923,23 @@ def worker(connection, settings, seed, index):
             tasks.put(task)
         tasks.put(None)
     threading.Thread(target=read_tasks, daemon=True).start()
+    # EXPLORER_PROFILE=<file>: worker 0 profiles itself, saving every 100 tasks (workers are killed, never exit cleanly).
+    profile = cProfile.Profile() if os.environ.get("EXPLORER_PROFILE") and index == 0 else None
+    done = 0
     while (task := tasks.get()) is not None:
+        if profile:
+            profile.enable()
+            done += 1
         start, start_state, start_path_length, start_place, start_position, start_style, updates = task
         for place, visit in updates:
             known.add(place, visit)
         segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style)
         segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
+        if profile:
+            profile.disable()
+            if done % 100 == 0:
+                profile.dump_stats(os.environ["EXPLORER_PROFILE"])
         connection.send(segment)
 
 
