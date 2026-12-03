@@ -13,7 +13,10 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   from their rooms, with no byte named by hand. FINDINGS "Record places replace every hand-made progress hint".
 - **Generic places from the scroll hardware** (late Nov). Dead reckoning on the PPU scroll plus controller-driven bytes,
   every grid size at once: the first generic places to out-explore hand-made ones on the wall benchmark (64 paired
-  seeds: +0.25 walls/seed, 95% +0.02 to +0.47; +2.0 map cells/run). FINDINGS "Generic places beat hand places".
+  seeds: +0.25 walls/seed, 95% +0.02 to +0.47; +2.0 map cells/run), carried by the lava corridor and Ridley's door.
+  Narrower than it sounds: worse on both shaft walls (first shaft 9 vs 13, Ridley exit 46 vs 60), helped by two learned
+  inventory bytes from an unstable learner, and its player byte was an arbitrary pick among ties (Dec 3). From power-on
+  it stalls at the first vertical shaft. FINDINGS "Generic places beat hand places".
 - **Outheld saves get a tenth of the attention** (Dec 1). A save whose spot another save reached holding at least as
   much: +55-68% new map places (2 seeds x 40M frames). FINDINGS "Copies of the map".
 - **Focused chunks** (Dec 1). Explore only the rooms with the latest finds, merge back: 1.4-3x the speed, 3-5x the
