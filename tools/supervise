@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Keeps a run going: reruns `python run.py <name>` (it continues from its last complete chunk) after a crash, at most
+# MAX_RESTARTS times per hour, then gives up. Stops when the run ends on its own (its goal passed) or when another copy
+# of it is already running. Usage: tools/supervise <name> [settings.json]   (inside nix develop)
+name=$1
+settings=$2
+MAX_RESTARTS=${MAX_RESTARTS:-3}
+starts=()
+while true; do
+  now=$(date +%s)
+  recent=0
+  for t in "${starts[@]}"; do [ $((now - t)) -lt 3600 ] && recent=$((recent + 1)); done
+  if [ "$recent" -gt "$MAX_RESTARTS" ]; then
+    echo "supervise: $name crashed $recent times in an hour; giving up" >&2
+    exit 1
+  fi
+  starts+=("$now")
+  python -u run.py "$name" $settings
+  status=$?
+  settings=""  # given once: run.py keeps it in runs/<name>/settings.json
+  case $status in
+    0) echo "supervise: $name finished"; exit 0 ;;
+    3) echo "supervise: $name is already running elsewhere"; exit 3 ;;
+    *) echo "supervise: $name exited $status at $(date +%H:%M); restarting in 60 s" >&2; sleep 60 ;;
+  esac
+done

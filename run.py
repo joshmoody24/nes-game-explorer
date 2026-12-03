@@ -19,6 +19,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
 The run's own state (the stall generation) is kept in runs/<name>/state.json.
 """
+import fcntl
 import json
 import shutil
 import subprocess
@@ -26,6 +27,7 @@ import sys
 from pathlib import Path
 
 RUNS = Path("runs").resolve()
+ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 REPO = Path(__file__).resolve().parent
 
 
@@ -182,6 +184,13 @@ if __name__ == "__main__":
     else:
         name = sys.argv[1]
         (RUNS / name).mkdir(parents=True, exist_ok=True)
+        # One copy per run: two once ran at once and one deleted the chunk the other was writing.
+        lock = open(RUNS / name / "run.lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"{name} is already running", file=sys.stderr)
+            sys.exit(ALREADY_RUNNING)
         if len(sys.argv) > 2:
             shutil.copy(sys.argv[2], RUNS / name / "settings.json")
         run(name)
