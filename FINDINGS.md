@@ -2021,3 +2021,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   barely snaps (2-14% of segments): 86-91% purity but 330-680 places per room. Underlying problem: 64,637 segments in
   120 routes (~540 per route) - most "jumps" are the nametable bit flickering (scroll y 0 <-> 240 with no motion), not
   room loads. Next: don't count exact +-240/+-256 flips as jumps, then retry.
+- **Screenshots + learned fewest-moves distance** (the general version; Josh's "states plus a distance"). Encoder:
+  picture (32x28 gray) -> 32 dims; trained like quasimetric RL: pictures k samples apart on a route (k <= 8, 8k steps)
+  must be within log(1 + 8k); random pairs pushed apart up to a cap. 12,000 steps in 70 s on the unit GPU. Held-out
+  routes (every 10th, 54K pictures), leader-clustered: push weight 0.3 gives 1,485 places / 75% purity / 13.6 per room
+  and 748 / 65% / 9.6, vs the tracked hardware camera 1,901 / 73% / 13.2 and 910 / 66% / 8.3 on the same pictures:
+  pure pixels and learning match the hardware tracker at equal place counts. Push weight 0.03-0.3: more push, better.
+  Distance tracks steps apart only loosely (correlation 0.59 with log steps on held-out routes).
