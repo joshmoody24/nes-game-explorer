@@ -80,40 +80,18 @@ class Settings:
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
     player_per_axis: int = 2  # how many controller-driven bytes per direction contingency picks (copies add places)
-    # Height from the player's sprite instead of the up-down byte: the visible hardware sprite nearest the player's x
-    # byte gives y. The jump test that finds the up-down byte is weak (a jump comes back down); left-right is strong.
-    player_y_sprite: bool = False
     player_y_screen: bool = False  # diagnostic: the height byte is a screen y even when the x byte counts on the background
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
     # Every grid size at once: >1 files each save under this many scroll places, the block (and player step) doubling
     # each level (("room", screen x, screen y, L, ...): see explore). A save is new if new at any level; go_explore shares attention evenly across levels.
     place_levels: int = 1
-    level_player: bool = True  # with place_levels: the player step doubles per level too (False keeps it fixed)
-    # Every grid shape at once: "B1xP1,B2xP2,..." files each save under every listed grid (scroll block B px, player
-    # step P px), attention shared evenly across grids like place_levels. Overrides place_levels when set.
-    place_grids: str = ""
-    # Dead reckoning from pixels instead of the NES scroll registers: each step, slide this frame's row and column
-    # brightness profiles against the last frame's to see how the background moved (98% exact vs the hardware in
-    # checks/pixel_scroll_check.py). A step whose best match is poor counts as a cut (no travel).
-    pixel_scroll: bool = False
-    # Record places (novel_values) group by the screen-sized dead-reckoning block instead of the place itself.
-    screen_rooms: bool = False
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = False
-    # Compass champions: each room (screen-sized block of the player's world position) has 8 places, one per compass
-    # direction; a save's holding there is how far it got that way, so the keep rule keeps the one that went furthest.
-    compass: bool = False
-    # Drunkard's ruler: each room's cell size per axis is how far tries started there typically travel along it (median
-    # of the last RULER_TRIES, rounded to a power of two in 8..256 px), on the player's world position.
-    ruler: bool = False
     # Milestones: how many inventory-like bytes now differ from the run's start state is part of the place, so new
     # inventory (an item picked up, a capacity raised) makes places new again, as hand places' items fields do.
     # Inventory-like = novel_values' rare bytes never seen back at their start value and with few distinct values.
     milestones: bool = False
-    # The player's look is part of the place: the sprite tiles drawn within 12 px of the player's screen position, in
-    # groups of 16, so a new form (curled into a ball, a new suit) makes places new and its saves are kept.
-    player_look: bool = False
     # Item bits: bits set since warm-up that this worker has never seen cleared, in bytes that matter when poked; their
     # count is part of the place. Inventory bits only ever get set; timers and toggles clear sooner or later.
     item_bits: bool = False
@@ -137,19 +115,6 @@ class Settings:
     # Milestones in the keep rule instead of the place: a save holding more inventory-like changes beats one holding fewer
     # in the same place (like more missiles), so a save with a new item replaces old ones instead of being dropped.
     milestone_holdings: bool = False
-    # Nearest-center places (k-center): >0 makes a place the nearest known center within this many pixels (L-infinity
-    # over scroll position and player bytes), else the save starts a new center. No grid, so no cell edges.
-    place_radius: int = 0
-    # Split a place when it earns it (crowding version): >0 starts each place as a coarse scroll block (8x the scheme's
-    # block) and splits it into finer ones once play has landed in it on this many steps, down to the scheme's block.
-    place_split: int = 0
-    # Stitched world map: after each camera jump, look the background layout up in a map of layouts seen so far and put
-    # the position back where that layout was first seen (shifted by the scroll difference), so every path into a room
-    # agrees on where it is. Off: positions only stay continuous.
-    stitch: bool = False
-    # Mutual-reachability places: 32-pixel scroll blocks merge into one group once play has moved both ways between
-    # them; a place is (group, player part). One-way drops and locked doors stay group borders.
-    place_groups: bool = False
     hand_inventory: bool = True  # diagnostic: False drops items, tanks and missiles from hand-made places
 
 
@@ -189,7 +154,7 @@ def screen_place(history, gray, settings):
 
 
 def uses_picture(settings):
-    return settings.place_scheme.startswith(("screen:", "learned:")) or settings.pixel_scroll
+    return settings.place_scheme.startswith(("screen:", "learned:"))
 
 
 def picture_place(history, gray, settings):
@@ -197,25 +162,6 @@ def picture_place(history, gray, settings):
     if settings.place_scheme.startswith("learned:"):
         return learned_places.place(gray, settings.place_scheme.removeprefix("learned:")), history
     return screen_place(history, gray, settings)
-
-
-PIXEL_SHIFT_MOST, STATUS_ROWS, POOR_MATCH = 16, 40, 0.5  # status bars usually sit in the top rows; they don't scroll
-
-
-def profile_shift(a, b):
-    """(shift in pixels that best lines up profile b with profile a, how poor that best match is: 0 perfect, 1 none)."""
-    a, b = a - a.mean(), b - b.mean()
-    errors = [np.mean((a[max(0, d):len(a) + min(0, d)] - b[max(0, -d):len(b) + min(0, -d)]) ** 2)
-              for d in range(-PIXEL_SHIFT_MOST, PIXEL_SHIFT_MOST + 1)]
-    best = int(np.argmin(errors))
-    return best - PIXEL_SHIFT_MOST, errors[best] / max(np.mean(a ** 2) + np.mean(b ** 2), 1e-9)
-
-
-def pixel_move(previous_gray, gray):
-    """How far the background moved between two frames (x, y), or (0, 0) for a cut (no good match)."""
-    old, new = previous_gray[STATUS_ROWS:], gray[STATUS_ROWS:]
-    (dx, poor_x), (dy, poor_y) = profile_shift(old.mean(axis=0), new.mean(axis=0)), profile_shift(old.mean(axis=1), new.mean(axis=1))
-    return (0, 0) if max(poor_x, poor_y) > POOR_MATCH else (dx, dy)
 
 
 SCREEN = 256  # px: a room of a scrolling place (see the levels in explore)
@@ -234,38 +180,8 @@ def player_step(settings):
     return int(parts[1]) if len(parts) > 1 else 0
 
 
-def player_values(emulator, state, memory, settings):
-    """The player's position values: the player bytes, or with player_y_sprite (x byte, y of the nearest sprite)."""
-    values = [int(memory[int(b)]) for b in settings.player_bytes.split(",") if b]
-    if settings.player_y_sprite and values:
-        sprites = np.frombuffer(emulator.block(state, "SPRT"), np.uint8).reshape(64, 4)
-        sprites = sprites[sprites[:, 0] < 0xEF]
-        screen_x = (values[0] - emulator.scroll(state)[0]) % 256 if settings.player_x_scrolled else values[0]
-        height = int(sprites[np.abs(sprites[:, 3].astype(int) - screen_x).argmin(), 0]) if len(sprites) else 0
-        values = [values[0], height]
-    return tuple(values)
-
-
-RULER_TRIES, RULER_SIZES = 50, (8, 256)
-_ruler = {}  # per worker process: room -> recent (|dx|, |dy|) of tries started in it
-
-
-def ruler_size(room):
-    """(x size, y size) of this room's cells: a power of two near the typical travel of a try started in it."""
-    moves = _ruler.get(room)
-    if not moves:
-        return (32, 32)
-    typical = np.median(np.array(moves), axis=0)
-    return tuple(int(min(max(2 ** round(np.log2(max(t, 1))), RULER_SIZES[0]), RULER_SIZES[1])) for t in typical)
-
-
-def ruler_place(world):
-    room = tuple(w // 256 for w in world)
-    size = ruler_size(room)
-    return ("ruler",) + room + tuple(w // s for w, s in zip(world, size)) + size
-
-
-COMPASS = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)]
+def player_values(memory, settings):
+    return tuple(int(memory[int(b)]) for b in settings.player_bytes.split(",") if b)
 
 
 def world_position(camera, scroll, memory, settings):
@@ -275,22 +191,6 @@ def world_position(camera, scroll, memory, settings):
         scrolled = [True, not settings.player_y_screen]
         on_screen = [(v - s) % r if on else v for v, s, r, on in zip(on_screen, scroll, (256, 240), scrolled)]
     return tuple(c + o for c, o in zip(camera, on_screen + [0] * (2 - len(on_screen))))
-
-
-def player_look(emulator, state, memory, settings):
-    """Which tile groups the sprites right around the player use (Settings.player_look)."""
-    on_screen = [int(memory[int(b)]) for b in settings.player_bytes.split(",") if b][:2]
-    if len(on_screen) < 2:
-        return ()
-    scroll = emulator.scroll(state)
-    if settings.player_x_scrolled:
-        on_screen[0] = (on_screen[0] - scroll[0]) % 256
-        if not settings.player_y_screen:
-            on_screen[1] = (on_screen[1] - scroll[1]) % 240
-    sprites = np.frombuffer(emulator.block(state, "SPRT"), np.uint8).reshape(64, 4)
-    near = sprites[(sprites[:, 0] < 0xEF) & (np.abs(sprites[:, 3].astype(int) - on_screen[0]) <= 12)
-                   & (np.abs(sprites[:, 0].astype(int) - on_screen[1]) <= 24)]
-    return (tuple(sorted({int(t) >> 4 for t in near[:, 1]})),)
 
 
 def player_part(values, settings):
@@ -331,7 +231,7 @@ def scroll_place(position, settings):
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
     if settings.place_scheme.startswith("scroll:"):
-        return scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator, state, emulator.view(state), settings), settings)
+        return scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
     if not uses_picture(settings):
         return hand_made_place(emulator.view(state), settings)
     emulator.load(state)
@@ -343,9 +243,9 @@ def room_of(place):
     """The coarse part of a place: what record places (novel_values) and layer rules count as one room."""
     if place[0] == "record":
         return place[1]
-    if place[0] in ("compass", "ruler", "room"):
+    if place[0] == "room":
         return place[:3]
-    return place if place[0] in ("screen", "scroll", "radius", "split", "group") else tuple(place[:3])
+    return place if place[0] in ("screen", "scroll") else tuple(place[:3])
 
 
 @dataclass
@@ -464,81 +364,11 @@ _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down
 PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its records count (junk bytes stop sooner)
 
 
-_layouts = {}  # per worker process: background layout checksum -> (position, scroll) when first seen, for Settings.stitch
-
-
-def stitched(position, scroll, nametable, block):
-    """Where position belongs after a camera jump: where this layout was first seen, moved by the scroll since then,
-    kept in step with scroll modulo block (travelled relies on that)."""
-    key = zlib.crc32(nametable)
-    if key not in _layouts:
-        _layouts[key] = (position, scroll)
-        return position
-    seen_position, seen_scroll = _layouts[key]
-    from_seen = moved(seen_position, seen_scroll, scroll, block)
-    # The position nearest the remembered one that has the same remainder modulo block as the current one.
-    return tuple(f + (p - f + block // 2) % block - block // 2 for f, p in zip(from_seen, position))
-
-
-_moves, _group_of = set(), {}  # per worker process: block-to-block moves seen, and union-find parents of blocks
-
-
-def group(block):
-    while _group_of.get(block, block) != block:
-        _group_of[block] = _group_of.get(_group_of[block], _group_of[block])
-        block = _group_of[block]
-    return block
-
-
-def saw_move(a, b):
-    """Records a move between blocks; once both directions have been seen, the two blocks' groups merge."""
-    if a != b:
-        _moves.add((a, b))
-        if (b, a) in _moves:
-            ra, rb = group(a), group(b)
-            if ra != rb:
-                _group_of[max(ra, rb)] = min(ra, rb)
-
-
-SPLIT_LEVELS = 4  # a split place's block is the scheme's block times 1, 2, 4 or 8
-_crowding = {}  # per worker process: steps landed in each split cell (level, coordinates), for Settings.place_split
-
-
-def split_cell(position, values, settings, level):
-    player = tuple(v // (player_step(settings) << level) for v in values)
-    return ("split", level) + tuple(p // (scroll_block(settings) << level) for p in position) + player
-
-
 @functools.cache
 def grids(settings):
-    """The (scroll block, player step) of each grid a save is filed under (see place_grids and place_levels)."""
-    if settings.place_grids:
-        return tuple(tuple(int(v) for v in grid.split("x")) for grid in settings.place_grids.split(","))
-    return tuple((scroll_block(settings) << level, player_step(settings) << (level if settings.level_player else 0))
+    """The (scroll block, player step) of each grid level a save is filed under (see place_levels)."""
+    return tuple((scroll_block(settings) << level, player_step(settings) << level)
                  for level in range(settings.place_levels))
-
-
-def ancestors(place, extra):
-    """The coarser cells (level, coordinates) a split place sits inside, itself included."""
-    level, cell = place[1], place[2:len(place) - len(extra)]
-    return [(level + up,) + tuple(c >> up for c in cell) for up in range(SPLIT_LEVELS - level)]
-
-
-def split_place(position, values, settings, crowding):
-    """The finest cell, coarse to fine, whose parent has earned a split (play landed there Settings.place_split times)."""
-    level = SPLIT_LEVELS - 1
-    while level > 0 and crowding.get(split_cell(position, values, settings, level)[1:], 0) >= settings.place_split:
-        level -= 1
-    return split_cell(position, values, settings, level)
-
-
-def nearest_center(feature, centers, radius):
-    """Index of the nearest center within radius (L-infinity), or None. centers: [n, d] array."""
-    if not len(centers):
-        return None
-    distance = np.abs(centers - feature).max(axis=1)
-    best = int(distance.argmin())
-    return best if distance[best] <= radius else None
 
 
 def style_values(style):
@@ -587,16 +417,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if scrolling:
         previous_scroll = emulator.scroll(start_state)
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
-        if settings.place_radius:
-            width = 2 + len([b for b in settings.player_bytes.split(",") if b])  # scroll x, y, then the player bytes
-            keys = list(dict.fromkeys(p[:1 + width] for p in known.radius_places))
-            centers = np.array([k[1:] for k in keys], np.int64).reshape(len(keys), width)
         carry = {"probe_frames": 0}
-        last_block = tuple(p // 32 for p in position)
-        previous_gray = None
         previous_memory_for_bits = None
         item_count = 0
-    start_world = None
     pressed = bytearray()
     repeat_probability = settings.repeat_probability - rng.random() * settings.repeat_spread
     # A share of tries runs long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try,
@@ -642,17 +465,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             died = True
             break
         if scrolling:
-            if settings.pixel_scroll:
-                gray = emulator.gray(1)
-                move = pixel_move(previous_gray, gray) if previous_gray is not None else (0, 0)
-                position, previous_gray = tuple(p + m for p, m in zip(position, move)), gray
             scroll = emulator.scroll(state)
-            jump = settings.stitch and any(min(abs(a - b), r - abs(a - b)) > CUT for a, b, r in zip(previous_scroll, scroll, SCROLL_RANGE))
-            if not settings.pixel_scroll:
-                position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
-            if jump:
-                position = stitched(position, scroll, emulator.nametable(state), scroll_block(settings))
             extra = ()
             if settings.item_bits:
                 global _bits_cleared
@@ -740,33 +555,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if settings.milestones:
                 if not settings.milestone_holdings:
                     extra = extra + (milestone_count,)
-            values = player_values(emulator, state, memory, settings)
+            values = player_values(memory, settings)
             if settings.inventory_bytes:
                 extra = extra + tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(","))
-            if settings.player_look:
-                extra = extra + player_look(emulator, state, memory, settings)
             if settings.player_world:
                 values, at = (), world_position(position, emulator.scroll(state), memory, settings)
             else:
                 at = position
             place = scroll_place(at, settings) + player_part(values, settings) + extra
-            if settings.place_groups:
-                block = tuple(p // 32 for p in position)
-                saw_move(last_block, block)
-                last_block = block
-                place = ("group", group(block)) + player_part(values, settings) + extra
-            if settings.place_split:
-                place = split_place(position, values, settings, _crowding) + extra
-                for ancestor in ancestors(place, extra):
-                    _crowding[ancestor] = _crowding.get(ancestor, 0) + 1
-            if settings.place_radius:
-                feature = np.array(tuple(position) + values, np.int64)
-                nearest = nearest_center(feature, centers, settings.place_radius)
-                if nearest is None:
-                    keys.append(("radius",) + tuple(int(v) for v in feature))
-                    centers = np.vstack([centers, feature])
-                    nearest = len(keys) - 1
-                place = keys[nearest] + extra
             # What's carried (Settings.coarse_holdings) as a coarse dimension: arriving somewhere old with more is new.
             carried = (tuple(int(memory[int(b)]).bit_length() for b in settings.carried_bytes.split(",")) if settings.carried_bytes
                        else tuple(int(h).bit_length() for h in supplies(memory, settings))) if settings.coarse_holdings else ()
@@ -787,15 +583,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if scrolling and settings.milestones and settings.milestone_holdings:
             held = held + (milestone_count,)
         offers = [(offered, held) for offered in (levels if scrolling else [place])]
-        if scrolling and settings.ruler:
-            world = world_position(position, emulator.scroll(state), memory, settings)
-            if start_world is None:
-                start_world = world
-            offers = [(ruler_place(world) + extra, held)]
-        if scrolling and settings.compass:
-            world = world_position(position, emulator.scroll(state), memory, settings)
-            room = tuple(w // 256 for w in world)
-            offers = [(("compass",) + room + (d,), held + (dx * world[0] + dy * world[1],)) for d, (dx, dy) in enumerate(COMPASS)]
         new = False
         for offered, offered_held in offers:
             new = new or (offered not in known and offered not in found)
@@ -812,7 +599,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if settings.novel_values:
             # Records need a room-sized grouping to pile up (PROGRESS_RECORDS one-way records per room). For dead-reckoning
             # places that's the screen-sized block of the position, not the (much finer) place itself.
-            room = ("screen",) + tuple(p // 256 for p in position) if scrolling and settings.screen_rooms else room_of(place)
+            room = room_of(place)
             if settings.room_rarity and changed is not None:
                 # Rarity judged in this room: a boss's health byte is a shared enemy slot that changes all over the map,
                 # so globally it isn't rare and his fight never set records.
@@ -849,11 +636,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             rare_values = []
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
-    if scrolling and settings.ruler and start_world is not None:
-        end_world = world_position(position, emulator.scroll(state), memory, settings)
-        moves = _ruler.setdefault(tuple(w // 256 for w in start_world), [])
-        moves.append(tuple(abs(e - s) for e, s in zip(end_world, start_world)))
-        del moves[:-RULER_TRIES]
     probe_frames = carry["probe_frames"] if scrolling else 0  # probes are play too: they count toward the budget
     return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                    died, None if style is None else np.asarray(style, np.float16).tobytes())
@@ -877,13 +659,11 @@ class KnownPlaces:
     """
 
     def __init__(self):
-        self._visits, self.radius_places = {}, {}
+        self._visits = {}
 
     def add(self, place, visit):
         key = hash(place)
         self._visits[key] = [kept for kept in self._visits.get(key, []) if not beats(visit, kept)] + [visit]
-        if place[0] == "radius":
-            self.radius_places[place] = None
 
     def __contains__(self, place):
         return hash(place) in self._visits

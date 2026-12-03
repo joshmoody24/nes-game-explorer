@@ -544,7 +544,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, keep_saves
         memory = emulator.view(state)
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
-        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "radius", "split", "group", "compass", "ruler", "learned") else place_of_state(emulator, state, settings),
+        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "learned") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory))
 
@@ -756,10 +756,10 @@ def main():
     elif player_step(settings) and not settings.player_bytes:
         found = player_bytes(emulator, start, np.random.default_rng(args.seed), settings.turbo, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
-        if settings.player_y_sprite or settings.player_world or settings.compass or settings.ruler:
+        if settings.player_world:
             saves = varied_saves(emulator, start, np.random.default_rng(args.seed + 1), 60, settings.turbo)
             settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
-            if len(found) > 1 and settings.player_world:
+            if len(found) > 1:
                 y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
                 settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
             print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: {settings.player_y_screen}", flush=True)
