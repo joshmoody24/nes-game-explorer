@@ -401,7 +401,13 @@ def stalled(history, now, window_seconds):
 
 
 def directory_gigabytes(path):
-    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
+    """Disk used under path, each file once (a hard-linked snapshot counted twice pushed a run over the cap)."""
+    sizes = {}
+    for f in path.rglob("*"):
+        if f.is_file() and not f.is_symlink():
+            stat = f.stat()
+            sizes[(stat.st_dev, stat.st_ino)] = stat.st_size
+    return sum(sizes.values()) / 1e9
 
 
 def moving_measures(places):
