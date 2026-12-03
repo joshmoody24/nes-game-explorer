@@ -5,7 +5,7 @@ the credits without edited RAM; the current work is removing the remaining hand-
 same method can run on other games.
 
 - `go_explore.py`, `explorers.py`: the explorer (archive of save states, random tries, keep rules).
-- `bench.py`: a benchmark of hard spots ("walls") from the winning route, scored in frames of play to get through.
+- `bench.py`: hard spots ("walls") from the winning route, each a start save and a success test; `compare.py` races configurations on them.
 - `autochain.py`: chains short explorations without a human picking where to restart.
 - `FINDINGS.md`: a dated log of every experiment and what it showed.
 

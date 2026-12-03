@@ -22,7 +22,7 @@ def main():
     chain, video = sys.argv[1], "--video" in sys.argv
     chunk = latest_chunk(chain)
     if chunk is None:
-        sys.exit(f"{chain}: no finished chunk yet")
+        sys.exit(f"{chain}: no finished chunk with a furthest save yet (only hand-made places have one)")
     log = Path("runs", chain, "progress.jsonl")
     lines = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
     if lines and lines[-1]["chunk"] == chunk.name:

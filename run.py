@@ -32,6 +32,10 @@ ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 SOURCE = Path(__file__).read_bytes()  # this program as started: the file itself may be the pinned copy, moved since
+# The per-save rows go_explore._resume_into reads (a focused chunk's subset keeps them): without them a resume
+# recomputes each save from its state (slow) and loses its style and history.
+RESUMED_PER_SAVE = ("places", "paths", "positions", "supplies", "look_of", "styles", "generations", "times_chosen", "children",
+                    "productive", "deaths")
 
 
 def settings_of(name):
@@ -39,8 +43,9 @@ def settings_of(name):
 
 
 def complete(chunk):
-    """A chunk is complete once its checkpoint, per-try log and furthest save are all written (furthest is last)."""
-    return all((chunk / f).exists() for f in ("checkpoint.pkl.z", "segments.npz", "furthest.json"))
+    """A chunk is complete once its checkpoint and per-try log are written (not its furthest save: generic places have
+    none)."""
+    return all((chunk / f).exists() for f in ("checkpoint.pkl.z", "segments.npz"))
 
 
 def last_complete(name):
@@ -72,9 +77,9 @@ def pin_code(name, ref):
     return code
 
 
-def explore(code, settings, run, resume, generation):
+def explore(code, settings, run, resume, generation, seed):
     """One chunk: go_explore from the pinned code, resuming [(run, first save to take)]. Returns its last metrics line."""
-    command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]),
+    command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]), "--seed", str(seed),
                "--start-state", settings["start_state"], "--store", str(store_of(run.split("/")[0]))] + settings["flags"]
     if resume:
         command += ["--resume", ",".join(r for r, _ in resume), "--resume-after", ",".join(str(first) for _, first in resume)]
@@ -133,21 +138,18 @@ def focus_subset(run, out, share):
     rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
     rank = {room: i for i, room in enumerate(rooms)}
     newest = len(rooms) * (1 - share)
-    keep = [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"][i] and rank[room_of(p)] >= newest]
-    subset = {k: [saved[k][i] for i in keep] for k in ("places", "paths", "positions")}
     from storage import StateStore
     states = saved["states"]
-    if isinstance(states, StateStore):  # the subset's states stay where they are: referenced, not copied
-        subset["states"] = StateStore(states.path)
-        for i in keep:
-            subset["states"].add(states, i)
-    else:
-        subset["states"] = [states[i] for i in keep]
+    keep = [i for i, p in enumerate(saved["places"]) if p is not None and states.live(i) and rank[room_of(p)] >= newest]
+    subset = {k: [saved[k][i] for i in keep] for k in RESUMED_PER_SAVE if saved.get(k) is not None}
+    subset |= {k: saved[k] for k in ("look_ids", "known", "room_order", "activity", "states_compressed") if k in saved}
+    subset["states"] = StateStore(states.path)  # referenced, not copied
+    for i in keep:
+        subset["states"].add(states, i)
     # Only the routes the subset uses: copying the whole route tree doubled it every focus-and-merge cycle.
     routes, renumbered = Routes.from_data(saved).subtree(p for p in subset["paths"] if p is not None)
     subset["paths"] = [renumbered.get(p, p) if p is not None and p >= 0 else p for p in subset["paths"]]
     subset.update(routes.as_data())
-    subset["states_compressed"] = saved.get("states_compressed", False)
     (RUNS / out).mkdir(parents=True, exist_ok=True)
     checkpoints.save(RUNS / out / "checkpoint.pkl.z", subset)
     return len(keep)
@@ -182,7 +184,7 @@ def run(name):
         chunk = f"{name}/c{number:02d}"
         for half_done in (RUNS / name).glob(f"[cf]{number:02d}*"):  # what a crash left of this chunk
             shutil.rmtree(half_done, ignore_errors=True)
-        metrics = explore(code, settings, chunk, resume, state["generation"])
+        metrics = explore(code, settings, chunk, resume, state["generation"], seed=2 * number)
         now = discoveries(chunk, settings.get("count_records", False))
         found = len(now - seen)
         seen |= now
@@ -205,7 +207,7 @@ def run(name):
             kept = focus(code, name, number, settings["focus_share"])
             subset, focused = f"{name}/f{number:02d}-start", f"{name}/f{number:02d}"
             if kept:
-                explore(code, settings, focused, [(subset, 0)], state["generation"])
+                explore(code, settings, focused, [(subset, 0)], state["generation"], seed=2 * number + 1)
                 (RUNS / focused / "subset_size").write_text(str(kept))
                 seen |= discoveries(focused, settings.get("count_records", False))
                 if passed_goal(focused):
@@ -213,7 +215,7 @@ def run(name):
                 resume.append((focused, kept))
             shutil.rmtree(RUNS / subset, ignore_errors=True)
         for old in (RUNS / name).glob("[cf][0-9]*"):  # every save's path starts at the start state: older chunks are dead weight
-            if int(old.name[1:3]) < number:
+            if int(old.name[1:].split("-")[0]) < number:
                 (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
                 if (old / "metrics.jsonl").exists():
                     shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")

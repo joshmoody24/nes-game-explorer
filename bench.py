@@ -1,25 +1,17 @@
 """
-Wall benchmark: for each wall of the winning route, explore from its start save for one 3-minute run under ONE
-shared configuration, and record whether its success test holds, and how far into the archive the first success appears.
-Usage: python bench.py <name> <seed> [wall ...]   (config: BENCH_ARGS env, default below; TURBO env as usual)
+The walls: hard spots of the winning route, each a start save and a success test (go_explore --stop-when, compare.py),
+and for some a progress score short of passing (PROGRESS).
 """
-import json, os, pickle, subprocess, sys, time, zlib
+import os
 from pathlib import Path
-import numpy as np
 
 from emulator import Emulator
 from explorers import ROM
 from metroid import MAP_X, MAP_Y, ROOM_Y, at
 
-MINUTES = float(os.environ.get("BENCH_MINUTES", 3.0))
-MAX_FRAMES = int(float(os.environ.get("BENCH_MAX_FRAMES", 0)))  # e.g. 3e6 (about 14 hours of play); 0 = time budget only
-DEFAULT_ARGS = "--keep-more 4217,263 --workers 20"
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
 SHAFT = {(14, 6), (15, 6), (16, 6), (17, 6), (18, 6), (19, 6), (18, 7), (19, 7), (18, 8)}
-# Each wall's history is the runs before it in the winning chain (later runs that crossed the wall would mark its
-# road as worn out, which a real chain never sees). --familiar keeps only those with the same permanent progress.
-HISTORY = {'kraid-fight': 'honest1,honest2,kh-honest', 'kraid-shaft': 'honest3,honest4,honest5', 'column-11': 'honest3,honest4,honest5,honest6', 'lava-corridor': 'honest3,honest4,honest5,honest6,honest8e', 'ridley-door': 'honest8e,lava-layer2c', 'ridley-fight': 'ridley-door3', 'ridley-exit': 'honest9,honest9b', 'ice-beam': 'honest10e,ice2b', 'tourian-entry': 'honest11,honest11b,honest11c', 'missile-door': 'tourian-armed3', 'zebetites': 'tourian-20m3,mb1', 'mother-brain': 'mb2,mb-cross', 'escape': '', 'first-shaft': '', 'shaft-climb': '', 'shaft-top': ''}
 WALLS = {
     "kraid-fight":    ("cache/kraid-honest-farmed.state", lambda v: v[at(0x687B)] & 3),
     "kraid-shaft":    ("cache/after-kraid-brinstar.state", lambda v: brinstar(v) and cell(v) not in SHAFT and cell(v)[0] <= 14),
@@ -89,27 +81,3 @@ def climb(start):
 
 PROGRESS = {"shaft-climb": climb("cache/shaft-r13.state"), "shaft-top": climb("cache/shaft-top13.state"), "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
             "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here
-
-if __name__ == "__main__":
-    name, seed = sys.argv[1], sys.argv[2]
-    walls = sys.argv[3:] or list(WALLS)
-    args = os.environ.get("BENCH_ARGS", DEFAULT_ARGS).split()
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    results = {}
-    for wall in walls:
-        start, test = WALLS[wall]
-        run = f"bench/{name}/s{seed}/{wall}"
-        familiar = ["--familiar", HISTORY[wall]] if HISTORY[wall] and os.environ.get("BENCH_HISTORY", "1") == "1" else []
-        began = time.time()
-        subprocess.run(["python", "-u", "go_explore.py", run, "--minutes", str(MINUTES), "--seed", str(seed), "--start-state", start, "--stop-when", wall, "--max-frames", str(MAX_FRAMES)] + args + familiar,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if not (Path("runs") / run / "checkpoint.pkl.z").exists():
-            print(f"{name} seed {seed} {wall}: crashed (no checkpoint; e.g. killed at the memory cap)", flush=True)
-            continue
-        states = pickle.loads(zlib.decompress((Path("runs") / run / "checkpoint.pkl.z").read_bytes()))["states"]
-        first = next((i for i, s in enumerate(states) if test(emulator.view(s))), None)
-        frames = int(np.load(Path("runs") / run / "segments.npz")["frames"].sum())
-        results[wall] = None if first is None else {"seconds": round(time.time() - began), "frames": frames, "play hours": round(frames / 60 / 3600, 2)}
-        print(f"{name} seed {seed} {wall}: " + ("not broken" if first is None else f"broken in {results[wall]['seconds']}s, {results[wall]['frames'] / 1e6:.1f}M frames = {results[wall]['play hours']} hours of play"), flush=True)
-    out = Path("runs/bench") / name / f"s{seed}.json"; out.write_text(json.dumps(results))
-    print(name, seed, "broke", sum(1 for v in results.values() if v), "of", len(results), "walls")
