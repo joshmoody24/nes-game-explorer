@@ -55,7 +55,7 @@ def run_once(name, label, args, wall, seed):
     subprocess.run(["tools/capped", RUN_MEMORY, "python", "-u", "go_explore.py", run, "--minutes", "60", "--seed", str(seed), "--start-state", start,
                     "--stop-when", wall, "--max-frames", str(MAX_FRAMES)] + COMMON.split() + args.split(),
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   env={**os.environ, "PYTHONHASHSEED": "0", "LONG": "compare run", "LONG_MINUTES": str(RUN_MINUTES)})
+                   env={**os.environ, "PYTHONHASHSEED": "0", "LONG": "compare run", "LONG_MINUTES": str(round(RUN_MINUTES))})  # tools/capped wants whole minutes
     if not (directory / "checkpoint.pkl.z").exists():
         cached.parent.mkdir(parents=True, exist_ok=True)
         cached.write_text(json.dumps({"frames": "crashed", "cells": 0}))  # e.g. killed at RUN_MEMORY: counts as not breaking the wall
