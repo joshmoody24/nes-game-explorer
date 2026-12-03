@@ -674,8 +674,7 @@ def parse_arguments():
         if isinstance(setting.default, bool):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
         else:
-            kind = int if setting.default is None else type(setting.default)  # the only optional setting is an int
-            parser.add_argument(flag, type=kind, default=setting.default)
+            parser.add_argument(flag, type=type(setting.default), default=setting.default)
     args = parser.parse_args()
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings

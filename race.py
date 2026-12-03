@@ -3,7 +3,7 @@ Races Go-Explore settings against each other: runs each setting with several see
 (splitting the machine's workers between them) and prints how long each took to reach each milestone.
 
 Usage: python race.py <race name> <minutes> "<label>=<go_explore flags>" ["<label>=<flags>" ...]
-Example: python race.py stale 2 "baseline=" "stale20=--stale-steps 20"
+Example: python race.py long 2 "baseline=" "steps50=--steps-per-segment 50"
 """
 
 import json

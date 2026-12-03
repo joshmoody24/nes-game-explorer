@@ -42,8 +42,6 @@ class Settings:
     long_try_share: float = 0.0  # see explore: this share of tries is long_try_factor times longer
     long_try_factor: int = 4
     turbo: bool = TURBO_FROM_ENVIRONMENT  # also offer A/B pressed every step instead of held (see controls.actions)
-    # End a segment after this many steps in a row without a new place. None never ends early.
-    stale_steps: int | None = None
     # Go-Explore's random exploration repeats the previous action most of the time, so it makes
     # sustained moves (a full jump, a run across a room) instead of jittering in place.
     repeat_probability: float = 0.9
@@ -56,15 +54,10 @@ class Settings:
     # keeps just the shortest path.
     keep_more: str = ""
     block_size: int = 32  # pixels per side of the position blocks that split a room into places
-    # Diagnostic focus: map cells "y,x;y,x;..." a try must stay in (leaving ends it like a death). Empty: off.
-    stay: str = ""
     # A try ends at game over (on) or plays on through the continue (off): dying can be a strategy (a continue refills
     # energy and keeps items), and a save whose tries only ever die is better faded for finding nothing (--productivity).
     stop_at_game_over: bool = True
     start_when_idle: bool = False  # press START once the game idles (same bytes changing for IDLE_STEPS steps)
-    # Add a fingerprint of the background tile layout to places, so scenery damage (e.g. a barrier being shot
-    # down) counts as progress. Pair with stay: scrolling also changes it.
-    place_nametable: bool = False
     # Keep a save whenever a rarely-changing byte sets a new record low or high in this room (e.g. a boss's hit
     # points dropping, a hit counter rising), as its own place: progress that rooms and positions can't see. A byte
     # that has set records both ways in a room is not a progress counter; one counts only from its PROGRESS_RECORDS-th
@@ -91,7 +84,6 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    hand_inventory: bool = True  # diagnostic: False drops items, tanks and missiles from hand-made places
 
 
 def location(memory, settings):
@@ -102,8 +94,6 @@ def location(memory, settings):
 
 def hand_made_place(memory, settings):
     """Where (see location) and progress counters."""
-    if not settings.hand_inventory:
-        return location(memory, settings)
     return (*location(memory, settings),
             int(memory[at(ITEMS)]), int(memory[at(ENERGY_TANKS)]), int(memory[at(MAX_MISSILES)]) // 5)
 
@@ -285,7 +275,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     global _change_counts, _steps_watched
     died = False
     emulator.load(start_state)
-    stay = {tuple(int(v) for v in cell.split(",")) for cell in settings.stay.split(";") if cell}
     rare_values, changed = [], None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -357,7 +346,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_memory = full_memory
         game_over = memory[GAME_MODE] == GAME_OVER
         died = died or game_over
-        if (game_over and settings.stop_at_game_over) or (stay and (int(memory[MAP_Y]), int(memory[MAP_X])) not in stay):
+        if game_over and settings.stop_at_game_over:
             died = True
             break
         if scrolling:
@@ -380,7 +369,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             place, history = picture_place(history, emulator.gray(), settings)
         else:
             place = hand_made_place(memory, settings)
-        place += (zlib.crc32(emulator.nametable(state)),) if settings.place_nametable else ()
         length = start_path_length + step + 1
         held = supplies(memory, settings)
         new = False
@@ -394,8 +382,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale = 0
         else:
             stale += 1
-            if settings.stale_steps is not None and stale >= settings.stale_steps:
-                break
         if settings.novel_values:
             # Records need a room-sized grouping to pile up (PROGRESS_RECORDS one-way records per room).
             room = room_of(place)
