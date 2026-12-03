@@ -46,7 +46,7 @@ def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
     saves = varied_saves(emulator, start_state, rng, count, turbo)
     chosen = []
     for press, opposite in AXES.values():
-        ranked = [int(b) for b in np.argsort(-scores(emulator, saves, press, opposite)) if int(b) not in chosen]
+        ranked = [int(b) for b in np.argsort(-scores(emulator, saves, press, opposite), kind="stable") if int(b) not in chosen]
         chosen += ranked[:per_axis]
     return chosen
 
