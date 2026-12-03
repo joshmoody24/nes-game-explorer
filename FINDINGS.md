@@ -2015,3 +2015,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   minus the game's truth (map row * 240 + on-screen y) along a route: changes by more than 16 px between consecutive
   samples ~700-900 times per route, and route medians differ by 2,200 px. The camera loses its place at every room
   change (jumps are dropped), so it isn't one coordinate system across rooms: the landmark-corrected map is needed.
+- **Landmark-corrected map, first tries** (offline; segments = stretches between scroll jumps, snapped onto earlier
+  segments that showed the same exact 16x14 picture): snapping on any picture merges unrelated rooms (black door
+  screens, repeated pillars): 50% purity, 1,404 canonical segments. Snapping only on rare pictures (seen <= 3-30 times)
+  barely snaps (2-14% of segments): 86-91% purity but 330-680 places per room. Underlying problem: 64,637 segments in
+  120 routes (~540 per route) - most "jumps" are the nametable bit flickering (scroll y 0 <-> 240 with no motion), not
+  room loads. Next: don't count exact +-240/+-256 flips as jumps, then retry.
