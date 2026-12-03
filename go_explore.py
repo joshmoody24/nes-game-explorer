@@ -78,17 +78,17 @@ class Archive:
     place_level: Column = field(default_factory=Column)  # each place number's grid level (Settings.place_levels), else 0
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
-    line_momentum: float = 0.0  # --line-momentum: record saves weigh (records their measure has set) ** this
+    measure_momentum: float = 0.0  # --measure-momentum: record saves weigh (records their measure has set) ** this
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
     # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a save's
     # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
-    line_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
-    line_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
-    line_records: list = field(default_factory=list)  # per measure: records it has set
-    records_total: int = 0  # sum of line_records
+    measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
+    measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
+    records_per_measure: list = field(default_factory=list)  # per measure: records it has set
+    records_total: int = 0  # sum of records_per_measure
     # --novelty P: saves weigh 1 / (saves sharing their look) ** P; a look is the set of sprite tiles on screen.
     novelty: float = 0.0
     look_of: Column = field(default_factory=Column)
@@ -106,7 +106,7 @@ class Archive:
     generation: int = 0
     styles: list = field(default_factory=list)  # each visit's inherited button odds (Settings.style_mutation), or None
     supersede_records: bool = False  # --supersede-records: keep only the RECORDS_KEPT newest records per measure
-    record_lines: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
+    records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     kind_shares: bool = False  # --kind-shares: map places and records each get half of the attention
     fade_power: float = 0.0  # a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
 
@@ -159,16 +159,16 @@ class Archive:
         if number == len(self.place_level):
             self.place_level.append(place[1] if place[0] == "level" else 0)
         self.place_of.append(number)
-        line = self.line_ids.setdefault(measure(place), len(self.line_ids)) if is_record(place) else -1
-        if line == len(self.line_records):
-            self.line_records.append(0)
-        if line >= 0:
-            self.line_records[line] += 1
+        number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
+        if number == len(self.records_per_measure):
+            self.records_per_measure.append(0)
+        if number >= 0:
+            self.records_per_measure[number] += 1
             self.records_total += 1
-        self.line_of.append(line)
+        self.measure_of.append(number)
         # A room is active when something new happens there: any map place, or a record of a measure that is clearly
         # moving. Every record counting kept half the rooms "recent", and a stalled fight should drop out of focus.
-        if line < 0 or self.line_records[line] > DOMINANCE * self.records_total / len(self.line_records):
+        if number < 0 or self.records_per_measure[number] > DOMINANCE * self.records_total / len(self.records_per_measure):
             self.activity += 1
             self.room_order.pop(room_of(place), None)
             self.room_order[room_of(place)] = self.activity
@@ -189,16 +189,16 @@ class Archive:
             # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them and free their state,
             # except the measure's lowest and highest (as record_frontier keeps): retiring by age alone threw away Kraid at
             # 13 HP within minutes, once two newer, worse fight records came in.
-            line = self.record_lines.setdefault(measure(place), [])
-            line.append(len(self.places) - 1)
-            if len(line) > RECORDS_KEPT:
-                lowest = min(line, key=lambda i: value(self.places[i]))
-                highest = max(line, key=lambda i: value(self.places[i]))
-                kept = set(line[-RECORDS_KEPT:]) | {lowest, highest}
-                for old in line:
+            records = self.records_of_measure.setdefault(measure(place), [])
+            records.append(len(self.places) - 1)
+            if len(records) > RECORDS_KEPT:
+                lowest = min(records, key=lambda i: value(self.places[i]))
+                highest = max(records, key=lambda i: value(self.places[i]))
+                kept = set(records[-RECORDS_KEPT:]) | {lowest, highest}
+                for old in records:
                     if old not in kept:
                         self.active[old], self.states[old] = False, b""
-                line[:] = [i for i in line if i in kept]
+                records[:] = [i for i in records if i in kept]
         self.paths.append(path)
         self.supplies.append(held)
         self.active.append(True)
@@ -266,11 +266,11 @@ class Archive:
             # Don't keep reloading the old save: a save whose spot another save reached holding at least as much of
             # everything gets this share of attention. Soft, because more isn't always the milestone it looks like.
             weights = weights * np.where(self.outheld(active), self.dominated_weight, 1.0)
-        if self.line_momentum:
+        if self.measure_momentum:
             # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record
             # or two and stopped is likely noise. Its kept saves weigh (records it has set) ** this.
-            records_set = np.append(np.array(self.line_records, float), 1.0)  # index -1 (not a record): weight 1
-            weights = weights * records_set[np.array(self.line_of)] ** self.line_momentum
+            records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
+            weights = weights * records_set[np.array(self.measure_of)] ** self.measure_momentum
         if self.novelty:
             counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
             weights = weights * counts[np.array(self.look_of)] ** -self.novelty
@@ -362,25 +362,25 @@ def directory_gigabytes(path):
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
 
 
-def moving_lines(places):
+def moving_measures(places):
     """Record measures (room, byte) that are clearly moving: over DOMINANCE times the average measure's records."""
     counts = Counter(measure(p) for p in places if p is not None and is_record(p))
     average = sum(counts.values()) / max(len(counts), 1)
-    return {line for line, count in counts.items() if count > DOMINANCE * average}
+    return {m for m, count in counts.items() if count > DOMINANCE * average}
 
 
 def record_frontier(places, newest_first, also_known=()):
     """Saves each clearly moving measure must keep: its lowest and highest record and its RECORDS_KEPT newest. Kept by
     age alone, Kraid's best fight saves were pruned twice; workers judge records only against what they have seen, so
     the newest records can be worse ones."""
-    moving = moving_lines(list(places) + list(also_known))
-    lines = {}
+    moving = moving_measures(list(places) + list(also_known))
+    records = {}
     for i in newest_first:
         p = places[i]
         if is_record(p) and measure(p) in moving:
-            lines.setdefault(measure(p), []).append(i)
+            records.setdefault(measure(p), []).append(i)
     keep = set()
-    for members in lines.values():
+    for members in records.values():
         keep.update(members[:RECORDS_KEPT])
         keep.add(min(members, key=lambda i: value(places[i])))
         keep.add(max(members, key=lambda i: value(places[i])))
@@ -552,7 +552,7 @@ def configure_archive(archive, args):
     archive.coarse_bias = args.coarse_bias
     archive.level_recency = args.level_recency
     archive.fade_power, archive.generation = args.fade_power, args.generation
-    archive.line_momentum = args.line_momentum
+    archive.measure_momentum = args.measure_momentum
     archive.novelty, archive.depth_share = args.novelty, args.depth_share
     archive.dominated_weight = args.dominated_weight
     archive.record_share, archive.layer_frontier = args.record_share, args.layer_frontier
@@ -580,7 +580,7 @@ def parse_arguments():
     parser.add_argument("--record-share", type=float, default=0.5, help="with --kind-shares: records' share of attention")
     parser.add_argument("--dominated-weight", type=float, default=1.0, help="attention share of a save another save at its spot outholds")
     parser.add_argument("--depth-share", type=float, default=0.0, help="share of choices among the newest saves (depth first while it pays)")
-    parser.add_argument("--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
+    parser.add_argument("--measure-momentum", "--line-momentum", type=float, default=0.0, help="record saves weigh (records set by their measure, i.e. room and byte) ** this")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (autochain raises it at each stall)")
     parser.add_argument("--level-recency", type=float, default=0.0, help="grid levels share attention by their recent new places ** this")
