@@ -183,17 +183,13 @@ class Archive:
         self.productive.append(0 if inherited is None else self.productive[inherited])
         if self.supersede_records and is_record(place):
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
-            # exist, older ones have done their job (they were ~2/3 of a late archive). Retire them, except the
-            # measure's lowest and highest (as record_frontier keeps): retiring by age alone threw away Kraid at 13 HP
-            # within minutes, once two newer, worse fight records came in.
+            # exist, older ones have done their job (they were ~2/3 of a late archive): retire all but records_to_keep.
             records = self.records_of_measure.setdefault(measure(place), [])
             records[:] = [index if i == inherited else i for i in records]
             if inherited is None:
                 records.append(index)
             if len(records) > RECORDS_KEPT:
-                lowest = min(records, key=lambda i: value(self.places[i]))
-                highest = max(records, key=lambda i: value(self.places[i]))
-                kept = set(records[-RECORDS_KEPT:]) | {lowest, highest}
+                kept = records_to_keep(records, lambda i: value(self.places[i]))
                 for old in records:
                     if old not in kept:
                         self.retire(old)
@@ -371,9 +367,7 @@ def moving_measures(places):
 
 
 def record_frontier(places, newest_first, also_known=()):
-    """Saves each clearly moving measure must keep: its lowest and highest record and its RECORDS_KEPT newest. Kept by
-    age alone, Kraid's best fight saves were pruned twice; workers judge records only against what they have seen, so
-    the newest records can be worse ones."""
+    """Saves each clearly moving measure must keep (see records_to_keep)."""
     moving = moving_measures(list(places) + list(also_known))
     records = {}
     for i in newest_first:
@@ -381,11 +375,19 @@ def record_frontier(places, newest_first, also_known=()):
         if is_record(p) and measure(p) in moving:
             records.setdefault(measure(p), []).append(i)
     keep = set()
-    for members in records.values():
-        keep.update(members[:RECORDS_KEPT])
-        keep.add(min(members, key=lambda i: value(places[i])))
-        keep.add(max(members, key=lambda i: value(places[i])))
+    for newest_members_first in records.values():
+        keep |= records_to_keep(newest_members_first[::-1], lambda i: value(places[i]))
     return keep
+
+
+def records_to_keep(records, value_of):
+    """
+    The one rule for which of a measure's records (oldest first) keep their state, during a chunk and at resume: its
+    lowest and highest (the progress so far, whichever way it runs) and its RECORDS_KEPT newest (the newest work).
+    By age alone, Kraid's best fight was thrown away four times: a chunk's workers judge records only against what
+    they have seen, so newer records can be worse ones.
+    """
+    return set(records[-RECORDS_KEPT:]) | {min(records, key=value_of), max(records, key=value_of)}
 
 
 def most_valuable(places, generations, times_chosen, children, budget, also_known=()):
