@@ -25,7 +25,8 @@ def is_record(place):
 
 def has_kit(place):
     """Whether place is a hand-made place (a location plus a kit)."""
-    return not is_record(place) and len(place) == LOCATION_SIZE + KIT_SIZE
+    # Hand-made places start with the area number; every other kind starts with a tag string, and some are as long.
+    return isinstance(place[0], int) and len(place) == LOCATION_SIZE + KIT_SIZE
 
 
 def location(place):

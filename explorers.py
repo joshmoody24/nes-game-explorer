@@ -360,7 +360,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
         if changed is not None:
-            room = room_of(place)  # records need a room-sized grouping to pile up (PROGRESS_RECORDS per room)
+            # Records need a room-sized grouping to pile up (PROGRESS_RECORDS per room): a scrolling place's screen, not
+            # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
+            room = room if scrolling else room_of(place)
             counts, seen = _room_changes.get(room, (np.zeros(len(changed), np.int64), 0))
             counts, seen = counts + changed, seen + 1
             _room_changes[room] = (counts, seen)
