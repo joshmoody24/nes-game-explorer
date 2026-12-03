@@ -2,8 +2,7 @@
 Worker processes that press random buttons from saved states, one emulator each.
 
 Each worker keeps its own copy of the known places and the path length of the state kept for each, so
-it can end a segment that has stopped finding anything new and send back only states that are new or
-reached by a shorter path. The main process keeps an append-only log of (place, path length) updates,
+it can send back only states that are new or reached by a shorter path. The main process keeps an append-only log of (place, path length) updates,
 so keeping a worker in sync just means sending the updates logged since its last task.
 """
 
@@ -52,7 +51,7 @@ class Settings:
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
     player_per_axis: int = 2  # how many controller-driven bytes per direction contingency picks (copies add places)
-    player_y_screen: bool = False  # diagnostic: the height byte is a screen y even when the x byte counts on the background
+    player_y_screen: bool = False  # the height byte is a screen y even when the x byte counts on the background (go_explore checks)
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
     # Every grid size at once: >1 files each save under this many scroll places, the block (and player step) doubling
     # each level (("room", screen x, screen y, L, ...): see explore). A save is new if new at any level; go_explore shares attention evenly across levels.
@@ -324,7 +323,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
             if settings.player_world:
-                values, at = (), world_position(position, emulator.scroll(state), memory, settings)
+                values, at = (), world_position(position, scroll, memory, settings)
             else:
                 at = position
             place = scroll_place(at, settings) + player_part(values, settings) + extra
