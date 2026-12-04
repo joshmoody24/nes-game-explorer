@@ -33,7 +33,7 @@ PROGRESS_SAMPLE_EVERY = 25
 
 @dataclass(frozen=True)
 class Settings:
-    steps_per_segment: int = 100
+    steps_per_segment: int = 50
     macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
@@ -47,10 +47,10 @@ class Settings:
     # "scroll:B": dead reckoning. The camera's moves (hardware scroll, see Emulator.scroll) added up since the start,
     # in B-pixel blocks; B must divide 32 so a place plus the current scroll pins down the exact position again.
     # "scroll:B,P" adds where the player is on screen: the controller-driven bytes (player_bytes) in steps of P.
-    place_scheme: str = "hand"
+    place_scheme: str = "scroll:16,32"
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
-    player_per_axis: int = 2  # how many controller-driven bytes per direction contingency picks (copies add places)
+    player_per_axis: int = 1  # how many controller-driven bytes per direction contingency picks (copies add places)
     player_y_screen: bool = False  # the height byte is a screen y even when the x byte counts on the background (go_explore checks)
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
     # Every grid size at once: >1 files each save under this many scroll places, the block (and player step) doubling
@@ -58,7 +58,7 @@ class Settings:
     place_levels: int = 1
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
-    player_world: bool = False
+    player_world: bool = True
     # Diagnostic, Metroid-specific: grid places on the game's own coordinates (map cell * screen + position in it)
     # instead of tracked ones, to tell bad coordinates from bad grain or save choice (audit, Dec 3).
     true_world: str = ""  # the axes ("x", "y" or "xy") taken from the game; the others are tracked

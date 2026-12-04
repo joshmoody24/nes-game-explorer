@@ -15,13 +15,13 @@ def test_two_tasks_per_worker_with_full_update_batches():
     signal.signal(signal.SIGALRM, deadlocked)
     signal.alarm(90)  # the deadlock blocks inside send(), so a timeout on reading results alone would hang
     # Long tries: results of many found states, bigger than a pipe holds, as a 1M-save run's workers send back.
-    explorers = Explorers(2, Settings(place_scheme="hand", steps_per_segment=6000), seed=1)
+    explorers = Explorers(2, Settings(steps_per_segment=6000), seed=1)
     start = zlib.compress(open("cache/power-on.state", "rb").read(), 1)
     updates = [(("record", (0, 1, k), 5, k), ((), 10)) for k in range(2 * UPDATES_PER_TASK)]  # two full batches each
     try:
         for _ in range(2):
             for worker in range(2):
-                explorers.send(worker, 0, start, 0, (0, 14, 3, 0, 0, 0, 0, 0), None, None, updates)
+                explorers.send(worker, 0, start, 0, ("scroll", 0, 0), None, None, updates)
         results = 0
         while results < 4:
             assert wait(explorers._connections, timeout=60), "no result within a minute: deadlocked"

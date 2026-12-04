@@ -11,7 +11,7 @@ import go_explore
 from emulator import Emulator
 from explorers import ROM, Settings, sprite_look, supplies
 
-FLAGS = "--keep-more 4217,263 --place-scheme hand --layer-frontier 0.3 --start-state cache/power-on.state --seed 1".split()
+FLAGS = "--start-state cache/power-on.state --seed 1".split()
 
 
 def explore(run, minutes, *extra):
@@ -29,10 +29,13 @@ def run():
 
 
 def test_resume_matches_the_states(run):
-    """Resume reads each save's place, supplies and look from the checkpoint; recomputed from its state they agree."""
+    """Resume reads each save's place, supplies and look from the checkpoint; recomputed from its state they agree
+    (a grid place depends on the camera travelled, not in the state: it must be the one stored)."""
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    settings = Settings(place_scheme="hand", keep_more="4217,263")
+    settings = Settings()
     archive = go_explore.resumed_archive([run], settings, emulator)
+    saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
+    stored = {place for i, place in enumerate(saved["places"]) if saved["states"].live(i)}
     look_of_number = {number: look for look, number in archive.look_ids.items()}
     assert len(archive.places) > 50
     for i, place in enumerate(archive.places):
@@ -40,8 +43,7 @@ def test_resume_matches_the_states(run):
         memory = emulator.view(state)
         assert archive.supplies[i] == supplies(memory, settings)
         assert look_of_number.get(archive.look_of[i]) == sprite_look(memory)
-        if not go_explore.is_record(place):
-            assert place == go_explore.place_of_state(emulator, state, settings)
+        assert place in stored
 
 
 def test_a_resumed_run_keeps_going(run):
@@ -54,7 +56,7 @@ def test_a_compacted_store_still_matches(run, monkeypatch):
     """With retired states taking most of the file, resume writes a new file with only the live ones."""
     monkeypatch.setattr(go_explore, "COMPACT_WASTE", -1e12)  # compact whatever the waste
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    settings = Settings(place_scheme="hand", keep_more="4217,263")
+    settings = Settings()
     archive = go_explore.resumed_archive([run], settings, emulator)
     assert archive.states.path.name != "states.bin"
     for i in range(len(archive.places)):
@@ -68,7 +70,7 @@ def test_resume_keeps_attention_history_and_room_order(run):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
     live = [i for i in range(len(saved["places"])) if saved["states"].live(i)]
-    archive = go_explore.resumed_archive([run], Settings(place_scheme="hand", keep_more="4217,263"), emulator)
+    archive = go_explore.resumed_archive([run], Settings(), emulator)
     assert sum(archive.times_chosen) == sum(saved["times_chosen"][i] for i in live) > 0
     assert sum(archive.children) == sum(saved["children"][i] for i in live) > 0
     assert list(archive.room_order)[:len(saved["room_order"])] == list(saved["room_order"])
