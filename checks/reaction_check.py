@@ -15,7 +15,8 @@ import numpy as np
 
 from emulator import Emulator
 from experience import build, valid_recordings
-from explorers import ROM, Settings, hand_made_place
+from explorers import ROM
+from metroid import map_place
 
 RARE_CHANGE_RATE = 0.002
 
@@ -33,7 +34,6 @@ def main():
     for s in steps:
         seen[np.arange(s.shape[1]), s[0]] = True
     reactions = Counter()
-    settings = Settings()
     for s in steps:
         for t in range(1, len(s)):
             changed = np.flatnonzero(rare & (s[t] != s[t - 1]))
@@ -41,7 +41,7 @@ def main():
             for b in changed:
                 seen[b, s[t, b]] = True
             if new:
-                reactions[hand_made_place(s[t], settings)[:5]] += len(new)
+                reactions[map_place(s[t])[:5]] += len(new)
     ranked = [loc for loc, _ in reactions.most_common()]
     door = [k for k, loc in enumerate(ranked) if loc[:3] == (0, 5, 8)]
     print(f"{sum(reactions.values())} reactions at {len(ranked)} locations; door-room ranks {door[:5]}; "

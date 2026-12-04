@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
-from explorers import ROM, Settings, hand_made_place
+from explorers import ROM, Settings
+from metroid import map_place
 from bench import WALLS
 from heuristic.stones.features import auc
 
@@ -17,7 +18,7 @@ TRIES, STEPS, SAMPLE = 10, 150, 60
 SETTINGS = Settings(keep_more="4217,263")
 
 def location(memory):
-    return tuple(hand_made_place(memory, SETTINGS)[:5])
+    return tuple(map_place(memory)[:5])
 
 def returns(args):
     state, target, seed = args

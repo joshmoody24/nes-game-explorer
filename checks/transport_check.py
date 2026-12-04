@@ -14,13 +14,13 @@ import sys
 import zlib
 from pathlib import Path
 
-import numpy as np
 
 import route as routes
 from checks.armed_check import _segments, progress_marks
 from emulator import Emulator
 from experience import choose_bytes, valid_recordings
-from explorers import ROM, Settings, hand_made_place
+from explorers import ROM
+from metroid import map_place
 from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, ROOM_X, area_of, at, energy_of
 import workers
 
@@ -40,7 +40,7 @@ def main():
     strength = lambda m: (int(m[at(CURRENT_MISSILES)]), energy_of(m))
     place_holders = {}
     for i, m in enumerate(memories):
-        place = hand_made_place(m, Settings())
+        place = map_place(m)
         if place not in place_holders or strength(m) > strength(memories[place_holders[place]]):
             place_holders[place] = i
     doors = {}
@@ -51,7 +51,7 @@ def main():
     total_new, total_segments = 0, 0
     for door, i in sorted(doors.items()):
         path = routes.replay(emulator, states[0], paths[i])
-        along = [hand_made_place(emulator.memory(s), Settings()) for s in path]
+        along = [map_place(emulator.memory(s)) for s in path]
         # The strongest state anywhere on the path (by place), latest first among equals.
         candidates = [(strength(memories[place_holders[p]]), k, place_holders[p]) for k, p in enumerate(along)
                       if p in place_holders]

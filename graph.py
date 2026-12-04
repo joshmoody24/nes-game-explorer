@@ -12,7 +12,7 @@ import numpy as np
 
 import workers
 from controls import ACTIONS, FRAMES_PER_STEP
-from explorers import Settings, hand_made_place
+from metroid import map_place
 
 CHUNKS_PER_EDGE = 6
 ARRIVALS_TO_COMPARE = 20  # local exploration keeps the richest of this many arrivals
@@ -20,7 +20,7 @@ ARRIVALS_TO_COMPARE = 20  # local exploration keeps the richest of this many arr
 
 def location(memory):
     """Area, room and rough position: a hand-made place without items, tanks or missiles."""
-    return hand_made_place(memory, Settings())[:5]
+    return map_place(memory)[:5]
 
 
 def _path_edges(task):

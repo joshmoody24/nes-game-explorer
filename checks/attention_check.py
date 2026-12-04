@@ -3,7 +3,7 @@ Where attention would go, offline: resumes a run's archive with the run's own se
 overrides, and prints each pool's share and size; with --room, also the share of tries that room's saves would get.
 
 Usage: python -m checks.attention_check <run> [--room area,y,x] [--min-capacity N] [-- go_explore flags to override]
-  e.g. python -m checks.attention_check ac-m42/c03 --room 2,29,9 -- --layer-frontier 0.5
+  e.g. python -m checks.attention_check ac-m42/c03 --room 2,29,9 -- --fade-power 1
 """
 import argparse
 import json

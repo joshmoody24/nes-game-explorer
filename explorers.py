@@ -24,7 +24,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
 import learned_places
 
-from metroid import ENERGY_TANKS, GAME_MODE, GAME_OVER, ITEMS, MAP_X, MAP_Y, MAX_MISSILES, ROOM_X, ROOM_Y, area_of, at
+from metroid import GAME_MODE, GAME_OVER
 from progress import Progress
 
 ROM = "roms/metroid.nes"
@@ -40,8 +40,7 @@ class Settings:
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
     # keeps just the shortest path.
     keep_more: str = ""
-    block_size: int = 32  # pixels per side of the position blocks that split a room into places
-    # What a place is: "hand" (Metroid's map and inventory bytes, see hand_made_place), or a game-agnostic scheme:
+    # What a place is, one of:
     # "screen:W,H,D[,N]", the picture shrunk to W x H cells of D gray levels (Go-Explore's domain-agnostic cell),
     # together with the N different cells seen before it: look-alike screens are told apart by where play came from.
     # "scroll:B": dead reckoning. The camera's moves (hardware scroll, see Emulator.scroll) added up since the start,
@@ -53,31 +52,12 @@ class Settings:
     player_per_axis: int = 1  # how many controller-driven bytes per direction contingency picks (copies add places)
     player_y_screen: bool = False  # the height byte is a screen y even when the x byte counts on the background (go_explore checks)
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
-    # Every grid size at once: >1 files each save under this many scroll places, the block (and player step) doubling
-    # each level (("room", screen x, screen y, L, ...): see explore). A save is new if new at any level; go_explore shares attention evenly across levels.
-    place_levels: int = 1
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
-    # Diagnostic, Metroid-specific: grid places on the game's own coordinates (map cell * screen + position in it)
-    # instead of tracked ones, to tell bad coordinates from bad grain or save choice (audit, Dec 3).
-    true_world: str = ""  # the axes ("x", "y" or "xy") taken from the game; the others are tracked
-    anchor_rooms: bool = False  # experiment: after a room load the camera is placed by what the load shows (anchored)
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
-    # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
+    # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-
-
-def location(memory, settings):
-    """Which room and roughly where in it."""
-    return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]),
-            int(memory[ROOM_X]) // settings.block_size, int(memory[ROOM_Y]) // settings.block_size)
-
-
-def hand_made_place(memory, settings):
-    """Where (see location) and progress counters."""
-    return (*location(memory, settings),
-            int(memory[at(ITEMS)]), int(memory[at(ENERGY_TANKS)]), int(memory[at(MAX_MISSILES)]) // 5)
 
 
 def screen_cell(gray, width, height, levels):
@@ -118,7 +98,7 @@ def picture_place(history, gray, settings):
     return screen_place(history, gray, settings)
 
 
-SCREEN = 256  # px: a room of a scrolling place (see the levels in explore)
+SCREEN = 256  # px: the room of a scrolling place, what records count in
 SCROLL_RANGE = (512, 480)  # the picture chip scrolls over two name tables each way: 2 x 256 wide, 2 x 240 tall
 
 
@@ -154,14 +134,10 @@ def player_part(values, settings):
 
 def travelled(start_place, scroll, settings):
     """Where dead reckoning starts a try: the exact position its start place stands for (see Settings.place_scheme)."""
-    block = scroll_block(settings)
-    if start_place[0] == "room":  # ("room", screen x, screen y, level, cell x, cell y, ...)
-        block, cell = block << start_place[3], start_place[4:]
-    elif start_place[0] == "scroll":
-        cell = start_place[1:]
-    else:
+    if start_place[0] != "scroll":
         return scroll
-    return tuple(b * block + s % block for b, s in zip(cell, scroll))
+    block = scroll_block(settings)
+    return tuple(b * block + s % block for b, s in zip(start_place[1:], scroll))
 
 
 CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
@@ -177,23 +153,6 @@ def moved(position, previous_scroll, scroll, block):
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
 
 
-def room_load(previous_scroll, scroll):
-    """Whether the camera jumped (a room load) rather than moved; a flip of exactly one name table is no jump."""
-    return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
-
-
-ANCHOR_SPACING = 1 << 16  # px between rooms' anchored origins: far more than any room is wide
-
-
-def anchored(scroll, nametable):
-    """Where the camera is put after a room load (Settings.anchor_rooms): an origin that depends only on what the load
-    shows (the scroll it lands on and the background it draws), plus that scroll. Entering a room by the same door
-    always gives the same coordinates, whatever route led there; tracked coordinates kept every load's lost remainder,
-    so one spot had as many coordinates as routes had loads (FINDINGS 2026-12-03, the 2x2)."""
-    key = zlib.crc32(bytes(nametable) + bytes(f"{scroll}", "ascii"))
-    return tuple(ANCHOR_SPACING * (key >> (16 * axis) & 0xFFFF) + s for axis, s in enumerate(scroll))
-
-
 def scroll_place(position, settings):
     block = scroll_block(settings)
     return ("scroll",) + tuple(p // block for p in position)
@@ -205,8 +164,6 @@ def place_of_state(emulator, state, settings):
         return scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
     if learned_model(settings) and not uses_picture(settings):
         return learned_places.ram_place(emulator.memory(state), learned_model(settings))
-    if not uses_picture(settings):
-        return hand_made_place(emulator.view(state), settings)
     emulator.load(state)
     emulator.run(0, 1, picture=True)
     return picture_place((), emulator.gray(), settings)[0]
@@ -216,8 +173,6 @@ def room_of(place):
     """The coarse part of a place: what record places and layer rules count as one room."""
     if place[0] == "record":
         return place[1]
-    if place[0] == "room":
-        return place[:3]
     return place if place[0] in ("screen", "scroll") else tuple(place[:3])
 
 
@@ -238,7 +193,7 @@ class Segment:
 
 def supplies(memory, settings):
     """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
-    scale. Not to be confused with a hand-made place's kit (items, tanks, missile capacity: see places.kit)."""
+    scale."""
     return tuple(int(memory[int(index)]) / float(scale or 1)
                  for index, _, scale in (item.partition(":") for item in settings.keep_more.split(",") if item and item != "none"))
 
@@ -271,13 +226,6 @@ PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its rec
 _last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
 _room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
-
-
-@functools.cache
-def grids(settings):
-    """The (scroll block, player step) of each grid level a save is filed under (see place_levels)."""
-    return tuple((scroll_block(settings) << level, player_step(settings) << level)
-                 for level in range(settings.place_levels))
 
 
 def style_values(style):
@@ -347,41 +295,26 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            if settings.anchor_rooms and room_load(previous_scroll, scroll):
-                position = anchored(scroll, emulator.nametable(state))
-            else:
-                position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
-            if settings.true_world:  # diagnostic (Metroid's own map cell and position), see Settings.true_world
-                true = (int(memory[MAP_X]) * 256 + int(memory[ROOM_X]), int(memory[MAP_Y]) * 240 + int(memory[ROOM_Y]))
-                tracked = world_position(position, scroll, memory, settings) if settings.player_bytes else true
-                values, at = (), tuple(t if axis in settings.true_world else k for axis, t, k in zip("xy", true, tracked))
-            elif settings.player_world:
+            if settings.player_world:
                 values, at = (), world_position(position, scroll, memory, settings)
             else:
                 at = position
             place = scroll_place(at, settings) + player_part(values, settings) + extra
-            # Each place starts with its room, the screen it's on (SCREEN px of the world): what records, focus and
-            # room order count as one room, as a hand-made place's map cell is.
             room = ("room",) + tuple(p // SCREEN for p in at)
-            levels = [room + (level,) + tuple(p // block for p in at) + tuple(v // step for v in values) + extra
-                      for level, (block, step) in enumerate(grids(settings))] if len(grids(settings)) > 1 else [place]
         elif uses_picture(settings):
             place, history = picture_place(history, emulator.gray(), settings)
-        elif learned_model(settings):
-            place = learned_places.ram_place(full_memory, learned_model(settings))
         else:
-            place = hand_made_place(memory, settings)
+            place = learned_places.ram_place(full_memory, learned_model(settings))
         length = start_path_length + step + 1
         held = supplies(memory, settings)
-        new = False
-        for offered in levels if scrolling else [place]:
-            new = new or (offered not in known and offered not in found)
-            rivals = known.get(offered, []) + ([(found[offered][2], found[offered][1])] if offered in found else [])
-            if not any(beats(rival, (held, length)) for rival in rivals):
-                found[offered] = (state, length, held, tuple(position) if scrolling else None)
+        new = place not in known and place not in found
+        rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
+        if not any(beats(rival, (held, length)) for rival in rivals):
+            found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
             stale = 0

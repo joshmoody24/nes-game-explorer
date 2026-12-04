@@ -11,7 +11,6 @@ Usage: python chase.py <run name> [--target morph|missiles] [--attempts N] [--bu
 """
 
 import argparse
-import dataclasses
 import os
 import pickle
 import zlib
@@ -26,7 +25,7 @@ import video
 from distill import cached
 from emulator import Emulator
 from experience import build
-from explorers import ROM, Settings, hand_made_place
+from explorers import ROM
 from metroid import ITEMS, MAX_MISSILES, area_of, at
 
 TARGETS = {"morph": lambda memory: memory[at(ITEMS)] & 0x10, "missiles": lambda memory: memory[at(MAX_MISSILES)] > 0,

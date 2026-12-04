@@ -52,3 +52,14 @@ def progress_key(memory):
     capacity."""
     bosses = bool(memory[at(KRAID_STATUE)] & 3) + bool(memory[at(RIDLEY_STATUE)] & 3)
     return bosses, bin(int(memory[at(ITEMS)])).count("1"), int(memory[at(ENERGY_TANKS)]), int(memory[at(MAX_MISSILES)])
+
+
+MAP_BLOCK = 32  # px per side of the blocks map_place splits a room into
+
+
+def map_place(memory):
+    """Metroid's own idea of where a save is and what it carries: (area, map y, map x, block x, block y, items, energy
+    tanks, missile capacity / 5). For grading and analysis; the explorer's places are generic."""
+    return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), int(memory[ROOM_X]) // MAP_BLOCK,
+            int(memory[ROOM_Y]) // MAP_BLOCK, int(memory[at(ITEMS)]), int(memory[at(ENERGY_TANKS)]),
+            int(memory[at(MAX_MISSILES)]) // 5)

@@ -2172,3 +2172,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **1 grid level vs 4 on the shaft (8 seeds, 10M):** 1 level passed 6/8 (frames to pass 1.6, 2.0, 4.9, 6.6, 6.8,
   8.5M), 4 levels 5/8 (2.1, 6.9, 7.7, 7.8, 9.6M); +20 px/seed, undecided. With power-on (1 level 13/9/14 vs 14/14/15,
   one bad seed; hand had a 9 too) there's no sign the extra levels earn their complexity: removing them.
+- **Hand places removed (Dec 3).** Generic places are the defaults (one grid level, the player's world position);
+  the "hand" scheme, kits, the outheld weighting, the frontier pool, grid levels, --familiar, and the rejected
+  --room-share/--anchor-rooms/--true-world/--credit-better are gone. Reference run unchanged by the deletion (508 saves
+  a1edba51e2b4f3d5). Metroid's own place labels live on as metroid.map_place, for grading and the old analysis
+  tools only. Missing now: a generic "furthest" save (run_progress.py and playthrough.py read furthest.json, which
+  only hand places produced), and a generic pruning rule (every grid save is kept; only records are ever dropped).
+  Resuming an old multi-level ("room") archive no longer restarts tries at their cell's exact position.

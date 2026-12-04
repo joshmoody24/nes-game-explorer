@@ -10,8 +10,7 @@ from emulator import Emulator
 from explorers import ROM
 from views import Facts, Grid
 
-FLAGS = ("--place-scheme scroll:16,32 --place-levels 4 --player-per-axis 1 --player-world --steps-per-segment 50 "
-         "--keep-more none --start-state cache/power-on.state --seed 1 --workers 1").split()
+FLAGS = "--start-state cache/power-on.state --seed 1 --workers 1".split()
 
 
 def test_grid_view_matches_the_explorer(tmp_path):
@@ -23,12 +22,12 @@ def test_grid_view_matches_the_explorer(tmp_path):
         positions = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)["positions"]
         saves = checkpoints.open_saves(run)
         emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-        grid = Grid(block=16, levels=4, player_bytes=tuple(int(b) for b in config["player_bytes"].split(",") if b),
+        grid = Grid(block=16, player_bytes=tuple(int(b) for b in config["player_bytes"].split(",") if b),
                     x_scrolled=config["player_x_scrolled"], y_screen=config["player_y_screen"])
         checked = 0
         for i in saves.live():
             place, position = saves.places[i], positions[i]
-            if place is None or place[0] != "room" or position is None:
+            if place is None or place[0] != "scroll" or position is None:
                 continue
             state = zlib.decompress(saves.states[i])
             assert tuple(place) in [tuple(p) for p in grid(Facts(emulator.view(state), emulator.scroll(state), tuple(position)))]

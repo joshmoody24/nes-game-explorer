@@ -17,7 +17,8 @@ import numpy as np
 
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
-from explorers import Settings, hand_made_place
+from explorers import Settings
+from metroid import map_place
 from metroid import GAME_MODE, GAME_OVER
 
 STEPS = 100
@@ -50,7 +51,7 @@ def reach(emulator, state, seeds, known, settings):
             if memory[GAME_MODE] == GAME_OVER:
                 deaths += 1
                 break
-            place = hand_made_place(memory, settings)
+            place = map_place(memory)
             if place not in known:
                 new.add(place)
     return new, deaths

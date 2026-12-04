@@ -16,7 +16,8 @@ import numpy as np
 import distance
 from emulator import Emulator
 from experience import build, valid_recordings
-from explorers import ROM, Settings, hand_made_place
+from explorers import ROM
+from metroid import map_place
 
 
 def auc(scores, labels):
@@ -49,8 +50,7 @@ def main():
         firsts.append(memories[t])
         seconds.append(memories[min(t + gap, len(memories) - 1)])
     firsts, seconds = np.stack(firsts), np.stack(seconds)
-    settings = Settings()
-    labels = np.array([hand_made_place(a, settings) == hand_made_place(b, settings) for a, b in zip(firsts, seconds)])
+    labels = np.array([map_place(a) == map_place(b) for a, b in zip(firsts, seconds)])
     scores = {"learned distance": -np.concatenate([judge(firsts[i:i + 1000], seconds[i:i + 1000])
                                                    for i in range(0, len(firsts), 1000)]),
               "share of bytes matching": (firsts[:, byte_indices] == seconds[:, byte_indices]).mean(1)}

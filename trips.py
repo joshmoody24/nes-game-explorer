@@ -14,7 +14,7 @@ import numpy as np
 
 import workers
 from controls import ACTIONS, FRAMES_PER_STEP
-from explorers import Settings, hand_made_place
+from metroid import map_place
 from metroid import GAME_MODE, GAME_OVER
 
 STICKY = 0.25  # share of steps that repeat the previous button instead of the chosen one
@@ -93,8 +93,8 @@ def _searched(setup, goal, judge, rng):
     if judge == "learned":
         scores = -_model(setup.model_path)(outcomes, np.broadcast_to(goal, outcomes.shape))
     elif judge == "true":
-        goal_place = hand_made_place(goal, Settings())
-        scores = np.array([-distance(hand_made_place(memory, Settings()), goal_place) for memory in outcomes])
+        goal_place = map_place(goal)
+        scores = np.array([-distance(map_place(memory), goal_place) for memory in outcomes])
     else:
         scores = (outcomes[:, setup.byte_indices] == goal[setup.byte_indices]).sum(1)
     # Random among ties: with a coarse distance most buttons tie, and always taking the first (no button)
@@ -115,14 +115,13 @@ def _run_chunk(task):
     """
     setup, chunk = task
     emulator = workers.emulator()
-    settings = Settings()
     rngs = [np.random.default_rng(trip.seed) for trip in chunk]
     targets = [[*trip.waypoints, trip.goal] for trip in chunk]
-    target_places = [[hand_made_place(t, settings) for t in trip_targets] for trip_targets in targets]
+    target_places = [[map_place(t) for t in trip_targets] for trip_targets in targets]
     goal_places = [places[-1] for places in target_places]
     replays = [iter(trip.replay) for trip in chunk]
     states = [trip.start for trip in chunk]
-    first = [distance(hand_made_place(emulator.memory(s), settings), g) for s, g in zip(states, goal_places)]
+    first = [distance(map_place(emulator.memory(s)), g) for s, g in zip(states, goal_places)]
     closest = list(first)
     pressed = [bytearray() for _ in chunk]
     chosen = [bytearray() for _ in chunk]
@@ -164,7 +163,7 @@ def _run_chunk(task):
             states[i] = emulator.save()
             pressed[i].append(action)
             memory = emulator.memory(states[i])
-            place = hand_made_place(memory, settings)
+            place = map_place(memory)
             closest[i] = min(closest[i], distance(place, goal_places[i]))
             died[i] = memory[GAME_MODE] == GAME_OVER
             steps_on_target[i] += 1
@@ -210,8 +209,7 @@ def _sample(task):
     for action in actions[start_step:start_step + gap]:
         emulator.run(ACTIONS[action], FRAMES_PER_STEP)
     goal = emulator.memory()
-    settings = Settings()
-    if hand_made_place(emulator.memory(start), settings) == hand_made_place(goal, settings):
+    if map_place(emulator.memory(start)) == map_place(goal):
         return None
     return Trip(start, goal, 2 * gap, player, tuple(int(a) for a in actions[start_step:start_step + gap]),
                 int(rng.integers(2**31)))

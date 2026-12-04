@@ -12,7 +12,6 @@ from collections import Counter
 import numpy as np
 
 import checkpoints
-from go_explore import dominated
 from places import is_record, room_of
 
 
@@ -32,8 +31,6 @@ def main():
     rooms = Counter(room_of(places[i]) for i in start if places[i] is not None)
     print(f"  tries spread over {len(rooms)} rooms; the busiest 10 took {sum(c for _, c in rooms.most_common(10)) / len(start):.0%}")
     if made_map:
-        maps = made_map + [p for p in places[:first_new] if p is not None and not is_record(p)]
-        print(f"  new map saves already outheld at birth: {dominated(maps, [True] * len(maps))[:len(made_map)].mean():.0%}")
         made_rooms = Counter(room_of(p) for p in made_map)
         by_yield = sorted(rooms, key=lambda r: made_rooms.get(r, 0) / rooms[r], reverse=True)
         for share in (0.5, 0.8, 0.95):

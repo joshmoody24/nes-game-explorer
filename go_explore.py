@@ -1,8 +1,7 @@
 """
 Go-Explore on Metroid: keep an archive with one save state per distinct place, repeatedly restore a
 rarely-chosen one and press random buttons from there, and add any new places found.
-"Place" here is hand-made from documented RAM addresses: the sanity baseline the learned versions
-must approach.
+Places are generic: the player's position in the world, tracked from the scroll hardware (see explorers.Settings).
 
 Usage: python go_explore.py <run name> [--minutes M] [--workers N] [settings flags, see --help]
 """
@@ -21,7 +20,6 @@ import dataclasses
 import checkpoints
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
-import pickle
 import shutil
 import sys
 import subprocess
@@ -38,8 +36,8 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, place_of_state, player_step, sprite_look, supplies
-from metroid import permanent_progress, progress_key, start_game
-from places import has_kit, is_record, kit, location, measure, outholds, room_of, value
+from metroid import start_game
+from places import is_record, measure, room_of, value
 from storage import StateStore
 from progress import Progress
 
@@ -61,7 +59,6 @@ class Archive:
     places: list = field(default_factory=list)
     states: StateStore = None  # each save's compressed state (see storage.py), b"" once retired
     times_chosen: Column = field(default_factory=Column)
-    familiar: dict = field(default_factory=dict)  # location -> choices earlier runs spent there (--familiar)
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
@@ -79,10 +76,6 @@ class Archive:
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
-    place_level: Column = field(default_factory=Column)  # each place number's grid level (Settings.place_levels), else 0
-    place_room: Column = field(default_factory=Column)  # each place number's (room, level) number, for room_share
-    room_numbers: dict = field(default_factory=dict)
-    room_share: bool = False  # experiment: each room gets an equal share of its level's attention, split over its places
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
@@ -98,7 +91,6 @@ class Archive:
     look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
     look_counts: list = field(default_factory=list)
-    layer_frontier: float = 0.0  # --layer-frontier (see pools)
     updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
     # Fading (--fade-power): each visit's generation is the chain stall count when it was found; older generations weigh
     # less. A stall turns attention to what's new without dropping the old (items left behind).
@@ -142,9 +134,6 @@ class Archive:
             self.retire(i)
         index = len(self.places)
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
-        if number == len(self.place_level):
-            self.place_level.append(place[3] if place[0] == "room" else 0)
-            self.place_room.append(self.room_numbers.setdefault((room_of(place), self.place_level[-1]), len(self.room_numbers)))
         self.place_of.append(number)
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
@@ -170,8 +159,7 @@ class Archive:
         self.positions.append(position)
         self.generations.append(self.generation)
         self.styles.append(style)
-        fresh_tries = 0 if is_record(place) else self.familiar.get(location(place), 0)
-        self.times_chosen.append(fresh_tries if inherited is None else self.times_chosen[inherited])
+        self.times_chosen.append(0 if inherited is None else self.times_chosen[inherited])
         self.parents.append(parent)
         self.children.append(0 if inherited is None else self.children[inherited])
         if parent >= 0:
@@ -237,24 +225,12 @@ class Archive:
         self.times_chosen[index] += 1
         return index
 
-    def outheld(self, active):
-        """dominated() for every place, recomputed only once the archive has grown 5% (it cost a third of the main
-        process when computed with every weights refresh); places added since then count as not outheld."""
-        size, mask = getattr(self, "outheld_cache", (0, np.zeros(0, bool)))
-        if len(self.places) > 1.05 * size:
-            size, mask = len(self.places), dominated(self.places, active)
-            self.outheld_cache = (size, mask)
-        return np.concatenate([mask, np.zeros(len(self.places) - len(mask), bool)])
-
     def merit(self, active):
-        """A save's own worth, before pools share attention out: rarely tried, one of few saves at its place, not
-        outheld, showing a rare look, its measure moving, recent, its tries paying. Zero for retired saves."""
+        """A save's own worth, before pools share attention out: rarely tried, one of few saves at its place, showing
+        a rare look, its measure moving, recent, its tries paying. Zero for retired saves."""
         place_of = np.array(self.place_of)
         visits_per_place = np.bincount(place_of, weights=active)
         merit = active / (1 + np.array(self.times_chosen)) ** CHOICE_POWER / np.maximum(visits_per_place[place_of], 1)
-        # Don't keep reloading the old save: one whose spot another save reached holding at least as much of everything
-        # weighs less. Soft, because more isn't always the milestone it looks like.
-        merit = merit * np.where(self.outheld(active), DOMINATED_WEIGHT, 1.0)
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
@@ -263,15 +239,6 @@ class Archive:
         merit = merit * counts[np.array(self.look_of)] ** -NOVELTY
         if self.fade_power:
             merit = merit / (1 + self.generation - np.array(self.generations)) ** self.fade_power
-        if any(self.place_level):
-            # Every grid size at once: each level gets an equal share, split over that level's places.
-            level = np.array(self.place_level)
-            if self.room_share:  # a room's places share one room's worth: more places don't mean more attention
-                room = np.array(self.place_room)
-                rooms_per_level = np.bincount(level[np.unique(room, return_index=True)[1]], minlength=level.max() + 1)
-                merit = merit * (1 / (level.max() + 1) / np.maximum(rooms_per_level, 1))[level[place_of]] / np.bincount(room)[room[place_of]]
-            else:
-                merit = merit * (1 / (level.max() + 1) / np.bincount(level))[level[place_of]]
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
@@ -281,9 +248,6 @@ class Archive:
         """
         Named sets of saves that share attention, each with a learned share (see learned_share); inside a pool, saves
         weigh by merit. Returns [(name, share, member rows, weights over them summing to 1)], shares summing to 1.
-          frontier  (--layer-frontier) take your best kit somewhere it hasn't been: for each kit on the Pareto front,
-                    each room bordering it that other saves reached but none with that kit did is one direction;
-                    directions get equal parts. Spread per save over ~15K weak frontier saves, Kraid's door got 0.05%.
           records   records: per-room records number in the hundreds of thousands, and in one pool with map saves
                     they took ~90% of attention
           map       every other save (all: records and map saves together, until the archive holds both)
@@ -292,13 +256,6 @@ class Archive:
         merit = self.merit(active)
         alive = merit > 0
         pools = []
-        if self.layer_frontier:
-            direction = np.where(alive, self.frontier_directions(active), -1)
-            facing = np.flatnonzero(direction >= 0)
-            if len(facing):
-                per_direction = np.bincount(direction[facing], weights=merit[facing])
-                within = merit[facing] / per_direction[direction[facing]] / (per_direction > 0).sum()
-                pools.append(("frontier", facing, within))
         record = np.array([is_record(p) for p in self.places]) & alive
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
         for name, mask in kinds:
@@ -324,35 +281,7 @@ class Archive:
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
-    def frontier_directions(self, active):
-        """For each place: the number of the direction it faces (see pools), or -1; cached like outheld. A save faces
-        a direction when its kit is on the Pareto front and its room borders (on the world map) a room some save
-        reached but none with its kit did."""
-        size, direction = getattr(self, "frontier_cache", (0, np.zeros(0, np.int64)))
-        if len(self.places) > 1.05 * size:
-            rooms, rooms_of_kit = set(), {}
-            for p, alive in zip(self.places, active):
-                if alive and p is not None and has_kit(p):
-                    rooms.add(room_of(p))
-                    rooms_of_kit.setdefault(kit(p), set()).add(room_of(p))
-            front = {k for k in rooms_of_kit if not any(outholds(o, k) for o in rooms_of_kit)}
-            numbers = {}
-            def facing(p):
-                if p is None or not has_kit(p) or kit(p) not in front:
-                    return -1
-                area, y, x = room_of(p)
-                mine = rooms_of_kit[kit(p)]
-                for n in ((area, y + 1, x), (area, y - 1, x), (area, y, x + 1), (area, y, x - 1)):
-                    if n in rooms and n not in mine:
-                        return numbers.setdefault((kit(p), n), len(numbers))
-                return -1
-            direction = np.array([facing(p) for p in self.places], np.int64)
-            size = len(self.places)
-            self.frontier_cache = (size, direction)
-        return np.concatenate([direction, np.full(len(self.places) - len(direction), -1, np.int64)])
-
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
-DOMINATED_WEIGHT = 0.1  # an outheld save's weight: +55-68% new map places, 0.01 no better (FINDINGS "Copies of the map")
 MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
 NOVELTY = 1  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
 PRODUCTIVITY = 1  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this (FINDINGS "Death as a strategy")
@@ -424,18 +353,16 @@ def records_to_keep(records, value_of):
 def most_valuable(places, generations, times_chosen, children, budget, also_known=()):
     """
     Which saves keep their state: all of them while they fit the budget; past it, the least valuable go first.
-    Never dropped: each moving measure's extremes and newest records (record_frontier), and map saves no other save
-    at their spot outholds. Dropped first: other records, then outheld map saves; within each, saves tried most for
-    the fewest new saves, then the oldest. Pruning by age lost Kraid's best fight four times, and a pruned save stays
+    Never dropped: each moving measure's extremes and newest records (record_frontier), and map saves. Dropped: other
+    records, those tried most for the fewest new saves first, then the oldest. Pruning by age lost Kraid's best fight four times, and a pruned save stays
     known, so finding it again counts for nothing.
     """
     alive = [i for i, p in enumerate(places) if p is not None]
     if len(alive) <= budget:
         return set(alive)
     newest_first = sorted(alive, key=lambda i: (generations[i], i), reverse=True)
-    outheld = dominated(places, [p is not None for p in places])
     keep = record_frontier(places, newest_first, also_known)
-    keep.update(i for i in alive if not is_record(places[i]) and not outheld[i])
+    keep.update(i for i in alive if not is_record(places[i]))
     rest = sorted((i for i in alive if i not in keep),
                   key=lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
@@ -577,40 +504,11 @@ def checkpoint(run_dir, archive, segment_log, recordings, emulator):
     checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what run.py reads to judge a chunk
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
-    save_furthest(run_dir, archive, emulator)
-
-
-FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
-
-
-def save_furthest(run_dir, archive, emulator):
-    """
-    The save furthest along (metroid.progress_key), judged by state among the saves holding the most, as small files
-    for run_progress.py and playthrough.py, which loading a 9 GB checkpoint starved: furthest.json, furthest.steps
-    (action indices from the start state) and furthest.state (to check a replay against).
-    """
-    places = archive.places
-    by_kit = lambda i: (kit(places[i])[2], kit(places[i])[1], bin(kit(places[i])[0]).count("1"))  # capacity, tanks, items
-    held = sorted((i for i, p in enumerate(places) if archive.states.live(i) and archive.paths[i] is not None and has_kit(p)),
-                  key=by_kit, reverse=True)
-    raw = lambda i: zlib.decompress(archive.states[i]) if archive.states_compressed else archive.states[i]
-    scored = [(progress_key(emulator.memory(raw(i))), i) for i in held[:FURTHEST_CANDIDATES]]
-    if not scored:
-        return
-    key, index = max(scored)
-    steps = bytes(archive.routes.buttons(archive.paths[index]))
-    (run_dir / "furthest.steps").write_bytes(steps)
-    (run_dir / "furthest.state").write_bytes(raw(index))
-    (run_dir / "furthest.json").write_text(json.dumps(
-        {"furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index, "steps": len(steps),
-         "place": list(places[index])}) + "\n")
 
 
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
-    archive.layer_frontier = args.layer_frontier
-    archive.room_share = args.room_share
 
 
 def parse_arguments():
@@ -620,18 +518,13 @@ def parse_arguments():
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
-    parser.add_argument("--room-share", action="store_true", help="experiment: equal attention per room (screen) at each grid level")
-    parser.add_argument("--credit-better", action="store_true",
-                        help="a try that beats a kept save at a known place counts as a find, like a new place (productivity, learned shares)")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
-    parser.add_argument("--layer-frontier", type=float, default=0.0, help="attention share for the strongest kits' unexplored neighbouring rooms, equal per (kit, room)")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
-    parser.add_argument("--familiar", default="", help="runs whose choices count as already spent here: novelty is judged against all earlier experience, not just this run")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
     for setting in dataclasses.fields(Settings):
         flag = "--" + setting.name.replace("_", "-")
@@ -661,52 +554,6 @@ def prepare_run_dir(args, settings):
 
 
 
-def dominated(places, active):
-    """For each place: whether an active place at the same location holds at least as much of everything (a hand-made
-    place ends with (items bit mask, energy tanks, missile capacity))."""
-    best = {}
-    for place, alive in zip(places, active):
-        if alive and place is not None and has_kit(place):
-            best.setdefault(location(place), set()).add(kit(place))
-    def beaten(place):
-        if place is None or not has_kit(place):
-            return False
-        return any(outholds(other, kit(place)) for other in best.get(location(place), ()))
-    return np.array([beaten(p) for p in places])
-
-
-def location_tries(name, emulator):
-    """(permanent progress at the run's start, {location: tries}) for one earlier run, cached next to its archive
-    because decompressing a whole archive for these few numbers took seconds per run."""
-    run = Path("runs") / name
-    cache, checkpoint = run / "location_tries.pkl", run / "checkpoint.pkl.z"
-    if cache.exists() and cache.stat().st_mtime >= checkpoint.stat().st_mtime:
-        return pickle.loads(cache.read_bytes())
-    run_start = Path(json.loads((run / "config.json").read_text())["start_state"]).read_bytes()
-    saved = pickle.loads(zlib.decompress(checkpoint.read_bytes()))
-    counts = {}
-    for place, chosen in zip(saved["places"], saved["times_chosen"]):
-        if not is_record(place):
-            counts[tuple(location(place))] = counts.get(tuple(location(place)), 0) + chosen
-    result = (permanent_progress(emulator.view(run_start)), counts)
-    cache.write_bytes(pickle.dumps(result))
-    return result
-
-
-def familiar_counts(run_names, start, emulator):
-    """Choices earlier runs spent at each location, so this run's novelty is judged against earlier experience.
-    Only runs that began with the same permanent progress count: a new item or a beaten boss can open up places
-    that were worn out before."""
-    progress = permanent_progress(emulator.view(start))
-    counts = {}
-    for name in filter(None, run_names.split(",")):
-        run_progress, run_counts = location_tries(name, emulator)
-        if run_progress == progress:
-            for location, n in run_counts.items():
-                counts[location] = counts.get(location, 0) + n
-    return counts
-
-
 def main():
     args, settings = parse_arguments()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
@@ -719,7 +566,7 @@ def main():
         found = player_bytes(emulator, game_start, np.random.default_rng(0), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
-    if (settings.player_world or settings.true_world) and settings.player_bytes:
+    if settings.player_world and settings.player_bytes:
         # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
         found = [int(b) for b in settings.player_bytes.split(",")]
         saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
@@ -748,7 +595,6 @@ def main():
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
-    archive.familiar = familiar_counts(args.familiar, start, emulator)
     configure_archive(archive, args)
     progress = Progress()
     rng = np.random.default_rng(args.seed)
@@ -799,22 +645,19 @@ def main():
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
                         if stop_test and stop_test(emulator.view(zlib.decompress(stored))):
-                            # The save that passed, as small files like the furthest save's: the run's final video.
+                            # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
                             (run_dir / "goal.state").write_bytes(zlib.decompress(stored))
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
-                # What a try earns: new places, and with --credit-better also visits that beat a kept save (more
-                # supplies, e.g. a refill, or a shorter path), which otherwise look like nothing found.
-                finds = new_places + (outcomes.count("better") if args.credit_better else 0)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
-                archive.credit(pool, finds)
+                archive.credit(pool, new_places)
                 archive.deaths[segment.start] += segment.died
-                archive.productive[segment.start] += finds > 0
+                archive.productive[segment.start] += new_places > 0
                 if rng.random() < RECORDED_SHARE:
                     recordings.add(segment)
                 segment_log["start"].append(segment.start)
