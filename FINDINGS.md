@@ -2637,3 +2637,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   its judgments save near the shaft top; a fresh fork's early successes are mostly falls, so its macros learn to
   fall. Both deleted (ACK.md). The first attempt at this race ran on stale code (the unit's pull failed silently on
   untracked files); remote races now assert the expected commit.
+- **Reflex check (subagent; checks/reflex/; Josh's "jump when an enemy is near" idea):** from rungs 2760/2806/2850,
+  20K uniform tries each to learn tables, 4K separate tries to test them. Flat good-try button odds (no situation):
+  0.7% -> 2.8%, 3.8% -> 53%, 11% -> 45% success (4x, 14x, 4x over uniform). Odds per situation (nearest sprite's
+  side/distance, airborne; 26 situations) on top: +0% / +4 points (~1.08x, real: 3 of 3 checks) / +0%. The situation
+  explains ~6% of good tries' button choice at 2806, ~3% at 2850, none at 2760; "jump when something is near on the
+  ground" shows (1.5x). Caveats: Samus's own shots counted as sprites; "near" may stand for "at the ledge".
+- **Lineage button odds do sharpen (checks/style_sharpness.py):** saves' inherited styles, 20K sampled: top action's
+  share median 47% (gen6/c07), 29% (gen7/c00), 27% (pre/s13) vs 2.5% uniform; entropy 2.2 / 3.4 / 3.5 bits vs 5.3.
+  So lineage odds already learn what the flat good-try table does; the reflex adds ~8% at best. Button choice isn't
+  the shaft's bottleneck: timed jumps, one-hit enemies and attention (<1% of tries near the top) are. Not built.
