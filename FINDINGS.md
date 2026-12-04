@@ -2311,3 +2311,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   3/8 (median 6.6M frames), "worse" (-121 px/seed). So the hand-vs-generic gap isn't from generic's shorter tries.
   Note 3/8 is below the 16/24 seen on seeds 9-32 (before tally hoarding); with 8 seeds that may be noise, or the
   hoarded junk bytes splitting shaft saves; worth a paired check of hoarding on vs off on the shaft.
+- **Hoarding on vs off on the shaft (seeds 41-48, 10M):** identical runs, 2/8 each (median 5.6M): from the shaft
+  save the learned list never changes what is kept, so hoarding isn't why the shaft rate dropped to 2-3/8 from 16/24
+  (seeds 9-32, before the tally and the room fix). Checking the same seeds on 201db41 (before the room fix).
+  --no-hoard goes. Also fixed: workers now exit when their main process dies (~60 orphans held 30 GB on the unit).

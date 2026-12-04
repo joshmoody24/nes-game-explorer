@@ -60,7 +60,6 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    no_hoard: bool = False  # experiment: never relearn hoarded bytes (does hoarding cost the shaft climb?)
 
 
 def screen_cell(gray, width, height, levels):
