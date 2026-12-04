@@ -2196,3 +2196,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Confirmed on fresh seeds (9-32, shaft, 10M):** generic (1 level, no inventory bytes) 16/24, median pass 4.9M,
   9/24 by 5M; hand 22/24, median 4.2M, 15/24 by 5M. Verdict "worse" (-38 px/seed, 95% -75 to -2). The 5/8 vs 5/8
   tie on seeds 1-8 didn't hold up; MILESTONES corrected. Confound remains: hand ran 100-step tries, generic 50.
+- **Button tests vs the Morph Ball (offline, 60 saves with / 60 without, from a generic power-on archive; items
+  byte only for grading).** After 90 idle frames to settle, the tests show the power: holding down gives a player
+  16 px tall with the ball vs 32 without (median), and down-then-jump moves 0 px with the ball vs -65 px (a jump)
+  without (separation 1.5). Per save it's noisy: nearest-neighbour on all 24 features tells them apart 70% of the
+  time (62% without the settle step); enemies, ledges and transitions blur single tests. So the signal is there in
+  the group medians but not cleanly per save: a detector should compare many saves before and after a candidate
+  event (a lineage), not classify one save.
