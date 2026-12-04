@@ -2353,3 +2353,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the start's tracked spot (count collisions once gen5 dies outside Brinstar); saves made inside the 60-step respawn
   window; old-format "scroll" places would be misread on resume (no format version); --keep-more is overwritten by
   the first relearn; parent state decompressed for every try (~30 us). gen5 moves to b7c48f3 (pruned-history fix).
+- **Offline place-map benchmark (Dec 4; checks/places; 150 routes of gen5's archive replayed, 1.08M steps; truth =
+  area, map cell, 32 px block, grading only; V-measure):** dead reckoning 32 px V 0.929 (83% purity, 3.5 places per
+  spot). Archive-tree WL from pictures: purity 8-36%. Route refinement (two-sided, stretches) up to V 0.84 (background
+  name tables + camera moved since the stretch began), 0.83 (5x7 pictures); the full picture splits each spot ~26
+  ways before any refinement (sprites, animation). Transition-graph communities (Louvain) up to V 0.80. Loop closure
+  by view overlap: no gain. Live graph places screen:W,H,D,N,Q (e352b95): shaft race running on the thinkpad.
+- **Audit (Dec 4, ~02:50).** (1) gen5 stalled: 86 -> 89 rooms over ~440M frames, no Bombs or Long Beam, relearning
+  again 30-50% of each chunk (the earlier audit's (e), not acted on): stopped (best video, 8.6 min, kept). Relearning
+  now waits max(1M, 50 x places) frames (b2bc6ce). (2) The benchmark favours dead reckoning: its truth is the
+  player's own 32 px block, which dead reckoning reconstructs, and V weighs a false merge (fatal at the frontier) like
+  a false split (linear waste). Better: new-ground recall, false-novelty rate, frontier attention. (3) The graph
+  variants were halfway versions (per-route paths, a tree, exact matches, no actions, no pooling): not a disproof of
+  Josh's idea. The full version: places as a statistical bisimulation over transitions pooled across the archive,
+  action-labelled, from sprite-free background looks, recomputed as a view. (4) The 86-room milestone mixes the
+  respawn fix with the room-order and furthest-save changes. Acting on: the exploration metrics, then the full
+  statistical-bisimulation prototype offline, then live.

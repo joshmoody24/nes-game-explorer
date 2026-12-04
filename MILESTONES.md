@@ -36,7 +36,8 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   from the scroll, as at the run's start, instead of dead-reckoning a teleport. Tracked screens per real room 12-14
   -> 3 (30M frames, same seed). Full generic run from power-on: 86 rooms after ~270M frames (gen5) vs 19 rooms at
   391M and 34 at 721M for the run before the fix (gen4); hand places had 121 at 460M. FINDINGS "Why one room showed
-  up as many places: deaths".
+  up as many places: deaths". Also changed between the two runs: room order moves only on new map places, and the furthest save
+  comes from the newest saves (audit, Dec 4). gen5 then stalled at 87-89 rooms through ~710M frames.
 
 ## Game progress (no hand steps)
 
