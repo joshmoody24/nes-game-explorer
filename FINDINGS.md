@@ -2528,3 +2528,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   input), and in rooms whose enemies react (Ridley, a tunnel, Tourian) 150-260 bytes diverge. Two saves showed nothing
   (mid-transition). Use: confirms position bytes cheaply; a "caused by me" filter when it keeps only bytes that move
   consistently with the nudge.
+- **What records chase (checks/record_bytes_check.py, gen7/c00):** record saves got 19% of all tries (34K of 184K;
+  632 bytes). For the 25 bytes with the most tries, twins from record saves (one still 40 steps, one nudged then
+  still): 51% of record tries went to bytes that change on their own while Samus stands still (0x6xx, 0x4xx object
+  slots, 0x2c), none clearly to bytes a nudge changes, 15% to bytes that rarely change either way. So ~10% of all
+  tries chase clock ticks. Candidate filter (one general rule): a record's byte must not change on its own while
+  standing still; the same rule could mask screen tiles and hoard junk. Queued for a fork-bench race.
