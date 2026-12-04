@@ -83,7 +83,8 @@ def truth(a, b, labels_a, labels_b):
     """a, b: the replayed true camera positions (majority) at the two ends (see truth.py)."""
     if labels_a[0] == "mode" or labels_b[0] == "mode":
         return "not playing"
-    return "same" if a == b else "wrong"
+    # One window covers camera positions up to 7 px apart (tiles), so "same" allows less than one 16 px cell.
+    return "same" if all(abs(x - y) < 16 for x, y in zip(a, b)) else "wrong"
 
 
 def spread(pairs):
