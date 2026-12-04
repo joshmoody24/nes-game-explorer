@@ -555,7 +555,7 @@ def prepare_run_dir(args, settings):
 
 
 
-LEARN_KEEP_EVERY_SECONDS = 60
+LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 
 
 def relearn_keep(archive, settings, explorers, emulator):
@@ -645,7 +645,8 @@ def main():
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
             assign(worker_index)
-    started = last_log = last_checkpoint = last_learned = time.perf_counter()
+    started = last_log = last_checkpoint = time.perf_counter()
+    learned_at = 0
     deadline = started + args.minutes * 60
     stop_test = None
     if args.stop_when:
@@ -696,9 +697,9 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if settings.learn_keep and now - last_learned > LEARN_KEEP_EVERY_SECONDS:
+            if settings.learn_keep and frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
                 settings = relearn_keep(archive, settings, explorers, emulator)
-                last_learned = now
+                learned_at = frames
             if now - last_log > LOG_EVERY_SECONDS:
                 line = metrics_line(now)
                 metrics.write(json.dumps(line) + "\n")
