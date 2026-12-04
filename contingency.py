@@ -55,7 +55,7 @@ def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
         if axis == "across" or not chosen:
             fit = {b: max(_steadiness(_x_gaps(emulator, saves, b, s, False)) for s in (False, True)) for b in close}
         else:
-            x_scrolled = x_is_scrolled(emulator, saves, chosen[0])
+            x_scrolled, _ = x_is_scrolled(emulator, saves, chosen[0])
             fit = {b: max(_steadiness(_y_gaps(emulator, saves, chosen[0], x_scrolled, b, s, False)) for s in (False, True)) for b in close}
         best = sorted(close, key=lambda b: -fit[b])  # stable: ties keep the score order
         chosen += (best + [b for b in ranked if b not in best])[:per_axis]

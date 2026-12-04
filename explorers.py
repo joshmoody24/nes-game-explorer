@@ -195,8 +195,12 @@ class Segment:
 def supplies(memory, settings):
     """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
     scale."""
-    return tuple(int(memory[int(index)]) / float(scale or 1)
-                 for index, _, scale in (item.partition(":") for item in settings.keep_more.split(",") if item and item != "none"))
+    return tuple(int(memory[int(index)]) / float(scale or 1) for index, _, scale in hoarded(settings))
+
+
+def hoarded(settings):
+    """keep_more's entries as (index, ":", scale) triples."""
+    return [item.partition(":") for item in settings.keep_more.split(",") if item and item != "none"]
 
 
 def beats(a, b):

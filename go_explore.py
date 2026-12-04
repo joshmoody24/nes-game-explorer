@@ -37,7 +37,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, place_of_state, player_step, sprite_look, supplies
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
 from metroid import start_game
 from places import is_record, measure, room_of, value
 from storage import StateStore
@@ -404,8 +404,17 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
     supplies_of = saved.get("supplies") or [None] * count
-    archive.hoarded = hoard.grown(archive.hoarded, [e for e in saved.get("hoarded", "").split(",") if e])
-    settings = dataclasses.replace(settings, keep_more=archive.hoarded)
+    grown = hoard.grown(archive.hoarded, [e for e in saved.get("hoarded", "").split(",") if e])
+    settings = dataclasses.replace(settings, keep_more=grown)
+    if grown != archive.hoarded:
+        # Every live row's supplies must have the list's length: beats() zips them, and a shorter and a longer tuple
+        # with the same prefix each "beat" the other, so a merging focused chunk's saves holding a newly learned byte
+        # were turned away (code review, Dec 3 night). Earlier runs' rows of this merge are recomputed here.
+        archive.hoarded = grown
+        for i in range(len(archive.places)):
+            if archive.active[i] and archive.states.live(i):
+                archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
+    width = len(hoarded(settings))
     # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
     saved_parents = saved.get("parents") or [-1] * count
     new_row = {}
@@ -455,7 +464,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
         archive.generation = generations[index]
         # A save's place, supplies and look were stored with it: recomputing them meant decompressing every
         # state (~60 s of a 1M-save resume). Older checkpoints without them still decompress.
-        if (compressed and places[index] is not None and supplies_of[index] is not None
+        if (compressed and places[index] is not None and supplies_of[index] is not None and len(supplies_of[index]) == width
                 and index < len(looks) and looks[index] is not None):
             archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
                           style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index], supersede=False)
@@ -635,6 +644,7 @@ def main():
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive(states=StateStore(args.store or run_dir / "states.bin"))
+        archive.hoarded = hoard.grown("", [e for e in settings.keep_more.split(",") if e and e != "none"])
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
@@ -664,6 +674,7 @@ def main():
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
     learned_at = -LEARN_KEEP_EVERY_FRAMES  # at once: a resumed archive's supplies are from the last chunk's list
+    hoard_width = len(hoarded(settings))
     deadline = started + args.minutes * 60
     stop_test = None
     if args.stop_when:
@@ -684,7 +695,7 @@ def main():
                 start_path, pool = start_paths[worker_index].popleft()
                 outcomes = []
                 for place, (stored, length, held, position, look) in segment.found.items():
-                    if len(held) != len(archive.supplies[0]):  # explored before a relearn
+                    if len(held) != hoard_width:  # explored before a relearn (the list only grows)
                         held = supplies(emulator.memory(zlib.decompress(stored)), settings)
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look, path=
@@ -717,6 +728,7 @@ def main():
             if frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
                 settings, event = relearn_keep(archive, settings, explorers, emulator, rng)
                 learned_at = frames
+                hoard_width = len(hoarded(settings))
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:

@@ -2266,3 +2266,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   go to metrics.jsonl. gen1 stopped after c00/f00 (15 rooms, 98M frames) and relaunched on the fix without --seed.
   Also noted: the 3 power-on seeds were tuning seeds (learn-keep only shown better than nothing); grow-only lists
   reach ~90 bytes in 4M frames (junk object slots), so watch places per frame in gen1; furthest.json still missing.
+- **Code review (Dec 3, night).** Confirmed and fixed: (1) supplies of different lengths at a merge: beats() zips,
+  so a shorter and a longer tuple with the same prefix each "beat" the other and the save already there won: a
+  focused chunk's saves holding a newly learned byte were turned away at every merge. Resume now recomputes earlier
+  rows when a merged run grew the list, and stored supplies of the wrong length are recomputed (merge check: all
+  9404 live rows at the list's 79 entries). (2) the in-flight check compared against row 0's length, which goes stale
+  once row 0 retires: now the list's own length. (3) contingency passed x_is_scrolled's (value, measured) pair as
+  a bool when picking y (no effect on Metroid, whose x is scrolled; would mislead on a game whose x is on screen).
+  (4) --keep-more was ignored on a fresh run: now the list's starting point. Open: every list growth still
+  decompresses every live save and resyncs workers; gen2's relearn "seconds" will show the cost. gen2 (8a4a3ce) has
+  bug 1 at its merges: restarting it on the fix.
