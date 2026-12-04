@@ -2485,3 +2485,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Replaying the parent's try (--replay-share 0.5; power-on to the shaft top, fresh seeds 70-77, 3 workers):**
   1/8 vs plain 2/8 (-27 px/seed, undecided): no gain; deleted. gen6 meanwhile: 74 -> 90 -> 94 -> 95 rooms over its
   first four chunks, Morph Ball only: slowing toward a stall like gen5's.
+- **Code review (Dec 4, morning).** Defaults unchanged (refcheck identical at HEAD and at gen6's 3c1b470; deletions
+  clean). Fixed: the kit pool could come out empty when 10%+ of saves tie at the top, still get a share, and crash the
+  choice (now >= and skipped when empty); evolving-hold leftovers removed. Confirmed by probe: the shaft height fix
+  doesn't hold: the map row flips by one or two rows even mid-band (~22% of readings with the scroll 16-223), so the
+  shaft walls' pass tests (<= row 10 / 12) and their height scores still include false gains, and shaft-foot is read
+  unsettled (~300 px off). Treat every shaft-from-start and shaft-climb number as suspect; use rooms reached and full
+  runs until a steady truth exists (tracked camera height, as climb_tries now uses). anchor_sim's wrong-room count
+  is inflated by the same flipping row.

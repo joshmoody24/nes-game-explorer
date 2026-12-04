@@ -273,10 +273,11 @@ class Archive:
             if len(widths) == 1 and widths != {0}:
                 values = np.array([self.supplies[i] for i in rows], float)
                 standing = np.mean([average_ranks(column) for column in values.T], axis=0)  # ties share a rank
-                top = rows[standing > np.quantile(standing, 1 - KIT_SHARE)] if np.ptp(standing) else rows[:0]  # all alike: no pool
-                kit = np.zeros(len(self.places), bool)
-                kit[top] = True
-                kinds.append(("kit", kit & alive))
+                top = rows[standing >= np.quantile(standing, 1 - KIT_SHARE)] if np.ptp(standing) else rows[:0]  # all alike: no pool
+                if len(top):  # an empty pool still got a share, and choosing from it crashed (code review, Dec 4)
+                    kit = np.zeros(len(self.places), bool)
+                    kit[top] = True
+                    kinds.append(("kit", kit & alive))
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))

@@ -263,10 +263,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # out step by step (pressed keeps single buttons, so routes replay as before).
     macros = _macros(settings)
     choices = pickable(buttons) + len(macros)
-    parent = None if start_style is None else style_values(start_style)
-    inherited = np.zeros(choices) if parent is None else np.resize(parent[:choices], choices)
+    inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, STYLE_MUTATION, choices)
-    odds = np.exp(style[:choices] - style[:choices].max())
+    odds = np.exp(style - style.max())
     odds /= odds.sum()
     queued = []
 
