@@ -1,86 +1,122 @@
-"""What the page shows, computed from a run's facts (facts.py). The map is cut into CELL-pixel squares; the timeline
-is the run's tries in order."""
+"""What the page shows, computed from the facts (facts.py). The map is cut into CELL-pixel squares; the timeline is a
+run's tries in the order chosen. A fork keeps no saves, so its map is its parent run's saves, which its tries start from."""
+import json
+
 import numpy as np
 
 from metroid import GAME_OVER
 
 CELL = 16
 TIMELINE_BUCKETS = 500
+OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "items", "frames", "goal passed")
 
 
-def column(connection, sql):
-    return np.array([r[0] for r in connection.execute(sql)], dtype=np.int64)
+def rows_of(cursor):
+    names = [d[0] for d in cursor.description]
+    return [dict(zip(names, row)) for row in cursor]
 
 
-def appeared(starts, rows, resumed):
-    """The try by which each save existed. The facts don't say yet when a save was found (found_at_frames), but rows
-    are added in order and a save exists before its first try, so a save is no later than the first try from it or
-    from any later row. Saves resumed from an earlier run were there from the start; never-tried late saves appear at
-    the end."""
-    first = np.full(rows, len(starts), np.int64)
-    np.minimum.at(first, starts, np.arange(len(starts)))
-    by = np.minimum.accumulate(first[::-1])[::-1]
-    by[resumed] = 0
-    return by
+def home(connection):
+    """Experiments and runs, newest first, with what a list needs to tell them apart."""
+    experiments = rows_of(connection.execute("SELECT id, started_at, question, arms, result FROM experiments ORDER BY id DESC"))
+    runs = rows_of(connection.execute("""SELECT id, name, started_at, ended_at, machine, purpose, start_kind, start_detail,
+                                                 parent_run, experiment, arm, outcome FROM runs ORDER BY id DESC"""))
+    for run in runs:
+        outcome = json.loads(run.pop("outcome") or "{}")
+        run["outcome"] = {k: outcome[k] for k in OUTCOME_SHOWN if k in outcome}
+    for experiment in experiments:
+        experiment["arms"] = list(json.loads(experiment["arms"] or "{}"))
+    return {"experiments": experiments, "runs": runs}
 
 
-def summary(connection):
-    """The whole run in a few arrays: cells with their final counts, when saves appeared in each cell (sparse, per
-    timeline bucket) and each try's start cell and new places."""
-    rows = connection.execute("SELECT max(row) + 1 FROM saves").fetchone()[0]
-    starts = column(connection, "SELECT start FROM tries ORDER BY try")
-    new_places = column(connection, "SELECT new_places FROM tries ORDER BY try")
-    saves = np.array(connection.execute("SELECT row, x, y, parent IS NULL FROM saves WHERE x IS NOT NULL").fetchall(), np.int64)
-    row, x, y, resumed = saves.T
-    retired = np.zeros(rows, bool)
-    retired[column(connection, "SELECT row FROM retirements")] = True
-    dead = np.zeros(rows, bool)
-    dead[column(connection, f"SELECT row FROM labels WHERE game_mode = {GAME_OVER}")] = True
-    by = appeared(starts, rows, row[resumed.astype(bool)])
+def map_run(connection, run):
+    """The run whose saves a run's tries start from: its own, or a fork's parent's."""
+    has_saves = connection.execute("SELECT 1 FROM saves WHERE run = ? LIMIT 1", (run,)).fetchone()
+    return run if has_saves else connection.execute("SELECT parent_run FROM runs WHERE id = ?", (run,)).fetchone()[0]
+
+
+def column(connection, sql, parameters):
+    return np.array([r[0] for r in connection.execute(sql, parameters)], np.int64)
+
+
+def summary(connection, run):
+    """The whole run in a few arrays: map cells with their end-of-run counts, when saves were found in each cell
+    (sparse, per timeline bucket of tries), and per try: its start cell, pool, frames when chosen, new places, death."""
+    saves_run = map_run(connection, run)
+    tries = connection.execute("""SELECT start, pool, chosen_at_frames, coalesce(new_places, 0), coalesce(died, 0)
+                                  FROM tries WHERE run = ? ORDER BY try""", (run,)).fetchall()
+    starts, pools, chosen_at, new_places, died = zip(*tries) if tries else ((),) * 5
+    saves = np.array(connection.execute("SELECT row, x, y, coalesce(found_by, -1) FROM saves WHERE run = ? AND x IS NOT NULL",
+                                        (saves_run,)).fetchall(), np.int64).reshape(-1, 4)
+    row, x, y, found_by = saves.T
+    rows = int(row.max()) + 1 if len(row) else 0
+    retired, dead = np.zeros(rows, bool), np.zeros(rows, bool)
+    retired[[r for r in column(connection, "SELECT row FROM retirements WHERE run = ?", (saves_run,)) if r < rows]] = True
+    dead[[r for r in column(connection, f"SELECT row FROM labels WHERE run = ? AND game_mode = {GAME_OVER}", (saves_run,)) if r < rows]] = True
 
     cells, cell_of_save = np.unique(np.stack([x // CELL, y // CELL], 1), axis=0, return_inverse=True)
+    cell_of_save = cell_of_save.reshape(-1)
     cell_of_row = np.full(rows, -1, np.int64)
     cell_of_row[row] = cell_of_save
-    bucket_size = max(1, -(-len(starts) // TIMELINE_BUCKETS))
-    growth, counts = np.unique(np.stack([cell_of_save, np.minimum(by[row], len(starts) - 1) // bucket_size], 1), axis=0, return_counts=True)
+    bucket_size = max(1, -(-len(tries) // TIMELINE_BUCKETS))
+    # A save appears when the try that found it is played; the rest (the start, a fork's parent's saves, a resumed
+    # run's) are there from the beginning.
+    found_here = found_by if saves_run == run else np.full(len(row), -1)
+    growth, growth_counts = np.unique(np.stack([cell_of_save, np.clip(found_here, 0, None) // bucket_size], 1), axis=0,
+                                      return_counts=True)
     live = ~retired[row]
+    pool_names = sorted(set(p or "?" for p in pools))
     return {
-        "cell": CELL, "tries": len(starts), "bucket_size": bucket_size,
+        "run": run, "saves_run": saves_run, "cell": CELL, "tries": len(tries), "bucket_size": bucket_size, "pools": pool_names,
         "cells": {"x": cells[:, 0].tolist(), "y": cells[:, 1].tolist(),
                   "live": np.bincount(cell_of_save, live, len(cells)).astype(int).tolist(),
                   "retired": np.bincount(cell_of_save, ~live, len(cells)).astype(int).tolist(),
                   "game_over": np.bincount(cell_of_save, live & dead[row], len(cells)).astype(int).tolist()},
-        "growth": {"cell": growth[:, 0].tolist(), "bucket": growth[:, 1].tolist(), "saves": counts.tolist()},
-        "try_cell": cell_of_row[starts].tolist(), "try_new": new_places.tolist(),
+        "growth": {"cell": growth[:, 0].tolist(), "bucket": growth[:, 1].tolist(), "saves": growth_counts.tolist()},
+        "try_cell": [int(cell_of_row[s]) if 0 <= s < rows else -1 for s in starts],
+        "try_new": list(new_places), "try_died": list(died),
+        "try_pool": [pool_names.index(p or "?") for p in pools], "try_frames": [f or 0 for f in chosen_at],
     }
 
 
-def saves(connection, where, parameters=()):
-    """Saves matching a condition on saves (s.), most tried first, with their counts over tries and children."""
-    found = connection.execute(f"""
-        SELECT s.row, s.place, s.x, s.y, s.parent, s.generation, l.area, l.map_y, l.map_x, l.energy, l.game_mode,
-               r.row IS NOT NULL
-        FROM saves s LEFT JOIN labels l ON l.row = s.row LEFT JOIN retirements r ON r.row = s.row
-        WHERE {where}""", parameters).fetchall()
-    rows = [f[0] for f in found]
+def saves(connection, run, where, parameters=()):
+    """Saves of the run's map matching a condition on saves (s.), most tried first, with counts over the run's tries."""
+    saves_run = map_run(connection, run)
+    found = rows_of(connection.execute(f"""
+        SELECT s.row, s.place, s.x, s.y, s.parent, s.replaces, s.generation, s.found_by, s.found_at_frames,
+               l.area, l.map_y, l.map_x, l.energy, l.game_mode, r.row IS NOT NULL AS retired, r.at_frames AS retired_at_frames
+        FROM saves s LEFT JOIN labels l ON l.run = s.run AND l.row = s.row
+                     LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row
+        WHERE s.run = ? AND {where}""", (saves_run, *parameters)))
+    rows = [f["row"] for f in found]
     marks = ",".join("?" * len(rows))
-    tried = {r: (n, new) for r, n, new in connection.execute(
-        f"SELECT start, count(*), sum(new_places) FROM tries WHERE start IN ({marks}) GROUP BY start", rows)}
-    children = dict(connection.execute(f"SELECT parent, count(*) FROM saves WHERE parent IN ({marks}) GROUP BY parent", rows))
-    out = [{"row": r, "place": place, "x": x, "y": y, "parent": parent, "generation": generation,
-            "tries": tried.get(r, (0, 0))[0], "new_places": tried.get(r, (0, 0))[1], "children": children.get(r, 0),
-            "retired": bool(retired), "area": area, "map_y": map_y, "map_x": map_x, "energy": energy, "game_mode": game_mode}
-           for r, place, x, y, parent, generation, area, map_y, map_x, energy, game_mode, retired in found]
-    return sorted(out, key=lambda s: -s["tries"])
+    tried = {r: (n, new, died) for r, n, new, died in connection.execute(
+        f"""SELECT start, count(*), coalesce(sum(new_places), 0), coalesce(sum(died), 0) FROM tries
+            WHERE run = ? AND start IN ({marks}) GROUP BY start""", (run, *rows))}
+    children = dict(connection.execute(f"SELECT parent, count(*) FROM saves WHERE run = ? AND parent IN ({marks}) GROUP BY parent",
+                                       (saves_run, *rows)))
+    for f in found:
+        f["tries"], f["new_places"], f["deaths"] = tried.get(f["row"], (0, 0, 0))
+        f["children"] = children.get(f["row"], 0)
+        f["retired"] = bool(f["retired"])
+    return sorted(found, key=lambda s: -s["tries"])
 
 
-def saves_in_cell(connection, cx, cy, shown=60):
-    found = saves(connection, "s.x BETWEEN ? AND ? AND s.y BETWEEN ? AND ?",
+def saves_in_cell(connection, run, cx, cy, shown=60):
+    found = saves(connection, run, "s.x BETWEEN ? AND ? AND s.y BETWEEN ? AND ?",
                   (cx * CELL, cx * CELL + CELL - 1, cy * CELL, cy * CELL + CELL - 1))
     return {"count": len(found), "live": sum(not s["retired"] for s in found), "tries": sum(s["tries"] for s in found),
-            "new_places": sum(s["new_places"] for s in found), "saves": found[:shown]}
+            "new_places": sum(s["new_places"] for s in found), "deaths": sum(s["deaths"] for s in found), "saves": found[:shown]}
 
 
-def save(connection, row):
-    found = saves(connection, "s.row = ?", (row,))
-    return found[0] if found else None
+def save(connection, run, row):
+    """One save, with each of the run's tries from it and how many saves each try found (by found_by)."""
+    found = saves(connection, run, "s.row = ?", (row,))
+    if not found:
+        return None
+    children = dict(connection.execute("SELECT found_by, count(*) FROM saves WHERE run = ? AND parent = ? GROUP BY found_by",
+                                       (map_run(connection, run), row)))
+    found[0]["tries_from"] = [{**t, "children": children.get(t["try"], 0)} for t in rows_of(connection.execute(
+        """SELECT try, pool, chosen_at_frames, frames_at_end, new_places, died FROM tries
+           WHERE run = ? AND start = ? ORDER BY try""", (run, row)))]
+    return found[0]

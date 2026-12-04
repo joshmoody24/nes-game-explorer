@@ -1,5 +1,5 @@
 """Screenshots of saves, and the map background: one screenshot per screen of the dead-reckoned world, laid where its
-camera was. Cached as PNGs in runs/<run>/viewer/."""
+camera was. Cached as PNGs next to the facts database (runs/viewer/<run id>/)."""
 import dataclasses
 import json
 import os
@@ -7,8 +7,6 @@ import struct
 import threading
 import zlib
 from pathlib import Path
-
-import numpy as np
 
 from emulator import Emulator
 from explorers import ROM, Settings, world_position
@@ -27,24 +25,24 @@ def png(image):
             + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
-def state_of(connection, run_dir, row):
-    """A save's raw emulator state: from the facts' states table, else from the run's store file."""
-    stored = connection.execute("SELECT state FROM states WHERE row = ?", (row,)).fetchone()
-    if stored:
-        return zlib.decompress(stored[0])
-    offset, length = connection.execute("SELECT state_offset, state_length FROM saves WHERE row = ?", (row,)).fetchone()
-    if offset is None:
-        return None
-    with open((Path(run_dir) / "store_path.txt").read_text().strip(), "rb") as store:
-        return zlib.decompress(os.pread(store.fileno(), length, offset))
+def state_of(connection, run, row):
+    """A live save's raw emulator state (a retired save's state is gone)."""
+    stored = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()
+    return stored and zlib.decompress(stored[0])
+
+
+def settings_of(connection, run):
+    config = json.loads(connection.execute("SELECT settings FROM runs WHERE id = ?", (run,)).fetchone()[0] or "{}")
+    return Settings(**{f.name: config[f.name] for f in dataclasses.fields(Settings) if f.name in config})
 
 
 class Pictures:
     """One emulator per process (libretro cores keep globals), shared by the server's threads."""
 
-    def __init__(self):
+    def __init__(self, cache):
         self._emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
         self._lock = threading.Lock()
+        self.cache = Path(cache)
 
     def screenshot(self, state):
         with self._lock:
@@ -57,39 +55,43 @@ class Pictures:
             on_screen = world_position((0, 0), self._emulator.scroll(state), self._emulator.memory(state), settings)
         return tuple(int(p - o) for p, o in zip(position, on_screen))
 
-    def shot(self, connection, run_dir, row):
-        """PNG of one save, cached."""
-        file = Path(run_dir) / "viewer" / "shots" / f"{row}.png"
+    def shot(self, connection, run, row):
+        """PNG of one live save, cached."""
+        file = self.cache / str(run) / "shots" / f"{row}.png"
         if not file.exists():
-            state = state_of(connection, run_dir, row)
+            state = state_of(connection, run, row)
             if state is None:
                 return None
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(png(self.screenshot(state)))
         return file.read_bytes()
 
-    def tiles(self, connection, run_dir):
-        """The map background's index, [{row, left, top}], built once: per screen-sized square of the world, the live
-        playing save nearest its middle (so the camera sits on the square), drawn where its camera was."""
-        index = Path(run_dir) / "viewer" / "tiles.json"
+    def tile(self, run, row):
+        file = self.cache / str(run) / "tiles" / f"{row}.png"
+        return file.read_bytes() if file.exists() else None
+
+    def tiles(self, connection, run):
+        """The map background's index, [{row, left, top}], built once per run (a run still going keeps its first
+        map): per screen-sized square of the world, the live playing save nearest its middle (so the camera sits on
+        the square), drawn where its camera was."""
+        index = self.cache / str(run) / "tiles.json"
         if index.exists():
             return json.loads(index.read_text())
-        config = json.loads((Path(run_dir) / "config.json").read_text())
-        settings = Settings(**{f.name: config[f.name] for f in dataclasses.fields(Settings) if f.name in config})
+        settings = settings_of(connection, run)
         w, h = SCREEN
         candidates = connection.execute(f"""
             SELECT row, x, y FROM (
                 SELECT s.row, s.x, s.y, ROW_NUMBER() OVER (
                     PARTITION BY (s.x - ((s.x % {w}) + {w}) % {w}) / {w}, (s.y - ((s.y % {h}) + {h}) % {h}) / {h}
                     ORDER BY abs(((s.x % {w}) + {w}) % {w} - {w // 2}) + abs(((s.y % {h}) + {h}) % {h} - {h // 2})) AS rank
-                FROM saves s JOIN labels l ON l.row = s.row
-                WHERE l.game_mode = {PLAYING} AND s.x IS NOT NULL AND s.row NOT IN (SELECT row FROM retirements))
-            WHERE rank = 1""").fetchall()
+                FROM saves s JOIN labels l ON l.run = s.run AND l.row = s.row JOIN states t ON t.run = s.run AND t.row = s.row
+                WHERE s.run = ? AND l.game_mode = {PLAYING} AND s.x IS NOT NULL)
+            WHERE rank = 1""", (run,)).fetchall()
         folder = index.parent / "tiles"
         folder.mkdir(parents=True, exist_ok=True)
         tiles = []
         for row, x, y in candidates:
-            state = state_of(connection, run_dir, row)
+            state = state_of(connection, run, row)
             left, top = self.camera(state, (x, y), settings)
             (folder / f"{row}.png").write_bytes(png(self.screenshot(state)))
             tiles.append({"row": row, "left": left, "top": top})

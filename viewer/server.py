@@ -1,6 +1,6 @@
 """
-The exploration viewer: a local web page over runs' facts (runs/<run>/facts.sqlite, see facts.py; make one for an
-older run with python -m viewer.extract <run>).
+The exploration viewer: a local web page over the facts database (facts.py): experiments and runs, newest first, and
+for each run its map with its tries replayed.
 Start on the unit: viewer/serve.sh (a user service under a 4G cap).
 Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhost:8765
 """
@@ -16,23 +16,23 @@ import facts
 from viewer import queries
 from viewer.pictures import Pictures
 
-RUNS = Path("runs")
 PORT = 8765
 PAGE = Path(__file__).with_name("index.html")
 
 
-def runs():
-    return sorted(str(f.parent.relative_to(RUNS)) for pattern in ("*/facts.sqlite", "*/*/facts.sqlite") for f in RUNS.glob(pattern))
-
-
-def connect(run):
-    assert run in runs(), f"no facts for run {run}"
-    return sqlite3.connect(f"file:{facts.path(RUNS / run)}?mode=ro", uri=True, check_same_thread=False)
+def connect():
+    """Read-only: the viewer never writes the facts."""
+    return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30)
 
 
 @functools.lru_cache(maxsize=8)
-def summary(run, modified):
-    return json.dumps(queries.summary(connect(run))).encode()
+def summary(run, last_try):
+    """Cached per run until it records another try."""
+    return json.dumps(queries.summary(connect(), run)).encode()
+
+
+def last_try(run):
+    return connect().execute("SELECT max(try) FROM tries WHERE run = ?", (run,)).fetchone()[0]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -41,19 +41,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        number = lambda name: int(query[name])
+        as_json = lambda value: (json.dumps(value).encode(), "application/json")
+        routes = {
+            "/": lambda: (PAGE.read_bytes(), "text/html"),
+            "/api/home": lambda: as_json(queries.home(connect())),
+            "/api/summary": lambda: (summary(number("run"), last_try(number("run"))), "application/json"),
+            "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_run(connect(), number("run")))),
+            "/api/tile": lambda: (self.pictures.tile(number("run"), number("row")), "image/png"),
+            "/api/cell": lambda: as_json(queries.saves_in_cell(connect(), number("run"), number("x"), number("y"))),
+            "/api/save": lambda: as_json(queries.save(connect(), number("run"), number("row"))),
+            "/api/shot": lambda: (self.pictures.shot(connect(), number("run"), number("row")), "image/png"),
+        }
+        if url.path not in routes:
+            return self.send_error(404)
         try:
-            routes = {
-                "/": lambda: (PAGE.read_bytes(), "text/html"),
-                "/api/runs": lambda: (json.dumps(runs()).encode(), "application/json"),
-                "/api/summary": lambda: (summary(query["run"], facts.path(RUNS / query["run"]).stat().st_mtime), "application/json"),
-                "/api/tiles": lambda: (json.dumps(self.pictures.tiles(connect(query["run"]), RUNS / query["run"])).encode(), "application/json"),
-                "/api/tile": lambda: ((RUNS / query["run"] / "viewer" / "tiles" / f"{int(query['row'])}.png").read_bytes(), "image/png"),
-                "/api/cell": lambda: (json.dumps(queries.saves_in_cell(connect(query["run"]), int(query["x"]), int(query["y"]))).encode(), "application/json"),
-                "/api/save": lambda: (json.dumps(queries.save(connect(query["run"]), int(query["row"]))).encode(), "application/json"),
-                "/api/shot": lambda: (self.pictures.shot(connect(query["run"]), RUNS / query["run"], int(query["row"])), "image/png"),
-            }
-            if url.path not in routes:
-                return self.send_error(404)
             body, kind = routes[url.path]()
         except Exception as error:
             print(f"{self.path} failed: {error!r}", file=sys.stderr, flush=True)
@@ -72,6 +74,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    Handler.pictures = Pictures()
-    print(f"viewer on http://localhost:{PORT} ({len(runs())} runs with facts)", flush=True)
+    Handler.pictures = Pictures(facts.DATABASE.parent / "viewer")
+    print(f"viewer on http://localhost:{PORT}, facts from {facts.DATABASE}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

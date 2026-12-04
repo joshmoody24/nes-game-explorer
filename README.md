@@ -8,6 +8,6 @@ same method can run on other games.
 - `bench.py`: hard spots ("walls") from the winning route, each a start save and a success test; `compare.py` races configurations on them.
 - `autochain.py`: chains short explorations without a human picking where to restart.
 - `FINDINGS.md`: a dated log of every experiment and what it showed.
-- `facts.py`: a run's facts as one SQLite file (saves, tries, retirements, labels, states). `viewer/`: a web page that replays a run's tries over its map (`python -m viewer.extract <run>` for an older run, then `viewer/serve.sh` on the unit and `ssh -N -L 8765:localhost:8765 unit`; open http://localhost:8765).
+- `viewer/`: a web page over the facts (`facts.py`): experiments and runs, newest first, and each run's tries replayed on its map. Start it with `viewer/serve.sh` on the unit, then `ssh -N -L 8765:localhost:8765 unit` and open http://localhost:8765.
 
 No ROM is included. Bring your own `roms/metroid.nes`; the Nix flake provides the emulator core (QuickNES).
