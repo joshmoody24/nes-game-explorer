@@ -1,0 +1,146 @@
+"""
+The fork bench: test an idea from just before a hard spot instead of from power-on. Every full run spends its first
+~60M frames on the same easy part, then hits one spot (the first shaft, the missile door) where luck decides; a
+snapshot of an archive there lets each try of an idea start at the hard part.
+
+A fork resumes the snapshot with the arm's options and runs until it has seen NEW_ROOMS rooms the snapshot never held
+(grading labels, never shown to the explorer), or its frame budget runs out. Its score is the frames that took, or
+"more than the budget": forks that don't get through still count. Arms compare by rate (getting-through events per
+frame), which needs far fewer seeds than pass counts.
+
+Usage:
+  python forkbench.py snapshot <name> <run or chunk, e.g. gen7/c00> [--generation N] [--flags "..."]
+  python forkbench.py race <name> <arms file: one "<arm> <options...>" per line> [--seeds 1-8] [--frames 20e6]
+                           [--workers 4] [--parallel 4] [--new-rooms 5]
+
+A snapshot's states stay in its source run's store file (named in bench.json): keep that run while the snapshot is used.
+"""
+
+import argparse
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+RUNS = Path("runs")
+NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
+
+
+def rooms_held(run):
+    """Every room (area, map y, map x) a live save of run stands in, by the grading labels."""
+    import checkpoints
+    from emulator import Emulator
+    from explorers import ROM
+    from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
+    saves = checkpoints.open_saves(run)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    rooms = set()
+    for i in saves.live():
+        m = emulator.memory(saves.state(i))
+        if m[GAME_MODE] == PLAYING:
+            rooms.add((area_of(m), int(m[MAP_Y]), int(m[MAP_X])))
+    return sorted(rooms)
+
+
+def snapshot(name, source, generation, flags):
+    bench = RUNS / "bench" / name
+    bench.mkdir(parents=True)
+    for file in (RUNS / source).iterdir():
+        if file.is_file():
+            os.link(file, bench / file.name)
+    rooms = rooms_held(source)
+    (bench / "rooms.json").write_text(json.dumps(rooms))
+    store = (RUNS / source / "store_path.txt").read_text().strip() if (RUNS / source / "store_path.txt").exists() else None
+    (bench / "bench.json").write_text(json.dumps({"source": source, "store": store, "generation": generation, "flags": flags,
+                                                  "rooms": len(rooms)}, indent=1))
+    print(f"snapshot {name} from {source}: {len(rooms)} rooms held; states stay in {store}")
+
+
+def fork(name, arm, options, seed, frames, workers, new_rooms):
+    """One fork: (frames to new_rooms new rooms, whether it got there)."""
+    bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
+    run = f"fork/{name}/{arm}-s{seed}"
+    run_dir = RUNS / run
+    shutil.rmtree(run_dir, ignore_errors=True)
+    command = [sys.executable, "-u", "go_explore.py", run, "--resume", f"bench/{name}", "--store", str(run_dir / "states.bin"),
+               "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
+               "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
+               "--stop-new-rooms", str(new_rooms)] + bench["flags"].split() + options
+    with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+    event = run_dir / "event.json"
+    if event.exists():
+        result = (json.loads(event.read_text())["frames"], True)
+    else:
+        lines = (run_dir / "metrics.jsonl").read_text().splitlines() if (run_dir / "metrics.jsonl").exists() else []
+        if not lines:
+            raise RuntimeError(f"fork {run} left no metrics; see runs/fork/{name}/{arm}-s{seed}.log")
+        result = (json.loads(lines[-1])["frames"], False)
+    shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
+    return result
+
+
+def rate_ratio(a, b):
+    """Getting-through rate of arm a over arm b (events per frame), with a 95% range (Poisson, +0.5 for no events)."""
+    (ea, fa), (eb, fb) = a, b
+    ratio = ((ea + 0.5) / fa) / ((eb + 0.5) / fb)
+    spread = 1.96 * math.sqrt(1 / (ea + 0.5) + 1 / (eb + 0.5))
+    return ratio, ratio * math.exp(-spread), ratio * math.exp(spread)
+
+
+def race(name, arms_file, seeds, frames, workers, parallel, new_rooms):
+    arms = [(line.split()[0], line.split()[1:]) for line in Path(arms_file).read_text().splitlines() if line.strip()]
+    (RUNS / "fork" / name).mkdir(parents=True, exist_ok=True)
+    code = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    tasks = [(arm, options, seed) for seed in seeds for arm, options in arms]  # seed by seed: arms finish side by side
+    results = {arm: [] for arm, _ in arms}
+    log = open(RUNS / "fork" / name / "results.jsonl", "a")
+
+    def one(task):
+        arm, options, seed = task
+        took, got = fork(name, arm, options, seed, frames, workers, new_rooms)
+        results[arm].append((took, got))
+        log.write(json.dumps({"code": code, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
+                              "budget": frames, "new rooms": new_rooms}) + "\n")
+        log.flush()
+        print(f"{arm} s{seed}: {'through' if got else 'not through'} after {took / 1e6:.1f}M frames", flush=True)
+
+    with ThreadPoolExecutor(parallel) as pool:
+        list(pool.map(one, tasks))
+    totals = {arm: (sum(got for _, got in rs), sum(took for took, _ in rs)) for arm, rs in results.items()}
+    base = arms[0][0]
+    for arm, (events, exposure) in totals.items():
+        times = sorted(took / 1e6 for took, got in results[arm] if got)
+        line = f"{arm:16} through {events}/{len(results[arm])}, {events / exposure * 1e8:.2f} per 100M frames, times {[round(t, 1) for t in times]}"
+        if arm != base:
+            ratio, low, high = rate_ratio((events, exposure), totals[base])
+            line += f"; rate vs {base} x{ratio:.2f} (95% {low:.2f}-{high:.2f})"
+        print(line, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=["snapshot", "race"])
+    parser.add_argument("name")
+    parser.add_argument("source", help="snapshot: the run or chunk; race: the arms file")
+    parser.add_argument("--generation", type=int, default=0)
+    parser.add_argument("--flags", default="--fade-power 1", help="snapshot: options every fork runs with (the source run's)")
+    parser.add_argument("--seeds", default="1-8")
+    parser.add_argument("--frames", type=float, default=20e6)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--parallel", type=int, default=4)
+    parser.add_argument("--new-rooms", type=int, default=NEW_ROOMS)
+    args = parser.parse_args()
+    if args.command == "snapshot":
+        snapshot(args.name, args.source, args.generation, args.flags)
+    else:
+        first, last = (int(n) for n in args.seeds.split("-"))
+        race(args.name, args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms)
+
+
+if __name__ == "__main__":
+    main()

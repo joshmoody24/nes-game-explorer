@@ -404,7 +404,11 @@ def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None):
     archive = Archive()
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
         _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store)
-    if archive.states.path.exists() and archive.states.path.stat().st_size > 2 * archive.states.live_bytes() + COMPACT_WASTE:
+    if store is not None and Path(store).resolve() != archive.states.path:
+        # A fork (forkbench.py) gets its own copy: two runs appending to one file record each other's offsets, and a
+        # wrong save then restores silently (audit, Dec 4 ~11:00).
+        archive.states = archive.states.compacted(store)
+    elif archive.states.path.exists() and archive.states.path.stat().st_size > 2 * archive.states.live_bytes() + COMPACT_WASTE:
         archive.states = archive.states.compacted(archive.states.path.with_name(f"{archive.states.path.stem.split('-')[0]}-{int(time.time())}.bin"))
     return archive
 
@@ -588,6 +592,8 @@ def parse_arguments():
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
+    parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
@@ -743,11 +749,15 @@ def main():
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results)} | progress.summary()
 
+    known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames
                 progress.merge(segment.progress)
+                if args.stop_new_rooms and len(progress.rooms - known_rooms) >= args.stop_new_rooms:
+                    (run_dir / "event.json").write_text(json.dumps({"frames": frames, "new rooms": sorted(progress.rooms - known_rooms)}))
+                    deadline = time.perf_counter()
                 gaps.extend(segment.gaps)
                 start_path, pool = start_paths[worker_index].popleft()
                 outcomes = []
@@ -797,11 +807,12 @@ def main():
                 last_log = now
             # Not when the run ends within an interval anyway: a 1M-save checkpoint stalls every worker for 35-90 s,
             # and a 10-minute chain chunk took one at 5 minutes and another at 10.
-            if now - last_checkpoint > CHECKPOINT_EVERY_SECONDS and deadline - now > CHECKPOINT_EVERY_SECONDS:
+            if not args.stop_new_rooms and now - last_checkpoint > CHECKPOINT_EVERY_SECONDS and deadline - now > CHECKPOINT_EVERY_SECONDS:
                 checkpoint(run_dir, archive, segment_log, recordings, emulator)
                 last_checkpoint = now
     explorers.close()
-    checkpoint(run_dir, archive, segment_log, recordings, emulator)
+    if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
+        checkpoint(run_dir, archive, segment_log, recordings, emulator)
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
