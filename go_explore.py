@@ -708,16 +708,19 @@ def familiar_counts(run_names, start, emulator):
 def main():
     args, settings = parse_arguments()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    start = Path(args.start_state).read_bytes() if args.start_state else start_game(emulator)
+    game_start = start_game(emulator)
+    start = Path(args.start_state).read_bytes() if args.start_state else game_start
+    # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
+    # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
     if player_step(settings) and not settings.player_bytes:
         # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
-        found = player_bytes(emulator, start, np.random.default_rng(0), True, settings.player_per_axis)
+        found = player_bytes(emulator, game_start, np.random.default_rng(0), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     if (settings.player_world or settings.true_world) and settings.player_bytes:
         # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
         found = [int(b) for b in settings.player_bytes.split(",")]
-        saves = varied_saves(emulator, start, np.random.default_rng(1), 60, True)
+        saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
         settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
         if len(found) > 1:
             y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)

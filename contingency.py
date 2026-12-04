@@ -42,26 +42,39 @@ def scores(emulator, saves, press, opposite):
 
 
 def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
-    """memory() indices of the player's position: the per_axis most controller-driven bytes along each axis."""
+    """memory() indices of the player's position: the per_axis most controller-driven bytes along each axis. Bytes that
+    score within 10% of the best are often copies of the position, some of them scratch bytes that sometimes hold
+    something else (byte 6 in Metroid, picked by index once and junk); among those, the steadiest gap to the player's
+    sprite wins."""
     saves = varied_saves(emulator, start_state, rng, count, turbo)
     chosen = []
-    for press, opposite in AXES.values():
-        ranked = [int(b) for b in np.argsort(-scores(emulator, saves, press, opposite), kind="stable") if int(b) not in chosen]
-        chosen += ranked[:per_axis]
+    for axis, (press, opposite) in AXES.items():
+        score = scores(emulator, saves, press, opposite)
+        ranked = [int(b) for b in np.argsort(-score, kind="stable") if int(b) not in chosen]
+        close = [b for b in ranked if score[b] >= 0.9 * score[ranked[0]]]
+        if axis == "across" or not chosen:
+            fit = {b: max(_steadiness(_x_gaps(emulator, saves, b, s, False)) for s in (False, True)) for b in close}
+        else:
+            x_scrolled = x_is_scrolled(emulator, saves, chosen[0])
+            fit = {b: max(_steadiness(_y_gaps(emulator, saves, chosen[0], x_scrolled, b, s, False)) for s in (False, True)) for b in close}
+        best = sorted(close, key=lambda b: -fit[b])  # stable: ties keep the score order
+        chosen += (best + [b for b in ranked if b not in best])[:per_axis]
     return chosen
 
 
-def _steadier(readings):
+def _steadiness(gaps):
+    """How many saves share the most common gap (4 px bins, neighbours merged so a gap on a bin edge counts once)."""
+    counts = np.bincount(np.asarray(gaps, int) % 256 // 4, minlength=64)
+    return int((counts + np.roll(counts, 1)).max())
+
+
+def _steadier(gaps_raw, gaps_scrolled):
     """Which of two readings of a byte (False: raw, True: minus scroll) keeps a steadier gap to the sprite drawn there,
     or None when neither is clearly steadier (the scroll barely varied in these saves, so the gaps differ by a constant).
     The right one keeps the same gap (the sprite's own drawing offset) in every save; counting hits within a fixed
     distance instead flipped with the seed wherever the scroll on that axis rarely moves (Dec 3)."""
-    steadiness = {}
-    for scrolled, gaps in readings.items():
-        counts = np.bincount(np.asarray(gaps, int) % 256 // 4, minlength=64)
-        steadiness[scrolled] = (counts + np.roll(counts, 1)).max()  # neighbouring bins: a gap on a bin edge counts once
-    low, high = sorted(steadiness.values())
-    return None if high < 1.25 * low + 2 else steadiness[True] > steadiness[False]  # a few noisy saves decide nothing
+    raw, scrolled = _steadiness(gaps_raw), _steadiness(gaps_scrolled)
+    return None if max(raw, scrolled) < 1.25 * min(raw, scrolled) + 2 else scrolled > raw  # a few noisy saves decide nothing
 
 
 def _sprites(emulator, state):
@@ -69,37 +82,43 @@ def _sprites(emulator, state):
     return sprites[sprites[:, 0] < 0xEF].astype(int)
 
 
-def x_is_scrolled(emulator, saves, x_byte):
-    """Whether the player's x byte counts on the background (screen x = byte - scroll x) rather than on screen; the
-    background when the saves can't tell."""
-    readings = {False: [], True: []}
+def _x_gaps(emulator, saves, x_byte, scrolled, decisive_only=True):
+    """Per save: nearest sprite x minus the byte's screen x under one reading. decisive_only skips saves where both
+    readings agree (scroll x 0)."""
+    gaps = []
     for state in saves:
         sprites = _sprites(emulator, state)
         value, scroll_x = int(emulator.view(state)[x_byte]), emulator.scroll(state)[0]
-        if scroll_x % 256 == 0:  # both readings agree: says nothing
+        if not len(sprites) or (decisive_only and scroll_x % 256 == 0):
             continue
-        for scrolled, gaps in readings.items():
-            target = (value - scroll_x) % 256 if scrolled else value
-            if len(sprites):
-                gaps.append(sprites[np.abs((sprites[:, 3] - target + 128) % 256 - 128).argmin(), 3] - target)
-    return _steadier(readings) is not False
+        target = (value - scroll_x) % 256 if scrolled else value
+        gaps.append(sprites[np.abs((sprites[:, 3] - target + 128) % 256 - 128).argmin(), 3] - target)
+    return gaps
 
 
-def y_is_scrolled(emulator, saves, x_byte, y_byte, x_scrolled):
-    """Like x_is_scrolled for the height byte, with the sprite nearest the player's screen x as the player. Games
-    needn't use the same convention on both axes, but when the saves can't tell, y follows x: in the first shaft the
-    camera barely moves in random play, and the tie used to fall to "on screen", which the game's routes contradict."""
-    readings = {False: [], True: []}
+def _y_gaps(emulator, saves, x_byte, x_scrolled, y_byte, scrolled, decisive_only=True):
+    """Per save: the player sprite's height (the sprite nearest the player's screen x) minus the byte's screen height."""
+    gaps = []
     for state in saves:
         sprites = _sprites(emulator, state)
-        if not len(sprites):
-            continue
         view, (scroll_x, scroll_y) = emulator.view(state), emulator.scroll(state)
-        if scroll_y % 240 == 0:
+        if not len(sprites) or (decisive_only and scroll_y % 240 == 0):
             continue
         screen_x = (int(view[x_byte]) - scroll_x) % 256 if x_scrolled else int(view[x_byte])
         player = sprites[np.abs(sprites[:, 3] - screen_x).argmin()]
-        for scrolled, gaps in readings.items():
-            gaps.append(player[0] - ((int(view[y_byte]) - scroll_y) % 240 if scrolled else int(view[y_byte])))
-    steadier = _steadier(readings)
+        gaps.append(player[0] - ((int(view[y_byte]) - scroll_y) % 240 if scrolled else int(view[y_byte])))
+    return gaps
+
+
+def x_is_scrolled(emulator, saves, x_byte):
+    """Whether the player's x byte counts on the background (screen x = byte - scroll x) rather than on screen; the
+    background when the saves can't tell."""
+    return _steadier(_x_gaps(emulator, saves, x_byte, False), _x_gaps(emulator, saves, x_byte, True)) is not False
+
+
+def y_is_scrolled(emulator, saves, x_byte, y_byte, x_scrolled):
+    """Like x_is_scrolled for the height byte. Games needn't use the same convention on both axes, but when the saves
+    can't tell, y follows x: in the first shaft the camera barely moves in random play, and the tie used to fall to
+    "on screen", which the game's routes contradict."""
+    steadier = _steadier(*(_y_gaps(emulator, saves, x_byte, x_scrolled, y_byte, s) for s in (False, True)))
     return x_scrolled if steadier is None else steadier
