@@ -150,6 +150,7 @@ def room_load(previous_scroll, scroll):
     return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
 
 
+SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over
 ANCHOR_SPACING = 1 << 16  # px between rooms' anchored origins: far more than any room is wide
 
 
@@ -286,6 +287,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     scrolling = settings.place_scheme.startswith("scroll:")
     if scrolling:
         previous_scroll = emulator.scroll(start_state)
+        settling = 0
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
     pressed = bytearray()
     repeat_probability = REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD
@@ -315,7 +317,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if scrolling:
             scroll = emulator.scroll(state)
             if settings.anchor_rooms and room_load(previous_scroll, scroll):
-                position = anchored(scroll, emulator.nametable(state))
+                settling = SETTLE_STEPS  # a load runs over several steps (scroll y 2 -> 129 -> 241 -> 0 at one door)
+            elif settling:
+                settling -= 1
+                if not settling:  # anchored once the load is over: mid-load name tables gave random anchors
+                    position = anchored(scroll, emulator.nametable(state))
             else:
                 position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
