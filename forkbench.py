@@ -30,6 +30,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
+
 RUNS = Path("runs")
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
@@ -92,7 +94,8 @@ def rung(name, source, save, step, flags, also_known=()):
 
 
 def fork(name, arm, options, seed, frames, workers, new_rooms):
-    """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there, the new rooms)."""
+    """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there, the new rooms, its ladder: how
+    many 16 px steps higher than the snapshot's highest save it reached)."""
     bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
     run = f"fork/{name}/{arm}-s{seed}"
     run_dir = RUNS / run
@@ -116,8 +119,9 @@ def fork(name, arm, options, seed, frames, workers, new_rooms):
         if not lines:
             raise RuntimeError(f"fork {run} left no metrics; see runs/fork/{name}/{arm}-s{seed}.log")
         result = (json.loads(lines[-1])["frames"], False, [])
+    ladder = json.loads((run_dir / "ladder.json").read_text()) if (run_dir / "ladder.json").exists() else {"rungs": 0, "highest": 0}
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
-    return result
+    return result + (ladder,)
 
 
 def rate_ratio(a, b):
@@ -126,6 +130,14 @@ def rate_ratio(a, b):
     ratio = ((ea + 0.5) / fa) / ((eb + 0.5) / fb)
     spread = 1.96 * math.sqrt(1 / (ea + 0.5) + 1 / (eb + 0.5))
     return ratio, ratio * math.exp(-spread), ratio * math.exp(spread)
+
+
+def permutation_p(a, b, draws=20000, seed=0):
+    """Two-sided: how often shuffled labels give a mean difference at least this large."""
+    rng = np.random.default_rng(seed)
+    pooled, observed = np.array(a + b, float), abs(np.mean(a) - np.mean(b))
+    hits = sum(abs(np.mean(s[:len(a)]) - np.mean(s[len(a):])) >= observed for s in (rng.permutation(pooled) for _ in range(draws)))
+    return (hits + 1) / (draws + 1)
 
 
 def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
@@ -137,16 +149,19 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
     # Seed by seed, so arms finish side by side; each arm its own seeds, so a copy of an arm is a fair check of the noise.
     tasks = [(arm, options, seed + 1000 * k, names[seed % len(names)]) for seed in seeds for k, (arm, options) in enumerate(arms)]
     results = {arm: [] for arm, _ in arms}
+    ladders = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 
     def one(task):
         arm, options, seed, snapshot_name = task
-        took, got, rooms = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms)
+        took, got, rooms, ladder = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms)
         results[arm].append((took, got))
+        ladders[arm].append(ladder["highest"])
         log.write(json.dumps({"code": code, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
-                              "budget": frames, "new rooms": new_rooms, "rooms found": rooms}) + "\n")
+                              "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
         log.flush()
-        print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames", flush=True)
+        print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames, "
+              f"ladder {ladder['highest']} rungs higher", flush=True)
 
     with ThreadPoolExecutor(parallel) as pool:
         list(pool.map(one, tasks))
@@ -158,6 +173,11 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
         if arm != base:
             ratio, low, high = rate_ratio((events, exposure), totals[base])
             line += f"; rate vs {base} x{ratio:.2f} (95% {low:.2f}-{high:.2f})"
+        print(line, flush=True)
+    for arm in ladders:
+        line = f"{arm:16} ladder (16 px steps above the snapshot's top) mean {np.mean(ladders[arm]):.1f}, each {sorted(ladders[arm])}"
+        if arm != base:
+            line += f"; vs {base}: {np.mean(ladders[arm]) - np.mean(ladders[base]):+.1f}, permutation p {permutation_p(ladders[arm], ladders[base]):.3f}"
         print(line, flush=True)
 
 

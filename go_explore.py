@@ -302,6 +302,7 @@ class Archive:
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
+LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (forkbench.py)
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
 MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
 NOVELTY = 1  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
@@ -785,6 +786,10 @@ def main():
                 "pools (tries, new places)": dict(pool_results)} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
+    # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
+    # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
+    heights = [p[1] for i, p in enumerate(archive.positions) if p is not None and archive.active[i]]
+    ladder_top, rungs = (min(heights) if heights and args.stop_new_rooms else None), {}
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
@@ -806,6 +811,8 @@ def main():
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
+                    if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
+                        rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
                         state = zlib.decompress(stored)
                         hoard.count(archive.tally, parent_memory, emulator.memory(state), room_of(place))
@@ -851,6 +858,9 @@ def main():
                 checkpoint(run_dir, archive, segment_log, recordings, emulator)
                 last_checkpoint = now
     explorers.close()
+    if ladder_top is not None:
+        (run_dir / "ladder.json").write_text(json.dumps({"rungs": len(rungs), "highest": max(rungs, default=-1) + 1,
+                                                         "frames at each rung": [rungs[k] for k in sorted(rungs)]}))
     if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
         checkpoint(run_dir, archive, segment_log, recordings, emulator)
     if progress.ever_up is not None:
