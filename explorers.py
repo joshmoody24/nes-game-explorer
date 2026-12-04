@@ -26,6 +26,7 @@ from emulator import Emulator
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
+from looks import background
 from places import SCREEN, room_of
 from progress import Progress
 
@@ -60,6 +61,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    loop_close: bool = False  # experiment: recognise rooms by their look after a load (see explore)
 
 
 def screen_cell(gray, width, height, levels):
@@ -151,6 +153,9 @@ def room_load(previous_scroll, scroll):
     return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
 
 
+SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over
+
+
 def moved(position, previous_scroll, scroll, block):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
     (see CUT) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
@@ -193,6 +198,7 @@ class Segment:
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
+    anchors: dict = None  # looks first seen on this try after a room load: look -> origin (position minus scroll)
 
 
 def supplies(memory, settings):
@@ -243,7 +249,7 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
     died = False
     emulator.load(start_state)
@@ -272,7 +278,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = pick()
     stale = 0
     idle_steps = 0
-    respawning = 0
+    respawning = settling = 0
+    new_anchors = {}
     history = start_place[1] if start_place[0] == "screen" else ()
     # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
     # far the camera moved since its picture cell began, so a stretch that looks the same throughout (a shaft of
@@ -314,6 +321,21 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
+            if settings.loop_close and room_load(previous_scroll, scroll):
+                settling = SETTLE_STEPS
+            elif settings.loop_close and settling:
+                settling -= 1
+                if not settling:
+                    # Loop closure: a person entering a room recognises it. The settled screen's sprite-free look is
+                    # looked up among looks seen after earlier loads; a known one puts the position back where it was.
+                    look = background(emulator.nametable(state), scroll)[1]
+                    origin = anchors.get(look) if anchors is not None else None
+                    if origin is None:
+                        origin = tuple(p - s for p, s in zip(position, scroll))
+                        new_anchors[look] = origin
+                        if anchors is not None:
+                            anchors[look] = origin
+                    position = tuple(o + s for o, s in zip(origin, scroll))
             if respawning:
                 # START out of an idle screen (a game over) puts the player back where play began, a teleport the
                 # camera can't follow: the position restarts from the scroll, as at the run's start. Without this
@@ -385,8 +407,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
-    return Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
-                   died, np.asarray(style, np.float16).tobytes())
+    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
+                      died, np.asarray(style, np.float16).tobytes())
+    segment.anchors = new_anchors
+    return segment
 
 
 _worker_macros = None
@@ -438,6 +462,7 @@ def worker(connection, settings, seed, index):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = KnownPlaces()
+    anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
     # A reader thread takes tasks off the pipe as they arrive: with go_explore's PREFETCH the main process sends the next task
     # while this worker sends back a result, and two big messages crossing on a pipe deadlocked them.
     tasks = queue.SimpleQueue()
@@ -459,12 +484,14 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates = task
         if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
             settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
         for place, visit in updates:
             known.add(place, visit)
-        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style)
+        for look, origin in anchor_updates:
+            anchors.setdefault(look, origin)
+        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors)
         segment.keep_more = settings.keep_more
         segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
@@ -488,6 +515,7 @@ class Explorers:
         for process in self._processes:
             process.start()
         self._updates_sent = [0] * count
+        self._anchors_sent = [0] * count
         self.count = count
         self.keep_more = settings.keep_more
 
@@ -496,7 +524,7 @@ class Explorers:
         self.keep_more = keep_more
         self._updates_sent = [0] * self.count
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
         """
         updates is the main process's full, append-only log of (place, (supplies, path length)) updates. A worker catches up
         UPDATES_PER_TASK at a time: the whole 1.4M-entry log in one message left every worker ~0.85 GB at its peak. Until it
@@ -504,8 +532,10 @@ class Explorers:
         """
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more))
+        anchors = anchor_log[self._anchors_sent[worker_index]:]
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
+        self._anchors_sent[worker_index] += len(anchors)
 
     def finished(self):
         """Blocks until at least one worker is done. Returns [(worker index, Segment)]."""
