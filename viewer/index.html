@@ -173,8 +173,8 @@ async function loadRun(id) {
   $("timeline").max = sum.tries;
   setTime(sum.tries);
   $("cell").textContent = sum.tries ? "Click the map to list the saves in a 16 px cell."
-    : "This run recorded no tries (forks write none), so there is nothing to replay; the map is its parent's.";
-  if (sum.saves_run !== run) $("title").insertAdjacentHTML("beforeend", `<div class="note">Keeps no saves: the map is run #${sum.saves_run}'s, which its tries start from.</div>`);
+    : "This run recorded no tries (older forks wrote none), so there is nothing to replay.";
+  if (sum.source_run !== null) $("title").insertAdjacentHTML("beforeend", `<div class="note">A fork: its own saves are drawn over run #${sum.source_run}'s, which it resumed from.</div>`);
   drawDotLegend();
   fit();
   drawSpark();
@@ -231,7 +231,7 @@ function draw() {
     if (!image) {
       image = new Image();
       image.onload = () => { dirty = true; };
-      image.src = `/api/tile?run=${sum.saves_run}&row=${tile.row}`;
+      image.src = `/api/tile?run=${sum.tiles_run}&row=${tile.row}`;
       images.set(tile.row, image);
     }
     if (image.complete && image.naturalWidth) ctx.drawImage(image, sx, sy, w, h);
@@ -374,18 +374,19 @@ async function showSave(row, center = false) {
       <dt>save</dt><dd>${s.row}${s.retired ? ` (retired${s.retired_at_frames !== null ? ` at ${frames(s.retired_at_frames)} frames` : ""})` : ""}</dd>
       <dt>place</dt><dd>${escape(s.place)}</dd>
       <dt>position</dt><dd>${s.x}, ${s.y}</dd>
-      <dt>found</dt><dd>${s.found_by !== null ? `by <a id="foundBy">try ${s.found_by}</a> at ${frames(s.found_at_frames)} frames` : "at the start"}</dd>
+      <dt>found</dt><dd>${s.run !== run ? `in run #${s.run}, before this fork` : s.found_by !== null ? `by <a id="foundBy">try ${s.found_by}</a> at ${frames(s.found_at_frames)} frames` : "at the start"}</dd>
       <dt>parent</dt><dd>${s.parent === null ? "none" : `<a id="parent">${s.parent}</a>`}${s.replaces !== null ? ` · beat <a id="replaces">${s.replaces}</a>` : ""}</dd>
       <dt>generation</dt><dd>${s.generation}</dd>
       <dt>tries from it</dt><dd>${s.tries}: ${s.new_places} new places, ${s.deaths} died, ${s.children} children</dd>
       <dt>labels</dt><dd>${label(s)}</dd></dl>
-    ${s.retired ? "" : `<img id="shot" alt="screenshot of save ${s.row}" src="/api/shot?run=${sum.saves_run}&row=${s.row}">`}
+    ${s.run !== sum.tiles_run ? `<div class="note">A fork's own save: no screenshot (forks keep no states).</div>`
+      : s.retired ? "" : `<img id="shot" alt="screenshot of save ${s.row}" src="/api/shot?run=${s.run}&row=${s.row}">`}
     ${s.tries_from.length ? `<table><tr><th>try</th><th>pool</th><th>chosen at</th><th>new</th><th>children</th><th></th></tr>${s.tries_from.slice(0, 200).map(x =>
       `<tr class="pick" data-try="${x.try}"><td>${x.try}</td><td>${escape(x.pool)}</td><td>${frames(x.chosen_at_frames)}</td><td>${x.new_places ?? "–"}</td><td>${x.children}</td><td class="died">${x.died ? "died" : ""}</td></tr>`).join("")}</table>
       <div class="note">${s.tries_from.length > 200 ? "first 200 tries shown; " : ""}click a try to jump there</div>` : ""}`;
   if (s.parent !== null) $("parent").onclick = () => showSave(s.parent, true);
   if (s.replaces !== null) $("replaces").onclick = () => showSave(s.replaces, true);
-  if (s.found_by !== null && sum.saves_run === run) $("foundBy").onclick = () => setTime(s.found_by + 1);
+  if (s.found_by !== null && s.run === run) $("foundBy").onclick = () => setTime(s.found_by + 1);
   $("save").querySelectorAll("tr.pick").forEach(tr => tr.onclick = () => setTime(+tr.dataset.try + 1));
 }
 

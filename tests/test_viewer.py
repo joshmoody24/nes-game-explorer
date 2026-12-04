@@ -3,15 +3,17 @@ from viewer import queries
 
 
 def tiny_facts(path):
-    """A run with three saves and three tries, and a fork of it that keeps no saves."""
+    """A run with three saves and three tries, and a fork resumed from it with one save of its own (row 3, after the
+    run's rows) and two tries."""
     connection = facts.connect(path)
     run = facts.new_run(connection, "a test run")
-    fork = facts.new_run(connection, "a test fork", parent_run=run)
+    fork = facts.new_run(connection, "a test fork", parent_run=run, start_kind="run", settings={"stop_new_rooms": 5})
     facts.append(connection, "saves", {"run": [run] * 3, "row": [0, 1, 2], "x": [0, 40, 41], "y": [0, 0, 0],
                                        "parent": [None, 0, 1], "found_by": [None, 0, 2], "generation": [0, 0, 0]})
     facts.append(connection, "tries", {"run": [run] * 3, "try": [0, 1, 2], "start": [0, 0, 1], "pool": ["map", "records", "depth"],
                                        "chosen_at_frames": [0, 200, 400], "new_places": [1, 0, 1], "died": [0, 1, 0]})
-    facts.append(connection, "tries", {"run": [fork], "try": [0], "start": [2], "pool": ["map"]})
+    facts.append(connection, "saves", {"run": [fork], "row": [3], "x": [100], "y": [0], "parent": [2], "found_by": [0], "generation": [0]})
+    facts.append(connection, "tries", {"run": [fork] * 2, "try": [0, 1], "start": [2, 3], "pool": ["map", "depth"]})
     connection.commit()
     return connection, run, fork
 
@@ -25,10 +27,13 @@ def test_summary_replays_tries_and_finds(tmp_path):
     assert sorted(zip(summary["growth"]["cell"], summary["growth"]["bucket"], summary["growth"]["saves"])) == [(0, 0, 1), (1, 0, 1), (1, 2, 1)]
 
 
-def test_a_fork_is_drawn_on_its_parents_saves(tmp_path):
+def test_a_fork_is_drawn_with_its_own_saves_over_its_sources(tmp_path):
     connection, run, fork = tiny_facts(tmp_path / "facts.sqlite")
     summary = queries.summary(connection, fork)
-    assert summary["saves_run"] == run and summary["try_cell"] == [1]
+    assert summary["source_run"] == run and summary["tiles_run"] == run
+    cells = list(zip(summary["cells"]["x"], summary["cells"]["y"]))
+    assert [cells[c] for c in summary["try_cell"]] == [(2, 0), (6, 0)]  # its second try starts from its own save
+    assert queries.save(connection, fork, 2)["tries_from"][0]["children"] == 1
 
 
 def test_a_save_lists_its_tries_and_what_each_found(tmp_path):

@@ -47,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
             "/": lambda: (PAGE.read_bytes(), "text/html"),
             "/api/home": lambda: as_json(queries.home(connect())),
             "/api/summary": lambda: (summary(number("run"), last_try(number("run"))), "application/json"),
-            "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_run(connect(), number("run")))),
+            "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_runs(connect(), number("run"))[-1])),
             "/api/tile": lambda: (self.pictures.tile(number("run"), number("row")), "image/png"),
             "/api/cell": lambda: as_json(queries.saves_in_cell(connect(), number("run"), number("x"), number("y"))),
             "/api/save": lambda: as_json(queries.save(connect(), number("run"), number("row"))),
