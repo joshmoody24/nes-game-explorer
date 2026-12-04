@@ -2436,3 +2436,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   reckoning 951, 0.909, 0.556, 3.80, 63.5%, 65.9%. So a true map can be built from screenshots, and it makes places
   more consistent (2.91 vs 3.80 per spot), but it loses 6 points of recall and isn't better per room. Loop closure at
   room loads gets most of the consistency (3.17) far more simply, so that is what's live (--loop-close).
+- **Loop-closure snaps onto another real room (anchor_sim, 100 routes):** 206-335 of ~810 snaps land on a look first
+  seen in a different real map cell (full window 206, medium 224, coarse 335). Adding the room left behind to the key
+  (one step of graph context) doesn't change it (218), so many of these are probably the truth's own flicker at
+  room boundaries (the map cell byte changes a step off the screen), not wrong merges; unverified.
