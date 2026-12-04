@@ -27,6 +27,7 @@ from journal import Journal
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
 import shutil
+import sqlite3
 import sys
 import time
 import zlib
@@ -554,9 +555,10 @@ def archive_from_facts(connection, run, settings, emulator, store):
     query = lambda sql: connection.execute(sql, (run,)).fetchall()
     hoardings = dict(query("SELECT id, list FROM hoardings WHERE run = ?"))
     current = hoardings[max(hoardings)] if hoardings else settings.keep_more
-    saves = {row: rest for row, *rest in query("SELECT row, place, x, y, parent, replaces, generation, tail, supplies, hoarding, look, style, "
-                                                "found_at_frames FROM saves WHERE run = ? ORDER BY row")}
-    place = {row: ast.literal_eval(s[0]) for row, s in saves.items()}
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    saves = {s["row"]: s for s in cursor.execute("SELECT * FROM saves WHERE run = ? ORDER BY row", (run,))}
+    place = {row: ast.literal_eval(s["place"]) for row, s in saves.items()}
     retired = {row for row, in query("SELECT row FROM retirements WHERE run = ?")}
     with_state = {row for row, in query("SELECT row FROM states WHERE run = ?")}
     candidates = [row for row in saves if row not in retired and row in with_state]
@@ -569,8 +571,8 @@ def archive_from_facts(connection, run, settings, emulator, store):
         if end is not None:
             ended.setdefault(start, []).append((end, new_places > 0, bool(died)))
     for row, s in saves.items():
-        if s[3] is not None:
-            children.setdefault(s[3], []).append(row)
+        if s["parent"] is not None:
+            children.setdefault(s["parent"], []).append(row)
 
     def counts(j, found_at=math.inf, row=math.inf):
         """j's [times chosen, children, productive tries, deaths] before a save found at found_at (frames) and row.
@@ -580,14 +582,14 @@ def archive_from_facts(connection, run, settings, emulator, store):
 
     inherited, history = {}, {}
     for row, s in saves.items():
-        j, found_at = s[4], s[11]
+        j, found_at = s["replaces"], s["found_at_frames"]
         inherited[row] = [0] * 4 if j is None else [a + b for a, b in zip(counts(j, math.inf if found_at is None else found_at, row), inherited[j])]
         history[row] = [a + b for a, b in zip(counts(row), inherited[row])]
 
     rows, candidate = list(saves), set(candidates)
     position_of = {row: k for k, row in enumerate(rows)}
     stateless = [place[row] for row in rows if row not in candidate]
-    kept = most_valuable([place[row] if row in candidate else None for row in rows], [saves[row][5] for row in rows],
+    kept = most_valuable([place[row] if row in candidate else None for row in rows], [saves[row]["generation"] for row in rows],
                          [history[row][0] for row in rows], [history[row][1] for row in rows], KEEP_SAVES, stateless)
     live = [row for row in candidates if position_of[row] in kept]
     live_set = set(live)
@@ -597,39 +599,38 @@ def archive_from_facts(connection, run, settings, emulator, store):
     archive.tally = saved_tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
     for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):
         adopt_anchor(archive, look, ast.literal_eval(origin))
-    # A save's route is its parent's plus its tail: the live saves' routes and their beginnings.
+    # A save's route is its route_from's plus its tail: the live saves' routes and their beginnings.
     needed = set()
     for row in live:
         while row is not None and row not in needed:
             needed.add(row)
-            row = saves[row][3]
+            row = saves[row]["route_from"]
     route_of = {}
     for row in sorted(needed):
-        tail, parent = saves[row][6], saves[row][3]
+        route_from, tail = saves[row]["route_from"], saves[row]["tail"]
         if tail is not None:
-            route_of[row] = archive.routes.add(route_of[parent] if parent is not None else ROOT, tail)
+            route_of[row] = archive.routes.add(route_of[route_from] if route_from is not None else ROOT, tail)
     settings = dataclasses.replace(settings, keep_more=current)
     archive.retired_rows += [row for row in candidates if row not in live_set]
     new_index = {}
     for row in live:
-        _, x, y, parent, _, generation, _, held, hoarding, look, style, _ = saves[row]
+        s = saves[row]
         state = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
-        held = held_under(tuple(np.frombuffer(held, "<f8").tolist()), entries(hoardings.get(hoarding, current)), entries(current),
+        held = held_under(stored_supplies(s), entries(hoardings.get(s["hoarding"], current)), entries(current),
                           lambda: supplies(emulator.memory(zlib.decompress(state)), settings))
-        archive.generation = generation
-        if look is None:  # the start save is offered without one
-            look = sprite_look(emulator.view(zlib.decompress(state)))
-        archive.offer(place[row], None, held, path=route_of.get(row), position=None if x is None else (x, y), style=style,
-                      stored=state, look=look, supersede=False, row=row)
+        archive.generation = s["generation"]
+        look = s["look"] if s["look"] is not None else sprite_look(emulator.view(zlib.decompress(state)))  # the start save has none
+        archive.offer(place[row], None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
+                      style=s["style"], stored=state, look=look, supersede=False, row=row)
         new_index[row] = len(archive.places) - 1
-        archive.parents[-1] = new_index.get(parent, -1)
+        archive.parents[-1] = new_index.get(s["parent"], -1)
         for name, value in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
             getattr(archive, name)[-1] = value
 
     # Rooms by latest activity, as offer orders them: a room moves to the end at each new map place found there.
     order, activity = {}, 0
     for row, s in saves.items():
-        if s[4] is None and not is_record(place[row]):
+        if s["replaces"] is None and not is_record(place[row]):
             activity += 1
             order.pop(room_of(place[row]), None)
             order[room_of(place[row])] = activity
@@ -637,13 +638,17 @@ def archive_from_facts(connection, run, settings, emulator, store):
     archive.activity = max(archive.activity, activity)
     lengths = {}
     for row, s in saves.items():
-        parent, tail = s[3], s[6]
-        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[parent] if parent is not None else 0) + len(tail))
+        route_from, tail = s["route_from"], s["tail"]
+        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[route_from] if route_from is not None else 0) + len(tail))
     for row in saves:
         if row not in live_set:
-            held = tuple(np.frombuffer(saves[row][7], "<f8").tolist())
-            archive.remember(place[row], (carried(held, entries(hoardings.get(saves[row][8], current)), entries(current)), lengths[row]))
+            held = carried(stored_supplies(saves[row]), entries(hoardings.get(saves[row]["hoarding"], current)), entries(current))
+            archive.remember(place[row], (held, lengths[row]))
     return archive
+
+
+def stored_supplies(save):
+    return tuple(np.frombuffer(save["supplies"], "<f8").tolist())
 
 
 def held_under(held, old, new, read):

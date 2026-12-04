@@ -8,8 +8,9 @@ runs          one per run: a chain (run.py) is one run however many chunks; a fo
               filled when it ends (a chain: after each chunk).
 experiments   one per forkbench race: the question, the arms (JSON {arm: options}), the result once done.
 saves         one per save the archive kept, in the order found. row numbers a save within its run (parent, replaces,
-              start, retirements, labels and states name saves by it). Its route of buttons is its parent's route
-              plus tail (from the start state when parent is NULL). replaces is the save it beat and took the tries and
+              start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
+              plus tail (from the start state when route_from is NULL); route_from is its parent, except for saves
+              whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
               children of (go_explore Archive.offer). supplies are float64s under hoarding (the list in hoardings).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
               whole run, all chunks).
@@ -44,7 +45,7 @@ TABLES = {
     "experiments": {"id": "INTEGER PRIMARY KEY", "started_at": "TEXT", "question": "TEXT NOT NULL", "arms": "TEXT",
                     "result": "TEXT"},
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
-              "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
+              "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
               "found_by": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",

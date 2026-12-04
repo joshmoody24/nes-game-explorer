@@ -22,8 +22,9 @@ def supplies_blob(held):
 
 
 class Journal:
-    def __init__(self, connection, run, chunk, archive, emulator, keeps_saves=True):
-        """keeps_saves=False: a fork's journal, which notes no saves (they are thrown away)."""
+    def __init__(self, connection, run, chunk, archive, emulator, keeps_saves=True, adopt=True):
+        """keeps_saves=False: a fork's journal, which notes no saves (they are thrown away). adopt=False: the caller
+        notes the saves already in the archive itself (import_runs.py)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
         self.keeps_saves = keeps_saves
         query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
@@ -38,16 +39,18 @@ class Journal:
         self.unlabeled = []
         self.anchors_taken = 0
         self.looks = []
+        self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
         self.hoarding(archive.hoarded, 0)
         # Saves already in the archive that this run's facts don't hold: the start state, another run's resumed saves.
-        for i in range(len(archive.places)):
+        for i in range(len(archive.places) if adopt else 0):
             if archive.rows[i] >= first_new_row:
                 self.save(i, 0)
         archive.next_row = max(archive.next_row, first_new_row)
         self.taken(0)
 
     def frames(self, frames):
-        return self.base_frames + frames
+        """The run's frame count, from this chunk's (None: not known)."""
+        return None if frames is None else self.base_frames + frames
 
     def hoarding(self, hoarded, frames):
         """The list of hoarded bytes new saves' supplies follow from now on."""
@@ -77,10 +80,11 @@ class Journal:
             self.looks = list(a.look_ids)
         position = a.positions[i] or (None, None)
         row = a.rows[i]
+        route_from, tail = self._route(i)
         self.rows["saves"].append((
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
-            a.generations[i], self._tail(i), supplies_blob(a.supplies[i]), self.hoarding_id,
+            a.generations[i], route_from, tail, supplies_blob(a.supplies[i]), self.hoarding_id,
             self.looks[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by))
         if memory is None:
             self.unlabeled.append(i)  # read from its state when written (a fork's resumed saves are never written)
@@ -88,19 +92,23 @@ class Journal:
             self.rows["labels"].append((self.run, row, *labels(memory)))
         self.found.append(i)
 
-    def _tail(self, i):
-        """Save i's buttons after its parent's: a save's route is its parent's route plus these."""
+    def _route(self, i):
+        """(route_from, tail): save i's route is the route of the save at facts row route_from (NULL: the start) plus
+        tail. Usually its parent's: a try's finds extend the route of the save it started from."""
         a = self.archive
         path, parent = a.paths[i], a.parents[i]
         if path is None:
-            return None
-        parent_path = a.paths[parent] if parent >= 0 else ROOT
-        if a.routes.parent[path] == parent_path:
-            return a.routes.tail[path]
-        whole = a.routes.buttons(path)
-        before = b"" if parent_path in (None, ROOT) else a.routes.buttons(parent_path)
-        assert whole.startswith(before), f"save {i}'s route doesn't begin with its parent's"
-        return whole[len(before):]
+            return None, None
+        node = a.routes.parent[path]
+        if parent >= 0 and node == a.paths[parent]:
+            return a.rows[parent], a.routes.tail[path]
+        if self.route_owner is None:
+            self.route_owner = {p: k for k, p in enumerate(a.paths) if p is not None}
+        pieces = [a.routes.tail[path]]
+        while node != ROOT and self.route_owner.get(node, i) >= i:  # the nearest earlier save on the way back
+            pieces.append(a.routes.tail[node])
+            node = a.routes.parent[node]
+        return (None if node == ROOT else a.rows[self.route_owner[node]]), b"".join(reversed(pieces))
 
     def taken(self, frames):
         """Retirements and anchors since the last call."""

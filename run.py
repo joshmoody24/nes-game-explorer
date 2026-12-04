@@ -135,16 +135,11 @@ def focus_subset(run, out, share):
     it did, with 11 new map cells instead of 4, at 2.6x the speed (FINDINGS 2026-12-01).
     """
     import checkpoints
-    from places import room_of
     from routes import Routes
     saved = checkpoints.load(RUNS / run / "checkpoint.pkl.z", raw_states=False)
-    listed = list(saved.get("room_order") or {})
-    rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
-    rank = {room: i for i, room in enumerate(rooms)}
-    newest = len(rooms) * (1 - share)
     from storage import StateStore
     states = saved["states"]
-    keep = [i for i, p in enumerate(saved["places"]) if p is not None and states.live(i) and rank[room_of(p)] >= newest]
+    keep = focus_rows(saved, share)
     subset = {k: [saved[k][i] for i in keep] for k in RESUMED_PER_SAVE if saved.get(k) is not None}
     subset |= {k: saved[k] for k in ("look_ids", "known", "room_order", "activity", "states_compressed", "hoarded", "tally", "anchors", "run", "next_row") if k in saved}
     position = {i: k for k, i in enumerate(keep)}  # parents renumbered within the subset (hoard learns from pairs)
@@ -159,6 +154,17 @@ def focus_subset(run, out, share):
     (RUNS / out).mkdir(parents=True, exist_ok=True)
     checkpoints.save(RUNS / out / "checkpoint.pkl.z", subset)
     return len(keep)
+
+
+def focus_rows(saved, share):
+    """The rows of a chunk's checkpoint (saved) that its focused chunk starts from, in order: live saves in the share of
+    rooms with the most recent finds."""
+    from places import room_of
+    listed = list(saved.get("room_order") or {})
+    rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
+    rank = {room: i for i, room in enumerate(rooms)}
+    newest = len(rooms) * (1 - share)
+    return [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"].live(i) and rank[room_of(p)] >= newest]
 
 
 def passed_goal(run):
