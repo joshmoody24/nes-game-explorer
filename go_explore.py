@@ -19,12 +19,13 @@ import ctypes
 import dataclasses
 
 import checkpoints
+import facts
 from chains import Chains
+from journal import Journal
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
 import shutil
 import sys
-import subprocess
 import time
 import zlib
 from collections import Counter, deque
@@ -107,6 +108,11 @@ class Archive:
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     fade_power: float = 0.0  # a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
+    run: int = None  # the run (facts.py) whose saves these are
+    rows: Column = field(default_factory=Column)  # each save's row in its run's facts
+    next_row: int = 0
+    replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
+    retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
@@ -121,9 +127,10 @@ class Archive:
         self.look_counts[number] += 1
         return number
 
-    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True):
+    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
-        save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead."""
+        save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
+        save's row in the run's facts (a new save gets the next one)."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
         seen_before = place in self.known
         if seen_before:
@@ -158,6 +165,9 @@ class Archive:
             self.room_order.pop(room_of(place), None)
             self.room_order[room_of(place)] = self.activity
         self.look_of.append(self.count_look(look))
+        self.rows.append(self.next_row if row is None else row)
+        self.next_row = max(self.next_row, self.rows[index] + 1)
+        self.replaces.append(-1 if inherited is None else inherited)
         self.index.setdefault(place, []).append(index)
         self.places.append(place)
         if isinstance(stored, tuple):  # (store, row): a resumed save, referenced in its store rather than copied
@@ -198,6 +208,8 @@ class Archive:
         if self.active[i] and self.look_of[i] >= 0:
             self.look_counts[self.look_of[i]] -= 1
         self.look_of[i] = -1  # a retired save shows nothing: its look's count can reach 0, and 0 ** -novelty is infinite
+        if self.active[i]:
+            self.retired_rows.append(self.rows[i])
         self.active[i], self.states[i] = False, b""
 
     def remember(self, place, visit):
@@ -405,14 +417,15 @@ def adopt_anchor(archive, look, origin):
         archive.anchor_log.append((look, origin))
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None, own_store=False):
+def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None, own_store=False, run=None):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
     States stay in the first run's store file (referenced, not copied); store names the file for states that aren't in
-    one yet (older checkpoints). A store that is mostly retired states is compacted into a new file.
+    one yet (older checkpoints). A store that is mostly retired states is compacted into a new file. run: the facts run
+    the archive belongs to (saves resumed from that same run keep their facts rows).
     """
-    archive = Archive()
+    archive = Archive(run=run)
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
         _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store)
     if own_store and Path(store).resolve() != archive.states.path:
@@ -471,6 +484,11 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     kept = most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
                          KEEP_SAVES, list(saved.get("known", {})) + stateless)
     live = [i >= first and has_state(i) and i in kept for i in range(count)]
+    # Saves of this same run keep their facts rows (another run's are new saves here); pruned ones are retired.
+    rows = saved.get("rows") if archive.run is not None and saved.get("run") == archive.run else None
+    if rows is not None:
+        archive.next_row = max(archive.next_row, saved["next_row"])
+        archive.retired_rows += [rows[i] for i in range(first, count) if has_state(i) and not live[i]]
     lengths = {i: routes.length[paths[i]] for i in range(first, count) if not live[i] and paths[i] is not None}  # before the subtree
     routes, renumbered = routes.subtree(paths[i] for i in range(count) if live[i] and paths[i] is not None)  # live saves' routes only
     paths = [renumbered[p] if live[i] and p is not None and p >= 0 else p if live[i] else None for i, p in enumerate(paths)]
@@ -501,7 +519,8 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
         if (compressed and places[index] is not None and supplies_of[index] is not None and len(supplies_of[index]) == width
                 and index < len(looks) and looks[index] is not None):
             archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
-                          style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index], supersede=False)
+                          style=styles[index], stored=(source, index) if in_store else source[index], look=looks[index], supersede=False,
+                          row=None if rows is None else rows[index])
             carry_history(index, rows_before)
             continue
         stored, state = ((source, index) if in_store else source[index], zlib.decompress(source[index])) if compressed else (None, source[index])
@@ -510,7 +529,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
         archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "learned") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
-                      style=styles[index], stored=stored, look=sprite_look(memory), supersede=False)
+                      style=styles[index], stored=stored, look=sprite_look(memory), supersede=False, row=None if rows is None else rows[index])
         carry_history(index, rows_before)
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
     # Known places after the live saves: remembered first, a retired record beat its own place's live save and resume
@@ -616,6 +635,10 @@ def parse_arguments():
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
+    parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
+    parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
+    parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
+    parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
         flag = "--" + setting.name.replace("_", "-")
         if isinstance(setting.default, bool):
@@ -625,6 +648,21 @@ def parse_arguments():
     args = parser.parse_args()
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
+
+
+def start_of(args):
+    """(start_kind, start_detail) for a runs row."""
+    if args.resume:
+        return "run", f"{args.resume} from saves {args.resume_after}"
+    return ("state file", args.start_state) if args.start_state else ("power-on", None)
+
+
+def generated_purpose(args, argv):
+    """For a run started by hand without --purpose: where it starts and the options it was given."""
+    skip = {"--start-state", "--resume", "--purpose", "--facts"}
+    options = [a for k, a in enumerate(argv) if a not in skip and (k == 0 or argv[k - 1] not in skip)][1:]
+    kind, detail = start_of(args)
+    return f"{kind}{' ' + detail if detail else ''}, {' '.join(options) or 'defaults'} (started by hand)"
 
 
 def prepare_run_dir(args, settings):
@@ -637,9 +675,9 @@ def prepare_run_dir(args, settings):
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     # Every flag (vars(args) holds the explorer Settings' flags too), so a run can be read and redone from its folder.
-    code = subprocess.run(["git", "describe", "--always", "--dirty"], capture_output=True, text=True).stdout.strip()
-    (run_dir / "config.json").write_text(json.dumps(vars(args) | dataclasses.asdict(settings) | {"code": code}, indent=2))
-    return run_dir
+    config = vars(args) | dataclasses.asdict(settings) | {"code": facts.code_version()}
+    (run_dir / "config.json").write_text(json.dumps(config, indent=2))
+    return run_dir, config
 
 
 
@@ -717,10 +755,20 @@ def main():
         args.conventions = f"x {'measured' if x_decided else 'default'}, y {'measured' if y_decided else 'default'}"
         print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: "
               f"{settings.player_y_screen} ({args.conventions})", flush=True)
-    run_dir = prepare_run_dir(args, settings)
+    run_dir, config = prepare_run_dir(args, settings)
+    connection = facts.connect(args.facts)
+    if args.run_id is None:
+        kind, detail = start_of(args)
+        run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name, settings=config,
+                            start_kind=kind, start_detail=detail)
+    else:
+        run = args.run_id
+        with connection:
+            connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
+    print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store)
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store, run)
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
@@ -729,13 +777,14 @@ def main():
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.lengths))} with states) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
-        archive = Archive(states=StateStore(args.store or run_dir / "states.bin"))
+        archive = Archive(states=StateStore(args.store or run_dir / "states.bin"), run=run)
         archive.hoarded = settings.keep_more
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
     configure_archive(archive, args)
+    journal = Journal(connection, run, args.chunk, archive, emulator)
     progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0
@@ -747,7 +796,7 @@ def main():
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    start_paths = [deque() for _ in range(explorers.count)]  # (path, pool) per queued task
+    start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     chains = Chains(explorers.count, args.patience)
@@ -765,7 +814,7 @@ def main():
             archive.last_pool = "depth"
         else:
             index = archive.choose(rng)
-        start_paths[worker_index].append((archive.paths[index], archive.last_pool))
+        start_paths[worker_index].append((archive.paths[index], archive.last_pool, index, journal.choose(), frames))
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
@@ -801,7 +850,7 @@ def main():
                     (run_dir / "event.json").write_text(json.dumps({"frames": frames, "new rooms": sorted(progress.rooms - known_rooms)}))
                     deadline = time.perf_counter()
                 gaps.extend(segment.gaps)
-                start_path, pool = start_paths[worker_index].popleft()
+                start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []
                 parent_state = archive.states[segment.start]  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(zlib.decompress(parent_state)).copy() if parent_state else None
@@ -815,7 +864,9 @@ def main():
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
                         state = zlib.decompress(stored)
-                        hoard.count(archive.tally, parent_memory, emulator.memory(state), room_of(place))
+                        memory = emulator.memory(state)
+                        hoard.count(archive.tally, parent_memory, memory, room_of(place))
+                        journal.save(len(archive.places) - 1, frames, number, memory)
                         if stop_test and stop_test(emulator.view(state)):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
@@ -832,6 +883,8 @@ def main():
                 archive.credit(pool, new_places)
                 archive.deaths[segment.start] += segment.died
                 archive.productive[segment.start] += new_places > 0
+                journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, new_places, segment.died)
+                journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
                     recordings.add(segment)
                 segment_log["start"].append(segment.start)
@@ -844,6 +897,7 @@ def main():
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
+                journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
@@ -858,17 +912,29 @@ def main():
                 checkpoint(run_dir, archive, segment_log, recordings, emulator)
                 last_checkpoint = now
     explorers.close()
+    for queue in start_paths:  # chosen, but the chunk ended first
+        for _, pool, start, number, chosen_at in queue:
+            journal.tried(number, start, pool, chosen_at, None)
+    ladder = None
     if ladder_top is not None:
-        (run_dir / "ladder.json").write_text(json.dumps({"rungs": len(rungs), "highest": max(rungs, default=-1) + 1,
-                                                         "frames at each rung": [rungs[k] for k in sorted(rungs)]}))
+        ladder = {"rungs": len(rungs), "highest": max(rungs, default=-1) + 1, "frames at each rung": [rungs[k] for k in sorted(rungs)]}
+        (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
         checkpoint(run_dir, archive, segment_log, recordings, emulator)
+        journal.write(frames)
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
+    event = json.loads((run_dir / "event.json").read_text()) if (run_dir / "event.json").exists() else None
+    outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
+                       "goal passed": (run_dir / "goal.steps").exists()}
+    if args.stop_new_rooms:
+        outcome |= {"through": event is not None, "through at frames": event and event["frames"],
+                    "new rooms": event["new rooms"] if event else [], "ladder": ladder}
+    facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
 
 

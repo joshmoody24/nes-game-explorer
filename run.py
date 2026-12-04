@@ -17,7 +17,9 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
-The run's own state (the stall generation) is kept in runs/<name>/state.json.
+    purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
+The run's own state (the stall generation, its facts run id) is kept in runs/<name>/state.json. All its chunks
+append to that one run in runs/explorer.sqlite (facts.py).
 """
 import fcntl
 import json
@@ -35,7 +37,7 @@ SOURCE = Path(__file__).read_bytes()  # this program as started: the file itself
 # The per-save rows go_explore._resume_into reads (a focused chunk's subset keeps them): without them a resume
 # recomputes each save from its state (slow) and loses its style and history.
 RESUMED_PER_SAVE = ("places", "paths", "positions", "supplies", "look_of", "styles", "generations", "times_chosen", "children",
-                    "productive", "deaths")
+                    "productive", "deaths", "rows")
 
 
 def settings_of(name):
@@ -77,10 +79,12 @@ def pin_code(name, ref):
     return code
 
 
-def explore(code, settings, run, resume, generation, seed):
-    """One chunk: go_explore from the pinned code, resuming [(run, first save to take)]. Returns its last metrics line."""
+def explore(code, settings, run, resume, generation, seed, facts_run):
+    """One chunk: go_explore from the pinned code, resuming [(run, first save to take)]. Returns its last metrics line.
+    The chunk's number in the facts run is its seed: 2 per chunk number, the focused one odd."""
     command = ["python", "-u", "go_explore.py", run, "--minutes", str(settings["chunk_minutes"]), "--seed", str(seed),
-               "--start-state", settings["start_state"], "--store", str(store_of(run.split("/")[0]))] + settings["flags"]
+               "--start-state", settings["start_state"], "--store", str(store_of(run.split("/")[0])),
+               "--run-id", str(facts_run), "--chunk", str(seed)] + settings["flags"]
     if resume:
         command += ["--resume", ",".join(r for r, _ in resume), "--resume-after", ",".join(str(first) for _, first in resume)]
     if settings.get("fade_power"):
@@ -142,7 +146,7 @@ def focus_subset(run, out, share):
     states = saved["states"]
     keep = [i for i, p in enumerate(saved["places"]) if p is not None and states.live(i) and rank[room_of(p)] >= newest]
     subset = {k: [saved[k][i] for i in keep] for k in RESUMED_PER_SAVE if saved.get(k) is not None}
-    subset |= {k: saved[k] for k in ("look_ids", "known", "room_order", "activity", "states_compressed", "hoarded", "tally", "anchors") if k in saved}
+    subset |= {k: saved[k] for k in ("look_ids", "known", "room_order", "activity", "states_compressed", "hoarded", "tally", "anchors", "run", "next_row") if k in saved}
     position = {i: k for k, i in enumerate(keep)}  # parents renumbered within the subset (hoard learns from pairs)
     subset["parents"] = [position.get(saved["parents"][i], -1) for i in keep] if saved.get("parents") else [-1] * len(keep)
     subset["states"] = StateStore(states.path)  # referenced, not copied
@@ -168,10 +172,25 @@ def report(code, name):
         subprocess.Popen(command, cwd=code, stdout=out, stderr=subprocess.STDOUT)
 
 
+def facts_run(name, state, state_path):
+    """The run's row in the facts, made at its first start."""
+    if "run_id" not in state:
+        import facts
+        settings = settings_of(name)
+        purpose = settings.get("purpose") or (f"chain run {name}: {settings['chunk_minutes']}-minute chunks from "
+                                              f"{settings['start_state']}, flags {' '.join(settings['flags']) or 'none'}")
+        with facts.connect(RUNS / "explorer.sqlite") as connection:
+            state["run_id"] = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file",
+                                            start_detail=settings["start_state"])
+        state_path.write_text(json.dumps(state) + "\n")
+    return state["run_id"]
+
+
 def run(name):
     number, resume = last_complete(name)
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
+    run_id = facts_run(name, state, state_path)
     count_records = settings_of(name).get("count_records", False)
     seen = set().union(*(discoveries(r, count_records) for r, _ in resume)) if resume else set()
     previous_found = None
@@ -186,7 +205,7 @@ def run(name):
         chunk = f"{name}/c{number:02d}"
         for half_done in (RUNS / name).glob(f"[cf]{number:02d}*"):  # what a crash left of this chunk
             shutil.rmtree(half_done, ignore_errors=True)
-        metrics = explore(code, settings, chunk, resume, state["generation"], seed=2 * number)
+        metrics = explore(code, settings, chunk, resume, state["generation"], 2 * number, run_id)
         now = discoveries(chunk, settings.get("count_records", False))
         found = len(now - seen)
         seen |= now
@@ -209,7 +228,7 @@ def run(name):
             kept = focus(code, name, number, settings["focus_share"])
             subset, focused = f"{name}/f{number:02d}-start", f"{name}/f{number:02d}"
             if kept:
-                explore(code, settings, focused, [(subset, 0)], state["generation"], seed=2 * number + 1)
+                explore(code, settings, focused, [(subset, 0)], state["generation"], 2 * number + 1, run_id)
                 (RUNS / focused / "subset_size").write_text(str(kept))
                 seen |= discoveries(focused, settings.get("count_records", False))
                 if passed_goal(focused):
