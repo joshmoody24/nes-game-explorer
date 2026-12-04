@@ -321,6 +321,16 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
+            if respawning:
+                # START out of an idle screen (a game over) puts the player back where play began, a teleport the
+                # camera can't follow: the position restarts from the scroll, as at the run's start. Without this
+                # every death left the start corridor at a new tracked spot (171 tracked screens for one room, Dec 4).
+                respawning -= 1
+                position = tuple(scroll)
+            else:
+                position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            # After this step's move and any respawn: closing first counted the step's move twice, and the respawn
+            # window overwrote snaps (code review, Dec 4).
             if settings.loop_close and room_load(previous_scroll, scroll):
                 settling = SETTLE_STEPS
             elif settings.loop_close and settling:
@@ -336,14 +346,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                         if anchors is not None:
                             anchors[look] = origin
                     position = tuple(o + s for o, s in zip(origin, scroll))
-            if respawning:
-                # START out of an idle screen (a game over) puts the player back where play began, a teleport the
-                # camera can't follow: the position restarts from the scroll, as at the run's start. Without this
-                # every death left the start corridor at a new tracked spot (171 tracked screens for one room, Dec 4).
-                respawning -= 1
-                position = tuple(scroll)
-            else:
-                position = moved(position, previous_scroll, scroll, scroll_block(settings))
+                    respawning = 0
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
@@ -490,7 +493,7 @@ def worker(connection, settings, seed, index):
         for place, visit in updates:
             known.add(place, visit)
         for look, origin in anchor_updates:
-            anchors.setdefault(look, origin)
+            anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors)
         segment.keep_more = settings.keep_more
         segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))

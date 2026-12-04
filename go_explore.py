@@ -39,7 +39,7 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, scroll_block, place_of_state, player_step, sprite_look, supplies
 from metroid import progress_key, start_game
-from places import SCREEN, is_record, measure, room_of, value
+from places import is_record, measure, room_of, value
 from storage import StateStore
 from progress import Progress
 
@@ -91,7 +91,8 @@ class Archive:
     frontier_pool: bool = False  # experiment: a pool of grid saves next to unreached cells (see pools)
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
     placebo_pool: bool = False  # control for frontier_pool: the same number of random grid saves
-    cell_px: int = 16  # px per grid cell, to name a neighbour cell's screen (set from the place scheme in main)
+    cell_px: int = 16  # px per grid cell (set from the place scheme in main)
+    reached_cells: set = field(default_factory=set)  # (cell x, cell y) of every grid place offered: the frontier's map
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -161,6 +162,8 @@ class Archive:
             self.room_order[room_of(place)] = self.activity
         self.look_of.append(self.count_look(look))
         self.index.setdefault(place, []).append(index)
+        if place[0] == "scroll":
+            self.reached_cells.add((place[3], place[4]))
         self.places.append(place)
         if isinstance(stored, tuple):  # (store, row): a resumed save, referenced in its store rather than copied
             self.states.add(*stored)
@@ -288,7 +291,7 @@ class Archive:
             if len(widths) == 1 and widths != {0}:
                 values = np.array([self.supplies[i] for i in rows], float)
                 standing = np.mean([average_ranks(column) for column in values.T], axis=0)  # ties share a rank
-                top = rows[standing >= np.quantile(standing, 1 - KIT_SHARE)]
+                top = rows[standing > np.quantile(standing, 1 - KIT_SHARE)] if np.ptp(standing) else rows[:0]  # all alike: no pool
                 kit = np.zeros(len(self.places), bool)
                 kit[top] = True
                 kinds.append(("kit", kit & alive))
@@ -304,12 +307,8 @@ class Archive:
         """Whether a grid place ("scroll", screen x, screen y, cell x, cell y, ...) has a side neighbour no save reached."""
         if place is None or place[0] != "scroll":
             return False
-        cx, cy, rest = place[3], place[4], place[5:]
-        for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
-            neighbour = ("scroll", nx * self.cell_px // SCREEN, ny * self.cell_px // SCREEN, nx, ny) + rest
-            if neighbour not in self.index and neighbour not in self.known:
-                return True
-        return False
+        cx, cy = place[3], place[4]
+        return any((nx, ny) not in self.reached_cells for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)))
 
     def credit(self, pool, new_places):
         """A try from pool found new_places: what learned shares follow. Older results fade (SHARE_MEMORY tries), so
@@ -768,7 +767,7 @@ def main():
         for worker_index in range(explorers.count):
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
-    learned_at = -LEARN_KEEP_EVERY_FRAMES  # at once: a resumed archive's supplies are from the last chunk's list
+    learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
     stop_test = None
     if args.stop_when:
