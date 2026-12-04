@@ -2440,3 +2440,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   seen in a different real map cell (full window 206, medium 224, coarse 335). Adding the room left behind to the key
   (one step of graph context) doesn't change it (218), so many of these are probably the truth's own flicker at
   room boundaries (the map cell byte changes a step off the screen), not wrong merges; unverified.
+- **Power-on to the first shaft's top (shaft-from-start, 40M cap, fresh seeds 8-19, 1 worker):** plain 2/12 (24, 27M
+  frames), frontier pool 3/12 (23-25M), placebo pool 4/12 (21-39M): no difference worth having either way. The 40M
+  rooms gain (17 vs 14) was "one more pool" or noise, not the edge of the map. Getting up that shaft is the gate: most
+  seeds don't within 40M.
