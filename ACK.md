@@ -6,7 +6,13 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
-(none)
+- **--check-saves deleted** (deaf saves get no tries, doomed ones fewer; final rule: doomed only if every short future
+  dies). On rung 2806: 12/24 vs plain 17/24 (x0.44). Its frames cost more than it saved near the shaft top. Untested:
+  big archives full of game-over screens (where it took 58% of gen6's stalled tries); it would come back with a check
+  that costs far less, or as an offline cleanup of game-over records.
+- **--mine-macros deleted** (macros mined inside the run from its own successful tries). On rung 2806: 14/24 vs 17/24
+  (x0.54, could be noise down to x1.08). A fresh fork's successes are mostly falls. Could return mined only from tries
+  that climbed (new height), or with the reflex table.
 
 ## Acknowledged
 - Dec 4 afternoon, all of the following (Josh: "all fine"):

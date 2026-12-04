@@ -2631,3 +2631,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   plain 5/8 (times 0.1-2.9M), copy of plain 5/8 (x1.45, 95% 0.45-4.7), gated loop closure 5/8 (x1.29), --check-saves
   5/8 (x1.16). The bench works (plain ~50%, the copy even) but 8 forks only show ~3x effects; 2x needs ~24 per arm
   (~45 min a race on the unit). Neither option shows an effect here.
+- **Rung race 2 (rung 2806, 24 forks per arm, 3M frames, 37edf34):** plain 17/24 (54 per 100M frames); --check-saves
+  with "doomed only if every short future dies" 12/24 (x0.44, 95% 0.21-0.90: worse); --mine-macros (mined every
+  500K frames from the fork's own successful tries) 14/24 (x0.54, 95% 0.27-1.08). The check's frames cost more than
+  its judgments save near the shaft top; a fresh fork's early successes are mostly falls, so its macros learn to
+  fall. Both deleted (ACK.md). The first attempt at this race ran on stale code (the unit's pull failed silently on
+  untracked files); remote races now assert the expected commit.
