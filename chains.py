@@ -1,14 +1,17 @@
 """
-Depth over breadth (Josh): a worker whose try found new ground keeps exploring there, like a weirdly persistent person
-at a hard part, instead of going back to choosing from the whole archive. Each worker has at most one chain: the map
-places its tries found since it started (records aren't ground), tried as a small Go-Explore of their own (the
-least-tried first), so it never commits to one wrong save. A chain try that finds nothing costs one of its misses;
+Depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground keeps
+exploring there, like a weirdly persistent person at a hard part, instead of going back to choosing from the whole
+archive. Each worker has at most one chain: its front, the last FRONT map places its tries found (records aren't
+ground), tried least-tried first so it never commits to one wrong save. Keeping every find instead grew each chain into
+a second breadth search of 6,500-8,300 places (FINDINGS "Depth chains vs fake novelty"). A chain try that finds nothing costs one of its misses;
 finding ground (new, or a better visit like more energy) refills them. Out of misses, the chain ends. Only the chain's
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
 """
 from dataclasses import dataclass, field
 
 from places import is_record
+
+FRONT = 8  # the places a chain tries from: its newest finds
 
 
 @dataclass
@@ -42,13 +45,13 @@ class Chains:
         chain = self.of[worker]
         if chain is None:
             if ground:
-                self.of[worker] = Chain(list(dict.fromkeys(ground)), self.patience)
+                self.of[worker] = Chain(list(dict.fromkeys(ground))[-FRONT:], self.patience)
             return
         if not from_chain:
             return
         chain.tries += 1
         if ground:
-            chain.places += [place for place in dict.fromkeys(ground) if place not in chain.places]
+            chain.places = (chain.places + [p for p in dict.fromkeys(ground) if p not in chain.places])[-FRONT:]
             chain.misses_left = self.patience
         else:
             chain.misses_left -= 1

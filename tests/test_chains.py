@@ -38,3 +38,12 @@ def test_the_head_is_the_least_tried_live_save_of_the_chain():
     rows = {A: [3], B: [7]}
     assert chains.head(0, lambda p: rows[p], {3: 10, 7: 2}) == 7
     assert chains.head(0, lambda p: [], {}) is None and chains.of[0] is None  # nothing live: the chain ends
+
+
+def test_a_chain_keeps_only_its_newest_finds():
+    from chains import FRONT
+    chains = Chains(1, patience=5)
+    chains.result(0, from_chain=False, ground=[("scroll", 0, 0, 0, 0)])
+    for k in range(1, 20):
+        chains.result(0, from_chain=True, ground=[("scroll", 0, 0, k, 0)])
+    assert chains.of[0].places == [("scroll", 0, 0, k, 0) for k in range(20 - FRONT, 20)]
