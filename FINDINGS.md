@@ -2407,3 +2407,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Frontier pool (power-on, 40M frames, seeds 4-7, rooms):** frontier pool 21/17/14/16 (median 17), frontier + loop
   closure 17/17/17/16 (median 17), plain 14/14/14/14, loop closure alone 14/16/15/15. The edge-of-the-map pool is the
   bigger lever; with loop closure it is steadier. Next: 120M frames, plain vs both, to see past the first shaft.
+- **Audit (Dec 4, ~05:00).** (a) The 120M race reuses seeds 4-5 (frontier's best at 40M): biased; next races use fresh
+  seeds 8+. (b) No control for "one more pool": added --placebo-pool (as many random grid saves). (c) quick.py deleted
+  each run's metrics: now kept (~/quick-metrics, KB each). (d) At 40M "rooms" is nearly pass/fail on one wall
+  (plain 14x4): frontier 3/4 past it, frontier+lc 4/4, plain 0/4: suggestive, thin; which extra rooms is unchecked.
+  (f) The kit pool ranked ties by row order (a recency pool): fixed with average ranks. (g) Frontier: walls stay
+  "frontier" forever; at full scale a per-save frontier diluted before (the deleted layer frontier gave Kraid's door
+  0.05%); cell size was hard-coded: now from the scheme. (i) Loop closure can merge look-alike rooms (first sighting
+  wins), unmeasured. The quick bench didn't predict the respawn fix's full-run effect (14/13/13 at 20M, 19 -> 86 rooms
+  in the full run). Challenge worth testing: the stall at 89 rooms is kit and exits, not map coverage; a human's
+  frontier is exits not yet taken with the best kit. Next: placebo vs frontier on fresh seeds, wrong-snap count offline.
