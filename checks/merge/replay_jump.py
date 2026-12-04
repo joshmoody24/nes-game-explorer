@@ -2,18 +2,19 @@
 Replays the route from an ancestor save to a descendant (the descendant's route minus the ancestor's) with the
 explorer's position tracking (explorers.explore: idle START, respawn window, moved), one try per parent link, and prints
 each step where the game mode, the scroll's jump state or the tracked position's screen changes.
-Usage: python checks/merge/replay_jump.py <run> <ancestor> <descendant>
+Usage: python checks/merge/replay_jump.py <run> <ancestor> <descendant> [--all: print every step]
 """
 import sys
 
 from checks.merge.common import emulator, label, load, state
 from controls import FRAMES_PER_STEP, actions
-from explorers import IDLE_STEPS, RESPAWN_STEPS, moved, room_load
+from explorers import RESPAWN_STEPS, moved, room_load
 from metroid import GAME_MODE
 from routes import Routes
 
 if __name__ == "__main__":
     run, ancestor, descendant = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    every_step = "--all" in sys.argv
     data, _ = load(run)
     routes, paths, parents, positions = Routes.from_data(data), data["paths"], data["parents"], data["positions"]
     chain = [descendant]
@@ -47,7 +48,7 @@ if __name__ == "__main__":
             else:
                 position = moved(position, previous_scroll, scroll, 16)
             now = (int(memory[GAME_MODE]), label(memory), jump, respawning > 0)
-            if now != last or step == len(steps) - 1:
+            if every_step or now != last or step == len(steps) - 1:
                 print(f"  step {step:4} press {press:2} mode {now[0]} label {now[1]} scroll {scroll} jump {jump} "
                       f"respawning {respawning} position {position}")
             last = now
