@@ -2562,3 +2562,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     estimate; it works because the emulator is deterministic and reloadable.
   - Next: race "does input still do anything after 60 steps of standing still?" (deaf: don't keep; doomed: weight
     ~0.3) on the fork bench, then the clutter-record filter.
+- **Fork bench, pre-shaft snapshots (four fresh runs to 50M frames, 4 workers, 15-17 rooms each; arms plain,
+  copy of plain, gated loop closure, --check-saves):** 0 of 10 forks got 5 new rooms within 25M frames (snapshots
+  12, 13, 14). Stopped. With the stuck gen7 snapshot that makes 0 of 20: below the shaft, getting through is rarer
+  than once per ~250M fork frames, so this bench can't compare arms yet. An autopsy agent is finding what they're
+  stuck on.
