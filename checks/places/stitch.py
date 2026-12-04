@@ -6,13 +6,13 @@ before), no match starts a new piece, and young pieces that come to match an old
 screens are discarded. A place is (piece, the player's mosaic spot // SPOT). Mosaics live in RAM only.
 Scored against dead reckoning on the same replayed routes (grading only).
 Usage: python checks/places/stitch.py <run> <routes>"""
-import os, sys
+import os, sys, time
 from collections import Counter
 import numpy as np
 import checkpoints
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import ROM, SCROLL_RANGE, Settings, moved, room_load, world_position
+from explorers import CUT, ROM, SCROLL_RANGE, Settings, moved, world_position
 from metroid import map_place
 from scoring import report
 
@@ -74,8 +74,9 @@ class Piece:
         write = tiles != EMPTY
         if only_empty:
             write &= region == EMPTY
-        region[write] = tiles[write]
-        self._keys = None
+        if write.any():
+            region[write] = tiles[write]
+            self._keys = None
 
     def keys(self):
         """Patch keys sorted, with the tile spot each sits at."""
@@ -93,8 +94,9 @@ def fit(piece, ty, tx, tiles):
     return int(known.sum()), int((known & (seen == tiles)).sum())
 
 
-def locate(tiles, pieces, agree, skip=None):
-    """The one place in the mosaic where tiles fit, as (piece, tile y, tile x), or None when none or several do."""
+def locate(tiles, pieces, agree, skip=None, near=None):
+    """Where in the mosaic tiles fit, as (piece, tile y, tile x): the nearest good fit within a screen or two of near
+    (piece, tile y, tile x), else the one clear best fit anywhere; None when none or several do."""
     k = patch_keys(tiles)
     fy, fx = np.nonzero(k)
     fkeys = k[fy, fx]
@@ -112,11 +114,16 @@ def locate(tiles, pieces, agree, skip=None):
         where = np.repeat(lo[use], counts) + np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts)
         offsets = np.c_[ys[where] - np.repeat(fy[use], counts), xs[where] - np.repeat(fx[use], counts)]
         votes, tally = np.unique(offsets, axis=0, return_counts=True)
-        for oy, ox in votes[np.argsort(-tally)[:4]]:
+        for oy, ox in votes[np.argsort(-tally)[:8]]:
             known, same = fit(p, oy, ox, tiles)
             if known >= MIN_SHARED and same >= agree * known:
                 fits.append((same, p, int(oy), int(ox)))
     fits.sort(key=lambda f: -f[0])
+    if near is not None:
+        close = [f for f in fits if f[1] is near[0] and max(abs(f[2] - near[1]), abs(f[3] - near[2])) <= 32]
+        good = [f for f in close if f[0] >= 0.9 * close[0][0]] if close else []
+        if good:
+            return min(good, key=lambda f: abs(f[2] - near[1]) + abs(f[3] - near[2]))[1:]
     if not fits or (len(fits) > 1 and fits[1][0] >= 0.9 * fits[0][0]):
         return None
     return fits[0][1:]
@@ -124,12 +131,14 @@ def locate(tiles, pieces, agree, skip=None):
 
 def stitch(frames, agree, merging=True):
     """Labels (piece, mosaic y // 32, mosaic x // 32) per step, as assigned at the time and after all merges."""
-    pieces, events = [], Counter()
+    pieces, events, began = [], Counter(), time.time()
     raw = np.zeros((len(frames["tiles"]), 3), np.int64)
-    piece, at = None, None  # at: the screen's top-left in piece px
-    for t, (tiles, sc, on, jump, first) in enumerate(zip(frames["tiles"], frames["scroll"], frames["onscreen"], frames["jump"], frames["first"])):
+    piece, at, last = None, None, None  # at: the screen's top-left in piece px; last: (piece, tile y, x) last painted
+    for t, (tiles, sc, on, delta, first) in enumerate(zip(frames["tiles"], frames["scroll"], frames["onscreen"], frames["delta"], frames["first"])):
         if first:
-            piece = None
+            piece = last = None
+        if t % 50000 == 0:
+            print(f"  step {t}: {dict(events)}, largest piece {max((p.tiles.size for p in pieces), default=0)} tiles, {time.time() - began:.0f} s", flush=True)
         tiles = tiles.astype(np.int16)
         fine = sc % 8
         if (tiles != np.bincount(tiles.ravel()).argmax()).sum() < MIN_DETAIL:
@@ -137,8 +146,11 @@ def stitch(frames, agree, merging=True):
             piece = None
             raw[t] = raw[t - 1] if t and not first else (-1, 0, 0)
             continue
-        if piece is not None and not jump:
-            at = at + frames["delta"][t]
+        if piece is not None and np.abs(delta).max() > CUT:
+            piece = None
+            events["jump"] += 1
+        if piece is not None:
+            at = at + delta
             ty, tx = (at - fine) // 8
             known, same = fit(piece, ty, tx, tiles)
             if known >= MIN_SHARED and same < agree * known:
@@ -147,7 +159,7 @@ def stitch(frames, agree, merging=True):
             else:
                 events["followed"] += 1
         if piece is None:
-            found = locate(tiles, pieces, agree)
+            found = locate(tiles, pieces, agree, near=last)
             if found is None:
                 piece = Piece(len(pieces)); pieces.append(piece)
                 at = sc.copy()
@@ -157,8 +169,9 @@ def stitch(frames, agree, merging=True):
                 at = np.array([ty, tx]) * 8 + fine
                 events["snap"] += 1
         ty, tx = (at - fine) // 8
-        piece.paint(ty, tx, tiles)
+        piece.paint(ty, tx, tiles, only_empty=True)
         piece.frames += 1
+        last = (piece, ty, tx)
         if merging and piece.frames < YOUNG and piece.frames % MERGE_EVERY == 0:
             canvas = piece.tiles
             found = locate(canvas, pieces, agree, skip=piece)
@@ -170,6 +183,7 @@ def stitch(frames, agree, merging=True):
                 piece.alias = (target, oy, ox)
                 at = at + 8 * np.array([oy, ox])
                 piece = target
+                last = (piece, *((at - fine) // 8))
                 events["merge"] += 1
         raw[t] = (piece.name, *(at + on))
 
@@ -200,7 +214,7 @@ def replay(run, count):
     e = Emulator(os.environ["QUICKNES_CORE"], ROM)
     start = open("cache/power-on.state", "rb").read()
     buttons = actions(True)
-    rows = {k: [] for k in ("tiles", "scroll", "delta", "onscreen", "jump", "first", "truth", "dead")}
+    rows = {k: [] for k in ("tiles", "scroll", "delta", "onscreen", "first", "truth", "dead")}
     for i in picked:
         e.load(start)
         cam = prev = e.scroll(start); respawning = 0; side_by_side = True
@@ -219,7 +233,6 @@ def replay(run, count):
             rows["scroll"].append(sc)
             rows["delta"].append([(q - p + r // 2) % r - r // 2 for p, q, r in zip(prev[::-1], sc[::-1], SCROLL_RANGE[::-1])])
             rows["onscreen"].append(((int(m[Y]) - sc[1]) % 240, (int(m[X]) - sc[0]) % 256))
-            rows["jump"].append(room_load(prev, sc))
             rows["first"].append(n == 0)
             rows["truth"].append(map_place(m)[:5])
             rows["dead"].append(world_position(cam, sc, m, settings))
