@@ -2303,3 +2303,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and nothing is sampled; bytes that moved together are listed once (324 of 339 were the title-to-play switch);
   streaks removed. Probe: list 22-48 bytes with the items byte, relearn 0.1-0.24 s (was up to 13 s). Next: power-on
   check, restart the full run on it, the 50- vs 100-step shaft test, a generic furthest save.
+- **Tally-learned hoarding, power-on, fresh seeds 4-6 (20M frames, rooms):** 13/14/13, no stall at 9; the run
+  seeded with the items byte (then relearned the same way) 9/13/13. Steadier than the relearned-from-live-pairs
+  version (14/10/13 and 10/9/9 on tuning seeds). Full run gen4 started on e77f813 (tally, rooms with screens,
+  furthest save and rooms held each chunk).
