@@ -2104,3 +2104,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   sits at one offset 80% of the time with a second cluster 240 px off; but the "truth" itself jumps ~280 px at row
   boundaries (map row and 0x30D don't change on the same step), so it isn't a clean reference. Confirming true vs
   tracked (game bytes) with 8 seeds.
+- **Confirmed at 8 seeds:** grid places on the game's coordinates climb 8/8; on tracked coordinates with the game's
+  own player bytes (conventions detected) 1/8 (-142 px/seed, 95% -163 to -101, "worse"). Not aliasing: in a kept
+  tracked archive (5M frames), 12 of 27 true shaft spots have 2-3 tracked heights, and along hand routes tracked
+  height with the background-relative byte sits within 16 px of the game's height inside a map row (the
+  screen-relative reading: 54 px). What the game's coordinates have that tracked ones don't: the map row changes a
+  step before 0x30D wraps, so crossing a row boundary makes the true height jump ~240-280 px: an instant "far new"
+  place right at the crossing. Hand places get the same from the map cell. Tracked height is smooth there.
+  Hypothesis: discrete room changes (a new room counter value) are what pulls the search up the shaft, not precise
+  coordinates; the test scores in those same coordinates (audit point f), which favours the true-world arm too.
