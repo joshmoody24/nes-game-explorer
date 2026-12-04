@@ -89,8 +89,6 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
-    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
-    anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     records_per_measure: list = field(default_factory=list)  # per measure: records it has set
@@ -432,10 +430,6 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     # The latest merged run's list wins (a focused chunk learned after the chunk it came from); rows already in the
     # archive are recomputed to it (code review, Dec 3 night: mixed lists turned savers of a new byte away).
     settings = adopt_hoarded(archive, saved.get("hoarded", ""), settings, emulator)
-    for look, origin in (saved.get("anchors") or {}).items():
-        if look not in archive.anchors:
-            archive.anchors[look] = origin
-            archive.anchor_log.append((look, origin))
     archive.tally = hoard.merged(archive.tally, saved.get("tally")) or hoard.new_tally(emulator.memory(emulator.save()))  # older checkpoints have none
     width = len(hoarded(settings))
     # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
@@ -731,7 +725,7 @@ def main():
         index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool))
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[index], archive.updates)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -753,10 +747,6 @@ def main():
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames
-                for look, origin in (segment.anchors or {}).items():
-                    if look not in archive.anchors:
-                        archive.anchors[look] = origin
-                        archive.anchor_log.append((look, origin))
                 progress.merge(segment.progress)
                 gaps.extend(segment.gaps)
                 start_path, pool = start_paths[worker_index].popleft()

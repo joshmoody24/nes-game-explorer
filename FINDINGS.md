@@ -2509,3 +2509,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   among them missiles and energy (tens) and enemy-health slots (0x500 + 16k). spendables.py on random play from
   the same saves ranks missiles 3rd of 212 but misses energy. Adopted the tally rule (40e3e90): the tally now counts
   small steps. gen7 = gen6's settings with it, from power-on; the watcher stops it if 15+ rooms behind gen6.
+- **Loop closure, fixed version, live (power-on, 40M frames, fresh seeds 80-87, thinkpad):** rooms median 15
+  [16,15,14,14,15,16,15,15] vs plain 16 [18,15,18,16,17,15,15,14]. No gain; deleted from the explorer (the offline
+  tools in checks/places keep looks.py). Of tonight's options only --kit-pool remains, for the per-byte pool test.
