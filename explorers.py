@@ -238,7 +238,16 @@ class Segment:
 def supplies(memory, settings):
     """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
     scale."""
-    return tuple(int(memory[int(index)]) / float(scale or 1) for index, _, scale in hoarded(settings))
+    indices, scales = _hoarded_columns(settings.keep_more)
+    return tuple((memory.take(indices) / scales).tolist())
+
+
+@functools.lru_cache(maxsize=4)
+def _hoarded_columns(keep_more):
+    """keep_more parsed once, for reading all its bytes at once: one by one, with the list parsed each time, supplies
+    took 30 us at 111 bytes (now 2-7 us), on every worker step and for every live save at a relearn."""
+    entries = [item.partition(":") for item in keep_more.split(",") if item and item != "none"]
+    return np.array([int(index) for index, _, _ in entries], np.int64), np.array([float(scale or 1) for _, _, scale in entries])
 
 
 def hoarded(settings):
@@ -471,6 +480,9 @@ def _macros(settings):
     return _worker_macros
 
 
+_NUMBERS = {}  # supplies values (a byte's 256 values per scale), each kept once
+
+
 class KnownPlaces:
     """
     The archive's kept visits per place, as a worker needs them. Places are keyed by hash (every worker holds a copy, and
@@ -481,6 +493,10 @@ class KnownPlaces:
         self._visits = {}
 
     def add(self, place, visit):
+        held, length = visit
+        # One float object per distinct value: unpickled, every supplies entry was its own 24-byte float. With gen6's 67
+        # hoarded bytes a visit took ~2.4 KB, ~0.8 KB shared; each worker holds every live save's (757K in gen6/c07).
+        visit = (tuple([_NUMBERS.setdefault(x, x) for x in held]), length)
         key = hash(place)
         self._visits[key] = [kept for kept in self._visits.get(key, []) if not beats(visit, kept)] + [visit]
 

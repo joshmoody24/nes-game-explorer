@@ -74,3 +74,14 @@ def test_resume_keeps_attention_history_and_room_order(run):
     assert sum(archive.times_chosen) == sum(saved["times_chosen"][i] for i in live) > 0
     assert sum(archive.children) == sum(saved["children"][i] for i in live) > 0
     assert list(archive.room_order)[:len(saved["room_order"])] == list(saved["room_order"])
+
+
+def test_dropping_hoarded_bytes_matches_reading_the_states(run):
+    """A list that only drops bytes is adopted from the supplies already held, without reading states: the same values."""
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    archive = go_explore.resumed_archive([run], Settings(), emulator)
+    settings = go_explore.adopt_hoarded(archive, "1,2:-1,4217,263", Settings(), emulator)
+    settings = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
+    for i in range(len(archive.places)):
+        if archive.active[i] and archive.states.live(i):
+            assert archive.supplies[i] == supplies(emulator.view(zlib.decompress(archive.states[i])), settings)
