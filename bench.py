@@ -81,5 +81,5 @@ def climb(start):
     return progress
 
 
-PROGRESS = {"shaft-climb": climb("cache/shaft-r13.state"), "shaft-top": climb("cache/shaft-top13.state"), "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
+PROGRESS = {"shaft-climb": climb("cache/shaft-r13.state"), "shaft-from-start": climb("cache/shaft-foot.state"), "shaft-top": climb("cache/shaft-top13.state"), "kraid-kill": boss_damage(96), "kraid-arrival": boss_damage(96), "kraid-full": boss_damage(96), "ridley-kill": boss_damage(112),  # other walls: map cells reached
             "long-beam-door": lambda views, test: 100 * any(test(v) for v in views)}  # passing is the whole point here

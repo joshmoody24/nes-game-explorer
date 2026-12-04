@@ -92,6 +92,7 @@ class Archive:
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
     placebo_pool: bool = False  # control for frontier_pool: the same number of random grid saves
     room_pool: bool = False  # experiment: a pool where every room weighs the same (see pools)
+    survival: bool = False  # experiment: saves whose tries mostly die cool (see merit)
     cell_px: int = 16  # px per grid cell (set from the place scheme in main)
     reached_cells: set = field(default_factory=set)  # (cell x, cell y) of every grid place offered: the frontier's map
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
@@ -256,6 +257,10 @@ class Archive:
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
+        if self.survival:
+            # A person avoids the spot where they keep dying: saves whose tries mostly end in a game over cool (the
+            # first shaft's foot is full of saves a few steps from death; a game over sends the lineage back to the start).
+            merit = merit * ((1 + np.array(self.times_chosen) - np.array(self.deaths)) / (1 + np.array(self.times_chosen))) ** SURVIVAL_POWER
         return merit
 
     def pools(self):
@@ -348,6 +353,7 @@ def average_ranks(column):
     return (below + (counts - 1) / 2)[inverse]
 
 
+SURVIVAL_POWER = 2  # how hard a save cools with the share of its tries that end in a game over (--survival)
 KIT_SHARE = 0.1  # the best-equipped share of saves in the kit pool
 SHARE_FLOOR = 0.05  # each pool's least share of attention (FINDINGS "Learned pool shares")
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
@@ -621,6 +627,7 @@ def configure_archive(archive, args):
     archive.kit_pool = args.kit_pool
     archive.placebo_pool = args.placebo_pool
     archive.room_pool = args.room_pool
+    archive.survival = args.survival
 
 
 def parse_arguments():
@@ -635,6 +642,7 @@ def parse_arguments():
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--placebo-pool", action="store_true", help="control: with --frontier-pool, random grid saves instead")
     parser.add_argument("--room-pool", action="store_true", help="experiment: a pool where every room weighs the same")
+    parser.add_argument("--survival", action="store_true", help="experiment: saves whose tries mostly die cool")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
