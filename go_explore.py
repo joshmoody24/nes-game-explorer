@@ -408,7 +408,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     # The latest merged run's list wins (a focused chunk learned after the chunk it came from); rows already in the
     # archive are recomputed to it (code review, Dec 3 night: mixed lists turned savers of a new byte away).
     settings = adopt_hoarded(archive, saved.get("hoarded", ""), settings, emulator)
-    archive.tally = hoard.merged(archive.tally, saved.get("tally"))
+    archive.tally = hoard.merged(archive.tally, saved.get("tally")) or hoard.new_tally(emulator.memory(emulator.save()))  # older checkpoints have none
     width = len(hoarded(settings))
     # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
     saved_parents = saved.get("parents") or [-1] * count
@@ -607,12 +607,18 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     settings = dataclasses.replace(settings, keep_more=keep_more)
     if keep_more == archive.hoarded:
         return settings
+    old = [e for e in archive.hoarded.split(",") if e and e != "none"]
+    new = [e for e in keep_more.split(",") if e and e != "none"]
     archive.hoarded = keep_more
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
-    infinite = (math.inf,) * len(hoarded(settings))
-    archive.known = {place: (infinite, length) for place, (_, length) in archive.known.items()}
+    # Pruned history keeps its values for bytes still listed and gets +inf for new ones: all-inf made every pruned
+    # place unbeatable, even by a save holding more of an old byte (code review, Dec 4).
+    def carried(held):
+        value = dict(zip(old, held))
+        return tuple(value.get(e, math.inf) for e in new)
+    archive.known = {place: (carried(held), length) for place, (held, length) in archive.known.items()}
     return settings
 
 
