@@ -2146,3 +2146,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   records vs hand's 0.9K places + 3.9K records; ~2K saves per corridor room vs ~350, and ~1.7K saves on black
   non-play screens (map 0,0; game modes 0/1), mostly records. The rooms generic misses are the shaft's top rooms
   (row 11-12: 0-8 saves vs ~280). Trying fewer grid levels next.
+- **Grid levels from power-on (20M, 3 seeds, rooms):** 4 levels 14/14/15, 2 levels 14/15/14, 1 level 13/9/14, hand
+  15/9/16. No difference beyond noise; 4 levels stays (it's what the shaft results used). Stopped chasing the ~1 room
+  to hand (Josh: hand is a known good solution, not the truth; aim at 10x, not 10%).
