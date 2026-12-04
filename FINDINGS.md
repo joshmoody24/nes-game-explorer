@@ -2141,3 +2141,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   -6 px/seed (95% -91 to +80). The earlier 7/8 with bytes 8,6 was likely luck. From power-on (20M frames, 3 seeds,
   thinkpad): hand rooms 15/16/16, generic 13/14/15 (was 13 vs 14 before the fixes). The shaft gap is closed; the
   power-on gap (~2 rooms) remains. Added to MILESTONES.
+- **Power-on gap after the fixes (20M frames, 3 seeds, rooms):** hand 14/15/15; generic 14/14/14; 64 px player cells
+  13/14/13; equal attention per room 14/14/14. Kept runs (2 seeds each): generic keeps 10.5K grid places + 7.7K
+  records vs hand's 0.9K places + 3.9K records; ~2K saves per corridor room vs ~350, and ~1.7K saves on black
+  non-play screens (map 0,0; game modes 0/1), mostly records. The rooms generic misses are the shaft's top rooms
+  (row 11-12: 0-8 saves vs ~280). Trying fewer grid levels next.
