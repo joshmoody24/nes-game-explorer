@@ -2444,3 +2444,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   frames), frontier pool 3/12 (23-25M), placebo pool 4/12 (21-39M): no difference worth having either way. The 40M
   rooms gain (17 vs 14) was "one more pool" or noise, not the edge of the map. Getting up that shaft is the gate: most
   seeds don't within 40M.
+- **The shaft-climb bench starts from a dying Samus.** cache/shaft-r13.state is in play mode 3, goes to 9 and then 4
+  (GAME_OVER) within ~30 idle steps; jumping changes nothing first. So every "shaft climb" race measured surviving or
+  respawning at the start and walking back, which is why 94% of tries went off the shaft. From a healthy save at the
+  shaft's foot (cache/shaft-foot.state, from a power-on archive: column 11 row 14, still playing after 60 idle steps),
+  one random try climbs >= 240 px 75% of the time (explorer's button style), 82-94% with shorter holds (keep 0.70: 94%,
+  mean 498 px). Climbing the first shaft is easy; the old wall was the death. (checks/climb_tries.py)
