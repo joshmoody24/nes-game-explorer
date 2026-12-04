@@ -2209,3 +2209,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a cheap list of candidates to test. In the other (pickup at step 105, 7 routes) it ranks 43rd-161st and a third of
   all steps score at least half as high: something in that lineage keeps changing rare bytes (deaths or game-over
   loops, likely), so rarity alone drowns. A loose trigger works on clean routes; the input test has to carry the rest.
+- **Bisecting routes for when abilities changed (offline, 10 routes ending with the Morph Ball, profile = median
+  button-test results over 5 neighbouring saves, a midpoint goes with the closer end):** failed. Every search
+  landed near the route's end (e.g. 1716 of 2608, 2134 of 2152) instead of the pickup (203 or 105), using 45-55
+  profiles each. The tests measure where the player is (walls, ledges, ceilings shape every move) far more than what
+  the player can do, so start and end differ mostly by surroundings. The earlier group comparison worked because
+  random spots averaged that out. Capability tests have to be compared at the same spot, or measure the player's own
+  body (sprite shape after "down") rather than moves the room constrains.
