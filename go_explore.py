@@ -1055,7 +1055,9 @@ def main():
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
         checkpoint(run_dir, archive, segment_log, recordings, emulator)
+        written = time.perf_counter()
         journal.write(frames)
+        print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
