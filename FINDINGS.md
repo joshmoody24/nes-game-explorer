@@ -2137,3 +2137,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   was mostly the coin-flip convention, not the camera; the junk y byte 6 isn't fatal either. Before this, picks and
   conventions came from --start-state (noise in the shaft) and differed per seed. Now read from the start of play
   with a fixed seed, near-ties broken by sprite steadiness (98513f6): picks 782,781, XY. Power-on rooms check running.
+- **Confirmed with the new picker (8 seeds, shaft):** generic (782,781 picked automatically, XY) 5/8, hand 5/8,
+  -6 px/seed (95% -91 to +80). The earlier 7/8 with bytes 8,6 was likely luck. From power-on (20M frames, 3 seeds,
+  thinkpad): hand rooms 15/16/16, generic 13/14/15 (was 13 vs 14 before the fixes). The shaft gap is closed; the
+  power-on gap (~2 rooms) remains. Added to MILESTONES.
