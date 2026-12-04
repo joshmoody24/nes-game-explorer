@@ -782,8 +782,10 @@ def main():
     def assign(worker_index):
         index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool))
+        path = archive.paths[index]
+        hint = archive.routes.tail[path] if settings.replay_share and path is not None and path >= 0 else b""
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log, hint)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):

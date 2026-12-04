@@ -62,6 +62,7 @@ class Settings:
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
     evolve_holds: bool = False  # experiment: each try's hold length inherited with noise (see explore)
+    replay_share: float = 0.0  # experiment: share of tries that start by replaying the try that made their start save
     loop_close: bool = False  # experiment: recognise rooms by their look after a load (see explore)
 
 
@@ -226,6 +227,7 @@ def beats(a, b):
 # jump, a run across a room) instead of jittering in place. Each try lowers it by a random amount up to REPEAT_SPREAD, so
 # some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
 REPEAT_PROBABILITY, REPEAT_SPREAD = 0.99, 0.09  # FINDINGS "Long holds"
+REPLAY_NOISE = 0.1  # per step, the chance a replayed button is swapped for a random one (--replay-share)
 HOLD_MUTATION = 0.5  # noise on the inherited hold logit (--evolve-holds)
 STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FINDINGS "Evolving button styles")
 # A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
@@ -251,7 +253,7 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, hint=b""):
     """known: the archive's kept visits per place (KnownPlaces)."""
     died = False
     emulator.load(start_state)
@@ -278,6 +280,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     odds = np.exp(style[:choices] - style[:choices].max())
     odds /= odds.sum()
     queued = []
+    if hint and rng.random() < settings.replay_share:
+        # What a person does on a climb of identical pillars: the same jump again. The try starts by replaying the
+        # buttons of the try that made its start save, each step swapped for a random one now and then.
+        queued = [b if rng.random() > REPLAY_NOISE else int(rng.integers(pickable(buttons))) for b in hint]
 
     def pick():
         choice = rng.choice(choices, p=odds)
@@ -497,14 +503,14 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates, hint = task
         if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
             settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
         for place, visit in updates:
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors, hint)
         segment.keep_more = settings.keep_more
         segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
@@ -537,7 +543,7 @@ class Explorers:
         self.keep_more = keep_more
         self._updates_sent = [0] * self.count
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), hint=b""):
         """
         updates is the main process's full, append-only log of (place, (supplies, path length)) updates. A worker catches up
         UPDATES_PER_TASK at a time: the whole 1.4M-entry log in one message left every worker ~0.85 GB at its peak. Until it
@@ -546,7 +552,7 @@ class Explorers:
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors))
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors, hint))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
