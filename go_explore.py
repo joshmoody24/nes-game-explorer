@@ -91,6 +91,7 @@ class Archive:
     frontier_pool: bool = False  # experiment: a pool of grid saves next to unreached cells (see pools)
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
     placebo_pool: bool = False  # control for frontier_pool: the same number of random grid saves
+    room_pool: bool = False  # experiment: a pool where every room weighs the same (see pools)
     cell_px: int = 16  # px per grid cell (set from the place scheme in main)
     reached_cells: set = field(default_factory=set)  # (cell x, cell y) of every grid place offered: the frontier's map
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
@@ -298,6 +299,17 @@ class Archive:
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))
+        if self.room_pool:
+            # A person gives each room a fair look, not each spot: on a shaft climb 94% of tries went to the corridor
+            # and rooms around the shaft's foot, where saves pile up. Every room (screen) gets the same weight here,
+            # split by merit among its saves.
+            members = np.flatnonzero(alive & ~record)
+            rooms = [room_of(self.places[i]) for i in members]
+            ids = {r: k for k, r in enumerate(dict.fromkeys(rooms))}
+            room = np.array([ids[r] for r in rooms])
+            per_room = np.bincount(room, weights=merit[members])
+            within = merit[members] / per_room[room]
+            pools.append(("rooms", members, within / within.sum()))
         names = [name for name, _, _ in pools]
         pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
@@ -608,6 +620,7 @@ def configure_archive(archive, args):
     archive.frontier_pool = args.frontier_pool
     archive.kit_pool = args.kit_pool
     archive.placebo_pool = args.placebo_pool
+    archive.room_pool = args.room_pool
 
 
 def parse_arguments():
@@ -621,6 +634,7 @@ def parse_arguments():
     parser.add_argument("--frontier-pool", action="store_true", help="experiment: a pool of grid saves next to unreached cells")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--placebo-pool", action="store_true", help="control: with --frontier-pool, random grid saves instead")
+    parser.add_argument("--room-pool", action="store_true", help="experiment: a pool where every room weighs the same")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
