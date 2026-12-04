@@ -2463,3 +2463,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **A power-on run, 30M frames (seed 9, 10 workers, grading labels):** 18 map cells; most saves in the first corridor
   (row 14); column 11 reached at rows 9-15 (55 saves at row 9, 32 of them still playing after 60 idle steps). So the
   first shaft is climbed by 30M here; the earlier "2-4 of 12 in 40M" was with 1 worker per run, the same frames.
+- **Healthy shaft foot vs the gate (power-on runs, 30M, grading labels):** seed 10 reached column 11 rows 12-15 only;
+  of its 141 saves at row 12, 32 were still playing after 60 idle steps: enemies in the shaft kill low-energy Samus,
+  and deaths send lineages back to the start. Hypotheses raced from power-on to the shaft top (shaft-from-start,
+  height score, 40M, 4 workers, fresh seeds 60-67): plain 4/8 (22-31M), evolving hold lengths (--evolve-holds) 3/8
+  (+42 px/seed, undecided), holds + survival weighting (--survival: saves whose tries die cool) 2/8 (-78, undecided).
+  Nothing separable from noise at 8 seeds.
