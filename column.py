@@ -27,6 +27,8 @@ class Column:
         return self._size
 
     def __getitem__(self, index):
+        if type(index) is int and 0 <= index < self._size:  # 0.24 us instead of 1.6: offer reads several per visit
+            return self._data.item(index)
         value = self.view()[index]
         return value.item() if np.ndim(value) == 0 else value
 

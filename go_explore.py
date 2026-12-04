@@ -662,9 +662,16 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     old = [e for e in archive.hoarded.split(",") if e and e != "none"]
     new = [e for e in keep_more.split(",") if e and e != "none"]
     archive.hoarded = keep_more
+    position = {e: k for k, e in enumerate(old)}
+    if all(e in position for e in new):
+        # Bytes only dropped: each save already holds every value, no state to read (~57 us a save, 43 s at 757K).
+        kept = [position[e] for e in new]
+        recompute = lambda i: tuple(archive.supplies[i][k] for k in kept)
+    else:
+        recompute = lambda i: supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
-            archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
+            archive.supplies[i] = recompute(i)
     # Pruned history keeps its values for bytes still listed and gets +inf for new ones: all-inf made every pruned
     # place unbeatable, even by a save holding more of an old byte (code review, Dec 4).
     def carried(held):
@@ -795,12 +802,13 @@ def main():
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1]:
-                        hoard.count(archive.tally, parent_memory, emulator.memory(zlib.decompress(stored)), room_of(place))
-                        if stop_test and stop_test(emulator.view(zlib.decompress(stored))):
+                        state = zlib.decompress(stored)
+                        hoard.count(archive.tally, parent_memory, emulator.memory(state), room_of(place))
+                        if stop_test and stop_test(emulator.view(state)):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
-                            (run_dir / "goal.state").write_bytes(zlib.decompress(stored))
+                            (run_dir / "goal.state").write_bytes(state)
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
