@@ -2228,3 +2228,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   vs 0.51 +- 0.08 (z 2.9): weak at this size. So abilities show in groups compared within the same screen, even
   where single saves are noise; a bisection should compare groups (saves descended from point k vs not), screen by
   screen. Reach may need longer or more runs.
+- **Group bisection along routes (offline; 846 tested saves over 28 screens, 30 per screen; at point k: saves whose
+  route shares the first k steps vs the rest, button tests compared screen by screen, z against shuffled labels).**
+  Doesn't localize the pickup. z is high (12-29) from step 1 on, well before the pickup (106 or 204), and flat
+  between: (1) the split separates whole lineages, and lineages differ at the same screen for other reasons too
+  (energy, missiles, what they did), so any early split looks like an "ability change"; (2) the archive's saves
+  branch off a route at few points (none between steps 68 and 157 here), so a change can only be placed between
+  branch points. Coarse placement would be fine (tiers are about which saves, not which step), but (1) is a false
+  alarm problem: a detector needs a control (splits that cross no pickup) before it can be trusted.
