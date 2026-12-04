@@ -2179,3 +2179,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   tools only. Missing now: a generic "furthest" save (run_progress.py and playthrough.py read furthest.json, which
   only hand places produced), and a generic pruning rule (every grid save is kept; only records are ever dropped).
   Resuming an old multi-level ("room") archive no longer restarts tries at their cell's exact position.
+- **Power-on, 20M frames (seed 3 void: the thinkpad pulled the cleanup mid-test and the old flags failed; quick.py
+  now pulls once per host):** generic 15/14; generic without inventory bytes 9/9; game coordinates 16/18. Two
+  readings: (1) without the learned inventory bytes generic stalls at 9 rooms: an item pickup doesn't change the
+  place, so nothing keeps the saves that hold it apart from the ones that don't. The inventory bytes were doing the
+  work, and they are hand knowledge (audit c): the generic defaults now have none, so they inherit this stall. A
+  generic "something permanent changed" signal has to replace them. (2) Game coordinates still beat tracked ones
+  past the shaft (16-18 vs 14-15), so coordinates aren't fully fixed beyond the first shaft.
