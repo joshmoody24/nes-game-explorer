@@ -2611,3 +2611,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Macros are off** (default empty since the de-Metroid cleanup: they were mined from earlier runs' archives).
   Tries press held buttons with inherited, evolving odds. Candidate: mine macros inside the run from its own
   successful tries (no outside knowledge); queued for the rung bench.
+- **Energy hoarded, power-on to ~100M frames (d6ed5fd/ed45750, 4 workers, seeds 3-6):** energy (263) was on the
+  learned list in ~99% of relearns, yet rooms 19, 15, 16, 17: none climbed the first shaft (earlier, same setup
+  without it: 19, 19, 57, 19). Healthier saves alone don't fix the shaft; the autopsy's attention (<1% of tries near
+  the top) and slow rise remain. Rule kept (it is the general rule without an arbitrary cap).
