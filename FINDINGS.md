@@ -2163,3 +2163,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   scroll (the archive's own); compare warns on duplicate resolved configs; a generic outheld/pruning rule (one-way
   byte values ordered along routes); no places on non-play screens. The morning 64-seed "generic beats hand"
   milestone ran with a coin-flip convention: stale.
+- **Does a save's past yield predict its future yield?** (generic power-on run, 20M frames, resumed 20M more; 18K
+  saves, 73K tries before, 34K after). Barely: rank correlation of finds per try before vs after 0.05. Saves with
+  >=16 tries and no finds ("used up", 168) still found 0.064 new places per try afterwards vs 0.071 overall; every
+  band of past tries finds 5-9% per try. So pruning or attention by measured yield has nothing to work with while
+  nearly every try "finds" something: with 16 px cells at 4 levels a new place is cheap, and the signal is flat.
+  What counts as a find has to mean more before yield can steer anything.
