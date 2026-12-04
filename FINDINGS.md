@@ -2417,3 +2417,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   wins), unmeasured. The quick bench didn't predict the respawn fix's full-run effect (14/13/13 at 20M, 19 -> 86 rooms
   in the full run). Challenge worth testing: the stall at 89 rooms is kit and exits, not map coverage; a human's
   frontier is exits not yet taken with the best kit. Next: placebo vs frontier on fresh seeds, wrong-snap count offline.
+- **120M frames from power-on (seeds 4-5, before the code-review fixes):** plain 80 and 17 rooms, frontier + loop
+  closure 19 and 63. Bimodal: a run either gets up the first shaft and spreads (63-80) or stalls below it (17-19), so
+  rooms at a fixed budget can't rank these. New wall shaft-from-start (power-on up the first shaft to row 10) scores
+  frames to get there instead; racing plain vs frontier pool vs placebo pool on 12 fresh seeds (8-19).
+- **Code review (Dec 4, early morning).** Fixed (693b494): loop closure ran before the step's move (counted it twice)
+  and before the respawn override (respawns overwrote snaps), unlike the offline sim; workers kept their own losing
+  anchors (now adopt the main process's); relearning on resume waited ~50 frames per place again (now at once); the
+  frontier compared whole place keys incl. extras (now cells, from a reached-cells set: O(1), no 0.7 s scans); the kit
+  pool took every save when all tie (now skipped). Open: `since` loses its remainder per save (graph places), the
+  background look picks the wrong name table at x=0,y=240, communities.py is broken. So the live loop-closure numbers
+  so far (14/16/15/15, the 120M pair) ran the buggy version.
