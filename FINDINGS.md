@@ -2469,3 +2469,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   height score, 40M, 4 workers, fresh seeds 60-67): plain 4/8 (22-31M), evolving hold lengths (--evolve-holds) 3/8
   (+42 px/seed, undecided), holds + survival weighting (--survival: saves whose tries die cool) 2/8 (-78, undecided).
   Nothing separable from noise at 8 seeds.
+- **Correction (audit, Dec 4 ~08:30): the shaft height measure was broken.** Height = map row * 240 + Samus's y,
+  but the map row (0x4F) follows the camera's scroll: near the vertical scroll's wrap it drops a row or two within a
+  couple of steps while Samus moves ~26 px. So "one try climbs >= 240 px 75-94% of the time" was this artifact: the
+  audit's probe found every try back at the shaft foot once settled. The --evolve-holds motivation and the
+  shaft-from-start height scores (+42/-78 px) rest on it too. Fixed (97b1a96): heights ignore saves within 16 px of
+  the wrap; climb_tries scores where a try leaves Samus once settled. Deleted as no better than plain or the placebo:
+  --frontier-pool, --placebo-pool, --room-pool, --survival, --evolve-holds. Kept for one test each: --kit-pool (from
+  gen6's stall), --loop-close (fixed version, fresh seeds), --replay-share (race running).
