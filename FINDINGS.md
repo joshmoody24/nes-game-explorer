@@ -2276,3 +2276,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (4) --keep-more was ignored on a fresh run: now the list's starting point. Open: every list growth still
   decompresses every live save and resyncs workers; gen2's relearn "seconds" will show the cost. gen2 (8a4a3ce) has
   bug 1 at its merges: restarting it on the fix.
+- **Only-growing hoard list: rejected.** In gen2 it reached 545 bytes by 27M frames (junk object slots pile up),
+  each growth recomputed every save (up to 13 s), the run ran at 106K fps vs 163K and sat at 13 rooms; the power-on
+  recheck gave 10/9/9. Back to a relearned list (201db41), keeping the resume fixes (list carried, parents restored,
+  all live saves recomputed to the adopted list, in-flight finds checked by the list they used). Resume check (unit,
+  8 workers, 3 at once): 10M + resumed 10M gave 10/10/10 rooms vs a single 20M run 13/10/10; lists 31-43 bytes,
+  relearns 2-2.6 s. On a seed that reached 13 rooms the items byte was learned at 1M frames and kept (19 of 20
+  relearns); 4929 live saves held the Morph Ball, spread over every corridor room and into the shaft (rows 14-15,
+  x=11): the item problem is solved there and the run is now limited by the shaft climb. gen3 started on 201db41.
