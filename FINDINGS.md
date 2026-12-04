@@ -2222,3 +2222,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   same-kind pairs give identical results. Same spot does not mean same situation: momentum, facing, animation phase
   and enemies after the idle wait change every move test, swamping the ability. Move-based tests are too noisy to
   read abilities from single states, at one spot or across a route.
+- **Group-level ability measures within a screen (offline; 12 screens, 6 saves with and 6 without the Morph Ball
+  each; gap = per-feature difference of group means over pooled spread, vs shuffled labels):** button tests (moves)
+  gap 1.01 vs 0.40 +- 0.04 shuffled (z 15.6): clear. Random-run reach (8 runs x 60 steps, extents and cells) gap 0.73
+  vs 0.51 +- 0.08 (z 2.9): weak at this size. So abilities show in groups compared within the same screen, even
+  where single saves are noise; a bisection should compare groups (saves descended from point k vs not), screen by
+  screen. Reach may need longer or more runs.
