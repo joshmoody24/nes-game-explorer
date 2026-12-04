@@ -2680,3 +2680,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   retired records. 26% of live saves are game-over saves. Next (after the SQLite facts work, Josh): autopsy the split
   (the first save of the second copy, the try that made it, replayed: death/respawn, door, or scroll wrap?), fix at
   the source if it's one moment, else re-test the gated --loop-close on "one corridor or two" in the viewer.
+- **Depth chains vs fake novelty (8c84c0a, interim race + chainprobe):** ladder so far: plain 0,0,0,0,0,1,3,3,6,9,11
+  (11 forks); depth 0.5/patience 200: 0,0,0,0,1,5; depth 1 (patience 200 or 1000): all 0 (12 forks). Depth-1 logs:
+  0 chains ended, each chain ~9,800 tries holding 6,500-8,300 places (a chain keeps every map find as a head: a
+  second breadth search), the archive got 9-14 tries, 2,800-5,000 "new" places per fork. A depth-1 fork kept
+  (runs/chainprobe, 5M frames from pre-shaft-13): 23,794 places not in the snapshot, 20,526 of them scroll places in
+  cells the snapshot never had, all in the start corridor (map row 14, cols 1-10). Corridor saves by dead-reckoned y:
+  snapshot -720/-480/-240/0 (100/2278/993/3623), fork adds +240 (7608): the corridor exists as up to five copies one
+  screen apart; drift comes in whole-screen jumps and manufactures endless novelty, which depth amplified (and which
+  likely draws plain's tries to the corridor too). Next: find the jump's cause; Josh's retroactive "same place"
+  merge (matching screens plus matching neighbouring screens, rare pass, merge = recompute the view); depth chains
+  as a front (last few finds), not a pile.
