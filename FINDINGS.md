@@ -2655,3 +2655,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   0.85%; both: 0.55 / 19 / 0.59%. No simple save feature reliably singles out the climb's top; with ~180K saves and
   66 at the top, attention spread over cells gives the frontier ~1% whatever the per-save shape. Powered-on runs to
   100M with --room-yield were stopped in favour of this screen.
+- **--room-yield on rung 2806 (24 forks, a21a3c6):** 14/24 vs plain 17/24 earlier (x1.10, 95% 0.54-2.25): no effect,
+  as the offline screen said. Deleted.
+- **--depth P (depth over breadth, Josh):** a worker whose try found a new place tries next, with chance P, from the
+  newest save that try found; a try that finds nothing ends the chain. Smoke (power-on, 1 min, P 0.8): chained tries
+  found 1.47 new places per try vs 0.17 for tries chosen from the archive.

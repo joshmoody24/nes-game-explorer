@@ -6,7 +6,10 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
-(none)
+- **--room-yield deleted** (a room's saves weigh by new saves per try started there, to write off the finished
+  corridor). Offline it barely moved attention near the climb's top (0.49 -> 0.38%, 2.35 -> 3.83%, 0.36 -> 0.47%); on
+  rung 2806 14/24 vs 17/24. Route length, map edge and cell freshness weightings were screened offline too, none
+  reliable (never built). Replaced by depth-first chaining (--depth).
 
 ## Acknowledged
 - Dec 4 (Josh: "I okay both of those"):

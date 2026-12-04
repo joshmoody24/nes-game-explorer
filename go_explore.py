@@ -83,9 +83,6 @@ class Archive:
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
     # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a save's
     # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
-    room_yield: bool = False  # experiment: a room's saves weigh by what tries from that room found (see merit)
-    room_ids: dict = field(default_factory=dict)  # room -> number
-    room_of_save: list = field(default_factory=list)  # each save's room number
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
@@ -145,7 +142,6 @@ class Archive:
         index = len(self.places)
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         self.place_of.append(number)
-        self.room_of_save.append(self.room_ids.setdefault(room_of(place), len(self.room_ids)))
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
@@ -253,14 +249,6 @@ class Archive:
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
-        if self.room_yield:
-            # A person loses interest in an area that stopped giving anything new: the same hill-climb, per room. The
-            # first corridor, long finished, drew 53-61% of tries in runs stuck on the first shaft (FINDINGS "Shaft
-            # autopsy"): many lightly-tried saves add up.
-            rooms = np.array(self.room_of_save)
-            found = np.bincount(rooms, weights=active * np.array(self.children), minlength=len(self.room_ids))
-            tried = np.bincount(rooms, weights=active * np.array(self.times_chosen), minlength=len(self.room_ids))
-            merit = merit * ((1 + found) / (1 + tried))[rooms]
         return merit
 
     def pools(self):
@@ -603,7 +591,6 @@ def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
     archive.kit_pool = args.kit_pool
-    archive.room_yield = args.room_yield
 
 
 def parse_arguments():
@@ -616,7 +603,7 @@ def parse_arguments():
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept unless --own-store")
     parser.add_argument("--own-store", action="store_true", help="with --resume: copy the resumed states into --store (a fork: two runs appending to one file corrupt each other silently)")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
-    parser.add_argument("--room-yield", action="store_true", help="experiment: a room's saves weigh by new saves per try started there")
+    parser.add_argument("--depth", type=float, default=0.0, help="experiment: chance a worker whose try found new ground tries next from the newest save it found")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
@@ -760,8 +747,18 @@ def main():
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
+    follow = [None] * explorers.count  # per worker: the newest save its last try found (--depth)
+
     def assign(worker_index):
-        index = archive.choose(rng)
+        # Depth over breadth (Josh): a worker whose try just found new ground keeps going from there, chaining as long as
+        # each try finds something new; a try that finds nothing ends the chain and the worker chooses from the archive.
+        if args.depth and follow[worker_index] is not None and archive.states.live(follow[worker_index]) and rng.random() < args.depth:
+            index, follow[worker_index] = follow[worker_index], None
+            archive.times_chosen[index] += 1
+            archive.last_pool = "depth"
+        else:
+            follow[worker_index] = None
+            index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool))
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
@@ -804,6 +801,8 @@ def main():
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
+                    if outcomes[-1] == "new":
+                        follow[worker_index] = len(archive.places) - 1  # found in order: the last is furthest along
                     if outcomes[-1]:
                         state = zlib.decompress(stored)
                         hoard.count(archive.tally, parent_memory, emulator.memory(state), room_of(place))
