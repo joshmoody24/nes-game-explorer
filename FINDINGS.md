@@ -2391,3 +2391,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   The general lesson: places from pictures call visually varied areas new and repetitive ones old, the opposite of
   what a uniform shaft needs. Not exhaustively disproven: the room-level identity is real; what's missing is a
   within-room measure that isn't dead reckoning, and attention that doesn't follow visual variety.
+- **Loop closure at room loads, offline (checks/places/anchor_sim.py; 100 routes of a fresh power-on archive):**
+  after a camera jump settles, the sprite-free look of the screen is looked up in a table; a known look snaps the
+  position back to where it was first seen. Plain dead reckoning: 929 places, 3.78 places per real spot, recall 62.7%,
+  false new 67.3%. With loop closure (any look resolution): 762 places, 3.17 per spot, recall 64.1%, false new 59.2%;
+  V spot 0.906 vs 0.910. ~810 snaps. A modest, real gain: a human recognises a room on entering it. Live needs one
+  table shared by all workers (first sighting wins), or each worker drifts its own way.
