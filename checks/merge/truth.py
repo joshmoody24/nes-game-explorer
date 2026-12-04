@@ -6,9 +6,10 @@ tree (each route node once, from its parent node's end state), tracked without t
 Metroid's game mode is read for the second rule: this is a grading tool, not explorer code. Check: every save in the
 start corridor (map row 14) should land on one camera y.
 Writes runs/merge/<run>.truth.json: {save index: [x, y]}.
-Usage: python checks/merge/truth.py <run> [start state, default the run's config start_state or cache/power-on.state]
+Usage: [TRUE_CUT=px] python checks/merge/truth.py <run> [start state, default the run's config start_state or cache/power-on.state]
 """
 import json
+import os
 import sys
 import time
 import zlib
@@ -21,7 +22,7 @@ from explorers import CUT, SCROLL_RANGE
 from metroid import GAME_MODE, GAME_OVER, PLAYING
 from routes import ROOT, Routes
 
-TRUE_CUT = 64
+TRUE_CUT = int(os.environ.get("TRUE_CUT", 64))
 
 
 FAST = Counter()  # (axis, move) for counted moves over the explorer's CUT
@@ -89,7 +90,7 @@ if __name__ == "__main__":
         if time.time() - clock > 30:
             clock = time.time()
             print(f"  {done}/{total} steps, {len(ends)} states held")
-    out = Path("runs/merge") / (run.replace("/", "_") + ".truth.json")
+    out = Path("runs/merge") / (run.replace("/", "_") + (".truth.json" if TRUE_CUT == 64 else f".truth-cut{TRUE_CUT}.json"))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({i: list(p) for i, p in truth.items()}))
     corridor_y = Counter()
