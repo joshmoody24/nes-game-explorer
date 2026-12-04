@@ -2601,3 +2601,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   behaviour unchanged): faster supplies (30 -> 2-7 us), worker tables 3.6 -> 1.05 KB a visit, drop-only list changes
   without reading states, fast Column reads. Changed behaviour: relearn every max(1M, 250 x places) frames, not
   50 x places (refcheck unaffected: the 1M floor rules there).
+- **Code review (Dec 4, afternoon; 2bfb28d..eb561bf).** Defaults unchanged (refcheck); nothing invalidates the
+  energy race (the unit's code lacks speed-late, which changes no results). Fixed: the fork store copy fired on every
+  chain chunk whose store had been compacted (now only with --own-store, which forkbench passes); a crashed fork now
+  raises instead of counting as not through; tallies from before small-step counts resumed into a KeyError (merged()
+  fills zeros; test added); save checks count the steps they ran. Forks now log the rooms they found (a rung's
+  "new" rooms could come from wandering back down into side rooms the route never entered). Open: a save can be
+  checked twice under prefetch; verdicts aren't checkpointed; a worker can briefly re-trust an ambiguous look.
+- **Macros are off** (default empty since the de-Metroid cleanup: they were mined from earlier runs' archives).
+  Tries press held buttons with inherited, evolving odds. Candidate: mine macros inside the run from its own
+  successful tries (no outside knowledge); queued for the rung bench.
