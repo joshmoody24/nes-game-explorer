@@ -2397,3 +2397,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   false new 67.3%. With loop closure (any look resolution): 762 places, 3.17 per spot, recall 64.1%, false new 59.2%;
   V spot 0.906 vs 0.910. ~810 snaps. A modest, real gain: a human recognises a room on entering it. Live needs one
   table shared by all workers (first sighting wins), or each worker drifts its own way.
+- **Loop closure live (--loop-close, c76cc1b; power-on, 40M frames, seeds 4-7, rooms):** plain 14/14/14/14, loop
+  closure 14/16/15/15. A small gain at this budget, where deaths and room loads are still few. Next to it: a
+  "frontier" attention pool (grid saves next to a cell no save reached; aa53ce9), which in a 3M probe found 0.21 new
+  places per try vs 0.13 for the map pool and took the largest learned share. Research leads (agent): Mappy/MappyLand
+  (NES mapping by name tables, rooms stitched, look-alike rooms only suggested for merging), clone-structured
+  cognitive graphs (positions in repeating stretches learned from action-labelled transitions), Go-Explore's
+  self-tuning cell grain, BeBold (novelty as the jump from seen to unseen ground).
