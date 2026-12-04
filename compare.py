@@ -90,7 +90,7 @@ def preflight(name, arms, walls):
         minutes = MAX_FRAMES / speed / 60
         config = json.loads((run / "config.json").read_text())
         # What the arm actually ran with: a forced byte once ran with undetected conventions unnoticed (Dec 3).
-        reads = {k: config[k] for k in ("player_bytes", "player_x_scrolled", "player_y_screen", "true_world") if config.get(k)}
+        reads = {k: config[k] for k in ("player_bytes", "player_x_scrolled", "player_y_screen", "true_world", "conventions", "code") if config.get(k)}
         print(f"preflight {label}: ok, ~{speed:,.0f} frames/s with startup, {MAX_FRAMES / 1e6:.0f}M frames in ~{minutes:.0f} of {RUN_MINUTES:.0f} min; {reads}", flush=True)
         if minutes > RUN_MINUTES:
             sys.exit(f"preflight: arm {label} would need ~{minutes:.0f} min per run, over the {RUN_MINUTES:.0f} min cap (COMPARE_RUN_MINUTES)")

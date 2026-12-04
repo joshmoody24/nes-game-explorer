@@ -111,14 +111,15 @@ def _y_gaps(emulator, saves, x_byte, x_scrolled, y_byte, scrolled, decisive_only
 
 
 def x_is_scrolled(emulator, saves, x_byte):
-    """Whether the player's x byte counts on the background (screen x = byte - scroll x) rather than on screen; the
-    background when the saves can't tell."""
-    return _steadier(_x_gaps(emulator, saves, x_byte, False), _x_gaps(emulator, saves, x_byte, True)) is not False
+    """(Whether the player's x byte counts on the background (screen x = byte - scroll x) rather than on screen,
+    whether the saves decided it); the background when they can't tell."""
+    steadier = _steadier(_x_gaps(emulator, saves, x_byte, False), _x_gaps(emulator, saves, x_byte, True))
+    return steadier is not False, steadier is not None
 
 
 def y_is_scrolled(emulator, saves, x_byte, y_byte, x_scrolled):
-    """Like x_is_scrolled for the height byte. Games needn't use the same convention on both axes, but when the saves
+    """Like x_is_scrolled (a pair) for the height byte. Games needn't use the same convention on both axes, but when the saves
     can't tell, y follows x: in the first shaft the camera barely moves in random play, and the tie used to fall to
     "on screen", which the game's routes contradict."""
     steadier = _steadier(*(_y_gaps(emulator, saves, x_byte, x_scrolled, y_byte, s) for s in (False, True)))
-    return x_scrolled if steadier is None else steadier
+    return (x_scrolled, False) if steadier is None else (steadier, True)

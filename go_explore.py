@@ -24,6 +24,7 @@ import json
 import pickle
 import shutil
 import sys
+import subprocess
 import time
 import zlib
 from collections import Counter, deque
@@ -653,7 +654,8 @@ def prepare_run_dir(args, settings):
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     # Every flag (vars(args) holds the explorer Settings' flags too), so a run can be read and redone from its folder.
-    (run_dir / "config.json").write_text(json.dumps(vars(args) | dataclasses.asdict(settings), indent=2))
+    code = subprocess.run(["git", "describe", "--always", "--dirty"], capture_output=True, text=True).stdout.strip()
+    (run_dir / "config.json").write_text(json.dumps(vars(args) | dataclasses.asdict(settings) | {"code": code}, indent=2))
     return run_dir
 
 
@@ -721,11 +723,16 @@ def main():
         # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
         found = [int(b) for b in settings.player_bytes.split(",")]
         saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
-        settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
+        x_scrolled, x_decided = x_is_scrolled(emulator, saves, found[0])
+        settings = dataclasses.replace(settings, player_x_scrolled=x_scrolled)
+        y_decided = False
         if len(found) > 1:
-            y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
+            y_scrolled, y_decided = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
             settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
-        print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: {settings.player_y_screen}", flush=True)
+        # Defaults decided results unseen before (audit, Dec 3): say which convention the saves settled.
+        args.conventions = f"x {'measured' if x_decided else 'default'}, y {'measured' if y_decided else 'default'}"
+        print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: "
+              f"{settings.player_y_screen} ({args.conventions})", flush=True)
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
