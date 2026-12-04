@@ -2404,3 +2404,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (NES mapping by name tables, rooms stitched, look-alike rooms only suggested for merging), clone-structured
   cognitive graphs (positions in repeating stretches learned from action-labelled transitions), Go-Explore's
   self-tuning cell grain, BeBold (novelty as the jump from seen to unseen ground).
+- **Frontier pool (power-on, 40M frames, seeds 4-7, rooms):** frontier pool 21/17/14/16 (median 17), frontier + loop
+  closure 17/17/17/16 (median 17), plain 14/14/14/14, loop closure alone 14/16/15/15. The edge-of-the-map pool is the
+  bigger lever; with loop closure it is steadier. Next: 120M frames, plain vs both, to see past the first shaft.
