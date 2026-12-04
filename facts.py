@@ -30,13 +30,15 @@ nothing behind; run.py and forkbench.py create runs and experiments rows. Who re
 for the lock instead of failing.
 """
 import json
+import os
 import socket
 import sqlite3
 import subprocess
 from datetime import datetime
 from pathlib import Path
 
-DATABASE = Path("runs/explorer.sqlite")
+# EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
+DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
 
 TABLES = {
     "runs": {"id": "INTEGER PRIMARY KEY", "name": "TEXT", "started_at": "TEXT", "machine": "TEXT", "code": "TEXT",

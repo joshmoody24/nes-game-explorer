@@ -8,6 +8,7 @@ Usage: python refcheck.py           (runs refA, ~2 minutes, and checks it)
 import hashlib
 import os
 import subprocess
+import tempfile
 import sys
 
 import checkpoints
@@ -39,7 +40,9 @@ if __name__ == "__main__":
         print(sys.argv[1], fingerprint(sys.argv[1]))
         sys.exit()
     subprocess.run(["rm", "-rf", "runs/refA"], check=True)
-    subprocess.run(["python", "-u", "go_explore.py", *REFERENCE_RUN], check=True, capture_output=True, env={**os.environ, "PYTHONHASHSEED": "0"})
+    with tempfile.TemporaryDirectory() as scratch:
+        subprocess.run(["python", "-u", "go_explore.py", *REFERENCE_RUN], check=True, capture_output=True,
+                       env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{scratch}/facts.sqlite"})
     found = fingerprint("refA")
     print(f"refA {found}: {'unchanged' if found == REFERENCE else 'CHANGED (expected ' + REFERENCE + ')'}")
     sys.exit(found != REFERENCE)
