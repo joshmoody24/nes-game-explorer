@@ -2615,3 +2615,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   learned list in ~99% of relearns, yet rooms 19, 15, 16, 17: none climbed the first shaft (earlier, same setup
   without it: 19, 19, 57, 19). Healthier saves alone don't fix the shaft; the autopsy's attention (<1% of tries near
   the top) and slow rise remain. Rule kept (it is the general rule without an arbitrary cap).
+- **Why rung forks never left the shaft (autopsy follow-up; checks/autopsy_shaft/{exit_route,rung_tries,jump_probe}.py):**
+  gen6's exit from rung 2760 (deterministic replay): walk left, jump onto a small LEFT ledge (2770-2782), wait firing
+  up ~25 steps (an enemy), running jump right onto the MIDDLE ledge (2807-2816), fire at its crawler, jump onto the
+  DOOR ledge (2853-2860), run right firing: the blue door opens (2887). From the rung, tries stand on the left ledge
+  0.1-0.2% of the time (died 17%, fell 46%); left -> middle 3-5%; middle -> door ledge 10%; door ledge -> through
+  10-40%. The left -> middle jump depends on timing (too early hits an enemy; a ~20-step hold lands). Energy 30
+  removes deaths but not the climb rates. A fresh fork's archive rewards falling (everything below is new), and
+  --check-saves would mark the middle ledge "doomed" (idling there gets killed): wrong here.
+  - Bench: rung 2806 (on the left ledge), event = enter the room past the door (1 new room; (0,6,11), (0,5,11)
+    added as known: the map row flickers there on the door ledge). Plain: 4 of 4 within 5M (0.12, 1.0, 3.9, 4.6M).
+  - Ideas: seed rung forks with the route's saves (falling not new); don't call a save doomed while it stands on
+    ground no save reached; make sure tries can hold a button ~20 steps.
