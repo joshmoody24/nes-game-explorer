@@ -1,8 +1,7 @@
 """
 The exploration viewer: a local web page over runs' facts (runs/<run>/facts.sqlite, see facts.py; make one for an
 older run with python -m viewer.extract <run>).
-Start (on the unit, from the repo root):
-  LONG="exploration viewer" LONG_MINUTES=720 nice -n 10 tools/capped 4G nix develop -c python -m viewer.server
+Start on the unit: viewer/serve.sh (a user service under a 4G cap).
 Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhost:8765
 """
 import functools
