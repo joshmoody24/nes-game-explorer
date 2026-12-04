@@ -22,7 +22,7 @@ from multiprocessing.connection import wait
 import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import Emulator
+from emulator import Emulator, button_mask
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
@@ -61,6 +61,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    check_saves: bool = False  # experiment: a save's first try first asks whether input still does anything (see save_verdict)
     loop_close: bool = False  # experiment: recognise rooms by their look after a load (see explore)
 
 
@@ -153,6 +154,38 @@ def room_load(previous_scroll, scroll):
     return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
 
 
+NUDGES = [button_mask(b) for b in ("LEFT", "RIGHT", "A", "B")]
+ANSWER_STEPS, ANSWER_SLACK = 20, 2  # a nudge's effect is looked for this many steps on, beyond this many bytes
+DOOM_WAIT = 60  # steps of standing still before asking again
+
+
+def _after(emulator, state, plan):
+    emulator.load(state)
+    for buttons in plan:
+        emulator.run(buttons, FRAMES_PER_STEP)
+    return emulator.memory().copy()
+
+
+def deaf(emulator, state):
+    """Whether a short nudge of each button leaves memory as standing still does: nothing listens (a game-over
+    screen, a death). Twins from one save differ only by the nudge, since the emulator is deterministic."""
+    still = _after(emulator, state, [0] * ANSWER_STEPS)
+    return all(np.count_nonzero(_after(emulator, state, [n] * 3 + [0] * (ANSWER_STEPS - 3)) != still) <= ANSWER_SLACK
+               for n in NUDGES)
+
+
+def save_verdict(emulator, state):
+    """(deaf | doomed | fine, steps emulated): doomed means deaf after putting the controller down for DOOM_WAIT
+    steps (FINDINGS "Cheap bad filters": 83-85% of tries from doomed saves die, 13-25% from fine ones)."""
+    steps = ANSWER_STEPS * (len(NUDGES) + 1)
+    if deaf(emulator, state):
+        return "deaf", steps
+    emulator.load(state)
+    for _ in range(DOOM_WAIT):
+        emulator.run(0, FRAMES_PER_STEP)
+    return ("doomed" if deaf(emulator, emulator.save()) else "fine"), 2 * steps + DOOM_WAIT
+
+
 SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over
 
 
@@ -198,6 +231,7 @@ class Segment:
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
+    verdict: str = None  # the start save's save_verdict, when this try was its first checked one
     anchors: dict = None  # looks first seen on this try after a room load: look -> origin (position minus scroll)
 
 
@@ -249,9 +283,10 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, check=False):
     """known: the archive's kept visits per place (KnownPlaces)."""
     died = False
+    verdict, check_steps = save_verdict(emulator, start_state) if check else (None, 0)
     emulator.load(start_state)
     changed = None
     found, progress, gaps = {}, Progress(), []
@@ -420,6 +455,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
+    segment.verdict = verdict
+    segment.frames += check_steps * FRAMES_PER_STEP  # the check's frames count against the budget like a try's
     return segment
 
 
@@ -494,14 +531,14 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates, check = task
         if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
             settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
         for place, visit in updates:
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors, check)
         segment.keep_more = settings.keep_more
         segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
@@ -534,7 +571,7 @@ class Explorers:
         self.keep_more = keep_more
         self._updates_sent = [0] * self.count
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), check=False):
         """
         updates is the main process's full, append-only log of (place, (supplies, path length)) updates. A worker catches up
         UPDATES_PER_TASK at a time: the whole 1.4M-entry log in one message left every worker ~0.85 GB at its peak. Until it
@@ -543,7 +580,7 @@ class Explorers:
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors))
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors, check))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
