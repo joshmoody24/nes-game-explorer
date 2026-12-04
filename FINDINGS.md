@@ -2709,3 +2709,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   four already past the first shaft by 50M (old tracking: 0 of 4, 15-17 rooms). Plain's ladder from the three stuck
   ones (fixed-pre-21/23/24), 10M frames: 0, 4, 8, 8, 12, 29 (mean 10.2; old snapshots: mean 2-3). Depth-first front
   race running (8 forks per arm).
+- **Facts in SQLite merged (facts-db, ff51781; Josh: plain SQLite, runs as a real table):** one runs/explorer.sqlite per
+  machine: runs (purpose sentence, start, parent run, experiment/arm, outcome), experiments (question, arms, result),
+  saves, tries, retirements, labels, states, hoardings, anchors, tallies. go_explore writes once per chunk in one
+  transaction; run.py makes one run per chain (all chunks, focus chunks included); forkbench makes a race an
+  experiment and each fork a run (no saves kept). go_explore --resume <run id> rebuilds the archive from the facts
+  (test: identical to a checkpoint resume). Laptop: ~0.23 GB per 100K saves, 7.6 us per state read, 1.1 s chunk write;
+  a gen6-sized resume estimated ~5 min (profile before relying on it). Reference and tests write to a throwaway DB.
+  Not yet: import of old runs (imports.tsv purposes to correct), states read straight from the DB (then storage.py
+  goes), deleting checkpoints.py/segments.npz once their readers move.
