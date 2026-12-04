@@ -24,7 +24,7 @@ buttons = actions(True)
 VARIANTS = ("plain", "coarse", "medium", "full")
 tables = {v: {} for v in VARIANTS}
 places = {v: [] for v in VARIANTS}
-truth, snaps = [], Counter()
+truth, snaps, wrong, first_room = [], Counter(), Counter(), {}
 for i in picked:
     e.load(start)
     s0 = e.save(); prev = e.scroll(s0)
@@ -44,12 +44,15 @@ for i in picked:
             settling -= 1
             if not settling:
                 coarse, medium, full = background(e.nametable(s), sc)
+                here = map_place(m)[:3]
                 for v, key in (("coarse", coarse.tobytes()), ("medium", medium), ("full", full)):
                     origin = tables[v].get(key)
                     if origin is None:
                         tables[v][key] = tuple(c - q for c, q in zip(cam[v], sc))
+                        first_room[v, key] = here
                     else:
                         cam[v] = tuple(o + q for o, q in zip(origin, sc)); snaps[v] += 1
+                        wrong[v] += first_room[v, key] != here  # snapped onto a look first seen in another real room
         respawning = max(0, respawning - 1)
         prev = sc
         for v in VARIANTS:
@@ -70,7 +73,7 @@ def v_measure(labels, t):
     return 2 * h * c / (h + c)
 
 
-print(f"{len(picked)} routes, {len(spot)} steps, {spot.max() + 1} real spots, {cell.max() + 1} cells; snaps {dict(snaps)}")
+print(f"{len(picked)} routes, {len(spot)} steps, {spot.max() + 1} real spots, {cell.max() + 1} cells; snaps {dict(snaps)}, onto another real room {dict(wrong)}")
 for v in VARIANTS:
     lab = np.unique(np.array(places[v]), axis=0, return_inverse=True)[1].ravel()
     seen_p, seen_s = set(), set(); reach = reach_new = newp = false = 0
