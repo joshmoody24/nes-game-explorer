@@ -2547,3 +2547,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Fork bench base rate, shaft-stuck snapshot (gen7/c00):** 0 of 10 forks got 5 new rooms in 20M frames. That
   archive is too stuck to measure anything; replaced by four pre-shaft snapshots (fresh runs to 50M frames, seeds
   11-14, 4 workers), which forks rotate across.
+- **Cheap "bad" filters (subagent; scripts in checks/bad/, run as python checks/bad/<name>.py):**
+  - Deaf saves (nudging left/right/jump/fire changes nothing 20 steps on, beyond 2 bytes of slack): 30% of
+    gen7/c00's saves (7% of tries), 34% of gen6/c07's (16% of tries); mostly the game-over screen; 79% of gen6's deaf
+    saves are records (game-over screens kept as records).
+  - Doomed saves (deaf after standing still 60 steps): 24% of gen7's saves with 35% of tries; 34% of gen6's with 42%.
+    From doomed saves 83-85% of 50-step tries die (57-58% of saves: every try dies); from fine saves 13-25%. Median
+    energy 4-6 in both groups. But 32% of saves with Kraid hurt are doomed: weight down, never drop.
+  - Together deaf + doomed take 58% of gen6's stalled tries.
+  - Clutter records (byte changes 2+ times standing still after a 30-step settle, at most of 6 saves in the room):
+    46% of the busiest record measures' tries; Kraid's HP (0x40B) never changes standing still and a shot in flight
+    lands inside the settle window: kept.
+  - Research: the twin test is the exact, cheap version of what noisy-TV fixes (inverse dynamics, AC-State)
+    estimate; it works because the emulator is deterministic and reloadable.
+  - Next: race "does input still do anything after 60 steps of standing still?" (deaf: don't keep; doomed: weight
+    ~0.3) on the fork bench, then the clutter-record filter.
