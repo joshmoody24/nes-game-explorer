@@ -154,9 +154,9 @@ def room_load(previous_scroll, scroll):
     return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
 
 
-NUDGES = [button_mask(b) for b in ("LEFT", "RIGHT", "A", "B")]
+NUDGES = [button_mask(b) for b in ("RIGHT", "LEFT", "A", "B")]  # asked in turn; a save that listens stops at the first
 ANSWER_STEPS, ANSWER_SLACK = 20, 2  # a nudge's effect is looked for this many steps on, beyond this many bytes
-DOOM_WAIT = 60  # steps of standing still before asking again
+DOOM_WAIT = 60  # steps of standing still before asking
 
 
 def _after(emulator, state, plan):
@@ -167,23 +167,23 @@ def _after(emulator, state, plan):
 
 
 def deaf(emulator, state):
-    """Whether a short nudge of each button leaves memory as standing still does: nothing listens (a game-over
-    screen, a death). Twins from one save differ only by the nudge, since the emulator is deterministic."""
+    """Whether a short nudge leaves memory as standing still does: nothing listens (a game-over screen, a death).
+    Twins from one save differ only by the nudge, since the emulator is deterministic."""
     still = _after(emulator, state, [0] * ANSWER_STEPS)
     return all(np.count_nonzero(_after(emulator, state, [n] * 3 + [0] * (ANSWER_STEPS - 3)) != still) <= ANSWER_SLACK
                for n in NUDGES)
 
 
 def save_verdict(emulator, state):
-    """(deaf | doomed | fine, steps emulated): doomed means deaf after putting the controller down for DOOM_WAIT
-    steps (FINDINGS "Cheap bad filters": 83-85% of tries from doomed saves die, 13-25% from fine ones)."""
-    steps = ANSWER_STEPS * (len(NUDGES) + 1)
-    if deaf(emulator, state):
-        return "deaf", steps
+    """(deaf | doomed | fine, steps emulated), asked after putting the controller down for DOOM_WAIT steps, so a
+    brief freeze (an item's jingle, a door's scroll) isn't taken for death (audit, Dec 4 ~13:00). Deaf then: deaf now
+    too, or doomed if it still listens now (FINDINGS "Cheap bad filters": 83-85% of tries from doomed saves die)."""
     emulator.load(state)
     for _ in range(DOOM_WAIT):
         emulator.run(0, FRAMES_PER_STEP)
-    return ("doomed" if deaf(emulator, emulator.save()) else "fine"), 2 * steps + DOOM_WAIT
+    if not deaf(emulator, emulator.save()):
+        return "fine", DOOM_WAIT + 2 * ANSWER_STEPS  # usually: the first nudge is heard
+    return ("deaf" if deaf(emulator, state) else "doomed"), DOOM_WAIT + 2 * (len(NUDGES) + 1) * ANSWER_STEPS
 
 
 SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over

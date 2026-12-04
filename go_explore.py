@@ -307,6 +307,7 @@ class Archive:
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
 # Deaf saves (nothing listens) get no tries; doomed ones fewer, never none: a third of Kraid-fight saves are doomed.
+CHECK_AT = 2  # times chosen, counting this choice: a save is checked on its second try: most saves are never tried twice, so most checks would be wasted
 VERDICT_WEIGHT = {"deaf": 0.0, "doomed": 0.3, "fine": 1.0}
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
 MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
@@ -750,7 +751,7 @@ def main():
         start_paths[worker_index].append((archive.paths[index], archive.last_pool))
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log,
-                       settings.check_saves and index not in archive.verdicts)
+                       settings.check_saves and index not in archive.verdicts and archive.times_chosen[index] >= CHECK_AT)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
