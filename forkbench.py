@@ -131,7 +131,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     outcome = json.loads(outcome)
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
-    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or {"rungs": 0, "highest": 0}, run_id
+    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or {"rungs": 0, "highest": 0, "gapless": 0}, run_id
 
 
 def rate_ratio(a, b):
@@ -169,7 +169,7 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         arm, options, seed, snapshot_name = task
         took, got, rooms, ladder, run_id = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms, experiment)
         results[arm].append((took, got))
-        ladders[arm].append(ladder["highest"])
+        ladders[arm].append(ladder.get("gapless", ladder["highest"]))  # gapless: one misfiled save can't score a climb
         log.write(json.dumps({"code": code, "run": run_id, "experiment": experiment, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
                               "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
         log.flush()
@@ -189,7 +189,7 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
             line += f"; rate vs {base} x{ratio:.2f} (95% {low:.2f}-{high:.2f})"
         summary.append(line)
     for arm in ladders:
-        line = f"{arm:16} ladder (16 px steps above the snapshot's top) mean {np.mean(ladders[arm]):.1f}, each {sorted(ladders[arm])}"
+        line = f"{arm:16} gapless ladder (16 px steps above the snapshot's top) mean {np.mean(ladders[arm]):.1f}, each {sorted(ladders[arm])}"
         if arm != base:
             line += f"; vs {base}: {np.mean(ladders[arm]) - np.mean(ladders[base]):+.1f}, permutation p {permutation_p(ladders[arm], ladders[base]):.3f}"
         summary.append(line)

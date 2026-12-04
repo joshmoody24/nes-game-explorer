@@ -4,7 +4,8 @@ exploring there, like a weirdly persistent person at a hard part, instead of goi
 archive. Each worker has at most one chain: its front, the last FRONT map places its tries found (records aren't
 ground), tried least-tried first so it never commits to one wrong save. Keeping every find instead grew each chain into
 a second breadth search of 6,500-8,300 places (FINDINGS "Depth chains vs fake novelty"). A chain try that finds nothing costs one of its misses;
-finding ground (new, or a better visit like more energy) refills them. Out of misses, the chain ends. Only the chain's
+finding new ground refills them. Only new places start or refill a chain: better visits (a shorter route, a
+byte up) are cheap from a snapshot's long routes and kept chains alive forever (audit, Dec 4 ~23:50). Out of misses, the chain ends. Only the chain's
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
 """
 from dataclasses import dataclass, field

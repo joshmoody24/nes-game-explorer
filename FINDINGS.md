@@ -2722,3 +2722,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Final (8 forks per arm, 10M frames, ladder mean): plain 3.0 [0,0,0,0,1,3,9,11]; depth 1 patience 200 and 1000:
   0.0 (all 0; p 0.08); depth 0.5 patience 200: 0.8 [0,...,1,5] (p 0.28). Explained by the chain-as-pile design and
   fake corridor novelty above; depth stays the direction (Josh), retested once both are fixed.
+- **Audit (Dec 4, ~23:50).** Top points: (1) the depth "front" (35412a7) and a findings commit had landed on the
+  merge-study branch, not main (my checkout was on that branch): the running depth race tests the old pile.
+  Cherry-picked onto main. (2) Depth 1's zeros: "better" visits (a shorter route, a byte up; cheap from a snapshot's
+  long routes) both started and refilled chains, so each worker locked onto its first random spot; fixed: only new
+  places start or refill a chain. (3) The ladder used one save's max height: a save misfiled by a screen scores 15-29
+  rungs; now a gapless ladder (highest rung reached without skipping more than 3) is what races compare; also compare
+  within snapshot, not pooled across snapshots/seeds/code. Also: journal.write's INSERT OR IGNORE hides row
+  collisions; forks of multi-chunk pre-facts snapshots map to the wrong parent rows; the resume test is small.
+  Challenge to the direction: the tracking fix alone raised plain's ladder ~2.5 -> ~9 and power-on shaft passes
+  0/4 -> 1/4; the shaft wall may have been mostly fake novelty. Next: a <10-minute race, depth 1 (fixed) vs plain
+  on the two fixed snapshots where plain climbs, scored gapless, compared within snapshot.

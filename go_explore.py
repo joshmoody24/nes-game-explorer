@@ -318,6 +318,18 @@ class Archive:
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
+LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole screen (15 rungs) mustn't score as a climb
+
+
+def gapless(rungs):
+    """How high a fork climbed without skipping more than LADDER_GAP rungs (audit, Dec 4 ~23:50)."""
+    top = 0
+    for k in sorted(rungs):
+        if k - top > LADDER_GAP:
+            break
+        top = k + 1
+    return top
+
 LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (forkbench.py)
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
 MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
@@ -629,8 +641,8 @@ def archive_from_facts(connection, run, settings, emulator, store):
                       style=s["style"], stored=state, look=look, supersede=False, row=row)
         new_index[row] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(s["parent"], -1)
-        for name, value in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
-            getattr(archive, name)[-1] = value
+        for name, count in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
+            getattr(archive, name)[-1] = count
 
     # Rooms by latest activity, as offer orders them: a room moves to the end at each new map place found there.
     order, activity = {}, 0
@@ -1017,7 +1029,7 @@ def main():
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
                 if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome])
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"])
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
@@ -1058,7 +1070,8 @@ def main():
             journal.tried(number, start, pool, chosen_at, None)
     ladder = None
     if ladder_top is not None:
-        ladder = {"rungs": len(rungs), "highest": max(rungs, default=-1) + 1, "frames at each rung": [rungs[k] for k in sorted(rungs)]}
+        ladder = {"rungs": len(rungs), "highest": max(rungs, default=-1) + 1, "gapless": gapless(rungs),
+                  "frames at each rung": [rungs[k] for k in sorted(rungs)]}
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
         checkpoint(run_dir, archive, segment_log, recordings, emulator)
