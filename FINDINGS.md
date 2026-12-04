@@ -2380,3 +2380,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and no amount of refinement splits two rooms whose next looks agree. Not a disproof: next is a finer sprite-free look
   (every visible tile, or 16x15 blocks) with longer futures (k next distinct looks). The frontier metric needs archive
   time, not replay order (every replay starts at power-on): fix before using it.
+- **Finer sprite-free looks and the live race (Dec 4, early morning).** Offline on a fresh 80M-frame power-on archive
+  (467K steps, 17 real cells): stretch bisimulation over a medium look (visible tiles in 2x2 blocks) beats dead
+  reckoning at the room level (V cell 0.605 vs 0.556 at 32 px, 0.590 at 64 px) and trails at the player's spot (V 0.75,
+  0.83 with the on-screen spot, vs 0.91; recall of new spots 56% vs 64%; false new 85% vs 66%). Adding the camera's
+  move inside a stretch didn't help (V spot 0.81). Live, screen:5,7,3,N,Q places made no shaft progress at all (0 for
+  11 runs, dead reckoning 4/7): the search leaves for the first corridor, whose rooms each look new, while the shaft's
+  repeating pillars cycle through a few pictures, so climbing looks like going nowhere (and the camera count reset at
+  each picture change; fixed to count from the last room load, 6cd1e6b, still drawn to the corridor in a 2M probe).
+  The general lesson: places from pictures call visually varied areas new and repetitive ones old, the opposite of
+  what a uniform shaft needs. Not exhaustively disproven: the room-level identity is real; what's missing is a
+  within-room measure that isn't dead reckoning, and attention that doesn't follow visual variety.
