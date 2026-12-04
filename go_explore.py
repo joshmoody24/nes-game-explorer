@@ -492,11 +492,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     kept = most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
                          KEEP_SAVES, list(saved.get("known", {})) + stateless)
     live = [i >= first and has_state(i) and i in kept for i in range(count)]
-    for place, visit in saved.get("known", {}).items():
-        archive.remember(place, visit)
-    for i in range(first, count):
-        if not live[i] and places[i] is not None and supplies_of[i] is not None:
-            archive.remember(places[i], (supplies_of[i], UNKNOWN_PATH_LENGTH if paths[i] is None else routes.length[paths[i]]))
+    lengths = {i: routes.length[paths[i]] for i in range(first, count) if not live[i] and paths[i] is not None}  # before the subtree
     routes, renumbered = routes.subtree(paths[i] for i in range(count) if live[i] and paths[i] is not None)  # live saves' routes only
     paths = [renumbered[p] if live[i] and p is not None and p >= 0 else p if live[i] else None for i, p in enumerate(paths)]
     if graft:
@@ -509,7 +505,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     # A save's attention history carries over (Josh, Dec 3: worth keeping), and so does the rooms' order of activity:
     # re-offering the saves in index order would otherwise reset the one and scramble the other.
     history = {name: saved[name] for name in ("times_chosen", "children", "productive", "deaths") if saved.get(name) is not None}
-    order, activity = dict(archive.room_order), archive.activity
+    order = dict(archive.room_order)
 
     def carry_history(index, rows_before):
         if len(archive.places) > rows_before:
@@ -536,7 +532,13 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
                       style=styles[index], stored=stored, look=sprite_look(memory), supersede=False)
         carry_history(index, rows_before)
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
-    archive.activity = max(activity, archive.activity)
+    # Known places after the live saves: remembered first, a retired record beat its own place's live save and resume
+    # turned the live one away (code review, Dec 3).
+    for place, visit in saved.get("known", {}).items():
+        archive.remember(place, visit)
+    for i in range(first, count):
+        if not live[i] and places[i] is not None and supplies_of[i] is not None:
+            archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
 
 
 class Recordings:
@@ -708,13 +710,14 @@ def main():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     start = Path(args.start_state).read_bytes() if args.start_state else start_game(emulator)
     if player_step(settings) and not settings.player_bytes:
-        found = player_bytes(emulator, start, np.random.default_rng(args.seed), True, settings.player_per_axis)
+        # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
+        found = player_bytes(emulator, start, np.random.default_rng(0), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     if settings.player_world and settings.player_bytes:
         # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
         found = [int(b) for b in settings.player_bytes.split(",")]
-        saves = varied_saves(emulator, start, np.random.default_rng(args.seed + 1), 60, True)
+        saves = varied_saves(emulator, start, np.random.default_rng(1), 60, True)
         settings = dataclasses.replace(settings, player_x_scrolled=x_is_scrolled(emulator, saves, found[0]))
         if len(found) > 1:
             y_scrolled = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)

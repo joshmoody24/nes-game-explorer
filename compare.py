@@ -52,13 +52,12 @@ def run_once(name, label, args, wall, seed):
         if "cells" in result:
             return result["frames"], result["cells"]
     start, test = WALLS[wall]
-    subprocess.run(["tools/capped", RUN_MEMORY, "python", "-u", "go_explore.py", run, "--minutes", "60", "--seed", str(seed), "--start-state", start,
+    done = subprocess.run(["tools/capped", RUN_MEMORY, "python", "-u", "go_explore.py", run, "--minutes", "60", "--seed", str(seed), "--start-state", start,
                     "--stop-when", wall, "--max-frames", str(MAX_FRAMES)] + COMMON.split() + args.split(),
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    env={**os.environ, "PYTHONHASHSEED": "0", "LONG": "compare run", "LONG_MINUTES": str(round(RUN_MINUTES))})  # tools/capped wants whole minutes
-    if not (directory / "checkpoint.pkl.z").exists():
-        cached.parent.mkdir(parents=True, exist_ok=True)
-        cached.write_text(json.dumps({"frames": "crashed", "cells": 0}))  # e.g. killed at RUN_MEMORY: counts as not breaking the wall
+    if done.returncode or not (directory / "checkpoint.pkl.z").exists():
+        # Killed at the memory or time cap (a periodic checkpoint may exist): not cached, so a rerun tries again.
         return "crashed", 0
     with SCORING:  # one thread at a time: the emulator core is one shared library with global state (threads segfaulted)
         emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)

@@ -69,8 +69,6 @@ def test_resume_keeps_attention_history_and_room_order(run):
     saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
     live = [i for i in range(len(saved["places"])) if saved["states"].live(i)]
     archive = go_explore.resumed_archive([run], Settings(place_scheme="hand", keep_more="4217,263"), emulator)
-    # Nearly all, not all: resume can turn away a live save that another kept one at its place now beats (runs with 2
-    # workers differ in which), and its history goes with it.
-    assert 0.95 * sum(saved["times_chosen"][i] for i in live) <= sum(archive.times_chosen) > 0
-    assert 0.95 * sum(saved["children"][i] for i in live) <= sum(archive.children) > 0
+    assert sum(archive.times_chosen) == sum(saved["times_chosen"][i] for i in live) > 0
+    assert sum(archive.children) == sum(saved["children"][i] for i in live) > 0
     assert list(archive.room_order)[:len(saved["room_order"])] == list(saved["room_order"])
