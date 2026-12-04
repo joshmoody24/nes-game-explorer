@@ -26,15 +26,12 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   screen: boss-killers could travel again. FINDINGS "Game over was a dead end".
 - **Learned pool shares** (Dec 2). Attention pools get shares in proportion to their recent finds per try: 714 -> 841
   places, 9.4 -> 12.2 rooms (5 seeds). FINDINGS "Learned pool shares".
-- **Reading the player's position right** (Dec 3). Generic places climb the first shaft as often as hand-made ones:
-  5/8 vs 5/8 (10M frames), up from 0/4 that morning; but slower (median 7.7M vs 4.5M frames on passing seeds; at a
-  5M cap 1/8 vs 4/8), on seeds 1-8 that were also used for tuning, and with the y convention defaulted, not measured
-  (audit, Dec 3 late evening). Still to confirm on fresh seeds with frames-to-pass scoring. Two fixes, both generic: the scroll convention (does the
-  player's position byte count on the screen or on the background?) is decided by which reading keeps a steady gap
-  to the player's sprite, on saves where the readings disagree, instead of hit counts that flipped with the seed; and
-  the player bytes are read from the start of play with near-ties broken by the same steadiness (it now finds the
-  game's own 0x30E/0x30D with no hand input). Not yet from power-on: 14 rooms vs hand 16 at 20M frames (3 seeds).
-  Commits f34b238, 98513f6; FINDINGS "Which axis", "With conventions fixed".
+- **Reading the player's position right** (Dec 3). Generic places went from 0/4 to climbing the first shaft most of
+  the time, with no hand input: on fresh seeds 9-32 (10M frames) 16/24, median 4.9M frames on passes; hand places
+  22/24, median 4.2M ("worse", -38 px/seed, 95% -75 to -2). Not a tie (an earlier 5/8 vs 5/8 on tuning seeds was
+  luck); hand also ran 100-step tries vs generic's 50. Two generic fixes: the scroll convention decided by which
+  reading keeps a steady gap to the player's sprite (y still defaulted, not measured), and player bytes read from the
+  start of play with near-ties broken the same way. Commits f34b238, 98513f6; FINDINGS "Confirmed on fresh seeds".
 
 ## Game progress (no hand steps)
 

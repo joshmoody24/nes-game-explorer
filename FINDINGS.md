@@ -2193,3 +2193,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   8453; tops are frame-to-frame bytes. Neither singles out the item: with one pickup in the whole archive there are
   only a few edges to learn from, and the junk bytes change just as rarely. Including all 16 would make 16 copies of
   each spot, mostly for junk.
+- **Confirmed on fresh seeds (9-32, shaft, 10M):** generic (1 level, no inventory bytes) 16/24, median pass 4.9M,
+  9/24 by 5M; hand 22/24, median 4.2M, 15/24 by 5M. Verdict "worse" (-38 px/seed, 95% -75 to -2). The 5/8 vs 5/8
+  tie on seeds 1-8 didn't hold up; MILESTONES corrected. Confound remains: hand ran 100-step tries, generic 50.
