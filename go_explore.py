@@ -39,7 +39,7 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
 from metroid import progress_key, start_game
-from places import is_record, measure, room_of, value
+from places import SCREEN, is_record, measure, room_of, value
 from storage import StateStore
 from progress import Progress
 
@@ -88,6 +88,8 @@ class Archive:
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
+    frontier_pool: bool = False  # experiment: a pool of grid saves next to unreached cells (see pools)
+    cell_px: int = 16  # px per grid cell, to name a neighbour cell's screen
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -264,6 +266,13 @@ class Archive:
         pools = []
         record = np.array([is_record(p) for p in self.places]) & alive
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
+        if self.frontier_pool:
+            # What a person does with a map: go back to the edge of what they've seen. A grid save with a neighbouring
+            # cell nobody has reached is on that edge (walls never get reached, so their cells stay; the learned share
+            # turns the pool down if trying there stops paying).
+            edge = np.array([alive[i] and not record[i] and self.on_edge(p) for i, p in enumerate(self.places)])
+            if edge.any():
+                kinds.append(("frontier", edge))
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))
@@ -271,6 +280,17 @@ class Archive:
         pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
         return [(name, share / total, members, within) for name, share, members, within in pools]
+
+    def on_edge(self, place):
+        """Whether a grid place ("scroll", screen x, screen y, cell x, cell y, ...) has a side neighbour no save reached."""
+        if place is None or place[0] != "scroll":
+            return False
+        cx, cy, rest = place[3], place[4], place[5:]
+        for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+            neighbour = ("scroll", nx * self.cell_px // SCREEN, ny * self.cell_px // SCREEN, nx, ny) + rest
+            if neighbour not in self.index and neighbour not in self.known:
+                return True
+        return False
 
     def credit(self, pool, new_places):
         """A try from pool found new_places: what learned shares follow. Older results fade (SHARE_MEMORY tries), so
@@ -559,6 +579,7 @@ def save_furthest(run_dir, archive, emulator):
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
+    archive.frontier_pool = args.frontier_pool
 
 
 def parse_arguments():
@@ -569,6 +590,7 @@ def parse_arguments():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
+    parser.add_argument("--frontier-pool", action="store_true", help="experiment: a pool of grid saves next to unreached cells")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
