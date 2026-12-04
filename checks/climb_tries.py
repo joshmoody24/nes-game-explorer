@@ -14,6 +14,7 @@ from emulator import Emulator
 from explorers import ROM
 from metroid import MAP_X, MAP_Y, ROOM_Y
 
+SETTLE = 60  # idle steps before the tries
 STYLES = {  # name: (steps, keep the last button with probability between keep - spread and keep)
     "explorer now (50 steps, keep 0.90-0.99)": (50, 0.99, 0.09),
     "100 steps, keep 0.90-0.99": (100, 0.99, 0.09),
@@ -53,7 +54,10 @@ def tries(task):
 
 
 if __name__ == "__main__":
-    state = open(sys.argv[1], "rb").read()
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator.load(open(sys.argv[1], "rb").read())
+    emulator.run(0, FRAMES_PER_STEP * SETTLE)  # the bench saves sit mid door transition: wait until play resumes
+    state = emulator.save()
     count = int(sys.argv[2]) if len(sys.argv) > 2 else 600
     with get_context("spawn").Pool(6) as pool:
         for name, (steps, keep, spread) in STYLES.items():
