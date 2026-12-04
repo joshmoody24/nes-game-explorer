@@ -2338,3 +2338,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   with no resume, one real screen already shows up under 12-14 tracked screens, spread on both axes (in gen4 the
   corridor room spans tracked x -2..77 and y -9..0, though the corridor is flat). Next: find which step first splits a
   real spot into two tracked positions (replay pairs of routes to one spot and diff their tracked positions).
+- **Why one room showed up as many places: deaths.** Replaying corridor saves' routes (grading labels): the tracked
+  position jumps by hundreds to thousands of px exactly where the map reads (0,0) and then the start room: a game over,
+  START, and play restarts in the start corridor, a teleport the camera can't follow, so each death left the
+  corridor at a new tracked spot. Fix (8c172a9): after START out of an idle screen, the position restarts from the scroll,
+  as at the run's start. Same seed and budget (power-on, 30M frames): tracked screens per real map cell, median 12-14
+  -> 3 (max 19-24 -> 8); rooms 10-11 -> 17; places 12.5-14K -> 8.9K. At 20M (seeds 4-6) rooms 14/13/13, as before
+  (few deaths that early). Room anchoring by name table had been worse (30-83): reverted. Full run gen5 starts on it.
