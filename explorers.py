@@ -70,7 +70,7 @@ def screen_cell(gray, width, height, levels):
 
 
 def screen_scheme(settings):
-    """(width, height, levels, cells of context, step of the camera's move since the cell began; 0: none) of a screen
+    """(width, height, levels, cells of context, step of the camera's move since the last room load; 0: none) of a screen
     place scheme."""
     width, height, levels, *rest = (int(v) for v in settings.place_scheme.removeprefix("screen:").split(","))
     rest += [0] * (2 - len(rest))
@@ -144,6 +144,11 @@ def travelled(start_place, scroll, settings):
 
 
 CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
+
+
+def room_load(previous_scroll, scroll):
+    """Whether the camera jumped (a room load) rather than moved; a flip of exactly one name table is no jump."""
+    return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
 
 
 def moved(position, previous_scroll, scroll, block):
@@ -327,11 +332,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             place = scroll_place(at, settings) + player_part(values, settings) + extra
             room = ("room",) + tuple(p // SCREEN for p in at)
         elif uses_picture(settings):
-            before = history
             place, history = picture_place(history, emulator.gray(), settings)
             if since_step:
                 scroll_now = emulator.scroll(state)
-                since = (0, 0) if history != before else moved(since, since_scroll, scroll_now, since_step)
+                # Counted from the last room load, not the last picture change: a shaft of repeating pillars cycles
+                # through a few pictures, and resetting at each change lost the height (a shaft race went 0 for 8).
+                since = (0, 0) if room_load(since_scroll, scroll_now) else moved(since, since_scroll, scroll_now, since_step)
                 since_scroll = scroll_now
                 place = place + (tuple(v // since_step for v in since),)
         else:

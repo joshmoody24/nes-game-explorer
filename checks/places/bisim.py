@@ -68,7 +68,7 @@ def score(name, labels):
 print(f"{n} steps, {spot.max() + 1} real spots, {cell.max() + 1} real cells, frontier {in_frontier.mean():.1%} of steps")
 score("dead reckoning, 32 px", dead // 2)
 score("dead reckoning, 64 px", dead // 4)
-look = ids(backs)
+look = ids({'coarse': backs, 'medium': d['medium'], 'full': d['full']}[os.environ.get('LOOK', 'coarse')])
 score("background look", look)
 spot_on_screen = onscreen // SPOT
 score("background look + spot on screen", np.c_[look, spot_on_screen])
@@ -175,6 +175,8 @@ for rnd in range(1, 21):
     if rnd in (1, 2, 4, 8, 12, 20) or not split:
         score(f"stretch bisimulation, round {rnd}", state[sid])
         score(f"stretch bisimulation, round {rnd} + spot", np.c_[state[sid], spot_on_screen])
+        stretch_start = np.flatnonzero(new_stretch)[sid]
+        score(f"stretch bisimulation, round {rnd} + moved in stretch, 32 px", np.c_[state[sid], (dead - dead[stretch_start]) // 2])
     if not split:
         print(f"stretches stable after {rnd} rounds")
         break
