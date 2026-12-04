@@ -3,8 +3,9 @@ Which memory bytes are worth hoarding (keep_more, see explorers.supplies and bea
 save the run has kept: a fact log of how each byte changed from a save's parent to it, and in which rooms saves held
 a byte away from its value at the run's start. The list is a view of the tally, recomputed as the run goes.
 
-A byte qualifies when it changes on few parent -> child steps, mostly one way, and saves away from its start value
-sit in several rooms: items qualify; an object slot's value seen in one room doesn't. Junk that slips through costs
+A byte qualifies when saves away from its start value sit in several rooms (an object slot's value seen in one room
+doesn't), and either it's gained (changes on few parent -> child steps, almost always up: items) or it's spent
+(drops far more often than it rises, always in small steps: missiles, energy; enemy health too, which costs little). Junk that slips through costs
 little: a spot keeps the extra saves no other beats on every count (FINDINGS "Keep-more instead of place splitting").
 
 Learning from the live saves instead (a sample of parent -> child pairs both still kept) lost the items byte: a
@@ -16,6 +17,10 @@ import numpy as np
 RARE = 0.01  # changes on at most this share of parent -> child steps
 ONE_WAY = 0.9  # at least this share of its changes go the same way
 MIN_CHANGES = 2
+SPENT_RARE = 0.1  # a spendable changes on at most this share of steps (gen6: missiles 2.6%, energy tens 9.5%, units 25%)
+SPENT_RATIO = 2  # a spendable drops at least this many times as often as it is refilled
+SMALL = 16  # a change this size or less is a small step
+SMALL_SHARE = 0.99  # a spendable's changes are nearly all small steps: of gen6's 442 bytes passing the rest, 20 pass this
 MIN_ROOMS = 2  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
 
 
@@ -23,7 +28,7 @@ def new_tally(origin):
     """origin: memory at the run's start. Plain data, so checkpoints load without this module."""
     origin = np.asarray(origin, np.uint8)
     return {"origin": origin.copy(), "up": np.zeros(len(origin), np.int64), "down": np.zeros(len(origin), np.int64),
-            "steps": 0, "away": {}}
+            "small": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
 
 
 def count(tally, parent, child, room):
@@ -33,6 +38,7 @@ def count(tally, parent, child, room):
         parent = np.asarray(parent)
         tally["up"] += child > parent
         tally["down"] += child < parent
+        tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= SMALL)
         tally["steps"] += 1
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
@@ -47,20 +53,28 @@ def merged(a, b):
     away = dict(a["away"])
     for room, mask in b["away"].items():
         away[room] = mask if room not in away else away[room] | mask
+    small = np.maximum(a.get("small", 0), b.get("small", 0)) + np.zeros(len(a["up"]), np.int64)
     return {"origin": a["origin"], "up": np.maximum(a["up"], b["up"]), "down": np.maximum(a["down"], b["down"]),
-            "steps": max(a["steps"], b["steps"]), "away": away}
+            "small": small, "steps": max(a["steps"], b["steps"]), "away": away}
 
 
 def learn(tally):
-    """keep_more entries for the qualifying bytes, ascending; a byte that mostly goes down counts negated
-    ("index:-1"), so more is better either way."""
+    """keep_more entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
+    is better for both; bytes that only go down, mostly object slots, aren't listed)."""
     if tally is None or not tally["steps"]:
         return ()
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
     rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(up))
-    qualifies = (up + down >= MIN_CHANGES) & (rate <= RARE) & (one_way >= ONE_WAY) & (rooms >= MIN_ROOMS)
+    seen = (up + down >= MIN_CHANGES) & (rooms >= MIN_ROOMS)
+    gained = seen & (rate <= RARE) & (up > down) & (one_way >= ONE_WAY)  # items, tanks, capacity: go up and stay
+    # Spendables (missiles, energy): spent in many small drops, refilled now and then. More is better, as with
+    # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held
+    # none (the Nov 24 wall, again in gen5 and gen6; audit, Dec 4 ~11:00).
+    small = tally.get("small", np.zeros(len(up))) / np.maximum(up + down, 1)  # older tallies have none: nothing spent
+    spent = seen & (rate <= SPENT_RARE) & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)
+    qualifies = gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
@@ -70,4 +84,4 @@ def learn(tally):
         if key not in seen:
             seen.add(key)
             chosen.append(b)
-    return tuple(f"{b}:-1" if down[b] > up[b] else str(b) for b in chosen)
+    return tuple(str(b) for b in chosen)
