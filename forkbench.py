@@ -96,7 +96,8 @@ def race(name, arms_file, seeds, frames, workers, parallel, new_rooms):
     arms = [(line.split()[0], line.split()[1:]) for line in Path(arms_file).read_text().splitlines() if line.strip()]
     (RUNS / "fork" / name).mkdir(parents=True, exist_ok=True)
     code = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    tasks = [(arm, options, seed) for seed in seeds for arm, options in arms]  # seed by seed: arms finish side by side
+    # Seed by seed, so arms finish side by side; each arm its own seeds, so a copy of an arm is a fair check of the noise.
+    tasks = [(arm, options, seed + 1000 * k) for seed in seeds for k, (arm, options) in enumerate(arms)]
     results = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 

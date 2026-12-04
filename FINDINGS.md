@@ -2512,3 +2512,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Loop closure, fixed version, live (power-on, 40M frames, fresh seeds 80-87, thinkpad):** rooms median 15
   [16,15,14,14,15,16,15,15] vs plain 16 [18,15,18,16,17,15,15,14]. No gain; deleted from the explorer (the offline
   tools in checks/places keep looks.py). Of tonight's options only --kit-pool remains, for the per-byte pool test.
+- **Old vs new hoard rule (power-on, 100M frames, 4 workers, seeds 1-2):** old (2bfb28d) 19, 19 rooms; new
+  (4e9748d, spendables) 57, 19. gen7's 17 rooms after its first chunk was the shaft coin flip, not the rule; the rule
+  stays. Neither reached missiles by 100M frames at 4 workers.
+- **Fork bench (forkbench.py, 21c7eb7):** a snapshot of an archive just before a hard spot; forks resume it with an
+  arm's options and are scored by frames until 5 rooms the snapshot never held (forks that don't get there count
+  as "more than the budget"); arms compare by rate. First snapshot: shaft-stuck = gen7/c00 (17 rooms, stuck below
+  the first shaft). One 5M-frame fork: 87 s on 4 workers.
