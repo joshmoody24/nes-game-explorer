@@ -2647,3 +2647,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   share median 47% (gen6/c07), 29% (gen7/c00), 27% (pre/s13) vs 2.5% uniform; entropy 2.2 / 3.4 / 3.5 bits vs 5.3.
   So lineage odds already learn what the flat good-try table does; the reflex adds ~8% at best. Button choice isn't
   the shaft's bottleneck: timed jumps, one-hit enemies and attention (<1% of tries near the top) are. Not built.
+- **Attention screen, offline (checks/attention_check.py, attention_shapes.py; seconds each):** the chance the next
+  try starts within 120 px of a stuck snapshot's highest save (autopsy heights), from the real pools and merit.
+  Plain: 0.49% / 2.35% / 0.36% (pre-shaft-13 / -11 / shaft-stuck). --room-yield: 0.38 / 3.83 / 0.47%. Weighting by
+  route length (any power or rank): no better or worse (long routes are wanderers and deaths). Edge of the map
+  (a side cell nobody reached): 0.69 / 10.7 / 0.63%; freshness of the cell (first reached late) ^4: 0.68 / 8.6 /
+  0.85%; both: 0.55 / 19 / 0.59%. No simple save feature reliably singles out the climb's top; with ~180K saves and
+  66 at the top, attention spread over cells gives the frontier ~1% whatever the per-save shape. Powered-on runs to
+  100M with --room-yield were stopped in favour of this screen.

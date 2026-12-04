@@ -1,59 +1,38 @@
-"""
-Where attention would go, offline: resumes a run's archive with the run's own settings (its config.json), plus any
-overrides, and prints each pool's share and size; with --room, also the share of tries that room's saves would get.
-
-Usage: python -m checks.attention_check <run> [--room area,y,x] [--min-capacity N] [-- go_explore flags to override]
-  e.g. python -m checks.attention_check ac-m42/c03 --room 2,29,9 -- --fade-power 1
-"""
-import argparse
-import json
-import os
-import sys
-from pathlib import Path
-
+"""Where would tries go? For a snapshot, the chance the next try starts near the top of the climb (within 120 px of
+the archive's highest save, by the autopsy's true heights), with each attention option off and on. No emulation."""
+import json, os, sys
 import numpy as np
-
-import go_explore
 from emulator import Emulator
-from explorers import ROM
-
-# config.json keys that aren't go_explore flags
-NOT_FLAGS = {"name", "start_state", "resume", "resume_after", "minutes", "workers", "seed", "keep_saves", "max_frames", "segments", "stop_when", "record", "prefetch"}
+from explorers import ROM, Settings
+from go_explore import resumed_archive
 
 
-def flags_of(config):
-    """A run's config.json as go_explore command-line flags."""
-    flags = []
-    for key, value in config.items():
-        if key in NOT_FLAGS or value is None or value is False or value == "":
-            continue
-        flag = "--" + key.replace("_", "-")
-        flags += [flag] if value is True else [flag, str(value)]
-    return flags
+def start_chances(archive):
+    chance = np.zeros(len(archive.places))
+    for _, share, members, within in archive.pools():
+        chance[members] += share * within
+    return chance
 
 
 def main():
-    own, _, overrides = " ".join(sys.argv[1:]).partition(" -- ")
-    parser = argparse.ArgumentParser()
-    parser.add_argument("run")
-    parser.add_argument("--room", help="area,y,x")
-    parser.add_argument("--min-capacity", type=int, default=0, help="with --room: only saves with at least this missile capacity / 5")
-    args = parser.parse_args(own.split())
-    config = json.loads((Path("runs") / args.run / "config.json").read_text())
-    sys.argv = ["go_explore.py", "x", "--start-state", config.get("start_state") or "cache/power-on.state"] + flags_of(config) + overrides.split()
-    explore_args, settings = go_explore.parse_arguments()
-    archive = go_explore.resumed_archive([args.run], settings, Emulator(os.environ["QUICKNES_CORE"], ROM))
-    go_explore.configure_archive(archive, explore_args)
-    print(f"{args.run}: {len(archive.places)} saves, {int(np.array(archive.active).sum())} live")
-    chance = np.zeros(len(archive.places))
-    for name, share, members, within in archive.pools():
-        chance[members] += share * within
-        print(f"  pool {name:9s} share {share:6.1%} over {len(members)} saves")
-    if args.room:
-        room = tuple(int(v) for v in args.room.split(","))
-        target = np.array([p is not None and not go_explore.is_record(p) and go_explore.room_of(p) == room and len(p) >= 8 and p[7] >= args.min_capacity
-                           for p in archive.places])
-        print(f"  room {room}: {target.sum()} saves ({target.mean():.3%} of rows) get {chance[target].sum():.3%} of tries")
+    name = sys.argv[1]
+    heights = [json.loads(l) for l in open(f"runs/autopsy_shaft/bench_{name}.heights.jsonl")]
+    top = max(h["settled"] for h in heights)
+    near_top = {tuple(h["place"]) for h in heights if h["settled"] >= top - 120}
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    archive = resumed_archive([f"bench/{name}"], Settings(), emulator)
+    rows = np.array([p is not None and tuple(p) in near_top for p in archive.places])
+    line = [f"{name}: {rows.sum()} saves near the top ({top} px)"]
+    for option in sys.argv[2:]:
+        setattr(archive, option, False)
+    for option in [None] + sys.argv[2:]:
+        if option:
+            setattr(archive, option, True)
+        chance = start_chances(archive)
+        line.append(f"{option or 'plain'} {chance[rows].sum():.2%}")
+        if option:
+            setattr(archive, option, False)
+    print("; ".join(line), flush=True)
 
 
 if __name__ == "__main__":
