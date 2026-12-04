@@ -66,6 +66,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms):
     run = f"fork/{name}/{arm}-s{seed}"
     run_dir = RUNS / run
     shutil.rmtree(run_dir, ignore_errors=True)
+    run_dir.parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, "-u", "go_explore.py", run, "--resume", f"bench/{name}", "--store", str(run_dir / "states.bin"),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
