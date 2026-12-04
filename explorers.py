@@ -412,8 +412,13 @@ def worker(connection, settings, seed, index):
     tasks = queue.SimpleQueue()
 
     def read_tasks():
-        while (task := connection.recv()) is not None:
-            tasks.put(task)
+        # The main process gone (killed, not closed) ends the worker too: waiting forever on a dead pipe left ~60
+        # orphaned workers holding 30 GB on the unit (Dec 4).
+        try:
+            while (task := connection.recv()) is not None:
+                tasks.put(task)
+        except (EOFError, OSError):
+            pass
         tasks.put(None)
     threading.Thread(target=read_tasks, daemon=True).start()
     # EXPLORER_PROFILE=<file>: worker 0 profiles itself, saving every 100 tasks (workers are killed, never exit cleanly).
