@@ -11,7 +11,7 @@ few iterations:
   (MIN_SEEDS_BETTER seeds), worse once it does from below, or no difference once it fits inside +-10% of the
   baseline's mean (both MIN_SEEDS_SETTLE seeds). Settled pairs stop running; MAX_SEEDS caps the rest.
 Usage: python compare.py <name> "baseline=<args>" "arm1=<args>" ["arm2=<args>" ...] -- [wall ...]
-Env: COMPARE_PARALLEL (runs at once, default 15), COMPARE_ROUND (seeds per round, default 4), COMPARE_MAX_SEEDS (32),
+Env: COMPARE_PARALLEL (runs at once, default 15), COMPARE_ROUND (seeds per round, default 4), COMPARE_MAX_SEEDS (32), COMPARE_FIRST_SEED (1),
 BENCH_MAX_FRAMES (cap per wall run, default 2e6).
 """
 import json, os, shutil, subprocess, sys, threading, time
@@ -30,6 +30,8 @@ PARALLEL = int(os.environ.get("COMPARE_PARALLEL", 15))
 SCORING = threading.Lock()
 ROUND = int(os.environ.get("COMPARE_ROUND", 4))  # seeds per round; every (arm, wall) is judged after each
 MAX_SEEDS = int(os.environ.get("COMPARE_MAX_SEEDS", 32))
+# Claims are confirmed on seeds not used while tuning (audit, Dec 3): tuning used 1-8.
+FIRST_SEED = int(os.environ.get("COMPARE_FIRST_SEED", 1))
 MIN_SEEDS_BETTER, MIN_SEEDS_SETTLE = 6, 8  # "better" needs fewer: a wrong "better" gets caught by the next experiment
 MARGIN_SHARE = 0.1  # a score difference under 10% of the baseline's mean isn't worth having
 MAX_FRAMES = int(float(os.environ.get("BENCH_MAX_FRAMES", 2e6)))
@@ -90,7 +92,7 @@ def preflight(name, arms, walls):
         minutes = MAX_FRAMES / speed / 60
         config = json.loads((run / "config.json").read_text())
         # What the arm actually ran with: a forced byte once ran with undetected conventions unnoticed (Dec 3).
-        reads = {k: config[k] for k in ("player_bytes", "player_x_scrolled", "player_y_screen", "true_world", "conventions", "code") if config.get(k)}
+        reads = {k: config[k] for k in ("player_bytes", "player_x_scrolled", "player_y_screen", "conventions", "code") if config.get(k)}
         print(f"preflight {label}: ok, ~{speed:,.0f} frames/s with startup, {MAX_FRAMES / 1e6:.0f}M frames in ~{minutes:.0f} of {RUN_MINUTES:.0f} min; {reads}", flush=True)
         if minutes > RUN_MINUTES:
             sys.exit(f"preflight: arm {label} would need ~{minutes:.0f} min per run, over the {RUN_MINUTES:.0f} min cap (COMPARE_RUN_MINUTES)")
@@ -120,7 +122,7 @@ if __name__ == "__main__":
         open_pairs = [(label, wall) for label in rivals for wall in walls if (label, wall) not in verdicts]
         if not open_pairs:
             break
-        seeds = range(1 + round_ * ROUND, 1 + (round_ + 1) * ROUND)
+        seeds = range(FIRST_SEED + round_ * ROUND, FIRST_SEED + (round_ + 1) * ROUND)
         open_walls = sorted({wall for _, wall in open_pairs}, key=walls.index)
         jobs = [(label, wall, seed) for seed in seeds for wall in open_walls
                 for label in [baseline] + [l for l in rivals if (l, wall) in open_pairs]]
