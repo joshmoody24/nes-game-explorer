@@ -2169,3 +2169,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   band of past tries finds 5-9% per try. So pruning or attention by measured yield has nothing to work with while
   nearly every try "finds" something: with 16 px cells at 4 levels a new place is cheap, and the signal is flat.
   What counts as a find has to mean more before yield can steer anything.
+- **1 grid level vs 4 on the shaft (8 seeds, 10M):** 1 level passed 6/8 (frames to pass 1.6, 2.0, 4.9, 6.6, 6.8,
+  8.5M), 4 levels 5/8 (2.1, 6.9, 7.7, 7.8, 9.6M); +20 px/seed, undecided. With power-on (1 level 13/9/14 vs 14/14/15,
+  one bad seed; hand had a 9 too) there's no sign the extra levels earn their complexity: removing them.
