@@ -26,6 +26,7 @@ from emulator import Emulator
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
+from places import SCREEN, room_of
 from progress import Progress
 
 ROM = "roms/metroid.nes"
@@ -99,7 +100,6 @@ def picture_place(history, gray, settings):
     return screen_place(history, gray, settings)
 
 
-SCREEN = 256  # px: the room of a scrolling place, what records count in
 SCROLL_RANGE = (512, 480)  # the picture chip scrolls over two name tables each way: 2 x 256 wide, 2 x 240 tall
 
 
@@ -138,7 +138,7 @@ def travelled(start_place, scroll, settings):
     if start_place[0] != "scroll":
         return scroll
     block = scroll_block(settings)
-    return tuple(b * block + s % block for b, s in zip(start_place[1:], scroll))
+    return tuple(b * block + s % block for b, s in zip(start_place[3:5], scroll))
 
 
 CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
@@ -155,8 +155,10 @@ def moved(position, previous_scroll, scroll, block):
 
 
 def scroll_place(position, settings):
+    """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records, room order and
+    focused chunks count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
     block = scroll_block(settings)
-    return ("scroll",) + tuple(p // block for p in position)
+    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // block for p in position)
 
 
 def place_of_state(emulator, state, settings):
@@ -168,13 +170,6 @@ def place_of_state(emulator, state, settings):
     emulator.load(state)
     emulator.run(0, 1, picture=True)
     return picture_place((), emulator.gray(), settings)[0]
-
-
-def room_of(place):
-    """The coarse part of a place: what record places and layer rules count as one room."""
-    if place[0] == "record":
-        return place[1]
-    return place if place[0] in ("screen", "scroll") else tuple(place[:3])
 
 
 @dataclass

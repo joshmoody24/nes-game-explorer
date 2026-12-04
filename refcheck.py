@@ -18,7 +18,9 @@ import checkpoints
 # 2026-12-03, generic places became the defaults (Josh: hand places aren't the truth); no --keep-more: -> 508 a1edba51e2b4f3d5.
 # 2026-12-03 night, hoarded bytes are learned from the run (sampled pairs, a list that only grows, kept across
 # resumes): -> 744 dc46194d078060a4.
-REFERENCE = "744 saves dc46194d078060a4"
+# 2026-12-03 late night, grid places carry their screen again (room order and focus counted 16 px cells as rooms):
+# -> 744 982a085715a9133c (same saves, places spelled with the screen).
+REFERENCE = "744 saves 982a085715a9133c"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

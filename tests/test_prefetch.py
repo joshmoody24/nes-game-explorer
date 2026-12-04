@@ -21,7 +21,7 @@ def test_two_tasks_per_worker_with_full_update_batches():
     try:
         for _ in range(2):
             for worker in range(2):
-                explorers.send(worker, 0, start, 0, ("scroll", 0, 0), None, None, updates)
+                explorers.send(worker, 0, start, 0, ("scroll", 0, 0, 0, 0), None, None, updates)
         results = 0
         while results < 4:
             assert wait(explorers._connections, timeout=60), "no result within a minute: deadlocked"

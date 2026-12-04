@@ -29,7 +29,7 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
     # have thousands of quiet measures, so a fight is one of those.
     fight = [record(v) for v in [96, 90, 80, 70, 60, 50, 13, 40, 45, 55, 65, 75]]
     quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]  # one record each
-    spots = [("scroll", 3, 2), ("scroll", 4, 2)]
+    spots = [("scroll", 0, 0, 3, 2), ("scroll", 0, 0, 4, 2)]
     places = fight + quiet + spots
     n = len(places)
     kept = {places[i] for i in most_valuable(places, [0] * n, [0] * n, [0] * n, budget=8)}
@@ -39,5 +39,5 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
 
 
 def test_pruning_keeps_everything_within_budget():
-    places = [record(v) for v in range(5)] + [("scroll", 3, 2)]
+    places = [record(v) for v in range(5)] + [("scroll", 0, 0, 3, 2)]
     assert most_valuable(places, [0] * 6, [0] * 6, [0] * 6, budget=100) == set(range(6))

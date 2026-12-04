@@ -16,9 +16,16 @@ def is_record(place):
     return place[0] == "record"
 
 
+SCREEN = 256  # px: a scrolling place's room, what records count in
+
+
 def room_of(place):
-    """The room a place is in, a record's room included."""
-    return tuple(place[1])[:3] if is_record(place) else tuple(place[:3])
+    """The room a place is in, a record's room included: ("room", screen x, screen y) for scroll places."""
+    if is_record(place):
+        return tuple(place[1])[:3]
+    if place[0] == "scroll":
+        return ("room",) + tuple(place[1:3])
+    return place if place[0] == "screen" else tuple(place[:3])
 
 
 def measure(record):

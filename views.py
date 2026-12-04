@@ -8,6 +8,8 @@ Facts come from a save: its memory (Emulator.view), the PPU scroll, and its came
 """
 from dataclasses import dataclass
 
+from places import SCREEN
+
 @dataclass(frozen=True)
 class Facts:
     memory: object  # Emulator.view of the state
@@ -31,4 +33,5 @@ class Grid:
         return tuple(c + o for c, o in zip(facts.camera, on_screen + [0] * (2 - len(on_screen))))
 
     def __call__(self, facts):
-        return [("scroll",) + tuple(p // self.block for p in self.world(facts))]
+        at = self.world(facts)
+        return [("scroll",) + tuple(p // SCREEN for p in at) + tuple(p // self.block for p in at)]
