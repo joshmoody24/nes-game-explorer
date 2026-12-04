@@ -19,6 +19,7 @@ import ctypes
 import dataclasses
 
 import checkpoints
+from chains import Chains
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
 import shutil
@@ -603,8 +604,8 @@ def parse_arguments():
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept unless --own-store")
     parser.add_argument("--own-store", action="store_true", help="with --resume: copy the resumed states into --store (a fork: two runs appending to one file corrupt each other silently)")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
-    parser.add_argument("--depth", type=float, default=0.0, help="experiment: chance a worker whose try found new ground tries next from the newest save it found")
-    parser.add_argument("--patience", type=int, default=1, help="with --depth: tries that find nothing before a chain gives up")
+    parser.add_argument("--depth", type=float, default=0.0, help="experiment: chance a worker with a chain (chains.py) tries from it instead of the archive")
+    parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
@@ -748,19 +749,20 @@ def main():
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
-    follow = [None] * explorers.count  # per worker: (its chain's newest save, misses left) (--depth)
+    chains = Chains(explorers.count, args.patience)
+
+    def live_rows(place):
+        return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
 
     def assign(worker_index):
-        # Depth over breadth (Josh): a worker whose try just found new ground keeps going from there. A try that finds
-        # nothing costs the chain one of its --patience misses (a ledge's next jump came 1 in 20-30 tries from it, FINDINGS
-        # "Why rung forks never left the shaft"); out of misses, the worker chooses from the archive again.
-        head = follow[worker_index]
-        if args.depth and head is not None and head[1] > 0 and archive.states.live(head[0]) and rng.random() < args.depth:
-            index = head[0]
+        # --depth P: with chance P a worker with a chain tries from it (chains.py); otherwise from the archive, and the
+        # chain waits.
+        head = chains.head(worker_index, live_rows, archive.times_chosen) if args.depth else None
+        if head is not None and rng.random() < args.depth:
+            index = head
             archive.times_chosen[index] += 1
             archive.last_pool = "depth"
         else:
-            follow[worker_index] = None
             index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool))
         explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
@@ -780,7 +782,7 @@ def main():
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "pools (tries, new places)": dict(pool_results)} | progress.summary()
+                "pools (tries, new places)": dict(pool_results)} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     with open(run_dir / "metrics.jsonl", "a") as metrics:
@@ -804,8 +806,6 @@ def main():
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
-                    if outcomes[-1] == "new":
-                        follow[worker_index] = (len(archive.places) - 1, args.patience)  # found in order: the last is furthest along
                     if outcomes[-1]:
                         state = zlib.decompress(stored)
                         hoard.count(archive.tally, parent_memory, emulator.memory(state), room_of(place))
@@ -817,8 +817,8 @@ def main():
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
-                if pool == "depth" and not new_places and follow[worker_index] is not None:
-                    follow[worker_index] = (follow[worker_index][0], follow[worker_index][1] - 1)
+                if args.depth:
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome])
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
