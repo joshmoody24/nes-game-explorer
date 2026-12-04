@@ -2284,3 +2284,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   relearns 2-2.6 s. On a seed that reached 13 rooms the items byte was learned at 1M frames and kept (19 of 20
   relearns); 4929 live saves held the Morph Ball, spread over every corridor room and into the shaft (rows 14-15,
   x=11): the item problem is solved there and the run is now limited by the shaft climb. gen3 started on 201db41.
+- **gen3, first chunks:** rooms 15 (c00) -> 16 (f00) -> 17 (c01), but relearning ate the run: the list changed at
+  every relearn (80/84, 59/59, 49/49), each change recomputing every live save: 218 s, 288 s and 318 s of 600 s
+  chunks; speed fell 138K -> 96K -> 79K fps. Worse, the items byte dropped out of 20 of 49 relearns in c01 (and 20
+  of 59 in f00), and each time the holders compete with saves without the item again. So wobbling hurts (Josh's
+  condition): a byte now joins after being learned 2 relearns in a row and leaves after 5 misses in a row
+  (hoard.steadied; streaks kept across resume and focus subsets; test in tests/test_hoard.py). gen3 moves to it at
+  its next chunk.

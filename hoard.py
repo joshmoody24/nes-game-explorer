@@ -32,3 +32,23 @@ def learn(memories, parents, screens):
     # A byte that mostly goes down counts negated (keep_more's "index:scale"), so more is better either way.
     return tuple(f"{b}:-1" if down[b] > up[b] else str(b) for b, s in zip(candidates, spread) if s >= MIN_SCREENS)
 
+
+
+ENTER_AFTER = 2  # learned this many relearns in a row before a byte joins the list
+LEAVE_AFTER = 5  # missing this many in a row before it leaves
+
+
+def steadied(current, learned, streaks):
+    """The list after a relearn, with hysteresis: a relearned list changed at every relearn, which recomputed every
+    save each time (half of a 10-minute chunk) and dropped the items byte in 20 of 49 relearns, each time letting saves
+    without the item beat the holders (gen3, Dec 3). streaks: entry -> consecutive relearns it has been learned (> 0)
+    or missed (< 0); updated in place."""
+    entries = [e for e in current.split(",") if e]
+    for e in set(learned) | set(entries) | set(streaks):
+        was = streaks.get(e, 0)
+        streaks[e] = max(was, 0) + 1 if e in learned else min(was, 0) - 1
+    kept = [e for e in entries if streaks[e] > -LEAVE_AFTER]
+    joined = sorted((e for e in learned if e not in kept and streaks[e] >= ENTER_AFTER), key=lambda e: int(e.partition(":")[0]))
+    for e in [e for e, s in streaks.items() if s <= -LEAVE_AFTER and e not in kept]:
+        del streaks[e]
+    return ",".join(kept + joined)

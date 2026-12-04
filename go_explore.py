@@ -87,6 +87,7 @@ class Archive:
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
+    hoard_streaks: dict = field(default_factory=dict)  # see hoard.steadied
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     records_per_measure: list = field(default_factory=list)  # per measure: records it has set
@@ -407,6 +408,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     # The latest merged run's list wins (a focused chunk learned after the chunk it came from); rows already in the
     # archive are recomputed to it (code review, Dec 3 night: mixed lists turned savers of a new byte away).
     settings = adopt_hoarded(archive, saved.get("hoarded", ""), settings, emulator)
+    archive.hoard_streaks = dict(saved.get("hoard_streaks", {}))
     width = len(hoarded(settings))
     # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
     saved_parents = saved.get("parents") or [-1] * count
@@ -598,7 +600,7 @@ def relearn_keep(archive, settings, explorers, emulator, rng):
     memories = np.array([emulator.memory(zlib.decompress(archive.states[i])) for i in rows])
     parents = np.r_[np.arange(len(children)) + len(children), np.full(len(children), -1)]
     screens = [None if archive.positions[i] is None else (archive.positions[i][0] // 256, archive.positions[i][1] // 240) for i in rows]
-    keep_more = ",".join(hoard.learn(memories, parents, screens))
+    keep_more = hoard.steadied(archive.hoarded, hoard.learn(memories, parents, screens), archive.hoard_streaks)
     changed = keep_more != archive.hoarded
     if changed:
         settings = adopt_hoarded(archive, keep_more, settings, emulator)
