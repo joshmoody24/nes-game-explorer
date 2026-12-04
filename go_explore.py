@@ -15,7 +15,9 @@ for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_variable, "1")
 
 import argparse
+import ast
 import ctypes
+import pickle
 import dataclasses
 
 import checkpoints
@@ -28,6 +30,7 @@ import shutil
 import sys
 import time
 import zlib
+from bisect import bisect_left
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -541,6 +544,122 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
             archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
 
 
+def archive_from_facts(connection, run, settings, emulator, store):
+    """
+    A run's archive rebuilt from its facts (facts.py), as resumed_archive rebuilds one from a checkpoint: its live saves
+    offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
+    that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
+    States are copied into a new store at store.
+    """
+    query = lambda sql: connection.execute(sql, (run,)).fetchall()
+    hoardings = dict(query("SELECT id, list FROM hoardings WHERE run = ?"))
+    current = hoardings[max(hoardings)] if hoardings else settings.keep_more
+    saves = {row: rest for row, *rest in query("SELECT row, place, x, y, parent, replaces, generation, tail, supplies, hoarding, look, style, "
+                                                "found_at_frames FROM saves WHERE run = ? ORDER BY row")}
+    place = {row: ast.literal_eval(s[0]) for row, s in saves.items()}
+    retired = {row for row, in query("SELECT row FROM retirements WHERE run = ?")}
+    with_state = {row for row, in query("SELECT row FROM states WHERE run = ?")}
+    candidates = [row for row in saves if row not in retired and row in with_state]
+
+    # Attention history: per save, its tries (how many; when each finished one ended, whether it found new places,
+    # whether it died) and its children by row.
+    chosen, ended, children = Counter(), {}, {}
+    for start, end, new_places, died in query("SELECT start, frames_at_end, new_places, died FROM tries WHERE run = ?"):
+        chosen[start] += 1
+        if end is not None:
+            ended.setdefault(start, []).append((end, new_places > 0, bool(died)))
+    for row, s in saves.items():
+        if s[3] is not None:
+            children.setdefault(s[3], []).append(row)
+
+    def counts(j, found_at=math.inf, row=math.inf):
+        """j's [times chosen, children, productive tries, deaths] before a save found at found_at (frames) and row.
+        A retired save is never chosen again, but tries already under way from it still end and find saves."""
+        ends = [e for e in ended.get(j, []) if e[0] < found_at]
+        return [chosen[j], bisect_left(children.get(j, []), row), sum(e[1] for e in ends), sum(e[2] for e in ends)]
+
+    inherited, history = {}, {}
+    for row, s in saves.items():
+        j, found_at = s[4], s[11]
+        inherited[row] = [0] * 4 if j is None else [a + b for a, b in zip(counts(j, math.inf if found_at is None else found_at, row), inherited[j])]
+        history[row] = [a + b for a, b in zip(counts(row), inherited[row])]
+
+    rows, candidate = list(saves), set(candidates)
+    position_of = {row: k for k, row in enumerate(rows)}
+    stateless = [place[row] for row in rows if row not in candidate]
+    kept = most_valuable([place[row] if row in candidate else None for row in rows], [saves[row][5] for row in rows],
+                         [history[row][0] for row in rows], [history[row][1] for row in rows], KEEP_SAVES, stateless)
+    live = [row for row in candidates if position_of[row] in kept]
+    live_set = set(live)
+
+    archive = Archive(states=StateStore(store), run=run)
+    archive.hoarded = current
+    archive.tally = saved_tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
+    for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):
+        adopt_anchor(archive, look, ast.literal_eval(origin))
+    # A save's route is its parent's plus its tail: the live saves' routes and their beginnings.
+    needed = set()
+    for row in live:
+        while row is not None and row not in needed:
+            needed.add(row)
+            row = saves[row][3]
+    route_of = {}
+    for row in sorted(needed):
+        tail, parent = saves[row][6], saves[row][3]
+        if tail is not None:
+            route_of[row] = archive.routes.add(route_of[parent] if parent is not None else ROOT, tail)
+    settings = dataclasses.replace(settings, keep_more=current)
+    archive.retired_rows += [row for row in candidates if row not in live_set]
+    new_index = {}
+    for row in live:
+        _, x, y, parent, _, generation, _, held, hoarding, look, style, _ = saves[row]
+        state = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
+        held = held_under(tuple(np.frombuffer(held, "<f8").tolist()), entries(hoardings.get(hoarding, current)), entries(current),
+                          lambda: supplies(emulator.memory(zlib.decompress(state)), settings))
+        archive.generation = generation
+        if look is None:  # the start save is offered without one
+            look = sprite_look(emulator.view(zlib.decompress(state)))
+        archive.offer(place[row], None, held, path=route_of.get(row), position=None if x is None else (x, y), style=style,
+                      stored=state, look=look, supersede=False, row=row)
+        new_index[row] = len(archive.places) - 1
+        archive.parents[-1] = new_index.get(parent, -1)
+        for name, value in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
+            getattr(archive, name)[-1] = value
+
+    # Rooms by latest activity, as offer orders them: a room moves to the end at each new map place found there.
+    order, activity = {}, 0
+    for row, s in saves.items():
+        if s[4] is None and not is_record(place[row]):
+            activity += 1
+            order.pop(room_of(place[row]), None)
+            order[room_of(place[row])] = activity
+    archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
+    archive.activity = max(archive.activity, activity)
+    lengths = {}
+    for row, s in saves.items():
+        parent, tail = s[3], s[6]
+        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[parent] if parent is not None else 0) + len(tail))
+    for row in saves:
+        if row not in live_set:
+            held = tuple(np.frombuffer(saves[row][7], "<f8").tolist())
+            archive.remember(place[row], (carried(held, entries(hoardings.get(saves[row][8], current)), entries(current)), lengths[row]))
+    return archive
+
+
+def held_under(held, old, new, read):
+    """A live save's supplies under hoarded list old, under list new: the same, picked out when new only drops bytes,
+    or read from its state."""
+    if old == new:
+        return held
+    position = {e: k for k, e in enumerate(old)}
+    return tuple(held[position[e]] for e in new) if all(e in position for e in new) else read()
+
+
+def saved_tally(connection, run):
+    found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
+    return found and pickle.loads(zlib.decompress(found[0]))
+
+
 class Recordings:
     """
     Button sequences of sampled segments, saved as trajectories.npz: for recording i, the segment started
@@ -626,7 +745,7 @@ def parse_arguments():
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=0.0, help="experiment: chance a worker with a chain (chains.py) tries from it instead of the archive")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
-    parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
+    parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
@@ -694,8 +813,7 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     settings = dataclasses.replace(settings, keep_more=keep_more)
     if keep_more == archive.hoarded:
         return settings
-    old = [e for e in archive.hoarded.split(",") if e and e != "none"]
-    new = [e for e in keep_more.split(",") if e and e != "none"]
+    old, new = entries(archive.hoarded), entries(keep_more)
     archive.hoarded = keep_more
     position = {e: k for k, e in enumerate(old)}
     if all(e in position for e in new):
@@ -707,13 +825,19 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             archive.supplies[i] = recompute(i)
-    # Pruned history keeps its values for bytes still listed and gets +inf for new ones: all-inf made every pruned
-    # place unbeatable, even by a save holding more of an old byte (code review, Dec 4).
-    def carried(held):
-        value = dict(zip(old, held))
-        return tuple(value.get(e, math.inf) for e in new)
-    archive.known = {place: (carried(held), length) for place, (held, length) in archive.known.items()}
+    archive.known = {place: (carried(held, old, new), length) for place, (held, length) in archive.known.items()}
     return settings
+
+
+def entries(keep_more):
+    return [e for e in keep_more.split(",") if e and e != "none"]
+
+
+def carried(held, old, new):
+    """Pruned history's supplies under hoarded list old, under list new: values for bytes still listed and +inf for new
+    ones (all-inf made every pruned place unbeatable, even by a save holding more of an old byte; code review, Dec 4)."""
+    value = dict(zip(old, held))
+    return tuple(value.get(e, math.inf) for e in new)
 
 
 def relearn_keep(archive, settings, explorers, emulator):
@@ -757,6 +881,10 @@ def main():
               f"{settings.player_y_screen} ({args.conventions})", flush=True)
     run_dir, config = prepare_run_dir(args, settings)
     connection = facts.connect(args.facts)
+    resumed_run = int(args.resume) if args.resume and args.resume.isdigit() else None
+    if resumed_run is not None:
+        assert args.run_id in (None, resumed_run), "--resume <run id> continues that run"
+        args.run_id = resumed_run
     if args.run_id is None:
         kind, detail = start_of(args)
         run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name, settings=config,
@@ -768,7 +896,8 @@ def main():
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store, run)
+        archive = (archive_from_facts(connection, run, settings, emulator, args.store or run_dir / "states.bin") if resumed_run is not None else
+                   resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store, run))
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
