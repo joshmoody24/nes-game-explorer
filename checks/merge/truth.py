@@ -17,18 +17,23 @@ from pathlib import Path
 
 from checks.merge.common import emulator, in_corridor, label, load
 from controls import FRAMES_PER_STEP, actions
-from explorers import SCROLL_RANGE
+from explorers import CUT, SCROLL_RANGE
 from metroid import GAME_MODE, GAME_OVER, PLAYING
 from routes import ROOT, Routes
 
 TRUE_CUT = 64
 
 
+FAST = Counter()  # (axis, move) for counted moves over the explorer's CUT
+
+
 def track(position, previous_scroll, scroll):
-    def step(p, q, s, r):
+    def step(axis, p, q, s, r):
         move = (s - q + r // 2) % r - r // 2
+        if CUT < abs(move) <= TRUE_CUT:
+            FAST[axis, move] += 1
         return p + (move if abs(move) <= TRUE_CUT else (move + 8) % 16 - 8)
-    return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
+    return tuple(step(axis, p, q, s, r) for axis, p, q, s, r in zip("xy", position, previous_scroll, scroll, SCROLL_RANGE))
 
 
 if __name__ == "__main__":
@@ -92,3 +97,5 @@ if __name__ == "__main__":
         if in_corridor(label(emu.memory(zlib.decompress(data["states"][i])))):
             corridor_y[truth[i][1]] += 1
     print(f"corridor saves by true camera y: {corridor_y.most_common(10)}")
+    print(f"steps whose camera move is over the explorer's CUT ({CUT}) and counted here: {sum(FAST.values())} of {done}: "
+          f"{sorted(FAST.items(), key=lambda kv: -kv[1])[:12]}")

@@ -64,6 +64,8 @@ class Mosaic:
         return both, float((a == b)[known].mean()) if both else 0.0
 
 
+MAX_SPOTS = 10  # looks seen at more dead-reckoned spots are not distinctive enough to anchor a merge
+
 RINGS = {1: [(1, 0), (-1, 0), (0, 1), (0, -1)], 2: [(2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (1, -1), (-1, 1), (-1, -1)]}
 
 
@@ -181,11 +183,16 @@ if __name__ == "__main__":
                 d = (ob[0] - oa[0], ob[1] - oa[1])
                 verdict = truth(true_of[look, oa].most_common(1)[0][0], true_of[look, ob].most_common(1)[0][0],
                                 la.most_common(1)[0][0], lb.most_common(1)[0][0])
-                candidates.append((oa, d, verdict, (la, lb, true_of[look, oa], true_of[look, ob])))
+                candidates.append((oa, d, verdict, (la, lb, true_of[look, oa], true_of[look, ob]), len(at[look])))
     print(f"{len(at)} distinct looks; {len(candidates)} candidate pairs: {dict(Counter(c[2] for c in candidates))}")
     # Pairs whose offset is under one screen in both axes overlap their own neighbourhood; keep them, they are the
     # shaft's 16 px drift.
-    scored = [(o, d, t, labs, evidence(tiles, o, d)) for o, d, t, labs in candidates]
+    # A look seen at many spots is a menu or a repeating stretch (a game-over screen sits wherever Samus died).
+    print("truth by how many dead-reckoned spots show the look:")
+    for low, high in ((2, 2), (3, 4), (5, 10), (11, 50), (51, 10 ** 9)):
+        print(f"  {low}-{high}: {dict(Counter(c[2] for c in candidates if low <= c[4] <= high))}")
+    scored = [(o, d, t, labs, evidence(tiles, o, d)) for o, d, t, labs, spots in candidates if spots <= MAX_SPOTS]
+    print(f"kept {len(scored)} candidates from looks seen at <= {MAX_SPOTS} spots: {dict(Counter(c[2] for c in scored))}")
     print("evidence (ring 1 agree/disagree/unknown, ring 2 ...) by truth, most common:")
     for kind in ("same", "wrong", "not playing"):
         shapes = Counter((e[1], e[2]) for _, _, t, _, e in scored if t == kind)
