@@ -2428,3 +2428,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   pool took every save when all tie (now skipped). Open: `since` loses its remainder per save (graph places), the
   background look picks the wrong name table at x=0,y=240, communities.py is broken. So the live loop-closure numbers
   so far (14/16/15/15, the 120M pair) ran the buggy version.
+- **Stitched screenshot map (Josh's idea; checks/places/stitch.py; same 150 routes, 467K steps):** frames registered
+  into mosaics by tile numbers (sprite-free, colour-free), tiles written only where the mosaic is empty, any move over
+  16 px handled as a jump placed at the nearest good fit. One piece holds almost the whole map; 251 tiny pieces are
+  death and game-over screens; 2.5% of frames blank and dropped; deaths snap back onto the start. Scores, 32 px:
+  stitched 851 places, V spot 0.919, V cell 0.553, 2.91 places per real spot, recall 57.5%, false new 65.6%; dead
+  reckoning 951, 0.909, 0.556, 3.80, 63.5%, 65.9%. So a true map can be built from screenshots, and it makes places
+  more consistent (2.91 vs 3.80 per spot), but it loses 6 points of recall and isn't better per room. Loop closure at
+  room loads gets most of the consistency (3.17) far more simply, so that is what's live (--loop-close).
