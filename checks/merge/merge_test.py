@@ -165,17 +165,20 @@ if __name__ == "__main__":
             for b in range(a + 1, len(spots)):
                 (oa, la), (ob, lb) = spots[a], spots[b]
                 d = (ob[0] - oa[0], ob[1] - oa[1])
-                candidates.append((oa, d, truth(la.most_common(1)[0][0], lb.most_common(1)[0][0]),
-                                   in_corridor(la.most_common(1)[0][0]) and in_corridor(lb.most_common(1)[0][0])))
+                candidates.append((oa, d, truth(la.most_common(1)[0][0], lb.most_common(1)[0][0]), (la, lb)))
     print(f"{len(at)} distinct looks; {len(candidates)} candidate pairs: {dict(Counter(c[2] for c in candidates))}")
     # Pairs whose offset is under one screen in both axes overlap their own neighbourhood; keep them, they are the
     # shaft's 16 px drift.
-    scored = [(o, d, t, corr, evidence(tiles, o, d)) for o, d, t, corr in candidates]
+    scored = [(o, d, t, labs, evidence(tiles, o, d)) for o, d, t, labs in candidates]
+    print("evidence (ring 1 agree/disagree/unknown, ring 2 ...) by truth, most common:")
+    for kind in ("same", "next cell", "wrong", "not playing"):
+        shapes = Counter((e[1], e[2]) for _, _, t, _, e in scored if t == kind)
+        print(f"  {kind}: {shapes.most_common(6)}")
     corridor = [i for i, lab in zip(rows, labels) if in_corridor(lab)]
     before = Counter(positions[i][1] for i in corridor)
     print(f"corridor saves {len(corridor)}, distinct camera y before merging: {len(before)}; top {before.most_common(4)}")
     for name, rule in RULES.items():
-        accepted = [(o, d, t) for o, d, t, corr, e in scored if rule(e)]
+        accepted = [(o, d, t) for o, d, t, _, e in scored if rule(e)]
         verdicts = Counter(t for _, _, t in accepted)
         groups = Groups(first_seen)
         for o, d, _ in accepted:
@@ -185,6 +188,5 @@ if __name__ == "__main__":
         print(f"\n{name}: accepted {len(accepted)} of {len(scored)}: {dict(verdicts)}; band contradictions {groups.contradictions}")
         print(f"  corridor camera y after: {len(after)} distinct; top {after.most_common(4)}; share on the biggest copy "
               f"{after.most_common(1)[0][1] / len(corridor):.1%} (before {before.most_common(1)[0][1] / len(corridor):.1%})")
-        wrong = [(o, d) for o, d, t in accepted if t == "wrong"][:5]
-        if wrong:
-            print(f"  wrong examples (tile origin, tile offset): {wrong}")
+        for o, d, t, labs, e in [c for c in scored if c[2] == "wrong" and rule(c[4])][:4]:
+            print(f"  wrong: camera {(o[1] * 8, o[0] * 8)} offset {(d[1] * 8, d[0] * 8)} labels {dict(labs[0])} vs {dict(labs[1])} evidence {e}")
