@@ -547,7 +547,7 @@ def save_furthest(run_dir, archive, emulator):
     (run_dir / "furthest.state").write_bytes(zlib.decompress(archive.states[index]))
     (run_dir / "furthest.json").write_text(json.dumps(
         {"furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index, "steps": len(steps),
-         "place": list(archive.places[index]), "rooms held": len(held), "saves per room": held}) + "\n")
+         "place": repr(archive.places[index]), "rooms held": len(held), "saves per room": held}) + "\n")  # repr: picture places hold bytes
 
 
 def configure_archive(archive, args):

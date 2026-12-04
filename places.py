@@ -25,7 +25,9 @@ def room_of(place):
         return tuple(place[1])[:3]
     if place[0] == "scroll":
         return ("room",) + tuple(place[1:3])
-    return place if place[0] == "screen" else tuple(place[:3])
+    if place[0] == "screen":
+        return ("room", place[1][-1])  # the current picture cell: records and focus count per look, not per history
+    return tuple(place[:3])
 
 
 def measure(record):

@@ -70,14 +70,16 @@ def screen_cell(gray, width, height, levels):
 
 
 def screen_scheme(settings):
-    """(width, height, levels, cells of context) of a screen place scheme."""
-    width, height, levels, *context = (int(v) for v in settings.place_scheme.removeprefix("screen:").split(","))
-    return width, height, levels, (context or [0])[0]
+    """(width, height, levels, cells of context, step of the camera's move since the cell began; 0: none) of a screen
+    place scheme."""
+    width, height, levels, *rest = (int(v) for v in settings.place_scheme.removeprefix("screen:").split(","))
+    rest += [0] * (2 - len(rest))
+    return width, height, levels, rest[0], rest[1]
 
 
 def screen_place(history, gray, settings):
     """A screen place, and the history of different cells it extends (see Settings.place_scheme)."""
-    width, height, levels, context = screen_scheme(settings)
+    width, height, levels, context, _ = screen_scheme(settings)
     cell = screen_cell(gray, width, height, levels)
     history = history if history and history[-1] == cell else (history + (cell,))[-(context + 1):]
     return ("screen", history), history
@@ -267,6 +269,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     idle_steps = 0
     respawning = 0
     history = start_place[1] if start_place[0] == "screen" else ()
+    # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
+    # far the camera moved since its picture cell began, so a stretch that looks the same throughout (a shaft of
+    # identical pillars) still splits by height. The context (cells before) is the graph part.
+    since_step = screen_scheme(settings)[4] if settings.place_scheme.startswith("screen:") else 0
+    if since_step:
+        since = tuple(v * since_step for v in start_place[2]) if start_place[0] == "screen" and len(start_place) > 2 else (0, 0)
+        since_scroll = emulator.scroll(start_state)
     scrolling = settings.place_scheme.startswith("scroll:")
     if scrolling:
         previous_scroll = emulator.scroll(start_state)
@@ -318,7 +327,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             place = scroll_place(at, settings) + player_part(values, settings) + extra
             room = ("room",) + tuple(p // SCREEN for p in at)
         elif uses_picture(settings):
+            before = history
             place, history = picture_place(history, emulator.gray(), settings)
+            if since_step:
+                scroll_now = emulator.scroll(state)
+                since = (0, 0) if history != before else moved(since, since_scroll, scroll_now, since_step)
+                since_scroll = scroll_now
+                place = place + (tuple(v // since_step for v in since),)
         else:
             place = learned_places.ram_place(full_memory, learned_model(settings))
         length = start_path_length + step + 1
