@@ -2592,3 +2592,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   threaded through a 10-item task tuple. Acted on: energy cap dropped (d6ed5fd); --check-saves waits first, stops at
   the first nudge heard, checks on a save's second try; rungs added to forkbench (4 rungs on gen6's shaft route,
   steps 1900-2760), calibrating now. Not yet: the red-door fork (old vs new rule from gen6/f07), a Task dataclass.
+- **Speed late in a run (subagent; py-spy on the thinkpad, gen6 metrics):** two causes. (1) Each hoard-list change
+  freezes the run 35-45 s (every live save recomputed, every worker resynced), and the list flip-flopped (the same
+  ~12 bytes left and rejoined), costing 25-30% of gen6's big chunks; between relearns the run held 190-260K fps.
+  (2) c07's slow slide (260K -> 19K fps, workers idle) with no relearn: likely the chain pressed against its memory
+  cap (a worker's copy of supplies cost ~3.6 KB per live save, ~2 GB per worker at gen6's size; the scope peaked at
+  43G). Not proven; read the scope's memory.events / memory.pressure on the next big run. Merged (speed-late,
+  behaviour unchanged): faster supplies (30 -> 2-7 us), worker tables 3.6 -> 1.05 KB a visit, drop-only list changes
+  without reading states, fast Column reads. Changed behaviour: relearn every max(1M, 250 x places) frames, not
+  50 x places (refcheck unaffected: the 1M floor rules there).

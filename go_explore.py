@@ -650,7 +650,7 @@ def prepare_run_dir(args, settings):
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
-LEARN_KEEP_FRAMES_PER_SAVE = 50
+LEARN_KEEP_FRAMES_PER_SAVE = 250  # 50 let the list flip-flop (the same ~12 bytes left and rejoined chunk after chunk), each change freezing a big run 35-45 s: 25-30% of gen6's chunks (FINDINGS "Speed late in a run")
 
 
 def adopt_hoarded(archive, keep_more, settings, emulator):
