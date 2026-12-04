@@ -61,7 +61,6 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    evolve_holds: bool = False  # experiment: each try's hold length inherited with noise (see explore)
     replay_share: float = 0.0  # experiment: share of tries that start by replaying the try that made their start save
     loop_close: bool = False  # experiment: recognise rooms by their look after a load (see explore)
 
@@ -228,7 +227,6 @@ def beats(a, b):
 # some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
 REPEAT_PROBABILITY, REPEAT_SPREAD = 0.99, 0.09  # FINDINGS "Long holds"
 REPLAY_NOISE = 0.1  # per step, the chance a replayed button is swapped for a random one (--replay-share)
-HOLD_MUTATION = 0.5  # noise on the inherited hold logit (--evolve-holds)
 STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FINDINGS "Evolving button styles")
 # A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
@@ -270,13 +268,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     parent = None if start_style is None else style_values(start_style)
     inherited = np.zeros(choices) if parent is None else np.resize(parent[:choices], choices)
     style = inherited + rng.normal(0, STYLE_MUTATION, choices)
-    if settings.evolve_holds:
-        # How long buttons are held evolves too: one random try climbed the first shaft 94% of the time holding with
-        # 0.70 vs 77% with the usual 0.90-0.99 (checks/climb_tries.py), while corridors favour long holds. Each try
-        # inherits its parent's hold (as a logit) with noise; lineages whose holds pay spread by selection.
-        hold = parent[choices] if parent is not None and len(parent) > choices else np.log(1 / (1 - (REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD)) - 1)
-        hold += rng.normal(0, HOLD_MUTATION)
-        style = np.append(style, hold)
     odds = np.exp(style[:choices] - style[:choices].max())
     odds /= odds.sum()
     queued = []
@@ -309,7 +300,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_scroll = emulator.scroll(start_state)
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
     pressed = bytearray()
-    repeat_probability = 1 / (1 + np.exp(-style[choices])) if settings.evolve_holds else REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD
+    repeat_probability = REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD
     length = settings.steps_per_segment * (LONG_TRY_FACTOR if rng.random() < LONG_TRY_SHARE else 1)
     for step in range(length):
         if queued:

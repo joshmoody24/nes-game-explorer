@@ -37,7 +37,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, scroll_block, place_of_state, player_step, sprite_look, supplies
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 from storage import StateStore
@@ -88,13 +88,7 @@ class Archive:
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    frontier_pool: bool = False  # experiment: a pool of grid saves next to unreached cells (see pools)
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
-    placebo_pool: bool = False  # control for frontier_pool: the same number of random grid saves
-    room_pool: bool = False  # experiment: a pool where every room weighs the same (see pools)
-    survival: bool = False  # experiment: saves whose tries mostly die cool (see merit)
-    cell_px: int = 16  # px per grid cell (set from the place scheme in main)
-    reached_cells: set = field(default_factory=set)  # (cell x, cell y) of every grid place offered: the frontier's map
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -164,8 +158,6 @@ class Archive:
             self.room_order[room_of(place)] = self.activity
         self.look_of.append(self.count_look(look))
         self.index.setdefault(place, []).append(index)
-        if place[0] == "scroll":
-            self.reached_cells.add((place[3], place[4]))
         self.places.append(place)
         if isinstance(stored, tuple):  # (store, row): a resumed save, referenced in its store rather than copied
             self.states.add(*stored)
@@ -257,10 +249,6 @@ class Archive:
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
-        if self.survival:
-            # A person avoids the spot where they keep dying: saves whose tries mostly end in a game over cool (the
-            # first shaft's foot is full of saves a few steps from death; a game over sends the lineage back to the start).
-            merit = merit * ((1 + np.array(self.times_chosen) - np.array(self.deaths)) / (1 + np.array(self.times_chosen))) ** SURVIVAL_POWER
         return merit
 
     def pools(self):
@@ -277,18 +265,6 @@ class Archive:
         pools = []
         record = np.array([is_record(p) for p in self.places]) & alive
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
-        if self.frontier_pool:
-            # What a person does with a map: go back to the edge of what they've seen. A grid save with a neighbouring
-            # cell nobody has reached is on that edge (walls never get reached, so their cells stay; the learned share
-            # turns the pool down if trying there stops paying).
-            edge = np.array([alive[i] and not record[i] and self.on_edge(p) for i, p in enumerate(self.places)])
-            if self.placebo_pool and edge.any():
-                # Control: as many grid saves, drawn at random (is it the edge, or just one more pool?)
-                grid, size = np.flatnonzero(alive & ~record), int(edge.sum())
-                edge = np.zeros(len(self.places), bool)
-                edge[np.random.default_rng(len(self.places)).choice(grid, size, replace=False)] = True
-            if edge.any():
-                kinds.append(("frontier", edge))
         if self.kit_pool and self.hoarded:
             # What a person does with a new item: go try it everywhere. The best-equipped saves (top KIT_SHARE by how
             # high they stand among all saves on the hoarded bytes) get a pool of their own.
@@ -304,28 +280,10 @@ class Archive:
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))
-        if self.room_pool:
-            # A person gives each room a fair look, not each spot: on a shaft climb 94% of tries went to the corridor
-            # and rooms around the shaft's foot, where saves pile up. Every room (screen) gets the same weight here,
-            # split by merit among its saves.
-            members = np.flatnonzero(alive & ~record)
-            rooms = [room_of(self.places[i]) for i in members]
-            ids = {r: k for k, r in enumerate(dict.fromkeys(rooms))}
-            room = np.array([ids[r] for r in rooms])
-            per_room = np.bincount(room, weights=merit[members])
-            within = merit[members] / per_room[room]
-            pools.append(("rooms", members, within / within.sum()))
         names = [name for name, _, _ in pools]
         pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
         return [(name, share / total, members, within) for name, share, members, within in pools]
-
-    def on_edge(self, place):
-        """Whether a grid place ("scroll", screen x, screen y, cell x, cell y, ...) has a side neighbour no save reached."""
-        if place is None or place[0] != "scroll":
-            return False
-        cx, cy = place[3], place[4]
-        return any((nx, ny) not in self.reached_cells for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)))
 
     def credit(self, pool, new_places):
         """A try from pool found new_places: what learned shares follow. Older results fade (SHARE_MEMORY tries), so
@@ -353,7 +311,6 @@ def average_ranks(column):
     return (below + (counts - 1) / 2)[inverse]
 
 
-SURVIVAL_POWER = 2  # how hard a save cools with the share of its tries that end in a game over (--survival)
 KIT_SHARE = 0.1  # the best-equipped share of saves in the kit pool
 SHARE_FLOOR = 0.05  # each pool's least share of attention (FINDINGS "Learned pool shares")
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
@@ -623,11 +580,7 @@ def save_furthest(run_dir, archive, emulator):
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
-    archive.frontier_pool = args.frontier_pool
     archive.kit_pool = args.kit_pool
-    archive.placebo_pool = args.placebo_pool
-    archive.room_pool = args.room_pool
-    archive.survival = args.survival
 
 
 def parse_arguments():
@@ -638,11 +591,7 @@ def parse_arguments():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
-    parser.add_argument("--frontier-pool", action="store_true", help="experiment: a pool of grid saves next to unreached cells")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
-    parser.add_argument("--placebo-pool", action="store_true", help="control: with --frontier-pool, random grid saves instead")
-    parser.add_argument("--room-pool", action="store_true", help="experiment: a pool where every room weighs the same")
-    parser.add_argument("--survival", action="store_true", help="experiment: saves whose tries mostly die cool")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
@@ -763,8 +712,6 @@ def main():
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
     configure_archive(archive, args)
-    if settings.place_scheme.startswith("scroll:"):
-        archive.cell_px = scroll_block(settings)
     progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0

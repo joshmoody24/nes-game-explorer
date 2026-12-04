@@ -67,6 +67,9 @@ def boss_damage(start_hp):
     return progress
 
 
+SCROLL_Y, SCROLL_SAFE = 0xFC, 16  # Metroid's vertical scroll (grading only); px from the wrap a height is trusted
+
+
 def climb(start):
     """A shaft climb's progress: the most pixels any save got above the start save (map row * 240 + on-screen y), in
     column 11. Measured from the start state itself: the archive's first live save needn't be it (it can be retired)."""
@@ -76,7 +79,9 @@ def climb(start):
     def progress(views, test):
         if not begin:
             begin.append(height(Emulator(os.environ["QUICKNES_CORE"], ROM).view(Path(start).read_bytes())))
-        heights = [height(v) for v in views if brinstar(v) and int(v[MAP_X]) == 11]
+        # The map row follows the camera, not Samus: near the vertical scroll's wrap it reads a row off, and the best
+        # single save scored 240-480 px too high (audit, Dec 4 ~08:30). Saves with the scroll near the wrap don't count.
+        heights = [height(v) for v in views if brinstar(v) and int(v[MAP_X]) == 11 and SCROLL_SAFE <= int(v[SCROLL_Y]) <= 239 - SCROLL_SAFE]
         return max(0, begin[0] - min(heights)) if heights else 0
     return progress
 

@@ -25,7 +25,11 @@ STYLES = {  # name: (steps, keep the last button with probability between keep -
 
 
 def height(view):
-    return int(view[MAP_Y]) * 240 + int(view[ROOM_Y]) if int(view[MAP_X]) == 11 else None
+    """Samus's height in the shaft column, or None; None too near the vertical scroll's wrap, where the map row (it
+    follows the camera) reads a row off."""
+    if int(view[MAP_X]) != 11 or not 16 <= int(view[0xFC]) <= 223:
+        return None
+    return int(view[MAP_Y]) * 240 + int(view[ROOM_Y])
 
 
 def tries(task):
@@ -46,10 +50,9 @@ def tries(task):
             if rng.random() > p:
                 action = rng.integers(pickable(buttons))
             emulator.run(buttons[action], FRAMES_PER_STEP)
-            h = height(emulator.view(emulator.save()))
-            if h is not None:
-                best = max(best, start - h)
-        gains.append(best)
+        emulator.run(0, FRAMES_PER_STEP * SETTLE)  # where the try left Samus once she stands still
+        h = height(emulator.view(emulator.save()))
+        gains.append(start - h if h is not None else 0)
     return gains
 
 
@@ -63,5 +66,5 @@ if __name__ == "__main__":
         for name, (steps, keep, spread) in STYLES.items():
             chunks = [range(k, count, 6) for k in range(6)]
             gains = np.array(sum(pool.map(tries, [(state, steps, keep, spread, list(c)) for c in chunks]), []))
-            print(f"{name:42} gain >= 16 px {np.mean(gains >= 16):5.1%}  >= 64 px {np.mean(gains >= 64):5.1%}  "
+            print(f"{name:42} settled gain >= 16 px {np.mean(gains >= 16):5.1%}  >= 64 px {np.mean(gains >= 64):5.1%}  "
                   f">= 240 px {np.mean(gains >= 240):5.1%}  mean {gains.mean():5.1f}", flush=True)
