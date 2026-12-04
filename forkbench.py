@@ -10,6 +10,10 @@ frame), which needs far fewer seeds than pass counts.
 
 Usage:
   python forkbench.py snapshot <name> <run or chunk, e.g. gen7/c00> [--generation N] [--flags "..."]
+  python forkbench.py rung <name> <run or chunk> --save <index> --step <K> [--flags "..."]
+      a rung: the state K steps along a save's route, forked as a fresh run from that state (a ladder up a hard spot
+      along a route known to get through: forks from a rung where plain gets through about half the time answer in
+      minutes, where forks from a whole archive below it almost never got through; audit, Dec 4 ~13:00)
   python forkbench.py race <name[,name...]> <arms file: one "<arm> <options...>" per line> [--seeds 1-8] [--frames 20e6]
                            [--workers 4] [--parallel 4] [--new-rooms 5]
 
@@ -60,6 +64,32 @@ def snapshot(name, source, generation, flags):
     print(f"snapshot {name} from {source}: {len(rooms)} rooms held; states stay in {store}")
 
 
+def rung(name, source, save, step, flags):
+    import checkpoints
+    from controls import FRAMES_PER_STEP, actions
+    from emulator import Emulator
+    from explorers import ROM
+    from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
+    saves = checkpoints.open_saves(source)
+    path = saves.buttons(save)[:step]
+    buttons = actions(True)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator.load(open(saves.config["start_state"], "rb").read())
+    rooms = set()  # every room the route saw on the way, counted per step as a fork's own count is
+    for action in path:
+        emulator.run(buttons[action], FRAMES_PER_STEP)
+        m = emulator.memory()
+        if m[GAME_MODE] == PLAYING:
+            rooms.add((area_of(m), int(m[MAP_Y]), int(m[MAP_X])))
+    bench = RUNS / "bench" / name
+    bench.mkdir(parents=True)
+    (bench / "start.state").write_bytes(emulator.save())
+    (bench / "rooms.json").write_text(json.dumps(sorted(rooms)))
+    (bench / "bench.json").write_text(json.dumps({"source": source, "save": save, "step": step, "start_state": str(bench / "start.state"),
+                                                  "generation": 0, "flags": flags, "rooms": len(rooms)}, indent=1))
+    print(f"rung {name}: step {step} of {source} save {save}'s route; {len(rooms)} rooms seen on the way")
+
+
 def fork(name, arm, options, seed, frames, workers, new_rooms):
     """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there)."""
     bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
@@ -67,7 +97,8 @@ def fork(name, arm, options, seed, frames, workers, new_rooms):
     run_dir = RUNS / run
     shutil.rmtree(run_dir, ignore_errors=True)
     run_dir.parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, "-u", "go_explore.py", run, "--resume", f"bench/{name}", "--store", str(run_dir / "states.bin"),
+    start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", f"bench/{name}"]
+    command = [sys.executable, "-u", "go_explore.py", run, *start, "--store", str(run_dir / "states.bin"),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
                "--stop-new-rooms", str(new_rooms)] + bench["flags"].split() + options
@@ -128,10 +159,12 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["snapshot", "race"])
+    parser.add_argument("command", choices=["snapshot", "rung", "race"])
     parser.add_argument("name")
     parser.add_argument("source", help="snapshot: the run or chunk; race: the arms file")
     parser.add_argument("--generation", type=int, default=0)
+    parser.add_argument("--save", type=int, help="rung: the save whose route to follow")
+    parser.add_argument("--step", type=int, help="rung: how far along its route")
     parser.add_argument("--flags", default="--fade-power 1", help="snapshot: options every fork runs with (the source run's)")
     parser.add_argument("--seeds", default="1-8")
     parser.add_argument("--frames", type=float, default=20e6)
@@ -141,6 +174,8 @@ def main():
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot(args.name, args.source, args.generation, args.flags)
+    elif args.command == "rung":
+        rung(args.name, args.source, args.save, args.step, args.flags)
     else:
         first, last = (int(n) for n in args.seeds.split("-"))
         race(args.name.split(","), args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms)
