@@ -9,7 +9,7 @@ from multiprocessing import get_context
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions
+from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
 from explorers import ROM
 from metroid import MAP_X, MAP_Y, ROOM_Y
@@ -33,16 +33,17 @@ def tries(task):
     buttons = actions(True)
     emulator.load(state)
     start = height(emulator.view(emulator.save()))
+    assert start is not None, "the save isn't in the shaft column"
     gains = []
     for seed in seeds:
         rng = np.random.default_rng(seed)
         p = keep - rng.random() * spread
-        action = rng.integers(len(buttons))
+        action = rng.integers(pickable(buttons))
         emulator.load(state)
         best = 0
         for _ in range(steps):
             if rng.random() > p:
-                action = rng.integers(len(buttons))
+                action = rng.integers(pickable(buttons))
             emulator.run(buttons[action], FRAMES_PER_STEP)
             h = height(emulator.view(emulator.save()))
             if h is not None:
