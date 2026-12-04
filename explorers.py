@@ -61,7 +61,7 @@ class Settings:
     player_world: bool = False
     # Diagnostic, Metroid-specific: grid places on the game's own coordinates (map cell * screen + position in it)
     # instead of tracked ones, to tell bad coordinates from bad grain or save choice (audit, Dec 3).
-    true_world: bool = False
+    true_world: str = ""  # the axes ("x", "y" or "xy") taken from the game; the others are tracked
     anchor_rooms: bool = False  # experiment: after a room load the camera is placed by what the load shows (anchored)
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place, as hand places' items fields do. Comma-separated memory() indices; empty is off.
@@ -355,7 +355,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
             if settings.true_world:  # diagnostic (Metroid's own map cell and position), see Settings.true_world
-                values, at = (), (int(memory[MAP_X]) * 256 + int(memory[ROOM_X]), int(memory[MAP_Y]) * 240 + int(memory[ROOM_Y]))
+                true = (int(memory[MAP_X]) * 256 + int(memory[ROOM_X]), int(memory[MAP_Y]) * 240 + int(memory[ROOM_Y]))
+                tracked = world_position(position, scroll, memory, settings) if settings.player_bytes else true
+                values, at = (), tuple(t if axis in settings.true_world else k for axis, t, k in zip("xy", true, tracked))
             elif settings.player_world:
                 values, at = (), world_position(position, scroll, memory, settings)
             else:
