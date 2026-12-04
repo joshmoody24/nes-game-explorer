@@ -6,8 +6,9 @@ reject. Generic: only the picture chip's name tables and the dead-reckoned camer
 Steps: every live save's visible 32x30 background tiles are placed at its dead-reckoned camera (tile units), giving a
 voted tile mosaic of the whole archive. Saves with identical windows at different tile positions give candidate offsets.
 For each candidate, the rectangles one screen away (ring 1: 4) and two screens away (ring 2: 8) are compared in the
-mosaic at both ends. A merge links the two screens (256x240 bands) with that offset; a union-find then shifts every band
-onto the oldest band of its group, and the corridor's copies are counted again.
+mosaic at both ends. Scored per candidate (same true spot or not), and per copy of the world: a save's copy is its
+dead-reckoned camera minus the true one (every error so far is a whole-archive shift), and correct accepted merges join
+copies to the true one.
 Truth: runs/merge/<run>.truth.json (checks/merge/truth.py), every save's camera replayed without the explorer's losses.
 Usage: python checks/merge/merge_test.py <run> [max windows per look, default 200]
 """
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from checks.merge.common import emulator, in_corridor, label, load, state
+from checks.merge.common import emulator, label, load, state
 
 TW, TH = 32, 30  # a screen in tiles
 OVERLAP = 200  # tiles both ends must know before a neighbouring rectangle counts as evidence
@@ -89,16 +90,6 @@ def truth(a, b, labels_a, labels_b):
     return "same" if all(abs(x - y) < 16 for x, y in zip(a, b)) else "wrong"
 
 
-def spread(pairs):
-    """Mean over saves of how many distinct values the other side takes for the save's own key: pairs (key, other)."""
-    others = defaultdict(set)
-    counts = Counter()
-    for key, other in pairs:
-        others[key].add(other)
-        counts[key] += 1
-    return sum(len(others[k]) * n for k, n in counts.items()) / sum(counts.values())
-
-
 RULES = {
     "0 hops (look only)": lambda e: True,
     "1 hop: >=1 agree, 0 disagree": lambda e: e[1][0] >= 1 and e[1][1] == 0,
@@ -108,39 +99,18 @@ RULES = {
 }
 
 
-class Groups:
-    """Union-find over screens (bands) with each band's offset (px) to its group's root (the oldest band)."""
-
-    def __init__(self, first_seen):
-        self.parent, self.offset, self.first_seen = {}, {}, first_seen
-        self.contradictions = 0
-
-    def find(self, band):
-        if band not in self.parent:
-            self.parent[band], self.offset[band] = band, (0, 0)
-        if self.parent[band] == band:
-            return band, (0, 0)
-        root, to_root = self.find(self.parent[band])
-        self.parent[band] = root
-        self.offset[band] = tuple(a + b for a, b in zip(self.offset[band], to_root))
-        return root, self.offset[band]
-
-    def link(self, a, b, d):
-        """Spot x in band a is spot x + d in band b."""
-        ra, oa = self.find(a)
-        rb, ob = self.find(b)
-        attach_b = tuple(x - y - z for x, y, z in zip(oa, d, ob))  # rb's offset if it hangs under ra
-        if ra == rb:
-            self.contradictions += attach_b != (0, 0)
-        elif self.first_seen.get(ra, 1 << 60) <= self.first_seen.get(rb, 1 << 60):
-            self.parent[rb], self.offset[rb] = ra, attach_b
-        else:
-            self.parent[ra], self.offset[ra] = rb, tuple(-v for v in attach_b)
-
-    def placed(self, position):
-        band = (position[0] // 256, position[1] // 240)
-        _, offset = self.find(band)
-        return tuple(p + o for p, o in zip(position, offset))
+def linked_share(links, sizes, root=(0, 0)):
+    """Share of saves whose copy (offset class) is joined to the root copy through links (pairs of classes)."""
+    neighbours = defaultdict(set)
+    for a, b in links:
+        neighbours[a].add(b)
+        neighbours[b].add(a)
+    seen, frontier = {root}, [root]
+    while frontier:
+        for n in neighbours[frontier.pop()] - seen:
+            seen.add(n)
+            frontier.append(n)
+    return sum(sizes[c] for c in seen) / sum(sizes.values()), len(seen) - 1
 
 
 if __name__ == "__main__":
@@ -162,17 +132,20 @@ if __name__ == "__main__":
     origins, windows = np.array(origins), np.array(windows)
     tiles = Mosaic(origins, windows)
     print(f"{run}: {len(rows)} live saves placed; mosaic {tiles.tiles.shape}, {(tiles.tiles >= 0).mean():.1%} known")
-    first_seen = {}
-    for i in rows:
-        first_seen.setdefault((positions[i][0] // 256, positions[i][1] // 240), i)
+
+    def copy(i):
+        """The save's copy of the world: its dead-reckoned camera minus the true one, rounded to 16 px."""
+        return tuple(round((p - t) / 16) * 16 for p, t in zip(positions[i], true_at[i]))
 
     # Candidates: one per (look, pair of tile positions); the label at a position is its saves' majority.
     at = defaultdict(lambda: defaultdict(Counter))  # look -> tile origin -> labels
     true_of = defaultdict(Counter)  # (look, tile origin) -> true camera positions
+    copy_of = defaultdict(Counter)  # (look, tile origin) -> copies (dead-reckoned minus true camera, in 16 px)
     first_row = {}
     for k, (look, o) in enumerate(zip(looks, map(tuple, origins.tolist()))):
         at[look][o][labels[k]] += 1
         true_of[look, o][true_at[rows[k]]] += 1
+        copy_of[look, o][copy(rows[k])] += 1
         first_row.setdefault((look, o), rows[k])
     candidates = []
     for look, spots in at.items():
@@ -183,7 +156,8 @@ if __name__ == "__main__":
                 d = (ob[0] - oa[0], ob[1] - oa[1])
                 verdict = truth(true_of[look, oa].most_common(1)[0][0], true_of[look, ob].most_common(1)[0][0],
                                 la.most_common(1)[0][0], lb.most_common(1)[0][0])
-                candidates.append((oa, d, verdict, (la, lb, true_of[look, oa], true_of[look, ob]), len(at[look])))
+                ends = (copy_of[look, oa].most_common(1)[0][0], copy_of[look, ob].most_common(1)[0][0])
+                candidates.append((oa, d, verdict, (la, lb, true_of[look, oa], true_of[look, ob], ends), len(at[look])))
     print(f"{len(at)} distinct looks; {len(candidates)} candidate pairs: {dict(Counter(c[2] for c in candidates))}")
     # Pairs whose offset is under one screen in both axes overlap their own neighbourhood; keep them, they are the
     # shaft's 16 px drift.
@@ -197,30 +171,17 @@ if __name__ == "__main__":
     for kind in ("same", "wrong", "not playing"):
         shapes = Counter((e[1], e[2]) for _, _, t, _, e in scored if t == kind)
         print(f"  {kind}: {shapes.most_common(6)}")
-    corridor = [i for i, lab in zip(rows, labels) if in_corridor(lab)]
-    before = Counter(positions[i][1] for i in corridor)
-    print(f"corridor saves {len(corridor)}, distinct camera y before merging: {len(before)}; top {before.most_common(4)}")
     playing = [i for i, lab in zip(rows, labels) if lab[0] != "mode"]
-
-    def cell(p):
-        return (p[0] // 16, p[1] // 16)
-
-    def report_cells(place):
-        copies = spread((cell(true_at[i]), cell(place(i))) for i in playing)
-        mixed = spread((cell(place(i)), cell(true_at[i])) for i in playing)
-        return f"16 px camera cells, playing saves: dead-reckoned cells per true cell {copies:.2f}, true cells per dead-reckoned cell {mixed:.3f}"
-    print("before: " + report_cells(lambda i: positions[i]))
+    sizes = Counter(copy(i) for i in playing)
+    print(f"playing saves {len(playing)} in {len(sizes)} copies; on the true copy {sizes[0, 0] / len(playing):.1%}; "
+          f"biggest others {[(c, n) for c, n in sizes.most_common(6) if c != (0, 0)]}")
     for name, rule in RULES.items():
         accepted = [(o, d, t) for o, d, t, _, e in scored if rule(e)]
         verdicts = Counter(t for _, _, t in accepted)
-        groups = Groups(first_seen)
-        for o, d, _ in accepted:
-            p = (o[1] * 8, o[0] * 8)
-            groups.link((p[0] // 256, p[1] // 240), ((p[0] + d[1] * 8) // 256, (p[1] + d[0] * 8) // 240), (d[1] * 8, d[0] * 8))
-        after = Counter(groups.placed(positions[i])[1] for i in corridor)
-        print(f"\n{name}: accepted {len(accepted)} of {len(scored)}: {dict(verdicts)}; band contradictions {groups.contradictions}")
-        print(f"  corridor camera y after: {len(after)} distinct; top {after.most_common(4)}; share on the biggest copy "
-              f"{after.most_common(1)[0][1] / len(corridor):.1%} (before {before.most_common(1)[0][1] / len(corridor):.1%})")
-        print("  " + report_cells(lambda i: groups.placed(positions[i])))
+        links = [c[3][4] for c in scored if c[2] == "same" and rule(c[4]) and c[3][4][0] != c[3][4][1]]
+        share, copies = linked_share(links, sizes)
+        print(f"\n{name}: accepted {len(accepted)} of {len(scored)}: {dict(verdicts)}")
+        print(f"  correct merges join {copies} of {len(sizes) - 1} wrong copies to the true one: {share:.1%} of playing saves then sit right "
+              f"(before {sizes[0, 0] / len(playing):.1%})")
         for o, d, t, labs, e in [c for c in scored if c[2] == "wrong" and rule(c[4])][:4]:
             print(f"  wrong: camera {(o[1] * 8, o[0] * 8)} offset {(d[1] * 8, d[0] * 8)} labels {dict(labs[0])} vs {dict(labs[1])} true {dict(labs[2].most_common(3))} vs {dict(labs[3].most_common(3))} evidence {e}")
