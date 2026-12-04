@@ -2149,3 +2149,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Grid levels from power-on (20M, 3 seeds, rooms):** 4 levels 14/14/15, 2 levels 14/15/14, 1 level 13/9/14, hand
   15/9/16. No difference beyond noise; 4 levels stays (it's what the shaft results used). Stopped chasing the ~1 room
   to hand (Josh: hand is a known good solution, not the truth; aim at 10x, not 10%).
+- **Audit (Dec 3, late evening).** (a) The shaft "tie" counted the same deterministic runs three times (gen8b
+  generic = gen8 generic-gamebytes = axes4 tracked-both; hand gen8 = gen8b), the verdict was "undecided" (-6 px,
+  95% -91 to +80), and generic is slower where it passes (median 7.7M vs 4.5M frames; at 5M: 1/8 vs 4/8), on seeds
+  1-8 reused for tuning. MILESTONES entry reworded. (b) y's convention is never measured: confirmed, "x measured, y
+  default" from power-on (no vertical scroll in random play). (c) --inventory-bytes 59,4216 is hand knowledge in
+  "generic" (4216 is the items byte the milestone grading uses). (d) Hand vs generic also differ in try length (100
+  vs 50 steps). (e) Power-on room counts include non-play screens. Kit removal loses: pruning (generic grid saves are
+  never outheld, so only records get dropped: unbounded growth in long runs) and the outheld weighting (+55-68%, late
+  archives only); a generic "furthest" is missing. Done now: runs record their code version and measured-vs-default
+  conventions, compare prints both (4382948). Running: power-on generic vs no inventory bytes vs game coordinates.
+  Next: fresh seeds 9-32 with frames-to-pass scoring for milestone claims; measure y from saves with vertical
+  scroll (the archive's own); compare warns on duplicate resolved configs; a generic outheld/pruning rule (one-way
+  byte values ordered along routes); no places on non-play screens. The morning 64-seed "generic beats hand"
+  milestone ran with a coin-flip convention: stale.
