@@ -2674,3 +2674,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   only chain tries change it; coin failures don't end it; better counts; per-chain stats in metrics); the ladder
   score (8c84c0a), calibrated first: plain climbs 0/0/3/6 steps in 10M frames. Thinkpad patience race stopped
   (invalid). Not yet: the rung with the past filled in (dead-reckoned coordinates differ between runs).
+- **Viewer first look (branch viewer; checks still to do):** in pre-shaft-13 the start corridor exists twice,
+  ~480 px apart vertically (two screen heights): the explorer thinks there are two entrance halls, and most tries go
+  to the two copies. Busiest cells sit at door spots (x = 512, 768, 1024); one door cell holds 15,126 saves, mostly
+  retired records. 26% of live saves are game-over saves. Next (after the SQLite facts work, Josh): autopsy the split
+  (the first save of the second copy, the try that made it, replayed: death/respawn, door, or scroll wrap?), fix at
+  the source if it's one moment, else re-test the gated --loop-close on "one corridor or two" in the viewer.
