@@ -2567,3 +2567,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   12, 13, 14). Stopped. With the stuck gen7 snapshot that makes 0 of 20: below the shaft, getting through is rarer
   than once per ~250M fork frames, so this bench can't compare arms yet. An autopsy agent is finding what they're
   stuck on.
+- **Shaft autopsy (subagent; checks/autopsy_shaft/; four pre-shaft snapshots + gen7/c00):** none is stuck at one
+  wall: each is partway up the first shaft (true tops 319-1487 px by tracked camera, replayed from power-on; gen6
+  left the shaft at ~1663 px). Climbing is a chain of rare small gains, broken three ways:
+  - Attention: 0.3-0.8% of tries go to saves within 120 px of the top; 22-31% go to dead saves (40-47% of live saves
+    are on the game-over screen or dying after 60 idle steps) and 53-61% to the long-finished first corridor.
+  - Health: the top saves hold 1-8 energy (one hit kills). Energy (263) was in no learned hoard list: it changes on
+    10.5-13% of steps here, just over my 10% spendable cap (tuned on gen6's 9.5%). With energy set to 30, tries from
+    the top die 0-2% instead of 17-86%.
+  - Rise: 0-3% of tries from the top end above the archive's best; ~450 top tries per 25M-frame fork => 0 of 20
+    forks through is expected. Gen6 went through on a lineage that kept gaining energy (1 -> 6 -> 11 -> 16) from
+    shaft enemies.
+  - Gains are not invisible to places (a new top lands in a new 16 px cell); a healthier visit to a known cell is,
+    since beats() compares path length only when nothing's hoarded. Even settled map rows are off by a room here:
+    read heights, not rows. Newest saves are mostly in the corridor, so recency points the wrong way.
+  - Acted on: dropped the spendable rate cap (energy now learned in all five tallies; +3-5 bytes only).

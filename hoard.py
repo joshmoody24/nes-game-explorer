@@ -17,7 +17,6 @@ import numpy as np
 RARE = 0.01  # changes on at most this share of parent -> child steps
 ONE_WAY = 0.9  # at least this share of its changes go the same way
 MIN_CHANGES = 2
-SPENT_RARE = 0.1  # a spendable changes on at most this share of steps (gen6: missiles 2.6%, energy tens 9.5%, units 25%)
 SPENT_RATIO = 2  # a spendable drops at least this many times as often as it is refilled
 SMALL = 16  # a change this size or less is a small step
 SMALL_SHARE = 0.99  # a spendable's changes are nearly all small steps: of gen6's 442 bytes passing the rest, 20 pass this
@@ -73,7 +72,9 @@ def learn(tally):
     # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held
     # none (the Nov 24 wall, again in gen5 and gen6; audit, Dec 4 ~11:00).
     small = tally.get("small", np.zeros(len(up))) / np.maximum(up + down, 1)  # older tallies have none: nothing spent
-    spent = seen & (rate <= SPENT_RARE) & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)
+    # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
+    # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
+    spent = seen & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)
     qualifies = gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
