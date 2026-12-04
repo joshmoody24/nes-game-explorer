@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exploration Viewer</title>
+<style>
+  :root { --bg: #0b0d10; --panel: #15181d; --line: #2a2f37; --text: #d8dde4; --dim: #8a929c; --accent: #f5c542; --good: #4ade80; --idle: #f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; height: 100vh; overflow: hidden; display: grid;
+         grid-template-columns: 1fr 360px; grid-template-rows: 1fr auto; }
+  #map { grid-row: 1; grid-column: 1; width: 100%; height: 100%; min-height: 0; display: block; cursor: grab; background: #000; }
+  #side { grid-row: 1 / 3; grid-column: 2; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
+  #bar { grid-row: 2; grid-column: 1; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 12px; display: grid;
+         grid-template-columns: auto auto 1fr auto; gap: 6px 12px; align-items: center; }
+  #spark { grid-column: 1 / 5; width: 100%; height: 40px; cursor: pointer; }
+  h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+  select, button, input { background: #0e1014; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; }
+  button { cursor: pointer; min-width: 64px; }
+  label { display: block; margin: 6px 0; color: var(--dim); }
+  label select, label input[type=range] { width: 100%; margin-top: 2px; }
+  #timeline { width: 100%; }
+  .num { font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 2px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: normal; }
+  tr.save { cursor: pointer; } tr.save:hover { background: #1f242b; } tr.chosen { background: #2b2a1c; }
+  .retired { color: var(--dim); }
+  #shot { width: 100%; image-rendering: pixelated; border: 1px solid var(--line); margin-top: 6px; }
+  .legend { height: 8px; border-radius: 2px; margin: 4px 0 0; }
+  .row { display: flex; justify-content: space-between; color: var(--dim); }
+  a { color: var(--accent); cursor: pointer; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 6px 0; } dt { color: var(--dim); } dd { margin: 0; }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="side">
+  <label>Run <select id="run"></select></label>
+  <label>Colour cells by <select id="mode">
+    <option value="tries">tries started there, so far</option>
+    <option value="recent">tries started there, recent window</option>
+    <option value="saves">saves found there, so far</option>
+    <option value="live">live saves (end of run)</option>
+    <option value="game_over">game-over saves (end of run)</option>
+    <option value="retired">retired saves (end of run)</option>
+  </select></label>
+  <div class="legend" id="legend"></div><div class="row"><span>few</span><span id="legendMax"></span></div>
+  <label>Recent window: <span id="windowText" class="num"></span> tries <input id="window" type="range" min="1" max="5" step="0.1" value="3"></label>
+  <label>Map brightness <input id="bright" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+  <h3>Now</h3>
+  <dl id="now"></dl>
+  <h3>Save</h3>
+  <div id="save"></div>
+  <h3>Cell</h3>
+  <div id="cell">Click the map to list the saves in a 16 px cell.</div>
+</div>
+<div id="bar">
+  <button id="play">Play</button>
+  <span class="num" id="speedText"></span>
+  <input id="timeline" type="range" min="0" value="0">
+  <input id="speed" type="range" min="0" max="5" step="0.05" value="2.5" title="speed (tries per second)">
+  <canvas id="spark"></canvas>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $("map"), ctx = canvas.getContext("2d");
+const spark = $("spark"), sctx = spark.getContext("2d");
+const RAMP = ["#30123b", "#4145ab", "#2ab0f2", "#2ef19a", "#a8fa38", "#f8c932", "#f06b11", "#a71d03"];
+$("legend").style.background = `linear-gradient(to right, ${RAMP.join(",")})`;
+
+const view = { x: 0, y: 0, scale: 0.25 };
+let run = null, sum = null, tiles = [], images = new Map(), cellFirstBucket = null;
+let t = 0, playing = false, lastFrame = 0, selectedCell = null, selectedSave = null, dirty = true;
+
+const speed = () => Math.round(10 ** +$("speed").value);
+const windowSize = () => Math.round(10 ** +$("window").value);
+
+async function get(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+async function loadRun(name) {
+  run = name;
+  location.hash = "run=" + encodeURIComponent(name);
+  sum = null; tiles = []; images = new Map(); selectedCell = null; selectedSave = null;
+  $("cell").textContent = "Loading…"; $("save").textContent = "";
+  [sum, tiles] = await Promise.all([get(`/api/summary?run=${encodeURIComponent(name)}`), get(`/api/tiles?run=${encodeURIComponent(name)}`)]);
+  cellFirstBucket = new Int32Array(sum.cells.x.length).fill(1 << 30);
+  sum.growth.cell.forEach((c, i) => { cellFirstBucket[c] = Math.min(cellFirstBucket[c], sum.growth.bucket[i]); });
+  $("timeline").max = sum.tries;
+  t = sum.tries;
+  $("timeline").value = t;
+  $("cell").textContent = "Click the map to list the saves in a 16 px cell.";
+  fit();
+  drawSpark();
+  dirty = true;
+}
+
+function fit() {
+  const xs = tiles.map(t => t.left), ys = tiles.map(t => t.top);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) + 256, y0 = Math.min(...ys), y1 = Math.max(...ys) + 240;
+  view.scale = Math.min(canvas.width / (x1 - x0), canvas.height / (y1 - y0)) * 0.95;
+  view.x = (x0 + x1) / 2; view.y = (y0 + y1) / 2;
+}
+
+const toScreen = (x, y) => [(x - view.x) * view.scale + canvas.width / 2, (y - view.y) * view.scale + canvas.height / 2];
+const toWorld = (sx, sy) => [(sx - canvas.width / 2) / view.scale + view.x, (sy - canvas.height / 2) / view.scale + view.y];
+
+function cellValues() {
+  const n = sum.cells.x.length, values = new Float64Array(n), mode = $("mode").value;
+  if (mode === "tries" || mode === "recent") {
+    for (let k = mode === "recent" ? Math.max(0, t - windowSize()) : 0; k < t; k++) {
+      const c = sum.try_cell[k];
+      if (c >= 0) values[c]++;
+    }
+  } else if (mode === "saves") {
+    const bucket = Math.floor(t / sum.bucket_size);
+    sum.growth.cell.forEach((c, i) => { if (sum.growth.bucket[i] <= bucket) values[c] += sum.growth.saves[i]; });
+  } else {
+    sum.cells[mode].forEach((v, c) => { values[c] = v; });
+  }
+  return values;
+}
+
+function colour(fraction) {
+  return RAMP[Math.min(RAMP.length - 1, Math.floor(fraction * RAMP.length))];
+}
+
+function draw() {
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!sum) return;
+  ctx.globalAlpha = +$("bright").value;
+  ctx.imageSmoothingEnabled = false;
+  for (const tile of tiles) {
+    const [sx, sy] = toScreen(tile.left, tile.top), w = 256 * view.scale, h = 240 * view.scale;
+    if (sx > canvas.width || sy > canvas.height || sx + w < 0 || sy + h < 0) continue;
+    let image = images.get(tile.row);
+    if (!image) {
+      image = new Image();
+      image.onload = () => { dirty = true; };
+      image.src = `/api/tile?run=${encodeURIComponent(run)}&row=${tile.row}`;
+      images.set(tile.row, image);
+    }
+    if (image.complete && image.naturalWidth) ctx.drawImage(image, sx, sy, w, h);
+  }
+  ctx.globalAlpha = 1;
+
+  const cell = sum.cell, size = Math.max(1, cell * view.scale), bucket = Math.floor(t / sum.bucket_size);
+  const values = cellValues(), max = values.reduce((a, b) => Math.max(a, b), 1), logMax = Math.log1p(max);
+  $("legendMax").textContent = `${max.toLocaleString()} (log scale)`;
+  ctx.globalAlpha = 0.8;
+  for (let c = 0; c < values.length; c++) {
+    if (cellFirstBucket[c] > bucket && !values[c]) continue;
+    const [sx, sy] = toScreen(sum.cells.x[c] * cell, sum.cells.y[c] * cell);
+    if (sx > canvas.width || sy > canvas.height || sx + size < 0 || sy + size < 0) continue;
+    ctx.fillStyle = values[c] ? colour(Math.log1p(values[c]) / logMax) : "rgba(255,255,255,0.12)";
+    ctx.fillRect(sx, sy, size, size);
+  }
+  ctx.globalAlpha = 1;
+
+  const trail = Math.min(windowSize(), 3000);
+  for (let k = Math.max(0, t - trail); k < t; k++) {
+    const c = sum.try_cell[k];
+    if (c < 0) continue;
+    const [sx, sy] = toScreen((sum.cells.x[c] + 0.5) * cell, (sum.cells.y[c] + 0.5) * cell);
+    ctx.globalAlpha = 0.15 + 0.85 * (k - (t - trail)) / trail;
+    ctx.fillStyle = sum.try_new[k] ? "#4ade80" : "#f87171";
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(2, size * 0.3), 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (t > 0 && sum.try_cell[t - 1] >= 0) {
+    const c = sum.try_cell[t - 1];
+    const [sx, sy] = toScreen((sum.cells.x[c] + 0.5) * cell, (sum.cells.y[c] + 0.5) * cell);
+    ctx.strokeStyle = "#f5c542"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(10, size), 0, 7); ctx.stroke();
+  }
+  if (selectedCell) {
+    const [sx, sy] = toScreen(selectedCell[0] * cell, selectedCell[1] * cell);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(sx - 2, sy - 2, size + 4, size + 4);
+  }
+  if (selectedSave && selectedSave.x !== null) {
+    const [sx, sy] = toScreen(selectedSave.x, selectedSave.y);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx - 8, sy); ctx.lineTo(sx + 8, sy); ctx.moveTo(sx, sy - 8); ctx.lineTo(sx, sy + 8); ctx.stroke();
+  }
+  drawNow();
+}
+
+function drawNow() {
+  const k = t - 1, recent = sum.try_new.slice(Math.max(0, t - windowSize()), t);
+  const productive = recent.filter(n => n > 0).length;
+  $("now").innerHTML = `
+    <dt>try</dt><dd class="num">${t.toLocaleString()} of ${sum.tries.toLocaleString()}</dd>
+    <dt>its new places</dt><dd class="num">${k >= 0 ? sum.try_new[k] : "–"}</dd>
+    <dt>recent tries finding something</dt><dd class="num">${recent.length ? (100 * productive / recent.length).toFixed(1) : 0}% of ${recent.length.toLocaleString()}</dd>`;
+}
+
+function drawSpark() {
+  spark.width = spark.clientWidth * devicePixelRatio; spark.height = spark.clientHeight * devicePixelRatio;
+  const buckets = Math.ceil(sum.tries / sum.bucket_size), found = new Float64Array(buckets);
+  sum.try_new.forEach((n, k) => { found[Math.floor(k / sum.bucket_size)] += n; });
+  const max = Math.max(1, ...found), w = spark.width / buckets;
+  sctx.clearRect(0, 0, spark.width, spark.height);
+  sctx.fillStyle = "#4ade80";
+  found.forEach((n, b) => { const h = spark.height * n / max; sctx.fillRect(b * w, spark.height - h, Math.max(1, w - 0.5), h); });
+  sctx.fillStyle = "#8a929c"; sctx.font = `${10 * devicePixelRatio}px system-ui`;
+  sctx.fillText(`new places per ${sum.bucket_size.toLocaleString()} tries (max ${max.toLocaleString()})`, 4, 12 * devicePixelRatio);
+  spark.dataset.ready = "1";
+}
+
+function drawSparkCursor() {
+  if (!sum) return;
+  const x = spark.width * t / sum.tries;
+  spark.style.background = `linear-gradient(to right, transparent ${x / devicePixelRatio - 1}px, #f5c542 ${x / devicePixelRatio - 1}px, #f5c542 ${x / devicePixelRatio + 1}px, transparent ${x / devicePixelRatio + 1}px)`;
+}
+
+function setTime(value) {
+  t = Math.max(0, Math.min(sum ? sum.tries : 0, Math.round(value)));
+  $("timeline").value = t;
+  dirty = true;
+}
+
+function frame(now) {
+  if (playing && sum) {
+    const step = speed() * Math.min(0.1, (now - lastFrame) / 1000);
+    setTime(t + Math.max(1, step));
+    if (t >= sum.tries) togglePlay(false);
+  }
+  lastFrame = now;
+  if (dirty) { draw(); drawSparkCursor(); dirty = false; }
+  requestAnimationFrame(frame);
+}
+
+function togglePlay(on = !playing) {
+  playing = on;
+  if (playing && sum && t >= sum.tries) setTime(0);
+  $("play").textContent = playing ? "Pause" : "Play";
+}
+
+function resize() {
+  canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio;
+  if (sum) drawSpark();
+  dirty = true;
+}
+
+const label = s => s.area === null ? "retired, no state" : `area ${s.area} map (${s.map_y}, ${s.map_x}) energy ${s.energy}${s.game_mode === 4 ? " GAME OVER" : s.game_mode === 3 ? "" : " mode " + s.game_mode}`;
+
+async function showCell(cx, cy) {
+  selectedCell = [cx, cy]; dirty = true;
+  $("cell").textContent = "Loading…";
+  const cell = await get(`/api/cell?run=${encodeURIComponent(run)}&x=${cx}&y=${cy}`), saves = cell.saves;
+  if (!saves.length) { $("cell").textContent = "No saves in this cell."; return; }
+  $("cell").innerHTML = `<dl><dt>pixels</dt><dd>x ${cx * sum.cell}–${cx * sum.cell + sum.cell - 1}, y ${cy * sum.cell}–${cy * sum.cell + sum.cell - 1}</dd>
+    <dt>saves</dt><dd>${cell.count.toLocaleString()} (${cell.live.toLocaleString()} live)</dd>
+    <dt>tries / new places</dt><dd>${cell.tries.toLocaleString()} / ${cell.new_places.toLocaleString()}</dd></dl><table><tr><th>save</th><th>tries</th><th>new</th><th>children</th><th>gen</th><th>energy</th></tr>${saves.map(s =>
+    `<tr class="save ${s.retired ? "retired" : ""}" data-row="${s.row}"><td>${s.row}</td><td>${s.tries}</td><td>${s.new_places}</td><td>${s.children}</td><td>${s.generation}</td><td>${s.energy ?? "–"}${s.game_mode === 4 ? " ✝" : ""}</td></tr>`).join("")}</table>
+    <div class="row"><span>${saves.length < cell.count ? `${saves.length} most tried shown; ` : ""}grey = retired, ✝ = game over</span></div>`;
+  $("cell").querySelectorAll("tr.save").forEach(tr => tr.onclick = () => showSave(+tr.dataset.row));
+}
+
+async function showSave(row, center = false) {
+  const s = await get(`/api/save?run=${encodeURIComponent(run)}&row=${row}`);
+  selectedSave = s; dirty = true;
+  document.querySelectorAll("tr.save").forEach(tr => tr.classList.toggle("chosen", +tr.dataset.row === row));
+  if (center && s.x !== null) { view.x = s.x; view.y = s.y; }
+  $("save").innerHTML = `<dl>
+      <dt>save</dt><dd>${s.row}${s.retired ? " (retired)" : ""}</dd>
+      <dt>place</dt><dd>${s.place}</dd>
+      <dt>position</dt><dd>${s.x}, ${s.y}</dd>
+      <dt>parent</dt><dd>${s.parent === null ? "none (resumed or start)" : `<a id="parent">${s.parent}</a>`}</dd>
+      <dt>generation</dt><dd>${s.generation}</dd>
+      <dt>tries / new places</dt><dd>${s.tries} / ${s.new_places}</dd>
+      <dt>children</dt><dd>${s.children}</dd>
+      <dt>labels</dt><dd>${label(s)}</dd></dl>
+    ${s.retired ? "" : `<img id="shot" alt="screenshot of save ${s.row}" src="/api/shot?run=${encodeURIComponent(run)}&row=${s.row}">`}`;
+  if (s.parent !== null) $("parent").onclick = () => showSave(s.parent, true);
+}
+
+let drag = null;
+canvas.addEventListener("mousedown", e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; canvas.style.cursor = "grabbing"; });
+addEventListener("mousemove", e => {
+  if (!drag) return;
+  const dx = (e.clientX - drag.x) * devicePixelRatio, dy = (e.clientY - drag.y) * devicePixelRatio;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  view.x = drag.vx - dx / view.scale; view.y = drag.vy - dy / view.scale; dirty = true;
+});
+addEventListener("mouseup", e => {
+  if (drag && !drag.moved && sum) {
+    const rect = canvas.getBoundingClientRect();
+    const [wx, wy] = toWorld((e.clientX - rect.left) * devicePixelRatio, (e.clientY - rect.top) * devicePixelRatio);
+    showCell(Math.floor(wx / sum.cell), Math.floor(wy / sum.cell));
+  }
+  drag = null; canvas.style.cursor = "grab";
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect(), sx = (e.clientX - rect.left) * devicePixelRatio, sy = (e.clientY - rect.top) * devicePixelRatio;
+  const [wx, wy] = toWorld(sx, sy);
+  view.scale *= Math.exp(-e.deltaY * 0.0015);
+  view.x = wx - (sx - canvas.width / 2) / view.scale; view.y = wy - (sy - canvas.height / 2) / view.scale;
+  dirty = true;
+}, { passive: false });
+spark.addEventListener("click", e => { if (sum) setTime(sum.tries * e.offsetX / spark.clientWidth); });
+$("timeline").oninput = e => setTime(+e.target.value);
+$("play").onclick = () => togglePlay();
+$("speed").oninput = () => { $("speedText").textContent = `${speed().toLocaleString()} tries/s`; };
+$("window").oninput = () => { $("windowText").textContent = windowSize().toLocaleString(); dirty = true; };
+$("mode").onchange = $("bright").oninput = () => { dirty = true; };
+$("run").onchange = e => loadRun(e.target.value);
+addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  if (e.key === "ArrowRight") setTime(t + Math.max(1, speed() / 10));
+  if (e.key === "ArrowLeft") setTime(t - Math.max(1, speed() / 10));
+});
+addEventListener("resize", resize);
+addEventListener("hashchange", () => {
+  const wanted = new URLSearchParams(location.hash.slice(1)).get("run");
+  if (wanted && wanted !== run) { $("run").value = wanted; loadRun(wanted); }
+});
+
+(async () => {
+  resize();
+  $("speed").oninput(); $("window").oninput();
+  const names = await get("/api/runs");
+  $("run").innerHTML = names.map(n => `<option>${n}</option>`).join("");
+  const wanted = new URLSearchParams(location.hash.slice(1)).get("run");
+  const first = names.includes(wanted) ? wanted : names[0];
+  $("run").value = first;
+  if (first) await loadRun(first);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
