@@ -58,6 +58,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    copies_per_place: int = 1  # experiment: up to this many saves per place, bucketed by a hash of memory (see supplies)
 
 
 def screen_cell(gray, width, height, levels):
@@ -194,8 +195,14 @@ class Segment:
 def supplies(memory, settings):
     """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
     scale."""
-    return tuple(int(memory[int(index)]) / float(scale or 1)
+    held = tuple(int(memory[int(index)]) / float(scale or 1)
                  for index, _, scale in (item.partition(":") for item in settings.keep_more.split(",") if item and item != "none"))
+    if settings.copies_per_place > 1:
+        # Experiment: (bucket, -bucket) makes beats() compare only visits in the same bucket, so a spot keeps up to
+        # copies_per_place saves, bucketed by a hash of all of memory: diversity by chance, with no byte named.
+        bucket = zlib.crc32(np.asarray(memory).tobytes()) % settings.copies_per_place
+        held += (bucket, -bucket)
+    return held
 
 
 def beats(a, b):
