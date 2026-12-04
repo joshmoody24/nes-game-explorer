@@ -60,6 +60,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    anchor_rooms: bool = False  # experiment: after a room load the camera is placed by what the load shows (anchored)
 
 
 def screen_cell(gray, width, height, levels):
@@ -142,6 +143,23 @@ def travelled(start_place, scroll, settings):
 
 
 CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
+
+
+def room_load(previous_scroll, scroll):
+    """Whether the camera jumped (a room load) rather than moved; a flip of exactly one name table is no jump."""
+    return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
+
+
+ANCHOR_SPACING = 1 << 16  # px between rooms' anchored origins: far more than any room is wide
+
+
+def anchored(scroll, nametable):
+    """Where the camera is put after a room load (Settings.anchor_rooms): an origin that depends only on what the load
+    shows (the scroll it lands on and the background it draws), plus that scroll. Entering a room by the same door
+    gives the same coordinates whatever route led there. moved() keeps only a jump's remainder within a block, so each
+    shaft-to-room switch lost the real move, and one corridor room showed up under 171 tracked screens (Dec 4)."""
+    key = zlib.crc32(bytes(nametable) + bytes(f"{scroll}", "ascii"))
+    return tuple(ANCHOR_SPACING * (key >> (16 * axis) & 0xFFFF) + s for axis, s in enumerate(scroll))
 
 
 def moved(position, previous_scroll, scroll, block):
@@ -296,7 +314,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            if settings.anchor_rooms and room_load(previous_scroll, scroll):
+                position = anchored(scroll, emulator.nametable(state))
+            else:
+                position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
