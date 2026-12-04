@@ -2239,3 +2239,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Copies per place (power-on, 20M, 3 seeds, rooms):** default (no inventory bytes) 9/9/9; 4 copies per place
   bucketed by a memory hash 9/9/9; 16 copies 9/9/9; the learned inventory bytes 14/14/15. Random variety per spot
   doesn't keep the item lineage alive. Rejected; the option goes.
+- **Why generic stalls at 9 rooms without inventory bytes (power-on, 20M, seed 1, kept run):** the Morph Ball is
+  picked up, but the holders never leave its end of the corridor: 72 live saves hold it, all in map rooms x=1-3
+  (11K saves without it); rooms 4-9 of the corridor have none. The way back is all places already taken by saves
+  without the item and with shorter routes, and a 50-step try can't cross six rooms, so every save the holders make
+  on the way is "beaten" and dropped. The item isn't lost to detection; it's lost to the keep rule (shortest route
+  wins at a known place).
