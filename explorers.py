@@ -190,6 +190,7 @@ class Segment:
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
+    keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
 
 
 def supplies(memory, settings):
@@ -432,6 +433,7 @@ def worker(connection, settings, seed, index):
         for place, visit in updates:
             known.add(place, visit)
         segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style)
+        segment.keep_more = settings.keep_more
         segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
         if profile:

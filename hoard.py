@@ -32,11 +32,3 @@ def learn(memories, parents, screens):
     # A byte that mostly goes down counts negated (keep_more's "index:scale"), so more is better either way.
     return tuple(f"{b}:-1" if down[b] > up[b] else str(b) for b, s in zip(candidates, spread) if s >= MIN_SCREENS)
 
-
-def grown(current, learned):
-    """current's keep_more entries, then learned's for bytes not in it yet: the list only grows, so a byte learned once
-    (an item picked up many chunks ago, whose change no recent save shows) stays, and every stored supplies tuple is a
-    prefix of the current list's."""
-    entries = [e for e in current.split(",") if e]
-    have = {e.partition(":")[0] for e in entries}
-    return ",".join(entries + [e for e in learned if e.partition(":")[0] not in have])

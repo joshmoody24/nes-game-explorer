@@ -86,7 +86,7 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
-    hoarded: str = ""  # the keep_more list so far (relearn_keep); every stored supplies tuple is a prefix of it
+    hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     records_per_measure: list = field(default_factory=list)  # per measure: records it has set
@@ -404,16 +404,9 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
     supplies_of = saved.get("supplies") or [None] * count
-    grown = hoard.grown(archive.hoarded, [e for e in saved.get("hoarded", "").split(",") if e])
-    settings = dataclasses.replace(settings, keep_more=grown)
-    if grown != archive.hoarded:
-        # Every live row's supplies must have the list's length: beats() zips them, and a shorter and a longer tuple
-        # with the same prefix each "beat" the other, so a merging focused chunk's saves holding a newly learned byte
-        # were turned away (code review, Dec 3 night). Earlier runs' rows of this merge are recomputed here.
-        archive.hoarded = grown
-        for i in range(len(archive.places)):
-            if archive.active[i] and archive.states.live(i):
-                archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
+    # The latest merged run's list wins (a focused chunk learned after the chunk it came from); rows already in the
+    # archive are recomputed to it (code review, Dec 3 night: mixed lists turned savers of a new byte away).
+    settings = adopt_hoarded(archive, saved.get("hoarded", ""), settings, emulator)
     width = len(hoarded(settings))
     # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
     saved_parents = saved.get("parents") or [-1] * count
@@ -576,11 +569,25 @@ def prepare_run_dir(args, settings):
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 
 
+def adopt_hoarded(archive, keep_more, settings, emulator):
+    """Makes keep_more the archive's list of hoarded bytes. Every live save's supplies are recomputed to it, since
+    beats() compares supplies position by position; pruned history gets +inf (no state to read, so never revived)."""
+    settings = dataclasses.replace(settings, keep_more=keep_more)
+    if keep_more == archive.hoarded:
+        return settings
+    archive.hoarded = keep_more
+    for i in range(len(archive.places)):
+        if archive.active[i] and archive.states.live(i):
+            archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
+    infinite = (math.inf,) * len(hoarded(settings))
+    archive.known = {place: (infinite, length) for place, (_, length) in archive.known.items()}
+    return settings
+
+
 def relearn_keep(archive, settings, explorers, emulator, rng):
-    """Learns bytes to hoard (hoard.learn) from a sample of parent -> child save pairs and adds new ones to the list
-    (hoard.grown). When it grows, every live save's supplies are recomputed, pruned history's new entries are infinite
-    (no state to read; never revived by the new bytes), and workers resync from a rebuilt log. Returns the settings and
-    what happened, for the metrics log."""
+    """Relearns which bytes to hoard (hoard.learn) from a sample of parent -> child save pairs. When the list changes,
+    the archive adopts it and workers resync from a rebuilt log. Returns the settings and what happened, for the
+    metrics log."""
     started = time.perf_counter()
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     pairs = [i for i in live if archive.parents[i] >= 0 and archive.active[archive.parents[i]] and archive.states.live(archive.parents[i])]
@@ -591,19 +598,13 @@ def relearn_keep(archive, settings, explorers, emulator, rng):
     memories = np.array([emulator.memory(zlib.decompress(archive.states[i])) for i in rows])
     parents = np.r_[np.arange(len(children)) + len(children), np.full(len(children), -1)]
     screens = [None if archive.positions[i] is None else (archive.positions[i][0] // 256, archive.positions[i][1] // 240) for i in rows]
-    keep_more = hoard.grown(archive.hoarded, hoard.learn(memories, parents, screens))
-    event = {"relearned": keep_more, "pairs": len(children), "seconds": None}
-    if keep_more != archive.hoarded:
-        archive.hoarded = keep_more
-        settings = dataclasses.replace(settings, keep_more=keep_more)
-        for i in live:
-            archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
-        width = len(keep_more.split(","))
-        archive.known = {place: (tuple(held) + (math.inf,) * (width - len(held)), length) for place, (held, length) in archive.known.items()}
+    keep_more = ",".join(hoard.learn(memories, parents, screens))
+    changed = keep_more != archive.hoarded
+    if changed:
+        settings = adopt_hoarded(archive, keep_more, settings, emulator)
         archive.updates = [(archive.places[i], (archive.supplies[i], archive.path_length(i))) for i in live]
         explorers.relearned(keep_more)
-    event["seconds"] = round(time.perf_counter() - started, 2)
-    return settings, event
+    return settings, {"relearned": keep_more, "changed": changed, "pairs": len(children), "seconds": round(time.perf_counter() - started, 2)}
 
 def main():
     args, settings = parse_arguments()
@@ -644,7 +645,7 @@ def main():
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive(states=StateStore(args.store or run_dir / "states.bin"))
-        archive.hoarded = hoard.grown("", [e for e in settings.keep_more.split(",") if e and e != "none"])
+        archive.hoarded = settings.keep_more
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
@@ -674,7 +675,6 @@ def main():
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
     learned_at = -LEARN_KEEP_EVERY_FRAMES  # at once: a resumed archive's supplies are from the last chunk's list
-    hoard_width = len(hoarded(settings))
     deadline = started + args.minutes * 60
     stop_test = None
     if args.stop_when:
@@ -695,7 +695,7 @@ def main():
                 start_path, pool = start_paths[worker_index].popleft()
                 outcomes = []
                 for place, (stored, length, held, position, look) in segment.found.items():
-                    if len(held) != hoard_width:  # explored before a relearn (the list only grows)
+                    if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(zlib.decompress(stored)), settings)
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look, path=
@@ -728,7 +728,6 @@ def main():
             if frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
                 settings, event = relearn_keep(archive, settings, explorers, emulator, rng)
                 learned_at = frames
-                hoard_width = len(hoarded(settings))
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
