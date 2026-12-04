@@ -146,10 +146,10 @@ class Archive:
             self.records_per_measure[number] += 1
             self.records_total += 1
         self.measure_of.append(number)
-        # A room is active when something new happens there: any map place, or a record of a measure that is clearly
-        # moving. Every record counting kept half the rooms "recent", and a stalled fight should drop out of focus. A
-        # better visit to a known place isn't new.
-        if inherited is None and (number < 0 or self.records_per_measure[number] > DOMINANCE * self.records_total / len(self.records_per_measure)):
+        # A room is active when a new map place is found there. Records counted too (those of clearly moving
+        # measures): with generic places they come every few steps everywhere, so "latest finds" was close to random
+        # and focused chunks spread over the start corridor (audit, Dec 4). A better visit to a known place isn't new.
+        if inherited is None and number < 0:
             self.activity += 1
             self.room_order.pop(room_of(place), None)
             self.room_order[room_of(place)] = self.activity
@@ -533,7 +533,8 @@ def save_furthest(run_dir, archive, emulator):
     """
     frontier = set(list(archive.room_order)[-FRONTIER_ROOMS:])
     live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
-    candidates = sorted((i for i in live if room_of(archive.places[i]) in frontier), key=archive.path_length)[:FURTHEST_CANDIDATES]
+    # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
+    candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
     scored = [(progress_key(emulator.memory(zlib.decompress(archive.states[i]))), i) for i in candidates]
     if not scored:
         return

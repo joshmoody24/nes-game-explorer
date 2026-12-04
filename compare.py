@@ -78,6 +78,7 @@ RUN_MINUTES = float(os.environ.get("COMPARE_RUN_MINUTES", "20"))
 def preflight(name, arms, walls):
     """Each arm, before any real run: its options parse, a short run writes a checkpoint and a metrics line, and its
     speed fits MAX_FRAMES in the run time cap. A broken arm used to score as a real result ("crashed": 0)."""
+    resolved_configs = {}
     for label, args in arms.items():
         run = Path("runs") / "compare" / name / "preflight" / label
         shutil.rmtree(run, ignore_errors=True)
@@ -91,6 +92,13 @@ def preflight(name, arms, walls):
         speed = lines[-1]["frames"] / max(time.perf_counter() - started, 1e-9)
         minutes = MAX_FRAMES / speed / 60
         config = json.loads((run / "config.json").read_text())
+        resolved = {k: v for k, v in config.items() if k not in ("name", "store")}
+        twin = next((other for other, seen in resolved_configs.items() if seen == resolved), None)
+        if twin:
+            # Two arms that resolve to the same settings run the same thing twice (a "--no-*" option parsed as its own
+            # negation once; Dec 4).
+            sys.exit(f"preflight: arms {twin} and {label} resolve to the same settings")
+        resolved_configs[label] = resolved
         # What the arm actually ran with: a forced byte once ran with undetected conventions unnoticed (Dec 3).
         reads = {k: config[k] for k in ("player_bytes", "player_x_scrolled", "player_y_screen", "conventions", "code") if config.get(k)}
         print(f"preflight {label}: ok, ~{speed:,.0f} frames/s with startup, {MAX_FRAMES / 1e6:.0f}M frames in ~{minutes:.0f} of {RUN_MINUTES:.0f} min; {reads}", flush=True)

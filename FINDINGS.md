@@ -2315,3 +2315,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   save the learned list never changes what is kept, so hoarding isn't why the shaft rate dropped to 2-3/8 from 16/24
   (seeds 9-32, before the tally and the room fix). Checking the same seeds on 201db41 (before the room fix).
   --no-hoard goes. Also fixed: workers now exit when their main process dies (~60 orphans held 30 GB on the unit).
+- **Audit (Dec 4, ~01:00).** (a) The hoarding on/off shaft test tested nothing: "--no-hoard" parsed as the negation
+  of a "hoard" flag (argparse BooleanOptionalAction), so both arms ran no_hoard=false; that conclusion is void.
+  (b) The old-code rerun had two identical arms and used a commit that already hoards: stopped. (c) "hand ran 100-step
+  tries" was wrong (fresh24's hand config says 50), so the try-length test chased nothing. (d) The furthest save
+  slid back (shortest-route candidates in rooms kept "latest" by cheap records): video stuck at the Morph Ball.
+  (e) Relearning cost came back as the archive grew (392 of 622 s in c03; 26 s per change). gen4 progress is real
+  but slow: 34 rooms + missiles at 721M frames, 38 at 785M; the shaft took ~330M frames in the run vs ~5-6M from a
+  shaft save; hand had 121 rooms at 460M. Acted on: room order now moves only on new map places, the furthest save
+  takes the newest saves there, compare refuses arms that resolve to the same settings.
+- **The real waste: one corridor seen as many places (offline, gen4 c04, grading labels only).** 3000 sampled live
+  map saves cover 34 real map cells under a median 13 tracked screens each, up to 144 for the first corridor's room
+  (0,14,3). Of the newest 500 map saves, most are in the first corridor (rooms 14,3-9) and the title screen: the
+  search keeps "discovering" known rooms because the dead-reckoned position drifts between routes (each save carries
+  its own position, and room changes reset it only approximately). Ordering rooms by map finds can't help while
+  this lasts (it picked the corridor too). Next: anchor positions to what the room shows (nametable) at room loads,
+  the anchor-rooms idea rejected earlier under the coin-flip conventions, and measure cells per real room again.
