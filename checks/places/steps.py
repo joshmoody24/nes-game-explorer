@@ -6,7 +6,7 @@ import numpy as np
 import checkpoints
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import ROM, IDLE_STEPS, Settings, moved, world_position
+from explorers import ROM, Settings, moved, world_position
 from metroid import map_place
 from looks import background
 X, Y = 782, 781  # the picked player bytes (grading data only)
