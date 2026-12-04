@@ -751,7 +751,7 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
+            if not settings.no_hoard and frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 learned_at = frames
                 if event:
