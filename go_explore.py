@@ -599,6 +599,9 @@ def prepare_run_dir(args, settings):
 
 
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
+# A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
+# with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
+LEARN_KEEP_FRAMES_PER_SAVE = 50
 
 
 def adopt_hoarded(archive, keep_more, settings, emulator):
@@ -758,7 +761,7 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
+            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 learned_at = frames
                 if event:
