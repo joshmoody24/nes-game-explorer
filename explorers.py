@@ -6,6 +6,7 @@ it can send back only states that are new or reached by a shorter path. The main
 so keeping a worker in sync just means sending the updates logged since its last task.
 """
 
+import dataclasses
 import json
 import cProfile
 import functools
@@ -58,6 +59,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    learn_keep: bool = False  # experiment: keep_more relearned from the archive as the run goes (see hoard.py)
 
 
 def screen_cell(gray, width, height, levels):
@@ -421,7 +423,9 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more = task
+        if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
+            settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
         for place, visit in updates:
             known.add(place, visit)
         segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style)
@@ -448,6 +452,12 @@ class Explorers:
             process.start()
         self._updates_sent = [0] * count
         self.count = count
+        self.keep_more = settings.keep_more
+
+    def relearned(self, keep_more):
+        """Workers hoard keep_more from their next task on, catching up on the main process's rebuilt log from its start."""
+        self.keep_more = keep_more
+        self._updates_sent = [0] * self.count
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates):
         """
@@ -457,7 +467,7 @@ class Explorers:
         """
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch))
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more))
         self._updates_sent[worker_index] = sent + len(batch)
 
     def finished(self):

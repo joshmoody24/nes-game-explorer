@@ -35,6 +35,7 @@ from column import Column
 
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
+import hoard
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, place_of_state, player_step, sprite_look, supplies
 from metroid import start_game
 from places import is_record, measure, room_of, value
@@ -554,6 +555,31 @@ def prepare_run_dir(args, settings):
 
 
 
+LEARN_KEEP_EVERY_SECONDS = 60
+
+
+def relearn_keep(archive, settings, explorers, emulator):
+    """Relearns which bytes to hoard (hoard.learn) from the saves with states; when they change, every save's supplies
+    are recomputed, pruned history's are zeroed (no state to read), and workers resync from a rebuilt log."""
+    rows = [i for i in range(len(archive.places)) if archive.active[i] and archive.states[i]]
+    memories = np.array([emulator.memory(zlib.decompress(archive.states[i])) for i in rows])
+    row_of = {r: k for k, r in enumerate(rows)}
+    parents = np.array([row_of.get(archive.parents[i], -1) for i in rows])
+    screens = [None if archive.positions[i] is None else (archive.positions[i][0] // 256, archive.positions[i][1] // 240) for i in rows]
+    keep_more = ",".join(hoard.learn(memories, parents, screens))
+    if keep_more == settings.keep_more:
+        return settings
+    print(f"hoarding bytes relearned: {keep_more or 'none'} (were {settings.keep_more or 'none'})", flush=True)
+    settings = dataclasses.replace(settings, keep_more=keep_more)
+    zeros = supplies(np.zeros(len(memories[0]), np.uint8), settings)
+    held = {r: supplies(m, settings) for r, m in zip(rows, memories)}
+    archive.supplies = [held.get(i, zeros) for i in range(len(archive.places))]
+    archive.known = {place: (zeros, length) for place, (_, length) in archive.known.items()}
+    archive.updates = [(archive.places[i], (archive.supplies[i], archive.path_length(i))) for i in rows]
+    explorers.relearned(keep_more)
+    return settings
+
+
 def main():
     args, settings = parse_arguments()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
@@ -619,7 +645,7 @@ def main():
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
             assign(worker_index)
-    started = last_log = last_checkpoint = time.perf_counter()
+    started = last_log = last_checkpoint = last_learned = time.perf_counter()
     deadline = started + args.minutes * 60
     stop_test = None
     if args.stop_when:
@@ -640,6 +666,8 @@ def main():
                 start_path, pool = start_paths[worker_index].popleft()
                 outcomes = []
                 for place, (stored, length, held, position, look) in segment.found.items():
+                    if len(held) != len(archive.supplies[0]):  # explored before a relearn
+                        held = supplies(emulator.memory(zlib.decompress(stored)), settings)
                     outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
@@ -668,6 +696,9 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
+            if settings.learn_keep and now - last_learned > LEARN_KEEP_EVERY_SECONDS:
+                settings = relearn_keep(archive, settings, explorers, emulator)
+                last_learned = now
             if now - last_log > LOG_EVERY_SECONDS:
                 line = metrics_line(now)
                 metrics.write(json.dumps(line) + "\n")
