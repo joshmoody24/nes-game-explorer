@@ -2131,3 +2131,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   with a margin; undecided -> x background, y follows x. Now XY on all 8 seeds from both starts. Also: compare
   preflight prints each arm's real bytes and conventions; the compare scripts stop if git pull fails (axes2 ran on
   stale code after a failed pull).
+- **With conventions fixed, generic places climb the shaft (8 seeds, 10M frames):** generic (auto-picked bytes 8,6,
+  conventions XY) 7/8, median ~5.5M frames; hand places 5/8; generic with forced game bytes 4/7 (one run crashed and
+  stopped the compare). Tracked-y vs true-y, corrected: 3/4 vs 4/4. So the day's "tracked coordinates fail" (1/8)
+  was mostly the coin-flip convention, not the camera; the junk y byte 6 isn't fatal either. Before this, picks and
+  conventions came from --start-state (noise in the shaft) and differed per seed. Now read from the start of play
+  with a fixed seed, near-ties broken by sprite steadiness (98513f6): picks 782,781, XY. Power-on rooms check running.
