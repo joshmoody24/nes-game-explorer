@@ -2482,3 +2482,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   with the explorer's holds (keep 0.90-0.99), 4.5% with 100 steps or keep 0.97, 2.7% with keep 0.90, 0.7% with keep
   0.70; none gains 240 px; on average a try ends 20-43 px lower. So climbing is hard per try and long holds help,
   the reverse of the broken measure's story. One ledge per ~25 tries; the shaft needs many in a row.
+- **Replaying the parent's try (--replay-share 0.5; power-on to the shaft top, fresh seeds 70-77, 3 workers):**
+  1/8 vs plain 2/8 (-27 px/seed, undecided): no gain; deleted. gen6 meanwhile: 74 -> 90 -> 94 -> 95 rooms over its
+  first four chunks, Morph Ball only: slowing toward a stall like gen5's.
