@@ -2534,3 +2534,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   slots, 0x2c), none clearly to bytes a nudge changes, 15% to bytes that rarely change either way. So ~10% of all
   tries chase clock ticks. Candidate filter (one general rule): a record's byte must not change on its own while
   standing still; the same rule could mask screen tiles and hoard junk. Queued for a fork-bench race.
+- **Places hint, offline (subagent; branch places-hint fa2a083; 150 routes, 467K steps, graphsrc archive):**
+  - Why the map row "flips": the map bytes name the room at the camera's leading edge in its last direction of
+    travel (rooms load ahead). Steady truth: the tracked camera within each stretch between jumps, placed by a vote of
+    that stretch's map bytes. Against it plain dead reckoning has 2.48 places per real spot (not 3.80).
+  - Loop closure's wrong snaps (257 of 1,111) come from the door-transition screen, which looks the same in four
+    rooms. Gating fixes it: snap only when the look was seen in just one place so far AND the dead-reckoned position
+    is within one screen: 1 wrong snap of 721; places per spot 2.48 -> 1.98, false new 57% -> 47%, recall 57% -> 59%.
+  - Masking tiles that change under a still camera did nothing here (9 of 78 tile kinds, all door drawing; the
+    archive never left early Brinstar). Not worth a live test yet.
+  - Next: the gated hint on the fork bench (offline gains have not carried over live before).
+- **Fork bench base rate, shaft-stuck snapshot (gen7/c00):** 0 of 10 forks got 5 new rooms in 20M frames. That
+  archive is too stuck to measure anything; replaced by four pre-shaft snapshots (fresh runs to 50M frames, seeds
+  11-14, 4 workers), which forks rotate across.
