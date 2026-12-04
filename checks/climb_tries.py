@@ -11,8 +11,7 @@ import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
-from explorers import ROM
-from metroid import MAP_X, MAP_Y, ROOM_Y
+from explorers import ROM, moved
 
 SETTLE = 60  # idle steps before the tries
 STYLES = {  # name: (steps, keep the last button with probability between keep - spread and keep)
@@ -24,34 +23,33 @@ STYLES = {  # name: (steps, keep the last button with probability between keep -
 }
 
 
-def height(view):
-    """Samus's height in the shaft column, or None; None too near the vertical scroll's wrap, where the map row (it
-    follows the camera) reads a row off."""
-    if int(view[MAP_X]) != 11 or not 16 <= int(view[0xFC]) <= 223:
-        return None
-    return int(view[MAP_Y]) * 240 + int(view[ROOM_Y])
+def tracked_height(emulator, camera, previous_scroll):
+    """Samus's y in the world by the tracked camera (moved, as the explorer counts it) plus her screen y: continuous
+    within a try, where the map row (it follows the camera) jumps near the scroll's wrap."""
+    state = emulator.save()
+    scroll = emulator.scroll(state)
+    camera = moved(camera, previous_scroll, scroll, 16)
+    return camera[1] + (int(emulator.view(state)[781]) - scroll[1]) % 240, camera, scroll
 
 
 def tries(task):
     state, steps, keep, spread, seeds = task
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons = actions(True)
-    emulator.load(state)
-    start = height(emulator.view(emulator.save()))
-    assert start is not None, "the save isn't in the shaft column"
     gains = []
     for seed in seeds:
         rng = np.random.default_rng(seed)
         p = keep - rng.random() * spread
         action = rng.integers(pickable(buttons))
         emulator.load(state)
-        for _ in range(steps):
-            if rng.random() > p:
+        camera = scroll = emulator.scroll(state)
+        start, camera, scroll = tracked_height(emulator, camera, scroll)
+        for _ in range(steps + SETTLE):  # the try, then idle until Samus stands still
+            if _ < steps and rng.random() > p:
                 action = rng.integers(pickable(buttons))
-            emulator.run(buttons[action], FRAMES_PER_STEP)
-        emulator.run(0, FRAMES_PER_STEP * SETTLE)  # where the try left Samus once she stands still
-        h = height(emulator.view(emulator.save()))
-        gains.append(start - h if h is not None else 0)
+            emulator.run(buttons[action] if _ < steps else 0, FRAMES_PER_STEP)
+            h, camera, scroll = tracked_height(emulator, camera, scroll)
+        gains.append(start - h)
     return gains
 
 
