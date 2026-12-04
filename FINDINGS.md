@@ -2664,3 +2664,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   3/12 (x0.30, 95% 0.09-1.05). Suspect the bench, not the idea (Josh's prior): a rung fork is a fresh run from one
   state, so every fall below is "new" and chains follow Samus down. The fair test is the pre-shaft snapshot race
   (archives already hold everything below), running on the unit. Patience race (50/200/1000) running on the rung.
+- **Audit (Dec 4, ~22:00).** Top points: (1) the first --depth was broken: a failed coin flip ended the chain (at
+  P 0.9 chains lasted ~10 tries, so patience 50/200/1000 couldn't differ), records counted as new ground and became
+  short-lived heads, other tries hijacked chains, a beaten head ended its chain, "better" never extended one. Its
+  results (rung 2806: 0.5 ~ plain, 0.9 3/12 vs 8/12, inside noise; pre-shaft 0/8 for every arm incl. plain) say
+  nothing about depth-first. (2) A race was again launched before a base-rate check (pre-shaft 0/8 for plain too).
+  (3) Fair benches: the rung with the past filled in, or pre-shaft snapshots scored by a ladder (new 16 px steps
+  above the snapshot's top). Acted on: chains rewritten (chains.py, tested: own map finds tried least-tried first;
+  only chain tries change it; coin failures don't end it; better counts; per-chain stats in metrics); the ladder
+  score (8c84c0a), calibrated first: plain climbs 0/0/3/6 steps in 10M frames. Thinkpad patience race stopped
+  (invalid). Not yet: the rung with the past filled in (dead-reckoned coordinates differ between runs).
