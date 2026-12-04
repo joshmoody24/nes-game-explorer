@@ -64,7 +64,7 @@ def snapshot(name, source, generation, flags):
     print(f"snapshot {name} from {source}: {len(rooms)} rooms held; states stay in {store}")
 
 
-def rung(name, source, save, step, flags):
+def rung(name, source, save, step, flags, also_known=()):
     import checkpoints
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
@@ -81,6 +81,7 @@ def rung(name, source, save, step, flags):
         m = emulator.memory()
         if m[GAME_MODE] == PLAYING:
             rooms.add((area_of(m), int(m[MAP_Y]), int(m[MAP_X])))
+    rooms |= set(also_known)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
     (bench / "start.state").write_bytes(emulator.save())
@@ -168,6 +169,7 @@ def main():
     parser.add_argument("--generation", type=int, default=0)
     parser.add_argument("--save", type=int, help="rung: the save whose route to follow")
     parser.add_argument("--step", type=int, help="rung: how far along its route")
+    parser.add_argument("--also-known", default="", help="rung: rooms 'area,y,x;...' a fork shouldn't count as new (the map row flickers to them without leaving, e.g. on the first shaft's door ledge)")
     parser.add_argument("--flags", default="--fade-power 1", help="snapshot: options every fork runs with (the source run's)")
     parser.add_argument("--seeds", default="1-8")
     parser.add_argument("--frames", type=float, default=20e6)
@@ -178,7 +180,8 @@ def main():
     if args.command == "snapshot":
         snapshot(args.name, args.source, args.generation, args.flags)
     elif args.command == "rung":
-        rung(args.name, args.source, args.save, args.step, args.flags)
+        also = [tuple(int(v) for v in room.split(",")) for room in args.also_known.split(";") if room]
+        rung(args.name, args.source, args.save, args.step, args.flags, also)
     else:
         first, last = (int(n) for n in args.seeds.split("-"))
         race(args.name.split(","), args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms)
