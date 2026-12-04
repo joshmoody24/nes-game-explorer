@@ -714,7 +714,7 @@ def main():
         found = player_bytes(emulator, start, np.random.default_rng(0), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
-    if settings.player_world and settings.player_bytes:
+    if (settings.player_world or settings.true_world) and settings.player_bytes:
         # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
         found = [int(b) for b in settings.player_bytes.split(",")]
         saves = varied_saves(emulator, start, np.random.default_rng(1), 60, True)
