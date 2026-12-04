@@ -2291,3 +2291,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   condition): a byte now joins after being learned 2 relearns in a row and leaves after 5 misses in a row
   (hoard.steadied; streaks kept across resume and focus subsets; test in tests/test_hoard.py). gen3 moves to it at
   its next chunk.
+- **Audit (Dec 3, late night).** (a) The streaks didn't fix it: in gen3's c02 the list still changed at 26 of 58
+  relearns, relearning still took 303 s of 600, and the items byte was still lost for 5M frames; replaying the
+  logged lists, no leave setting keeps it. (b) Cause: learning read only pairs whose child and parent are both still
+  live, and a pickup's parent is soon beaten and retired, so the pickup leaves the pool. (c) Regression: deleting grid
+  levels dropped the screen from grid places, so room order, focused chunks and discoveries counted 16 px cells as
+  rooms (31.5K "rooms" vs 19 real map rooms in c02). (d) gen3's metrics can't say where it stalls (no list of rooms
+  held, no furthest save). (e) gen3 at ~291M frames and 19 rooms is far behind hand on rooms per frame. Acted on:
+  grid places carry their screen again, with a test (36a4653); the list is now learned from a tally of every kept
+  save, counted when it is added (child vs parent, rooms away from the start value), so retired parents still count
+  and nothing is sampled; bytes that moved together are listed once (324 of 339 were the title-to-play switch);
+  streaks removed. Probe: list 22-48 bytes with the items byte, relearn 0.1-0.24 s (was up to 13 s). Next: power-on
+  check, restart the full run on it, the 50- vs 100-step shaft test, a generic furthest save.

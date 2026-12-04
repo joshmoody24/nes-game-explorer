@@ -20,7 +20,8 @@ import checkpoints
 # resumes): -> 744 dc46194d078060a4.
 # 2026-12-03 late night, grid places carry their screen again (room order and focus counted 16 px cells as rooms):
 # -> 744 982a085715a9133c (same saves, places spelled with the screen).
-REFERENCE = "744 saves 982a085715a9133c"
+# 2026-12-03 late night, hoarded bytes learned from a tally of every kept save (hoard.count): -> 508 c7bcb193d7739f16.
+REFERENCE = "508 saves c7bcb193d7739f16"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

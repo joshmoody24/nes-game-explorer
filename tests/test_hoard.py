@@ -1,13 +1,19 @@
 import hoard
 
 
-def test_bytes_join_after_two_relearns_and_leave_after_five_misses():
-    streaks, listed = {}, ""
-    history = []
-    for learned in [["1", "2"], ["1", "2", "9"], ["1", "2"], ["2"], ["2"], ["2"], ["2"], ["2"], ["2"]]:
-        listed = hoard.steadied(listed, learned, streaks)
-        history.append(listed)
-    assert history == ["", "1,2", "1,2", "1,2", "1,2", "1,2", "1,2", "2", "2"]
+def test_an_item_like_byte_is_learned_and_a_one_room_slot_is_not():
+    import numpy as np
+    tally = hoard.new_tally(np.zeros(4, np.uint8))
+    plain = np.zeros(4, np.uint8)
+    for room in range(300):
+        hoard.count(tally, plain, plain, ("room", room, 0))
+    holder, slot = plain.copy(), plain.copy()
+    holder[1], slot[2] = 16, 240
+    for room in (0, 1, 2):
+        hoard.count(tally, plain, holder, ("room", room, 0))
+    for _ in range(3):
+        hoard.count(tally, plain, slot, ("room", 0, 0))
+    assert hoard.learn(tally) == ("1",)
 
 
 def test_cells_on_one_screen_share_a_room():
