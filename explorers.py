@@ -145,7 +145,9 @@ def travelled(start_place, scroll, settings):
     return tuple(b * block + s % block for b, s in zip(start_place[3:5], scroll))
 
 
-CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
+CUT = 32  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel. At 16, falls
+# (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS
+# "Two tracking bugs")
 
 
 def room_load(previous_scroll, scroll):
@@ -238,7 +240,7 @@ STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FIN
 # A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
 LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
-RESPAWN_STEPS = 60  # steps after START from an idle screen while play restarts at its beginning (see explore)
+RESPAWN_STEPS = 200  # at most this many steps after START from an idle screen before play counts as back (see explore)
 IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
@@ -332,9 +334,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             scroll = emulator.scroll(state)
             if respawning:
                 # START out of an idle screen (a game over) puts the player back where play began, a teleport the
-                # camera can't follow: the position restarts from the scroll, as at the run's start. Without this
-                # every death left the start corridor at a new tracked spot (171 tracked screens for one room, Dec 4).
-                respawning -= 1
+                # camera can't follow: the position follows the scroll, as at the run's start, until play is back (the
+                # camera's first smooth move; the menus took up to ~112 steps). A fixed 60-step window ran out on the
+                # menu, and play resumed from the menu's scroll: the corridor tracked ~430 px off (FINDINGS "Two
+                # tracking bugs"; before, 171 tracked screens for one room).
+                move = tuple(s - p for s, p in zip(scroll, previous_scroll))
+                respawning = 0 if any(move) and not room_load(previous_scroll, scroll) else respawning - 1
                 position = tuple(scroll)
             else:
                 position = moved(position, previous_scroll, scroll, scroll_block(settings))
@@ -387,7 +392,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         held = supplies(memory, settings)
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-        if not any(beats(rival, (held, length)) for rival in rivals):
+        if not respawning and not any(beats(rival, (held, length)) for rival in rivals):  # menus during a respawn: no real place
             found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
@@ -418,7 +423,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
-                if at_record and one_way and count >= PROGRESS_RECORDS:
+                if at_record and one_way and count >= PROGRESS_RECORDS and not respawning:
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
