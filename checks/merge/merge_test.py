@@ -180,7 +180,7 @@ if __name__ == "__main__":
                 d = (ob[0] - oa[0], ob[1] - oa[1])
                 verdict = truth(true_of[look, oa].most_common(1)[0][0], true_of[look, ob].most_common(1)[0][0],
                                 la.most_common(1)[0][0], lb.most_common(1)[0][0])
-                candidates.append((oa, d, verdict, (la, lb)))
+                candidates.append((oa, d, verdict, (la, lb, true_of[look, oa], true_of[look, ob])))
     print(f"{len(at)} distinct looks; {len(candidates)} candidate pairs: {dict(Counter(c[2] for c in candidates))}")
     # Pairs whose offset is under one screen in both axes overlap their own neighbourhood; keep them, they are the
     # shaft's 16 px drift.
@@ -215,4 +215,4 @@ if __name__ == "__main__":
               f"{after.most_common(1)[0][1] / len(corridor):.1%} (before {before.most_common(1)[0][1] / len(corridor):.1%})")
         print("  " + report_cells(lambda i: groups.placed(positions[i])))
         for o, d, t, labs, e in [c for c in scored if c[2] == "wrong" and rule(c[4])][:4]:
-            print(f"  wrong: camera {(o[1] * 8, o[0] * 8)} offset {(d[1] * 8, d[0] * 8)} labels {dict(labs[0])} vs {dict(labs[1])} evidence {e}")
+            print(f"  wrong: camera {(o[1] * 8, o[0] * 8)} offset {(d[1] * 8, d[0] * 8)} labels {dict(labs[0])} vs {dict(labs[1])} true {dict(labs[2].most_common(3))} vs {dict(labs[3].most_common(3))} evidence {e}")
