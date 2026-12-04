@@ -2519,3 +2519,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   arm's options and are scored by frames until 5 rooms the snapshot never held (forks that don't get there count
   as "more than the budget"); arms compare by rate. First snapshot: shaft-stuck = gen7/c00 (17 rooms, stuck below
   the first shaft). One 5M-frame fork: 87 s on 4 workers.
+- **Nudge and wait (Josh's idea; checks/nudge_check.py, 8 saves):** from a settled save, twin A sits still 43 steps,
+  twin B presses a button 3 steps then sits still 40; the emulator is deterministic (still twins identical), so
+  every difference is the nudge's doing. Left/right move the same bytes by ~11-13 with opposite signs in most saves:
+  782 (Samus x, what contingency finds), 8 and 9 (copies), 81 (the camera's x). A jump changes no height byte for
+  good (she lands where she was), so the vertical axis needs a nudge that leaves her elsewhere (onto a ledge, down a
+  hole). Also changed for good: facing (785, +-64), byte 24 after any press (likely the random generator mixing in
+  input), and in rooms whose enemies react (Ridley, a tunnel, Tourian) 150-260 bytes diverge. Two saves showed nothing
+  (mid-transition). Use: confirms position bytes cheaply; a "caused by me" filter when it keeps only bytes that move
+  consistently with the nudge.
