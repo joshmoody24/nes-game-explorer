@@ -2493,3 +2493,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   unsettled (~300 px off). Treat every shaft-from-start and shaft-climb number as suspect; use rooms reached and full
   runs until a steady truth exists (tracked camera height, as climb_tries now uses). anchor_sim's wrong-room count
   is inflated by the same flipping row.
+- **Audit (Dec 4, ~11:00).** Top points: (1) gen5/gen6 stall because hoarding lost spendables: hoard.py only took
+  bytes that go up and stay, so missiles and energy were never kept ("here with missiles" = "here without"), the
+  Nov 24 wall again. (2) The kit pool ranks saves on ~65 mostly-junk bytes, so at the stall it's a placebo; a pool
+  per hoarded byte would be the real test. (3) Shaft heights: the map row flips mid-screen (95 jumps on a real
+  climb; tracked camera: 0); retire the shaft walls as gates. Also: a resumed fork appends to the source run's
+  store (two forks at once can corrupt each other silently), and gen6's speed fell from 189K to 57K frames/s.
+  Acting on: (1) now; the shaft walls are retired as gates (rooms and full runs instead); forks wait on a store
+  copy. Not yet: per-byte pools (after (1) is measured), the frame-rate fall.
+- **gen6 at its stall (c07, 757K saves, 101 rooms by label):** all 114 saves in the Long Beam red-door room hold 0
+  missiles and 0 missile capacity, while ~13% of all saves hold 5+. Confirmed: the lineages with missiles never
+  reach the door. gen6 stopped at 99 rooms (8 chunks, ~500M frames); its c07/f07 are kept.
+- **Learning spendables (gen6's saves, 60K parent -> child pairs):** "drops at least twice as often as it rises,
+  changes on <= 10% of steps" passes 442 bytes; adding "nearly all its changes are small steps (<= 16)" leaves 20,
+  among them missiles and energy (tens) and enemy-health slots (0x500 + 16k). spendables.py on random play from
+  the same saves ranks missiles 3rd of 212 but misses energy. Adopted the tally rule (40e3e90): the tally now counts
+  small steps. gen7 = gen6's settings with it, from power-on; the watcher stops it if 15+ rooms behind gen6.
