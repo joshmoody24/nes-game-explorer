@@ -2307,3 +2307,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   seeded with the items byte (then relearned the same way) 9/13/13. Steadier than the relearned-from-live-pairs
   version (14/10/13 and 10/9/9 on tuning seeds). Full run gen4 started on e77f813 (tally, rooms with screens,
   furthest save and rooms held each chunk).
+- **Try length on the shaft (fresh seeds 33-40, 10M, thinkpad, current defaults):** 100-step tries 0/8, 50-step
+  3/8 (median 6.6M frames), "worse" (-121 px/seed). So the hand-vs-generic gap isn't from generic's shorter tries.
+  Note 3/8 is below the 16/24 seen on seeds 9-32 (before tally hoarding); with 8 seeds that may be noise, or the
+  hoarded junk bytes splitting shaft saves; worth a paired check of hoarding on vs off on the shaft.
