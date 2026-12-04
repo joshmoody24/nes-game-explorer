@@ -32,6 +32,11 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   luck); hand also ran 100-step tries vs generic's 50. Two generic fixes: the scroll convention decided by which
   reading keeps a steady gap to the player's sprite (y still defaulted, not measured), and player bytes read from the
   start of play with near-ties broken the same way. Commits f34b238, 98513f6; FINDINGS "Confirmed on fresh seeds".
+- **Deaths no longer scramble positions** (Dec 4). After START out of a game over the tracked position restarts
+  from the scroll, as at the run's start, instead of dead-reckoning a teleport. Tracked screens per real room 12-14
+  -> 3 (30M frames, same seed). Full generic run from power-on: 86 rooms after ~270M frames (gen5) vs 19 rooms at
+  391M and 34 at 721M for the run before the fix (gen4); hand places had 121 at 460M. FINDINGS "Why one room showed
+  up as many places: deaths".
 
 ## Game progress (no hand steps)
 
