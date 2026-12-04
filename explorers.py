@@ -40,7 +40,7 @@ class Settings:
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
     # keeps just the shortest path.
-    keep_more: str = ""
+    keep_more: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
     # What a place is, one of:
     # "screen:W,H,D[,N]", the picture shrunk to W x H cells of D gray levels (Go-Explore's domain-agnostic cell),
     # together with the N different cells seen before it: look-alike screens are told apart by where play came from.
@@ -59,7 +59,6 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    learn_keep: bool = False  # experiment: keep_more relearned from the archive as the run goes (see hoard.py)
 
 
 def screen_cell(gray, width, height, levels):

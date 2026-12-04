@@ -2250,3 +2250,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   own archive by "rare, one-way, unusual value in >= 3 screens" (junk included) 14/14/14; items byte in the place
   14/15/14; none 9/9/9. The keep rule is the mechanism, and junk bytes in it don't hurt. Left: learning the bytes from
   the run itself while it is stalled (there the holders span 2 tracked screens and the >= 3 rule misses the item).
+- **Hoarding bytes learned online (power-on, 20M, 3 seeds, rooms):** relearned every 1M frames from the archive
+  (hoard.py: rare, one-way, unusual value in >= 2 screens; supplies recomputed, workers resynced) 14/10/13; nothing
+  hoarded 9/9/9; keep-more on the items byte 13/15/14. Relearning every 60 s happened once per run on the unit (too
+  late: 9/9/10). The learned list changes a lot between relearns (junk bytes come and go); kept as is unless that is
+  shown to hurt (Josh). Now the default behaviour: keep_more is always the learned view.

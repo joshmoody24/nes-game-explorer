@@ -646,7 +646,7 @@ def main():
         for worker_index in range(explorers.count):
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
-    learned_at = 0
+    learned_at = -LEARN_KEEP_EVERY_FRAMES  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
     stop_test = None
     if args.stop_when:
@@ -697,7 +697,7 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if settings.learn_keep and frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
+            if frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
                 settings = relearn_keep(archive, settings, explorers, emulator)
                 learned_at = frames
             if now - last_log > LOG_EVERY_SECONDS:
