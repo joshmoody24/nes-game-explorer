@@ -51,35 +51,55 @@ def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
     return chosen
 
 
+def _steadier(readings):
+    """Which of two readings of a byte (False: raw, True: minus scroll) keeps a steadier gap to the sprite drawn there,
+    or None when neither is clearly steadier (the scroll barely varied in these saves, so the gaps differ by a constant).
+    The right one keeps the same gap (the sprite's own drawing offset) in every save; counting hits within a fixed
+    distance instead flipped with the seed wherever the scroll on that axis rarely moves (Dec 3)."""
+    steadiness = {}
+    for scrolled, gaps in readings.items():
+        counts = np.bincount(np.asarray(gaps, int) % 256 // 4, minlength=64)
+        steadiness[scrolled] = (counts + np.roll(counts, 1)).max()  # neighbouring bins: a gap on a bin edge counts once
+    low, high = sorted(steadiness.values())
+    return None if high < 1.25 * low + 2 else steadiness[True] > steadiness[False]  # a few noisy saves decide nothing
+
+
+def _sprites(emulator, state):
+    sprites = np.frombuffer(emulator.block(state, "SPRT"), np.uint8).reshape(64, 4)
+    return sprites[sprites[:, 0] < 0xEF].astype(int)
+
+
 def x_is_scrolled(emulator, saves, x_byte):
-    """Whether the player's x byte counts on the background (screen x = byte - scroll x) rather than on screen: whichever
-    reading has a visible sprite within 8 pixels in more of the saves."""
-    hits = {False: 0, True: 0}
+    """Whether the player's x byte counts on the background (screen x = byte - scroll x) rather than on screen; the
+    background when the saves can't tell."""
+    readings = {False: [], True: []}
     for state in saves:
-        sprites = np.frombuffer(emulator.block(state, "SPRT"), np.uint8).reshape(64, 4)
-        sprites = sprites[sprites[:, 0] < 0xEF]
-        if not len(sprites):
-            continue
+        sprites = _sprites(emulator, state)
         value, scroll_x = int(emulator.view(state)[x_byte]), emulator.scroll(state)[0]
-        for scrolled in hits:
+        if scroll_x % 256 == 0:  # both readings agree: says nothing
+            continue
+        for scrolled, gaps in readings.items():
             target = (value - scroll_x) % 256 if scrolled else value
-            hits[scrolled] += int(np.abs(sprites[:, 3].astype(int) - target).min() <= 8)
-    return hits[True] > hits[False]
+            if len(sprites):
+                gaps.append(sprites[np.abs((sprites[:, 3] - target + 128) % 256 - 128).argmin(), 3] - target)
+    return _steadier(readings) is not False
 
 
 def y_is_scrolled(emulator, saves, x_byte, y_byte, x_scrolled):
-    """Like x_is_scrolled for the height byte: the sprite nearest the player's screen x is the player; does its height
-    line up better with the raw byte or with byte - scroll y? Games needn't use the same convention on both axes."""
-    hits = {False: 0, True: 0}
+    """Like x_is_scrolled for the height byte, with the sprite nearest the player's screen x as the player. Games
+    needn't use the same convention on both axes, but when the saves can't tell, y follows x: in the first shaft the
+    camera barely moves in random play, and the tie used to fall to "on screen", which the game's routes contradict."""
+    readings = {False: [], True: []}
     for state in saves:
-        sprites = np.frombuffer(emulator.block(state, "SPRT"), np.uint8).reshape(64, 4)
-        sprites = sprites[sprites[:, 0] < 0xEF]
+        sprites = _sprites(emulator, state)
         if not len(sprites):
             continue
         view, (scroll_x, scroll_y) = emulator.view(state), emulator.scroll(state)
+        if scroll_y % 240 == 0:
+            continue
         screen_x = (int(view[x_byte]) - scroll_x) % 256 if x_scrolled else int(view[x_byte])
-        player = sprites[np.abs(sprites[:, 3].astype(int) - screen_x).argmin()]
-        for scrolled in hits:
-            height = (int(view[y_byte]) - scroll_y) % 240 if scrolled else int(view[y_byte])
-            hits[scrolled] += int(abs(int(player[0]) - height) <= 16)
-    return hits[True] > hits[False]
+        player = sprites[np.abs(sprites[:, 3] - screen_x).argmin()]
+        for scrolled, gaps in readings.items():
+            gaps.append(player[0] - ((int(view[y_byte]) - scroll_y) % 240 if scrolled else int(view[y_byte])))
+    steadier = _steadier(readings)
+    return x_scrolled if steadier is None else steadier
