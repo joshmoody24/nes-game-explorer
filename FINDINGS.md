@@ -2369,3 +2369,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   action-labelled, from sprite-free background looks, recomputed as a view. (4) The 86-room milestone mixes the
   respawn fix with the room-order and furthest-save changes. Acting on: the exploration metrics, then the full
   statistical-bisimulation prototype offline, then live.
+- **Statistical bisimulation, pooled across routes (checks/places/bisim.py; gen5 c04, 150 routes, 1.16M steps;
+  sprite-free background look from the name tables, 8x6 blocks of the visible tiles' most common tile).** At the map
+  cell level graph places match dead reckoning: V cell 0.668-0.673 (stretch bisimulation, judged by where you go next)
+  vs 0.671 (dead reckoning 32 px) and 0.701 (64 px). At the player's 32 px spot they trail: V 0.85 with the on-screen
+  spot added vs 0.92; recall of new real spots 34-36% vs 57%. Step-level bisimulation (next look per action) barely
+  splits (1255 looks -> 2091 states); stretch-level a little more (-> 1792-2349). 98% of steps are in looks seen in
+  more than one real cell, mostly one dominant cell plus truth flicker, but generic looks (blank screens, plain
+  pillars: one or two tile kinds) span up to 38 cells: the summary (most common tile per block) is too coarse there,
+  and no amount of refinement splits two rooms whose next looks agree. Not a disproof: next is a finer sprite-free look
+  (every visible tile, or 16x15 blocks) with longer futures (k next distinct looks). The frontier metric needs archive
+  time, not replay order (every replay starts at power-on): fix before using it.
