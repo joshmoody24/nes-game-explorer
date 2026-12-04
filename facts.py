@@ -14,6 +14,10 @@ saves         one per save the archive kept, in the order found. row numbers a s
               children of (go_explore Archive.offer). supplies are float64s under hoarding (the list in hoardings).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
               whole run, all chunks).
+              A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
+              A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
+              source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
+              own saves after them, so its tries' start, parent and replaces name either, never ambiguously.
 tries         one per try, numbered in the order chosen. frames_at_end and new_places are NULL for a try the run
               ended before it finished (it was still chosen: times chosen counts it).
 retirements   a save beaten at its place, superseded as a record, or pruned at a resume: no longer explored from.

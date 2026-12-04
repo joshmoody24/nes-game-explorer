@@ -421,17 +421,19 @@ def adopt_anchor(archive, look, origin):
         archive.anchor_log.append((look, origin))
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None, own_store=False, run=None):
+def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None, own_store=False, run=None, fork=False):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
     States stay in the first run's store file (referenced, not copied); store names the file for states that aren't in
     one yet (older checkpoints). A store that is mostly retired states is compacted into a new file. run: the facts run
-    the archive belongs to (saves resumed from that same run keep their facts rows).
+    the archive belongs to (saves resumed from that same run keep their facts rows). fork: saves keep their source run's
+    rows, and new saves are numbered after them (see facts.py).
     """
+    assert not fork or len(run_names) == 1, "a fork resumes one snapshot: merged runs' rows would collide"
     archive = Archive(run=run)
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
-        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store)
+        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store, fork=fork)
     if own_store and Path(store).resolve() != archive.states.path:
         # A fork (forkbench.py) gets its own copy: two runs appending to one file record each other's offsets, and a
         # wrong save then restores silently (audit, Dec 4 ~11:00).
@@ -441,7 +443,7 @@ def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None, own_
     return archive
 
 
-def _resume_into(archive, run_name, settings, emulator, first, graft, store=None):
+def _resume_into(archive, run_name, settings, emulator, first, graft, store=None, fork=False):
     saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
     compressed = saved.get("states_compressed", False)
     source = saved["states"]  # a StateStore, or (checkpoints before Dec 2) a list of the states themselves
@@ -488,10 +490,13 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     kept = most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
                          KEEP_SAVES, list(saved.get("known", {})) + stateless)
     live = [i >= first and has_state(i) and i in kept for i in range(count)]
-    # Saves of this same run keep their facts rows (another run's are new saves here); pruned ones are retired.
-    rows = saved.get("rows") if archive.run is not None and saved.get("run") == archive.run else None
+    # Saves of this same run keep their facts rows (another run's are new saves here); pruned ones are retired. A fork's
+    # saves keep their source's rows (a checkpoint from before facts: its save index), which its tries start from.
+    same_run = archive.run is not None and saved.get("run") == archive.run
+    rows = saved.get("rows") if same_run else (saved.get("rows") or list(range(count))) if fork else None
     if rows is not None:
-        archive.next_row = max(archive.next_row, saved["next_row"])
+        archive.next_row = max(archive.next_row, saved.get("next_row", count))
+    if same_run and rows is not None:
         archive.retired_rows += [rows[i] for i in range(first, count) if has_state(i) and not live[i]]
     lengths = {i: routes.length[paths[i]] for i in range(first, count) if not live[i] and paths[i] is not None}  # before the subtree
     routes, renumbered = routes.subtree(paths[i] for i in range(count) if live[i] and paths[i] is not None)  # live saves' routes only
@@ -902,7 +907,8 @@ def main():
     if args.resume:
         load_started = time.perf_counter()
         archive = (archive_from_facts(connection, run, settings, emulator, args.store or run_dir / "states.bin") if resumed_run is not None else
-                   resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store, run))
+                   resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store, run,
+                                   fork=bool(args.stop_new_rooms)))
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
@@ -918,7 +924,8 @@ def main():
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
     configure_archive(archive, args)
-    journal = Journal(connection, run, args.chunk, archive, emulator, keeps_saves=not args.stop_new_rooms)
+    journal = Journal(connection, run, args.chunk, archive, emulator, fork=bool(args.stop_new_rooms),
+                      adopt=not (args.stop_new_rooms and args.resume))
     progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0
@@ -1055,9 +1062,9 @@ def main():
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
         checkpoint(run_dir, archive, segment_log, recordings, emulator)
-        written = time.perf_counter()
-        journal.write(frames)
-        print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
+    written = time.perf_counter()
+    journal.write(frames)
+    print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
