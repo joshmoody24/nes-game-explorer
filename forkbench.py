@@ -18,6 +18,7 @@ Usage:
                            [--workers 4] [--parallel 4] [--new-rooms 5]
 
 A snapshot's states stay in its source run's store file (named in bench.json): keep that run while the snapshot is used.
+A race is an experiments row in the facts (facts.py), each fork a runs row with its arm; forks keep no saves.
 """
 
 import argparse
@@ -31,6 +32,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+
+import facts
 
 RUNS = Path("runs")
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
@@ -93,16 +96,28 @@ def rung(name, source, save, step, flags, also_known=()):
     print(f"rung {name}: step {step} of {source} save {save}'s route; {len(rooms)} rooms seen on the way")
 
 
-def fork(name, arm, options, seed, frames, workers, new_rooms):
+def fork_run(connection, name, bench, arm, options, seed, experiment):
+    """The fork's runs row: what it starts from, and the race it is part of."""
+    kind = "rung" if "start_state" in bench else "snapshot"
+    found = connection.execute("SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"bench/{name}", bench["source"].split("/")[0])).fetchone()[0]
+    start = ("state file", bench["start_state"]) if "start_state" in bench else ("run", f"bench/{name} (snapshot of {bench['source']})")
+    return facts.new_run(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
+                         name=f"fork/{name}/{arm}-s{seed}", start_kind=start[0], start_detail=start[1], parent_run=found,
+                         experiment=experiment, arm=arm)
+
+
+def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there, the new rooms, its ladder: how
-    many 16 px steps higher than the snapshot's highest save it reached)."""
+    many 16 px steps higher than the snapshot's highest save it reached, its facts run id)."""
     bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
     run = f"fork/{name}/{arm}-s{seed}"
     run_dir = RUNS / run
     shutil.rmtree(run_dir, ignore_errors=True)
     run_dir.parent.mkdir(parents=True, exist_ok=True)
+    connection = facts.connect()
+    run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
     start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", f"bench/{name}", "--own-store"]
-    command = [sys.executable, "-u", "go_explore.py", run, *start, "--store", str(run_dir / "states.bin"),
+    command = [sys.executable, "-u", "go_explore.py", run, *start, "--store", str(run_dir / "states.bin"), "--run-id", str(run_id),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
                "--stop-new-rooms", str(new_rooms)] + bench["flags"].split() + options
@@ -110,18 +125,13 @@ def fork(name, arm, options, seed, frames, workers, new_rooms):
         exit_code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
     if exit_code:  # a crash isn't a fork that didn't get through (code review, Dec 4 afternoon)
         raise RuntimeError(f"fork {run} crashed (exit {exit_code}); see runs/fork/{name}/{arm}-s{seed}.log")
-    event = run_dir / "event.json"
-    if event.exists():
-        event = json.loads(event.read_text())
-        result = (event["frames"], True, event["new rooms"])
-    else:
-        lines = (run_dir / "metrics.jsonl").read_text().splitlines() if (run_dir / "metrics.jsonl").exists() else []
-        if not lines:
-            raise RuntimeError(f"fork {run} left no metrics; see runs/fork/{name}/{arm}-s{seed}.log")
-        result = (json.loads(lines[-1])["frames"], False, [])
-    ladder = json.loads((run_dir / "ladder.json").read_text()) if (run_dir / "ladder.json").exists() else {"rungs": 0, "highest": 0}
+    outcome = facts.run_row(connection, run_id)["outcome"]
+    if outcome is None:
+        raise RuntimeError(f"fork {run} left no outcome; see runs/fork/{name}/{arm}-s{seed}.log")
+    outcome = json.loads(outcome)
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
-    return result + (ladder,)
+    took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
+    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or {"rungs": 0, "highest": 0}, run_id
 
 
 def rate_ratio(a, b):
@@ -140,10 +150,13 @@ def permutation_p(a, b, draws=20000, seed=0):
     return (hits + 1) / (draws + 1)
 
 
-def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
+def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question=None):
     """Several snapshots take turns by seed, so no one unlucky archive decides a race."""
     name = "+".join(names)
     arms = [(line.split()[0], line.split()[1:]) for line in Path(arms_file).read_text().splitlines() if line.strip()]
+    question = question or (f"Which arm gets through {name} sooner or climbs higher: "
+                            + "; ".join(f"{arm} ({' '.join(options) or 'no extra options'})" for arm, options in arms) + "?")
+    experiment = facts.new_experiment(facts.connect(), question, {arm: options for arm, options in arms})
     (RUNS / "fork" / name).mkdir(parents=True, exist_ok=True)
     code = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     # Seed by seed, so arms finish side by side; each arm its own seeds, so a copy of an arm is a fair check of the noise.
@@ -154,10 +167,10 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
 
     def one(task):
         arm, options, seed, snapshot_name = task
-        took, got, rooms, ladder = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms)
+        took, got, rooms, ladder, run_id = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms, experiment)
         results[arm].append((took, got))
         ladders[arm].append(ladder["highest"])
-        log.write(json.dumps({"code": code, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
+        log.write(json.dumps({"code": code, "run": run_id, "experiment": experiment, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
                               "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
         log.flush()
         print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames, "
@@ -167,18 +180,21 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
         list(pool.map(one, tasks))
     totals = {arm: (sum(got for _, got in rs), sum(took for took, _ in rs)) for arm, rs in results.items()}
     base = arms[0][0]
+    summary = []
     for arm, (events, exposure) in totals.items():
         times = sorted(took / 1e6 for took, got in results[arm] if got)
         line = f"{arm:16} through {events}/{len(results[arm])}, {events / exposure * 1e8:.2f} per 100M frames, times {[round(t, 1) for t in times]}"
         if arm != base:
             ratio, low, high = rate_ratio((events, exposure), totals[base])
             line += f"; rate vs {base} x{ratio:.2f} (95% {low:.2f}-{high:.2f})"
-        print(line, flush=True)
+        summary.append(line)
     for arm in ladders:
         line = f"{arm:16} ladder (16 px steps above the snapshot's top) mean {np.mean(ladders[arm]):.1f}, each {sorted(ladders[arm])}"
         if arm != base:
             line += f"; vs {base}: {np.mean(ladders[arm]) - np.mean(ladders[base]):+.1f}, permutation p {permutation_p(ladders[arm], ladders[base]):.3f}"
-        print(line, flush=True)
+        summary.append(line)
+    print("\n".join(summary), flush=True)
+    facts.finish_experiment(facts.connect(), experiment, "\n".join(summary))
 
 
 def main():
@@ -196,6 +212,7 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--parallel", type=int, default=4)
     parser.add_argument("--new-rooms", type=int, default=NEW_ROOMS)
+    parser.add_argument("--question", help="race: what the race asks, one plain sentence (default: from the arms)")
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot(args.name, args.source, args.generation, args.flags)
@@ -204,7 +221,7 @@ def main():
         rung(args.name, args.source, args.save, args.step, args.flags, also)
     else:
         first, last = (int(n) for n in args.seeds.split("-"))
-        race(args.name.split(","), args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms)
+        race(args.name.split(","), args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms, args.question)
 
 
 if __name__ == "__main__":

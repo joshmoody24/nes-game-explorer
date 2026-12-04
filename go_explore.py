@@ -784,7 +784,7 @@ def main():
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     (run_dir / "store_path.txt").write_text(f"{archive.states.path}\n")  # what run.py keeps while this run is kept
     configure_archive(archive, args)
-    journal = Journal(connection, run, args.chunk, archive, emulator)
+    journal = Journal(connection, run, args.chunk, archive, emulator, keeps_saves=not args.stop_new_rooms)
     progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0

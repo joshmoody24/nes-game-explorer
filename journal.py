@@ -22,8 +22,10 @@ def supplies_blob(held):
 
 
 class Journal:
-    def __init__(self, connection, run, chunk, archive, emulator):
+    def __init__(self, connection, run, chunk, archive, emulator, keeps_saves=True):
+        """keeps_saves=False: a fork's journal, which notes no saves (they are thrown away)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
+        self.keeps_saves = keeps_saves
         query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
         self.base_frames = query("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?")
         self.next_try = query("SELECT coalesce(max(try) + 1, 0) FROM tries WHERE run = ?")
@@ -67,6 +69,8 @@ class Journal:
 
     def save(self, i, frames, found_by=None, memory=None):
         """Archive row i, just added."""
+        if not self.keeps_saves:
+            return
         a = self.archive
         number = a.look_of[i]
         if number >= len(self.looks):
