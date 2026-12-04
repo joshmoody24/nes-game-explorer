@@ -6,47 +6,49 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
-### Places
-- **Pure graph places (neighbourhood/bisimulation) not used live.** Offline they tell rooms apart best but split
-  spots worse; live they got 0 of 11 up the shaft (drawn to anything that looked different). Not abandoned: the
-  live version now is "dead reckoning first, screenshot as a hint".
-- **Stitched screenshot map kept offline only.** Fewer duplicate places, but not better per room.
-- **Loop closure: deleted, then brought back gated** (`--loop-close`: snap only within a screen of a look's first
-  sighting; a look seen farther away is never trusted). Ungated live: 15 rooms vs plain 16. Gated version untested
-  live; the audit warns drift may make it fade to nothing over a long run.
-- **Masking tiles that change on their own: not tested live.** It changed nothing offline (that archive never left
-  early Brinstar).
-- **Older deletions (Dec 2-3):** hand places, kits, grid levels, place add-ons (sprite cast, area fingerprint, etc.:
-  each worse or no help), place shapes (radius, split, groups, compass, ruler, pixel scroll, sprite height, player
-  look), forward encoder, scroll-cut experiment, settled-saves experiment, copies per place.
-
-### Choosing saves (attention)
-- **Deleted, no better than plain or the random-pool control:** frontier pool, random-pool control, room pool,
-  survival weighting.
-- **Kit pool kept but untested;** likely replaced by one pool per hoarded thing (not built yet).
-- **Older deletions (Dec 2-3):** attention knobs, diagnostic stops, --stay focus, scenery fingerprint,
-  --stale-steps, online inventory detectors (milestones, item bits, ability test, carried holdings).
-
-### Button presses
-- **Macros are off** (since the de-Metroid cleanup): they were mined from earlier runs' archives, i.e. outside
-  knowledge. Candidate replacement: mine them inside the run from its own successful tries.
-- **Deleted:** evolving hold lengths (its motivation was a broken measurement), replaying the parent's try (1/8 vs
-  2/8 plain).
-
-### Hoarding
-- **Hoard list streaks removed** (a byte had to persist 2 relearns to join, 5 to leave); replaced by learning from a
-  tally of every kept save. --no-hoard option removed.
-- **New spendable rule** (drops far more than it rises, small steps) with **no rate cap** (a 10% cap I'd tuned on
-  gen6 kept energy out of every stuck run). Energy alone did not get runs up the shaft (19/15/16/17 rooms).
-
-### Measuring
-- **Shaft walls retired as pass/fail gates** (shaft-climb, shaft-from-start): the old start save was a dying Samus,
-  and the map row byte flips; all shaft numbers from Dec 3-4 before the fix are suspect.
-- **Quick 40M-frame room races replaced by the fork bench** for decisions; pre-shaft archive snapshots were too stuck
-  (0/20), now trying rungs along gen6's route (0/16 so far, under autopsy).
-- **Full runs stopped:** gen5 (stalled at 86-89 rooms), gen6 (99 rooms, stalled at the missile door), gen7 (17
-  rooms at chunk 0, the shaft coin flip).
+(none)
 
 ## Acknowledged
+- Dec 4 afternoon, all of the following (Josh: "all fine"):
+  ### Places
+  - **Pure graph places (neighbourhood/bisimulation) not used live.** Offline they tell rooms apart best but split
+    spots worse; live they got 0 of 11 up the shaft (drawn to anything that looked different). Not abandoned: the
+    live version now is "dead reckoning first, screenshot as a hint".
+  - **Stitched screenshot map kept offline only.** Fewer duplicate places, but not better per room.
+  - **Loop closure: deleted, then brought back gated** (`--loop-close`: snap only within a screen of a look's first
+    sighting; a look seen farther away is never trusted). Ungated live: 15 rooms vs plain 16. Gated version untested
+    live; the audit warns drift may make it fade to nothing over a long run.
+  - **Masking tiles that change on their own: not tested live.** It changed nothing offline (that archive never left
+    early Brinstar).
+  - **Older deletions (Dec 2-3):** hand places, kits, grid levels, place add-ons (sprite cast, area fingerprint, etc.:
+    each worse or no help), place shapes (radius, split, groups, compass, ruler, pixel scroll, sprite height, player
+    look), forward encoder, scroll-cut experiment, settled-saves experiment, copies per place.
+
+  ### Choosing saves (attention)
+  - **Deleted, no better than plain or the random-pool control:** frontier pool, random-pool control, room pool,
+    survival weighting.
+  - **Kit pool kept but untested;** likely replaced by one pool per hoarded thing (not built yet).
+  - **Older deletions (Dec 2-3):** attention knobs, diagnostic stops, --stay focus, scenery fingerprint,
+    --stale-steps, online inventory detectors (milestones, item bits, ability test, carried holdings).
+
+  ### Button presses
+  - **Macros are off** (since the de-Metroid cleanup): they were mined from earlier runs' archives, i.e. outside
+    knowledge. Candidate replacement: mine them inside the run from its own successful tries.
+  - **Deleted:** evolving hold lengths (its motivation was a broken measurement), replaying the parent's try (1/8 vs
+    2/8 plain).
+
+  ### Hoarding
+  - **Hoard list streaks removed** (a byte had to persist 2 relearns to join, 5 to leave); replaced by learning from a
+    tally of every kept save. --no-hoard option removed.
+  - **New spendable rule** (drops far more than it rises, small steps) with **no rate cap** (a 10% cap I'd tuned on
+    gen6 kept energy out of every stuck run). Energy alone did not get runs up the shaft (19/15/16/17 rooms).
+
+  ### Measuring
+  - **Shaft walls retired as pass/fail gates** (shaft-climb, shaft-from-start): the old start save was a dying Samus,
+    and the map row byte flips; all shaft numbers from Dec 3-4 before the fix are suspect.
+  - **Quick 40M-frame room races replaced by the fork bench** for decisions; pre-shaft archive snapshots were too stuck
+    (0/20), now trying rungs along gen6's route (0/16 so far, under autopsy).
+  - **Full runs stopped:** gen5 (stalled at 86-89 rooms), gen6 (99 rooms, stalled at the missile door), gen7 (17
+    rooms at chunk 0, the shaft coin flip).
 - Dec 4: relearn the hoard list every 250 frames per place (was 50).
 - Dec 4: no bespoke height heuristic from nudges (Josh's call).
