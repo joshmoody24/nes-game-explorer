@@ -2691,3 +2691,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   likely draws plain's tries to the corridor too). Next: find the jump's cause; Josh's retroactive "same place"
   merge (matching screens plus matching neighbouring screens, rare pass, merge = recompute the view); depth chains
   as a front (last few finds), not a pile.
+  Final (8 forks per arm, 10M frames, ladder mean): plain 3.0 [0,0,0,0,1,3,9,11]; depth 1 patience 200 and 1000:
+  0.0 (all 0; p 0.08); depth 0.5 patience 200: 0.8 [0,...,1,5] (p 0.28). Explained by the chain-as-pile design and
+  fake corridor novelty above; depth stays the direction (Josh), retested once both are fixed.
