@@ -10,7 +10,7 @@ frame), which needs far fewer seeds than pass counts.
 
 Usage:
   python forkbench.py snapshot <name> <run or chunk, e.g. gen7/c00> [--generation N] [--flags "..."]
-  python forkbench.py race <name> <arms file: one "<arm> <options...>" per line> [--seeds 1-8] [--frames 20e6]
+  python forkbench.py race <name[,name...]> <arms file: one "<arm> <options...>" per line> [--seeds 1-8] [--frames 20e6]
                            [--workers 4] [--parallel 4] [--new-rooms 5]
 
 A snapshot's states stay in its source run's store file (named in bench.json): keep that run while the snapshot is used.
@@ -61,7 +61,7 @@ def snapshot(name, source, generation, flags):
 
 
 def fork(name, arm, options, seed, frames, workers, new_rooms):
-    """One fork: (frames to new_rooms new rooms, whether it got there)."""
+    """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there)."""
     bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
     run = f"fork/{name}/{arm}-s{seed}"
     run_dir = RUNS / run
@@ -92,23 +92,25 @@ def rate_ratio(a, b):
     return ratio, ratio * math.exp(-spread), ratio * math.exp(spread)
 
 
-def race(name, arms_file, seeds, frames, workers, parallel, new_rooms):
+def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
+    """Several snapshots take turns by seed, so no one unlucky archive decides a race."""
+    name = "+".join(names)
     arms = [(line.split()[0], line.split()[1:]) for line in Path(arms_file).read_text().splitlines() if line.strip()]
     (RUNS / "fork" / name).mkdir(parents=True, exist_ok=True)
     code = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     # Seed by seed, so arms finish side by side; each arm its own seeds, so a copy of an arm is a fair check of the noise.
-    tasks = [(arm, options, seed + 1000 * k) for seed in seeds for k, (arm, options) in enumerate(arms)]
+    tasks = [(arm, options, seed + 1000 * k, names[seed % len(names)]) for seed in seeds for k, (arm, options) in enumerate(arms)]
     results = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 
     def one(task):
-        arm, options, seed = task
-        took, got = fork(name, arm, options, seed, frames, workers, new_rooms)
+        arm, options, seed, snapshot_name = task
+        took, got = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms)
         results[arm].append((took, got))
-        log.write(json.dumps({"code": code, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
+        log.write(json.dumps({"code": code, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
                               "budget": frames, "new rooms": new_rooms}) + "\n")
         log.flush()
-        print(f"{arm} s{seed}: {'through' if got else 'not through'} after {took / 1e6:.1f}M frames", flush=True)
+        print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames", flush=True)
 
     with ThreadPoolExecutor(parallel) as pool:
         list(pool.map(one, tasks))
@@ -140,7 +142,7 @@ def main():
         snapshot(args.name, args.source, args.generation, args.flags)
     else:
         first, last = (int(n) for n in args.seeds.split("-"))
-        race(args.name, args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms)
+        race(args.name.split(","), args.source, range(first, last + 1), args.frames, args.workers, args.parallel, args.new_rooms)
 
 
 if __name__ == "__main__":
