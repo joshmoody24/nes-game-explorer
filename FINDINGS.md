@@ -2660,3 +2660,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **--depth P (depth over breadth, Josh):** a worker whose try found a new place tries next, with chance P, from the
   newest save that try found; a try that finds nothing ends the chain. Smoke (power-on, 1 min, P 0.8): chained tries
   found 1.47 new places per try vs 0.17 for tries chosen from the archive.
+- **--depth on rung 2806 (c881401, 12 forks per arm, thinkpad):** plain 8/12, depth 0.5 8/12 (x0.89), depth 0.9
+  3/12 (x0.30, 95% 0.09-1.05). Suspect the bench, not the idea (Josh's prior): a rung fork is a fresh run from one
+  state, so every fall below is "new" and chains follow Samus down. The fair test is the pre-shaft snapshot race
+  (archives already hold everything below), running on the unit. Patience race (50/200/1000) running on the rung.
