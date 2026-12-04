@@ -2186,3 +2186,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   work, and they are hand knowledge (audit c): the generic defaults now have none, so they inherit this stall. A
   generic "something permanent changed" signal has to replace them. (2) Game coordinates still beat tracked ones
   past the shaft (16-18 vs 14-15), so coordinates aren't fully fixed beyond the first shaft.
+- **Which bytes belong in the place? Offline on a kept generic power-on archive (36K saves, 63 screens, one item).**
+  Inventory rule (changes on <2% of parent->child edges, one way, never again below): the items byte ranks 19th,
+  behind 16 bytes that score perfectly but are junk (sprite slots parked at 240 in all but a handful of saves).
+  Future-difference rule (within a screen, does the byte's value explain how far descendants get?): items byte rank
+  8453; tops are frame-to-frame bytes. Neither singles out the item: with one pickup in the whole archive there are
+  only a few edges to learn from, and the junk bytes change just as rarely. Including all 16 would make 16 copies of
+  each spot, mostly for junk.
