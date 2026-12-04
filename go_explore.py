@@ -38,7 +38,7 @@ from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
-from metroid import start_game
+from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 from storage import StateStore
 from progress import Progress
@@ -518,6 +518,35 @@ def checkpoint(run_dir, archive, segment_log, recordings, emulator):
     checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what run.py reads to judge a chunk
     np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
     recordings.save(run_dir / "trajectories.npz")
+    save_furthest(run_dir, archive, emulator)
+
+
+FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
+FRONTIER_ROOMS = 10  # rooms with the latest finds (room_order) the candidates come from
+
+
+def save_furthest(run_dir, archive, emulator):
+    """
+    The save furthest along, for run_progress.py's line and best-so-far video: candidates from the rooms with the
+    latest finds (where the frontier is), judged by metroid.progress_key, a grading lens that steers nothing. Also the
+    rooms live saves hold, so a stall shows where it is. Small files, since loading a big checkpoint starved readers.
+    """
+    frontier = set(list(archive.room_order)[-FRONTIER_ROOMS:])
+    live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
+    candidates = sorted((i for i in live if room_of(archive.places[i]) in frontier), key=archive.path_length)[:FURTHEST_CANDIDATES]
+    scored = [(progress_key(emulator.memory(zlib.decompress(archive.states[i]))), i) for i in candidates]
+    if not scored:
+        return
+    key, index = max(scored)
+    steps = bytes(archive.routes.buttons(archive.paths[index]))
+    held = {}
+    for i in live:
+        held[str(room_of(archive.places[i]))] = held.get(str(room_of(archive.places[i])), 0) + 1
+    (run_dir / "furthest.steps").write_bytes(steps)
+    (run_dir / "furthest.state").write_bytes(zlib.decompress(archive.states[index]))
+    (run_dir / "furthest.json").write_text(json.dumps(
+        {"furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index, "steps": len(steps),
+         "place": list(archive.places[index]), "rooms held": len(held), "saves per room": held}) + "\n")
 
 
 def configure_archive(archive, args):
