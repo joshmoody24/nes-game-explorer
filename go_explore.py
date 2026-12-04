@@ -411,7 +411,7 @@ def adopt_anchor(archive, look, origin):
         archive.anchor_log.append((look, origin))
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None):
+def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None, own_store=False):
     """
     Earlier runs' saved states (each from its index in firsts on), re-sorted into one archive under the current settings.
     Several runs merge: the keep rule settles a place both hold, and later runs' routes are grafted onto the first's.
@@ -421,7 +421,7 @@ def resumed_archive(run_names, settings, emulator, firsts=(0,), store=None):
     archive = Archive()
     for number, (run_name, first) in enumerate(zip(run_names, firsts)):
         _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, store=store)
-    if store is not None and Path(store).resolve() != archive.states.path:
+    if own_store and Path(store).resolve() != archive.states.path:
         # A fork (forkbench.py) gets its own copy: two runs appending to one file record each other's offsets, and a
         # wrong save then restores silently (audit, Dec 4 ~11:00).
         archive.states = archive.states.compacted(store)
@@ -608,7 +608,8 @@ def parse_arguments():
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
-    parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
+    parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept unless --own-store")
+    parser.add_argument("--own-store", action="store_true", help="with --resume: copy the resumed states into --store (a fork: two runs appending to one file corrupt each other silently)")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -723,7 +724,7 @@ def main():
     run_dir = prepare_run_dir(args, settings)
     if args.resume:
         load_started = time.perf_counter()
-        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store)
+        archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store)
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.

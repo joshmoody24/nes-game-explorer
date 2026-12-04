@@ -45,10 +45,10 @@ def count(tally, parent, child, room):
 
 def merged(a, b):
     """Two tallies of one run (a focused chunk's started as a copy of its chunk's): the larger counts, rooms joined."""
-    if a is None:
-        return b
-    if b is None:
-        return a
+    if a is None or b is None:
+        a = a or b
+        # Tallies from before small steps were counted (40e3e90) get zeros: count() needs the key
+        return None if a is None else a | {"small": a.get("small", np.zeros(len(a["up"]), np.int64))}
     away = dict(a["away"])
     for room, mask in b["away"].items():
         away[room] = mask if room not in away else away[room] | mask
@@ -71,7 +71,7 @@ def learn(tally):
     # Spendables (missiles, energy): spent in many small drops, refilled now and then. More is better, as with
     # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held
     # none (the Nov 24 wall, again in gen5 and gen6; audit, Dec 4 ~11:00).
-    small = tally.get("small", np.zeros(len(up))) / np.maximum(up + down, 1)  # older tallies have none: nothing spent
+    small = tally["small"] / np.maximum(up + down, 1)
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)

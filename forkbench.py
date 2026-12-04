@@ -91,27 +91,30 @@ def rung(name, source, save, step, flags):
 
 
 def fork(name, arm, options, seed, frames, workers, new_rooms):
-    """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there)."""
+    """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there, the new rooms)."""
     bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
     run = f"fork/{name}/{arm}-s{seed}"
     run_dir = RUNS / run
     shutil.rmtree(run_dir, ignore_errors=True)
     run_dir.parent.mkdir(parents=True, exist_ok=True)
-    start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", f"bench/{name}"]
+    start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", f"bench/{name}", "--own-store"]
     command = [sys.executable, "-u", "go_explore.py", run, *start, "--store", str(run_dir / "states.bin"),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
                "--stop-new-rooms", str(new_rooms)] + bench["flags"].split() + options
     with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+        exit_code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
+    if exit_code:  # a crash isn't a fork that didn't get through (code review, Dec 4 afternoon)
+        raise RuntimeError(f"fork {run} crashed (exit {exit_code}); see runs/fork/{name}/{arm}-s{seed}.log")
     event = run_dir / "event.json"
     if event.exists():
-        result = (json.loads(event.read_text())["frames"], True)
+        event = json.loads(event.read_text())
+        result = (event["frames"], True, event["new rooms"])
     else:
         lines = (run_dir / "metrics.jsonl").read_text().splitlines() if (run_dir / "metrics.jsonl").exists() else []
         if not lines:
             raise RuntimeError(f"fork {run} left no metrics; see runs/fork/{name}/{arm}-s{seed}.log")
-        result = (json.loads(lines[-1])["frames"], False)
+        result = (json.loads(lines[-1])["frames"], False, [])
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
     return result
 
@@ -137,10 +140,10 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms):
 
     def one(task):
         arm, options, seed, snapshot_name = task
-        took, got = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms)
+        took, got, rooms = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms)
         results[arm].append((took, got))
         log.write(json.dumps({"code": code, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
-                              "budget": frames, "new rooms": new_rooms}) + "\n")
+                              "budget": frames, "new rooms": new_rooms, "rooms found": rooms}) + "\n")
         log.flush()
         print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames", flush=True)
 

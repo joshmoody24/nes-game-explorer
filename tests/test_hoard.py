@@ -36,3 +36,12 @@ def test_cells_on_one_screen_share_a_room():
     settings = Settings()
     a, b, c = (scroll_place(p, settings) for p in ((100, 50), (116, 50), (300, 50)))
     assert room_of(a) == room_of(b) == ("room", 0, 0) != room_of(c)
+
+
+def test_a_tally_from_before_small_steps_were_counted_keeps_counting():
+    import numpy as np
+    old = hoard.new_tally(np.zeros(4, np.uint8))
+    del old["small"]
+    tally = hoard.merged(None, old)
+    hoard.count(tally, np.zeros(4, np.uint8), np.ones(4, np.uint8), ("room", 0, 0))
+    assert tally["small"].tolist() == [1, 1, 1, 1]

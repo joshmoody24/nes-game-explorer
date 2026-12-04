@@ -167,11 +167,13 @@ def _after(emulator, state, plan):
 
 
 def deaf(emulator, state):
-    """Whether a short nudge leaves memory as standing still does: nothing listens (a game-over screen, a death).
-    Twins from one save differ only by the nudge, since the emulator is deterministic."""
+    """(whether a short nudge leaves memory as standing still does: nothing listens, as on a game-over screen;
+    steps emulated). Twins from one save differ only by the nudge, since the emulator is deterministic."""
     still = _after(emulator, state, [0] * ANSWER_STEPS)
-    return all(np.count_nonzero(_after(emulator, state, [n] * 3 + [0] * (ANSWER_STEPS - 3)) != still) <= ANSWER_SLACK
-               for n in NUDGES)
+    for k, n in enumerate(NUDGES, start=2):
+        if np.count_nonzero(_after(emulator, state, [n] * 3 + [0] * (ANSWER_STEPS - 3)) != still) > ANSWER_SLACK:
+            return False, k * ANSWER_STEPS
+    return True, (len(NUDGES) + 1) * ANSWER_STEPS
 
 
 def save_verdict(emulator, state):
@@ -181,9 +183,11 @@ def save_verdict(emulator, state):
     emulator.load(state)
     for _ in range(DOOM_WAIT):
         emulator.run(0, FRAMES_PER_STEP)
-    if not deaf(emulator, emulator.save()):
-        return "fine", DOOM_WAIT + 2 * ANSWER_STEPS  # usually: the first nudge is heard
-    return ("deaf" if deaf(emulator, state) else "doomed"), DOOM_WAIT + 2 * (len(NUDGES) + 1) * ANSWER_STEPS
+    deaf_later, later_steps = deaf(emulator, emulator.save())
+    if not deaf_later:
+        return "fine", DOOM_WAIT + later_steps
+    deaf_now, now_steps = deaf(emulator, state)
+    return ("deaf" if deaf_now else "doomed"), DOOM_WAIT + later_steps + now_steps
 
 
 SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over
