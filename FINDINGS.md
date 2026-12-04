@@ -2245,3 +2245,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   without the item and with shorter routes, and a 50-step try can't cross six rooms, so every save the holders make
   on the way is "beaten" and dropped. The item isn't lost to detection; it's lost to the keep rule (shortest route
   wins at a known place).
+- **Keep-more instead of place splitting (power-on, 20M, 3 seeds, rooms):** keep-more on the items byte (a spot
+  keeps every save no other beats on all counts; no place split) 13/15/15; keep-more on 17 bytes learned from a run's
+  own archive by "rare, one-way, unusual value in >= 3 screens" (junk included) 14/14/14; items byte in the place
+  14/15/14; none 9/9/9. The keep rule is the mechanism, and junk bytes in it don't hurt. Left: learning the bytes from
+  the run itself while it is stalled (there the holders span 2 tracked screens and the >= 3 rule misses the item).
