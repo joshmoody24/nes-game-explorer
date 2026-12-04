@@ -2718,3 +2718,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a gen6-sized resume estimated ~5 min (profile before relying on it). Reference and tests write to a throwaway DB.
   Not yet: import of old runs (imports.tsv purposes to correct), states read straight from the DB (then storage.py
   goes), deleting checkpoints.py/segments.npz once their readers move.
+||||||| parent of 4afc6e8 (Findings: final depth ladder race numbers)
+  Final (8 forks per arm, 10M frames, ladder mean): plain 3.0 [0,0,0,0,1,3,9,11]; depth 1 patience 200 and 1000:
+  0.0 (all 0; p 0.08); depth 0.5 patience 200: 0.8 [0,...,1,5] (p 0.28). Explained by the chain-as-pile design and
+  fake corridor novelty above; depth stays the direction (Josh), retested once both are fixed.
