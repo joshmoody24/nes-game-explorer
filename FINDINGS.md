@@ -2705,3 +2705,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   - Josh's retroactive "same place" merge tested offline: exact screen match + >= 3 agreeing neighbouring screens
     within 2 hops and none disagreeing: 0 wrong merges, but joins only 1-2 copies; the shaft repeats every 240 px so
     it needs a periodicity guard. Kept as the rare safety-net pass for later (plugs in as a per-lineage offset view).
+- **Fixed-tracking snapshots (21c50da; power-on to 50M frames, 4 workers, seeds 21-24):** rooms 16, 56, 18, 17: one of
+  four already past the first shaft by 50M (old tracking: 0 of 4, 15-17 rooms). Plain's ladder from the three stuck
+  ones (fixed-pre-21/23/24), 10M frames: 0, 4, 8, 8, 12, 29 (mean 10.2; old snapshots: mean 2-3). Depth-first front
+  race running (8 forks per arm).
