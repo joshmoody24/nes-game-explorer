@@ -2345,3 +2345,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   as at the run's start. Same seed and budget (power-on, 30M frames): tracked screens per real map cell, median 12-14
   -> 3 (max 19-24 -> 8); rooms 10-11 -> 17; places 12.5-14K -> 8.9K. At 20M (seeds 4-6) rooms 14/13/13, as before
   (few deaths that early). Room anchoring by name table had been worse (30-83): reverted. Full run gen5 starts on it.
+- **Code review (Dec 4).** Fixed: relearning gave all pruned history infinite supplies, so no visit could ever beat a
+  pruned place again; now values carry over for bytes still listed (+inf only for new ones). Resuming a checkpoint
+  without a tally crashed; now it starts one. Tried and reverted: restarting a respawn's position from its settled
+  landing's name table (to keep other areas' entrances off the start corridor's tracked spot) measured worse (7
+  tracked screens per real cell, 13 rooms vs 3 and 17, same seed and budget). Open: respawns outside Brinstar share
+  the start's tracked spot (count collisions once gen5 dies outside Brinstar); saves made inside the 60-step respawn
+  window; old-format "scroll" places would be misread on resume (no format version); --keep-more is overwritten by
+  the first relearn; parent state decompressed for every try (~30 us). gen5 moves to b7c48f3 (pruned-history fix).
