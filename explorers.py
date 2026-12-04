@@ -216,6 +216,7 @@ STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FIN
 # A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
 LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
+RESPAWN_STEPS = 60  # steps after START from an idle screen while play restarts at its beginning (see explore)
 IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
@@ -264,6 +265,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = pick()
     stale = 0
     idle_steps = 0
+    respawning = 0
     history = start_place[1] if start_place[0] == "screen" else ()
     scrolling = settings.place_scheme.startswith("scroll:")
     if scrolling:
@@ -278,6 +280,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         elif rng.random() > repeat_probability:
             action = pick()
         press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
+        if press != action:
+            respawning = RESPAWN_STEPS
         idle_steps = 0 if press != action else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(press)
@@ -296,7 +300,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            if respawning:
+                # START out of an idle screen (a game over) puts the player back where play began, a teleport the
+                # camera can't follow: the position restarts from the scroll, as at the run's start. Without this
+                # every death left the start corridor at a new tracked spot (171 tracked screens for one room, Dec 4).
+                respawning -= 1
+                position = tuple(scroll)
+            else:
+                position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
