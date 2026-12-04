@@ -6,6 +6,7 @@ Places are generic: the player's position in the world, tracked from the scroll 
 Usage: python go_explore.py <run name> [--minutes M] [--workers N] [settings flags, see --help]
 """
 
+import math
 import os
 
 # One thread per process for numpy's math library: each worker is one emulator on one core, and a per-step matrix
@@ -85,6 +86,7 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
+    hoarded: str = ""  # the keep_more list so far (relearn_keep); every stored supplies tuple is a prefix of it
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     records_per_measure: list = field(default_factory=list)  # per measure: records it has set
@@ -402,6 +404,11 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
     generations = saved.get("generations") or [0] * count
     styles = saved.get("styles") or [None] * count
     supplies_of = saved.get("supplies") or [None] * count
+    archive.hoarded = hoard.grown(archive.hoarded, [e for e in saved.get("hoarded", "").split(",") if e])
+    settings = dataclasses.replace(settings, keep_more=archive.hoarded)
+    # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
+    saved_parents = saved.get("parents") or [-1] * count
+    new_row = {}
     # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance),
     # each with the number of its latest find; older checkpoints without numbers get their rank.
     saved_order = saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None)
@@ -438,6 +445,8 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
 
     def carry_history(index, rows_before):
         if len(archive.places) > rows_before:
+            new_row[index] = len(archive.places) - 1
+            archive.parents[-1] = new_row.get(saved_parents[index], -1)
             for name, values in history.items():
                 getattr(archive, name)[len(archive.places) - 1] = values[index]
 
@@ -558,27 +567,34 @@ def prepare_run_dir(args, settings):
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 
 
-def relearn_keep(archive, settings, explorers, emulator):
-    """Relearns which bytes to hoard (hoard.learn) from the saves with states; when they change, every save's supplies
-    are recomputed, pruned history's are zeroed (no state to read), and workers resync from a rebuilt log."""
-    rows = [i for i in range(len(archive.places)) if archive.active[i] and archive.states[i]]
+def relearn_keep(archive, settings, explorers, emulator, rng):
+    """Learns bytes to hoard (hoard.learn) from a sample of parent -> child save pairs and adds new ones to the list
+    (hoard.grown). When it grows, every live save's supplies are recomputed, pruned history's new entries are infinite
+    (no state to read; never revived by the new bytes), and workers resync from a rebuilt log. Returns the settings and
+    what happened, for the metrics log."""
+    started = time.perf_counter()
+    live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
+    pairs = [i for i in live if archive.parents[i] >= 0 and archive.active[archive.parents[i]] and archive.states.live(archive.parents[i])]
+    children = [pairs[k] for k in rng.permutation(len(pairs))[:hoard.SAMPLE]]
+    rows = children + [archive.parents[i] for i in children]
+    if not rows:
+        return settings, None
     memories = np.array([emulator.memory(zlib.decompress(archive.states[i])) for i in rows])
-    row_of = {r: k for k, r in enumerate(rows)}
-    parents = np.array([row_of.get(archive.parents[i], -1) for i in rows])
+    parents = np.r_[np.arange(len(children)) + len(children), np.full(len(children), -1)]
     screens = [None if archive.positions[i] is None else (archive.positions[i][0] // 256, archive.positions[i][1] // 240) for i in rows]
-    keep_more = ",".join(hoard.learn(memories, parents, screens))
-    if keep_more == settings.keep_more:
-        return settings
-    print(f"hoarding bytes relearned: {keep_more or 'none'} (were {settings.keep_more or 'none'})", flush=True)
-    settings = dataclasses.replace(settings, keep_more=keep_more)
-    zeros = supplies(np.zeros(len(memories[0]), np.uint8), settings)
-    held = {r: supplies(m, settings) for r, m in zip(rows, memories)}
-    archive.supplies = [held.get(i, zeros) for i in range(len(archive.places))]
-    archive.known = {place: (zeros, length) for place, (_, length) in archive.known.items()}
-    archive.updates = [(archive.places[i], (archive.supplies[i], archive.path_length(i))) for i in rows]
-    explorers.relearned(keep_more)
-    return settings
-
+    keep_more = hoard.grown(archive.hoarded, hoard.learn(memories, parents, screens))
+    event = {"relearned": keep_more, "pairs": len(children), "seconds": None}
+    if keep_more != archive.hoarded:
+        archive.hoarded = keep_more
+        settings = dataclasses.replace(settings, keep_more=keep_more)
+        for i in live:
+            archive.supplies[i] = supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
+        width = len(keep_more.split(","))
+        archive.known = {place: (tuple(held) + (math.inf,) * (width - len(held)), length) for place, (held, length) in archive.known.items()}
+        archive.updates = [(archive.places[i], (archive.supplies[i], archive.path_length(i))) for i in live]
+        explorers.relearned(keep_more)
+    event["seconds"] = round(time.perf_counter() - started, 2)
+    return settings, event
 
 def main():
     args, settings = parse_arguments()
@@ -610,6 +626,7 @@ def main():
     if args.resume:
         load_started = time.perf_counter()
         archive = resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store)
+        settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
@@ -698,8 +715,10 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > LEARN_KEEP_EVERY_FRAMES:
-                settings = relearn_keep(archive, settings, explorers, emulator)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, rng)
                 learned_at = frames
+                if event:
+                    metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
                 line = metrics_line(now)
                 metrics.write(json.dumps(line) + "\n")

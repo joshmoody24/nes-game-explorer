@@ -2255,3 +2255,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   hoarded 9/9/9; keep-more on the items byte 13/15/14. Relearning every 60 s happened once per run on the unit (too
   late: 9/9/10). The learned list changes a lot between relearns (junk bytes come and go); kept as is unless that is
   shown to hurt (Josh). Now the default behaviour: keep_more is always the learned view.
+- **Audit (Dec 3, night): learn-keep and gen1.** Confirmed and fixed (next commit): resume dropped every save's
+  parent, so after a chunk boundary hoard.learn saw only the new chunk's pairs and an item picked up earlier fell off
+  the list (the 9-room mechanism again), and right after resume the list was empty while resumed saves kept old
+  supplies; focused chunks learned their own list and merged mismatched supplies; same-length relists read stale
+  values; relearning read every save (257K -> 145K fps by 36K saves); zeroed pruned history could revive old places;
+  run.py drops stdout, so relearn logs were lost; the settings' --seed overrode run.py's per-chunk seeds. Fix: the
+  list only grows (hoard.grown) and is kept in the archive (checkpoint, resume, focus subsets); parents survive
+  resume and focus subsets; learning reads a 10K-pair sample; pruned history gets +inf for new bytes; relearn events
+  go to metrics.jsonl. gen1 stopped after c00/f00 (15 rooms, 98M frames) and relaunched on the fix without --seed.
+  Also noted: the 3 power-on seeds were tuning seeds (learn-keep only shown better than nothing); grow-only lists
+  reach ~90 bytes in 4M frames (junk object slots), so watch places per frame in gen1; furthest.json still missing.

@@ -16,7 +16,9 @@ import checkpoints
 # row, the beaten one retired), so the archive keeps retired rows: 177 saves bb7934959738c76a -> 673 d68b5738486c2de9.
 # 2026-12-03, the reference run uses the full run's proven settings (since built in): -> 295 3c799215cd97dc4f.
 # 2026-12-03, generic places became the defaults (Josh: hand places aren't the truth); no --keep-more: -> 508 a1edba51e2b4f3d5.
-REFERENCE = "508 saves a1edba51e2b4f3d5"
+# 2026-12-03 night, hoarded bytes are learned from the run (sampled pairs, a list that only grows, kept across
+# resumes): -> 744 dc46194d078060a4.
+REFERENCE = "744 saves dc46194d078060a4"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

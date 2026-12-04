@@ -10,6 +10,7 @@ import numpy as np
 RARE = 0.01  # changes on at most this share of parent -> child steps
 ONE_WAY = 0.9  # at least this share of its changes go the same way
 MIN_CHANGES = 2
+SAMPLE = 10_000  # parent -> child pairs read per relearn: reading every save slowed a 36K-save run from 257K to 145K fps
 MIN_SCREENS = 2  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 screens
 
 
@@ -30,3 +31,12 @@ def learn(memories, parents, screens):
     spread = [len(np.unique(screen_ids[(memories[:, b] != u) & (screen_ids >= 0)])) for b, u in zip(candidates, usual)]
     # A byte that mostly goes down counts negated (keep_more's "index:scale"), so more is better either way.
     return tuple(f"{b}:-1" if down[b] > up[b] else str(b) for b, s in zip(candidates, spread) if s >= MIN_SCREENS)
+
+
+def grown(current, learned):
+    """current's keep_more entries, then learned's for bytes not in it yet: the list only grows, so a byte learned once
+    (an item picked up many chunks ago, whose change no recent save shows) stays, and every stored supplies tuple is a
+    prefix of the current list's."""
+    entries = [e for e in current.split(",") if e]
+    have = {e.partition(":")[0] for e in entries}
+    return ",".join(entries + [e for e in learned if e.partition(":")[0] not in have])
