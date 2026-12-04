@@ -21,7 +21,7 @@ picked = sorted(np.random.default_rng(0).choice(live, min(count, len(live)), rep
 e = Emulator(os.environ["QUICKNES_CORE"], ROM)
 start = open("cache/power-on.state", "rb").read()
 buttons = actions(True)
-VARIANTS = ("plain", "coarse", "medium", "full")
+VARIANTS = ("plain", "coarse", "medium", "full", "medium+from")
 tables = {v: {} for v in VARIANTS}
 places = {v: [] for v in VARIANTS}
 truth, snaps, wrong, first_room = [], Counter(), Counter(), {}
@@ -29,7 +29,7 @@ for i in picked:
     e.load(start)
     s0 = e.save(); prev = e.scroll(s0)
     cam = {v: tuple(prev) for v in VARIANTS}
-    settling, respawning = 0, 0
+    settling, respawning, previous_state, came_from = 0, 0, None, 0
     for b in saves.routes.buttons(saves.paths[i]):
         if b == len(buttons) - 1:
             respawning = 60
@@ -39,13 +39,15 @@ for i in picked:
         for v in VARIANTS:
             cam[v] = tuple(sc) if respawning else moved(cam[v], prev, sc, 16)
         if jump:
+            came_from = background(e.nametable(previous_state), prev)[1] if previous_state is not None else 0
             settling = SETTLE
         elif settling:
             settling -= 1
             if not settling:
                 coarse, medium, full = background(e.nametable(s), sc)
                 here = map_place(m)[:3]
-                for v, key in (("coarse", coarse.tobytes()), ("medium", medium), ("full", full)):
+                # medium+from: the room as seen on landing plus the room left behind (one step of graph context)
+                for v, key in (("coarse", coarse.tobytes()), ("medium", medium), ("full", full), ("medium+from", (medium, came_from))):
                     origin = tables[v].get(key)
                     if origin is None:
                         tables[v][key] = tuple(c - q for c, q in zip(cam[v], sc))
@@ -55,6 +57,7 @@ for i in picked:
                         wrong[v] += first_room[v, key] != here  # snapped onto a look first seen in another real room
         respawning = max(0, respawning - 1)
         prev = sc
+        previous_state = s
         for v in VARIANTS:
             places[v].append(tuple(p // 32 for p in world_position(cam[v], sc, m, settings)))
         truth.append(map_place(m)[:5])
