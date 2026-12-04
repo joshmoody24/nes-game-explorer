@@ -2216,3 +2216,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the player can do, so start and end differ mostly by surroundings. The earlier group comparison worked because
   random spots averaged that out. Capability tests have to be compared at the same spot, or measure the player's own
   body (sprite shape after "down") rather than moves the room constrains.
+- **Button tests at the same spot (offline; 2887 of 8460 finest cells hold saves with and without the Morph Ball;
+  40 of them, up to 3 saves of each kind, 7 tests of player x/y moves after 90 idle frames, wraparound handled):**
+  saves of the same kind differ more (median 233 px summed) than saves of different kinds (172 px); only 11% of
+  same-kind pairs give identical results. Same spot does not mean same situation: momentum, facing, animation phase
+  and enemies after the idle wait change every move test, swamping the ability. Move-based tests are too noisy to
+  read abilities from single states, at one spot or across a route.
