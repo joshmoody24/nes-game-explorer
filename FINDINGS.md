@@ -2691,3 +2691,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   likely draws plain's tries to the corridor too). Next: find the jump's cause; Josh's retroactive "same place"
   merge (matching screens plus matching neighbouring screens, rare pass, merge = recompute the view); depth chains
   as a front (last few finds), not a pile.
+- **Two tracking bugs (merge study, branch merge-study, checks/merge/; fixed in 3f8315e):** replaying the route tree
+  from power-on with both fixed puts every corridor save on one camera height (6,354/6,354 in pre-shaft-13, 20,759/
+  20,764 in chainprobe); before, only ~46% of live saves sat at their true position, off by whole shifts. (A) Falls
+  move the camera 17-20 px a step; any move over CUT = 16 px counted as a room load and lost 16 px: all the lower
+  copies. (B) The respawn window (60 steps) ended on the game-over menu (START to play took ~112 steps here), and a save
+  kept on the menu carried the menu's scroll (y 433) into later tries: copies ~430 px off; depth chains, always
+  following the newest find, bred them. Fixes: CUT 32; after an idle START the position follows the scroll until the
+  camera's first smooth move (cap 200 steps) and nothing is kept meanwhile. Fresh 20M-frame run, seed 5: corridor saves
+  off their true screen 2,678/31,921 (8.4%) old -> 282/27,613 (1.0%) new; rooms 14 vs 15. Reference run now "478
+  saves 28ea9547e3dec3a6". Caveat: climb_tries' tracked height and the fork ladder used the same moved(): heights
+  before this fix may be inflated by fall losses (shaft autopsy tops 319-1487 px).
+  - Josh's retroactive "same place" merge tested offline: exact screen match + >= 3 agreeing neighbouring screens
+    within 2 hops and none disagreeing: 0 wrong merges, but joins only 1-2 copies; the shaft repeats every 240 px so
+    it needs a periodicity guard. Kept as the rare safety-net pass for later (plugs in as a per-lineage offset view).
