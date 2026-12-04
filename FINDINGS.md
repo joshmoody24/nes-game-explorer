@@ -2477,3 +2477,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the wrap; climb_tries scores where a try leaves Samus once settled. Deleted as no better than plain or the placebo:
   --frontier-pool, --placebo-pool, --room-pool, --survival, --evolve-holds. Kept for one test each: --kit-pool (from
   gen6's stall), --loop-close (fixed version, fresh seeds), --replay-share (race running).
+- **Climbing tries, measured right (checks/climb_tries.py; healthy shaft foot; 600 tries per style; height by the
+  tracked camera plus screen y, read once Samus settles):** a try ends >= 64 px higher (a ledge up) 3.8% of the time
+  with the explorer's holds (keep 0.90-0.99), 4.5% with 100 steps or keep 0.97, 2.7% with keep 0.90, 0.7% with keep
+  0.70; none gains 240 px; on average a try ends 20-43 px lower. So climbing is hard per try and long holds help,
+  the reverse of the broken measure's story. One ledge per ~25 tries; the shaft needs many in a row.
