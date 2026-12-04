@@ -89,6 +89,7 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     frontier_pool: bool = False  # experiment: a pool of grid saves next to unreached cells (see pools)
+    kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
     cell_px: int = 16  # px per grid cell, to name a neighbour cell's screen
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
@@ -273,6 +274,18 @@ class Archive:
             edge = np.array([alive[i] and not record[i] and self.on_edge(p) for i, p in enumerate(self.places)])
             if edge.any():
                 kinds.append(("frontier", edge))
+        if self.kit_pool and self.hoarded:
+            # What a person does with a new item: go try it everywhere. The best-equipped saves (top KIT_SHARE by how
+            # high they stand among all saves on the hoarded bytes) get a pool of their own.
+            rows = np.flatnonzero(alive)
+            widths = {len(self.supplies[i]) for i in rows}
+            if len(widths) == 1 and widths != {0}:
+                values = np.array([self.supplies[i] for i in rows], float)
+                standing = np.argsort(np.argsort(values, axis=0), axis=0).mean(1)  # mean rank across the bytes
+                top = rows[standing >= np.quantile(standing, 1 - KIT_SHARE)]
+                kit = np.zeros(len(self.places), bool)
+                kit[top] = True
+                kinds.append(("kit", kit & alive))
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))
@@ -311,6 +324,7 @@ CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Exp
 MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
 NOVELTY = 1  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
 PRODUCTIVITY = 1  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this (FINDINGS "Death as a strategy")
+KIT_SHARE = 0.1  # the best-equipped share of saves in the kit pool
 SHARE_FLOOR = 0.05  # each pool's least share of attention (FINDINGS "Learned pool shares")
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
@@ -580,6 +594,7 @@ def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
     archive.frontier_pool = args.frontier_pool
+    archive.kit_pool = args.kit_pool
 
 
 def parse_arguments():
@@ -591,6 +606,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept")
     parser.add_argument("--frontier-pool", action="store_true", help="experiment: a pool of grid saves next to unreached cells")
+    parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--resume", help="start from this run's checkpointed archive; comma-separated runs merge into one")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
