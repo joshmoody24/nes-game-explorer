@@ -45,7 +45,6 @@ def tries(task):
         p = keep - rng.random() * spread
         action = rng.integers(pickable(buttons))
         emulator.load(state)
-        best = 0
         for _ in range(steps):
             if rng.random() > p:
                 action = rng.integers(pickable(buttons))
