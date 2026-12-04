@@ -144,21 +144,6 @@ def travelled(start_place, scroll, settings):
 CUT = 16  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
 
 
-def room_load(previous_scroll, scroll):
-    """Whether the camera jumped (a room load) rather than moved; a flip of exactly one name table is no jump."""
-    return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
-
-
-SETTLE_STEPS = 3  # steps without a camera jump before a load counts as over (one ran 2 -> 129 -> 241 -> 0)
-ANCHOR_SPACING = 1 << 16  # px between anchored origins: far more than any room is wide
-
-
-def anchored(scroll, nametable):
-    """A position that depends only on what a settled landing shows (its background and scroll)."""
-    key = zlib.crc32(bytes(nametable) + bytes(f"{scroll}", "ascii"))
-    return tuple(ANCHOR_SPACING * (key >> (16 * axis) & 0xFFFF) + s for axis, s in enumerate(scroll))
-
-
 def moved(position, previous_scroll, scroll, block):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
     (see CUT) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
@@ -280,7 +265,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = pick()
     stale = 0
     idle_steps = 0
-    respawning = landing = 0
+    respawning = 0
     history = start_place[1] if start_place[0] == "screen" else ()
     scrolling = settings.place_scheme.startswith("scroll:")
     if scrolling:
@@ -296,7 +281,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             action = pick()
         press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
         if press != action:
-            respawning, landing = RESPAWN_STEPS, 0
+            respawning = RESPAWN_STEPS
         idle_steps = 0 if press != action else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(press)
@@ -316,19 +301,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if scrolling:
             scroll = emulator.scroll(state)
             if respawning:
-                # START out of an idle screen (a game over) puts the player back at an area's entrance, a teleport the
-                # camera can't follow: each death had left the start corridor at a new tracked spot (171 tracked
-                # screens for one room, Dec 4). The position restarts once the landing has settled, from what it
-                # shows: a continue reloads the area fresh, so the same entrance gets the same coordinates, and other
-                # areas' entrances don't land on the run start's. Nothing is kept until then (saves mid-teleport
-                # started tries that dead-reckoned it).
+                # START out of an idle screen (a game over) puts the player back where play began, a teleport the
+                # camera can't follow: the position restarts from the scroll, as at the run's start. Without this
+                # every death left the start corridor at a new tracked spot (171 tracked screens for one room, Dec 4).
                 respawning -= 1
-                if room_load(previous_scroll, scroll):
-                    landing = SETTLE_STEPS
-                elif landing:
-                    landing -= 1
-                    if not landing:
-                        position, respawning = anchored(scroll, emulator.nametable(state)), 0
+                position = tuple(scroll)
             else:
                 position = moved(position, previous_scroll, scroll, scroll_block(settings))
             previous_scroll = scroll
@@ -349,8 +326,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
         if not any(beats(rival, (held, length)) for rival in rivals):
-            if not respawning:
-                found[place] = (state, length, held, tuple(position) if scrolling else None)
+            found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
             stale = 0
