@@ -2236,3 +2236,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   branch off a route at few points (none between steps 68 and 157 here), so a change can only be placed between
   branch points. Coarse placement would be fine (tiers are about which saves, not which step), but (1) is a false
   alarm problem: a detector needs a control (splits that cross no pickup) before it can be trusted.
+- **Copies per place (power-on, 20M, 3 seeds, rooms):** default (no inventory bytes) 9/9/9; 4 copies per place
+  bucketed by a memory hash 9/9/9; 16 copies 9/9/9; the learned inventory bytes 14/14/15. Random variety per spot
+  doesn't keep the item lineage alive. Rejected; the option goes.
