@@ -2113,3 +2113,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   place right at the crossing. Hand places get the same from the map cell. Tracked height is smooth there.
   Hypothesis: discrete room changes (a new room counter value) are what pulls the search up the shaft, not precise
   coordinates; the test scores in those same coordinates (audit point f), which favours the true-world arm too.
+- **Code review (Dec 3, evening).** Fixed (see commit after 6a512c7): resume remembered retired rows before
+  offering live saves, so a retired record turned its place's live save away (3 of 16,650, with their history; the
+  "flaky" test was this, deterministic, not worker timing; test exact again); per-chunk seeds made every chunk re-pick
+  player bytes and conventions (one archive in several coordinate systems): detection now uses a fixed seed;
+  compare scored cap-killed runs with a periodic checkpoint as "didn't break" and cached crashes forever. Noted, not
+  fixed: preflight speed includes startup (can wrongly refuse a slow-starting arm); --player-x-scrolled is overwritten
+  by detection; focus subsets' known table is large; RESUMED_PER_SAVE duplicates _resume_into's field list;
+  run_progress errors every generic chunk; one numpy thread only in go_explore.py. None of the experiment options
+  changes default behaviour.
