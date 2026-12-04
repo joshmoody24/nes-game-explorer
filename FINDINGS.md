@@ -2203,3 +2203,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   time (62% without the settle step); enemies, ledges and transitions blur single tests. So the signal is there in
   the group medians but not cleanly per save: a detector should compare many saves before and after a candidate
   event (a lineage), not classify one save.
+- **"Something unusual happened" as the trigger (offline: 20 replayed routes that hold the Morph Ball; each step
+  scored by the rarity of the bytes it changed).** Two lineages. In one (pickup at step 203, 12 routes) the pickup
+  is the 2nd or 3rd most unusual step of the route, with 5-23 steps scoring at least half as high in 1-3.6K steps:
+  a cheap list of candidates to test. In the other (pickup at step 105, 7 routes) it ranks 43rd-161st and a third of
+  all steps score at least half as high: something in that lineage keeps changing rare bytes (deaths or game-over
+  loops, likely), so rarity alone drowns. A loose trigger works on clean routes; the input test has to carry the rest.
