@@ -2331,3 +2331,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   its own position, and room changes reset it only approximately). Ordering rooms by map finds can't help while
   this lasts (it picked the corridor too). Next: anchor positions to what the room shows (nametable) at room loads,
   the anchor-rooms idea rejected earlier under the coin-flip conventions, and measure cells per real room again.
+- **Room anchoring (power-on, 30M frames, one seed, tracked screens per real map cell, grading labels only):**
+  plain 12-14 (median), anchored at the jump 83, anchored after the load settles (3 steps) 30.5. Worse both ways:
+  the name table at a load isn't a stable fingerprint (doors, broken blocks and objects are drawn in it), and each
+  door gives its own landing scroll. Reverted. The plain number is the problem to explain: within one 30M-frame run,
+  with no resume, one real screen already shows up under 12-14 tracked screens, spread on both axes (in gen4 the
+  corridor room spans tracked x -2..77 and y -9..0, though the corridor is flat). Next: find which step first splits a
+  real spot into two tracked positions (replay pairs of routes to one spot and diff their tracked positions).
