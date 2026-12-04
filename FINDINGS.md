@@ -2627,3 +2627,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     added as known: the map row flickers there on the door ledge). Plain: 4 of 4 within 5M (0.12, 1.0, 3.9, 4.6M).
   - Ideas: seed rung forks with the route's saves (falling not new); don't call a save doomed while it stands on
     ground no save reached; make sure tries can hold a button ~20 steps.
+- **First rung race (rung 2806, event: enter the room past the door, 3M frames, 4 workers, 8 forks per arm):**
+  plain 5/8 (times 0.1-2.9M), copy of plain 5/8 (x1.45, 95% 0.45-4.7), gated loop closure 5/8 (x1.29), --check-saves
+  5/8 (x1.16). The bench works (plain ~50%, the copy even) but 8 forks only show ~3x effects; 2x needs ~24 per arm
+  (~45 min a race on the unit). Neither option shows an effect here.

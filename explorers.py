@@ -176,18 +176,24 @@ def deaf(emulator, state):
     return True, (len(NUDGES) + 1) * ANSWER_STEPS
 
 
+FUTURES = [0] + NUDGES  # standing still, or holding one button, for DOOM_WAIT steps
+
+
 def save_verdict(emulator, state):
-    """(deaf | doomed | fine, steps emulated), asked after putting the controller down for DOOM_WAIT steps, so a
-    brief freeze (an item's jingle, a door's scroll) isn't taken for death (audit, Dec 4 ~13:00). Deaf then: deaf now
-    too, or doomed if it still listens now (FINDINGS "Cheap bad filters": 83-85% of tries from doomed saves die)."""
-    emulator.load(state)
-    for _ in range(DOOM_WAIT):
-        emulator.run(0, FRAMES_PER_STEP)
-    deaf_later, later_steps = deaf(emulator, emulator.save())
-    if not deaf_later:
-        return "fine", DOOM_WAIT + later_steps
-    deaf_now, now_steps = deaf(emulator, state)
-    return ("deaf" if deaf_now else "doomed"), DOOM_WAIT + later_steps + now_steps
+    """(deaf | doomed | fine, steps emulated). Doomed only when every short future dies: standing still, or holding
+    any one button, for DOOM_WAIT steps, then nothing listens. Waiting can be right (gen6 waited ~25 steps on a
+    shaft ledge for an enemy to pass, and idling on the next ledge alone gets killed by its crawler), so standing still
+    dying isn't enough (Josh, Dec 4). Futures are asked first, so a brief freeze (an item's jingle, a door's scroll)
+    isn't taken for death. Deaf: every future dies and nothing listens even now (a game-over screen)."""
+    steps = 0
+    for buttons in FUTURES:
+        _after(emulator, state, [buttons] * DOOM_WAIT)
+        deaf_later, more = deaf(emulator, emulator.save())
+        steps += DOOM_WAIT + more
+        if not deaf_later:
+            return "fine", steps
+    deaf_now, more = deaf(emulator, state)
+    return ("deaf" if deaf_now else "doomed"), steps + more
 
 
 SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over
