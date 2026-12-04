@@ -47,6 +47,8 @@ WALLS = {
     "both-bosses":    ("cache/scout-kraid-door.state", lambda v: v[at(0x687B)] & 3 and v[at(0x687C)] & 3),
     # Up the first shaft (column 11) from row 13 to row 12: generic places stalled here from power-on (Dec 3).
     "shaft-climb":    ("cache/shaft-r13.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
+    # From power-on up the first shaft to row 10: the early wall full runs pass or stall at (120M frames: 80 vs 17 rooms).
+    "shaft-from-start": ("cache/power-on.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 10),
     # The same climb from the hand run's highest save still in row 13: just the crossing, cheap to test.
     "shaft-top":      ("cache/shaft-top13.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
     # Standing armed (10 missiles, 99 energy) in the room beside the Long Beam's red door, from the Nov 30 run ac-m4.
