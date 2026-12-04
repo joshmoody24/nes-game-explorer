@@ -2582,3 +2582,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     since beats() compares path length only when nothing's hoarded. Even settled map rows are off by a room here:
     read heights, not rows. Newest saves are mostly in the corridor, so recency points the wrong way.
   - Acted on: dropped the spendable rate cap (energy now learned in all five tallies; +3-5 bytes only).
+- **Audit (Dec 4, ~13:00).** Top points: (1) the bench's 0/20 doesn't fault the bench; the spot is rare (~1 shaft
+  pass per 350M frames from power-on), so telling 2x apart there costs hours per arm; fork instead from rungs along
+  a route known to pass, keeping the rung where plain passes ~half the time in a few M frames. (2) The hoard rule
+  never listed energy live (10.5% change rate vs a 0.10 cap) and lists ~10 sprite-buffer bytes; nothing has checked
+  it at the red door. (3) --check-saves judged deafness before waiting (a jingle or door scroll looks dead forever)
+  and cost 1.5-4 tries per save under a frame budget. Also: the gated loop-closure rule may fade to nothing as drift
+  marks looks untrusted; races launched before a base-rate check twice (guard: calibrate first); experiment options
+  threaded through a 10-item task tuple. Acted on: energy cap dropped (d6ed5fd); --check-saves waits first, stops at
+  the first nudge heard, checks on a save's second try; rungs added to forkbench (4 rungs on gen6's shaft route,
+  steps 1900-2760), calibrating now. Not yet: the red-door fork (old vs new rule from gen6/f07), a Task dataclass.
