@@ -2450,3 +2450,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   shaft's foot (cache/shaft-foot.state, from a power-on archive: column 11 row 14, still playing after 60 idle steps),
   one random try climbs >= 240 px 75% of the time (explorer's button style), 82-94% with shorter holds (keep 0.70: 94%,
   mean 498 px). Climbing the first shaft is easy; the old wall was the death. (checks/climb_tries.py)
+- **Old shaft bench (dying start), fresh seeds 20-35, 10M:** frontier pool 11/16 (median 6.2M), loop closure 9/16
+  (5.8M), plain 8/16 (6.9M): undecided. What it measures is respawning at the start and coming back, not climbing.
+- **Audit (Dec 4, ~07:00).** The live races ran on the wrong wall (shaft-climb, which generic already passed most of
+  the time) and pass counts of 2-4/12 can't rank anything; give every wall a continuous score. The 94% off-shaft share
+  was a raw share (it follows the save count); then the dying-start finding above explained it. room-pool is a weaker
+  retest of the rejected room-share (one pool, not all weights; now ~3 ghost screens per room instead of 12-14), and
+  "new places per try" rewards pools that split sparse screens: stopped its race. The full game's real blocker is
+  gen5's stall at 87-89 rooms without Bombs or Long Beam, not the shaft. Ideas: separate "which save" from "what a try
+  does" (done: climb_tries), repeat the move that just worked (a child replays its parent's buttons), frontier cells
+  that look passable rather than any unreached cell.
+- **A power-on run, 30M frames (seed 9, 10 workers, grading labels):** 18 map cells; most saves in the first corridor
+  (row 14); column 11 reached at rows 9-15 (55 saves at row 9, 32 of them still playing after 60 idle steps). So the
+  first shaft is climbed by 30M here; the earlier "2-4 of 12 in 40M" was with 1 worker per run, the same frames.
