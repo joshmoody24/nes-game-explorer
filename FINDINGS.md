@@ -2122,3 +2122,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   by detection; focus subsets' known table is large; RESUMED_PER_SAVE duplicates _resume_into's field list;
   run_progress errors every generic chunk; one numpy thread only in go_explore.py. None of the experiment options
   changes default behaviour.
+- **Which axis (shaft climb, 4 seeds):** game's x + game's y 4/4; tracked x + game's y 4/4; game's x + tracked y 1/4
+  (with the game's player bytes). So the height axis is what fails when tracked. Found on the way: the scroll
+  convention detection was a coin flip in the shaft (8 seeds: XY xy XY xY Xy Xy xy xY): random play barely moves the
+  camera there, so both readings differ by a constant and hit counts decide on noise. Every generic run so far got a
+  random convention (pbytes2 happened to get the right one, x and y background; axes2/axes3 got y "on screen").
+  Fixed (f34b238): decide by which reading keeps a steady gap to the sprite, on saves where the readings disagree,
+  with a margin; undecided -> x background, y follows x. Now XY on all 8 seeds from both starts. Also: compare
+  preflight prints each arm's real bytes and conventions; the compare scripts stop if git pull fails (axes2 ran on
+  stale code after a failed pull).
