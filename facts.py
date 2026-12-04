@@ -1,0 +1,131 @@
+"""
+Every run's facts, in one SQLite file per machine (runs/explorer.sqlite): one row per fact, only ever appended. Counts
+(times a save was chosen, its children, which saves are live) are queries over these tables, never stored.
+
+runs          one per run: a chain (run.py) is one run however many chunks; a fork (forkbench.py) is one run.
+              purpose is a plain sentence saying why it ran; start_kind is power-on, state file or run; parent_run is
+              the run it resumed or forked from; experiment and arm say which race it was part of; outcome (JSON) is
+              filled when it ends (a chain: after each chunk).
+experiments   one per forkbench race: the question, the arms (JSON {arm: options}), the result once done.
+saves         one per save the archive kept, in the order found. row numbers a save within its run (parent, replaces,
+              start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
+              plus tail (from the start state when route_from is NULL); route_from is its parent, except for saves
+              whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
+              children of (go_explore Archive.offer). supplies are float64s under hoarding (the list in hoardings).
+              found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
+              whole run, all chunks).
+tries         one per try, numbered in the order chosen. frames_at_end and new_places are NULL for a try the run
+              ended before it finished (it was still chosen: times chosen counts it).
+retirements   a save beaten at its place, superseded as a record, or pruned at a resume: no longer explored from.
+labels        a grading lens from the game's RAM (metroid.py), for the viewer; never read by the explorer.
+states        each live save's zlib-compressed emulator state. Not a fact: a retired save's state is deleted.
+hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
+anchors       looks adopted as room anchors (explorers loop closure), in order; origin None marks one found ambiguous.
+tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
+              can't be redone once retired states are gone; replaced at each write.
+
+Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
+nothing behind; run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
+(rebuilds the archive), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
+for the lock instead of failing.
+"""
+import json
+import socket
+import sqlite3
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+DATABASE = Path("runs/explorer.sqlite")
+
+TABLES = {
+    "runs": {"id": "INTEGER PRIMARY KEY", "name": "TEXT", "started_at": "TEXT", "machine": "TEXT", "code": "TEXT",
+             "settings": "TEXT", "purpose": "TEXT NOT NULL", "start_kind": "TEXT", "start_detail": "TEXT",
+             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT"},
+    "experiments": {"id": "INTEGER PRIMARY KEY", "started_at": "TEXT", "question": "TEXT NOT NULL", "arms": "TEXT",
+                    "result": "TEXT"},
+    "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
+              "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
+              "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
+              "found_by": "INTEGER"},
+    "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",
+              "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
+              "worker": "INTEGER"},
+    "retirements": {"run": "INTEGER", "row": "INTEGER", "at_frames": "INTEGER"},
+    "labels": {"run": "INTEGER", "row": "INTEGER", "area": "INTEGER", "map_y": "INTEGER", "map_x": "INTEGER",
+               "energy": "INTEGER", "game_mode": "INTEGER"},
+    "states": {"run": "INTEGER", "row": "INTEGER", "state": "BLOB"},
+    "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT"},
+    "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
+    "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
+}
+KEYS = {"saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
+        "hoardings": "run, id", "anchors": "run, look, origin"}
+INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
+
+
+def connect(file=DATABASE):
+    file = Path(file)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(file, timeout=600)  # a chunk's write can hold the lock for a while: wait, don't fail
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA synchronous = NORMAL")
+    with connection:
+        for table, columns in TABLES.items():
+            key = f", PRIMARY KEY ({KEYS[table]})" if table in KEYS else ""
+            connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ("
+                               + ", ".join(f'"{n}" {t}' for n, t in columns.items()) + key + ")")
+        for name, on in INDEXES.items():
+            connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
+    return connection
+
+
+def append(connection, table, columns, replace=False):
+    """Appends rows given as {column: values}; a column left out is NULL. The caller commits."""
+    names = list(columns)
+    assert set(names) <= set(TABLES[table]), f"unknown columns for {table}: {set(names) - set(TABLES[table])}"
+    connection.executemany(f"INSERT {'OR REPLACE ' if replace else ''}INTO {table} (" + ", ".join(f'"{n}"' for n in names)
+                           + ") VALUES (" + ", ".join("?" * len(names)) + ")", zip(*columns.values()))
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def code_version():
+    return subprocess.run(["git", "describe", "--always", "--dirty"], capture_output=True, text=True).stdout.strip()
+
+
+def new_run(connection, purpose, **fields):
+    """A runs row (see TABLES["runs"]); settings and outcome may be given as dicts. Returns its id."""
+    assert purpose and purpose.strip(), "a run needs a purpose: one plain sentence saying why it ran"
+    fields = {"started_at": now(), "machine": socket.gethostname(), "code": code_version(), "purpose": purpose,
+              **{k: json.dumps(v) if isinstance(v, dict) else v for k, v in fields.items()}}
+    with connection:
+        cursor = connection.execute(f"INSERT INTO runs ({', '.join(fields)}) VALUES ({', '.join('?' * len(fields))})",
+                                    list(fields.values()))
+    return cursor.lastrowid
+
+
+def update_run(connection, run, **fields):
+    """Sets runs columns (dicts as JSON); only what a run learns as it goes (settings, end, outcome)."""
+    fields = {k: json.dumps(v) if isinstance(v, dict) else v for k, v in fields.items()}
+    with connection:
+        connection.execute(f"UPDATE runs SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run])
+
+
+def run_row(connection, run):
+    cursor = connection.execute("SELECT * FROM runs WHERE id = ?", (run,))
+    found = cursor.fetchone()
+    return None if found is None else dict(zip((d[0] for d in cursor.description), found))
+
+
+def new_experiment(connection, question, arms):
+    with connection:
+        return connection.execute("INSERT INTO experiments (started_at, question, arms) VALUES (?, ?, ?)",
+                                  (now(), question, json.dumps(arms))).lastrowid
+
+
+def finish_experiment(connection, experiment, result):
+    with connection:
+        connection.execute("UPDATE experiments SET result = ? WHERE id = ?", (result, experiment))

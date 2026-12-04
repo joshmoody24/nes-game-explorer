@@ -1,0 +1,20 @@
+# Runs on the unit to import into the facts (import_runs.py), with suggested purposes from FINDINGS.md: Josh to correct.
+# name	kind	parts	purpose (tab-separated)
+gen6	chain	gen6/c07,gen6/f07	Full chain from power-on (3c1b470, 16 workers, 10-minute chunks, focus 0.1, fade 1): reached 99-101 rooms in ~500M frames, then stalled at the Long Beam red door holding no missiles (the hoard rule then kept no spendables).
+gen7	chain	gen7/c00	Full chain from power-on with gen6's settings plus spendables in the hoard rule (40e3e90): its first chunk ended at 17 rooms, stuck below the first shaft; stopped after it.
+pre/s11	chain	pre/s11	Fresh run from power-on to 50M frames, seed 11, 4 workers (aae5368): made to be a fork-bench snapshot below the first shaft.
+pre/s12	chain	pre/s12	Fresh run from power-on to 50M frames, seed 12, 4 workers (aae5368): made to be a fork-bench snapshot below the first shaft.
+pre/s13	chain	pre/s13	Fresh run from power-on to 50M frames, seed 13, 4 workers (aae5368): made to be a fork-bench snapshot below the first shaft.
+pre/s14	chain	pre/s14	Fresh run from power-on to 50M frames, seed 14, 4 workers (aae5368): made to be a fork-bench snapshot below the first shaft.
+bench/pre-shaft-11	snapshot		Fork-bench snapshot: pre/s11's archive, partway up the first shaft (16 rooms).
+bench/pre-shaft-12	snapshot		Fork-bench snapshot: pre/s12's archive, partway up the first shaft (16 rooms).
+bench/pre-shaft-13	snapshot		Fork-bench snapshot: pre/s13's archive, partway up the first shaft (17 rooms).
+bench/pre-shaft-14	snapshot		Fork-bench snapshot: pre/s14's archive, partway up the first shaft (15 rooms).
+bench/shaft-stuck	snapshot		Fork-bench snapshot: gen7/c00's archive, stuck below the first shaft (17 rooms); 0 of 10 forks got through, so replaced by the pre-shaft snapshots.
+bench/shaft-rung-1900	rung		Fork-bench rung: step 1900 of the route of gen6/c07 save 38716, the route gen6 took up the first shaft.
+bench/shaft-rung-2300	rung		Fork-bench rung: step 2300 of the route of gen6/c07 save 38716, up the first shaft.
+bench/shaft-rung-2540	rung		Fork-bench rung: step 2540 of the route of gen6/c07 save 38716, up the first shaft.
+bench/shaft-rung-2760	rung		Fork-bench rung: step 2760 of the route of gen6/c07 save 38716, below the left ledge near the shaft's top.
+bench/shaft-rung-2806	rung		Fork-bench rung: step 2806 of the route of gen6/c07 save 38716, on the left ledge below the blue door (plain gets through about 17 of 24 forks in 3M frames).
+# Also on the unit, not suggested (say if any should come in): gen1, gen5, autopsy_shaft, bd-generic, bd-hand, chainprobe,
+# compare, er, graphsrc, lfix, merge, fork/* (old race folders; their results.jsonl hold the outcomes).
