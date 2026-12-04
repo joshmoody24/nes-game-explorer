@@ -20,6 +20,7 @@ import ctypes
 import dataclasses
 
 import checkpoints
+import mine_macros
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
 import shutil
@@ -307,6 +308,7 @@ class Archive:
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
 # Deaf saves (nothing listens) get no tries; doomed ones fewer, never none: a third of Kraid-fight saves are doomed.
+MINE_EVERY_FRAMES, MINE_TRIES = 500_000, 50_000  # how often macros are mined (--mine-macros), from the latest tries
 CHECK_AT = 2  # times chosen, counting this choice: a save is checked on its second try: most saves are never tried twice, so most checks would be wasted
 VERDICT_WEIGHT = {"deaf": 0.0, "doomed": 0.3, "fine": 1.0}
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
@@ -765,6 +767,7 @@ def main():
         for worker_index in range(explorers.count):
             assign(worker_index)
     started = last_log = last_checkpoint = time.perf_counter()
+    mined_at = 0
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
     stop_test = None
@@ -829,6 +832,13 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
+            if settings.mine_macros and frames - mined_at > MINE_EVERY_FRAMES:
+                # Sequences that tries which found something pressed far more often than chance: learned in this run
+                # from this run (macros mined from other runs' archives were outside knowledge, de-Metroid cleanup).
+                tails = [t for t in archive.routes.tail[-MINE_TRIES:] if 0 < len(t) <= mine_macros.MAX_TRY]
+                explorers.mined_macros = [mine_macros.expand(gram) for _, gram, _, _ in mine_macros.mine(tails)]
+                mined_at = frames
+                metrics.write(json.dumps({"frames": frames, "mined macros": len(explorers.mined_macros)}) + "\n")
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 learned_at = frames

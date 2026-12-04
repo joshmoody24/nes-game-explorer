@@ -61,6 +61,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    mine_macros: bool = False  # experiment: macros mined during the run from its own tries that found something (see go_explore)
     check_saves: bool = False  # experiment: a save's first try first asks whether input still does anything (see save_verdict)
     loop_close: bool = False  # experiment: recognise rooms by their look after a load (see explore)
 
@@ -557,7 +558,10 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates, check = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates, check, mined = task
+        if mined is not None:
+            global _worker_macros
+            _worker_macros = mined
         if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
             settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
         for place, visit in updates:
@@ -590,6 +594,7 @@ class Explorers:
         self._updates_sent = [0] * count
         self._anchors_sent = [0] * count
         self.count = count
+        self.mined_macros = None  # the run's own mined macros (Settings.mine_macros), sent with every task
         self.keep_more = settings.keep_more
 
     def relearned(self, keep_more):
@@ -606,7 +611,7 @@ class Explorers:
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors, check))
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors, check, self.mined_macros))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
