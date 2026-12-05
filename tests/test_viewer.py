@@ -21,9 +21,9 @@ def tiny_facts(path):
 def test_summary_replays_tries_and_finds(tmp_path):
     connection, run, _ = tiny_facts(tmp_path / "facts.sqlite")
     summary = queries.summary(connection, run)
-    assert summary["try_cell"] == [0, 0, 1]  # saves 1 and 2 share the 16 px cell at x 32-47
-    assert [summary["pools"][p] for p in summary["try_pool"]] == ["map", "records", "depth"]
-    assert summary["try_died"] == [0, 1, 0]
+    assert summary["try_cell"].tolist() == [0, 0, 1]  # saves 1 and 2 share the 16 px cell at x 32-47
+    assert [summary["pools"][p] for p in summary["try_pool"].tolist()] == ["map", "records", "depth"]
+    assert summary["try_died"].tolist() == [0, 1, 0]
     assert sorted(zip(summary["growth"]["cell"], summary["growth"]["bucket"], summary["growth"]["saves"])) == [(0, 0, 1), (1, 0, 1), (1, 2, 1)]
 
 
@@ -32,7 +32,7 @@ def test_a_fork_is_drawn_with_its_own_saves_over_its_sources(tmp_path):
     summary = queries.summary(connection, fork)
     assert summary["source_run"] == run and summary["tiles_run"] == run
     cells = list(zip(summary["cells"]["x"], summary["cells"]["y"]))
-    assert [cells[c] for c in summary["try_cell"]] == [(2, 0), (6, 0)]  # its second try starts from its own save
+    assert [cells[c] for c in summary["try_cell"].tolist()] == [(2, 0), (6, 0)]  # its second try starts from its own save
     assert queries.save(connection, fork, 2)["tries_from"][0]["children"] == 1
 
 

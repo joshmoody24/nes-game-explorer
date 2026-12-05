@@ -9,6 +9,7 @@ from metroid import GAME_OVER
 
 CELL = 16
 TIMELINE_BUCKETS = 500
+PAIR = 1 << 32  # two numbers in one: a * PAIR + b, b within +-PAIR / 2
 OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "items", "frames", "goal passed")
 
 
@@ -51,44 +52,57 @@ def column(connection, sql, parameters):
     return np.array([r[0] for r in connection.execute(sql, parameters)], np.int64)
 
 
+def numbers(cursor, columns, kind=np.int64, chunk=1 << 18):
+    """A query's rows as one numeric array, read a chunk at a time (millions of row tuples at once took gigabytes)."""
+    parts = []
+    while rows := cursor.fetchmany(chunk):
+        parts.append(np.array(rows, kind).reshape(-1, columns))
+    return np.concatenate(parts) if parts else np.zeros((0, columns), kind)
+
+
 def summary(connection, run):
     """The whole run in a few arrays: map cells with their end-of-run counts, when saves were found in each cell
-    (sparse, per timeline bucket of tries), and per try: its start cell, pool, frames when chosen, new places, death."""
+    (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, pool, frames when
+    chosen, new places, death."""
     runs = map_runs(connection, run)
     marks = ",".join("?" * len(runs))
-    tries = connection.execute("""SELECT start, pool, chosen_at_frames, coalesce(new_places, 0), coalesce(died, 0)
-                                  FROM tries WHERE run = ? ORDER BY try""", (run,)).fetchall()
-    starts, pools, chosen_at, new_places, died = zip(*tries) if tries else ((),) * 5
+    pool_names = sorted(p for (p,) in connection.execute("SELECT DISTINCT coalesce(pool, '?') FROM tries WHERE run = ?", (run,)))
+    pool_code = ("CASE coalesce(pool, '?') " + " ".join(f"WHEN ? THEN {i}" for i in range(len(pool_names))) + " END") if pool_names else "0"
+    tries = numbers(connection.execute(f"""SELECT start, {pool_code}, coalesce(chosen_at_frames, 0), coalesce(new_places, 0),
+                                                  coalesce(died, 0) FROM tries WHERE run = ? ORDER BY try""", (*pool_names, run)), 5)
+    starts, pools, chosen_at, new_places, died = tries.T
     # found_by names a try of the save's own run: a source run's saves were there before the fork's first try.
-    saves = np.array(connection.execute(f"""SELECT row, x, y, CASE WHEN run = ? THEN coalesce(found_by, -1) ELSE -1 END
-                                            FROM saves WHERE run IN ({marks}) AND x IS NOT NULL""", (run, *runs)).fetchall(),
-                     np.int64).reshape(-1, 4)
+    saves = numbers(connection.execute(f"""SELECT row, x, y, CASE WHEN run = ? THEN coalesce(found_by, -1) ELSE -1 END
+                                           FROM saves WHERE run IN ({marks}) AND x IS NOT NULL""", (run, *runs)), 4)
     row, x, y, found_here = saves.T
     rows = int(row.max()) + 1 if len(row) else 0
     retired, dead = np.zeros(rows, bool), np.zeros(rows, bool)
-    retired[[r for r in column(connection, f"SELECT row FROM retirements WHERE run IN ({marks})", runs) if r < rows]] = True
-    dead[[r for r in column(connection, f"SELECT row FROM labels WHERE run IN ({marks}) AND game_mode = {GAME_OVER}", runs) if r < rows]] = True
+    for flags, sql in ((retired, f"SELECT row FROM retirements WHERE run IN ({marks})"),
+                       (dead, f"SELECT row FROM labels WHERE run IN ({marks}) AND game_mode = {GAME_OVER}")):
+        found = column(connection, sql, runs)
+        flags[found[found < rows]] = True
 
-    cells, cell_of_save = np.unique(np.stack([x // CELL, y // CELL], 1), axis=0, return_inverse=True)
-    cell_of_save = cell_of_save.reshape(-1)
-    cell_of_row = np.full(rows, -1, np.int64)
+    # Cells and (cell, bucket) pairs as single numbers: numpy's unique over rows (axis=0) took seconds at 2.5M saves.
+    keys, cell_of_save = np.unique((x // CELL) * PAIR + y // CELL, return_inverse=True)
+    cells = np.stack([np.floor_divide(keys + PAIR // 2, PAIR), (keys + PAIR // 2) % PAIR - PAIR // 2], 1)
+    cell_of_row = np.full(rows + 1, -1, np.int64)  # the extra last entry: starts the map doesn't hold
     cell_of_row[row] = cell_of_save
     bucket_size = max(1, -(-len(tries) // TIMELINE_BUCKETS))
     # A save appears when the try that found it is played; the rest (the start, resumed saves) are there from the beginning.
-    growth, growth_counts = np.unique(np.stack([cell_of_save, np.clip(found_here, 0, None) // bucket_size], 1), axis=0,
-                                      return_counts=True)
+    pairs, growth_counts = np.unique(cell_of_save * PAIR + np.clip(found_here, 0, None) // bucket_size, return_counts=True)
+    growth = np.stack([pairs // PAIR, pairs % PAIR], 1)
     live = ~retired[row]
-    pool_names = sorted(set(p or "?" for p in pools))
     return {
-        "run": run, "source_run": runs[-1] if len(runs) > 1 else None, "tiles_run": runs[-1], "cell": CELL, "tries": len(tries), "bucket_size": bucket_size, "pools": pool_names,
+        "run": run, "source_run": runs[-1] if len(runs) > 1 else None, "tiles_run": runs[-1], "cell": CELL, "tries": len(tries),
+        "bucket_size": bucket_size, "pools": pool_names,
         "cells": {"x": cells[:, 0].tolist(), "y": cells[:, 1].tolist(),
                   "live": np.bincount(cell_of_save, live, len(cells)).astype(int).tolist(),
                   "retired": np.bincount(cell_of_save, ~live, len(cells)).astype(int).tolist(),
                   "game_over": np.bincount(cell_of_save, live & dead[row], len(cells)).astype(int).tolist()},
         "growth": {"cell": growth[:, 0].tolist(), "bucket": growth[:, 1].tolist(), "saves": growth_counts.tolist()},
-        "try_cell": [int(cell_of_row[s]) if 0 <= s < rows else -1 for s in starts],
-        "try_new": list(new_places), "try_died": list(died),
-        "try_pool": [pool_names.index(p or "?") for p in pools], "try_frames": [f or 0 for f in chosen_at],
+        "try_cell": cell_of_row[np.where((starts >= 0) & (starts < rows), starts, rows)].astype(np.int32),
+        "try_pool": pools.astype(np.uint8), "try_frames": np.minimum(chosen_at, 2**32 - 1).astype(np.uint32),
+        "try_new": np.minimum(new_places, 2**16 - 1).astype(np.uint16), "try_died": died.astype(np.uint8),
     }
 
 
