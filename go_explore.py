@@ -820,6 +820,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--hoard-controllable", action="store_true", help="race flag: hoard only the learned spendables the player controls")
     parser.add_argument("--richer-ground", action="store_true", help="race flag: richer finds of rare controllable spendables are chain ground (Archive.richer)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
@@ -927,11 +928,12 @@ def carried(held, old, new):
     return tuple(value.get(e, math.inf) for e in new)
 
 
-def relearn_keep(archive, settings, explorers, emulator):
+def relearn_keep(archive, settings, explorers, emulator, select=None):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep_more = ",".join(hoard.learn(archive.tally))
+    learned = hoard.learn(archive.tally)
+    keep_more = ",".join(select(learned) if select else learned)
     changed = keep_more != archive.hoarded
     if changed:
         settings = adopt_hoarded(archive, keep_more, settings, emulator)
@@ -1029,29 +1031,40 @@ def main():
     spendables_at = 0
     control = {}  # spendable byte -> spendables.controllable share, judged once
 
-    def watch_richer():
-        """--richer-ground: the controllable spendables (hoard.spendables, spendables.controllable; new ones probed from a sample
-        of live saves) that change on fewer steps than their median: richer finds of these are chain ground. Without the
-        controllable test and the rarity cut, junk and energy churn made "richer" fire 11-20x as often as new places."""
-        names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+    def controlled(names):
+        """{byte: share of steps it changes on} for the bytes in names that are spendables (hoard.spendables) the player
+        controls (spendables.controllable; each probed once, from live saves holding some of it)."""
         spend = {b: r for b, r in hoard.spendables(archive.tally).items() if b in names}
         new = [b for b in spend if b not in control]
         live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)] if new else []
         for b in new:
             # From saves holding some to spend: from random saves, few held missiles (11% of saves disagreed, ~3% in a
             # 30-save sample, under the cut).
-            k = names.index(b)
-            least = min(archive.supplies[i][k] for i in live)
-            holders = [i for i in live if archive.supplies[i][k] > least]
+            hoarded_now = [e.partition(":")[0] for e in entries(archive.hoarded)]
+            k = hoarded_now.index(b) if b in hoarded_now else None
+            least = min(archive.supplies[i][k] for i in live) if k is not None else None
+            holders = [i for i in live if k is None or archive.supplies[i][k] > least]
             sample = [archive.state(i) for i in rng.choice(holders, min(CONTROL_SAMPLE, len(holders)), replace=False)]
             control[b] = spendables.controllable(emulator, sample, np.array([int(b)]), rng, plays=CONTROL_TRIES)[0] if sample else 0.0
-        rates = {b: r for b, r in spend.items() if control[b] >= spendables.CONTROL_SHARE}
+        return {b: r for b, r in spend.items() if control[b] >= spendables.CONTROL_SHARE}
+
+    def watch_richer():
+        """--richer-ground: the controlled spendables that change on fewer steps than their median: richer finds of these
+        are chain ground. Without the controllable test and the rarity cut, junk and energy churn made "richer" fire
+        11-20x as often as new places."""
+        names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+        rates = controlled(names)
         rare = sorted([b for b, r in rates.items() if r < np.median(list(rates.values()))] or [min(rates, key=rates.get)]) if rates else []
         positions = tuple(names.index(b) for b in rare)
         if positions != archive.richer_positions:
             archive.watch_richer(positions)
         return rare
     richer_bytes = watch_richer() if args.richer_ground else []
+    # --hoard-controllable: hoard only the controlled spendables of what hoard.learn lists (race flag, Dec 5)
+    select = (lambda learned: (lambda ok: [b for b in learned if b in ok])(controlled(learned))) if args.hoard_controllable else None
+    if select:
+        settings, event = relearn_keep(archive, settings, explorers, emulator, select)
+        print(f"hoarding controllable spendables only: {event['relearned']}", flush=True)
 
     def live_rows(place):
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
@@ -1153,7 +1166,7 @@ def main():
             if args.richer_ground and frames - spendables_at > SPENDABLES_EVERY_FRAMES:  # a fresh run learns them in its first minute
                 richer_bytes, spendables_at = watch_richer(), frames
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
-                settings, event = relearn_keep(archive, settings, explorers, emulator)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, select)
                 if args.richer_ground:
                     richer_bytes = watch_richer()
                 journal.hoarding(archive.hoarded, frames)
