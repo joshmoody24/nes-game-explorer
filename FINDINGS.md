@@ -2789,3 +2789,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   area; gen9 reaches it unarmed early. The "fell down column 13" note above was about getting down to the missiles.
   The wall is the climb back up while carrying them. Depth-first isn't the problem: after the pickup, the way back is
   all already-seen places (places don't count what Samus carries), so chain tries count as misses and the chain ends.
+- **gen9 final (12de7a7, depth-first + death-count rule; ~2 h approved, ended on its time limit):** main chunks 0-4:
+  16 / 104 / 105 / 111 / 118 rooms (game labels), Morph Ball only, red door never opened; ~520M main-chunk frames.
+  Past gen6 (99) and earlier generic runs; same wall as all generic runs. A Norfair game-over copy (respawn filed at
+  the run's start frame) duplicated much of Brinstar/Norfair from ~206M frames on (branch copies, "Respawn copies"),
+  so later chunks partly re-explored familiar rooms. Not continued: next full run waits on the teleport fix.
