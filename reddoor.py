@@ -13,6 +13,8 @@ holding 5 missiles first stands in the door room (the "red-door" mark), and how 
 
 Usage:
   python reddoor.py snapshot <name> <facts run id, e.g. 44 for gen9> --facts <its database> [--whole]
+  python reddoor.py rung <name> <snapshot> <save row...>       (a fresh start from the highest of those saves)
+  python reddoor.py attention <snapshot> <fork run id...>     (where forks' tries started; keys vs the snapshot's)
   then: python forkbench.py race <name> <arms file> --frames 5e6 --seeds 1-4
 """
 import argparse
@@ -29,7 +31,9 @@ from forkbench import RUNS
 TRIP = ({(11, x) for x in range(13, 23)} | {(10, 22), (12, 22)} | {(y, 13) for y in range(7, 13)} | {(7, 12)}
         | {(y, 11) for y in range(5, 16)} | {(14, x) for x in range(1, 11)} | {(5, x) for x in range(8, 11)})
 BATCH = 500  # rows per IN (...) query
-LANDING = 2  # screens a save's filed position may move against its map cell, from its parent's, before it is misfiled
+# Screens a save's filed position may move against its map cell, from its parent's, before it is misfiled. At 2, 44 rows
+# before gen9's copy were flagged by the map cell alone jumping 3 screens (the map row follows the camera: misread).
+LANDING = 4
 
 
 def misfiled(source, run):
@@ -102,27 +106,106 @@ def snapshot(name, run, database, whole):
                          name=f"bench/{name}", settings=settings, start_kind="run", start_detail=f"part of run {run} in {database}")
     rooms, live, saves, bad, first_bad = copy_trip(source, run, connection, copy, whole)
     generation = connection.execute("SELECT max(generation) FROM saves WHERE run = ?", (copy,)).fetchone()[0]
+    floor = best_rung(connection, copy)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
     (bench / "rooms.json").write_text(json.dumps(rooms))
     (bench / "bench.json").write_text(json.dumps({
         "source": f"run {run} in {database}", "run": copy, "generation": generation, "flags": f"--fade-power {settings['fade_power']}",
-        "wall": "long-beam", "mark": "red-door", "rooms": len(rooms), "live saves": live, "saves copied": saves, "trip only": not whole,
+        "wall": "long-beam", "mark": "red-door", "floor": floor, "rooms": len(rooms), "live saves": live, "saves copied": saves, "trip only": not whole,
         "run code": settings["code"], "bench code": facts.code_version(), "misfiled saves left out": bad,
         "first misfiled row": first_bad}, indent=1))
     print(f"snapshot {name}: run {copy}, {live} live saves of run {run} in {len(rooms)} rooms ({saves} saves copied for their "
           f"routes); {bad} misfiled saves left out, the first row {first_bad}")
 
 
+def views(connection, run, rows=None):
+    """(row, memory view) of run's live saves (or just rows)."""
+    import os
+    from emulator import Emulator
+    from explorers import ROM
+    from states import unpack
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    for row, state in connection.execute("SELECT row, state FROM states WHERE run = ?", (run,)):
+        if rows is None or row in rows:
+            yield row, emulator.view(unpack(state))
+
+
+def best_rung(connection, run):
+    """The highest red-door rung (bench.SCORES) a live save of run holds: forks score only above it."""
+    from bench import SCORES
+    return max((r for _, v in views(connection, run) if (r := SCORES["red-door"](v)) is not None), default=-1)
+
+
+def rung(name, snapshot_name, rows):
+    """A fresh start from one save of a snapshot (attention isn't the question there): bench/<name>, its floor that save's
+    rung. rows: the snapshot's saves to pick from; the one at the highest rung is used."""
+    from bench import SCORES
+    from states import unpack
+    snapshot = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
+    connection = facts.connect()
+    scored = [(SCORES["red-door"](v), row) for row, v in views(connection, snapshot["run"], set(rows))]
+    floor, row = max(s for s in scored if s[0] is not None)
+    bench = RUNS / "bench" / name
+    bench.mkdir(parents=True)
+    state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (snapshot["run"], row)).fetchone()[0])
+    (bench / "start.state").write_bytes(state)
+    (bench / "rooms.json").write_text(json.dumps([]))
+    (bench / "bench.json").write_text(json.dumps({"source": f"bench {snapshot_name}", "source_run": snapshot["run"], "save": row,
+                                                  "start_state": str(bench / "start.state"), "generation": 0, "flags": snapshot["flags"],
+                                                  "wall": "long-beam", "mark": "red-door", "floor": floor}, indent=1))
+    print(f"rung {name}: save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
+
+
+def attention(snapshot_name, forks):
+    """Per fork: the share of its tries that started armed within a map row (240 px) of the snapshot's highest armed save,
+    and how many of its new places sit on screens the snapshot already holds (a sign its keys don't match the snapshot's)."""
+    from places import room_of
+    snapshot = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
+    connection = facts.connect()
+    lists = {}
+
+    def armed(run, hoarding, supplies):
+        listed = lists.setdefault((run, hoarding), [e.partition(":")[0] for e in (connection.execute(
+            "SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, hoarding)).fetchone() or [""])[0].split(",")])
+        held = np.frombuffer(supplies, "<f8") if supplies else ()
+        return "4217" in listed and listed.index("4217") < len(held) and held[listed.index("4217")] >= 5
+
+    import numpy as np
+    base = {row: (y, armed(snapshot["run"], h, sup), place) for row, y, h, sup, place in connection.execute(
+        "SELECT row, y, hoarding, supplies, place FROM saves WHERE run = ?", (snapshot["run"],))}
+    live = {row for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (snapshot["run"],))}
+    top = min(y for row, (y, a, _) in base.items() if a and row in live and y is not None)
+    places = {p for _, _, p in base.values()}
+    screens = {room_of(eval(p)) for row, (_, _, p) in base.items() if row in live}
+    for fork in forks:
+        own = {row: (y, armed(fork, h, sup), place) for row, y, h, sup, place in connection.execute(
+            "SELECT row, y, hoarding, supplies, place FROM saves WHERE run = ?", (fork,))}
+        starts = [start for (start,) in connection.execute("SELECT start FROM tries WHERE run = ?", (fork,))]
+        near = sum(1 for s in starts if (r := own.get(s) or base.get(s)) and r[1] and r[0] is not None and r[0] <= top + 240)
+        armed_starts = sum(1 for s in starts if (r := own.get(s) or base.get(s)) and r[1])
+        new = [p for _, _, p in own.values() if p not in places]
+        known_screen = sum(room_of(eval(p)) in screens for p in new)
+        print(f"fork run {fork}: {len(starts)} tries, armed {armed_starts / max(len(starts), 1):.1%}, armed within a row of the "
+              f"armed top {near / max(len(starts), 1):.2%}; {len(own)} saves, {len(new)} at new places, {known_screen} of them on "
+              f"screens the snapshot holds")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["snapshot"])
-    parser.add_argument("name")
-    parser.add_argument("run", type=int, help="the facts run id, e.g. 44 (gen9)")
-    parser.add_argument("--facts", required=True, help="the source run's facts database (only read)")
-    parser.add_argument("--whole", action="store_true", help="every live save, not just the trip's rooms")
+    parser.add_argument("command", choices=["snapshot", "rung", "attention"])
+    parser.add_argument("name", help="snapshot, rung: the bench to make; attention: the snapshot the forks resumed")
+    parser.add_argument("source", nargs="+", help="snapshot: the facts run id, e.g. 44 (gen9); rung: the snapshot, then save rows; "
+                                                  "attention: the forks' run ids")
+    parser.add_argument("--facts", help="snapshot: the source run's facts database (only read)")
+    parser.add_argument("--whole", action="store_true", help="snapshot: every live save, not just the trip's rooms")
     args = parser.parse_args()
-    snapshot(args.name, args.run, args.facts, args.whole)
+    if args.command == "snapshot":
+        snapshot(args.name, int(args.source[0]), args.facts, args.whole)
+    elif args.command == "rung":
+        rung(args.name, args.source[0], [int(r) for r in args.source[1:]])
+    else:
+        attention(args.name, [int(r) for r in args.source])
 
 
 if __name__ == "__main__":

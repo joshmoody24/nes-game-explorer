@@ -58,7 +58,8 @@ WALLS = {
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
 }
 # Per-save scores for --mark (go_explore), kept as a gapless ladder (see Watch). red-door: 16 px rungs above the floor of
-# map row 11 (the first missile tank's row), for saves holding 5 missiles; the door room is about rung 90-105.
+# map row 11 (the first missile tank's row), for saves holding 5 missiles; row 10 is rungs 15-29, row 9 30-44, the door
+# room about 90-105.
 SCORES = {"red-door": lambda v: (12 * 240 - int(v[MAP_Y]) * 240 - int(v[ROOM_Y])) // 16 if armed(v) else None}
 
 
@@ -67,14 +68,16 @@ LADDER_GAP = 3  # as go_explore's fork ladder
 
 class Watch:
     """What a run's new saves passed, by the grading lens (never shown to the explorer): the --stop-when wall, the --mark
-    wall, and the mark's score as a gapless ladder (one misfiled save, e.g. a map row read a row off, can't score a climb)."""
+    wall, and the mark's score as a gapless ladder above floor, the best rung the start already held (rungs at or below it
+    were reached before: audit, Dec 4 ~23:30), so one misfiled save, e.g. a map row read a row off, can't score a climb."""
 
-    def __init__(self, stop_when=None, mark=None):
+    def __init__(self, stop_when=None, mark=None, floor=-1):
         self.stop = WALLS[stop_when][1] if stop_when else None
         self.mark = WALLS[mark][1] if mark else None
         self.score = SCORES.get(mark)
         self.passed_at = self.marked_at = None
         self.rungs = {}  # rung -> frames when first reached
+        self.floor = floor
 
     def see(self, view, frames):
         """A new save's memory view, at the run's frame count: whether it passes the stop wall."""
@@ -89,17 +92,18 @@ class Watch:
         return passed
 
     def summary(self):
-        return {"passed at frames": self.passed_at, "marked at frames": self.marked_at, "gapless": self.gapless(),
-                "highest": max(self.rungs, default=-1) + 1, "frames at each rung": [self.rungs[k] for k in sorted(self.rungs)]}
+        above = sorted(k for k in self.rungs if k > self.floor)
+        return {"passed at frames": self.passed_at, "marked at frames": self.marked_at, "floor": self.floor, "gapless": self.gapless(above),
+                "highest": above[-1] - self.floor if above else 0, "frames at each rung": [self.rungs[k] for k in above]}
 
-    def gapless(self):
-        """The top of the climb from the lowest rung reached, skipping at most LADDER_GAP rungs at a time."""
-        top = None
-        for k in sorted(self.rungs):
-            if top is not None and k - top > LADDER_GAP:
+    def gapless(self, above):
+        """Rungs climbed above the floor, skipping at most LADDER_GAP rungs at a time."""
+        top = self.floor + 1
+        for k in above:
+            if k - top > LADDER_GAP:
                 break
             top = k + 1
-        return top or 0
+        return top - self.floor - 1
 BOSS_HP, BOSS_FLAG = 0x040B, 0x040F  # enemy slot 0's health and mini-boss flag (bit 6): diagnostic only
 
 

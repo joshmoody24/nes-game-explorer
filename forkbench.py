@@ -116,7 +116,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
              else ["--resume", f"bench/{name}"])
     # A bench with a wall (reddoor.py) is passed at the wall, not by new rooms: a room count it can't reach keeps the
     # fork's ways (no checkpoints, facts as a fork) without stopping it.
-    wall = ["--stop-when", bench["wall"], "--mark", bench["mark"]] if "wall" in bench else []
+    wall = ["--stop-when", bench["wall"], "--mark", bench["mark"], "--mark-floor", str(bench.get("floor", -1))] if "wall" in bench else []
     command = [sys.executable, "-u", "go_explore.py", run, *start, "--run-id", str(run_id),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
@@ -171,6 +171,7 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
     results = {arm: [] for arm, _ in arms}
     ladders = {arm: [] for arm, _ in arms}
     marks = {arm: [] for arm, _ in arms}  # frames when each fork first passed its bench's mark, if it has one
+    highest = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 
     def one(task):
@@ -180,6 +181,7 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         ladders[arm].append(ladder.get("gapless", ladder["highest"]))  # gapless: one misfiled save can't score a climb
         if "marked at frames" in ladder:
             marks[arm].append(ladder["marked at frames"])
+        highest[arm].append(ladder["highest"])
         log.write(json.dumps({"code": code, "run": run_id, "experiment": experiment, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
                               "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
         log.flush()
@@ -205,6 +207,8 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         if arm != base:
             line += f"; vs {base}: {np.mean(ladders[arm]) - np.mean(ladders[base]):+.1f}, permutation p {permutation_p(ladders[arm], ladders[base]):.3f}"
         summary.append(line)
+    for arm in highest:
+        summary.append(f"{arm:16} highest rung each {sorted(highest[arm])}")
     for arm, marked in marks.items():
         if marked:
             summary.append(f"{arm:16} marked {sum(m is not None for m in marked)}/{len(marked)}, at {sorted(round(m / 1e6, 1) for m in marked if m is not None)}M frames")
