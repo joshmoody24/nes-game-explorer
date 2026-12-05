@@ -3,7 +3,7 @@ Replays a save's route from its run's start state, each try (parent link) tracke
 from the parent's stored camera, moved() per step, the idle-START respawn window. Checks every link's end against the
 stored camera, and prints the steps of the chosen links where the game mode, a room load, the respawn window or the
 map position changes (labels from metroid.py: grading only).
-Also keeps every background look (looks.background) seen at a settled step, first sighting wins, as
+Also keeps every look (looks.screen_look, as explorers takes it) seen at a settled step, first sighting wins, as
 look -> camera minus scroll (an anchor, as loop closure keeps them), and when a respawn window ends says whether its
 landing look was seen before and where that would put the camera: the check for "place a respawn by its look".
 --loads keeps looks the way explorers' loop closure does (only as the camera settles after a room load; a look seen
@@ -22,7 +22,7 @@ from pathlib import Path
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
 from explorers import RESPAWN_STEPS, ROM, SETTLE_STEPS, moved, room_load, scroll_block, Settings
-from looks import background
+from looks import screen_look
 from places import SCREEN
 from metroid import GAME_MODE, MAP_X, MAP_Y, area_of
 
@@ -82,7 +82,7 @@ if __name__ == "__main__":
                 position = moved(position, previous_scroll, scroll, block)
             settled = 0 if jump else settled + 1
             still = still + 1 if scroll == previous_scroll else 0
-            look = background(emulator.nametable(state), scroll)[1]
+            look = screen_look(emulator.nametable(state), scroll)
             here = tuple(p - s for p, s in zip(position, scroll))
             if ended:
                 seen = anchors.get(look)

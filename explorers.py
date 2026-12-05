@@ -26,7 +26,7 @@ from emulator import Emulator
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
-from looks import background
+from looks import screen_look
 from places import SCREEN, room_of
 from progress import Progress
 
@@ -362,7 +362,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # Where play resumes is the game's choice (Metroid: the area's entrance, not the run's start), so the
                 # landing is placed by its look where that look was seen still before; the scroll alone filed gen9's
                 # Norfair respawns 19 screens off, a second copy of Brinstar and Norfair (FINDINGS "Respawn copies").
-                origin = anchors.get(background(emulator.nametable(state), scroll)[1]) if landed and anchors else None
+                origin = anchors.get(screen_look(emulator.nametable(state), scroll)) if landed and anchors else None
                 if origin is not None:
                     position = tuple(o + s for o, s in zip(origin, scroll))
                 lost = lost or (landed and origin is None)  # an unplaced landing's looks would be filed in the wrong place
@@ -370,7 +370,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 position = moved(position, previous_scroll, scroll, scroll_block(settings))
             still = still + 1 if scroll == previous_scroll else 0
             if still == SETTLE_STEPS and not respawning and not lost:
-                sighted(background(emulator.nametable(state), scroll)[1], position, scroll)
+                sighted(screen_look(emulator.nametable(state), scroll), position, scroll)
             # After this step's move and any respawn: closing first counted the step's move twice, and the respawn
             # window overwrote snaps (code review, Dec 4).
             if settings.loop_close and room_load(previous_scroll, scroll):
@@ -381,7 +381,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     # Loop closure as a hint: a person entering a room recognises it, but dead reckoning stays in
                     # charge. A settled screen's sprite-free look snaps the position back to its first sighting only
                     # from within a screen of it (see sighted).
-                    origin = sighted(background(emulator.nametable(state), scroll)[1], position, scroll)
+                    origin = sighted(screen_look(emulator.nametable(state), scroll), position, scroll)
                     if origin is not None:
                         position = tuple(o + s for o, s in zip(origin, scroll))
                         respawning = 0
