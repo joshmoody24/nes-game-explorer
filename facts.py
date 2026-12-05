@@ -35,9 +35,9 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               whether it counts for a chain (chain.counted judges it once, with the tally of then; NULL until judged).
 chain_steps   one per step of an in-run split chain (chain.py): the acquisition it follows (chain: its acquisitions
               rowid), the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
-              and rooms its forks found that the run and the chain's earlier steps hadn't, the run's frames after it, and
+              and rooms its haul holders reached that no save holding the haul had (chain.held_covered), the run's frames after it, and
               per direction the steps running its head's forks found no such room (quiet).
-chain_places  the places a chain's forks found (their own saves are discarded once a step merges them back).
+chain_places  the places a chain's haul holders reached (the forks' own saves are discarded once a step merges them back).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.

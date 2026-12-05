@@ -21,9 +21,11 @@ chunks, until the chain goes quiet or the next pickup starts a new one.
   a pickup first made in a fork can count: the next step starts a new chain.
 - A fork that passes the run's goal (watched like a chunk's) joins the run, and its goal.steps is the step's: run.py
   renders the final video.
-- After the merge the bases' and forks' facts go (facts.discard); the places the forks found stay in chain_places.
+- Chain-new: a room no save holding the haul had reached (held_covered), for a direction's end, the chain's stop and
+  the spread heads alike.
+- After the merge the bases' and forks' facts go (facts.discard); the places the holders reached stay in chain_places.
   A crashed fork is left out; a crashed step leaves bases and forks the retry discards first.
-- Stop: no rooms (places.room_of) new to the run and chain for `patience` steps (run.py's chain_patience, also what
+- Stop: no chain-new rooms (places.room_of) for `patience` steps (run.py's chain_patience, also what
   ends a direction), or a newer acquisition. Rooms, not places: re-raced heads always find a few new fine-grained
   places, so sp4 never went quiet.
 run.py runs each step as `python chain.py <run name> <run id> <chunk> <folder> <generation>` from the run's pinned
@@ -119,10 +121,21 @@ def live(connection, run, patience):
     return current and progress(connection, run, *current, patience)
 
 
-def covered(connection, run, chain):
-    """The places the run and the chain's forks found."""
-    return ({p for (p,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (run,))}
-            | {p for (p,) in connection.execute("SELECT place FROM chain_places WHERE run = ? AND chain = ?", (run, chain))})
+def held_covered(connection, run, chain, needs):
+    """
+    The places saves holding the haul had reached: the chain's holders' (chain_places) and those of the run's saves
+    (not respawned) holding one of needs ({byte: least amount}). The run walking a room unarmed doesn't make it known to
+    a chain carrying something: gen13's missile chain found 0 chain-new rooms in step 1 over all 6 heads, with 36-72K
+    holders each, because the run had walked those rooms (the red door's too) with no missiles.
+    """
+    places = {p for (p,) in connection.execute("SELECT place FROM chain_places WHERE run = ? AND chain = ?", (run, chain))}
+    lists = {i: hoard.listed(l) for i, l in connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,))}
+    for place, hoarding, blob, respawned in connection.execute("SELECT place, hoarding, supplies, respawned FROM saves WHERE run = ?", (run,)):
+        if place not in places and not respawned:
+            save = {"held": dict(zip(lists.get(hoarding, []), np.frombuffer(blob, "<f8") if blob else ())), "respawned": False}
+            if any(head_choice.holds(save, need) for need in needs):
+                places.add(place)
+    return places
 
 
 def rooms(places):
@@ -320,15 +333,6 @@ class Step:
         frames = sum(json.loads(facts.run_row(c, run)["outcome"])["chunk frames"] for _, run, _ in forks)
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         fork_runs = [run for _, run, _ in forks]
-        known = covered(c, self.run, chain.acquisition)
-        known_rooms = rooms(known)
-        found_by_head = {row: self.places([run for head, run, _ in forks if head == row]) for row in rows}
-        found = set().union(*found_by_head.values())
-        new_rooms_by_head = {row: rooms(places) - known_rooms for row, places in found_by_head.items()}
-        new_rooms = len(set().union(*new_rooms_by_head.values()))
-        quiet, ended = head_choice.quiet_streaks({d: len(new_rooms_by_head[row]) for d, row in chain.heads.items() if d in DIRECTIONS},
-                                                 chain.quiet or {}, self.patience)
-
         pool, edges, needs = {}, set(), {}
         head_of = {run: head for head, run, _ in forks}
         found_by_fork = {}
@@ -340,6 +344,15 @@ class Step:
             needs[row] = kept(haul(starts[row][0], acquired, spent[row]), saves)
         for head, run, _ in forks:
             pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head])}
+        # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
+        known = held_covered(c, self.run, chain.acquisition, list(needs.values()))
+        known_rooms = rooms(known)
+        found_by_head = {row: {v["place"] for (run, _), v in pool.items() if head_of[run] == row} for row in rows}
+        found = set().union(*found_by_head.values())
+        new_rooms_by_head = {row: rooms(places) - known_rooms for row, places in found_by_head.items()}
+        new_rooms = len(set().union(*new_rooms_by_head.values()))
+        quiet, ended = head_choice.quiet_streaks({d: len(new_rooms_by_head[row]) for d, row in chain.heads.items() if d in DIRECTIONS},
+                                                 chain.quiet or {}, self.patience)
         states = {}
         base_length = {row: len(facts.buttons(c, base, 0)) for row, (base, _) in bases.items()}
 
@@ -408,9 +421,6 @@ class Step:
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(goal), "frames": frames}
-
-    def places(self, runs):
-        return {p for run in runs for (p,) in self.connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (run,))}
 
 
 def step(connection, run, chunk, settings, code, folder, generation):

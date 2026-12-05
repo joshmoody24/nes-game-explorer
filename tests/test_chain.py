@@ -263,3 +263,20 @@ def test_a_fork_that_passes_the_goal_hands_it_to_the_step(tmp_path):
     assert chain.passed_goal(tmp_path, [(40, "s01/f1"), (41, "s01/f2")], "s01") == (41, 77)
     assert (tmp_path / "s01" / "goal.steps").read_bytes() == b"\x01\x02"
     assert chain.passed_goal(tmp_path, [(40, "s01/f1")], "s02") is None
+
+
+def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_path):
+    """gen13's missile chain: every room its holders reached the run had walked with no missiles, so none counted."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "held covered test")
+    blob = lambda *held: np.array(held, "<f8").tobytes()
+    with c:
+        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217,4218')", (run,))
+        facts.append(c, "saves", {"run": [run] * 3, "row": [0, 1, 2], "hoarding": [0] * 3, "respawned": [0, 0, 1],
+                                  "place": ["('scroll', 5, 0, 80, 0)", "('scroll', 9, 0, 144, 0)", "('scroll', 7, 0, 112, 0)"],
+                                  "supplies": [blob(0, 0), blob(3, 5), blob(5, 5)]})
+        c.execute("INSERT INTO chain_places (run, chain, place) VALUES (?, 1, ?)", (run, "('scroll', 6, 0, 96, 0)"))
+    need = {"4217": 1, "4218": 5}
+    known = chain.held_covered(c, run, 1, [need])
+    assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)"}  # not the unarmed room 5, nor the respawned 7
+    assert ("room", 5, 0) not in chain.rooms(known)
