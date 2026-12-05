@@ -2965,3 +2965,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   it in the remaining ~230M frames. Restoring chains wouldn't have kept it. --richer-ground would have counted it
   (first armed visit there, the run's best) and started a chain from it in a forward run; a snapshot taken after can't
   show that.
+- **Death traps on the pre-top bench (Dec 5; one-save archive of gen9 row 3,506,051, (10,13), the start of the try that
+  found the top armed save; gen9's hoard lists and tally; floor rung 29; unit, 8 x 1M per arm, seeds 1-8):**
+
+  | arm | gapless (each) | highest | chains ended by | median chain tries (per fork) | chain tries / died | tries from armed saves at or above gen9's top |
+  |---|---|---|---|---|---|---|
+  | main | 1,1,1,1,1,1,3,16 (mean 3.1) | 1,1,1,1,14,15,16,16 | death traps 99% | 3-49 | 72% of tries / 32% | 3,259 |
+  | --no-death-traps | 1 x8 (mean 1.0) | 1 x7, 14 | patience 100% | 200-758 | 98% / 71% | 1,152 |
+  | + --richer-ground | 1 x7, 4 (mean 1.4) | 1 x7, 16 | patience 100% | 200-758 | 98% / 72% | 1,215 |
+
+  Without the rule, chains last 50-100x longer but 71% of their tries die and they climb less: the rule is doing real
+  work here. Richer ground fired 421 times vs 9,553 new places. Still-dying saves (checks/doomed_saves.py, main's forks,
+  ~110 replayed saves each): 1.3-9.9% die within 30 steps in all 3 random plays.
