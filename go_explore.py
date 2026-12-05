@@ -862,6 +862,7 @@ def prepare_run_dir(args, settings, connection):
 
 
 
+CONTROL_SAMPLE = 30  # live saves a new spendable is probed from (hoard.controllable): ~9,000 emulated steps
 SPENDABLES_EVERY_FRAMES = 100_000  # frugal chains' spendables, from the tally (cheap, unlike a hoard relearn)
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
@@ -1003,8 +1004,19 @@ def main():
     hoarded_names = lambda: [e.partition(":")[0] for e in entries(settings.keep_more)]
     held_of = lambda row: dict(zip(hoarded_names(), archive.supplies[row]))
     spendables_at = 0
+    control = {}  # spendable byte -> hoard.controllable share, judged once
+
+    def controlled_spendables():
+        """hoard.spendables the player controls (frugal chains): new ones probed from a sample of live saves."""
+        spend = {b: r for b, r in hoard.spendables(archive.tally).items() if b in hoarded_names()}
+        new = [b for b in spend if b not in control]
+        if new:
+            live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
+            sample = [archive.state(i) for i in rng.choice(live, min(CONTROL_SAMPLE, len(live)), replace=False)]
+            control.update(zip(new, hoard.controllable(emulator, sample, np.array([int(b) for b in new]), rng)))
+        return {b: r for b, r in spend.items() if control[b] >= hoard.CONTROL_SHARE}
     if args.frugal_chains:
-        chains.spendables = hoard.spendables(archive.tally)
+        chains.spendables = controlled_spendables()
         for i in range(len(archive.places)):
             if archive.active[i]:
                 chains.know(held_of(i))
@@ -1112,7 +1124,7 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if args.frugal_chains and frames - spendables_at > SPENDABLES_EVERY_FRAMES:  # a fresh run learns them in its first minute
-                chains.spendables, spendables_at = hoard.spendables(archive.tally), frames
+                chains.spendables, spendables_at = controlled_spendables(), frames
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 journal.hoarding(archive.hoarded, frames)
