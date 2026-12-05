@@ -98,17 +98,18 @@ def step(name, bench_name, frames, forks, workers):
         watches.append(json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch"))
     best = {b: max(v[2][b] for v in saves.values()) for b in bytes_} if saves else {}
     holders = [(key, v) for key, v in saves.items() if all(v[2][b] >= best[b] for b in bytes_)]
+    # START: a try presses it only when the game waits (a game over); a respawn isn't somewhere the haul was carried
     # Furthest from every place the chain has started from (its earlier heads and this step's start), not just this
     # step's: by "furthest from this step's start" alone the chain went east, then east again, then back west.
     origins = [(sx, sy)] + [tuple(r["start"]) for r in previous if r.get("start")]
     away = lambda v: min(abs(v[0] - ox) + abs(v[1] - oy) for ox, oy in origins)
-    order = sorted(holders, key=lambda kv: (away(kv[1]), kv[1][3]), reverse=True)
     buttons = actions(True)
+    routes = {key: route(v[4], key[1]) for key, v in holders}
+    holders = [(key, v) for key, v in holders if routes[key][0] == bench["save"] and len(buttons) - 1 not in routes[key][1]]
+    order = sorted(holders, key=lambda kv: (away(kv[1]), kv[1][3]), reverse=True)
     head = None
     for (run, row), v in order[:CANDIDATES_PROBED]:
-        at, path = route(v[4], row)
-        if at != bench["save"] or len(buttons) - 1 in path:  # START: a try presses it only when the game waits (a game over)
-            continue
+        path = routes[(run, row)][1]
         emulator.load(start_state)
         for a in path:
             emulator.run(buttons[a], FRAMES_PER_STEP)
