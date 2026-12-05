@@ -95,6 +95,8 @@ class Archive:
     richer_positions: tuple = ()  # positions in supplies of the bytes "richer" finds count (see richer)
     most_held: dict = field(default_factory=dict)  # place -> the most of those bytes any visit there held
     best_held: tuple = ()  # the most of those bytes any visit anywhere held
+    haul_pool: bool = False  # race flag: a pool of the saves that first carried the run's best of a watched byte somewhere
+    haul_order: dict = field(default_factory=dict)  # save -> its number among those saves, in the order found
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
@@ -215,7 +217,7 @@ class Archive:
         richer = self.richer(place, held)
         return ("richer" if richer else "better") if visits or seen_before else "new"
 
-    def richer(self, place, held):
+    def richer(self, place, held, index=None):
         """Whether a visit holds more of a watched byte (richer_positions) than any visit at its place ever did, and at
         least the run's best of it: carrying a haul over seen ground (Dec 5). Notes the visit's amounts either way."""
         if not self.richer_positions or max(self.richer_positions) >= len(held):  # a relearn changed the list: rewatched soon
@@ -223,17 +225,19 @@ class Archive:
         amounts = tuple(held[k] for k in self.richer_positions)
         most = self.most_held.get(place)
         found = most is not None and any(a > m and a >= b for a, m, b in zip(amounts, most, self.best_held))
+        if any(a >= b and (most is None or a > m) for a, m, b in zip(amounts, most or amounts, self.best_held)):
+            self.haul_order[len(self.places) - 1 if index is None else index] = len(self.haul_order)  # the first here to hold the best
         self.most_held[place] = amounts if most is None else tuple(map(max, most, amounts))
         self.best_held = tuple(map(max, self.best_held, amounts))
         return found
 
     def watch_richer(self, positions):
         """Watch these supplies positions for richer visits, from what the live saves hold now."""
-        self.richer_positions, self.most_held = tuple(positions), {}
+        self.richer_positions, self.most_held, self.haul_order = tuple(positions), {}, {}
         self.best_held = (-math.inf,) * len(positions)
         for i, place in enumerate(self.places):
             if self.active[i]:
-                self.richer(place, self.supplies[i])
+                self.richer(place, self.supplies[i], i)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -328,9 +332,16 @@ class Archive:
                     kit = np.zeros(len(self.places), bool)
                     kit[top] = True
                     kinds.append(("kit", kit & alive))
+        hauls = [i for i in self.haul_order if alive[i]] if self.haul_pool else []
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))
+        if hauls:
+            # Where a haul was carried furthest lately: the newest first-holders weigh most (1 / (1 + how many came after)).
+            members = np.array(hauls)
+            newest = max(self.haul_order.values())
+            weight = merit[members] / (1 + newest - np.array([self.haul_order[i] for i in hauls]))
+            pools.append(("haul", members, weight / weight.sum()))
         names = [name for name, _, _ in pools]
         pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
@@ -809,6 +820,7 @@ def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
     archive.kit_pool = args.kit_pool
+    archive.haul_pool = args.haul_pool
 
 
 def parse_arguments():
@@ -821,6 +833,7 @@ def parse_arguments():
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--hoard-controllable", action="store_true", help="race flag: hoard only the learned spendables the player controls")
+    parser.add_argument("--haul-pool", action="store_true", help="race flag: a pool of the saves that first carried the run's best of a rare controllable spendable somewhere, newest first")
     parser.add_argument("--richer-ground", action="store_true", help="race flag: richer finds of rare controllable spendables are chain ground (Archive.richer)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
@@ -1060,7 +1073,7 @@ def main():
         if positions != archive.richer_positions:
             archive.watch_richer(positions)
         return rare
-    richer_bytes = watch_richer() if args.richer_ground else []
+    richer_bytes = watch_richer() if args.richer_ground or args.haul_pool else []
     # --hoard-controllable: hoard only the controlled spendables of what hoard.learn lists (race flag, Dec 5)
     select = (lambda learned: (lambda ok: [b for b in learned if b in ok])(controlled(learned))) if args.hoard_controllable else None
     if select:
@@ -1099,7 +1112,7 @@ def main():
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
-                **({"richer finds": richer_finds, "richer bytes": richer_bytes} if args.richer_ground else {}),
+                **({"richer finds": richer_finds, "richer bytes": richer_bytes, "haul saves": len(archive.haul_order)} if args.richer_ground or args.haul_pool else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1145,7 +1158,7 @@ def main():
                 new_places = outcomes.count("new")
                 if args.depth:
                     richer_finds += outcomes.count("richer")
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome in ("new", "richer")],
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new" or (args.richer_ground and outcome == "richer")],
                                   archive.places[segment.start], segment.died)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
@@ -1164,11 +1177,11 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if args.richer_ground and frames - spendables_at > SPENDABLES_EVERY_FRAMES:  # a fresh run learns them in its first minute
+            if (args.richer_ground or args.haul_pool) and frames - spendables_at > SPENDABLES_EVERY_FRAMES:  # a fresh run learns them in its first minute
                 richer_bytes, spendables_at = watch_richer(), frames
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator, select)
-                if args.richer_ground:
+                if args.richer_ground or args.haul_pool:
                     richer_bytes = watch_richer()
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
