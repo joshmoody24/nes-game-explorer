@@ -174,7 +174,7 @@ def rung(name, snapshot_name, rows):
     print(f"rung {name}: run {copy}, save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
 
 
-def chain(name, bench_name, fork, row, emulator=None):
+def chain(name, bench_name, fork, row, emulator=None, wall=None):
     """A one-save archive, as a run of its own (bench/<name>), from a fork's save (forks keep no states: its route is
     replayed from the bench's start save), with the bench run's hoard lists, tally and anchors: chaining a fresh layer
     by hand (Dec 5)."""
@@ -215,14 +215,16 @@ def chain(name, bench_name, fork, row, emulator=None):
         connection.execute("INSERT INTO states (run, row, state) VALUES (?, 0, ?)", (copy, zlib.compress(state)))
     from metroid import MAP_Y, ROOM_Y
     view = emulator.view(state)
-    floor = SCORES["red-door"](view)
+    wall = wall or bench["wall"]
+    mark = "beyond" if wall == "beyond" else bench["mark"]
+    floor = SCORES[mark](view) if mark in SCORES else -1
     if floor is None:  # not holding the haul the grading watches (or outside Brinstar): its height as floor
         floor = (12 * 240 - int(view[MAP_Y]) * 240 - int(view[ROOM_Y])) // 16
     out = RUNS / "bench" / name
     out.mkdir(parents=True)
     (out / "rooms.json").write_text(json.dumps([]))
     (out / "bench.json").write_text(json.dumps({"source": f"save {row} of fork run {fork}", "run": copy, "save": 0, "generation": 0,
-                                                "flags": bench["flags"], "wall": "long-beam", "mark": "red-door", "floor": floor}, indent=1))
+                                                "flags": bench["flags"], "wall": wall, "mark": mark, "floor": floor}, indent=1))
     print(f"chained rung {name}: run {copy} from save {row} of fork run {fork}, rung {floor}")
 
 

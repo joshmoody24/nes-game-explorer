@@ -56,11 +56,27 @@ WALLS = {
     "long-beam-door": ("cache/door-armed.state", lambda v: int(v[at(0x6878)]) & 0x04),
     # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
+    # Past the Long Beam: nothing to pass; a fork runs its whole budget and only its milestones are watched.
+    "beyond":         (None, lambda v: False),
 }
 # Per-save scores for --mark (go_explore), kept as a gapless ladder (see Watch). red-door: 16 px rungs above the floor of
 # map row 11 (the first missile tank's row), for saves holding 5 missiles; row 10 is rungs 15-29, row 9 30-44, the door
 # room about 90-105.
 SCORES = {"red-door": lambda v: (12 * 240 - int(v[MAP_Y]) * 240 - int(v[ROOM_Y])) // 16 if armed(v) else None}
+
+
+ITEM_BITS = {0x01: "Bombs", 0x02: "High Jump", 0x04: "Long Beam", 0x08: "Screw Attack", 0x10: "Morph Ball", 0x20: "Varia",
+             0x40: "Wave Beam", 0x80: "Ice Beam"}
+AREAS = {0x10: "Brinstar", 0x11: "Norfair", 0x12: "Kraid's area", 0x13: "Tourian", 0x14: "Ridley's area"}
+
+
+def milestones(view):
+    """What a save shows by the grading lens: items held, the area, bosses beaten, the room."""
+    items = int(view[at(0x6878)])
+    area = int(view[0x74]) or 0x10
+    return ([f"item {name}" for bit, name in ITEM_BITS.items() if items & bit] + [f"area {AREAS.get(area, hex(area))}"]
+            + ["boss Kraid"] * bool(view[at(0x687B)] & 3) + ["boss Ridley"] * bool(view[at(0x687C)] & 3)
+            + [f"room {area:#x} {int(view[MAP_Y])} {int(view[MAP_X])}"])
 
 
 LADDER_GAP = 3  # as go_explore's fork ladder
@@ -78,9 +94,12 @@ class Watch:
         self.passed_at = self.marked_at = None
         self.rungs = {}  # rung -> frames when first reached
         self.floor = floor
+        self.firsts = {}  # milestone -> frames when first seen
 
     def see(self, view, frames):
         """A new save's memory view, at the run's frame count: whether it passes the stop wall."""
+        for m in milestones(view):
+            self.firsts.setdefault(m, frames)
         if self.mark and self.marked_at is None and self.mark(view):
             self.marked_at = frames
         rung = self.score(view) if self.score else None
@@ -94,7 +113,8 @@ class Watch:
     def summary(self):
         above = sorted(k for k in self.rungs if k > self.floor)
         return {"passed at frames": self.passed_at, "marked at frames": self.marked_at, "floor": self.floor, "gapless": self.gapless(above),
-                "highest": above[-1] - self.floor if above else 0, "frames at each rung": [self.rungs[k] for k in above]}
+                "highest": above[-1] - self.floor if above else 0, "frames at each rung": [self.rungs[k] for k in above],
+                "firsts": self.firsts}
 
     def gapless(self, above):
         """Rungs climbed above the floor, skipping at most LADDER_GAP rungs at a time."""
