@@ -5,6 +5,7 @@ Start on the unit: viewer/serve.sh (a user service under a 4G cap).
 Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhost:8765
 """
 import gzip
+import os
 import json
 import sqlite3
 import sys
@@ -20,7 +21,7 @@ import facts
 from viewer import queries
 from viewer.pictures import Pictures
 
-PORT = 8765
+PORT = int(os.environ.get("VIEWER_PORT", 8765))
 PAGE = Path(__file__).with_name("index.html")
 
 
