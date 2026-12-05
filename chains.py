@@ -1,19 +1,23 @@
 """
 Depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground keeps
 exploring there, like a weirdly persistent person at a hard part, instead of going back to choosing from the whole
-archive. Each worker has at most one chain: its front, the last FRONT map places its tries found (records aren't
-ground), tried least-tried first so it never commits to one wrong save. Keeping every find instead grew each chain into
-a second breadth search of 6,500-8,300 places (FINDINGS "Depth chains vs fake novelty"). A chain try that finds nothing costs one of its misses;
-finding new ground refills them. Only new places start or refill a chain: better visits (a shorter route, a
-byte up) are cheap from a snapshot's long routes and kept chains alive forever (audit, Dec 4 ~23:50). Out of misses, the chain ends. Only the chain's
-own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
+archive. Each worker has at most one chain: its front, the last FRONT new map places its tries found. Keeping every
+find grew each chain into a second breadth search (FINDINGS "Depth chains vs fake novelty"); records aren't ground,
+and better visits (a shorter route, a byte up) were cheap from a snapshot's long routes and kept chains alive forever
+(audit, Dec 4 ~23:50).
+
+Which front place to try from: the one whose tries have ended in the most different places for how often it was
+tried. A place whose every try ends up in the same spot is a funnel (Josh): a death sends every try to the game-over
+screen and the restart, a pit or a door loop the same; explore from where it leads, not from it. Untried places score
+highest. (In gen8's first chunk 86% of chain tries died, from newest finds made just before deaths: FINDINGS "Death
+traps".) A chain try that finds no new ground costs one of its misses; new ground refills them; out of misses, the
+chain ends. Only the chain's own tries change it: an archive try that finds something elsewhere doesn't take it over.
 """
 from dataclasses import dataclass, field
 
 from places import is_record
 
 FRONT = 8  # the places a chain tries from: its newest finds
-DEATH_TRAP = 3  # a place a chain's tries died at this many times without finding anything leaves the front
 
 
 @dataclass
@@ -21,7 +25,13 @@ class Chain:
     places: list = field(default_factory=list)  # in the order found
     misses_left: int = 0
     tries: int = 0
-    deaths: dict = field(default_factory=dict)  # place -> chain tries from it that died finding nothing
+    ends: dict = field(default_factory=dict)  # front place -> {place its chain try ended at: count}
+
+
+def variety(chain, place):
+    """(different places its tries ended at + 1) / (its tries + 1): an untried place scores 1, a funnel sinks."""
+    ends = chain.ends.get(place, {})
+    return (len(ends) + 1) / (sum(ends.values()) + 1)
 
 
 class Chains:
@@ -30,22 +40,21 @@ class Chains:
         self.of = [None] * workers
         self.ended = []  # tries each finished chain ran
 
-    def head(self, worker, live_rows, times_chosen):
+    def head(self, worker, live_rows):
         """The row a chain try starts from, or None (no chain, or none of its places has a live save).
-        live_rows(place) -> the place's live rows."""
+        live_rows(place) -> the place's live rows. Ties go to the newest place."""
         chain = self.of[worker]
         if chain is None:
             return None
-        rows = [row for place in chain.places for row in live_rows(place)]
-        if not rows:
+        candidates = [(variety(chain, place), k, rows[0]) for k, place in enumerate(chain.places) if (rows := live_rows(place))]
+        if not candidates:
             self._end(worker)
             return None
-        return min(rows, key=lambda row: times_chosen[row])
+        return max(candidates)[2]
 
-    def result(self, worker, from_chain, ground, start=None, died=False):
-        """A try finished. from_chain: it started from this worker's chain, at place start; ground: the new map places it
-        found; died: it ended in a game over. A person stops retrying a spot that keeps killing them: in gen8's first
-        chunk 86% of chain tries died, at newest finds made in the moments before a death (FINDINGS "Death traps")."""
+    def result(self, worker, from_chain, ground, start=None, end=None):
+        """A try finished. from_chain: it started from this worker's chain, at place start, and ended at place end;
+        ground: the new map places it found."""
         ground = [place for place in ground if not is_record(place)]
         chain = self.of[worker]
         if chain is None:
@@ -55,16 +64,16 @@ class Chains:
         if not from_chain:
             return
         chain.tries += 1
+        if start in chain.places:
+            counts = chain.ends.setdefault(start, {})
+            counts[end] = counts.get(end, 0) + 1
         if ground:
             chain.places = (chain.places + [p for p in dict.fromkeys(ground) if p not in chain.places])[-FRONT:]
+            chain.ends = {p: chain.ends[p] for p in chain.places if p in chain.ends}
             chain.misses_left = self.patience
         else:
             chain.misses_left -= 1
-            if died and start in chain.places:
-                chain.deaths[start] = chain.deaths.get(start, 0) + 1
-                if chain.deaths[start] >= DEATH_TRAP:
-                    chain.places = [p for p in chain.places if p != start]
-            if chain.misses_left <= 0 or not chain.places:
+            if chain.misses_left <= 0:
                 self._end(worker)
 
     def _end(self, worker):

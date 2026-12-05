@@ -31,13 +31,16 @@ def test_archive_tries_dont_take_a_chain_over():
     assert chains.of[0].places == [A] and chains.of[0].misses_left == 5
 
 
-def test_the_head_is_the_least_tried_live_save_of_the_chain():
-    chains = Chains(1, patience=5)
+def test_the_head_is_the_place_whose_tries_ended_in_the_most_different_places():
+    chains = Chains(1, patience=50)
     chains.result(0, from_chain=False, ground=[A])
-    chains.result(0, from_chain=True, ground=[B])
+    chains.result(0, from_chain=True, ground=[B], start=A, end=B)
     rows = {A: [3], B: [7]}
-    assert chains.head(0, lambda p: rows[p], {3: 10, 7: 2}) == 7
-    assert chains.head(0, lambda p: [], {}) is None and chains.of[0] is None  # nothing live: the chain ends
+    assert chains.head(0, lambda p: rows[p]) == 7  # B untried: variety 1; A: 2 ends / 2 = 1, tie to the newest
+    for _ in range(4):
+        chains.result(0, from_chain=True, ground=[], start=B, end=("scroll", 0, 0, 9, 9))  # a funnel: always one end
+    assert chains.head(0, lambda p: rows[p]) == 3
+    assert chains.head(0, lambda p: []) is None and chains.of[0] is None  # nothing live: the chain ends
 
 
 def test_a_chain_keeps_only_its_newest_finds():
@@ -47,16 +50,3 @@ def test_a_chain_keeps_only_its_newest_finds():
     for k in range(1, 20):
         chains.result(0, from_chain=True, ground=[("scroll", 0, 0, k, 0)])
     assert chains.of[0].places == [("scroll", 0, 0, k, 0) for k in range(20 - FRONT, 20)]
-
-
-def test_a_place_that_keeps_killing_leaves_the_front():
-    from chains import DEATH_TRAP
-    chains = Chains(1, patience=100)
-    chains.result(0, from_chain=False, ground=[A])
-    chains.result(0, from_chain=True, ground=[B], start=A)
-    for _ in range(DEATH_TRAP):
-        chains.result(0, from_chain=True, ground=[], start=B, died=True)
-    assert chains.of[0].places == [A]
-    for _ in range(DEATH_TRAP):
-        chains.result(0, from_chain=True, ground=[], start=A, died=True)
-    assert chains.of[0] is None  # every place a death trap: the chain ends

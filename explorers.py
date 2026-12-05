@@ -198,6 +198,7 @@ class Segment:
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
+    end: tuple = None  # the place it ended at (chains.py: a place whose tries all end in one spot is a funnel)
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try after a room load: look -> origin (position minus scroll)
@@ -434,6 +435,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
+    segment.end = place
     return segment
 
 

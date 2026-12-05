@@ -963,7 +963,7 @@ def main():
     def assign(worker_index):
         # --depth P: with chance P a worker with a chain tries from it (chains.py); otherwise from the archive, and the
         # chain waits.
-        head = chains.head(worker_index, live_rows, archive.times_chosen) if args.depth else None
+        head = chains.head(worker_index, live_rows) if args.depth else None
         if head is not None and rng.random() < args.depth:
             index = head
             archive.times_chosen[index] += 1
@@ -1033,7 +1033,7 @@ def main():
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
-                                  archive.places[segment.start], segment.died)
+                                  archive.places[segment.start], segment.end)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
