@@ -3051,9 +3051,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 
 Each step forks every head 4 times (1 worker, 6M frames each). Each direction's next head is the haul holder (holding at least the start's rare controllable spendables, not respawned, not frozen) furthest that way, picked from all of that step's forks. A direction whose forks found the fewest chain-new places two steps running is dropped. From step 11 on, a head whose forks found chain-new places stays on as a second head for one more step. Grading (door marks, Long Beam) is only watched, never used to pick.
 
-From rung-pickup2, the first Long Beam came at step 12, after 1128M frames over 13 steps. The hand chain's winning lineage took ~45M frames.
+From rung-pickup2, the first Long Beam came at step 12, after 1128M frames (188 forks) over 13 steps. The hand chain, all its forks counted, took ~380-420M frames, so the split cost ~3x.
 - Dropped: down at step 5, right at step 10 (stuck at (14,30) from step 4), left at step 12.
 - The up line won. Its forks marked the door from step 6. Fork run 778 of sp1-12-up took the Long Beam at 3.9M frames, starting at (4,11), y -2294.
-- Forks that started in the door room (5,8): 12 (steps 8-9). 11 of them marked the door and none took the Long Beam. The extremes then moved away again (left back to the start corridor x -364; up above the shaft top).
+- Forks that started in the door room (5,8): 12 of 188 (steps 8-9). 11 of them marked the door and none took the Long Beam. The extremes then moved away again (left back to the start corridor x -364; up above the shaft top).
 - Persistence did not make the winner: sp1-12-up was a fresh up extreme.
 - `python -m checks.chain_route 778 runs/split-longbeam.steps` replays the 13 legs from power-on. That is 14597 steps (16.2 min of game time), and it asserts the replay ends holding the Long Beam. Video: videos/split-longbeam-8x.mp4.
+
+## Split chain past the Long Beam (sp2, Dec 5)
+
+sp2 starts at the save in fork run 778 that took the Long Beam. Each step re-derives the haul at the new start: the rare controllable spendables plus the gained-kind listed bytes (items, tanks, capacity), and a holder keeps at least the start's amounts of each. bench.Watch now records grading milestones per fork (items, areas, bosses, rooms). They are only reported.
+- Step 0: one fork reached Norfair (fork run 792, 3.77M frames). No new item in 4 steps (540M frames, 90 forks). 98 rooms seen, 25 of them in Norfair.
+- The heads stopped moving at step 3, and step 3 found no new rooms. Up is at the map top of column 11 (row 1, y -2950), down at (15,11) y 100, right at the east end (14,28) x 6179. Left was dropped at step 2.
+- The wall: Norfair (and Kraid's area) are reached by elevator, and their dead-reckoned positions fall inside Brinstar's x/y range. So no direction's extreme is ever there, and the four Brinstar extremes ran out.
+- Respawn-flag check (fork 792): the elevator ride was not flagged. The first flagged save (row 17033, 3.78M frames) follows a death in Norfair: energy 0 at its parent, then 30 at the Norfair restart, so the flag fired on a real death. The 3519 flagged saves are that lineage's descendants.
+- From the audit (Dec 5 ~08:50), autochain split now drops a direction when its pick doesn't move (the pick's fork found it in the first 1K frames, or it is within a screen of the head it raced from). Picks within a screen of each other share one bench. Persistence is gone. Each record logs holders per bench, the pick's found frame, moved/merged, and the commit.

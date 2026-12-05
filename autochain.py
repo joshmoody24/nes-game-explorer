@@ -159,39 +159,33 @@ DIRECTIONS = {"up": (1, -1), "down": (1, 1), "left": (0, -1), "right": (0, 1)}  
 
 def split(name, frames, forks_per_head, workers):
     """
-    One step of the split chain: forks from every active head (one bench per direction; the first step has one bench),
-    then per direction the haul holder at that direction's extreme (a carry record: furthest up, down, left, right),
-    from all the step's forks, becomes that direction's next head. A direction whose forks found the fewest places new
-    to the chain two steps running is dropped. No grading picks anything: bench.Watch is reported only.
-    A head whose forks found chain-new places stays on as a second head for one more step, so a head that reached a new
-    region gets a second try before the extremes move on.
-    State: runs/autochain/<name>.state.json ({"heads": {direction: [bench, ...]}, "kept": [bench, ...], "seen": [...],
-    "fewest": {direction: n}}).
+    One step of the split chain: forks_per_head forks from every head (one bench per direction; directions may share
+    one), then per direction the haul holder at that direction's extreme (a carry record: furthest up, down, left,
+    right), from all the step's forks, becomes that direction's next head. A direction is dropped when its head stops
+    moving (the pick is a save its fork found in the first MOVED_FRAMES, or within a screen of the head it raced from),
+    or when its forks found the fewest places new to the chain two steps running. Picks within a screen of each other
+    share one bench. No grading picks anything: bench.Watch is reported only.
+    State: runs/autochain/<name>.state.json ({"heads": {direction: bench}, "seen": [...], "reached": [...], "fewest": {direction: n}}).
     """
     state = json.loads((RUNS / "autochain" / f"{name}.state.json").read_text())
     k = state.get("step", 0)
     arms = RUNS / "autochain" / "arms-main.txt"
     arms.write_text("main\n")
-    names = listings(state, forks_per_head)
-    count = len(names)
-    race = subprocess.run([sys.executable, "forkbench.py", "race", ",".join(names), str(arms), "--seeds", f"{1000 * k + 1}-{1000 * k + count}",
-                           "--frames", str(frames), "--workers", str(workers), "--parallel", str(count),
+    names = [b for b in sorted(set(state["heads"].values())) for _ in range(forks_per_head)]
+    race = subprocess.run([sys.executable, "forkbench.py", "race", ",".join(names), str(arms), "--seeds", f"{1000 * k + 1}-{1000 * k + len(names)}",
+                           "--frames", str(frames), "--workers", str(workers), "--parallel", str(len(names)),
                            "--question", f"autochain split {name} step {k}: {state['heads']}"], capture_output=True, text=True)
     if race.returncode:
         sys.exit(race.stderr[-2000:])
     advance(name, frames, forks_per_head)
 
 
-def listings(state, forks_per_head):
-    """One race name per fork: a fresh head gets forks_per_head forks, a kept head half as many (so a step stays under
-    10 minutes on the unit)."""
-    return [b for d in sorted(state["heads"]) for i, b in enumerate(heads_of(state, d))
-            for _ in range(forks_per_head if i == 0 else forks_per_head // 2)]
+MOVED_FRAMES = 1000
+SCREEN = (256, 240)
 
 
-def heads_of(state, direction):
-    heads = state["heads"][direction]
-    return [heads] if isinstance(heads, str) else heads
+def near(a, b):
+    return abs(a[0] - b[0]) < SCREEN[0] and abs(a[1] - b[1]) < SCREEN[1]
 
 
 def advance(name, frames, forks_per_head):
@@ -205,47 +199,46 @@ def advance(name, frames, forks_per_head):
     state_file = RUNS / "autochain" / f"{name}.state.json"
     state = json.loads(state_file.read_text())
     k = state.get("step", 0)
-    benches = sorted({b for d in state["heads"] for b in heads_of(state, d)})
-    count = len(listings(state, forks_per_head))
-    kept = set(state.get("kept", []))
+    benches = sorted(set(state["heads"].values()))
     connection = facts.connect()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons = actions(True)
     rng = np.random.default_rng(k)
     seen = set(state.get("seen", []))  # earlier steps' places: each head is credited with every new place it found, shared or not
     found_now = set()
-    pool, places_by_bench, watches, starts, watches_by_run = {}, {}, [], {}, {}
+    pool, places_by_bench, watches_by_run, starts, holders = {}, {}, {}, {}, {}
     for bench_name in benches:
         bench = json.loads((RUNS / "bench" / bench_name / "bench.json").read_text())
         start_state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0])
-        starts[bench_name] = (bench, start_state)
+        start_at = connection.execute("SELECT x, y FROM saves WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()
+        starts[bench_name] = (bench, start_state, start_at)
         bytes_ = sorted(set(haul(connection, bench["run"], start_state, emulator, rng)) | set(gained_held(connection, bench["run"])), key=int)
         start_amounts = amounts(connection, bench["run"], bytes_)[0].get(bench["save"], (0, 0, {b: -np.inf for b in bytes_}, 0))[2]
         fork_runs = [r for (r,) in connection.execute("SELECT id FROM runs WHERE name LIKE ? AND outcome IS NOT NULL AND experiment = "
                                                         "(SELECT max(experiment) FROM runs WHERE name LIKE ?)", (f"fork/{bench_name}/main-s%", f"fork/{bench_name}/main-s%"))]
         places = set()
+        holders[bench_name] = 0
         for run in fork_runs:
             found, rows = amounts(connection, run, bytes_)
-            extra = {r: (pl, bool(rs)) for r, pl, rs in connection.execute("SELECT row, place, respawned FROM saves WHERE run = ?", (run,))}
-            places |= {pl for pl, _ in extra.values()}
+            extra = {r: (pl, bool(rs), f) for r, pl, rs, f in connection.execute("SELECT row, place, respawned, found_at_frames FROM saves WHERE run = ?", (run,))}
+            places |= {e[0] for e in extra.values()}
             for row, v in found.items():
                 if all(v[2][b] >= start_amounts[b] for b in bytes_) and not extra[row][1]:
-                    pool[(run, row)] = (v[0], v[1], bench_name, rows)
+                    pool[(run, row)] = (v[0], v[1], bench_name, rows, extra[row][2])
+                    holders[bench_name] += 1
             watches_by_run[run] = json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch")
-            watches.append(watches_by_run[run])
         places_by_bench[bench_name] = places
         found_now |= places
     new_by_bench = {b: len(places - seen) for b, places in places_by_bench.items()}
-    new_by_direction = {d: len(set().union(*(places_by_bench[b] for b in heads_of(state, d))) - seen) for d in state["heads"]}
-    fewest = min(new_by_direction.values()) if new_by_direction else 0
+    new_by_direction = {d: new_by_bench[b] for d, b in state["heads"].items()}
+    fewest = min(new_by_direction.values())
     streak = state.get("fewest", {})
     streak = {d: (streak.get(d, 0) + 1 if n == fewest and len(set(new_by_direction.values())) > 1 else 0) for d, n in new_by_direction.items()}
-    active = [d for d in state["heads"] if streak[d] < 2]
-    report, heads = {}, {}
-    for d in active:
+    report, heads, picked = {}, {}, {}  # picked: bench -> position, for merging
+    for d in [d for d in state["heads"] if streak[d] < 2]:
         axis, sign = DIRECTIONS[d]
         for (run, row), v in sorted(pool.items(), key=lambda kv: sign * kv[1][axis], reverse=True)[:50]:
-            bench, start_state = starts[v[2]]
+            bench, start_state, _ = starts[v[2]]
             at, path = route(v[3], row)
             if at != bench["save"]:
                 continue
@@ -255,16 +248,23 @@ def advance(name, frames, forks_per_head):
             if frozen(emulator, emulator.save()):
                 continue
             m = emulator.memory()
+            moved = v[4] >= MOVED_FRAMES and not near(v[:2], starts[state["heads"][d]][2])
+            merged = next((b for b, p in picked.items() if near(v[:2], p)), None)
+            report[d] = {"room (grading)": (int(m[MAP_Y]), int(m[MAP_X])), "x": v[0], "y": v[1], "from": v[2], "found at frames": v[4],
+                         "moved": moved, "merged with": merged}
+            if not moved:
+                break
+            if merged:
+                heads[d] = merged
+                break
             nxt = f"{name}-{k + 1}-{d}"
             made = RUNS / "bench" / nxt / "bench.json"
             if not made.exists() or json.loads(made.read_text())["source"] != f"save {row} of fork run {run}":
                 reddoor.chain(nxt, v[2], run, row, emulator)
-            again = [b for b in heads_of(state, d) if b not in kept and new_by_bench[b] > 0 and b not in {c for h in heads.values() for c in h}]
-            heads[d] = [nxt] + again[:1]
-            report[d] = {"room (grading)": (int(m[MAP_Y]), int(m[MAP_X])), "x": v[0], "y": v[1], "from": v[2]}
+            heads[d] = picked_name = nxt
+            picked[picked_name] = v[:2]
             break
-    passed = [w["passed at frames"] for w in watches if w and w.get("passed at frames")]
-    marked = [w["marked at frames"] for w in watches if w and w.get("marked at frames")]
+    passed = [w["passed at frames"] for w in watches_by_run.values() if w and w.get("passed at frames")]
     reached = set(state.get("reached", []))
     firsts = {}  # new milestone -> (fork run, frames) of its earliest fork
     for run, w in watches_by_run.items():
@@ -273,13 +273,15 @@ def advance(name, frames, forks_per_head):
                 firsts[m] = (run, f)
     new_rooms = sorted(m for m in firsts if m.startswith("room"))
     without_rooms = 0 if new_rooms else state.get("steps without new rooms", 0) + 1
-    record = {"step": k, "heads before": state["heads"], "chain-new places per direction": new_by_direction, "chain-new places per head": new_by_bench, "dropped": [d for d in state["heads"] if d not in active],
-              "next heads": report, "door marks": len(marked), "Long Beam": len(passed), "forks": count, "frames": count * frames,
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    record = {"step": k, "commit": commit, "heads before": state["heads"], "chain-new places per direction": new_by_direction,
+              "holders per bench": holders, "dropped": [d for d in state["heads"] if d not in heads], "next heads": report,
+              "Long Beam": len(passed), "forks": len(watches_by_run), "frames": len(watches_by_run) * frames,
               "new milestones": {m: v for m, v in firsts.items() if not m.startswith("room")}, "new rooms": len(new_rooms),
-              "steps without new rooms": without_rooms, "haul": bytes_}
+              "steps without new rooms": without_rooms}
     with open(RUNS / "autochain" / f"{name}.jsonl", "a") as out:
         out.write(json.dumps(record, default=float) + "\n")
-    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "kept": sorted(b for d in heads for b in heads[d][1:]), "seen": sorted(seen | found_now), "reached": sorted(reached | set(firsts)),
+    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "seen": sorted(seen | found_now), "reached": sorted(reached | set(firsts)),
                                       "steps without new rooms": without_rooms, "fewest": {d: streak[d] for d in heads}}))
     print(json.dumps(record, default=float))
 
