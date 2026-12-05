@@ -171,6 +171,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
         stored = states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
         assert np.array_equal(emulator.memory(), emulator.memory(stored))
     shutil.rmtree("runs/test-chain-run", ignore_errors=True)
+    chain.emulator.cache_clear()
 
 
 def test_a_new_bit_of_an_items_byte_starts_a_new_chain(tmp_path):
@@ -254,6 +255,7 @@ def test_forks_anchors_join_the_run_by_first_sighting(tmp_path):
 
 def test_a_chain_keeps_one_emulator():
     assert chain.emulator() is chain.emulator()
+    chain.emulator.cache_clear()  # a second core in one process corrupts the first: later tests make their own
 
 
 def test_a_fork_that_passes_the_goal_hands_it_to_the_step(tmp_path):
