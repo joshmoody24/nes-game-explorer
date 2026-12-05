@@ -185,7 +185,8 @@ def advance(name, frames, forks_per_head):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons = actions(True)
     rng = np.random.default_rng(k)
-    seen = set(state.get("seen", []))
+    seen = set(state.get("seen", []))  # earlier steps' places: each head is credited with every new place it found, shared or not
+    found_now = set()
     pool, new_by_bench, watches, starts = {}, {}, [], {}
     for bench_name in benches:
         bench = json.loads((RUNS / "bench" / bench_name / "bench.json").read_text())
@@ -205,7 +206,7 @@ def advance(name, frames, forks_per_head):
                     pool[(run, row)] = (v[0], v[1], bench_name, rows)
             watches.append(json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch"))
         new_by_bench[bench_name] = len(places - seen)
-        seen |= places
+        found_now |= places
     new_by_direction = {d: new_by_bench[b] for d, b in state["heads"].items()}
     fewest = min(new_by_direction.values()) if new_by_direction else 0
     streak = state.get("fewest", {})
@@ -238,7 +239,7 @@ def advance(name, frames, forks_per_head):
               "next heads": report, "door marks": len(marked), "Long Beam": len(passed), "forks": count, "frames": count * frames}
     with open(RUNS / "autochain" / f"{name}.jsonl", "a") as out:
         out.write(json.dumps(record, default=float) + "\n")
-    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "seen": sorted(seen), "fewest": {d: streak[d] for d in heads}}))
+    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "seen": sorted(seen | found_now), "fewest": {d: streak[d] for d in heads}}))
     print(json.dumps(record, default=float))
 
 
