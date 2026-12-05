@@ -3031,3 +3031,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a door. gen9's first unarmed lineage into (5,10) (checks/reddoor_exit_replay.py) climbed to the top of the column 11
   shaft (map row 4/5 boundary, room y 113) and walked left with B+LEFT+A (beam) into (5,10); all gen9 saves in (5,10)
   are at y -2158 to -2161. chain-5's best armed save is at y -2055: the exit is ~105 px higher still.
+- **Long Beam by hand-chained fresh layers (Dec 5, ~06:50).** chain-6 (one-save archive of chain-5 s5's best armed
+  save, y -2056, at (5,11); unit, 8 x 6M, 1 worker each, main code): fork s1 (facts run 431) stood armed in the door
+  room (5,8) at 3.37M frames and took the Long Beam at 3.53M frames (bench.Watch: the long-beam wall's item bit). The
+  other 7 forks: highest armed rungs above the floor 0-25, no door. The whole chain: pickup save (gen9 row 1,801,518)
+  -> 12M (s13, (8,13)) -> 6 steps of 8 x 6M from each step's best armed save -> door and Long Beam; about 45M frames on
+  the winning lineage's path, each step a fresh archive that knew only its start save's route.
