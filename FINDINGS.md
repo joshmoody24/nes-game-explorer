@@ -2970,3 +2970,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   scored against gen9's known zero (no armed save above row 9 in ~700M frames). Also checking detector stability.
   (4) gen10: pin code to a commit, restart the viewer (it held the WAL at 9.6 GB: folded), size workers so a resume
   peak (~24 GB) fits the cap. (5) ACK: portfolio race, barrier retry, died-from-GAME_OVER added.
+- **Fresh layer from the missile pickup (Dec 5 night; branch detector-check 74fcefa):** a one-save archive that
+  knows only the save's route (gen9's hoard lists/tally), started at an armed pickup save with 22 energy (gen9 row
+  1,801,518, (11,19); bench rung-pickup2, run 300). 4 x 10M: highest armed rung above the floor 18, 18, 18, 50; fork
+  s1 carried 5 missiles to y -1271 (~map row 8) at 7.8M frames: 448 px above anything gen9 reached armed in ~700M
+  frames. No door (it starts ~890 px higher). The earliest pickup save (1 energy) was useless: every try died.
+  Detector: held missiles is in the rare controllable set on 20/20 probe seeds but always with a junk companion
+  (770 on 13/20). Next: 8 x 30M from rung-pickup2, then a generic "new layer at each acquisition" inside a run.
+- **gen10 not launched:** the 10-minute hook's reviewer refused the JOSH_APPROVED marker twice (it reads the marker as
+  part of the command), so the approved baseline run is waiting for Josh to start it or reword the hook.
