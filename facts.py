@@ -173,10 +173,15 @@ def run_named(connection, name):
 
 
 def buttons(connection, run, row):
-    """A save's route: the buttons (controls.actions(True) indices) from its run's start state."""
+    """A save's route: the buttons (controls.actions(True) indices) from its run's start state. A fork's route leads
+    into the saves it resumed, its parent run's."""
     pieces = []
     while row is not None:
-        row, tail = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        found = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        if found is None:
+            run = run_row(connection, run)["parent_run"]
+            continue
+        row, tail = found
         pieces.append(tail)
     return b"".join(reversed(pieces))
 

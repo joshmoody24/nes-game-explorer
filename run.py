@@ -12,7 +12,12 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     flags            go_explore flags for every chunk
     start_state      the state every save's path starts from
     chunk_minutes    length of a chunk
-    focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none)
+    focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none);
+                     while a split chain is live (chain.py, after the run picks something up), a chain step instead
+    chain_forks      forks per chain step (default 16), shared over its heads
+    chain_frames     frames per chain fork (default 6e6)
+    chain_parallel   chain forks run at once (default: all)
+    chain_patience   chain steps finding no new places before the chain stops (default 2)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
@@ -46,8 +51,10 @@ def connect():
 
 
 def chunks_done(run_id):
-    """The run's newest chunk whose facts are written (-1: none). A chunk's facts are written all at once at its end."""
-    return connect().execute("SELECT coalesce(max(chunk), -1) FROM tries WHERE run = ?", (run_id,)).fetchone()[0]
+    """The run's newest chunk (or chain step) whose facts are written (-1: none). A chunk's facts are written all at
+    once at its end."""
+    return connect().execute("SELECT coalesce(max(chunk), -1) FROM (SELECT chunk FROM tries WHERE run = ? UNION ALL "
+                             "SELECT chunk FROM chain_steps WHERE run = ?)", (run_id, run_id)).fetchone()[0]
 
 
 def pin_code(name, ref):
@@ -133,6 +140,14 @@ def run(name):
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
         chunk = chunks_done(run_id) + 1
         number, focused = divmod(chunk, 2)
+        if focused:
+            import chain
+            stepped, passed, summary = chain.step(connect(), run_id, chunk, settings, code, f"{name}/s{number:02d}", state["generation"])
+            if passed:
+                return finish(code, name, settings, passed)
+            if stepped:
+                print(f"chain step {number}: {json.dumps(summary)}", flush=True)
+                continue
         if focused and not settings.get("focus_share"):
             chunk, number, focused = chunk + 1, number + 1, 0
         folder = f"{name}/{'f' if focused else 'c'}{number:02d}"
@@ -159,7 +174,7 @@ def run(name):
             state_path.write_text(json.dumps(state) + "\n")
             print(f"  generation {state['generation']}", flush=True)
         previous_found = None if stalled else found
-        for old in (RUNS / name).glob("[cf][0-9]*"):  # the facts hold the run: older chunks' folders only keep small files
+        for old in (RUNS / name).glob("[cfs][0-9]*"):  # the facts hold the run: older chunks' folders only keep small files
             if int(old.name[1:]) < number:
                 (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
                 if (old / "metrics.jsonl").exists():
