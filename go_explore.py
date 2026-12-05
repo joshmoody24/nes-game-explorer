@@ -1000,6 +1000,7 @@ def main():
     hoarded_names = lambda: [e.partition(":")[0] for e in entries(settings.keep_more)]
     held_of = lambda row: dict(zip(hoarded_names(), archive.supplies[row]))
     if args.frugal_chains:
+        chains.spendables = hoard.spendables(archive.tally)
         for i in range(len(archive.places)):
             if archive.active[i]:
                 chains.know(held_of(i))
@@ -1105,6 +1106,8 @@ def main():
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
+                if args.frugal_chains:
+                    chains.spendables = hoard.spendables(archive.tally)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:

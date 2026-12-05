@@ -9,8 +9,9 @@ byte up) are cheap from a snapshot's long routes and kept chains alive forever (
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
 
 A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a try gets to the run's best
-amount yet of a hoarded byte (hoard.py's list) from less (a pickup, or a refill to the best), its chain takes that byte
-and amount as its haul. From then
+amount yet of a spendable (hoard.spendables: hoarded bytes that are spent in small drops, like missiles and energy)
+from less (a pickup, or a refill to the best), its chain takes that byte and amount as its haul; a rarer spendable's
+haul replaces a commoner one (bytes that change all the time came first otherwise). From then
 on its ground is only finds still holding the haul: new places, and known places reached with it for the first time
 (the climb back over seen ground counts); finds that spent it go to the archive as usual. Saves that climbed from an
 armed start had all spent their missiles first (FINDINGS "Climbers spend their missiles").
@@ -41,6 +42,7 @@ class Chains:
         self.ended = []  # tries each finished chain ran
         self.frugal = frugal
         self.best = {}  # hoarded byte -> the most of it any save held
+        self.spendables = {}  # byte -> share of steps it changes on (hoard.spendables), set by the run as it learns
 
     def know(self, held):
         """held (byte -> amount) of a save the run already has: not a new best when found again."""
@@ -71,11 +73,11 @@ class Chains:
         free = self.of[worker] is None  # a worker without a chain takes one from any try's haul
         self._extend(worker, from_chain, [place for place in ground if not is_record(place)], start, died)
         if hauls and (from_chain or free):
-            place, byte, amount = hauls[-1]
+            place, byte, amount = min(hauls, key=lambda h: self.spendables[h[1]])
             chain = self.of[worker] or Chain([], self.patience)
             self.of[worker] = chain
-            if chain.haul is None:
-                chain.haul = (byte, amount)
+            if chain.haul is None or self.spendables[byte] < self.spendables.get(chain.haul[0], math.inf):
+                chain.haul, chain.hauled = (byte, amount), set()
             if place not in chain.places:
                 chain.places = (chain.places + [place])[-FRONT:]
             chain.hauled.add(place)
@@ -87,8 +89,8 @@ class Chains:
         hauls = []
         for place, held in finds:
             for byte, amount in held.items():
-                if (byte in self.best and amount >= self.best[byte] and amount > start_held.get(byte, math.inf)
-                        and not is_record(place)):
+                if (byte in self.spendables and byte in self.best and amount >= self.best[byte]
+                        and amount > start_held.get(byte, math.inf) and not is_record(place)):
                     hauls.append((place, byte, amount))
                 self.best[byte] = max(amount, self.best.get(byte, -math.inf))
         return hauls

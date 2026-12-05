@@ -62,6 +62,31 @@ def learn(tally):
     is better for both; bytes that only go down, mostly object slots, aren't listed)."""
     if tally is None or not tally["steps"]:
         return ()
+    _, gained, spent = kinds(tally)
+    up, down = tally["up"], tally["down"]
+    qualifies = gained | spent
+    # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
+    # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
+    masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
+    seen, chosen = set(), []
+    for b in np.flatnonzero(qualifies):
+        key = (int(up[b]), int(down[b]), masks[:, b].tobytes())
+        if key not in seen:
+            seen.add(key)
+            chosen.append(b)
+    return tuple(str(b) for b in chosen)
+
+
+def spendables(tally):
+    """{byte: share of steps it changes on} for the spent kind (missiles, energy): what a frugal chain keeps (chains.py)."""
+    if tally is None or not tally["steps"]:
+        return {}
+    rate, _, spent = kinds(tally)
+    return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
+
+
+def kinds(tally):
+    """(how often each byte changes per step, the gained ones, the spent ones)."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
@@ -75,14 +100,4 @@ def learn(tally):
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)
-    qualifies = gained | spent
-    # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
-    # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
-    masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
-    seen, chosen = set(), []
-    for b in np.flatnonzero(qualifies):
-        key = (int(up[b]), int(down[b]), masks[:, b].tobytes())
-        if key not in seen:
-            seen.add(key)
-            chosen.append(b)
-    return tuple(str(b) for b in chosen)
+    return rate, gained, spent
