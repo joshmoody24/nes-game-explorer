@@ -3040,3 +3040,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   slot runs split steps; stop on no chain-new places, never grading; video via checks/chain_route. (6) The haul
   doesn't survive spending (blocks heads past the next missile door). ACK: 11 failed offline head rules, autochain
   v2/ac5, sp1.biased rerun.
+- **Split chain past the Long Beam (sp2, branch autochain 9a2a8e3):** from fork 778's Long Beam save, 5 steps,
+  612M frames over 102 forks: Norfair reached at step 0 (69 new rooms), then 18, 10, 0, 0 new rooms; every
+  direction dropped at step 4 (heads stopped moving). 98 rooms seen, 25 in Norfair; no new item. The wall is the
+  rule itself: areas entered by elevator (Norfair, Kraid's) sit inside Brinstar's x/y range, so their saves are
+  never an axis extreme. The respawn flag was checked: it fires on a real death and continue in Norfair, not on the
+  elevator ride (kept). Next: heads spread out by place-graph hops (farthest-point sampling), not axis extremes.
