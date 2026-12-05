@@ -165,6 +165,22 @@ def split(name, frames, forks_per_head, workers):
                            "--question", f"autochain split {name} step {k}: {state['heads']}"], capture_output=True, text=True)
     if race.returncode:
         sys.exit(race.stderr[-2000:])
+    advance(name, frames, forks_per_head)
+
+
+def advance(name, frames, forks_per_head):
+    """The split step's choice of next heads, from the step's finished race."""
+    from controls import FRAMES_PER_STEP, actions
+    from emulator import Emulator
+    from explorers import ROM, frozen
+    from metroid import MAP_X, MAP_Y
+    from states import unpack
+    import reddoor
+    state_file = RUNS / "autochain" / f"{name}.state.json"
+    state = json.loads(state_file.read_text())
+    k = state.get("step", 0)
+    benches = sorted(set(state["heads"].values()))
+    count = forks_per_head * len(state["heads"])
     connection = facts.connect()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons = actions(True)
@@ -226,7 +242,7 @@ def split(name, frames, forks_per_head, workers):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["step", "split", "start"])
+    parser.add_argument("command", choices=["step", "split", "start", "advance"])
     parser.add_argument("name")
     parser.add_argument("bench", nargs="?")
     parser.add_argument("--frames", type=float, default=6e6)
@@ -236,6 +252,8 @@ def main():
     if args.command == "start":  # a split chain: every direction starts at bench
         (RUNS / "autochain").mkdir(parents=True, exist_ok=True)
         (RUNS / "autochain" / f"{args.name}.state.json").write_text(json.dumps({"step": 0, "heads": {d: args.bench for d in DIRECTIONS}}))
+    elif args.command == "advance":
+        advance(args.name, int(args.frames), args.forks)
     elif args.command == "split":
         split(args.name, int(args.frames), args.forks, args.workers)
     else:
