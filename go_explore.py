@@ -1085,7 +1085,7 @@ def main():
                     names = hoarded_names() if args.frugal_chains else []
                     finds = [(place, dict(zip(names, archive.supplies[row]))) for place, row in kept_rows] if args.frugal_chains else ()
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
-                                  archive.places[segment.start], segment.died, finds)
+                                  archive.places[segment.start], segment.died, finds, held_of(segment.start) if args.frugal_chains else None)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places

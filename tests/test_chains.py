@@ -68,7 +68,7 @@ C = ("scroll", 0, 0, 2, 0)
 def test_a_chain_started_on_a_haul_keeps_the_haul():
     chains = Chains(1, patience=3, frugal=True)
     chains.know({"m": 0})
-    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})])  # the run's best missiles yet
+    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})], start_held={"m": 0})  # picked up the run's best
     assert chains.of[0].haul == ("m", 5)
     # a known place reached still holding the haul is ground the first time; spending it isn't
     chains.result(0, from_chain=True, ground=[], finds=[(B, {"m": 5})])
@@ -83,5 +83,14 @@ def test_a_chain_started_on_a_haul_keeps_the_haul():
 
 def test_without_frugal_chains_finds_change_nothing():
     chains = Chains(1, patience=3)
-    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})])
+    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})], start_held={"m": 0})
     assert chains.of[0].haul is None
+
+
+def test_holding_the_best_from_the_start_is_no_haul():
+    chains = Chains(1, patience=3, frugal=True)
+    chains.know({"m": 5})
+    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})], start_held={"m": 5})
+    assert chains.of[0].haul is None
+    chains.result(0, from_chain=True, ground=[B], finds=[(B, {"m": 5})], start_held={"m": 4})  # a refill to the best
+    assert chains.of[0].haul == ("m", 5)

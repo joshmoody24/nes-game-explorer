@@ -8,8 +8,9 @@ finding new ground refills them. Only new places start or refill a chain: better
 byte up) are cheap from a snapshot's long routes and kept chains alive forever (audit, Dec 4 ~23:50). Out of misses, the chain ends. Only the chain's
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
 
-A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a try finds a save holding the
-run's best amount yet of a hoarded byte (hoard.py's list), its chain takes that byte and amount as its haul. From then
+A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a try gets to the run's best
+amount yet of a hoarded byte (hoard.py's list) from less (a pickup, or a refill to the best), its chain takes that byte
+and amount as its haul. From then
 on its ground is only finds still holding the haul: new places, and known places reached with it for the first time
 (the climb back over seen ground counts); finds that spent it go to the archive as usual. Saves that climbed from an
 armed start had all spent their missiles first (FINDINGS "Climbers spend their missiles").
@@ -59,12 +60,12 @@ class Chains:
             return None
         return min(rows, key=lambda row: times_chosen[row])
 
-    def result(self, worker, from_chain, ground, start=None, died=False, finds=()):
+    def result(self, worker, from_chain, ground, start=None, died=False, finds=(), start_held=None):
         """A try finished. from_chain: it started from this worker's chain, at place start; ground: the new map places it
-        found; died: it ended in a game over; finds: (place, held: byte -> amount) of every save it kept (frugal chains
-        only). A person stops retrying a spot that keeps killing them: in gen8's first chunk 86% of chain tries died, at
+        found; died: it ended in a game over; finds: (place, held: byte -> amount) of every save it kept, start_held its
+        start save's (frugal chains only). A person stops retrying a spot that keeps killing them: in gen8's first chunk 86% of chain tries died, at
         newest finds made in the moments before a death (FINDINGS "Death traps")."""
-        hauls = self._new_bests(finds) if self.frugal else []
+        hauls = self._hauls(finds, start_held or {}) if self.frugal else []
         if from_chain and self.of[worker] is not None and self.of[worker].haul is not None:
             ground = self._kept_haul(self.of[worker], ground, finds)
         self._extend(worker, from_chain, [place for place in ground if not is_record(place)], start, died)
@@ -79,13 +80,14 @@ class Chains:
             chain.hauled.add(place)
             chain.misses_left = self.patience
 
-    def _new_bests(self, finds):
-        """(place, byte, amount) for each find holding more of a hoarded byte than the run ever had (a byte first seen
-        now only sets its baseline)."""
+    def _hauls(self, finds, start_held):
+        """(place, byte, amount) for each find holding the run's best of a hoarded byte that the try's start save held
+        less of (a byte first seen now only sets its baseline)."""
         hauls = []
         for place, held in finds:
             for byte, amount in held.items():
-                if byte in self.best and amount > self.best[byte] and not is_record(place):
+                if (byte in self.best and amount >= self.best[byte] and amount > start_held.get(byte, math.inf)
+                        and not is_record(place)):
                     hauls.append((place, byte, amount))
                 self.best[byte] = max(amount, self.best.get(byte, -math.inf))
         return hauls
