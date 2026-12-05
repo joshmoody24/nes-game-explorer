@@ -2946,3 +2946,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   byte); "new kit -> retry barrier places" (generic, fits Zelda keys). (5) Recommends a full run now with what's
   merged (teleport fix, storage, review fixes have never run at scale; gen9 is a bad baseline), if Josh waives his
   condition. Asked Josh.
+- **Code review (Dec 5, ~09:30; b3b1bed..75c579d).** Nothing on main found that would corrupt or slow a fresh full
+  run. Checked by me: two 1-minute chunks, the second resumed from the facts: both exit 0, resumed 550 saves, 0
+  duplicate try numbers. Open, all latent (only with --inventory-bytes or old/imported runs): the place-key width
+  assert skips the start save by route length 0, so a resumed run whose start save has no route (imported) would
+  trip it; with_inventory reads a retired save's inventory from scaled supplies ("4217:5" would mismatch); the width
+  check covers live places but not known (retired) ones. A duplicate row now fails the whole chunk at its final write
+  (intended: loud). Quality: the ladder gap is repeated in bench.py and forkbench.py; forkbench turns on fork mode
+  with --stop-new-rooms 10**9. Not yet reviewed: branches richer-control and frugal-chains (unmerged).
