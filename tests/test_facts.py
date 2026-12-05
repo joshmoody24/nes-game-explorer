@@ -36,7 +36,9 @@ def chain(tmp_path_factory):
         subprocess.run(["python", "-u", "go_explore.py", folder, "--minutes", "3", *FLAGS, *flags, "--facts", str(database)],
                        check=True, capture_output=True)
         ended = go_explore.resumed_archive([folder], Settings(), emulator, run=1)  # live saves, with their facts rows
-        rebuilt = go_explore.archive_from_facts(connection, 1, Settings(), emulator, tmp_path_factory.mktemp("store") / "states.bin")
+        rebuilt = go_explore.archive_from_facts(connection, 1, Settings(), emulator)
+        for archive in (ended, rebuilt):  # read now: later chunks delete the states of saves they retire
+            archive.raw = [archive.state(i) for i in range(len(archive.places))]
         archives.append((ended, rebuilt, {row for row, in connection.execute("SELECT row FROM states")}))
     yield archives, connection
     states.use(None)  # back to the tests' database for the dictionaries
@@ -49,7 +51,7 @@ def same_saves(a, b, rows, skip=()):
     at_a, at_b = ({row: i for i, row in enumerate(x.rows)} for x in (a, b))
     pick = lambda x, at, f: [f(x, at[row]) for row in rows]
     look = lambda x, i: None if x.look_of[i] < 0 else list(x.look_ids)[x.look_of[i]]
-    for name, f in {"place": lambda x, i: x.places[i], "supplies": lambda x, i: x.supplies[i], "state": lambda x, i: x.state(i),
+    for name, f in {"place": lambda x, i: x.places[i], "supplies": lambda x, i: x.supplies[i], "state": lambda x, i: x.raw[i],
                     "route": lambda x, i: x.routes.buttons(x.paths[i]), "position": lambda x, i: x.positions[i],
                     "style": lambda x, i: x.styles[i], "look": look, "generation": lambda x, i: x.generations[i],
                     "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 else None,

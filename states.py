@@ -14,6 +14,7 @@ from collections import deque
 import zstandard as zstd
 
 import facts
+from column import Column
 
 LEVEL = 3  # dictionary levels 1/3/6/9: 0.69/0.58/0.51/0.49 KB, 12/20/36/52 us to pack; all unpack in 4-11 us
 TRAIN_ON = 2000
@@ -95,3 +96,50 @@ _packer = _Packer()
 
 def pack(raw):
     return _packer.pack(raw)
+
+
+class Store:
+    """
+    An archive's states, packed, in the facts database (table states) under (run, row); it acts like a list of them
+    (b"" once freed). A new save's state waits in memory until its chunk's facts are written (journal.py takes it
+    then, in the same transaction), so a crashed chunk leaves none behind.
+    """
+
+    def __init__(self, connection):
+        self.connection = connection
+        self.keys = []  # per save: (run, row) its state is kept under
+        self.alive = Column(bool)
+        self.waiting = {}  # save -> packed state not yet written
+
+    def append(self, packed, key):
+        self.waiting[len(self.keys)] = packed
+        self.refer(key)
+
+    def refer(self, key):
+        """A state already in the database."""
+        self.keys.append(key)
+        self.alive.append(True)
+
+    def __getitem__(self, i):
+        if not self.alive[i]:
+            return b""
+        if i in self.waiting:
+            return self.waiting[i]
+        return self.connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", self.keys[i]).fetchone()[0]
+
+    def free(self, i):
+        """Save i is retired: its state is no longer read (the database's copy goes with its retirement)."""
+        self.alive[i] = False
+        self.waiting.pop(i, None)
+
+    def live(self, i):
+        return self.alive[i]
+
+    def __len__(self):
+        return len(self.keys)
+
+    def take_waiting(self):
+        """(run, row, packed state) of the states not yet written; they are the database's from now on."""
+        taken = [(*self.keys[i], packed) for i, packed in self.waiting.items()]
+        self.waiting.clear()
+        return taken

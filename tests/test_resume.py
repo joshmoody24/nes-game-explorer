@@ -34,7 +34,7 @@ def test_resume_matches_the_states(run):
     settings = Settings()
     archive = go_explore.resumed_archive([run], settings, emulator)
     saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
-    stored = {place for i, place in enumerate(saved["places"]) if saved["states"].live(i)}
+    stored = {place for i, place in enumerate(saved["places"]) if saved["states"][i]}
     look_of_number = {number: look for look, number in archive.look_ids.items()}
     assert len(archive.places) > 50
     for i, place in enumerate(archive.places):
@@ -51,24 +51,11 @@ def test_a_resumed_run_keeps_going(run):
     assert len(set(places)) > 50
 
 
-def test_a_compacted_store_still_matches(run, monkeypatch):
-    """With retired states taking most of the file, resume writes a new file with only the live ones."""
-    monkeypatch.setattr(go_explore, "COMPACT_WASTE", -1e12)  # compact whatever the waste
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    settings = Settings()
-    archive = go_explore.resumed_archive([run], settings, emulator)
-    assert archive.states.path.name != "states.bin"
-    for i in range(len(archive.places)):
-        if archive.states.live(i):
-            assert supplies(emulator.view(archive.state(i)), settings) == archive.supplies[i]
-    archive.states.path.unlink()
-
-
 def test_resume_keeps_attention_history_and_room_order(run):
     """A resumed save keeps how often it was tried and what its tries created; rooms keep their order of activity."""
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
-    live = [i for i in range(len(saved["places"])) if saved["states"].live(i)]
+    live = [i for i in range(len(saved["places"])) if saved["states"][i]]
     archive = go_explore.resumed_archive([run], Settings(), emulator)
     assert sum(archive.times_chosen) == sum(saved["times_chosen"][i] for i in live) > 0
     assert sum(archive.children) == sum(saved["children"][i] for i in live) > 0

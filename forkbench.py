@@ -113,8 +113,8 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
     # A snapshot from before the facts is a checkpoint folder (bench/<name>), resumed into a copy of its states.
     start = (["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])] if "run" in bench
-             else ["--resume", f"bench/{name}", "--own-store"])
-    command = [sys.executable, "-u", "go_explore.py", run, *start, "--store", str(run_dir / "states.bin"), "--run-id", str(run_id),
+             else ["--resume", f"bench/{name}"])
+    command = [sys.executable, "-u", "go_explore.py", run, *start, "--run-id", str(run_id),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
                "--stop-new-rooms", str(new_rooms)] + bench["flags"].split() + options
