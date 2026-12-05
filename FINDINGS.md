@@ -2979,3 +2979,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (770 on 13/20). Next: 8 x 30M from rung-pickup2, then a generic "new layer at each acquisition" inside a run.
 - **gen10 not launched:** the 10-minute hook's reviewer refused the JOSH_APPROVED marker twice (it reads the marker as
   part of the command), so the approved baseline run is waiting for Josh to start it or reword the hook.
+- **Fresh layer, 8 x 12M (rung-pickup2, seeds 11-18):** highest armed rung 18 in 7 forks (row 10, gen9's level) and
+  51 in one (s13, gapless 51: ~row 8, past gen9's armed best). With the earlier 4 x 10M: 2 of 12 forks break the
+  row-10 ceiling within ~10M frames; none reach the door (~rung 95+). A fresh layer escapes gen9's attention trap,
+  but the lineage needs far more frames than a bench gives: the next test is the in-run version over a full run.
