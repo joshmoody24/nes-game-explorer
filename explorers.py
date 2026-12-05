@@ -300,6 +300,7 @@ PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
 # An item's jingle freezes the game ~56 steps and ends by itself; a game over (which also raises bytes: Metroid writes its
 # password) waits for START however long.
 LISTEN_EVERY, LISTEN_STEPS = 8, 128
+RISE_STEPS = 3  # a byte that rose on any of the last this many steps is a candidate at a quiet step
 
 
 def probe_input(emulator, state):
@@ -349,7 +350,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     _highest = emulator.memory(start_state) if _highest is None else np.maximum(_highest, emulator.memory(start_state))
     # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle),
     # holding once the game listens again by itself (waiting: until then).
-    acquired, waiting, frozen_at, probe_frames, rose = [], [], 0, 0, np.zeros(0, int)
+    acquired, waiting, frozen_at, probe_frames, rose = [], [], 0, 0, []
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -415,19 +416,19 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
-            # The pickup's own step is loud (131 bytes changed at the Morph Ball's): the freeze shows from the next.
-            rose, rose_before = np.flatnonzero(full_memory > _highest), rose
-            candidates = np.union1d(rose, rose_before)
+            # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
+            rose = rose[1 - RISE_STEPS:] + [np.flatnonzero(full_memory > _highest)]
+            candidates = np.unique(np.concatenate(rose))
             if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
                 if frozen(emulator, state):
                     waiting += [(int(b), int(full_memory[b])) for b in candidates]
                     frozen_at = step
-                rose = rose[:0]
+                rose = []
             elif waiting and (step - frozen_at) % LISTEN_EVERY == 0:
                 probe_frames += PROBE_FRAMES
                 if not frozen(emulator, state):
-                    acquired += [(b, v) for b, v in waiting if full_memory[b] >= v]
+                    acquired += [(b, v) for b, v in waiting if full_memory[b] == v]
                     waiting = []
             _highest = np.maximum(_highest, full_memory)
         previous_memory = full_memory
@@ -513,7 +514,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if waiting:  # the try ended frozen
         listens, frames = listens_again(emulator, state)
         probe_frames += frames
-        acquired += [(b, v) for b, v in waiting if listens and emulator.memory()[b] >= v]
+        acquired += [(b, v) for b, v in waiting if listens and emulator.memory()[b] == v]
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors

@@ -28,7 +28,7 @@ states        each live save's emulator state, packed (states.py). Not a fact: a
 hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte that rose past every value its worker had seen and the run's earlier acquisitions of it while the
-              game ignored input, and held when the game listened again by itself (an item's jingle: explorers.explore), with the first save kept holding it (row) and
+              game ignored input, and held when the game listened again by itself (an item's jingle: explorers.explore), with the try's first kept save holding exactly that value (row) and
               the run's frames then. Any byte: chain.py decides which ones count.
 chain_steps   one per step of an in-run split chain (chain.py): the acquisition it follows (chain: its acquisitions
               rowid), the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
