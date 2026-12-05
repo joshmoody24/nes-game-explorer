@@ -1,4 +1,4 @@
-"""Usage: python -m checks.spread_sp1
+"""Usage: python -m checks.spread_sp1 [first step]
 Offline score of autochain.spread_heads on the four-direction chain sp1's steps: per step, from that step's forks, the
 spread heads, and how many hops the winning line's save of that step (the save that became the next bench on the way to
 fork run 778's Long Beam) is from the nearest head. Saves are not replayed (no frozen test)."""
@@ -10,11 +10,12 @@ from checks.chain_route import legs
 from emulator import Emulator
 from explorers import ROM
 import os
+import sys
 
 c = facts.connect()
 emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
 line = legs(778, 14975)
-for k, (line_run, line_row) in enumerate(line):
+for k, (line_run, line_row) in list(enumerate(line))[int(sys.argv[1]) if len(sys.argv) > 1 else 0:]:
     experiment = c.execute("SELECT id FROM experiments WHERE question LIKE ? ORDER BY id DESC LIMIT 1", (f"autochain split sp1 step {k}:%",)).fetchone()[0]
     forks = {}
     for run, name in c.execute("SELECT id, name FROM runs WHERE experiment = ? AND outcome IS NOT NULL", (experiment,)):
