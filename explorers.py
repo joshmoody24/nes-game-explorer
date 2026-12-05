@@ -214,17 +214,23 @@ def inventory_part(memory, settings):
 
 
 def layer_part(start_place, settings, acquired=False):
-    """--layers: the layer a try's places carry, its start save's (the main process raises it on an acquisition), one
-    more after an acquisition on this try (--freeze-layers)."""
-    return ((start_place[-1] if start_place and start_place[0] == "scroll" else 0) + int(acquired),) if settings.layers else ()
+    """--layers: the layer a try's places carry, its start save's (scroll and record places both end with it), one more
+    after an acquisition on this try (--freeze-layers). Records without it (saved before layers) are layer 0."""
+    if not settings.layers:
+        return ()
+    layer = start_place[-1] if start_place and (start_place[0] == "scroll" or (start_place[0] == "record" and len(start_place) > 4)) else 0
+    return (layer + int(acquired),)
 
 
 FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
 
 
-def frozen(emulator, state):
-    """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
-    44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
+PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
+
+
+def probe_input(emulator, state):
+    """(how many memory bytes two different FROZEN_STEPS-step inputs leave apart, whether the picture moved) from state;
+    puts the emulator back. Costs PROBE_FRAMES frames. The one probe of whether the game listens (see frozen)."""
     ends, scrolls = [], []
     for buttons in (button_mask("RIGHT"), button_mask("LEFT", "A")):
         emulator.load(state)
@@ -233,7 +239,14 @@ def frozen(emulator, state):
         ends.append(emulator.memory().copy())
         scrolls.append(emulator.scroll(emulator.save()))
     emulator.load(state)
-    return np.count_nonzero(ends[0] != ends[1]) <= FROZEN_DIFF and scrolls[0] == scrolls[1] == emulator.scroll(state)
+    return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
+
+
+def frozen(emulator, state):
+    """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
+    44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
+    apart, moved = probe_input(emulator, state)
+    return apart <= FROZEN_DIFF and not moved
 
 
 def place_width(emulator, state, settings):
@@ -336,7 +349,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     entries = [e.partition(">") for e in settings.acquire_bytes.split(",") if e]  # "byte>best": counts above the run's best when the run began
     acquire = np.array([int(b) for b, _, _ in entries]) if entries else None
     above = np.array([float(v or -1) for _, _, v in entries]) if entries else None
-    acquisitions, acquired_bytes = 0, []
+    acquisitions, acquired_bytes, probe_frames = 0, [], 0
     died = False
     emulator.load(start_state)
     changed = None
@@ -405,6 +418,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             progress.see_change(previous_memory, full_memory)
             if (acquire is not None and np.any((full_memory[acquire] > previous_memory[acquire]) & (full_memory[acquire] > above))
                     and frozen(emulator, state)):
+                probe_frames += PROBE_FRAMES
                 acquisitions += 1
                 acquired_bytes.extend(int(b) for b in acquire[(full_memory[acquire] > previous_memory[acquire]) & (full_memory[acquire] > above)])
         previous_memory = full_memory
@@ -480,14 +494,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
                 if at_record and one_way and count >= PROGRESS_RECORDS and not (scrolling and unsure):
-                    value_place = ("record", room, b, value)
+                    value_place = ("record", room, b, value) + layer_part(start_place, settings, acquisitions > 0)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
                         found[value_place] = (state, length, held, tuple(position) if scrolling else None)
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
-    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
+    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquisitions = acquisitions

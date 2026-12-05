@@ -589,7 +589,8 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     if settings.layers:  # a run saved without layers: every save is in layer 0
         live = next((row for row in saves if row in with_state and place[row][0] == "scroll"), None)
         width = place_width(emulator, unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, live)).fetchone()[0]), settings) if live is not None else 0
-        place = {row: p + (0,) if p[0] == "scroll" and len(p) == width - 1 else p for row, p in place.items()}
+        place = {row: p + (0,) if (p[0] == "scroll" and len(p) == width - 1) or (p[0] == "record" and len(p) == 4) else p
+                 for row, p in place.items()}
     candidates = [row for row in saves if row not in retired and row in with_state]
 
     # Attention history: per save, its tries (how many; when each finished one ended, whether it found new places,
@@ -1073,6 +1074,7 @@ def main():
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
 
     fresh_heads, fresh_at, fresh_finds = {}, 0, deque(maxlen=FRESH_HEADS_FROM)  # --fresh-layers
+    layer_tries = [0, 0]  # tries chosen, of them from a save in layer 1 or more
 
     def fresh_layer():
         """--fresh-layers: a fresh layer from the newest frontier: among the latest new map places, the newest save no
@@ -1081,10 +1083,11 @@ def main():
         live = [i for i in fresh_finds if archive.active[i] and archive.states.live(i)]
         if not live:
             return None
-        frontier = [i for i in live if not any(j != i and beats((archive.supplies[j], 0), (archive.supplies[i], 0)) for j in live)]
+        better = lambda a, b: all(x >= y for x, y in zip(a, b)) and a != b  # equal supplies don't beat each other
+        frontier = [i for i in live if not any(better(archive.supplies[j], archive.supplies[i]) for j in live)] or live
         head = max(frontier)
         layer = 1 + max([0] + list(fresh_heads.values()) + [p[-1] for p in archive.index if p[0] == "scroll"])
-        fresh_heads[head] = layer
+        fresh_heads[archive.places[head]] = layer  # by place: a chain picks any save there
         for worker in range(explorers.count):
             chains.of[worker] = Chain([archive.places[head]], args.patience)
         return head
@@ -1101,8 +1104,11 @@ def main():
             index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool, index, journal.choose(), frames))
         place = archive.places[index]
-        if index in fresh_heads:  # --fresh-layers: tries from a layer's head find its places in the new layer
-            place = place[:-1] + (fresh_heads[index],)
+        if place in fresh_heads:  # --fresh-layers: tries from a layer's head find its places in the new layer
+            place = place[:-1] + (fresh_heads[place],)
+        if settings.layers:
+            layer_tries[0] += 1
+            layer_tries[1] += (place[0] == "scroll" or (place[0] == "record" and len(place) > 4)) and place[-1] >= 1
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), place,
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
@@ -1122,6 +1128,7 @@ def main():
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
                 **({"acquisitions": acquisitions.count, "acquisitions by byte": dict(acquisitions.by_byte.most_common(8)), "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if acquisitions else {}),
+                **({"tries from layer >= 1": round(layer_tries[1] / max(layer_tries[0], 1), 3)} if settings.layers else {}),
                 **({"freeze acquisitions": freeze_acquisitions, "freeze bytes": dict(freeze_bytes.most_common(10)), "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if args.freeze_layers else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
@@ -1202,7 +1209,7 @@ def main():
                 fresh_at = frames
                 head = fresh_layer()
                 if head is not None:
-                    print(f"fresh layer {fresh_heads[head]} from save {archive.rows[head]} at {frames} frames", flush=True)
+                    print(f"fresh layer {fresh_heads[archive.places[head]]} from save {archive.rows[head]} at {frames} frames", flush=True)
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 journal.hoarding(archive.hoarded, frames)
