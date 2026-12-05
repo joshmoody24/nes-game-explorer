@@ -7,7 +7,14 @@ a second breadth search of 6,500-8,300 places (FINDINGS "Depth chains vs fake no
 finding new ground refills them. Only new places start or refill a chain: better visits (a shorter route, a
 byte up) are cheap from a snapshot's long routes and kept chains alive forever (audit, Dec 4 ~23:50). Out of misses, the chain ends. Only the chain's
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
+
+A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a try finds a save holding the
+run's best amount yet of a hoarded byte (hoard.py's list), its chain takes that byte and amount as its haul. From then
+on its ground is only finds still holding the haul: new places, and known places reached with it for the first time
+(the climb back over seen ground counts); finds that spent it go to the archive as usual. Saves that climbed from an
+armed start had all spent their missiles first (FINDINGS "Climbers spend their missiles").
 """
+import math
 from dataclasses import dataclass, field
 
 from places import is_record
@@ -22,31 +29,78 @@ class Chain:
     misses_left: int = 0
     tries: int = 0
     deaths: dict = field(default_factory=dict)  # place -> chain tries from it that died finding nothing
+    haul: tuple = None  # (byte, amount): what its tries must keep (frugal chains)
+    hauled: set = field(default_factory=set)  # places its tries reached holding the haul
 
 
 class Chains:
-    def __init__(self, workers, patience):
+    def __init__(self, workers, patience, frugal=False):
         self.patience = patience
         self.of = [None] * workers
         self.ended = []  # tries each finished chain ran
+        self.frugal = frugal
+        self.best = {}  # hoarded byte -> the most of it any save held
 
-    def head(self, worker, live_rows, times_chosen):
-        """The row a chain try starts from, or None (no chain, or none of its places has a live save).
-        live_rows(place) -> the place's live rows."""
+    def know(self, held):
+        """held (byte -> amount) of a save the run already has: not a new best when found again."""
+        for byte, amount in held.items():
+            self.best[byte] = max(amount, self.best.get(byte, -math.inf))
+
+    def head(self, worker, live_rows, times_chosen, held_of=None):
+        """The row a chain try starts from, or None (no chain, or none of its places has a live save holding its haul).
+        live_rows(place) -> the place's live rows; held_of(row) -> its hoarded amounts (byte -> amount)."""
         chain = self.of[worker]
         if chain is None:
             return None
-        rows = [row for place in chain.places for row in live_rows(place)]
+        rows = [row for place in chain.places for row in live_rows(place)
+                if chain.haul is None or held_of(row).get(chain.haul[0], -math.inf) >= chain.haul[1]]
         if not rows:
             self._end(worker)
             return None
         return min(rows, key=lambda row: times_chosen[row])
 
-    def result(self, worker, from_chain, ground, start=None, died=False):
+    def result(self, worker, from_chain, ground, start=None, died=False, finds=()):
         """A try finished. from_chain: it started from this worker's chain, at place start; ground: the new map places it
-        found; died: it ended in a game over. A person stops retrying a spot that keeps killing them: in gen8's first
-        chunk 86% of chain tries died, at newest finds made in the moments before a death (FINDINGS "Death traps")."""
-        ground = [place for place in ground if not is_record(place)]
+        found; died: it ended in a game over; finds: (place, held: byte -> amount) of every save it kept (frugal chains
+        only). A person stops retrying a spot that keeps killing them: in gen8's first chunk 86% of chain tries died, at
+        newest finds made in the moments before a death (FINDINGS "Death traps")."""
+        hauls = self._new_bests(finds) if self.frugal else []
+        if from_chain and self.of[worker] is not None and self.of[worker].haul is not None:
+            ground = self._kept_haul(self.of[worker], ground, finds)
+        self._extend(worker, from_chain, [place for place in ground if not is_record(place)], start, died)
+        if hauls and (from_chain or self.of[worker] is None):
+            place, byte, amount = hauls[-1]
+            chain = self.of[worker] or Chain([], self.patience)
+            self.of[worker] = chain
+            if chain.haul is None:
+                chain.haul = (byte, amount)
+            if place not in chain.places:
+                chain.places = (chain.places + [place])[-FRONT:]
+            chain.hauled.add(place)
+            chain.misses_left = self.patience
+
+    def _new_bests(self, finds):
+        """(place, byte, amount) for each find holding more of a hoarded byte than the run ever had (a byte first seen
+        now only sets its baseline)."""
+        hauls = []
+        for place, held in finds:
+            for byte, amount in held.items():
+                if byte in self.best and amount > self.best[byte] and not is_record(place):
+                    hauls.append((place, byte, amount))
+                self.best[byte] = max(amount, self.best.get(byte, -math.inf))
+        return hauls
+
+    @staticmethod
+    def _kept_haul(chain, ground, finds):
+        """A frugal chain's ground: its try's finds that kept the haul, new places or known ones reached with it first."""
+        byte, amount = chain.haul
+        new = set(ground)
+        kept = [place for place, held in finds if not is_record(place) and held.get(byte, -math.inf) >= amount
+                and (place in new or place not in chain.hauled)]
+        chain.hauled.update(kept)
+        return kept
+
+    def _extend(self, worker, from_chain, ground, start, died):
         chain = self.of[worker]
         if chain is None:
             if ground:
@@ -75,4 +129,5 @@ class Chains:
         live = [c for c in self.of if c is not None]
         ended = sorted(self.ended)
         return {"chains ended": len(ended), "median tries per ended chain": ended[len(ended) // 2] if ended else None,
-                "longest chain": max([c.tries for c in live] + ended, default=0), "live chain places": sum(len(c.places) for c in live)}
+                "longest chain": max([c.tries for c in live] + ended, default=0), "live chain places": sum(len(c.places) for c in live)} | (
+                {"frugal chains": sum(c.haul is not None for c in live), "hauls": sorted({c.haul for c in live if c.haul})[:8]} if self.frugal else {})

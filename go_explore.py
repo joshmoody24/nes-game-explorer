@@ -794,6 +794,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--frugal-chains", action="store_true", help="race flag: a chain started on a haul keeps the haul (chains.py)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -995,7 +996,13 @@ def main():
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
-    chains = Chains(explorers.count, args.patience)
+    chains = Chains(explorers.count, args.patience, frugal=args.frugal_chains)
+    hoarded_names = lambda: [e.partition(":")[0] for e in entries(settings.keep_more)]
+    held_of = lambda row: dict(zip(hoarded_names(), archive.supplies[row]))
+    if args.frugal_chains:
+        for i in range(len(archive.places)):
+            if archive.active[i]:
+                chains.know(held_of(i))
 
     def live_rows(place):
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
@@ -1003,7 +1010,7 @@ def main():
     def assign(worker_index):
         # --depth P: with chance P a worker with a chain tries from it (chains.py); otherwise from the archive, and the
         # chain waits.
-        head = chains.head(worker_index, live_rows, archive.times_chosen) if args.depth else None
+        head = chains.head(worker_index, live_rows, archive.times_chosen, held_of) if args.depth else None
         if head is not None and rng.random() < args.depth:
             index = head
             archive.times_chosen[index] += 1
@@ -1049,6 +1056,7 @@ def main():
                 gaps.extend(segment.gaps)
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []
+                kept_rows = []  # (place, archive row) of every save the try kept
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 for place, (state, length, held, position, look) in segment.found.items():
@@ -1060,6 +1068,7 @@ def main():
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
+                        kept_rows.append((place, len(archive.places) - 1))
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
@@ -1073,8 +1082,10 @@ def main():
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
                 if args.depth:
+                    names = hoarded_names() if args.frugal_chains else []
+                    finds = [(place, dict(zip(names, archive.supplies[row]))) for place, row in kept_rows] if args.frugal_chains else ()
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
-                                  archive.places[segment.start], segment.died)
+                                  archive.places[segment.start], segment.died, finds)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places

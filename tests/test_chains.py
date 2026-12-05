@@ -60,3 +60,28 @@ def test_a_place_that_keeps_killing_leaves_the_front():
     for _ in range(DEATH_TRAP):
         chains.result(0, from_chain=True, ground=[], start=A, died=True)
     assert chains.of[0] is None  # every place a death trap: the chain ends
+
+
+C = ("scroll", 0, 0, 2, 0)
+
+
+def test_a_chain_started_on_a_haul_keeps_the_haul():
+    chains = Chains(1, patience=3, frugal=True)
+    chains.know({"m": 0})
+    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})])  # the run's best missiles yet
+    assert chains.of[0].haul == ("m", 5)
+    # a known place reached still holding the haul is ground the first time; spending it isn't
+    chains.result(0, from_chain=True, ground=[], finds=[(B, {"m": 5})])
+    assert B in chains.of[0].places and chains.of[0].misses_left == 3
+    chains.result(0, from_chain=True, ground=[C], finds=[(C, {"m": 0})])
+    assert C not in chains.of[0].places and chains.of[0].misses_left == 2
+    chains.result(0, from_chain=True, ground=[], finds=[(B, {"m": 5})])
+    assert chains.of[0].misses_left == 1
+    held = {1: {"m": 0}, 2: {"m": 5}}
+    assert chains.head(0, lambda place: [1, 2], [0, 9, 9], held.get) == 2
+
+
+def test_without_frugal_chains_finds_change_nothing():
+    chains = Chains(1, patience=3)
+    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})])
+    assert chains.of[0].haul is None
