@@ -234,9 +234,13 @@ def run(name):
             kept = focus(code, name, number, settings["focus_share"])
             subset, focused = f"{name}/f{number:02d}-start", f"{name}/f{number:02d}"
             if kept:
-                explore(code, settings, focused, [(subset, 0)], state["generation"], 2 * number + 1, run_id)
+                focus_metrics = explore(code, settings, focused, [(subset, 0)], state["generation"], 2 * number + 1, run_id)
                 (RUNS / focused / "subset_size").write_text(str(kept))
                 seen |= discoveries(focused, settings.get("count_records", False))
+                # Logged like a chunk: gen8 and gen9 climbed the first shaft in focused chunks nobody saw (audit, Dec 4 ~19:30).
+                print(f"focused chunk {number}: rooms {focus_metrics['rooms']} items {focus_metrics['items']} bosses "
+                      f"{focus_metrics.get('bosses')} | {focus_metrics['frames'] / 1e6:.0f}M frames | "
+                      f"pools {focus_metrics.get('pools (tries, new places)')}", flush=True)
                 if passed_goal(focused):
                     return finish(code, name, settings, focused)
                 resume.append((focused, kept))

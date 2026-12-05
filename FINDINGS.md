@@ -2757,3 +2757,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (88%), 0.04 new places per chain try, 9 rooms; 12de7a7 (death-trap fix) chain tries 14,555, died 2,702 (19%), 0.17
   new places per try, 14 rooms. gen8 stopped mid-chunk 1 (17 rooms); gen9 = the same run on 12de7a7 (run row "Full
   run ... drop death traps").
+- **Correction: gen8 and gen9 climbed the first shaft (facts DB; the log only showed main chunks).** gen8: chunk 0 17
+  rooms at 105M frames, its focused chunk 89 rooms and Norfair by 264M (I stopped it believing it stuck at 17).
+  gen9: 16 rooms at 72M, focused chunk 91 rooms and Norfair by 185M (gen6: 90 at ~265M; gen5: 86 at ~270M). Every
+  shaft room was first found by a depth try from the room just below it. run.py now logs focused chunks too.
+- **Audit (Dec 4, ~19:30 MST).** Top points: (1) the above. (2) Chain deaths come from chain heads on game-over saves:
+  gen8 c0 82% of depth tries started on a game-over save (100% died, 0 finds), f00 76%; the bench winner's depth tries
+  died 76% too, so the death rate was never the signal. The death-trap fix (12de7a7) mostly switched depth off in
+  gen9 c0 (2,619 chains, median 3 tries; depth 8% of tries), and went into a full run without a bench race. (3) The
+  funnel score is in practice one minus the death rate (scroll places make normal ends always distinct), and WAITING
+  misses most deaths (a 50-step try rarely idles 30 steps); most general threshold-free form: a place's chance of
+  finding new ground, or better fix the cause: don't keep saves where inputs do nothing. Acted on: focused-chunk
+  logging; the "inputs do nothing" fix is next, raced on the bench before any full run. Funnel branch parked.
