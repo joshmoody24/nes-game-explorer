@@ -2930,3 +2930,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and 0 in 11 forks (mean 2.4); highest rung 25, 15, 15, 15, 14, 13, 13 and 0 in 9; 2 of 16 climbed a full map row while
   armed. Door 0/16 for both. Keeping only unspent saves lets armed lineages climb at all; the effect is real but
   small in 1M frames. Next: a generic per-spendable frugal branch (coordinator to design).
+- **Richer ground for rare controllable spendables (branch richer-control, race flag --richer-ground; Dec 5):** a find
+  counts as chain ground when it holds more of a controllable spendable (spendables.controllable, now the one detector;
+  hoard.controllable folded in) rarer-changing than the median controllable one, than any visit at its place ever did,
+  and at least the run's best. Bytes picked: 4217 (held missiles) and 770, sometimes 1867 or 769. It fires 0.2-0.6x as
+  often as new map places (trip forks), 0.01-0.2x on the rungs. Races: trip 4 x 5M: 0 above the floor (main 0);
+  rungs 8 x 1M, same seeds as main: col13 gapless mean 1.9 vs main 3.8, col11 4.4 vs 7.4. No win. Noise check: the
+  same rungs with the flag on but no bytes picked (a probe bug, fixed in 6326048) scored col13 0 vs main 3.8, col11 6.9
+  vs 7.4, so per-arm means move by ~4 rungs on 8 forks by chance.
+- **Hoard only the controllable spendables (--hoard-controllable; list 263, 769, 770, 1574, 1867, 4217):** trip 4 x 5M:
+  0 above the floor.
+- **Climb proxy on the trip snapshot (reddoor.py attention; per arm, 4 forks x 5M; (a) tries starting armed within a
+  row of the armed top, (b) of those, tries that kept a save higher and still armed, (c) those higher armed saves chosen
+  again / chain tries from them):** main (d19a418) 7.3%, 43 (0.77%), 9 of 153 / 0; richer ground 6.2%, 31 (0.65%), 7
+  of 102 / 4; hoard-controllable 7.4%, 32 (0.56%), 15 of 106 / 8; kit 8.1%, 70 (1.13%), 11 of 228 / 4; inventory max
+  9.8%, 68 (0.90%), 32 of 216 / 194; frugal chains (28eeb53) 13.2%, 88 (0.87%), 78 of 294 / 124. In every arm under 1%
+  of near-top armed tries climb armed, and the higher armed saves are mostly never tried again: the climb isn't
+  followed up.
