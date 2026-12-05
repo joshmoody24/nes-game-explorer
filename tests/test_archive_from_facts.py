@@ -1,13 +1,16 @@
 """Archives rebuilt from a run's facts (go_explore.archive_from_facts), from a few hand-made saves."""
 import os
+import sqlite3
 
 import numpy as np
+import pytest
 
 import facts
 import go_explore
 import states
 from emulator import Emulator
 from explorers import ROM, Settings
+from journal import Journal
 
 OLD_ROOM, NEW_ROOM = ("scroll", 0, 0, 1, 1), ("scroll", 5, 0, 81, 1)
 
@@ -25,12 +28,40 @@ def run_with_saves(tmp_path, places):
     return connection, run
 
 
+def rebuilt(connection, run, **options):
+    return go_explore.archive_from_facts(connection, run, Settings(), Emulator(os.environ["QUICKNES_CORE"], ROM), **options)
+
+
 def test_a_focused_chunk_knows_the_places_it_left_out(tmp_path):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    archive = go_explore.archive_from_facts(connection, run, Settings(), emulator, focus_share=0.5)
+    archive = rebuilt(connection, run, focus_share=0.5)
     assert archive.places == [NEW_ROOM]
     order = dict(archive.room_order)
     assert archive.offer(OLD_ROOM, bytes(100), (), parent=0, look=7) is None
     assert archive.room_order == order
+    states.use(None)
+
+
+def test_a_forks_own_saves_are_numbered_after_all_its_sources(tmp_path):
+    connection, source = run_with_saves(tmp_path, [("scroll", row, 0, row * 16, 0) for row in range(3)])
+    with connection:
+        connection.execute("INSERT INTO retirements VALUES (?, 2, 5)", (source,))
+        connection.execute("DELETE FROM states WHERE run = ? AND row = 2", (source,))
+    fork = facts.new_run(connection, "fork", parent_run=source)
+    archive = rebuilt(connection, source, fork=fork)
+    Journal(connection, fork, 0, archive, None, fork=True, adopt=False)
+    archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=0, look=7)
+    assert archive.rows[-1] == 3
+    states.use(None)
+
+
+def test_two_saves_on_one_row_fail_loudly(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    archive = rebuilt(connection, run)
+    journal = Journal(connection, run, 1, archive, None)
+    archive.next_row = 1  # a numbering bug
+    archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=0, look=7)
+    journal.save(len(archive.places) - 1, 0, memory=np.zeros(0x10000, np.uint8))
+    with pytest.raises(sqlite3.IntegrityError):
+        journal.write(0)
     states.use(None)

@@ -632,7 +632,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     live = [row for row in candidates if position_of[row] in kept]
     live_set = set(live)
 
-    archive = Archive(states=Store(connection), run=fork or run)
+    archive = Archive(states=Store(connection), run=fork or run, next_row=max(saves, default=-1) + 1)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = saved_tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
     for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):

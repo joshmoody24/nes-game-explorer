@@ -127,7 +127,9 @@ class Journal:
             for table in written:
                 rows = self.rows[table]
                 names = columns[table]
-                self.connection.executemany(f"INSERT OR IGNORE INTO {table} (" + ", ".join(f'"{n}"' for n in names)
+                # Two saves or tries on one row is a numbering bug: fail. Anchors resumed from the facts are logged again.
+                insert = "INSERT" if table in ("saves", "tries") else "INSERT OR IGNORE"
+                self.connection.executemany(f"{insert} INTO {table} (" + ", ".join(f'"{n}"' for n in names)
                                             + f") VALUES ({', '.join('?' * len(names))})", rows)
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
