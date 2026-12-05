@@ -63,10 +63,11 @@ def same_spot(place, position, center):
     return hops <= NEAR_HOPS or (near and hops <= SCREEN_HOPS)
 
 
-def pick_heads(directions, pool, adjacency, starts, usable, covered=frozenset()):
+def pick_heads(directions, pool, adjacency, starts, usable, covered=frozenset(), placed=lambda key: True):
     """
     directions: the live ones; pool: {key: {"x", "y", "place", "found"}} of the holders; starts: [(place, position)]
-    of the step's heads; usable(key): not a frozen frame; covered: places the run and chain held before the step.
+    of the step's heads; usable(key): not a frozen frame; covered: places the run and chain held before the step;
+    placed(key): its position can be trusted for an axis extreme.
     Returns ({role: (key, hops from the starts, the role it merged with or None)}, the directions that stayed).
     """
     start_centers = [(position, hops_from(adjacency, [place])) for place, position in starts]
@@ -78,7 +79,7 @@ def pick_heads(directions, pool, adjacency, starts, usable, covered=frozenset())
     for d in directions:
         axis, sign = DIRECTIONS[d]
         ranked = sorted(pool, key=lambda key: sign * position(key)[axis], reverse=True)[:CANDIDATES]
-        key = next((key for key in ranked if pool[key]["found"] >= MOVED_FRAMES and usable(key)), None)
+        key = next((key for key in ranked if pool[key]["found"] >= MOVED_FRAMES and usable(key) and placed(key)), None)
         if key is None or any(same_spot(pool[key]["place"], position(key), c) for c in start_centers):
             stayed.append(d)
             continue
