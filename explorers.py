@@ -402,7 +402,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale = 0
         else:
             stale += 1
-        if changed is not None:
+        if changed is not None and not (scrolling and lost):  # a lost try's room is a guess: its records would land in the wrong room
             # Records need a room-sized grouping to pile up (PROGRESS_RECORDS per room): a scrolling place's screen, not
             # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
             room = room if scrolling else room_of(place)
