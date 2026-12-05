@@ -6,6 +6,12 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 5 morning: in-run layer variants dropped or parked** (branch layers): v1-v3 (acquisition from hoard-list
+  rarity cuts) fired on junk bytes 9-73 times per fork; fresh layers on a clock (every 1.5M frames from the newest
+  Pareto-frontier save) gained nothing; the learned-by-consequence signal was suggestive for max missiles but noisy;
+  the energy-Pareto chain head was untestable (its forks kept 1-2 saves). Kept going: freeze-gated layers (v4),
+  being made list-free.
+
 - **Dec 5 night: not raced before gen10, despite ACK saying "before the next full run":** the listen branch
   ("keep saves only where inputs do something") and the room_order "better visit" bump. Also never acted on:
   `died` reads Metroid's GAME_OVER (flagged in 3 audits; drives the death-trap rule, which helps on the bench), and

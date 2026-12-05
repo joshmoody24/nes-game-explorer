@@ -2983,3 +2983,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   51 in one (s13, gapless 51: ~row 8, past gen9's armed best). With the earlier 4 x 10M: 2 of 12 forks break the
   row-10 ceiling within ~10M frames; none reach the door (~rung 95+). A fresh layer escapes gen9's attention trap,
   but the lineage needs far more frames than a bench gives: the next test is the in-run version over a full run.
+- **Audit (Dec 5, ~04:50 MST).** Top points: (1) freeze layers (v4) would do nothing in a real run: its watched
+  bytes come from the tally at startup (empty from power-on; gen10 took the missiles in chunk 0). Make it list-free:
+  a byte that rises while the game is frozen and holds afterwards (ideally across a room change). Acting: sent.
+  (2) The fresh layer's win may be focus (100% of tries on the armed lineage), not the layer; in gen10, chains end by
+  death traps 605/685, 550/563, 350/353 and depth tries fell 44K -> 19K -> 8K. Log layer-1 try share; if low, the
+  mechanism is "an acquisition starts a focused sub-search". Acting: sent. (3) The hand chain shows random play can
+  carry missiles up the shafts with hand-picked heads (~340M frames), not that the door is reachable armed: the best
+  save is (5,11), the door room (5,8), 3 columns west. 1 energy likely comes from picking heads by height. Tests: an
+  energy-edited head; a tries_check on the 93-energy save that keeps no saves (possible bug). Acting: sent.
+  (4) Method: race arms in one call, one machine; report proxies. (5) gen10 healthy: no second copy (fit 0.99994),
+  WAL 4 KB, 18/60 GB RAM; 79 rooms by ~300M (gen9 91 by 185M); workers ~1/3 idle (profiling target).
