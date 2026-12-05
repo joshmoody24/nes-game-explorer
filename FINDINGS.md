@@ -2963,3 +2963,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   saves at or above gen9's top 4,683 (main 3,259). Better than main on the pre-top bench, within the ~4-rung noise of
   8 forks; no door anywhere. The furthest armed save gets some attention now (a few tries in 19K on the trip), but it
   is one record among ~100K in the records pool.
+- **Carry pool (--carry-pool, 3ac8f17) and a correction.** On the pre-top bench both carry arms picked no bytes (the
+  probe needs saves holding more than the least, and a one-save archive has none), so --carry-records and --carry-pool
+  ran exactly as main there: their 5.1 and 4.8 mean gapless (main 3.1) are noise, not a gain. On the trip snapshot
+  (bytes 770, 4217, sometimes 1867), 4 x 5M, same seeds: the carry pool got 2-3K tries per fork (~200 new places), tries
+  from armed saves within 48 px of gen9's top rose to 15-75 per fork (carry in the records pool 5-8, main 0-1), but
+  still 0 rungs above the floor and no door.
