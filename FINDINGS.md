@@ -2990,3 +2990,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (gained-kind) 26-63, v3 (rarer half of gained) 9-21; v3 on the pre-pickup bench: 4/8 forks took the missiles (main
   7/8), armed rungs above the floor 0 x6, 6, 20 (main 0, 0, 6 x5, 7). Junk gained bytes (1286-1386, likely block or
   door state) are as rare as items.
+- **Acquisition signals, offline (Dec 5, ~04:30; 4 layers-v3 forks on the pre-pickup bench, 12 replayed routes each):**
+  - Freeze: at each gained-byte rise, two different 4-step inputs from that state leave memory differing in only 2
+    bytes for the pickup's bytes (4218, 4230, 4233; 15 rises each, all in game mode 9, the item jingle) and in 44-469
+    bytes for the junk gained bytes (1210, 1318-1482, 1052, 1229/1231, 1921, 4524), except 4225 (1 byte, 17 rises, not
+    mode 9: likely another frozen moment). A freeze test separates pickups from junk, 4225 aside.
+  - Consequence (checks of the main forks: new places per try in the 4 generations after a rise vs siblings that
+    didn't rise): 4218 0.27 vs 0.10 (81 rises); but junk also shows gaps both ways on small counts (1334 0.34 vs 0.09,
+    1302 0.24 vs 0.05; 1229 0.08 vs 0.24, 1921 0.01 vs 0.15). Suggestive for max missiles, noisy overall. The same
+    measure over the trip snapshot (1.5M saves) didn't finish in 5 minutes.
+- **Fresh layers on a clock (--fresh-layers, da8e520): every 1.5M frames a new layer from the newest Pareto-frontier
+  save among the latest 200 new places; every chain restarts from it.** Pre-pickup bench, thinkpad, 8 x 6M: armed rungs
+  above the floor 0, 0, 0, 2, 2, 2, 6, 6 (main on the unit: 0, 0, 6 x5, 7); door 0/8; 7/8 forks took the missiles.
+  No gain: on a clock, the newest frontier is usually not the armed climb.
