@@ -207,6 +207,13 @@ def inventory_part(memory, settings):
     return tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
 
 
+def place_width(emulator, state, settings):
+    """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
+    player part (so the run's start save has a place of its own length)."""
+    values = () if settings.player_world else player_values(emulator.view(state), settings)
+    return len(scroll_place((0, 0), settings) + player_part(values, settings) + inventory_part(emulator.memory(state), settings))
+
+
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
     if settings.place_scheme.startswith("scroll:"):

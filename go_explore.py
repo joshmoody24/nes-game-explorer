@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, player_step, sprite_look, supplies, within_a_screen, world_position
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -690,7 +690,7 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
     any_live = next((row for row in saves if row in with_state and place[row][0] == "scroll"), None)
     if any_live is None:
         return place
-    width = len(place_of_state(emulator, state_of(any_live), settings))
+    width = place_width(emulator, state_of(any_live), settings)
     wanted = [b for b in settings.inventory_bytes.split(",") if b]
 
     def values(row):
@@ -961,9 +961,10 @@ def main():
         if settings.place_scheme.startswith("scroll:"):
             # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
             # saved without it made every find "new"; audit, Dec 4 ~23:30).
-            width = len(place_of_state(emulator, start, settings))
-            widths = {len(p) for p in list(archive.index) + list(archive.known) if p[0] == "scroll"}
-            assert widths <= {width}, f"resumed scroll places are {sorted(widths)} long, new ones {width}"
+            width = place_width(emulator, start, settings)
+            widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
+            widths.update(len(p) for p in archive.known if p[0] == "scroll")
+            assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
