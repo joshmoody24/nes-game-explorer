@@ -193,6 +193,7 @@ def attention(snapshot_name, forks):
     places = {eval(p) for _, _, p in base.values()}
     width = Counter(len(p) for p in places).most_common(1)[0][0]  # a fork's places may also hold the inventory part
     screens = {room_of(eval(p)) for row, (_, _, p) in base.items() if row in live}
+    results = []
     for fork in forks:
         own = {row: (y, armed(fork, h, sup), place) for row, y, h, sup, place in connection.execute(
             "SELECT row, y, hoarding, supplies, place FROM saves WHERE run = ?", (fork,))}
@@ -212,11 +213,14 @@ def attention(snapshot_name, forks):
         higher = {row for rows in climbs.values() for row in rows}
         new = [p for p in (eval(p) for _, _, p in own.values()) if p[0] == "scroll" and p[:width] not in places]  # records: new values, not ground
         known_screen = sum(room_of(p) in screens for p in new)
+        results.append({"tries": len(tries), "near": len(near), "climbed": len(climbed), "higher": len(higher),
+                        "chosen again": sum(chosen[r] > 0 for r in higher), "by chains": sum(by_chain[r] for r in higher)})
         print(f"fork run {fork}: {len(tries)} tries; (a) {len(near)} ({len(near) / max(len(tries), 1):.2%}) started armed within a row "
               f"of the armed top ({len(armed_starts) / max(len(tries), 1):.1%} armed anywhere); (b) {len(climbed)} of those "
               f"({len(climbed) / max(len(near), 1):.1%}) kept a save higher and still armed; (c) of those {len(higher)} higher armed saves, "
               f"{sum(chosen[r] > 0 for r in higher)} were chosen again ({sum(chosen[r] for r in higher)} tries, "
               f"{sum(by_chain[r] for r in higher)} by chains); {len(new)} saves at new map places, {known_screen} on screens the snapshot holds")
+    return results
 
 
 def main():
