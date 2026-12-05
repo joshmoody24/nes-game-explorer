@@ -6,6 +6,12 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 5 night: not raced before gen10, despite ACK saying "before the next full run":** the listen branch
+  ("keep saves only where inputs do something") and the room_order "better visit" bump. Also never acted on:
+  `died` reads Metroid's GAME_OVER (flagged in 3 audits; drives the death-trap rule, which helps on the bench), and
+  the audit's "new kit -> retry barrier places" idea. The Nov 25 portfolio (fresh layer per acquisition) was
+  recommended Dec 5 ~08:00 and not raced until Dec 5 night.
+
 - **Dec 5: red-door arms dropped, none beat main** (branch richer-control a90fb6b, frugal-chains 26b3bc7; details in
   FINDINGS there). Kit pool; places counting missiles (held, max); "richer" chain ground (old, and controllable-only);
   frugal chains (4 versions); hoard list = controllable spendables only; haul pool; haul layer (a place bit for

@@ -2961,3 +2961,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   needed ~3,000 top tries to climb a row in 2 of 8 forks, so 5M can't judge it. Correction: the earlier "beats main
   on rung-pretop" was noise: on a one-save archive the carry bytes come out empty, so the arm ran exactly as main.
   Next, if Josh approves: 2 x 30M forks, carry pool vs main.
+- **Audit (Dec 5, ~02:50 MST).** Top points: (1) the 2 x 30M carry race was throttled on its 30G memory cap (forks in
+  D state, CPU 97% idle). Acting: stopped it. (2) The red-door bench leaks (forks re-explore 83-97 rooms; some found
+  the second missile tank, which moves the carry arm's "best" to 10) and several "generic idea failed" verdicts were
+  contaminated by the spendable detector picking junk or nothing (haul layer, carry arms on pre-top, a richer bug),
+  so those ideas weren't really tested. (3) Circling: ~12 attention tweaks in one big archive. Strongest untried:
+  a real fresh layer from gen9's missile pickup (the Nov 25 portfolio answer). Acting: racing it now on the unit,
+  scored against gen9's known zero (no armed save above row 9 in ~700M frames). Also checking detector stability.
+  (4) gen10: pin code to a commit, restart the viewer (it held the WAL at 9.6 GB: folded), size workers so a resume
+  peak (~24 GB) fits the cap. (5) ACK: portfolio race, barrier retry, died-from-GAME_OVER added.
