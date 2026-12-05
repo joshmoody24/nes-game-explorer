@@ -2930,3 +2930,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and 0 in 11 forks (mean 2.4); highest rung 25, 15, 15, 15, 14, 13, 13 and 0 in 9; 2 of 16 climbed a full map row while
   armed. Door 0/16 for both. Keeping only unspent saves lets armed lineages climb at all; the effect is real but
   small in 1M frames. Next: a generic per-spendable frugal branch (coordinator to design).
+- **Frugal chains (branch frugal-chains, race flag --frugal-chains, not merged; Dec 5):** a chain started on a haul
+  keeps the haul (only finds still holding it are its ground; known places count the first time they're reached with
+  it). Four versions, all 0 armed rungs above the floor: v1 haul = a new run-best of any hoarded byte (unit, reddoor-trip
+  4 x 5M: 0,0,0,0; hauls were junk bytes 1603/1638/4888); v2 spendables only (hoard.spendables), rarest first (rungs
+  16 x 1M: 0 in 16, highest 10 once); v3 also chains starting from a save at the run's best (unit 4 x 5M: 0 in 4; hauls
+  76, 5052, 1296, 1574...); v4 keep every spendable held at best (unit 4 x 5M: 0 in 4; rungs 16 x 1M: gapless 2 once,
+  highest 15 and 12). Missiles never became a haul: in gen9's tally 4217 is the 10th rarest of the learned spendables,
+  behind junk bytes that also drop in small steps, and in a fresh fork's tally it isn't a spendable within 1M frames.
+  The hand diagnostic (--frugal 4217:5) on the same starts: gapless 4.2 mean on column 11 (2,2,15,15), highest up to 29.
+  The mechanism works when the byte is right; picking the byte generically is the open problem.
