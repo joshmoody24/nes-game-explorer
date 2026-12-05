@@ -3066,3 +3066,33 @@ sp2 starts at the save in fork run 778 that took the Long Beam. Each step re-der
 - The wall: Norfair (and Kraid's area) are reached by elevator, and their dead-reckoned positions fall inside Brinstar's x/y range. So no direction's extreme is ever there, and the four Brinstar extremes ran out.
 - Respawn-flag check (fork 792): the elevator ride was not flagged. The first flagged save (row 17033, 3.78M frames) follows a death in Norfair: energy 0 at its parent, then 30 at the Norfair restart, so the flag fired on a real death. The 3519 flagged saves are that lineage's descendants.
 - From the audit (Dec 5 ~08:50), autochain split now drops a direction when its pick doesn't move (the pick's fork found it in the first 1K frames, or it is within a screen of the head it raced from). Picks within a screen of each other share one bench. Persistence is gone. Each record logs holders per bench, the pick's found frame, moved/merged, and the commit.
+
+## Spread heads, then axis extremes plus spread heads (sp3, Dec 5)
+
+Spread heads are farthest-point sampling over the step's place graph. The graph's edges run from each fork save's parent place to its own place, and distance is hops, so an elevator ride is one hop. The first head is the haul holder farthest from the starts. Each next head is the holder farthest from the starts and the heads chosen so far.
+- Offline on sp1 (checks/spread_sp1.py), spread heads alone come near the Long Beam line's save at 0 of 13 steps. The line's save sits only 1-8 hops from its step's start, and the spread heads are 6-32 hops out.
+- Union offline (4 axis extremes plus 2 spread heads; sp1 steps 0-7; the runs died at step 8):
+  - With the rule that drops a direction whose pick didn't move, the line is covered at 3 of 8 steps.
+  - Without that rule, at 6 of 8.
+  - The rule removes the line where it stood nearly still. At step 8 the line's save is row 1 of its fork, 1 hop from the start, and in sp1 that re-race of the door room is what led on to the Long Beam. Even without the rule it isn't 13/13, because the haul now also carries the gained-kind bytes, so the holder pool differs from sp1's.
+- Live sp3, from fork 778's Long Beam save:
+
+| Step | Forks | Frames | New rooms | Note |
+|---|---|---|---|---|
+| 0 | 4 | 24M | 65 | Norfair; spread only |
+| 1 | 16 | 96M | 15 | Norfair; spread only |
+| 2 | 16 | 96M | 3 | first union step: up and down dropped as unmoved |
+| 3 | 16 | 96M | 1 | left and right dropped too |
+| 4 | 8 | 48M | 0 | |
+| 5 | 8 | 48M | 0 | |
+| 6 | 8 | 48M | 0 | stop: 3 steps without a new room |
+
+  Total 456M frames. No new item. 85 rooms seen, 29 of them in Norfair. From step 4 on only the 2 spread heads were left, wandering Brinstar's columns 11-13 and room (14,7).
+- Code review fixes (Dec 5):
+  - Chained benches always use the watch-only "beyond" wall with --freeze-hoard.
+  - They carry the fork's hoard lists, tally and anchors; forks now journal their tally and anchors.
+  - The bench folder is made before any facts are written.
+  - advance reads the race's experiment id from state and refuses without its forks.
+  - Spread heads skip places an earlier step found.
+  - No LIKE matching on bench names.
+  - A haul byte that no fork save kept at the start's amount is not carried. At sp3 step 3, byte 1482 (sorted as gained) was below the start in every save of four forks, so that head had no holders.
