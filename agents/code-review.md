@@ -10,8 +10,13 @@ Look for, most important first:
 1. Bugs: wrong results, hidden coupling (e.g. place tuple layouts parsed in several files), resume/checkpoint
    mismatches, determinism breaks (unstable sorts, set/dict order, machine-dependent floats), frame/step accounting,
    main/worker races, options silently ignored, caches that grow without bound.
-2. Quality: duplication, dead code, misleading names/comments, Metroid knowledge outside `metroid.py` and hand
+2. Duplicated decisions count as BUGS, not quality: the same rule (what counts as new, what a holder is, how a
+   route is walked, how a bench is copied) written in two or more places, so one copy can drift. Search for it
+   actively in every changed file (grep the rule's key comparison across the repo and branches). For each, name every
+   copy, say how they already differ, and propose the one shared function. Don't wait for a drift to show; a second
+   copy is enough.
+3. Quality: other duplication, dead code, misleading names/comments, Metroid knowledge outside `metroid.py` and hand
    places, unexplained magic numbers.
 
 Report a ranked list: file:line, what's wrong, a concrete failure scenario, confidence (confirmed / likely /
-possible), a one-or-two-sentence fix. Separate bugs from quality.
+possible), a one-or-two-sentence fix. Separate bugs from quality. Before ending, re-check: did any finding from the previous review go unfixed? List it again at the top.
