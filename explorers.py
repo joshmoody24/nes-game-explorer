@@ -242,6 +242,7 @@ STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FIN
 # try that ends inside one finds nothing new, so the lineage would stop there.
 LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
 RESPAWN_STEPS = 200  # at most this many steps after START from an idle screen before play counts as back (see explore)
+WAITING = ("waiting",)  # the end of a try that reached a screen where the game waits
 IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
@@ -291,6 +292,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     stale = 0
     idle_steps = 0
     respawning = settling = 0
+    waited = False
     new_anchors = {}
     history = start_place[1] if start_place[0] == "screen" else ()
     # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
@@ -315,6 +317,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
         if press != action:
             respawning = RESPAWN_STEPS
+            waited = True
         idle_steps = 0 if press != action else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(press)
@@ -435,7 +438,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
-    segment.end = place
+    # A try that reached a screen where the game just waits (a game over) ended in the same place as every other such
+    # try, wherever it died: one shared end, so a spot whose tries keep dying is a funnel (chains.py).
+    segment.end = WAITING if waited or idle_steps >= IDLE_STEPS else place
     return segment
 
 
