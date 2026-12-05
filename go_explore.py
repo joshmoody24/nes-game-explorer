@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
+from explorers import DOMINANCE, ROM, WAITING, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 from storage import StateStore
@@ -1033,7 +1033,7 @@ def main():
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
-                                  archive.places[segment.start], segment.end)
+                                  archive.places[segment.start], segment.end, segment.end == WAITING)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places

@@ -52,10 +52,12 @@ class Chains:
             return None
         return max(candidates)[2]
 
-    def result(self, worker, from_chain, ground, start=None, end=None):
+    def result(self, worker, from_chain, ground, start=None, end=None, waited=False):
         """A try finished. from_chain: it started from this worker's chain, at place start, and ended at place end;
-        ground: the new map places it found."""
-        ground = [place for place in ground if not is_record(place)]
+        ground: the new map places it found; waited: it ended on a screen where the game waits (a game over). Such a try's
+        finds lie on a path that leads to the same place as every death, so they don't extend the front: newest finds
+        made on the way to a death were the untried, top-scoring heads that kept 83% of chain tries dying."""
+        ground = [] if waited else [place for place in ground if not is_record(place)]
         chain = self.of[worker]
         if chain is None:
             if ground:
