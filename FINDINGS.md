@@ -2994,3 +2994,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   energy-edited head; a tries_check on the 93-energy save that keeps no saves (possible bug). Acting: sent.
   (4) Method: race arms in one call, one machine; report proxies. (5) gen10 healthy: no second copy (fit 0.99994),
   WAL 4 KB, 18/60 GB RAM; 79 rooms by ~300M (gen9 91 by 185M); workers ~1/3 idle (profiling target).
+- **Code review (Dec 5, ~midday; 75c579d..197eb14 + branch layers).** Main: nothing that changes gen10. Small:
+  checks/doomed_saves.py only follows scroll-save routes (records skipped silently); spendables._paired changed
+  meaning (climb.py only). Layers branch, before any merge: a try from a record save drops to layer 0 (records carry
+  no layer), so post-pickup lineages leak back; the freeze watch list/best are fixed per process (empty in chunk 0;
+  "strictly below median" empties on ties); --fresh-layers crashes on ties (max of an empty frontier); fresh-layer
+  chains start at a place, not the head row; frozen() frames aren't counted (listens() counts its own): share one
+  helper. frozen() restores emulator state exactly (verified over 600 steps). Sent to the red-door agent.
