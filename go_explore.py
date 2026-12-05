@@ -721,7 +721,16 @@ class Acquisitions:
         self.by_byte = Counter()
 
     def learn(self, archive, names):
-        self.gained = {str(b) for b in np.flatnonzero(hoard.kinds(archive.tally)[1])} if archive.tally and archive.tally["steps"] else set()
+        if archive.tally and archive.tally["steps"]:
+            # The rarer-changing half of the gained-kind hoarded bytes: in a pre-pickup fork, gained bytes changing on
+            # 0.16-0.84% of steps (gen9's tally) fired 18-24 times per 2M frames; tanks, items and capacity change on
+            # 0.01-0.06%.
+            rate, gained, _ = hoard.kinds(archive.tally)
+            rates = {str(b): rate[b] for b in np.flatnonzero(gained) if str(b) in names}
+            cut = np.median(list(rates.values())) if rates else 0
+            self.gained = {b for b, r in rates.items() if r < cut}
+        else:
+            self.gained = set()
         for i in range(len(archive.places)):
             if archive.active[i] and len(archive.supplies[i]) == len(names):
                 self.see(names, archive.supplies[i])
