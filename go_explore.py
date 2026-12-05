@@ -718,6 +718,7 @@ class Acquisitions:
         self.best = {}  # hoarded byte -> the most of it any save held
         self.gained = set()
         self.count = 0
+        self.by_byte = Counter()
 
     def learn(self, archive, names):
         self.gained = {str(b) for b in np.flatnonzero(hoard.kinds(archive.tally)[1])} if archive.tally and archive.tally["steps"] else set()
@@ -737,6 +738,7 @@ class Acquisitions:
             if held[k] > self.best.get(b, -math.inf) and rise > 0 and b in self.gained:
                 this_try[b] = held[k]
                 self.count += 1
+                self.by_byte[b] += 1
         self.see(names, held)
         return start_layer + 1 if any(held[names.index(b)] >= a for b, a in this_try.items()) else start_layer
 
@@ -1072,7 +1074,7 @@ def main():
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
-                **({"acquisitions": acquisitions.count, "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if acquisitions else {}),
+                **({"acquisitions": acquisitions.count, "acquisitions by byte": dict(acquisitions.by_byte.most_common(8)), "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if acquisitions else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
