@@ -801,6 +801,8 @@ def parse_arguments():
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
+    # TEMPORARY diagnostic (red door, Dec 5; branch frugal-diagnostic, never merged): a hand-named byte, so not generic.
+    parser.add_argument("--frugal", type=lambda v: tuple(int(x) for x in v.split(":")), help="BYTE:MIN: keep only saves whose memory byte is at least MIN")
     parser.add_argument("--mark-floor", type=int, default=-1, help="with --mark: score only rungs above this one (the best the start held)")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
@@ -1062,6 +1064,9 @@ def main():
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
+                    if args.frugal and emulator.memory(state)[args.frugal[0]] < args.frugal[1]:  # TEMPORARY diagnostic
+                        outcomes.append(None)
+                        continue
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
