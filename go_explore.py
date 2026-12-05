@@ -1046,7 +1046,9 @@ def main():
     if args.freeze_layers:  # the gained-kind hoarded bytes (hoard.kinds), watched by the workers
         names = [e.partition(":")[0] for e in entries(settings.keep_more)]
         gained = hoard.kinds(archive.tally)[1] if archive.tally and archive.tally["steps"] else np.zeros(0, bool)
-        settings = dataclasses.replace(settings, acquire_bytes=",".join(b for b in names if int(b) < len(gained) and gained[int(b)]))
+        watched = [b for b in names if int(b) < len(gained) and gained[int(b)]]
+        best = {b: max((archive.supplies[i][names.index(b)] for i in range(len(archive.places)) if archive.active[i] and len(archive.supplies[i]) == len(names)), default=-1) for b in watched}
+        settings = dataclasses.replace(settings, acquire_bytes=",".join(f"{b}>{best[b]:g}" for b in watched))
         print(f"freeze layers: watching {settings.acquire_bytes}", flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 

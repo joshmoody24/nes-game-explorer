@@ -223,15 +223,17 @@ FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inpu
 
 
 def frozen(emulator, state):
-    """Whether the game ignores input at state (an item's jingle: 2 bytes apart; play: 44-469; FINDINGS, Dec 5)."""
-    ends = []
+    """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
+    44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
+    ends, scrolls = [], []
     for buttons in (button_mask("RIGHT"), button_mask("LEFT", "A")):
         emulator.load(state)
         for _ in range(FROZEN_STEPS):
             emulator.run(buttons, FRAMES_PER_STEP)
         ends.append(emulator.memory().copy())
+        scrolls.append(emulator.scroll(emulator.save()))
     emulator.load(state)
-    return np.count_nonzero(ends[0] != ends[1]) <= FROZEN_DIFF
+    return np.count_nonzero(ends[0] != ends[1]) <= FROZEN_DIFF and scrolls[0] == scrolls[1] == emulator.scroll(state)
 
 
 def place_width(emulator, state, settings):
@@ -330,7 +332,9 @@ def style_values(style):
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
-    acquire = np.array([int(b) for b in settings.acquire_bytes.split(",") if b]) if settings.acquire_bytes else None
+    entries = [e.partition(">") for e in settings.acquire_bytes.split(",") if e]  # "byte>best": counts above the run's best when the run began
+    acquire = np.array([int(b) for b, _, _ in entries]) if entries else None
+    above = np.array([float(v or -1) for _, _, v in entries]) if entries else None
     acquisitions = 0
     died = False
     emulator.load(start_state)
@@ -398,7 +402,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
-            if acquire is not None and np.any(full_memory[acquire] > previous_memory[acquire]) and frozen(emulator, state):
+            if (acquire is not None and np.any((full_memory[acquire] > previous_memory[acquire]) & (full_memory[acquire] > above))
+                    and frozen(emulator, state)):
                 acquisitions += 1
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
