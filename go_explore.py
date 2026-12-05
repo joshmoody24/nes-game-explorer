@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies, world_position
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -434,10 +434,16 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
 
 
 def adopt_anchor(archive, look, origin):
-    """First sighting wins, but a look found ambiguous (None: seen far from its first sighting) stays ambiguous."""
-    if look not in archive.anchors or (origin is None and archive.anchors[look] is not None):
-        archive.anchors[look] = origin
-        archive.anchor_log.append((look, origin))
+    """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a screen
+    from the one kept (it saw the look before syncing), stays ambiguous."""
+    if look not in archive.anchors:
+        adopted = origin
+    elif archive.anchors[look] is not None and (origin is None or not within_a_screen(archive.anchors[look], origin)):
+        adopted = None
+    else:
+        return
+    archive.anchors[look] = adopted
+    archive.anchor_log.append((look, adopted))
 
 
 def resumed_archive(run_names, settings, emulator, firsts=(0,), run=None, fork=False):
