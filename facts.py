@@ -41,6 +41,8 @@ import os
 import socket
 import sqlite3
 import subprocess
+import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -93,6 +95,19 @@ def connect(file=DATABASE, check_same_thread=True):
         for name, on in INDEXES.items():
             connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     return connection
+
+
+CHECKPOINT_WAIT_SECONDS = 5
+
+
+def fold_write_ahead_log(connection):
+    """Folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file). A reader mid-read
+    (the viewer) blocks that: wait a few seconds, not connect's 10 minutes, and leave it to the next write."""
+    file = connection.execute("PRAGMA database_list").fetchone()[2]
+    with closing(sqlite3.connect(file, timeout=CHECKPOINT_WAIT_SECONDS)) as impatient:
+        busy, pages, _ = impatient.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if busy:
+        print(f"WAL checkpoint busy: wal still {pages} pages", file=sys.stderr, flush=True)
 
 
 def used_bytes(connection):
