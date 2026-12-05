@@ -86,6 +86,52 @@ def numbers(cursor, columns, kind=np.int64, chunk=1 << 18):
     return np.concatenate(parts) if parts else np.zeros((0, columns), kind)
 
 
+ROOM = (256, 240)  # px of one of Metroid's map rooms (a screen) in the dead-reckoned world
+REFERENCE_SAMPLE = 50_000  # labelled saves the reference map's fit reads at most
+
+
+def reference_fit(connection, run):
+    """Where Metroid's 32 x 32 room grid sits in the run's dead-reckoned world, fitted from its saves' labels (their
+    room, a grading lens) and player positions, for drawing a real map under the discovered one. Dead reckoning can
+    draw a place again somewhere else; each such copy is a shift by whole rooms. The labels' room is often one off
+    (the map row flips mid-screen), so saves within a room of each other count as one copy. The fit uses the biggest
+    copy (the main one) and lists the others. None without labels."""
+    runs = map_runs(connection, run)
+    marks = ",".join("?" * len(runs))
+    count = connection.execute(f"SELECT count(*) FROM labels WHERE run IN ({marks})", runs).fetchone()[0]
+    if not count:
+        return None
+    player_x, player_y = player_sql(connection, run)
+    every = max(1, count // REFERENCE_SAMPLE)
+    found = numbers(connection.execute(f"""SELECT {player_x}, {player_y}, l.map_x, l.map_y FROM saves s
+                                           JOIN labels l ON l.run = s.run AND l.row = s.row
+                                           WHERE s.run IN ({marks}) AND s.row % ? = 0 AND s.x IS NOT NULL""", (*runs, every)), 4)
+    position, room = found[:, :2], found[:, 2:]
+    left_over = position - room * ROOM
+    shift = np.floor_divide(left_over, ROOM)  # in whole rooms
+    bins, members, sizes = np.unique(shift, axis=0, return_inverse=True, return_counts=True)
+    centres, copy_of_bin = [], np.empty(len(bins), np.int64)
+    for b in np.argsort(-sizes):  # biggest first: each bin joins the first copy within a room of it
+        near = [k for k, centre in enumerate(centres) if np.abs(bins[b] - centre).max() <= 1]
+        copy_of_bin[b] = near[0] if near else len(centres)
+        if not near:
+            centres.append(bins[b])
+    copy = copy_of_bin[members.reshape(-1)]
+    main = copy == 0
+
+    def fitted(axis):
+        """position = scale * room + offset; with the main copy in one row (or column) of rooms, the scale is a room."""
+        if len(np.unique(room[main, axis])) < 3:
+            return ROOM[axis], float(np.mean(left_over[main, axis]))
+        return tuple(np.polyfit(room[main, axis], position[main, axis], 1))
+    (room_w, offset_x), (room_h, offset_y) = fitted(0), fitted(1)
+    shares = np.bincount(copy) / len(found)
+    others = [{"rooms_x": int(centre[0] - centres[0][0]), "rooms_y": int(centre[1] - centres[0][1]), "share": float(share)}
+              for centre, share in zip(centres[1:], shares[1:]) if share >= 0.01]
+    return {"room_w": room_w, "room_h": room_h, "left": offset_x - room_w / 2, "top": offset_y - room_h / 2,
+            "main_share": float(shares[0]), "other_copies": others}
+
+
 def summary(connection, run):
     """The whole run in a few arrays: map cells with their end-of-run counts, when saves were found in each cell
     (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, pool, frames when
@@ -120,6 +166,7 @@ def summary(connection, run):
     growth = np.stack([pairs // PAIR, pairs % PAIR], 1)
     live = ~retired[row]
     return {
+        "reference": reference_fit(connection, run),
         "run": run, "source_run": runs[-1] if len(runs) > 1 else None, "tiles_run": runs[-1], "cell": CELL, "tries": len(tries),
         "bucket_size": bucket_size, "pools": pool_names,
         "cells": {"x": cells[:, 0].tolist(), "y": cells[:, 1].tolist(),

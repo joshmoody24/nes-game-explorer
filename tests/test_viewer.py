@@ -46,3 +46,19 @@ def test_a_save_lists_its_tries_and_what_each_found(tmp_path):
     save = queries.save(connection, run, 0)
     assert [(t["try"], t["children"]) for t in save["tries_from"]] == [(0, 1), (1, 0)]
     assert save["deaths"] == 1 and save["children"] == 1
+
+
+def test_the_reference_map_is_fitted_to_the_main_copy_and_names_the_others(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "a test run")
+    rooms = [(mx, my) for mx in range(5) for my in range(4)]
+    # Each room's save in the middle of its screen; a second copy of three rooms drawn 19 rooms left and 1 down.
+    places = [(mx * 256 + 1000, my * 240 - 500, mx, my) for mx, my in rooms] + [((mx - 19) * 256 + 1000, (my + 1) * 240 - 500, mx, my) for mx, my in rooms[:3]]
+    facts.append(connection, "saves", {"run": [run] * len(places), "row": list(range(len(places))), "x": [0] * len(places), "y": [0] * len(places),
+                                       "player_x": [p[0] for p in places], "player_y": [p[1] for p in places]})
+    facts.append(connection, "labels", {"run": [run] * len(places), "row": list(range(len(places))),
+                                        "map_x": [p[2] for p in places], "map_y": [p[3] for p in places]})
+    connection.commit()
+    fit = queries.reference_fit(connection, run)
+    assert (round(fit["room_w"]), round(fit["room_h"]), round(fit["left"]), round(fit["top"])) == (256, 240, 1000 - 128, -500 - 120)
+    assert [(c["rooms_x"], c["rooms_y"]) for c in fit["other_copies"]] == [(-19, 1)]
