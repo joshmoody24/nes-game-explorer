@@ -72,7 +72,7 @@ class Chains:
             ground = self._kept_haul(self.of[worker], ground, finds)
         free = self.of[worker] is None  # a worker without a chain takes one from any try's haul
         self._extend(worker, from_chain, [place for place in ground if not is_record(place)], start, died)
-        if free and self.frugal and self.of[worker] is not None:
+        if free and self.frugal and not hauls and self.of[worker] is not None:
             # A chain starting from a save that already holds the run's best of a spendable keeps that (a lineage
             # holding a haul: a snapshot's armed saves, or the pickup's own descendants).
             held = [(b, a) for b, a in (start_held or {}).items() if b in self.spendables and a >= self.best.get(b, math.inf)]
