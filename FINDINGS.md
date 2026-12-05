@@ -2778,3 +2778,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   labels, 301M frames: past gen6's 99. Stopped twice on the 80 GB runs/ cap; deleted gen8, gen5, gen7, the
   old-tracking snapshots (pre-shaft-11..14, shaft-stuck) and their runs (Josh: past data is disposable while
   iterating). Running again.
+- **Storage size (gen9 at ~1.6M tries):** run folder 28 GB (pickled checkpoints and a states file holding every state
+  ever, retired ones too) + explorer.sqlite 10.7 GB + its WAL 4.5 GB: the facts duplicate the old files until the
+  switchover finishes (read states from the DB, stop writing checkpoints/states.bin, checkpoint the WAL per chunk).
+  State compression (checks/compress_probe.py, 4,000 gen9 states, 21.0 KB raw): zlib-1 (today) 7.03 KB, zlib-9 6.62,
+  zstd-19 6.36, xor against the parent + zstd-3 0.81 KB (96.4% of bytes match the parent), zstd-19 with a dictionary
+  trained on half and tested on the other half 0.56 KB (12x smaller than today, each state still decodes alone).
+  Plan: zstd + a per-run dictionary stored in the DB; check decode speed first.
