@@ -279,6 +279,24 @@ def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_pat
                                   "supplies": [blob(0, 0), blob(3, 5), blob(5, 5)]})
         c.execute("INSERT INTO chain_places (run, chain, place) VALUES (?, 1, ?)", (run, "('scroll', 6, 0, 96, 0)"))
     need = {"4217": 1, "4218": 5}
-    known = chain.held_covered(c, run, 1, [need])
+    known, top = chain.held_covered(c, run, 1, [need])
     assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)"}  # not the unarmed room 5, nor the respawned 7
     assert ("room", 5, 0) not in chain.rooms(known)
+
+
+def test_a_short_freeze_doesnt_ride_along_with_a_pickups():
+    """gen13: 1382 = 7 rose in a short freeze, stayed waiting into the missiles' jingle and passed as long."""
+    import explorers
+    memory = np.zeros(2000, np.uint8)
+    memory[1382], memory[4] = 7, 16
+    waiting, since, at, heard = explorers.watched_freeze([], 0, 0, 100, True, [1382], memory)  # a junk freeze starts
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 112, True, [], memory)
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 140, True, [4], memory)  # unwatched since 112: a new freeze
+    assert heard == [] and waiting == [(4, 16)] and since == 140
+    for step in range(148, 200, 8):
+        waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, step, True, [], memory)
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 200, False, [], memory)  # the jingle ends
+    assert heard == [(4, 16)] and waiting == []
+    waiting, since, at, heard = explorers.watched_freeze([], 0, 0, 300, True, [1382], memory)
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 306, False, [], memory)  # it listens: too short
+    assert heard == [] and waiting == []

@@ -505,7 +505,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, fork=False
     settings = adopt_hoarded(archive, saved.get("hoarded", ""), settings, emulator)
     for look, origin in (saved.get("anchors") or {}).items():
         adopt_anchor(archive, look, origin)
-    archive.tally = hoard.merged(archive.tally, saved.get("tally")) or hoard.new_tally(emulator.memory(emulator.save()))  # older checkpoints have none
+    archive.tally = hoard.joined(archive.tally, saved.get("tally")) or hoard.new_tally(emulator.memory(emulator.save()))  # older checkpoints have none
     width = len(hoarded(settings))
     # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
     saved_parents = saved.get("parents") or [-1] * count
@@ -914,12 +914,27 @@ def carried(held, old, new):
     return tuple(value.get(e, math.inf) for e in new)
 
 
-def relearn_keep(archive, settings, explorers, emulator):
+def leaving(old, new, tally, acquired=()):
+    """A line naming the bytes that leave the hoard list (old -> new), loud when one is a byte the run acquired or a
+    spendable (a spendable leaving is rare: gen13's missiles left through a bad tally merge and nobody saw); or None."""
+    left = sorted(set(hoard.listed(old)) - set(hoard.listed(new)), key=int)
+    if not left:
+        return None
+    spent_like = hoard.spent_like(tally)
+    alarming = [b for b in left if int(b) in acquired or spent_like[int(b)]]
+    return (f"WARNING: hoarded bytes an acquisition raised or spendables leave the hoard list: {alarming}; all leaving: {left}"
+            if alarming else f"bytes leaving the hoard list: {left}")
+
+
+def relearn_keep(archive, settings, explorers, emulator, acquired=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
     keep_more = ",".join(hoard.learn(archive.tally))
     changed = keep_more != archive.hoarded
+    left = leaving(archive.hoarded, keep_more, archive.tally, acquired)
+    if left:
+        print(left, file=sys.stderr, flush=True)
     if changed:
         settings = adopt_hoarded(archive, keep_more, settings, emulator)
         live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
@@ -1121,7 +1136,7 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
-                settings, event = relearn_keep(archive, settings, explorers, emulator)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:

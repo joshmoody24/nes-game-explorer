@@ -42,6 +42,44 @@ def test_a_tally_from_before_small_steps_were_counted_keeps_counting():
     import numpy as np
     old = hoard.new_tally(np.zeros(4, np.uint8))
     del old["small"]
-    tally = hoard.merged(None, old)
+    tally = hoard.joined(None, old)
     hoard.count(tally, np.zeros(4, np.uint8), np.ones(4, np.uint8), ("room", 0, 0))
     assert tally["small"].tolist() == [1, 1, 1, 1]
+
+
+def counted_tally(changes, size=4, seed=0):
+    """A tally after changes parent -> child steps of small drops on byte 0 (and random noise on byte 1)."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    tally = hoard.new_tally(np.zeros(size, np.uint8))
+    for _ in range(changes):
+        parent = rng.integers(10, 20, size).astype(np.uint8)
+        child = parent.copy()
+        child[0] -= 1
+        child[1] = rng.integers(0, 255)
+        hoard.count(tally, parent, child, ("room", 0, 0))
+    return tally
+
+
+def test_merging_forks_that_did_nothing_changes_nothing():
+    import numpy as np
+    t = counted_tally(50)
+    for merged in (hoard.merged(t, [t], t), hoard.merged(t, [t, t, t], t)):
+        assert all(np.array_equal(merged[k], t[k]) for k in ("up", "down", "small")) and merged["steps"] == t["steps"]
+
+
+def test_merging_forks_never_lowers_a_share_every_fork_has_whole():
+    """gen13: 16 forks each with byte 0's small share 1.0 max-merged to 0.983 and the byte left the hoard list."""
+    import numpy as np
+    base = counted_tally(100)
+    forks = []
+    for seed in range(16):
+        fork = {k: (v.copy() if isinstance(v, np.ndarray) else v) for k, v in base.items()} | {"away": dict(base["away"])}
+        extra = counted_tally(10 + 7 * seed, seed=seed + 1)
+        for k in ("up", "down", "small", "steps"):
+            fork[k] = fork[k] + extra[k]
+        forks.append(fork)
+    merged = hoard.merged(base, forks, base)
+    share = lambda t: t["small"][0] / (t["up"][0] + t["down"][0])
+    assert share(base) == 1.0 and all(share(f) == 1.0 for f in forks) and share(merged) == 1.0
+    assert merged["steps"] == base["steps"] + sum(f["steps"] - base["steps"] for f in forks)

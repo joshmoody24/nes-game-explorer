@@ -53,18 +53,44 @@ def count(tally, parent, child, room):
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def merged(a, b):
-    """Two tallies of one run (a focused chunk's started as a copy of its chunk's): the larger counts, rooms joined."""
+def with_small(tally):
+    """Tallies from before small steps were counted (40e3e90) get zeros: count() needs the key."""
+    return None if tally is None else tally | {"small": tally.get("small", np.zeros(len(tally["up"]), np.int64))}
+
+
+def joined(a, b):
+    """Two tallies of runs that don't share a start (older checkpoints merged into one archive): the larger counts,
+    rooms joined. Not for forks of one run (merged): taking each count's larger on its own mixes counts of different
+    forks."""
     if a is None or b is None:
-        a = a or b
-        # Tallies from before small steps were counted (40e3e90) get zeros: count() needs the key
-        return None if a is None else a | {"small": a.get("small", np.zeros(len(a["up"]), np.int64))}
-    away = dict(a["away"])
-    for room, mask in b["away"].items():
-        away[room] = mask if room not in away else away[room] | mask
-    small = np.maximum(a.get("small", 0), b.get("small", 0)) + np.zeros(len(a["up"]), np.int64)
+        return with_small(a or b)
+    a, b = with_small(a), with_small(b)
     return {"origin": a["origin"], "up": np.maximum(a["up"], b["up"]), "down": np.maximum(a["down"], b["down"]),
-            "small": small, "steps": max(a["steps"], b["steps"]), "away": away}
+            "small": np.maximum(a["small"], b["small"]), "steps": max(a["steps"], b["steps"]), "away": rooms_joined([a, b])}
+
+
+def rooms_joined(tallies):
+    away = {}
+    for tally in tallies:
+        for room, mask in tally["away"].items():
+            away[room] = mask if room not in away else away[room] | mask
+    return away
+
+
+COUNTS = ("up", "down", "small", "steps")
+
+
+def merged(run, forks, base):
+    """
+    The run's tally after forks that each started from a copy of base (a chain step's): run plus what each fork
+    counted beyond base, for every count; rooms joined. Taking each count's larger across forks on its own (joined)
+    mixed counts of different forks: 16 forks whose byte 4217 (missiles) had a small share of 1.000 each merged to 0.983,
+    under SMALL_SHARE, and gen13's current missiles left the hoard list for good after its first chain step.
+    """
+    run, base = with_small(run), with_small(base)
+    forks = [with_small(f) for f in forks if f is not None]
+    counts = {k: run[k] + sum(f[k] - base[k] for f in forks) for k in COUNTS}
+    return {"origin": run["origin"], **counts, "away": rooms_joined([run] + forks)}
 
 
 def learn(tally):
@@ -94,6 +120,12 @@ def spendables(tally):
         return {}
     rate, _, spent = kinds(tally)
     return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
+
+
+def spent_like(tally):
+    """Bytes that drop far more often than they rise (the spent kind without its other tests): what a hoard list's
+    leaving byte is worth a warning for."""
+    return (tally["down"] >= SPENT_RATIO * tally["up"]) & (tally["up"] >= 1)
 
 
 def kinds(tally):

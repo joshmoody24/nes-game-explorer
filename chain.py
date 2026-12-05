@@ -127,15 +127,18 @@ def held_covered(connection, run, chain, needs):
     (not respawned) holding one of needs ({byte: least amount}). The run walking a room unarmed doesn't make it known to
     a chain carrying something: gen13's missile chain found 0 chain-new rooms in step 1 over all 6 heads, with 36-72K
     holders each, because the run had walked those rooms (the red door's too) with no missiles.
+    Also returns the highest (least) dead-reckoned y of the run's own holders, for the step's log.
     """
     places = {p for (p,) in connection.execute("SELECT place FROM chain_places WHERE run = ? AND chain = ?", (run, chain))}
     lists = {i: hoard.listed(l) for i, l in connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,))}
-    for place, hoarding, blob, respawned in connection.execute("SELECT place, hoarding, supplies, respawned FROM saves WHERE run = ?", (run,)):
+    top = None
+    for place, y, hoarding, blob, respawned in connection.execute("SELECT place, y, hoarding, supplies, respawned FROM saves WHERE run = ?", (run,)):
         if place not in places and not respawned:
             save = {"held": dict(zip(lists.get(hoarding, []), np.frombuffer(blob, "<f8") if blob else ())), "respawned": False}
             if any(head_choice.holds(save, need) for need in needs):
                 places.add(place)
-    return places
+                top = y if top is None or (y is not None and y < top) else top
+    return places, top
 
 
 def rooms(places):
@@ -345,7 +348,7 @@ class Step:
         for head, run, _ in forks:
             pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head])}
         # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
-        known = held_covered(c, self.run, chain.acquisition, list(needs.values()))
+        known, armed_top = held_covered(c, self.run, chain.acquisition, list(needs.values()))
         known_rooms = rooms(known)
         found_by_head = {row: {v["place"] for (run, _), v in pool.items() if head_of[run] == row} for row in rows}
         found = set().union(*found_by_head.values())
@@ -389,9 +392,12 @@ class Step:
         # gained. A fork's pickups join the run as its own (with their saves) when new beside what the run acquired and
         # of a byte the merged tally finds gained: with brings alone, a fresh fork's worker took everything rising past its
         # start state (68 and 293 per step in a power-on test, mostly the picture's bytes), each a save to replay and join.
-        from go_explore import acquired_so_far
-        for run in fork_runs:
-            tally = hoard.merged(tally, facts.tally(c, run))
+        from go_explore import acquired_so_far, leaving
+        listed_before = ",".join(hoard.learn(tally))
+        tally = hoard.merged(tally, [facts.tally(c, run) for run in fork_runs], base=tally)  # each fork's base copied it
+        listed_after = ",".join(hoard.learn(tally))
+        if left := leaving(listed_before, listed_after, tally, acquired_so_far(c, self.run)):
+            print(f"chain step {self.folder}, at the merge: {left}", file=sys.stderr, flush=True)
         gained_now = hoard.kinds(tally)[1]
         seen = acquired_so_far(c, self.run)
         for run in fork_runs:
@@ -423,7 +429,11 @@ class Step:
                 "crashed forks": crashed, "chain-new places": len(found - known), "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(goal), "frames": frames}
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(goal), "frames": frames,
+                "spent-like bytes listed after the merge": sorted((b for b in hoard.listed(listed_after) if hoard.spent_like(tally)[int(b)]), key=int),
+                "head energy (grading, reported only)": dict(c.execute(
+                    f"SELECT row, energy FROM labels WHERE run = ? AND row IN ({','.join(map(str, set(heads.values())))})", (self.run,)).fetchall()),
+                "holders above the run's highest holder (dead-reckoned y)": None if armed_top is None else sum(v["y"] < armed_top for v in pool.values())}
 
 
 def step(connection, run, chunk, settings, code, folder, generation):

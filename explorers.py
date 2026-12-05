@@ -341,6 +341,27 @@ def anchored(anchors, look, origin):
     return look, adopted
 
 
+def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidates, memory):
+    """
+    A quiet step's probe while bytes rose (candidates): (waiting, frozen_since, frozen_at, acquired). Frozen: they wait
+    for the freeze to end, from its start (frozen_since). Not frozen: the game listens, so what waited is decided now.
+    A freeze is a byte's own only while watched: a probe after more than LISTEN_EVERY unwatched steps decides what
+    waited by the freeze it was seen in. Before, a short junk freeze (gen13's 1382 = 7) stayed waiting into the next
+    pickup's freeze and passed as long, keying a chain on the junk save.
+    """
+    acquired = []
+    unwatched = step - frozen_at > LISTEN_EVERY
+    if waiting and (unwatched or not frozen_now):
+        lasted = (frozen_at if unwatched else step) - frozen_since
+        acquired = [(b, v) for b, v in waiting if memory[b] == v and lasted >= LONG_FREEZE]
+        waiting = []
+    if frozen_now:
+        frozen_since = frozen_since if waiting else step
+        waiting = waiting + [(int(b), int(memory[b])) for b in candidates]
+        frozen_at = step
+    return waiting, frozen_since, frozen_at, acquired
+
+
 def presses_start(idle_steps, waiting, frozen_for):
     """Whether a try presses START: after IDLE_STEPS of the game waiting, but not during a freeze that may be a pickup's
     jingle (waiting: bytes that rose in it) until it has lasted LISTEN_STEPS: a jingle freezes 54-56 steps, past IDLE_STEPS
@@ -470,14 +491,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             candidates = np.unique(np.concatenate(rose))
             if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
-                if frozen(emulator, state):
-                    frozen_since = frozen_since if waiting else step
-                    waiting += [(int(b), int(full_memory[b])) for b in candidates]
-                    frozen_at = step
+                waiting, frozen_since, frozen_at, heard = watched_freeze(waiting, frozen_since, frozen_at, step, frozen(emulator, state),
+                                                                         candidates, full_memory)
+                acquired += heard
                 rose = []
-            elif waiting and (step - frozen_at) % LISTEN_EVERY == 0:
+            elif waiting and step - frozen_at >= LISTEN_EVERY:
                 probe_frames += PROBE_FRAMES
-                if not frozen(emulator, state):
+                if frozen(emulator, state):
+                    frozen_at = step  # still watched (see watched_freeze)
+                else:
                     acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= LONG_FREEZE]
                     waiting = []
             _seen = seeing(_seen, full_memory)
