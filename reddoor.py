@@ -14,12 +14,15 @@ holding 5 missiles first stands in the door room (the "red-door" mark), and how 
 Usage:
   python reddoor.py snapshot <name> <facts run id, e.g. 44 for gen9> --facts <its database> [--whole]
   python reddoor.py rung <name> <snapshot> <save row...>       (an archive of just the highest of those saves)
+  python reddoor.py chain <name> <bench> <fork run id> <save row>   (a one-save archive from a fork's save, replayed)
   python reddoor.py attention <snapshot> <fork run id...>     (where forks' tries started; keys vs the snapshot's)
   then: python forkbench.py race <name> <arms file> --frames 5e6 --seeds 1-4
 """
 import argparse
 import json
 import sqlite3
+
+import numpy as np
 
 import facts
 from forkbench import RUNS
@@ -171,6 +174,54 @@ def rung(name, snapshot_name, rows):
     print(f"rung {name}: run {copy}, save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
 
 
+def chain(name, bench_name, fork, row):
+    """A one-save archive, as a run of its own (bench/<name>), from a fork's save (forks keep no states: its route is
+    replayed from the bench's start save), with the bench run's hoard lists, tally and anchors: chaining a fresh layer
+    by hand (Dec 5)."""
+    import os
+    import zlib
+    from bench import SCORES
+    from controls import FRAMES_PER_STEP, actions
+    from emulator import Emulator
+    from explorers import ROM, Settings, supplies
+    from states import unpack
+    bench = json.loads((RUNS / "bench" / bench_name / "bench.json").read_text())
+    connection = facts.connect()
+    rows = {r: (route_from, tail) for r, route_from, tail in connection.execute("SELECT row, route_from, tail FROM saves WHERE run = ?", (fork,))}
+    pieces, at = [], row
+    while at in rows:
+        at, tail = rows[at]
+        pieces.append(tail)
+    assert at == bench["save"], f"save {row}'s route starts at {at}, not the bench's start save {bench['save']}"
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator.load(unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0]))
+    buttons = actions(True)
+    for action in b"".join(reversed(pieces)):
+        emulator.run(buttons[action], FRAMES_PER_STEP)
+    state = emulator.save()
+    copy = facts.new_run(connection, f"red door chained rung {name}: save {row} of fork run {fork} (bench {bench_name})", name=f"bench/{name}",
+                         start_kind="run", start_detail=f"save {row} of run {fork}")
+    hoarding, listed = connection.execute("SELECT id, list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (bench["run"],)).fetchone()
+    place, x, y = connection.execute("SELECT place, x, y FROM saves WHERE run = ? AND row = ?", (fork, row)).fetchone()
+    held = supplies(emulator.memory(state), Settings(keep_more=listed))
+    with connection:
+        for table in ("hoardings", "anchors", "tallies"):
+            cursor = connection.execute(f"SELECT * FROM {table} WHERE run = ?", (bench["run"],))
+            names = [d[0] for d in cursor.description]
+            connection.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({','.join('?' * len(names))})",
+                                   [tuple(copy if n == "run" else v for n, v in zip(names, values)) for values in cursor])
+        connection.execute("INSERT INTO saves (run, row, chunk, place, x, y, generation, tail, supplies, hoarding) VALUES (?, 0, 0, ?, ?, ?, 0, ?, ?, ?)",
+                           (copy, place, x, y, b"", np.array(held, "<f8").tobytes(), hoarding))
+        connection.execute("INSERT INTO states (run, row, state) VALUES (?, 0, ?)", (copy, zlib.compress(state)))
+    floor = SCORES["red-door"](emulator.view(state))
+    out = RUNS / "bench" / name
+    out.mkdir(parents=True)
+    (out / "rooms.json").write_text(json.dumps([]))
+    (out / "bench.json").write_text(json.dumps({"source": f"save {row} of fork run {fork}", "run": copy, "save": 0, "generation": 0,
+                                                "flags": bench["flags"], "wall": "long-beam", "mark": "red-door", "floor": floor}, indent=1))
+    print(f"chained rung {name}: run {copy} from save {row} of fork run {fork}, rung {floor}")
+
+
 def attention(snapshot_name, forks):
     """Per fork, a proxy for climbing armed that a few forks can show (the door itself is rare): (a) its tries that started
     armed within a map row (240 px) of the snapshot's highest armed save; (b) how many of those kept a save higher and
@@ -228,7 +279,7 @@ def attention(snapshot_name, forks):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["snapshot", "rung", "attention"])
+    parser.add_argument("command", choices=["snapshot", "rung", "attention", "chain"])
     parser.add_argument("name", help="snapshot, rung: the bench to make; attention: the snapshot the forks resumed")
     parser.add_argument("source", nargs="+", help="snapshot: the facts run id, e.g. 44 (gen9); rung: the snapshot, then save rows; "
                                                   "attention: the forks' run ids")
@@ -237,6 +288,8 @@ def main():
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot(args.name, int(args.source[0]), args.facts, args.whole)
+    elif args.command == "chain":
+        chain(args.name, args.source[0], int(args.source[1]), int(args.source[2]))
     elif args.command == "rung":
         rung(args.name, args.source[0], [int(r) for r in args.source[1:]])
     else:
