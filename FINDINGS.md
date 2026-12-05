@@ -2957,3 +2957,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Haul pool (--haul-pool, 318d324):** a pool of saves that first carried the run's best of a rare controllable
   byte to their place, newest weighing most. 48K saves qualified (byte 770 and every armed place); trip 4 x 5M: 0 above
   the floor, armed tries near the top fell to 2-6%, top saves tried 0-2 times. Worse.
+- **Chains across resumes, and the top armed save (gen9 facts, Dec 5):** chains live only in the main process (no facts,
+  not restored by --resume). But chunk ends cut only 2 of gen9's 12,696 chains: 10,310 ended with three dying tries in
+  a row (the death-trap rule emptying the front), 84 by patience (200 misses), 2,300 otherwise; median 4 tries. And the
+  top armed save (row 3,700,147, map (9,13), 637M frames) was never a chain's: an archive (map pool) try found it as a
+  better visit at a known place (0 new places), the worker had no chain before or after, and no try ever started from
+  it in the remaining ~230M frames. Restoring chains wouldn't have kept it. --richer-ground would have counted it
+  (first armed visit there, the run's best) and started a chain from it in a forward run; a snapshot taken after can't
+  show that.
