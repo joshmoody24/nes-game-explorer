@@ -3037,3 +3037,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   other 7 forks: highest armed rungs above the floor 0-25, no door. The whole chain: pickup save (gen9 row 1,801,518)
   -> 12M (s13, (8,13)) -> 6 steps of 8 x 6M from each step's best armed save -> door and Long Beam; about 45M frames on
   the winning lineage's path, each step a fresh archive that knew only its start save's route.
+- **Autochain (branch autochain, autochain.py; unit, 8 forks x 3 workers x 6M per step, Dec 5 ~06:00-07:30):** the hand
+  chain automated with a grading-free head rule. Results so far, from rung-pickup2: no door.
+  - Head = the holder of the step's best haul furthest from the step's start: the haul became 8-10 missiles (the second
+    missile tank, below and east), and heads went to x 3436 -> 5249 -> 4608 (east, then back): away from the door.
+  - Furthest from every earlier start: same first steps (x 3621 y 0, then 5245, then 4864 y -531).
+  - Excluding game overs: "route pressed START" also drops every lineage that took an item (tries press START when the
+    game waits, an item's jingle too); "the lineage's position jumped > 512 px" drops every lineage through a door
+    (the camera jump). Both left 0 holders. The head rule needs a game-over signal that tells respawns from doors and
+    jingles, and a haul that doesn't make the chain chase the second tank instead of climbing.
