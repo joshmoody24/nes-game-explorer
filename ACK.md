@@ -6,21 +6,21 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
-- **--room-yield deleted** (a room's saves weigh by new saves per try started there, to write off the finished
-  corridor). Offline it barely moved attention near the climb's top (0.49 -> 0.38%, 2.35 -> 3.83%, 0.36 -> 0.47%); on
-  rung 2806 14/24 vs 17/24. Route length, map edge and cell freshness weightings were screened offline too, none
-  reliable (never built). Replaced by depth-first chaining (--depth).
-
-- **Dec 4: "keep a save only where inputs do something" (branch listen) not raced yet.** Single 15M runs were too
-  noisy; parked behind the teleport fix and the red-door bench. Will race on fixed snapshots before the next full run.
-- **Dec 4: "richer" chain ground parked (branch richer).** Counting "carrying more than ever here" as new ground for
-  depth chains fired ~20x as often as real new places (energy ups and downs) and locked chains; a tighter form
-  (the run's best) still ~11x. Will revisit on the red-door bench.
-- **Dec 4 ~23:00: room_order "better visit" bump left as is.** A better visit at a known place (or a pruned place
-  coming back) moves its room to the newest end of room_order, though the comment says it isn't new; focused chunks
-  may keep revisited rooms looking busy. Not changed because it changes behaviour; to race with the next changes.
-
 ## Acknowledged
+- Dec 5 (Josh: "Ok to all"):
+  - **--room-yield deleted** (a room's saves weigh by new saves per try started there, to write off the finished
+    corridor). Offline it barely moved attention near the climb's top (0.49 -> 0.38%, 2.35 -> 3.83%, 0.36 -> 0.47%); on
+    rung 2806 14/24 vs 17/24. Route length, map edge and cell freshness weightings were screened offline too, none
+    reliable (never built). Replaced by depth-first chaining (--depth).
+
+  - **Dec 4: "keep a save only where inputs do something" (branch listen) not raced yet.** Single 15M runs were too
+    noisy; parked behind the teleport fix and the red-door bench. Will race on fixed snapshots before the next full run.
+  - **Dec 4: "richer" chain ground parked (branch richer).** Counting "carrying more than ever here" as new ground for
+    depth chains fired ~20x as often as real new places (energy ups and downs) and locked chains; a tighter form
+    (the run's best) still ~11x. Will revisit on the red-door bench.
+  - **Dec 4 ~23:00: room_order "better visit" bump left as is.** A better visit at a known place (or a pruned place
+    coming back) moves its room to the newest end of room_order, though the comment says it isn't new; focused chunks
+    may keep revisited rooms looking busy. Not changed because it changes behaviour; to race with the next changes.
 - Dec 4 (Josh: "OK"): depth-first (--depth 1, patience 200) is the default; full run from power-on approved.
 - Dec 4 (Josh: "I okay both of those"):
   - **--check-saves deleted** (deaf saves get no tries, doomed ones fewer; final rule: doomed only if every short future
