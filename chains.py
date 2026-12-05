@@ -68,8 +68,9 @@ class Chains:
         hauls = self._hauls(finds, start_held or {}) if self.frugal else []
         if from_chain and self.of[worker] is not None and self.of[worker].haul is not None:
             ground = self._kept_haul(self.of[worker], ground, finds)
+        free = self.of[worker] is None  # a worker without a chain takes one from any try's haul
         self._extend(worker, from_chain, [place for place in ground if not is_record(place)], start, died)
-        if hauls and (from_chain or self.of[worker] is None):
+        if hauls and (from_chain or free):
             place, byte, amount = hauls[-1]
             chain = self.of[worker] or Chain([], self.patience)
             self.of[worker] = chain
