@@ -3062,3 +3062,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   door, from spread heads, holding 0 missiles; 8 fresh 5M forks from there got no Bombs. Position drift in tall
   shafts is an explorer issue (an unplaced camera jump), not a head-rule one: open. Simpler alternative to weigh:
   a "fresh focused step" seeded from haul holders in the newest rooms.
+- **Code review (Dec 5, late afternoon; chain-v2 2d42164, which gen13 runs).** Confirmed: saves.respawned is
+  always 0 (written before it's set), so the respawn filter does nothing; chain steps import code from the unit's
+  repo checkout, not the run's pinned code (harmless while both are 2d42164; never change that checkout during
+  gen13); chain forks don't watch the goal, so an escape inside a fork wouldn't end the run or render the video;
+  fork anchors never reach the run. Likely/possible: a finished chain could restart at step 0 if the tally stops
+  counting its keyed byte; a crashed fork kills run.py and retries identically; idle START (30 steps) can fire
+  during a pickup jingle (54-56) before the freeze is confirmed (32); fork rows pile up (~550K per step).
+  Duplicated rules (now bugs per the brief): acquisition "new so far" 3 ways, run frame SQL 2x, go_explore command
+  2x (forks miss --fade-power/--generation), hoard-list parsing 4x+, tally loading 2x+, two patience settings.
+  gen13 keeps running (none of these crash it now); all fixed on chain-v3 for the next run.
