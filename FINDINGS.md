@@ -3028,3 +3028,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   top); 12 of 140 forks started in the door room and 11 marked the door, none took the beam; the winner came from
   the up head at (4,11), y -2294, at step 12. 1,128M frames total (16 forks x 6M per step, 12 after dropping
   down/right). Costs ~25x the hand chain; the start save and borrowed tally are still hand-chosen.
+- **Audit (Dec 5, ~08:50 MST).** Top points: (1) cost: the hand chain's total was ~380-420M frames (not 45M,
+  which is only its winning line), so the split chain's 1,128M is ~3x, and the hand chain used grading.
+  (2) ~25% of the split's forks went to directions that never moved (heads found ~200 frames into their fork:
+  right steps 3-10, down 3-5): drop a direction when its head stops moving, merge heads within a screen; remove
+  persistence (didn't make the winner). Acting: sent. (3) The respawn flag fires on the Norfair elevator (fork 792:
+  0 flagged saves before Norfair, 3,519 after), throwing Norfair saves out as heads; confirm and turn it off.
+  Acting: sent. (4) Four axes may not carry over to Zelda; try "spread out" heads (each next head farthest in
+  screens/place-graph hops from those chosen) offline on sp1's pools. (5) Design for a normal run: trigger = a
+  gained byte rises while frozen and holds; start = earliest save holding it; the run's own tally; the focused-chunk
+  slot runs split steps; stop on no chain-new places, never grading; video via checks/chain_route. (6) The haul
+  doesn't survive spending (blocks heads past the next missile door). ACK: 11 failed offline head rules, autochain
+  v2/ac5, sp1.biased rerun.

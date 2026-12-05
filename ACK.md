@@ -6,6 +6,11 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 5 morning: single-head chain rules dropped** (branch autochain, checks/head_rules.py): 11 grading-free
+  rules scored offline against the hand chain (newest-to-chain 2/6 best; furthest, furthest-from-starts, random,
+  nearest a gen9 wall, base latest/deepest/rarest place 0-1/6) and ac5's live newest-carry-record chain (wandered
+  to row 14). Replaced by the four-direction split. sp1.biased (unfair tally) rerun kept for the record only.
+
 - **Dec 5 midday: autochain head rules dropped** (branch autochain): "furthest holder of the run's best haul"
   and "furthest from every earlier start" chased the second missile tank (east/down); respawn filters by START
   presses or position jumps also removed item jingles and doors. Freeze-gated in-run layers (branch layers) stopped
