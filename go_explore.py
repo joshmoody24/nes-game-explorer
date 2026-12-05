@@ -1059,7 +1059,7 @@ def main():
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     chains = Chains(explorers.count, args.patience)
-    acquisitions, freeze_acquisitions = None, 0
+    acquisitions, freeze_acquisitions, freeze_bytes = None, 0, Counter()
     if settings.layers and not args.fresh_layers and not args.freeze_layers:
         acquisitions = Acquisitions()
         acquisitions.learn(archive, [e.partition(":")[0] for e in entries(settings.keep_more)])
@@ -1117,7 +1117,7 @@ def main():
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
                 **({"acquisitions": acquisitions.count, "acquisitions by byte": dict(acquisitions.by_byte.most_common(8)), "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if acquisitions else {}),
-                **({"freeze acquisitions": freeze_acquisitions, "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if args.freeze_layers else {}),
+                **({"freeze acquisitions": freeze_acquisitions, "freeze bytes": dict(freeze_bytes.most_common(10)), "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if args.freeze_layers else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1141,6 +1141,7 @@ def main():
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 freeze_acquisitions += segment.acquisitions
+                freeze_bytes.update(segment.acquired_bytes or [])
                 acquired = {}  # --layers: byte -> amount this try acquired
                 offered = []  # the places offered, in segment.found's order (--layers can change a find's layer)
                 for place, (state, length, held, position, look) in segment.found.items():

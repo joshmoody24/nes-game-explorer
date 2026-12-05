@@ -272,6 +272,7 @@ class Segment:
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
     acquisitions: int = 0  # --freeze-layers: gained bytes that rose while the game ignored input
+    acquired_bytes: list = None  # which ones
 
 
 def supplies(memory, settings):
@@ -335,7 +336,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     entries = [e.partition(">") for e in settings.acquire_bytes.split(",") if e]  # "byte>best": counts above the run's best when the run began
     acquire = np.array([int(b) for b, _, _ in entries]) if entries else None
     above = np.array([float(v or -1) for _, _, v in entries]) if entries else None
-    acquisitions = 0
+    acquisitions, acquired_bytes = 0, []
     died = False
     emulator.load(start_state)
     changed = None
@@ -405,6 +406,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if (acquire is not None and np.any((full_memory[acquire] > previous_memory[acquire]) & (full_memory[acquire] > above))
                     and frozen(emulator, state)):
                 acquisitions += 1
+                acquired_bytes.extend(int(b) for b in acquire[(full_memory[acquire] > previous_memory[acquire]) & (full_memory[acquire] > above)])
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or memory[GAME_MODE] == GAME_OVER
@@ -489,6 +491,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquisitions = acquisitions
+    segment.acquired_bytes = acquired_bytes
     return segment
 
 
