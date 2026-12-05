@@ -13,7 +13,9 @@ saves         one per save the archive kept, in the order found. row numbers a s
               whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
               children of (go_explore Archive.offer). supplies are float64s under hoarding (the list in hoardings).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
-              whole run, all chunks).
+              whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a
+              resumed try restarts from); player_x, player_y is the player's world position (explorers.world_position,
+              what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
               source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
@@ -53,7 +55,7 @@ TABLES = {
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
               "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
-              "found_by": "INTEGER"},
+              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER"},
@@ -81,6 +83,10 @@ def connect(file=DATABASE):
             key = f", PRIMARY KEY ({KEYS[table]})" if table in KEYS else ""
             connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ("
                                + ", ".join(f'"{n}" {t}' for n, t in columns.items()) + key + ")")
+            # Columns added since the file was made (appended at the end, NULL in older rows).
+            have = {r[1] for r in connection.execute(f"PRAGMA table_info({table})")}
+            for name in columns.keys() - have:
+                connection.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {columns[name]}')
         for name, on in INDEXES.items():
             connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     return connection

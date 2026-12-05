@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 from storage import StateStore
@@ -1022,7 +1022,8 @@ def main():
                         state = zlib.decompress(stored)
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
-                        journal.save(len(archive.places) - 1, frames, number, memory)
+                        player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
+                        journal.save(len(archive.places) - 1, frames, number, memory, player)
                         if stop_test and stop_test(emulator.view(state)):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
