@@ -2845,3 +2845,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   screens as trusted looks; anchors growth (watch per chunk). Still Metroid knowledge in search: `died` from
   GAME_OVER (race a generic "the game waited" later). Fixing 1-5 and the lost-try stats on branch review-fixes,
   each with a test.
+- **Audit (Dec 4, ~23:00 MST).** Top points: (1) the red-door inventory arm is broken by construction: resumed place
+  keys lack the inventory part, so every fork place is "new" (it tests forgetting the archive); and 4218 is max
+  missiles, 4217 held. Acting: sent to the reddoor agent (extend saved keys on resume, assert key widths). (2) The
+  bench score mostly measures retreading: armed saves already reach row 10; score only rows above that plus the
+  door mark; 4 vs 4 forks can't beat p ~0.03; Nov 25 needed far more frames. Acting: sent. (3) Seconds-long gen9
+  facts checks first: door-room saves' max vs held missiles (spending vs climbing), whether anything ever went up
+  column 13 past row 10 and how unarmed saves reached the door, misfiled-filter false positives, "new" places in
+  covered rooms (key mismatch). Acting: sent. (4) A skill test from only the top armed saves, separating climbing
+  from attention. Acting: sent. (5) ACK.md: listen/richer entries had landed under "Acknowledged"; moved, plus the
+  room_order bump. Its claim that long tries were dropped is wrong: built in since 43cfdcf.

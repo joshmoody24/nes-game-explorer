@@ -11,6 +11,15 @@ move to the bottom with the date.
   rung 2806 14/24 vs 17/24. Route length, map edge and cell freshness weightings were screened offline too, none
   reliable (never built). Replaced by depth-first chaining (--depth).
 
+- **Dec 4: "keep a save only where inputs do something" (branch listen) not raced yet.** Single 15M runs were too
+  noisy; parked behind the teleport fix and the red-door bench. Will race on fixed snapshots before the next full run.
+- **Dec 4: "richer" chain ground parked (branch richer).** Counting "carrying more than ever here" as new ground for
+  depth chains fired ~20x as often as real new places (energy ups and downs) and locked chains; a tighter form
+  (the run's best) still ~11x. Will revisit on the red-door bench.
+- **Dec 4 ~23:00: room_order "better visit" bump left as is.** A better visit at a known place (or a pruned place
+  coming back) moves its room to the newest end of room_order, though the comment says it isn't new; focused chunks
+  may keep revisited rooms looking busy. Not changed because it changes behaviour; to race with the next changes.
+
 ## Acknowledged
 - Dec 4 (Josh: "OK"): depth-first (--depth 1, patience 200) is the default; full run from power-on approved.
 - Dec 4 (Josh: "I okay both of those"):
@@ -66,8 +75,3 @@ move to the bottom with the date.
     rooms at chunk 0, the shaft coin flip).
 - Dec 4: relearn the hoard list every 250 frames per place (was 50).
 - Dec 4: no bespoke height heuristic from nudges (Josh's call).
-- **Dec 4: "keep a save only where inputs do something" (branch listen) not raced yet.** Single 15M runs were too
-  noisy; parked behind the teleport fix and the red-door bench. Will race on fixed snapshots before the next full run.
-- **Dec 4: "richer" chain ground parked (branch richer).** Counting "carrying more than ever here" as new ground for
-  depth chains fired ~20x as often as real new places (energy ups and downs) and locked chains; a tighter form
-  (the run's best) still ~11x. Will revisit on the red-door bench.
