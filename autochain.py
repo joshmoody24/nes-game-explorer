@@ -28,7 +28,7 @@ import hoard
 import spendables
 from forkbench import RUNS
 
-CANDIDATES_PROBED = 20  # candidates replayed to rule out dying frames, best first
+CANDIDATES_PROBED = 200  # candidates replayed to rule out dying frames, best first
 
 
 def haul(connection, run, state, emulator, rng):
@@ -107,7 +107,7 @@ def step(name, bench_name, frames, forks, workers):
     head = None
     for (run, row), v in order[:CANDIDATES_PROBED]:
         at, path = route(v[4], row)
-        if at != bench["save"]:
+        if at != bench["save"] or len(buttons) - 1 in path:  # START: a try presses it only when the game waits (a game over)
             continue
         emulator.load(start_state)
         for a in path:
