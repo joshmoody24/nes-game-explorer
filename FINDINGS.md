@@ -2813,3 +2813,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   28-29; an earlier 4 x 3M (4 min): gapless 14, 14, 30, 30, highest 28-30. Every fork stops at the row 10/9 line in
   column 13, gen9's own top: the bench reproduces the wall. Run it: `python forkbench.py race reddoor-trip <arms>
   --frames 5e6 --seeds 1-4 --workers 3 --parallel 2` (each fork ~1.4 GB; 6 workers per fork thrashed at a 9 GB cap).
+  Untrimmed (`reddoor-whole`, 366,687 saves after resume pruning; ~4 GB per fork with 2 workers, so 2 forks x 3M
+  frames in 4.5 min): gapless 13, 13, highest 28-29, door 0/2. Same wall.
+- **Hoarding machinery on main:** learned hoarding (hoard.py, keep_more relearned in go_explore) is on and is what gen9
+  runs; `--keep-more`, `--inventory-bytes` and `--kit-pool` still parse. climb.py (the Nov 25 layers) is stale: it passes
+  `--record` and `--stop-after-stall`, which go_explore no longer has. Nothing makes a new hoard-byte record a new
+  place or layer today.
