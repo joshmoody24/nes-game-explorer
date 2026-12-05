@@ -55,7 +55,21 @@ def walls():
     return [pos[p] for p in ranked], [(tried[p], found[p]) for p in ranked]
 
 
+def base_knowledge():
+    """Per place of the base archive (snapshot run 52): when it was first found, its shortest route from power-on
+    (steps), and how many base saves stand there."""
+    first, depth, visits, length = {}, {}, collections.Counter(), {}
+    for row, place, f, route_from, tail in c.execute("SELECT row, place, found_at_frames, route_from, tail FROM saves WHERE run = 52 ORDER BY row"):
+        length[row] = (length.get(route_from, 0) if route_from is not None else 0) + len(tail or b"")
+        first[place] = min(f, first.get(place, f)) if f is not None else first.get(place, 0)
+        depth[place] = min(length[row], depth.get(place, length[row]))
+        visits[place] += 1
+    return first, depth, visits
+
+
 def main():
+    first, depth, visits = base_knowledge()
+    print("base places:", len(first))
     wall_positions, wall_counts = walls()
     print("gen9 walls (x, y; tries, productive):", list(zip(wall_positions, wall_counts)))
     rng = np.random.default_rng(0)
@@ -77,6 +91,10 @@ def main():
             "furthest from every start": max(keys, key=lambda k: min(abs(pool[k][0] - x) + abs(pool[k][1] - y) for x, y in starts)),
             "random holder": keys[rng.integers(len(keys))],
             "nearest a gen9 wall": min(keys, key=lambda k: min(abs(pool[k][0] - x) + abs(pool[k][1] - y) for x, y in wall_positions)),
+            # Places the base never reached count as newest / deepest / rarest.
+            "base's latest-found place": max(keys, key=lambda k: (first.get(pool[k][2], float("inf")), pool[k][3])),
+            "base's deepest place": max(keys, key=lambda k: (depth.get(pool[k][2], float("inf")), pool[k][3])),
+            "base's rarest place": min(keys, key=lambda k: (visits.get(pool[k][2], 0), -pool[k][3])),
         }
         line = []
         for rule, pick in picks.items():
