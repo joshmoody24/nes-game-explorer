@@ -200,7 +200,7 @@ class Segment:
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
-    anchors: dict = None  # looks first seen on this try after a room load: look -> origin (position minus scroll)
+    anchors: dict = None  # looks first seen on this try with the camera still or settled after a room load: look -> origin (position minus scroll)
 
 
 def supplies(memory, settings):
@@ -289,8 +289,25 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = pick()
     stale = 0
     idle_steps = 0
-    respawning = settling = 0
+    respawning = settling = still = 0
+    lost = False
     new_anchors = {}
+    anchors = {} if anchors is None else anchors
+
+    def sighted(look, position, scroll):
+        """Notes a look at position: the origin its first sighting gives when that was within a screen of here, else
+        None. A look seen farther away is one many rooms share (a door transition's screen looked the same in four
+        rooms) and is never trusted again (FINDINGS "Places hint, offline": wrong snaps 257 of 1,111 -> 1 of 721)."""
+        here = tuple(p - s for p, s in zip(position, scroll))
+        if look not in anchors:
+            new_anchors[look] = anchors[look] = here
+            return None
+        origin = anchors[look]
+        if origin is not None and all(abs(o - h) <= SCREEN for o, h in zip(origin, here)):
+            return origin
+        if origin is not None:
+            new_anchors[look] = anchors[look] = None
+        return None
     history = start_place[1] if start_place[0] == "screen" else ()
     # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
     # far the camera moved since its picture cell began, so a stretch that looks the same throughout (a shaft of
@@ -339,10 +356,21 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # menu, and play resumed from the menu's scroll: the corridor tracked ~430 px off (FINDINGS "Two
                 # tracking bugs"; before, 171 tracked screens for one room).
                 move = tuple(s - p for s, p in zip(scroll, previous_scroll))
-                respawning = 0 if any(move) and not room_load(previous_scroll, scroll) else respawning - 1
+                landed = any(move) and not room_load(previous_scroll, scroll)
+                respawning = 0 if landed else respawning - 1
                 position = tuple(scroll)
+                # Where play resumes is the game's choice (Metroid: the area's entrance, not the run's start), so the
+                # landing is placed by its look where that look was seen still before; the scroll alone filed gen9's
+                # Norfair respawns 19 screens off, a second copy of Brinstar and Norfair (FINDINGS "Respawn copies").
+                origin = anchors.get(background(emulator.nametable(state), scroll)[1]) if landed and anchors else None
+                if origin is not None:
+                    position = tuple(o + s for o, s in zip(origin, scroll))
+                lost = lost or (landed and origin is None)  # an unplaced landing's looks would be filed in the wrong place
             else:
                 position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            still = still + 1 if scroll == previous_scroll else 0
+            if still == SETTLE_STEPS and not respawning and not lost:
+                sighted(background(emulator.nametable(state), scroll)[1], position, scroll)
             # After this step's move and any respawn: closing first counted the step's move twice, and the respawn
             # window overwrote snaps (code review, Dec 4).
             if settings.loop_close and room_load(previous_scroll, scroll):
@@ -352,22 +380,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 if not settling:
                     # Loop closure as a hint: a person entering a room recognises it, but dead reckoning stays in
                     # charge. A settled screen's sprite-free look snaps the position back to its first sighting only
-                    # from within a screen of it; a look seen farther away is one many rooms share (a door
-                    # transition's screen looked the same in four rooms) and is never trusted again (FINDINGS
-                    # "Places hint, offline": wrong snaps 257 of 1,111 -> 1 of 721).
-                    look = background(emulator.nametable(state), scroll)[1]
-                    here = tuple(p - s for p, s in zip(position, scroll))
-                    known_look = anchors is not None and look in anchors
-                    origin = anchors[look] if known_look else None
-                    if not known_look:
-                        new_anchors[look] = here
-                        if anchors is not None:
-                            anchors[look] = here
-                    elif origin is not None and all(abs(o - h) <= SCREEN for o, h in zip(origin, here)):
+                    # from within a screen of it (see sighted).
+                    origin = sighted(background(emulator.nametable(state), scroll)[1], position, scroll)
+                    if origin is not None:
                         position = tuple(o + s for o, s in zip(origin, scroll))
                         respawning = 0
-                    elif origin is not None:
-                        new_anchors[look] = anchors[look] = None
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
