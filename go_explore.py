@@ -776,6 +776,7 @@ def parse_arguments():
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
+    parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
@@ -988,10 +989,10 @@ def main():
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
-    stop_test = None
-    if args.stop_when:
-        from bench import WALLS
-        stop_test = WALLS[args.stop_when][1]
+    watch = None
+    if args.stop_when or args.mark:
+        from bench import Watch
+        watch = Watch(args.stop_when, args.mark)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
@@ -1032,7 +1033,7 @@ def main():
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
-                        if stop_test and stop_test(emulator.view(state)):
+                        if watch and watch.see(emulator.view(state), frames):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
@@ -1096,7 +1097,7 @@ def main():
         metrics.write(json.dumps(final) + "\n")
     event = json.loads((run_dir / "event.json").read_text()) if (run_dir / "event.json").exists() else None
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
-                       "goal passed": (run_dir / "goal.steps").exists()}
+                       "goal passed": (run_dir / "goal.steps").exists()} | ({"watch": watch.summary()} if watch else {})
     if args.stop_new_rooms:
         outcome |= {"through": event is not None, "through at frames": event and event["frames"],
                     "new rooms": event["new rooms"] if event else [], "ladder": ladder}

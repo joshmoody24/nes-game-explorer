@@ -7,10 +7,11 @@ from pathlib import Path
 
 from emulator import Emulator
 from explorers import ROM
-from metroid import MAP_X, MAP_Y, ROOM_Y, at
+from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, ROOM_Y, at
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
+armed = lambda v: brinstar(v) and int(v[at(CURRENT_MISSILES)]) >= 5  # a red door takes 5 missile hits
 SHAFT = {(14, 6), (15, 6), (16, 6), (17, 6), (18, 6), (19, 6), (18, 7), (19, 7), (18, 8)}
 WALLS = {
     "kraid-fight":    ("cache/kraid-honest-farmed.state", lambda v: v[at(0x687B)] & 3),
@@ -53,7 +54,52 @@ WALLS = {
     "shaft-top":      ("cache/shaft-top13.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
     # Standing armed (10 missiles, 99 energy) in the room beside the Long Beam's red door, from the Nov 30 run ac-m4.
     "long-beam-door": ("cache/door-armed.state", lambda v: int(v[at(0x6878)]) & 0x04),
+    # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
+    "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
 }
+# Per-save scores for --mark (go_explore), kept as a gapless ladder (see Watch). red-door: 16 px rungs above the floor of
+# map row 11 (the first missile tank's row), for saves holding 5 missiles; the door room is about rung 90-105.
+SCORES = {"red-door": lambda v: (12 * 240 - int(v[MAP_Y]) * 240 - int(v[ROOM_Y])) // 16 if armed(v) else None}
+
+
+LADDER_GAP = 3  # as go_explore's fork ladder
+
+
+class Watch:
+    """What a run's new saves passed, by the grading lens (never shown to the explorer): the --stop-when wall, the --mark
+    wall, and the mark's score as a gapless ladder (one misfiled save, e.g. a map row read a row off, can't score a climb)."""
+
+    def __init__(self, stop_when=None, mark=None):
+        self.stop = WALLS[stop_when][1] if stop_when else None
+        self.mark = WALLS[mark][1] if mark else None
+        self.score = SCORES.get(mark)
+        self.passed_at = self.marked_at = None
+        self.rungs = {}  # rung -> frames when first reached
+
+    def see(self, view, frames):
+        """A new save's memory view, at the run's frame count: whether it passes the stop wall."""
+        if self.mark and self.marked_at is None and self.mark(view):
+            self.marked_at = frames
+        rung = self.score(view) if self.score else None
+        if rung is not None and rung >= 0:
+            self.rungs.setdefault(rung, frames)
+        passed = bool(self.stop and self.stop(view))
+        if passed and self.passed_at is None:
+            self.passed_at = frames
+        return passed
+
+    def summary(self):
+        return {"passed at frames": self.passed_at, "marked at frames": self.marked_at, "gapless": self.gapless(),
+                "highest": max(self.rungs, default=-1) + 1, "frames at each rung": [self.rungs[k] for k in sorted(self.rungs)]}
+
+    def gapless(self):
+        """The top of the climb from the lowest rung reached, skipping at most LADDER_GAP rungs at a time."""
+        top = None
+        for k in sorted(self.rungs):
+            if top is not None and k - top > LADDER_GAP:
+                break
+            top = k + 1
+        return top or 0
 BOSS_HP, BOSS_FLAG = 0x040B, 0x040F  # enemy slot 0's health and mini-boss flag (bit 6): diagnostic only
 
 
