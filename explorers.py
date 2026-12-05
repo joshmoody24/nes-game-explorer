@@ -333,7 +333,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     emulator.load(start_state)
     _highest = emulator.memory(start_state) if _highest is None else np.maximum(_highest, emulator.memory(start_state))
     # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle).
-    acquired, probe_frames = [], 0
+    acquired, probe_frames, rose = [], 0, np.zeros(0, int)
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -398,11 +398,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
-            rose = np.flatnonzero(full_memory > _highest)
-            if len(rose) and np.count_nonzero(changed) <= QUIET_CHANGES:
+            # The pickup's own step is loud (131 bytes changed at the Morph Ball's): the freeze shows from the next.
+            rose, rose_before = np.flatnonzero(full_memory > _highest), rose
+            candidates = np.union1d(rose, rose_before)
+            if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
                 if frozen(emulator, state):
-                    acquired += [(int(b), int(full_memory[b])) for b in rose]
+                    acquired += [(int(b), int(full_memory[b])) for b in candidates]
+                rose = rose[:0]
             _highest = np.maximum(_highest, full_memory)
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
