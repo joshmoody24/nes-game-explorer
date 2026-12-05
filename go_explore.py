@@ -912,6 +912,7 @@ def prepare_run_dir(args, settings, connection):
 
 
 
+FREEZE_WATCH_EVERY_FRAMES = 500_000  # --freeze-layers relearns its watch list this often (cheap: tally and supplies)
 FRESH_EVERY_FRAMES = 1_500_000  # --fresh-layers: a new layer this often (the hand chain's steps were 6M frames x 8 forks)
 FRESH_HEADS_FROM = 200  # --fresh-layers: the latest new map places a layer's head is chosen among
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
@@ -951,6 +952,22 @@ def carried(held, old, new):
     ones (all-inf made every pruned place unbeatable, even by a save holding more of an old byte; code review, Dec 4)."""
     value = dict(zip(old, held))
     return tuple(value.get(e, math.inf) for e in new)
+
+
+def freeze_watch(archive, settings):
+    """--freeze-layers' watch list, "byte>best" per byte: the rarer-changing half (ties and a lone byte kept) of the
+    gained-kind hoarded bytes (hoard.kinds), each with the most any live save holds. Counters that only go up (1921,
+    4524) also rise while the picture holds still and input does nothing (a game over), 40-66 times per 2M frames;
+    items, tanks and capacity change rarely. Relearned as the run goes: a fresh run's tally is empty at first."""
+    if not archive.tally or not archive.tally["steps"]:
+        return ""
+    names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+    rate, gained, _ = hoard.kinds(archive.tally)
+    watched = [b for b in names if int(b) < len(gained) and gained[int(b)]]
+    cut = np.median([rate[int(b)] for b in watched]) if watched else 0
+    watched = [b for b in watched if rate[int(b)] <= cut]
+    live = [i for i in range(len(archive.places)) if archive.active[i] and len(archive.supplies[i]) == len(names)]
+    return ",".join(f"{b}>{max((archive.supplies[i][names.index(b)] for i in live), default=-1):g}" for b in watched)
 
 
 def relearn_keep(archive, settings, explorers, emulator):
@@ -1044,17 +1061,8 @@ def main():
     gaps = []
     tries_finished = 0
     recordings = Recordings()
-    if args.freeze_layers:  # the gained-kind hoarded bytes (hoard.kinds), watched by the workers
-        names = [e.partition(":")[0] for e in entries(settings.keep_more)]
-        gained = hoard.kinds(archive.tally)[1] if archive.tally and archive.tally["steps"] else np.zeros(0, bool)
-        rate = hoard.kinds(archive.tally)[0] if archive.tally and archive.tally["steps"] else np.zeros(0)
-        watched = [b for b in names if int(b) < len(gained) and gained[int(b)]]
-        # The rarer-changing half: counters that only go up (1921, 4524) also rise while the picture holds still and
-        # input does nothing (a game over), 40-66 times per 2M frames; items, tanks and capacity change rarely.
-        cut = np.median([rate[int(b)] for b in watched]) if watched else 0
-        watched = [b for b in watched if rate[int(b)] < cut]
-        best = {b: max((archive.supplies[i][names.index(b)] for i in range(len(archive.places)) if archive.active[i] and len(archive.supplies[i]) == len(names)), default=-1) for b in watched}
-        settings = dataclasses.replace(settings, acquire_bytes=",".join(f"{b}>{best[b]:g}" for b in watched))
+    if args.freeze_layers:
+        settings = dataclasses.replace(settings, acquire_bytes=freeze_watch(archive, settings))
         print(f"freeze layers: watching {settings.acquire_bytes}", flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 
@@ -1075,6 +1083,7 @@ def main():
 
     fresh_heads, fresh_at, fresh_finds = {}, 0, deque(maxlen=FRESH_HEADS_FROM)  # --fresh-layers
     layer_tries = [0, 0]  # tries chosen, of them from a save in layer 1 or more
+    watch_at = 0  # --freeze-layers: when its watch list was last relearned
 
     def fresh_layer():
         """--fresh-layers: a fresh layer from the newest frontier: among the latest new map places, the newest save no
@@ -1210,6 +1219,8 @@ def main():
                 head = fresh_layer()
                 if head is not None:
                     print(f"fresh layer {fresh_heads[archive.places[head]]} from save {archive.rows[head]} at {frames} frames", flush=True)
+            if args.freeze_layers and frames - watch_at > FREEZE_WATCH_EVERY_FRAMES:
+                explorers.acquire_bytes, watch_at = freeze_watch(archive, settings), frames
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 journal.hoarding(archive.hoarded, frames)

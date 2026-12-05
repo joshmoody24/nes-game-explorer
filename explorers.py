@@ -587,7 +587,9 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates, acquire_bytes = task
+        if acquire_bytes != settings.acquire_bytes:
+            settings = dataclasses.replace(settings, acquire_bytes=acquire_bytes)
         if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
             settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
         for place, visit in updates:
@@ -621,6 +623,7 @@ class Explorers:
         self._anchors_sent = [0] * count
         self.count = count
         self.keep_more = settings.keep_more
+        self.acquire_bytes = settings.acquire_bytes  # --freeze-layers' watch list, sent with every task
 
     def relearned(self, keep_more):
         """Workers hoard keep_more from their next task on, catching up on the main process's rebuilt log from its start."""
@@ -636,7 +639,7 @@ class Explorers:
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors))
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors, self.acquire_bytes))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
