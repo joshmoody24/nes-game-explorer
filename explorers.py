@@ -22,7 +22,7 @@ from multiprocessing.connection import wait
 import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import Emulator
+from emulator import Emulator, button_mask
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
@@ -241,6 +241,24 @@ STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FIN
 # try that ends inside one finds nothing new, so the lineage would stop there.
 LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
 RESPAWN_STEPS = 200  # at most this many steps after START from an idle screen before play counts as back (see explore)
+PROBES = (button_mask("LEFT"), button_mask("RIGHT", "A"))  # two different inputs a listening game tells apart
+LISTEN_STEPS, LISTEN_SLACK = 4, 2  # steps each probe runs; bytes that may differ anyway (a random generator mixing in input)
+
+
+def listens(emulator, state):
+    """Whether the game reacts to input at state: two different short inputs leave different memory. A game-over screen,
+    a death or a door transition doesn't, and a save there isn't a place: chains kept starting from game-over saves,
+    whose every try died (82% of gen8's first chunk's chain tries; audit, Dec 4 ~19:30). Puts the emulator back."""
+    ends = []
+    for probe in PROBES:
+        emulator.load(state)
+        for _ in range(LISTEN_STEPS):
+            emulator.run(probe, FRAMES_PER_STEP)
+        ends.append(emulator.memory().copy())
+    emulator.load(state)
+    return np.count_nonzero(ends[0] != ends[1]) > LISTEN_SLACK
+
+
 IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
@@ -290,6 +308,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     stale = 0
     idle_steps = 0
     respawning = settling = 0
+    probes = 0  # listens() checks, whose frames count against the budget like a try's
     new_anchors = {}
     history = start_place[1] if start_place[0] == "screen" else ()
     # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
@@ -392,8 +411,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         held = supplies(memory, settings)
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-        if not (scrolling and respawning) and not any(beats(rival, (held, length)) for rival in rivals):  # menus during a respawn: no real place
-            found[place] = (state, length, held, tuple(position) if scrolling else None)
+        keeps = not (scrolling and respawning) and not any(beats(rival, (held, length)) for rival in rivals)  # menus during a respawn: no real place
+        listening = None  # asked at most once a step, only when something would be kept
+        if keeps:
+            listening, probes = listens(emulator, state), probes + 1
+            if listening:
+                found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
             stale = 0
@@ -427,11 +450,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
-                        found[value_place] = (state, length, held, tuple(position) if scrolling else None)
+                        if listening is None:
+                            listening, probes = listens(emulator, state), probes + 1
+                        if listening:
+                            found[value_place] = (state, length, held, tuple(position) if scrolling else None)
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
-    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
+    segment = Segment(start, found, progress, (step + 1 + probes * len(PROBES) * LISTEN_STEPS) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     return segment
