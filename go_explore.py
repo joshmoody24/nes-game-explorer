@@ -55,7 +55,6 @@ RUNS = Path("runs")
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a resumed place, whose path is unknown, below any place with one
 MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
-CHECKPOINT_EVERY_SECONDS = 300
 RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz (training data, see experience.py)
 
 
@@ -571,12 +570,15 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
             archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
 
 
-def archive_from_facts(connection, run, settings, emulator, store):
+def archive_from_facts(connection, run, settings, emulator, store, focus_share=0.0, fork=None):
     """
     A run's archive rebuilt from its facts (facts.py), as resumed_archive rebuilds one from a checkpoint: its live saves
     offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
     that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
     States are copied into a new store at store.
+    focus_share: only the live saves in this share of rooms by latest find (Archive.room_order), counting rooms that
+    hold live saves (a focused chunk, run.py); the other live saves are left out, neither retired nor known.
+    fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
     """
     query = lambda sql: connection.execute(sql, (run,)).fetchall()
     hoardings = dict(query("SELECT id, list FROM hoardings WHERE run = ?"))
@@ -612,6 +614,21 @@ def archive_from_facts(connection, run, settings, emulator, store):
         inherited[row] = [0] * 4 if j is None else [a + b for a, b in zip(counts(j, math.inf if found_at is None else found_at, row), inherited[j])]
         history[row] = [a + b for a, b in zip(counts(row), inherited[row])]
 
+    # Rooms by latest activity, as offer orders them: a room moves to the end at each new map place found there.
+    order, activity = {}, 0
+    for row, s in saves.items():
+        if s["replaces"] is None and not is_record(place[row]):
+            activity += 1
+            order.pop(room_of(place[row]), None)
+            order[room_of(place[row])] = activity
+    left_out = set()
+    if focus_share:
+        held = {room_of(place[row]) for row in candidates}
+        rooms = [r for r in held if r not in order] + [r for r in order if r in held]  # rooms without a new place: oldest
+        focused = set(rooms[int(len(rooms) * (1 - focus_share)):])
+        left_out = {row for row in candidates if room_of(place[row]) not in focused}
+        candidates = [row for row in candidates if row not in left_out]
+
     rows, candidate = list(saves), set(candidates)
     position_of = {row: k for k, row in enumerate(rows)}
     stateless = [place[row] for row in rows if row not in candidate]
@@ -620,7 +637,7 @@ def archive_from_facts(connection, run, settings, emulator, store):
     live = [row for row in candidates if position_of[row] in kept]
     live_set = set(live)
 
-    archive = Archive(states=StateStore(store), run=run)
+    archive = Archive(states=StateStore(store), run=fork or run)
     archive.hoarded = current
     archive.tally = saved_tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
     for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):
@@ -646,20 +663,15 @@ def archive_from_facts(connection, run, settings, emulator, store):
                           lambda: supplies(emulator.memory(unpack(state)), settings))
         archive.generation = s["generation"]
         look = s["look"] if s["look"] is not None else sprite_look(emulator.view(unpack(state)))  # the start save has none
-        archive.offer(place[row], None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
-                      style=s["style"], stored=state, look=look, supersede=False, row=row)
+        if not archive.offer(place[row], None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
+                             style=s["style"], stored=state, look=look, supersede=False, row=row):
+            archive.retired_rows.append(row)  # beaten by a save offered before it
+            continue
         new_index[row] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(s["parent"], -1)
         for name, count in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
             getattr(archive, name)[-1] = count
 
-    # Rooms by latest activity, as offer orders them: a room moves to the end at each new map place found there.
-    order, activity = {}, 0
-    for row, s in saves.items():
-        if s["replaces"] is None and not is_record(place[row]):
-            activity += 1
-            order.pop(room_of(place[row]), None)
-            order[room_of(place[row])] = activity
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
     archive.activity = max(archive.activity, activity)
     lengths = {}
@@ -667,7 +679,7 @@ def archive_from_facts(connection, run, settings, emulator, store):
         route_from, tail = s["route_from"], s["tail"]
         lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[route_from] if route_from is not None else 0) + len(tail))
     for row in saves:
-        if row not in live_set:
+        if row not in live_set and row not in left_out:
             held = carried(stored_supplies(saves[row]), entries(hoardings.get(saves[row]["hoarding"], current)), entries(current))
             archive.remember(place[row], (held, lengths[row]))
     return archive
@@ -713,20 +725,11 @@ class Recordings:
                  actions=np.frombuffer(bytes(self.actions), np.uint8), offsets=np.array(self.offsets))
 
 
-def checkpoint(run_dir, archive, segment_log, recordings, emulator):
-    """
-    Plain data only, so a checkpoint loads without this module. segments.npz has one row per segment:
-    the archive index it started from, how many new places it added, and its frames.
-    """
+def checkpoint(run_dir, archive):
+    """The archive as plain data (checkpoints.py), for --checkpoint: tests compare it with what the facts rebuild."""
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
     data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name not in ("routes", "cached_pools")}
-    # Level 0 (stored): the states are already compressed one by one, and recompressing them took ~150 s per save on a
-    # 975K-save archive, with every worker idle; stored is ~13% bigger and takes ~14 s.
-    checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()}, level=0 if archive.states_compressed else 1)
-    checkpoints.save(run_dir / "places.pkl.z", archive.places + list(archive.known))  # small: what run.py reads to judge a chunk
-    np.savez(run_dir / "segments.npz", **{name: np.array(values) for name, values in segment_log.items()})
-    recordings.save(run_dir / "trajectories.npz")
-    save_furthest(run_dir, archive, emulator)
+    checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, **archive.routes.as_data()}, level=0)
 
 
 FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
@@ -788,6 +791,8 @@ def parse_arguments():
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
+    parser.add_argument("--checkpoint", action="store_true", help="also write the archive as checkpoint.pkl.z (tests compare it with what the facts rebuild)")
+    parser.add_argument("--focus-share", type=float, default=0.0, help="with --resume <run id>: only the saves in this share of rooms by latest find (a focused chunk, run.py)")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
         flag = "--" + setting.name.replace("_", "-")
@@ -914,9 +919,8 @@ def main():
     connection = facts.connect(args.facts)
     states.use(connection)
     resumed_run = int(args.resume) if args.resume and args.resume.isdigit() else None
-    if resumed_run is not None:
-        assert args.run_id in (None, resumed_run), "--resume <run id> continues that run"
-        args.run_id = resumed_run
+    if resumed_run is not None and args.run_id is None:
+        args.run_id = resumed_run  # continues that run (with another --run-id: a fork of it)
     if args.run_id is None:
         kind, detail = start_of(args)
         run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name, settings=config,
@@ -928,7 +932,8 @@ def main():
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = (archive_from_facts(connection, run, settings, emulator, args.store or run_dir / "states.bin") if resumed_run is not None else
+        archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.store or run_dir / "states.bin", args.focus_share,
+                                      fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], args.store, args.own_store, run,
                                    fork=bool(args.stop_new_rooms)))
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
@@ -952,7 +957,7 @@ def main():
     rng = np.random.default_rng(args.seed)
     frames = 0
     gaps = []
-    segment_log = {"start": [], "new_places": [], "frames": []}
+    tries_finished = 0
     recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
@@ -984,7 +989,7 @@ def main():
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
             assign(worker_index)
-    started = last_log = last_checkpoint = time.perf_counter()
+    started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
     stop_test = None
@@ -1051,10 +1056,8 @@ def main():
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
                     recordings.add(segment)
-                segment_log["start"].append(segment.start)
-                segment_log["new_places"].append(new_places)
-                segment_log["frames"].append(segment.frames)
-                if (args.max_frames and frames >= args.max_frames) or (args.segments and len(segment_log["start"]) >= args.segments):
+                tries_finished += 1
+                if (args.max_frames and frames >= args.max_frames) or (args.segments and tries_finished >= args.segments):
                     deadline = time.perf_counter()
                     break
                 assign(worker_index)
@@ -1070,11 +1073,6 @@ def main():
                 metrics.write(json.dumps(line) + "\n")
                 metrics.flush()
                 last_log = now
-            # Not when the run ends within an interval anyway: a 1M-save checkpoint stalls every worker for 35-90 s,
-            # and a 10-minute chain chunk took one at 5 minutes and another at 10.
-            if not args.stop_new_rooms and now - last_checkpoint > CHECKPOINT_EVERY_SECONDS and deadline - now > CHECKPOINT_EVERY_SECONDS:
-                checkpoint(run_dir, archive, segment_log, recordings, emulator)
-                last_checkpoint = now
     explorers.close()
     for queue in start_paths:  # chosen, but the chunk ended first
         for _, pool, start, number, chosen_at in queue:
@@ -1085,7 +1083,10 @@ def main():
                   "frames at each rung": [rungs[k] for k in sorted(rungs)]}
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
-        checkpoint(run_dir, archive, segment_log, recordings, emulator)
+        save_furthest(run_dir, archive, emulator)
+        recordings.save(run_dir / "trajectories.npz")
+    if args.checkpoint:
+        checkpoint(run_dir, archive)
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)

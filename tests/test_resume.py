@@ -15,7 +15,7 @@ FLAGS = "--start-state cache/power-on.state --seed 1".split()
 
 def explore(run, minutes, *extra):
     shutil.rmtree(f"runs/{run}", ignore_errors=True)
-    subprocess.run(["python", "-u", "go_explore.py", run, "--minutes", str(minutes), "--workers", "2", *FLAGS, *extra],
+    subprocess.run(["python", "-u", "go_explore.py", run, "--minutes", str(minutes), "--workers", "2", "--checkpoint", *FLAGS, *extra],
                    check=True, capture_output=True)
 
 
@@ -47,7 +47,7 @@ def test_resume_matches_the_states(run):
 
 def test_a_resumed_run_keeps_going(run):
     explore("test-resumed", 0.2, "--resume", run)
-    places = [p for p in go_explore.checkpoints.load("runs/test-resumed/places.pkl.z") if p is not None]
+    places = [p for p in checkpoints.load("runs/test-resumed/checkpoint.pkl.z", raw_states=False)["places"] if p is not None]
     assert len(set(places)) > 50
 
 

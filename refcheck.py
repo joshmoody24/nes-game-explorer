@@ -2,8 +2,8 @@
 Fingerprint of a run's archive, for exact before/after comparisons. With no run named, makes the reference run refA
 and checks it against REFERENCE: a change that shouldn't alter what the explorer does must leave it unchanged.
 
-Usage: python refcheck.py           (runs refA, ~2 minutes, and checks it)
-       python refcheck.py <run>     (prints that run's fingerprint)
+Usage: python refcheck.py              (runs refA, ~2 minutes, and checks it)
+       python refcheck.py <run id>     (prints that facts run's fingerprint)
 """
 import hashlib
 import os
@@ -11,7 +11,6 @@ import subprocess
 import tempfile
 import sys
 
-import checkpoints
 import facts
 import states
 
@@ -28,24 +27,28 @@ REFERENCE = "590 saves 4dc6d22437a41c84"  # Dec 4: depth-first is the default (M
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 
-def fingerprint(run):
-    saved = checkpoints.load_run(run)
+def fingerprint(connection, run):
+    """Every save in the order found: its place and its state (none once retired)."""
     digest = hashlib.sha256()
-    for state, place in zip(saved["states"], saved["places"]):
-        digest.update(state)
-        digest.update(repr(place).encode())
-    return f"{len(saved['states'])} saves {digest.hexdigest()[:16]}"
+    count = 0
+    for place, state in connection.execute("SELECT s.place, st.state FROM saves s LEFT JOIN states st ON st.run = s.run AND st.row = s.row "
+                                           "WHERE s.run = ? ORDER BY s.row", (run,)):
+        digest.update(states.unpack(state) if state else b"")
+        digest.update(place.encode())
+        count += 1
+    return f"{count} saves {digest.hexdigest()[:16]}"
 
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        print(sys.argv[1], fingerprint(sys.argv[1]))
+        print(sys.argv[1], fingerprint(facts.connect(), int(sys.argv[1])))
         sys.exit()
     subprocess.run(["rm", "-rf", "runs/refA"], check=True)
     with tempfile.TemporaryDirectory() as scratch:
         subprocess.run(["python", "-u", "go_explore.py", *REFERENCE_RUN], check=True, capture_output=True,
                        env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{scratch}/facts.sqlite"})
-        states.use(facts.connect(f"{scratch}/facts.sqlite"))  # the dictionaries its states are packed with
-        found = fingerprint("refA")
+        connection = facts.connect(f"{scratch}/facts.sqlite")
+        states.use(connection)  # the dictionaries its states are packed with
+        found = fingerprint(connection, 1)
     print(f"refA {found}: {'unchanged' if found == REFERENCE else 'CHANGED (expected ' + REFERENCE + ')'}")
     sys.exit(found != REFERENCE)

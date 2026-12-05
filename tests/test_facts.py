@@ -1,4 +1,7 @@
-"""A run's facts (facts.py) rebuild the archive its checkpoint holds: resuming from either gives the same archive."""
+"""
+A run's facts (facts.py) rebuild the archive go_explore held when a chunk ended, over a chain as run.py makes it: a
+chunk, a focused chunk, and a chunk resuming the whole run from its facts.
+"""
 import os
 import shutil
 import subprocess
@@ -6,71 +9,85 @@ import subprocess
 import numpy as np
 import pytest
 
-import checkpoints
 import facts
 import go_explore
 import states
 from emulator import Emulator
 from explorers import ROM, Settings
 
+FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1", "--checkpoint"]
+CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn
+         ("test-facts-f0", ["--max-frames", "400000", "--workers", "2", "--seed", "2", "--chunk", "1", "--resume", "1", "--focus-share", "0.3"]),
+         ("test-facts-c1", ["--max-frames", "400000", "--workers", "2", "--seed", "3", "--chunk", "2", "--resume", "1"])]
+
 
 @pytest.fixture(scope="module")
-def run(tmp_path_factory):
+def chain(tmp_path_factory):
+    """After each chunk: (the archive it ended with, its run's archive rebuilt from the facts then, the rows with a
+    state then)."""
     database = tmp_path_factory.mktemp("facts") / "explorer.sqlite"
-    shutil.rmtree("runs/test-facts", ignore_errors=True)
-    subprocess.run(["python", "-u", "go_explore.py", "test-facts", "--minutes", "3", "--max-frames", "1500000", "--workers", "4", "--start-state",
-                    "cache/power-on.state", "--seed", "1", "--facts", str(database), "--purpose", "test"], check=True, capture_output=True)
-    yield "test-facts", database
-    states.use(None)  # back to the tests' database for the dictionaries
-    shutil.rmtree("runs/test-facts", ignore_errors=True)
-
-
-def both(run, tmp_path):
-    name, database = run
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     connection = facts.connect(database)
+    facts.new_run(connection, "test chain")
     states.use(connection)  # the run's dictionaries
-    from_checkpoint = go_explore.resumed_archive([name], Settings(), emulator)
-    from_facts = go_explore.archive_from_facts(connection, 1, Settings(), emulator, tmp_path / "states.bin")
-    return from_checkpoint, from_facts, connection
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    archives = []
+    for folder, flags in CHAIN:
+        shutil.rmtree(f"runs/{folder}", ignore_errors=True)
+        subprocess.run(["python", "-u", "go_explore.py", folder, "--minutes", "3", *FLAGS, *flags, "--facts", str(database)],
+                       check=True, capture_output=True)
+        ended = go_explore.resumed_archive([folder], Settings(), emulator, run=1)  # live saves, with their facts rows
+        rebuilt = go_explore.archive_from_facts(connection, 1, Settings(), emulator, tmp_path_factory.mktemp("store") / "states.bin")
+        archives.append((ended, rebuilt, {row for row, in connection.execute("SELECT row FROM states")}))
+    yield archives, connection
+    states.use(None)  # back to the tests' database for the dictionaries
+    for folder, _ in CHAIN:
+        shutil.rmtree(f"runs/{folder}", ignore_errors=True)
 
 
-def test_facts_rebuild_the_checkpoints_archive(run, tmp_path):
-    a, b, connection = both(run, tmp_path)
-    assert len(a.places) > 200 and connection.execute("SELECT count(*) FROM hoardings").fetchone()[0] > 1  # relearned (each relearn waits 1M frames)
+def same_saves(a, b, rows, skip=()):
+    """a's and b's saves at these facts rows agree on everything a resume keeps (but skip)."""
+    at_a, at_b = ({row: i for i, row in enumerate(x.rows)} for x in (a, b))
+    pick = lambda x, at, f: [f(x, at[row]) for row in rows]
+    look = lambda x, i: None if x.look_of[i] < 0 else list(x.look_ids)[x.look_of[i]]
+    for name, f in {"place": lambda x, i: x.places[i], "supplies": lambda x, i: x.supplies[i], "state": lambda x, i: x.state(i),
+                    "route": lambda x, i: x.routes.buttons(x.paths[i]), "position": lambda x, i: x.positions[i],
+                    "style": lambda x, i: x.styles[i], "look": look, "generation": lambda x, i: x.generations[i],
+                    "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 else None,
+                    **{name: (lambda x, i, name=name: getattr(x, name)[i]) for name in ("times_chosen", "children", "productive", "deaths")}}.items():
+        if name not in skip:
+            assert pick(a, at_a, f) == pick(b, at_b, f), name
+
+
+def test_a_chunk_is_rebuilt_exactly(chain):
+    archives, connection = chain
+    ended, rebuilt, _ = archives[0]
+    assert len(ended.places) > 200 and connection.execute("SELECT count(*) FROM hoardings").fetchone()[0] > 1  # relearned
     assert connection.execute("SELECT count(*) FROM tries WHERE frames_at_end IS NULL").fetchone()[0] > 0  # unfinished
-    assert b.places == a.places
-    assert b.supplies == a.supplies
-    for name in ("times_chosen", "children", "productive", "deaths", "parents", "generations", "active"):
-        assert list(getattr(b, name)) == list(getattr(a, name)), name
-    assert b.positions == a.positions and b.styles == a.styles
-    assert [b.routes.buttons(p) for p in b.paths] == [a.routes.buttons(p) for p in a.paths]
-    assert [b.state(i) for i in range(len(b.places))] == [a.state(i) for i in range(len(a.places))]
-    looks = lambda x: [None if n < 0 else list(x.look_ids)[n] for n in x.look_of]
-    assert looks(b) == looks(a)
-    assert list(b.room_order) == list(a.room_order)
-    assert set(b.known) == set(a.known)
-    assert b.hoarded == a.hoarded and b.anchors == a.anchors
-    assert b.tally["steps"] == a.tally["steps"] and np.array_equal(b.tally["up"], a.tally["up"])
+    assert list(rebuilt.rows) == list(ended.rows)
+    same_saves(ended, rebuilt, list(ended.rows))
+    assert list(rebuilt.room_order) == list(ended.room_order)
+    assert set(rebuilt.known) == set(ended.known)
+    assert rebuilt.hoarded == ended.hoarded and rebuilt.anchors == ended.anchors
+    assert rebuilt.tally["steps"] == ended.tally["steps"] and np.array_equal(rebuilt.tally["up"], ended.tally["up"])
 
 
-def test_facts_live_saves_are_the_checkpoints(run):
-    name, database = run
-    saved = checkpoints.load(f"runs/{name}/checkpoint.pkl.z", raw_states=False)
-    connection = facts.connect(database)
-    retired = {row for row, in connection.execute("SELECT row FROM retirements")}
-    with_state = {row for row, in connection.execute("SELECT row FROM states")}
-    live = {i for i in range(len(saved["places"])) if saved["states"].live(i)}
-    assert with_state == live == set(range(len(saved["places"]))) - retired
+def test_a_focused_chunks_saves_are_the_runs(chain):
+    """A focused chunk explores a share of the run's rooms; what it ends with is part of the run, as the facts say. (Not
+    all of it stays: a find outside those rooms may be beaten by a save the focused chunk left out, once the whole run
+    is resumed.)"""
+    archives, _ = chain
+    (whole, _, _), (focused, rebuilt, live) = archives[0], archives[1]
+    assert 0 < len(focused.places) < len(whole.places)
+    assert set(focused.rows) <= live
+    same_saves(focused, rebuilt, [row for row in focused.rows if row in set(rebuilt.rows)], skip=("parent",))  # left out there
 
 
-def test_a_run_resumed_from_its_facts_keeps_going(run):
-    name, database = run
-    subprocess.run(["python", "-u", "go_explore.py", "test-facts", "--minutes", "0.2", "--workers", "2", "--start-state",
-                    "cache/power-on.state", "--seed", "2", "--facts", str(database), "--resume", "1", "--chunk", "1"],
-                   check=True, capture_output=True)
-    connection = facts.connect(database)
+def test_a_chunk_after_a_focused_one_resumes_the_whole_run(chain):
+    archives, connection = chain
+    ended, rebuilt, with_state = archives[2]
+    assert {row for row in ended.rows if row > max(archives[0][0].rows)} & set(archives[1][0].rows)  # the focused chunk's finds
+    assert list(rebuilt.rows) == list(ended.rows)
+    same_saves(ended, rebuilt, list(ended.rows))
+    live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}
+    assert live == with_state >= set(ended.rows)
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
-    chunks = dict(connection.execute("SELECT chunk, min(found_at_frames) FROM saves GROUP BY chunk"))
-    ended = connection.execute("SELECT max(frames_at_end) FROM tries WHERE chunk = 0").fetchone()[0]
-    assert chunks[1] > ended

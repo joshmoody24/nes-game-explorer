@@ -129,6 +129,30 @@ def run_row(connection, run):
     return None if found is None else dict(zip((d[0] for d in cursor.description), found))
 
 
+def run_named(connection, name):
+    """A run id given as itself or as the name of the newest run so named (e.g. a chain's, gen9)."""
+    return int(name) if str(name).isdigit() else connection.execute("SELECT max(id) FROM runs WHERE name = ?", (name,)).fetchone()[0]
+
+
+def buttons(connection, run, row):
+    """A save's route: the buttons (controls.actions(True) indices) from its run's start state."""
+    pieces = []
+    while row is not None:
+        row, tail = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        pieces.append(tail)
+    return b"".join(reversed(pieces))
+
+
+def copy_run(connection, source, run):
+    """Everything source's facts hold, as run's too (a frozen copy: a fork-bench snapshot of a run that goes on)."""
+    with connection:
+        for table, columns in TABLES.items():
+            if "run" in columns:
+                names = ", ".join(f'"{n}"' for n in columns)
+                picked = ", ".join("?" if n == "run" else f'"{n}"' for n in columns)
+                connection.execute(f"INSERT INTO {table} ({names}) SELECT {picked} FROM {table} WHERE run = ?", (run, source))
+
+
 def new_experiment(connection, question, arms):
     with connection:
         return connection.execute("INSERT INTO experiments (started_at, question, arms) VALUES (?, ?, ?)",
