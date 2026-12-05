@@ -960,10 +960,10 @@ def main():
                                    fork=bool(args.stop_new_rooms)))
         if settings.place_scheme.startswith("scroll:"):
             # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
-            # saved without it made every find "new"; audit, Dec 4 ~23:30).
+            # saved without it made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
+            # run's start save, whose place_of_state key is longer under player_world.
             width = place_width(emulator, start, settings)
             widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
-            widths.update(len(p) for p in archive.known if p[0] == "scroll")
             assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
