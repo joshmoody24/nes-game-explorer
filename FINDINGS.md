@@ -3026,3 +3026,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   replay took over 5 minutes; with probes only on steps changing <= 24 bytes, 143 bytes rose while frozen and only 3
   (12, 4221, 774) still held after the next room change in >= 90% of 3+ cases, and the sampled routes held no pickup.
   Inconclusive; not built.
+- **The last stretch (Dec 5, ~06:30):** no save of any chain fork (chain-4, chain-5, chain-5e), armed or not, got left
+  of the column 11 shaft's left edge (x 2048) above y -1900 (checks/reddoor_left_exit.py): it isn't a missile spent at
+  a door. gen9's first unarmed lineage into (5,10) (checks/reddoor_exit_replay.py) climbed to the top of the column 11
+  shaft (map row 4/5 boundary, room y 113) and walked left with B+LEFT+A (beam) into (5,10); all gen9 saves in (5,10)
+  are at y -2158 to -2161. chain-5's best armed save is at y -2055: the exit is ~105 px higher still.
