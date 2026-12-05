@@ -142,10 +142,8 @@ def run(name):
         number, focused = divmod(chunk, 2)
         if focused:
             import chain
-            stepped, passed, summary = chain.step(connect(), run_id, chunk, settings, code, f"{name}/s{number:02d}", state["generation"])
-            if passed:
-                return finish(code, name, settings, passed)
-            if stepped:
+            summary = chain.step(connect(), run_id, chunk, settings, code, f"{name}/s{number:02d}", state["generation"])
+            if summary:
                 print(f"chain step {number}: {json.dumps(summary)}", flush=True)
                 continue
         if focused and not settings.get("focus_share"):
