@@ -2977,3 +2977,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Without the rule, chains last 50-100x longer but 71% of their tries die and they climb less: the rule is doing real
   work here. Richer ground fired 421 times vs 9,553 new places. Still-dying saves (checks/doomed_saves.py, main's forks,
   ~110 replayed saves each): 1.3-9.9% die within 30 steps in all 3 random plays.
+- **Haul layer (--haul-layer, 825c728): a place bit per rare controllable spendable, 1 when holding the resumed run's
+  best** (inventory entries "byte>=amount"; resumed keys extended from state/supplies, width-checked). Trip snapshot
+  (bits 770>=4, 4217>=5), 4 x 5M: 0 above the floor; proxy (a) 9.5% armed tries near the top (main 7.3%), (b) 34
+  climbed armed (0.46%), (c) 16 of 125 chosen again / 19 chain tries; 5.3-9.7K new map places per fork, most of them
+  holding the 770 bit. Pre-top bench, 8 x 1M: the one-save probe picked 769>=15 instead of missiles; gapless 1 x8
+  (main 3.1), tries from armed saves at or above gen9's top 470 (main 3,259). Fails on both.
+- **Where the red door work stands (Dec 5).** Facts: gen9 never carried missiles above row 9; the top armed save was a
+  better visit an archive try made and nothing ever chose again; chains last a median 4 tries, 81% ended by the
+  death-trap rule. Bench: reddoor.py snapshot/rung + go_explore --mark + bench.Watch; scores only above the start's best
+  armed rung; proxy in reddoor.py attention. Generic ideas raced, none beat main: kit pool, place inventory bytes
+  (held, max), richer chain ground (old and controllable-only), frugal chains (4 versions), hoarding only controllable
+  spendables, a haul pool, a haul layer, no death traps. What worked: hand-named missiles from a single armed save
+  (--frugal, or any arm once missiles are hoarded) climbs a row in some 1M forks. The generic detector for "a resource
+  the player spends" (spendables.controllable) separates missiles and energy from timers on gen9's snapshot, but two
+  unknown bytes (769, 770) pass too and keep being picked, and a probe from one save is noisy. The open problems:
+  attention to the furthest armed save on a big archive, and the climb itself (chains die at deadly spots).
