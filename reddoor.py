@@ -174,7 +174,7 @@ def rung(name, snapshot_name, rows):
     print(f"rung {name}: run {copy}, save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
 
 
-def chain(name, bench_name, fork, row):
+def chain(name, bench_name, fork, row, emulator=None):
     """A one-save archive, as a run of its own (bench/<name>), from a fork's save (forks keep no states: its route is
     replayed from the bench's start save), with the bench run's hoard lists, tally and anchors: chaining a fresh layer
     by hand (Dec 5)."""
@@ -193,7 +193,7 @@ def chain(name, bench_name, fork, row):
         at, tail = rows[at]
         pieces.append(tail)
     assert at == bench["save"], f"save {row}'s route starts at {at}, not the bench's start save {bench['save']}"
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = emulator or Emulator(os.environ["QUICKNES_CORE"], ROM)  # a second core in one process corrupts the first
     emulator.load(unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0]))
     buttons = actions(True)
     for action in b"".join(reversed(pieces)):

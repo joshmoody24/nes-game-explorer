@@ -228,7 +228,7 @@ def advance(name, frames, forks_per_head):
             nxt = f"{name}-{k + 1}-{d}"
             made = RUNS / "bench" / nxt / "bench.json"
             if not made.exists() or json.loads(made.read_text())["source"] != f"save {row} of fork run {run}":
-                reddoor.chain(nxt, v[2], run, row)
+                reddoor.chain(nxt, v[2], run, row, emulator)
             heads[d] = nxt
             report[d] = {"room (grading)": (int(m[MAP_Y]), int(m[MAP_X])), "x": v[0], "y": v[1], "from": v[2]}
             break
