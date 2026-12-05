@@ -566,7 +566,8 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
     States stay where they are in the facts, read when explored from.
     focus_share: only the live saves in this share of rooms by latest find (Archive.room_order), counting rooms that
-    hold live saves (a focused chunk, run.py); the other live saves are left out, neither retired nor known.
+    hold live saves (a focused chunk, run.py); the other live saves are known without a state, not retired (finding
+    their places again isn't new).
     fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
     """
     query = lambda sql: connection.execute(sql, (run,)).fetchall()
@@ -610,7 +611,6 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
             activity += 1
             order.pop(room_of(place[row]), None)
             order[room_of(place[row])] = activity
-    left_out = set()
     if focus_share:
         held = {room_of(place[row]) for row in candidates}
         rooms = [r for r in held if r not in order] + [r for r in order if r in held]  # rooms without a new place: oldest
@@ -668,7 +668,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
         route_from, tail = s["route_from"], s["tail"]
         lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[route_from] if route_from is not None else 0) + len(tail))
     for row in saves:
-        if row not in live_set and row not in left_out:
+        if row not in live_set:
             held = carried(stored_supplies(saves[row]), entries(hoardings.get(saves[row]["hoarding"], current)), entries(current))
             archive.remember(place[row], (held, lengths[row]))
     return archive
