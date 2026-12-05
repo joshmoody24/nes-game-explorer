@@ -708,9 +708,9 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
 
 class Acquisitions:
     """
-    TEMPORARY race flag --layers (Dec 5): an acquisition is a hoarded byte rising, within one try, to more than the run
-    ever held, by more than one step unless it's the gained kind (hoard.kinds: items, tanks, capacity) - a pickup, not
-    a counter ticking. A save whose try made one, holding what it acquired, is in its lineage's next layer: the whole
+    TEMPORARY race flag --layers (Dec 5): an acquisition is a gained-kind hoarded byte (hoard.kinds: items, tanks,
+    capacity: rare, one-way up) rising, within one try, to more than the run ever held. Counting spent-kind bytes that
+    rose by 2 or more too fired 39-73 times per 6M-frame fork, eight layers deep. A save whose try made one, holding what it acquired, is in its lineage's next layer: the whole
     map is new for it, as on the one-save rung from the missile pickup that climbed past gen9 (FINDINGS, Dec 5 ~03:00).
     """
 
@@ -734,7 +734,7 @@ class Acquisitions:
         on this try (updated)."""
         for k, b in enumerate(names):
             rise = held[k] - start[k] if k < len(start) else 0
-            if held[k] > self.best.get(b, -math.inf) and rise > 0 and (b in self.gained or rise >= 2):
+            if held[k] > self.best.get(b, -math.inf) and rise > 0 and b in self.gained:
                 this_try[b] = held[k]
                 self.count += 1
         self.see(names, held)
