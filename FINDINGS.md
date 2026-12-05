@@ -2785,3 +2785,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   zstd-19 6.36, xor against the parent + zstd-3 0.81 KB (96.4% of bytes match the parent), zstd-19 with a dictionary
   trained on half and tested on the other half 0.56 KB (12x smaller than today, each state still decodes alone).
   Plan: zstd + a per-run dictionary stored in the DB; check decode speed first.
+- **Correction (Josh, Dec 4):** the Long Beam red door is high above the start, the highest point reached in that
+  area; gen9 reaches it unarmed early. The "fell down column 13" note above was about getting down to the missiles.
+  The wall is the climb back up while carrying them. Depth-first isn't the problem: after the pickup, the way back is
+  all already-seen places (places don't count what Samus carries), so chain tries count as misses and the chain ends.
