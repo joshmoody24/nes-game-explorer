@@ -3012,3 +3012,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   bytes (4218, 4230, 4233: once per lineage that takes it) and 4491/4510 (second missile tank in fork s1: 151), plus
   rare 1285/1286/1320-1322/1386. Layers 1-4 deep. Same as main in 6M frames: the climb from row 11 happens later (the
   rung-pickup2 forks needed ~8-12M frames from the pickup).
+- **Freeze layers, 12M (Dec 5, ~05:00-06:00; thinkpad, rung-prepick, seeds 1-4, separate races, same machine):**
+  main: highest armed rung above the floor 0, 0, 0, 6; no fork armed in column 13. Freeze v4 (3d72e95): 2, 2, 21, 21;
+  2/4 armed at (10,13) (y -775/-776). After the review fixes and a live watch list (1848ebb: records carry the layer,
+  probe frames counted, watch list relearned every 500K frames): 6, 7, 20, 20, but the 20s are the (10,22) dead end,
+  0/4 in column 13; acquisitions 8-18 per fork (mostly the pickup's bytes and the second missile tank's), share of
+  tries from layer >= 1 saves 42-82%. Door 0 everywhere; no fork armed at row 8. Neither arm clearly ahead: stopped.
+- **Diagnostics:** chain-5's head with energy edited from 1 to 30 (8 x 2M, 1 worker each, unit): no armed save above y
+  -1900 got left of x 2048 (the shaft's left edge at (5,11)) in either arm, so energy isn't what stops the last 3
+  rooms in 2M frames. chain-p1's "93 energy" head (raw 0x99) is a dying frame: every random play reaches a game over
+  within 40 steps (energy 0), so its forks keep 1-2 saves; the Pareto pick read a death animation as healthy.
+- **List-free acquisitions (rises while frozen and holds after a room change), offline:** with every step probed the
+  replay took over 5 minutes; with probes only on steps changing <= 24 bytes, 143 bytes rose while frozen and only 3
+  (12, 4221, 774) still held after the next room change in >= 90% of 3+ cases, and the sampled routes held no pickup.
+  Inconclusive; not built.
