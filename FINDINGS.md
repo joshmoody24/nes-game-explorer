@@ -3040,3 +3040,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   slot runs split steps; stop on no chain-new places, never grading; video via checks/chain_route. (6) The haul
   doesn't survive spending (blocks heads past the next missile door). ACK: 11 failed offline head rules, autochain
   v2/ac5, sp1.biased rerun.
+- **In-run split chain (Dec 5; branch inrun-chain, chain.py, heads.py).** run.py's focused slot runs a chain step while a
+  chain is live. Trigger: a byte that rises past anything its worker saw while the game ignores input, and holds once
+  the game listens again by itself (a game over also raises bytes, Metroid's password, but waits for START), counted
+  when the run's tally finds it gained. Thinkpad, 3 min x 8 workers: from power-on the Morph Ball's bytes (4216 = 16,
+  4230-4232) were the only counted ones; from a pre-missile state the missiles' (4218 = 5, 4230, 4233, 4234), then two
+  more later (4233 = 78, 1397 = 4: unknown, and each would start a new chain). The probe missed the missiles until a
+  rise on any of the last 3 loud steps counted (the pickup is loud for two steps). refA unchanged. A 10-minute run.py
+  test (2-minute chunks, 4 forks x 1M per step): chunk 0 took the Morph Ball (9 rooms); chain step 0 forked from its
+  save, kept 3 axis heads and 2 spread heads (left stopped); chunk 1 tried from the merged heads (rooms 9 -> 16); step 1
+  kept only the spread heads. A head's route from power-on replays to its stored state (checks/chain_route).
