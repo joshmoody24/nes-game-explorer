@@ -60,3 +60,9 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
 - **Dec 5: red door opened and Long Beam taken by chaining fresh layers** (hand-picked heads by grading; ~45M frames
   along the lineage from gen9's missile pickup). Not yet generic: the head choice must be automated. FINDINGS
   "Red door passed".
+- **Dec 5: red door and Long Beam with no hand-picked chain starts** (branch autochain dd010b2). From gen9's
+  missile-pickup save, a "split" chain of fresh layers: each step starts 4 heads at the armed (holding at least the
+  start's haul) saves furthest up/down/left/right, 4 forks each x 6M; directions whose forks find the fewest
+  chain-new places two steps running are dropped; productive heads persist one step. Long Beam at step 12 (fork run
+  778), 1,128M frames from the pickup save (~25x the hand chain). Video: 16.2 min of game time from power-on.
+  Remaining non-generic parts: the start save (pickup, 22 energy) and gen9's hoard tally were picked/borrowed.

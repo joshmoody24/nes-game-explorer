@@ -3023,3 +3023,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   dies when missiles are spent at the door, and a respawn flag that may misfire on elevators. (4) run.py
   integration: the focused-chunk slot becomes a chain step triggered by an acquisition. (5) ACK: autochain v1
   rules, the START/position-jump filters, freeze layers stopped at 12M, list-free acquisitions not built.
+- **Split chain took the Long Beam without hand picks (Dec 5; branch autochain, details there).** 4 direction
+  heads per step; up followed the hand route (y -758 -> -1383 -> -1575 -> -1736 -> -1895 -> -2214 past the shaft
+  top); 12 of 140 forks started in the door room and 11 marked the door, none took the beam; the winner came from
+  the up head at (4,11), y -2294, at step 12. 1,128M frames total (16 forks x 6M per step, 12 after dropping
+  down/right). Costs ~25x the hand chain; the start save and borrowed tally are still hand-chosen.
