@@ -586,6 +586,10 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     with_state = {row for row, in query("SELECT row FROM states WHERE run = ?")}
     if settings.inventory_bytes:
         place = with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator)
+    if settings.layers:  # a run saved without layers: every save is in layer 0
+        live = next((row for row in saves if row in with_state and place[row][0] == "scroll"), None)
+        width = place_width(emulator, unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, live)).fetchone()[0]), settings) if live is not None else 0
+        place = {row: p + (0,) if p[0] == "scroll" and len(p) == width - 1 else p for row, p in place.items()}
     candidates = [row for row in saves if row not in retired and row in with_state]
 
     # Attention history: per save, its tries (how many; when each finished one ended, whether it found new places,
@@ -700,6 +704,41 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
         held = stored_supplies(saves[row])
         return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
     return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
+
+
+class Acquisitions:
+    """
+    TEMPORARY race flag --layers (Dec 5): an acquisition is a hoarded byte rising, within one try, to more than the run
+    ever held, by more than one step unless it's the gained kind (hoard.kinds: items, tanks, capacity) - a pickup, not
+    a counter ticking. A save whose try made one, holding what it acquired, is in its lineage's next layer: the whole
+    map is new for it, as on the one-save rung from the missile pickup that climbed past gen9 (FINDINGS, Dec 5 ~03:00).
+    """
+
+    def __init__(self):
+        self.best = {}  # hoarded byte -> the most of it any save held
+        self.gained = set()
+        self.count = 0
+
+    def learn(self, archive, names):
+        self.gained = {str(b) for b in np.flatnonzero(hoard.kinds(archive.tally)[1])} if archive.tally and archive.tally["steps"] else set()
+        for i in range(len(archive.places)):
+            if archive.active[i] and len(archive.supplies[i]) == len(names):
+                self.see(names, archive.supplies[i])
+
+    def see(self, names, held):
+        for b, h in zip(names, held):
+            self.best[b] = max(h, self.best.get(b, -math.inf))
+
+    def layer(self, names, held, start, start_layer, this_try):
+        """The layer of a find holding held, from a start save holding start; this_try: byte -> amount acquired so far
+        on this try (updated)."""
+        for k, b in enumerate(names):
+            rise = held[k] - start[k] if k < len(start) else 0
+            if held[k] > self.best.get(b, -math.inf) and rise > 0 and (b in self.gained or rise >= 2):
+                this_try[b] = held[k]
+                self.count += 1
+        self.see(names, held)
+        return start_layer + 1 if any(held[names.index(b)] >= a for b, a in this_try.items()) else start_layer
 
 
 def stored_supplies(save):
@@ -996,6 +1035,10 @@ def main():
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     chains = Chains(explorers.count, args.patience)
+    acquisitions = None
+    if settings.layers:
+        acquisitions = Acquisitions()
+        acquisitions.learn(archive, [e.partition(":")[0] for e in entries(settings.keep_more)])
 
     def live_rows(place):
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
@@ -1029,6 +1072,7 @@ def main():
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
+                **({"acquisitions": acquisitions.count, "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if acquisitions else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1051,9 +1095,17 @@ def main():
                 outcomes = []
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
+                acquired = {}  # --layers: byte -> amount this try acquired
+                offered = []  # the places offered, in segment.found's order (--layers can change a find's layer)
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
+                    if acquisitions and place[0] == "scroll":
+                        names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+                        start_place = archive.places[segment.start]
+                        start_layer = start_place[-1] if start_place[0] == "scroll" else 0
+                        place = place[:-1] + (acquisitions.layer(names, held, archive.supplies[segment.start], start_layer, acquired),)
+                    offered.append(place)
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
@@ -1073,7 +1125,7 @@ def main():
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
                 if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(offered, outcomes) if outcome == "new"],
                                   archive.places[segment.start], segment.died)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1

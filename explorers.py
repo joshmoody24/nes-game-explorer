@@ -61,6 +61,9 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
+    # TEMPORARY race flag --layers (Dec 5): scroll places end with their lineage's layer, how many acquisitions it made
+    # (go_explore.Acquisitions), so after a pickup the whole map is new for the acquiring lineage.
+    layers: bool = False
 
 
 def screen_cell(gray, width, height, levels):
@@ -207,18 +210,24 @@ def inventory_part(memory, settings):
     return tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
 
 
+def layer_part(start_place, settings):
+    """--layers: the layer a try's places carry, its start save's (the main process raises it on an acquisition)."""
+    return ((start_place[-1] if start_place and start_place[0] == "scroll" else 0),) if settings.layers else ()
+
+
 def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0), settings) + player_part(values, settings) + inventory_part(emulator.memory(state), settings))
+    return len(scroll_place((0, 0), settings) + player_part(values, settings) + inventory_part(emulator.memory(state), settings)
+               + layer_part(None, settings))
 
 
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
     if settings.place_scheme.startswith("scroll:"):
         return (scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
-                + inventory_part(emulator.memory(state), settings))
+                + inventory_part(emulator.memory(state), settings) + layer_part(None, settings))
     if learned_model(settings) and not uses_picture(settings):
         return learned_places.ram_place(emulator.memory(state), learned_model(settings))
     emulator.load(state)
@@ -386,7 +395,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
             previous_scroll = scroll
             values = player_values(memory, settings)
-            extra = inventory_part(full_memory, settings)
+            extra = inventory_part(full_memory, settings) + layer_part(start_place, settings)
             if settings.player_world:
                 values, at = (), world_position(position, scroll, memory, settings)
             else:
