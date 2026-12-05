@@ -153,8 +153,11 @@ def rung(name, snapshot_name, rows):
     from bench import SCORES
     snapshot = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
     connection = facts.connect()
-    scored = [(SCORES["red-door"](v), row) for row, v in views(connection, snapshot["run"], set(rows))]
-    floor, row = max(s for s in scored if s[0] is not None)
+    from metroid import MAP_Y, ROOM_Y
+    # An unarmed save (one before a pickup) is scored by its height as if armed: the floor is still where it stands.
+    scored = [(SCORES["red-door"](v) if SCORES["red-door"](v) is not None else (12 * 240 - int(v[MAP_Y]) * 240 - int(v[ROOM_Y])) // 16, row)
+              for row, v in views(connection, snapshot["run"], set(rows))]
+    floor, row = max(scored)
     copy = facts.new_run(connection, f"red door rung {name}: save {row} of {snapshot_name} (run {snapshot['run']}) alone",
                          name=f"bench/{name}", start_kind="run", start_detail=f"save {row} of run {snapshot['run']}")
     source = sqlite3.connect(f"file:{facts.DATABASE}?mode=ro", uri=True, timeout=60)
