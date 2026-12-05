@@ -19,21 +19,21 @@ def holder(x, y, place, found=5000):
     return {"x": x, "y": y, "place": place, "found": found}
 
 
-START = {"head": ("start", (1000, 1000))}
+START = [("start", (1000, 1000))]
 
 
 def test_each_direction_takes_its_furthest_usable_holder_and_one_that_didnt_move_races_again():
     pool = {"far up": holder(1000, 0, "u"), "frozen left": holder(0, 1000, "fl"), "left": holder(300, 1000, "l"),
             "right": holder(2000, 1000, "r"), "found at once": holder(1000, 2000, "d", found=200)}
     edges = [(f"{p}{k}" if k else "start", f"{p}{k + 1}" if k < 4 else p) for p in ("u", "fl", "l", "r", "d") for k in range(5)]
-    picks = heads.pick_heads(dict.fromkeys(heads.DIRECTIONS, "head"), pool, heads.graph(edges), START, lambda k: k != "frozen left")
+    picks, stayed = heads.pick_heads(list(heads.DIRECTIONS), pool, heads.graph(edges), START, lambda k: k != "frozen left")
     assert {r: p[0] for r, p in picks.items() if r in heads.DIRECTIONS} == {"up": "far up", "left": "left", "right": "right", "down": "left"}
-    assert picks["left"][2] == "down"  # down came first: left shares its head
-    picks = heads.pick_heads({"down": "head"}, {"found at once": pool["found at once"]}, heads.graph(edges), START, lambda k: True)
-    assert picks["down"][0] == "head"
+    assert picks["left"][2] == "down" and stayed == []  # down came first: left shares its head
+    picks, stayed = heads.pick_heads(["down"], {"found at once": pool["found at once"]}, heads.graph(edges), START, lambda k: True)
+    assert "down" not in picks and stayed == ["down"]
 
 
-def test_a_direction_is_dropped_after_two_steps_without_chain_new_places():
+def test_a_direction_ends_after_two_steps_without_chain_new_rooms():
     streaks, dropped = heads.quiet_streaks({"up": 0, "left": 3}, {})
     assert dropped == []
     streaks, dropped = heads.quiet_streaks({"up": 0, "left": 0}, streaks)
@@ -43,7 +43,7 @@ def test_a_direction_is_dropped_after_two_steps_without_chain_new_places():
 def test_picks_at_the_same_spot_are_one_head():
     pool = {"up-left": holder(500, 450, "a"), "just left of it": holder(400, 500, "b")}
     edges = [("start", "x1"), ("x1", "x2"), ("x2", "x3"), ("x3", "x4"), ("x4", "a"), ("a", "b")]
-    picks = heads.pick_heads({"up": "head", "left": "head"}, pool, heads.graph(edges), START, lambda k: True)
+    picks, _ = heads.pick_heads(["up", "left"], pool, heads.graph(edges), START, lambda k: True)
     assert picks["up"] == ("up-left", 5, None) and picks["left"][2] == "up"
 
 
@@ -52,7 +52,7 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
     chain_places = ["start"] + [f"p{k}" for k in range(20)]
     edges = list(zip(chain_places, chain_places[1:]))
     pool = {f"k{k}": holder(1000 + 300 * (k % 2), 1000, f"p{k}") for k in range(20)}
-    picks = heads.pick_heads({}, pool, heads.graph(edges), START, lambda k: True, covered={"p19"})
+    picks, _ = heads.pick_heads([], pool, heads.graph(edges), START, lambda k: True, covered={"p19"})
     assert picks["s0"][0] == "k18"
 
 
@@ -61,6 +61,16 @@ def test_capacity_keeps_the_haul_when_ammo_is_spent():
     assert heads.holds({"held": {"max": 5, "ammo": 1}, "respawned": False}, start, ["max"])
     assert not heads.holds({"held": {"max": 0, "ammo": 0}, "respawned": False}, start, ["max"])
     assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, start, ["max"])
+
+
+def test_a_haul_byte_no_save_kept_is_not_carried():
+    start = {"max": 5, "passing high": 9}
+    saves = [{"held": {"max": 5, "passing high": 3}}, {"held": {"max": 4, "passing high": 8}}]
+    assert chain.kept(["max", "passing high", "unlisted at the start"], start, saves) == ["max", "unlisted at the start"]
+
+
+def test_rooms_are_the_places_coarse_part():
+    assert chain.rooms(["('scroll', 1, -2, 17, -30)", "('scroll', 1, -2, 18, -31)", "('record', ('room', 3, 0), 14, 112)"]) == {("room", 1, -2), ("room", 3, 0)}
 
 
 def test_forks_are_shared_evenly_over_distinct_heads():
@@ -80,7 +90,8 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "chain view test")
     c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5, 6])))))
-    add = lambda row, byte, at=0: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, 1, ?)", (run, row, byte, at))
+    add = lambda row, byte, at=0, value=1: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)",
+                                                     (run, row, byte, value, at))
     assert chain.live(c, run, 2) is None
     add(10, 7)  # not a gained byte: a counter
     assert chain.live(c, run, 2) is None
@@ -88,7 +99,7 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
     first = chain.live(c, run, 2)
     assert first.step == 0 and set(first.heads.values()) == {11}
     step = lambda k, heads, new: facts.append(c, "chain_steps", {"run": [run], "chunk": [1], "chain": [first.acquisition], "step": [k],
-                                                                 "forks": [json.dumps([100 + k])], "heads": [json.dumps(heads)], "new_places": [new],
+                                                                 "forks": [json.dumps([100 + k])], "heads": [json.dumps(heads)], "new_places": [50], "new_rooms": [new],
                                                                  "frames_at_end": [100 * (k + 1)]})
     step(0, {"up": 20, "left": 21}, 5)
     assert chain.live(c, run, 2) == chain.Chain(first.acquisition, 1, {"up": 20, "left": 21}, [100], {})
@@ -97,11 +108,11 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
     step(1, {"up": 22}, 0)
     assert chain.live(c, run, 2).heads == {"up": 22}
     step(2, {"up": 23}, 0)
-    assert chain.live(c, run, 2) is None  # two quiet steps
+    assert chain.live(c, run, 2) is None  # two steps without a chain-new room, though each found new places
     add(30, 5, 400)
     assert chain.live(c, run, 2).heads == {d: 30 for d in chain.DIRECTIONS}  # once it ended, the next acquisition starts one
     facts.append(c, "chain_steps", {"run": [run], "chunk": [3], "chain": [chain.live(c, run, 2).acquisition], "step": [0],
-                                    "forks": ["[]"], "heads": [json.dumps({"up": 31})], "new_places": [3], "frames_at_end": [500]})
+                                    "forks": ["[]"], "heads": [json.dumps({"up": 31})], "new_rooms": [3], "frames_at_end": [500]})
     add(40, 6, 600)
     assert chain.live(c, run, 2).heads == {d: 40 for d in chain.DIRECTIONS}  # a byte new to the haul replaces a live chain
 
@@ -151,3 +162,20 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
         stored = states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
         assert np.array_equal(emulator.memory(), emulator.memory(stored))
     shutil.rmtree("runs/test-chain-run", ignore_errors=True)
+
+
+def test_a_new_bit_of_an_items_byte_starts_a_new_chain(tmp_path):
+    """Every Metroid item is a bit of one byte (4216): the Long Beam must start a chain after the Morph Ball's."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "chain items test")
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5])))))
+    add = lambda row, value, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 5, ?, ?)", (run, row, value, at))
+    add(10, 16, 0)  # the Morph Ball
+    morph = chain.live(c, run, 2)
+    facts.append(c, "chain_steps", {"run": [run], "chunk": [1], "chain": [morph.acquisition], "step": [0], "forks": ["[]"],
+                                    "heads": [json.dumps({"up": 11})], "new_rooms": [4], "frames_at_end": [100]})
+    add(12, 16, 150)  # the same value again: no pickup
+    assert chain.live(c, run, 2).acquisition == morph.acquisition
+    add(20, 16 | 4, 200)  # the Long Beam's bit
+    beam = chain.live(c, run, 2)
+    assert beam.acquisition != morph.acquisition and beam.heads == {d: 20 for d in chain.DIRECTIONS}

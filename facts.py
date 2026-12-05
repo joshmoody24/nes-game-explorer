@@ -82,7 +82,8 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "chain": "INTEGER", "step": "INTEGER", "forks": "TEXT",
-                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT"},
+                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT",
+                    "new_rooms": "INTEGER"},
 }
 KEYS = {"saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin"}

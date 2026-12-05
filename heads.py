@@ -8,9 +8,11 @@ the place graph its own.
 - Heads: each live direction's furthest usable holder (up, down, left, right), then SPREAD heads by farthest-point
   sampling over the place graph (hops follow the explorer's own moves, so an elevator or a door is one hop: elevator
   areas are never an axis extreme), skipping places the run and chain already covered.
-- A direction whose pick didn't move (found in its fork's first MOVED_FRAMES, or the same spot as a start) keeps its
-  head, raced again; one whose head's forks found no chain-new places QUIET_STEPS steps running stops (quiet_streaks).
-  A pick at the same spot as an earlier one shares it.
+- A direction whose pick didn't move (found in its fork's first MOVED_FRAMES, or the same spot as a start) stays: its
+  head is raced again (the Long Beam line stood nearly still at the door, and a re-race there won; dropping such heads
+  cut it from 6 of 8 sp1 steps to 3: FINDINGS, Dec 5). A pick at the same spot as an earlier one shares it.
+- A direction ends after QUIET_STEPS steps whose head's forks found no chain-new rooms (quiet_streaks). Rooms, not
+  places: a re-raced head always finds a few new fine-grained places, so in sp4 no direction ever ended.
 """
 from collections import deque
 
@@ -61,26 +63,24 @@ def same_spot(place, position, center):
     return hops <= NEAR_HOPS or (near and hops <= SCREEN_HOPS)
 
 
-def pick_heads(heads, pool, adjacency, starts, usable, covered=frozenset()):
+def pick_heads(directions, pool, adjacency, starts, usable, covered=frozenset()):
     """
-    heads: {direction: its current head's key} of the live directions; pool: {key: {"x", "y", "place", "found"}} of the
-    holders; starts: {head key: (place, position)}; usable(key): not a frozen frame; covered: places the run and chain
-    held before the step. A direction whose pick didn't move keeps its head, raced again (sp3: dropping one cut out the
-    winning line, which re-raced the door room for a step).
-    Returns {role: (key, hops from the starts, the role it merged with or None)}.
+    directions: the live ones; pool: {key: {"x", "y", "place", "found"}} of the holders; starts: [(place, position)]
+    of the step's heads; usable(key): not a frozen frame; covered: places the run and chain held before the step.
+    Returns ({role: (key, hops from the starts, the role it merged with or None)}, the directions that stayed).
     """
-    start_centers = {key: (position, hops_from(adjacency, [place])) for key, (place, position) in starts.items()}
+    start_centers = [(position, hops_from(adjacency, [place])) for place, position in starts]
     from_starts = {}
-    for _, hops in start_centers.values():
+    for _, hops in start_centers:
         from_starts = {p: min(d, from_starts.get(p, d)) for p, d in hops.items()}
-    picks, centers = {}, {}
+    picks, centers, stayed = {}, {}, []
     position = lambda key: (pool[key]["x"], pool[key]["y"])
-    for d, head in heads.items():
+    for d in directions:
         axis, sign = DIRECTIONS[d]
         ranked = sorted(pool, key=lambda key: sign * position(key)[axis], reverse=True)[:CANDIDATES]
         key = next((key for key in ranked if pool[key]["found"] >= MOVED_FRAMES and usable(key)), None)
-        if key is None or any(same_spot(pool[key]["place"], position(key), c) for c in start_centers.values()):
-            picks[d] = (head, 0, next((r for r, p in picks.items() if p[0] == head and not p[2]), None))
+        if key is None or any(same_spot(pool[key]["place"], position(key), c) for c in start_centers):
+            stayed.append(d)
             continue
         merged = next((r for r, c in centers.items() if same_spot(pool[key]["place"], position(key), c)), None)
         picks[d] = (key, from_starts.get(pool[key]["place"]), merged)
@@ -90,7 +90,7 @@ def pick_heads(heads, pool, adjacency, starts, usable, covered=frozenset()):
     for key, v in pool.items():
         if v["found"] >= MOVED_FRAMES and v["place"] not in covered:
             by_place.setdefault(v["place"], []).append(key)
-    all_centers = list(start_centers.values()) + list(centers.values())
+    all_centers = start_centers + list(centers.values())
     for i in range(SPREAD):
         distance = {p: min(c[1].get(p, np.inf) for c in all_centers) for p in by_place}
         for place in sorted((p for p in by_place if np.isfinite(distance[p])), key=distance.get, reverse=True):
@@ -100,12 +100,12 @@ def pick_heads(heads, pool, adjacency, starts, usable, covered=frozenset()):
                 picks[f"s{i}"] = (key, from_starts.get(place), None)
                 all_centers.append((position(key), hops_from(adjacency, [place])))
                 break
-    return picks
+    return picks, stayed
 
 
-def quiet_streaks(new_places, streaks):
-    """The fair tally: each direction is credited with every chain-new place its head's forks found, shared or not.
-    new_places: {direction: that count this step}; streaks: {direction: steps running it found none}. Returns the new
-    streaks and the directions to drop (none two steps running)."""
-    streaks = {d: streaks.get(d, 0) + 1 if n == 0 else 0 for d, n in new_places.items()}
+def quiet_streaks(new_rooms, streaks):
+    """The fair tally: each direction is credited with every chain-new room its head's forks found, shared or not.
+    new_rooms: {direction: that count this step}; streaks: {direction: steps running it found none}. Returns the new
+    streaks and the directions that end."""
+    streaks = {d: streaks.get(d, 0) + 1 if n == 0 else 0 for d, n in new_rooms.items()}
     return streaks, sorted(d for d, n in streaks.items() if n >= QUIET_STEPS)
