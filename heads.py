@@ -69,9 +69,7 @@ def pick_heads(directions, pool, adjacency, starts, usable, covered=frozenset())
     Returns ({role: (key, hops from the starts, the role it merged with or None)}, the directions that stayed).
     """
     start_centers = [(position, hops_from(adjacency, [place])) for place, position in starts]
-    from_starts = {}
-    for _, hops in start_centers:
-        from_starts = {p: min(d, from_starts.get(p, d)) for p, d in hops.items()}
+    from_starts = hops_from(adjacency, [place for place, _ in starts])
     picks, centers, stayed = {}, {}, []
     position = lambda key: (pool[key]["x"], pool[key]["y"])
     for d in directions:

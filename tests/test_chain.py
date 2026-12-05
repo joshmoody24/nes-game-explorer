@@ -196,3 +196,11 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     seen = explorers.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
     assert explorers.brings(np.array([17], np.uint8), seen).tolist() == [True]
     assert explorers.brings(np.array([20], np.uint8), seen).tolist() == [False]
+
+
+def test_hops_from_the_starts_count_every_start():
+    """Each start's reach was rebuilt over the last: places only the first start reaches had no hop count."""
+    edges = [(f"{s}{k}" if k else s, f"{s}{k + 1}") for s in "ab" for k in range(5)]
+    pool = {"from a": holder(1000, 0, "a5"), "from b": holder(1000, 9000, "b4")}
+    picks, _ = heads.pick_heads(["up", "down"], pool, heads.graph(edges), [("a", (1000, 1000)), ("b", (1000, 5000))], lambda k: True)
+    assert picks["up"][:2] == ("from a", 5) and picks["down"][:2] == ("from b", 4)
