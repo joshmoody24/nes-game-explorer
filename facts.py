@@ -26,7 +26,7 @@ retirements   a save beaten at its place, superseded as a record, or pruned at a
 labels        a grading lens from the game's RAM (metroid.py), for the viewer; never read by the explorer.
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
 hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
-anchors       looks adopted as room anchors (explorers loop closure), in order; origin None marks one found ambiguous.
+anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.

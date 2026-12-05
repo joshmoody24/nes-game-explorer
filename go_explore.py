@@ -66,12 +66,11 @@ class Archive:
     """
     places: list = field(default_factory=list)
     states: Store = None  # each save's packed state (states.py), b"" once retired
+    states_compressed: bool = True  # tells checkpoint readers the states are packed (older checkpoints kept them raw)
     times_chosen: Column = field(default_factory=Column)
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    # Each visit's save state, packed (states.py: 21 KB -> 0.6 KB; 300K+ saves didn't fit the memory cap raw).
-    states_compressed: bool = True
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     supplies: list = field(default_factory=list)  # see explorers.supplies
@@ -95,7 +94,7 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
-    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
+    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
