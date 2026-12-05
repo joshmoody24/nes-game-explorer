@@ -2954,3 +2954,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   check covers live places but not known (retired) ones. A duplicate row now fails the whole chunk at its final write
   (intended: loud). Quality: the ladder gap is repeated in bench.py and forkbench.py; forkbench turns on fork mode
   with --stop-new-rooms 10**9. Not yet reviewed: branches richer-control and frugal-chains (unmerged).
+- **Fresh layer from an armed save at the missile pickup (Dec 5, ~03:00; main 20d990d; unit; one-save archives with
+  gen9's hoard lists and tally; 4 forks x 10M, 4 workers each, ~100 s per fork, ~5 GB in all):**
+  - From the first armed live save there (row 1,081,838, 161M frames): 1 energy, every try dies; 9-14 saves per fork
+    in 10M frames. Not a usable start.
+  - From the first armed save there with at least 20 energy (row 1,801,518, (11,19), 289M frames, 22 energy; bench
+    rung-pickup2, floor rung 9): highest armed rung above the floor 18, 18, 18, 50 (gapless 5, 3, 5, 36); door 0/4,
+    Long Beam 0/4. Fork s1 carried 5 missiles to y -1271 at 7.8M frames, 448 px above gen9's highest armed save ever
+    (y -823, ~700M frames) and about row 8; the door room starts at y -2161. The other three reached row 10.
+  - Generic pick check (checks/rare_pick.py, 20 probe seeds on the trip snapshot): held missiles (4217) is in the rare
+    set every time, never alone: with 770 13/20, 1867 3/20, 770 + 1867 2/20, 769 1/20, 510 + 748 1/20.
