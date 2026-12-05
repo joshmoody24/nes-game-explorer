@@ -90,7 +90,7 @@ class Journal:
             self.rows["labels"].append((self.run, row, *labels(memory)))
 
     def acquired(self, row, byte, value, frames):
-        self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))
+        self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames), None))  # counts: chain.counted judges
 
     def _route(self, i):
         """(route_from, tail): save i's route is the route of the save at facts row route_from (NULL: the start) plus
