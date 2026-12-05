@@ -9,13 +9,14 @@ chunks, until the chain goes quiet or the next pickup starts a new one.
 - Step: every distinct head gets an even share of the forks; a fork is plain go_explore from a fresh one-save archive
   (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors).
 - Next heads: heads.py, from all the step's forks' haul holders (not a frozen frame: a dying or waiting one): each
-  live direction's furthest, and spread heads farthest in the place graph from the step's heads. A direction stops when
-  its pick doesn't move; picks at the same spot are one head.
+  live direction's furthest, and spread heads farthest in the place graph from the step's heads. A direction whose pick
+  didn't move keeps its head, raced again; one whose head's forks found no chain-new places two steps running is
+  dropped; picks at the same spot are one head.
 - Merge back: each head joins the run as a save holding its whole route from the run's start state, so the next chunk
   explores from it, the next step forks from it, and a goal passed from it replays from the start (run.py finish).
   A fork's acquisitions join the run the same way, with their saves, and its tally joins the run's (hoard.merged), so
   a pickup first made in a fork can count: the next step starts a new chain.
-- Stop: no places new to the run and chain for `patience` steps, every direction stopped, or a newer acquisition.
+- Stop: no places new to the run and chain for `patience` steps, every direction dropped, or a newer acquisition.
 No grading picks anything.
 """
 import json
@@ -43,6 +44,7 @@ class Chain:
     step: int  # the next step's number
     heads: dict  # role (a direction, or a spread head s0, s1, ...) -> the run's save row
     forks: list  # every earlier step's fork runs
+    quiet: dict = None  # direction -> steps running its head's forks found no chain-new places (heads.quiet_streaks)
 
 
 def tally_of(connection, run):
@@ -63,10 +65,10 @@ def counted(connection, run):
 def progress(connection, run, acquisition, row, patience, before=None):
     """The chain following an acquisition (its rowid; its save row), as of the steps that ended by frames before: the
     Chain to step next, or None once it ended."""
-    steps = [s for s in connection.execute("SELECT step, forks, heads, new_places, frames_at_end FROM chain_steps WHERE run = ? AND chain = ? "
+    steps = [s for s in connection.execute("SELECT step, forks, heads, new_places, frames_at_end, quiet FROM chain_steps WHERE run = ? AND chain = ? "
                                            "ORDER BY step", (run, acquisition)) if before is None or s[4] <= before]
     if not steps:
-        return Chain(acquisition, 0, {d: row for d in DIRECTIONS}, [])
+        return Chain(acquisition, 0, {d: row for d in DIRECTIONS}, [], {})
     quiet = 0
     for step in reversed(steps):
         if step[3]:
@@ -75,7 +77,7 @@ def progress(connection, run, acquisition, row, patience, before=None):
     heads = json.loads(steps[-1][2])
     if quiet >= patience or not heads:
         return None
-    return Chain(acquisition, steps[-1][0] + 1, heads, [f for step in steps for f in json.loads(step[1])])
+    return Chain(acquisition, steps[-1][0] + 1, heads, [f for step in steps for f in json.loads(step[1])], json.loads(steps[-1][5] or "{}"))
 
 
 def live(connection, run, patience):
@@ -227,6 +229,8 @@ class Step:
         fork_runs = [run for _, run, _ in forks]
         covered = self.places([self.run] + chain.forks)
         new_places = len(self.places(fork_runs) - covered)
+        new_by_head = {row: len(self.places([run for head, run, _ in forks if head == row]) - covered) for row in rows}
+        quiet, dropped = head_choice.quiet_streaks({d: new_by_head[row] for d, row in chain.heads.items() if d in DIRECTIONS}, chain.quiet or {})
 
         pool, base_of, edges = {}, {}, set()
         for head, run, _ in forks:
@@ -249,16 +253,17 @@ class Step:
             from explorers import frozen
             return not frozen(self.emulator, state(key))
 
-        directions = [d for d in chain.heads if d in DIRECTIONS]
-        picks, stopped = head_choice.pick_heads(directions, pool, head_choice.graph(edges),
-                                                [(head_places[row], starts[row][1]) for row in rows], usable, covered)
+        directions = {d: ("run", row) for d, row in chain.heads.items() if d in DIRECTIONS and d not in dropped}
+        picks = head_choice.pick_heads(directions, pool, head_choice.graph(edges),
+                                       {("run", row): (head_places[row], starts[row][1]) for row in rows}, usable, covered)
         picked = {}
         for role, (key, _, merged) in picks.items():
             picked[role] = picked[merged] if merged else key
 
         self.next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
-        saves, stored, labelled, acquisitions, as_row = [], [], [], [], {}
-        for key in dict.fromkeys(picked.values()):
+        saves, stored, labelled, acquisitions = [], [], [], []
+        as_row = {("run", row): row for row in rows}  # a head kept to race again
+        for key in dict.fromkeys(k for k in picked.values() if k not in as_row):
             as_row[key], save, packed, label = self.joined(*key, state(key), frames_at_end)
             saves.append(save), stored.append(packed), labelled.append(label)
         # What the forks learned of how bytes change is the run's too: a pickup first made in a fork is then gained.
@@ -287,10 +292,10 @@ class Step:
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
             facts.append(c, "chain_steps", {"run": [self.run], "chunk": [self.chunk], "chain": [chain.acquisition], "step": [chain.step],
                                             "forks": [json.dumps(fork_runs)], "heads": [json.dumps(heads)], "new_places": [new_places],
-                                            "frames_at_end": [frames_at_end]})
+                                            "frames_at_end": [frames_at_end], "quiet": [json.dumps({d: quiet[d] for d in heads if d in quiet})]})
         for _, _, name in forks:
             subprocess.run(["rm", "-rf", str(Path(self.code) / "runs" / name)])
-        return {"step": chain.step, "heads before": chain.heads, "next heads": heads, "stopped": stopped, "forks": len(forks),
+        return {"step": chain.step, "heads before": chain.heads, "next heads": heads, "dropped": dropped, "forks": len(forks),
                 "chain-new places": new_places, "holders": len(pool), "acquisitions": [a[3:5] for a in acquisitions], "frames": frames}
 
 

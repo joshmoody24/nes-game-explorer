@@ -33,7 +33,8 @@ acquisitions  a byte that rose past every value its worker had seen and the run'
               with the try's first kept save holding exactly that value (row) and the run's frames then. Any byte: chain.py decides which ones count.
 chain_steps   one per step of an in-run split chain (chain.py): the acquisition it follows (chain: its acquisitions
               rowid), the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
-              its forks found that the run and the chain's earlier steps hadn't, and the run's frames after it.
+              its forks found that the run and the chain's earlier steps hadn't, the run's frames after it, and per
+              direction the steps running its head's forks found none of those (quiet).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -80,7 +81,7 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "chain": "INTEGER", "step": "INTEGER", "forks": "TEXT",
-                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER"},
+                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT"},
 }
 KEYS = {"saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin"}
