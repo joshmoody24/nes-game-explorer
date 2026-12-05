@@ -2940,3 +2940,23 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   behind junk bytes that also drop in small steps, and in a fresh fork's tally it isn't a spendable within 1M frames.
   The hand diagnostic (--frugal 4217:5) on the same starts: gapless 4.2 mean on column 11 (2,2,15,15), highest up to 29.
   The mechanism works when the byte is right; picking the byte generically is the open problem.
+- **Controllable spendables (Dec 5, `python -m checks.controllable_probe 52`, 100 random snapshot saves x 20 random
+  30-step tries):** share of saves where tries from the same save disagree on whether a learned spendable dropped:
+  769 73%, energy (263) 40%, 770 20%, held missiles (4217) 11%, 1574 5%, then 1867 2%, 919 1%, 76 1%, and 0% for the
+  other 24 (timers and counters drop the same whatever is pressed). In hoard.py as `controllable` (share >= 5%),
+  probed once per new spendable from 30 live saves; frugal chains keep the rarest controllable spendable, which is
+  held missiles whenever a chain's lineage holds the run's best of them.
+- **Rungs are now one-save archives** (the save, its route's places, and the snapshot run's hoard lists and tally), so
+  forks hoard missiles from their first try. On them main climbs too.
+- **Races (unit; rungs 8 x 1M per arm per rung; reddoor-trip 4 x 5M; floor rung as before):**
+
+  | | col13 gapless (each) | col13 highest | col11 gapless (each) | col11 highest | reddoor-trip gapless / highest |
+  |---|---|---|---|---|---|
+  | main | 3, 15, 0 x6 (mean 2.2) | 12, 15, 15 | 3, 18, 44, 0 x5 (mean 8.1) | 15, 30, 58 | 0 x4 / 0 x4 |
+  | frugal chains (controllable) | 0 x8 | 0 x8 | 3, 0 x7 (mean 0.4) | 13, 14 | 0 x4 / 0 x4 |
+  | --frugal 4217:5 (hand) | 14, 15, 15, 0 x5 (mean 5.5) | 25, 25, 28 | 3, 15, 15, 30, 0 x4 (mean 7.9) | up to 30 | not raced |
+
+  Door 0 everywhere. Frugal chains now haul missiles (and 769, 770, 1574 in some chains) but climb less than main:
+  restricting a chain's ground to finds that keep the haul shrinks it, and a chain that spends ends. On the rungs main
+  and the hand diagnostic are level (p 0.57 and 1.0); the hand diagnostic's lead over main on the old fresh-archive
+  rungs came from main not hoarding missiles there.
