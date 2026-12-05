@@ -2836,3 +2836,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   places; one chain ran 19,401 tries, 9 rooms. Requiring also the run's best of that byte (36c436e): 31,804 richer,
   longest chain 13,437, 10 rooms. Early-game hoarded bytes (energy and others) churn too much for either form. Not
   merged; parked until the red-door bench can judge a form of it where it matters.
+- **Code review (Dec 4, ~22:15; 9c0daee..b3b1bed).** Confirmed with seconds-long probes (/tmp/review-probes):
+  (1) focused chunks count older rooms' places as new (left-out saves aren't in `known`), which fools room_order and
+  chains; (2) a look seen far apart by two workers stays trusted (adopt_anchor drops the second sighting), which can
+  glue rooms for lost tries; (3) the per-chunk WAL truncate waits up to 10 min behind a reader, then silently fails;
+  (4) a fork's own saves reuse its snapshot's row numbers (INSERT OR IGNORE hid it); (5) the viewer can segfault
+  (one zstd decompressor shared by threads). Possible: records/room stats update while a try is lost; game-over
+  screens as trusted looks; anchors growth (watch per chunk). Still Metroid knowledge in search: `died` from
+  GAME_OVER (race a generic "the game waited" later). Fixing 1-5 and the lost-try stats on branch review-fixes,
+  each with a test.
