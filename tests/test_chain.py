@@ -56,17 +56,18 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
     assert picks["s0"][0] == "k18"
 
 
-def test_capacity_keeps_the_haul_when_ammo_is_spent():
-    start = {"max": 5, "ammo": 5}
-    assert heads.holds({"held": {"max": 5, "ammo": 1}, "respawned": False}, start, ["max"])
-    assert not heads.holds({"held": {"max": 0, "ammo": 0}, "respawned": False}, start, ["max"])
-    assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, start, ["max"])
+def test_capacity_keeps_the_haul_when_ammo_is_spent_but_not_when_it_runs_out():
+    need = chain.haul({"max": 5, "ammo": 5, "energy": 30, "door": 1}, acquired={"max"}, spent=["ammo"])
+    assert need == {"max": 5, "ammo": 1}
+    assert heads.holds({"held": {"max": 5, "ammo": 1}, "respawned": False}, need)
+    assert not heads.holds({"held": {"max": 5, "ammo": 0}, "respawned": False}, need)
+    assert not heads.holds({"held": {"max": 0, "ammo": 5}, "respawned": False}, need)
+    assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, need)
 
 
 def test_a_haul_byte_no_save_kept_is_not_carried():
-    start = {"max": 5, "passing high": 9}
     saves = [{"held": {"max": 5, "passing high": 3}}, {"held": {"max": 4, "passing high": 8}}]
-    assert chain.kept(["max", "passing high", "unlisted at the start"], start, saves) == ["max", "unlisted at the start"]
+    assert chain.kept({"max": 5, "passing high": 9}, saves) == {"max": 5}
 
 
 def test_rooms_are_the_places_coarse_part():

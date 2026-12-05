@@ -8,6 +8,8 @@ chunks, until the chain goes quiet or the next pickup starts a new one.
 - Start: the earliest save holding it (the acquisition's row), a head for every direction.
 - Step: every distinct head gets an even share of the forks; a fork is plain go_explore from a fresh one-save archive
   (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors).
+- Haul: per head, only what the run's own evidence calls a resource (haul): bytes its acquisitions raised and the rare
+  spendables the player spends, not every gained-kind hoarded byte (~55 in sp4).
 - Next heads: heads.py, from all the step's forks' haul holders (not a frozen frame: a dying or waiting one): each
   live direction's furthest, and spread heads farthest in the place graph from the step's heads. A direction whose pick
   didn't move keeps its head, raced again; one whose head's forks found no chain-new rooms two steps running ends;
@@ -36,6 +38,7 @@ import numpy as np
 import facts
 import heads as head_choice
 import hoard
+import spendables
 from controls import FRAMES_PER_STEP, actions
 from heads import DIRECTIONS
 from places import room_of
@@ -106,11 +109,30 @@ def rooms(places):
     return {room_of(ast.literal_eval(p)) for p in places}
 
 
-def kept(haul, start, saves):
-    """The haul bytes some save ({"held": {byte: amount}}) kept at the start's amount: one none kept was a passing high
-    at the start, not something to carry (sp3 step 3: byte 1482, sorted as gained, was below the start in every save of
+def rare_spendables(emulator, state, tally, listed, rng):
+    """The listed spendables (hoard.spendables) the player spends from state (spendables.controllable: not timers), the
+    rarer half by how often they change (missiles, not energy); the rarest when that leaves none."""
+    spent = {b: rate for b, rate in hoard.spendables(tally).items() if b in listed}
+    control = spendables.controllable(emulator, [state], np.array([int(b) for b in spent], np.int64), rng, plays=16) if spent else []
+    controlled = {b: spent[b] for b, share in zip(spent, control) if share >= spendables.CONTROL_SHARE}
+    rare = [b for b, rate in controlled.items() if rate < np.median(list(controlled.values()))]
+    return rare or ([min(controlled, key=controlled.get)] if controlled else [])
+
+
+def haul(start, acquired, spent):
+    """{byte: the least a holder holds}: what the run's acquisitions raised (items, tanks, capacity), at the head's
+    amount; the rare spendables, at least one if the head had any. Capacity is what's carried for good: demanding the
+    head's ammo dropped ~95% of sp4's down head's saves (4217, missiles), while one left still marks a save that didn't
+    arrive empty (both sp4 forks that reached the Bombs door's neighbour room held 0 missiles)."""
+    need = {b: start[b] for b in acquired if b in start}
+    return need | {b: min(start[b], 1) for b in spent if b in start}
+
+
+def kept(need, saves):
+    """need without the bytes no save ({"held": {byte: amount}}) kept at its amount: one none kept was a passing high at
+    the start, not something to carry (sp3 step 3: byte 1482, sorted as gained, was below the start in every save of
     four forks, so that head had no holders)."""
-    return [b for b in haul if b not in start or any(v["held"].get(b, -np.inf) >= start[b] for v in saves)]
+    return {b: amount for b, amount in need.items() if any(v["held"].get(b, -np.inf) >= amount for v in saves)}
 
 
 def split(total, heads):
@@ -188,11 +210,6 @@ class Step:
                 raise RuntimeError(f"chain fork {run} crashed; see {log}")
         return run, name
 
-    def gained(self):
-        """The hoarded bytes of the gained kind (items, tanks, capacity), by the run's tally."""
-        gained = hoard.kinds(tally_of(self.connection, self.run))[1]
-        return [e.partition(":")[0] for e in self.listed.split(",") if e and e != "none" and gained[int(e.partition(":")[0])]]
-
     def found(self, fork, head_place):
         """{(fork, row): {"x", "y", "place", "found", "held"}} of a fork's saves, and its place graph's edges (a save's
         route_from save's place to its own)."""
@@ -231,7 +248,9 @@ class Step:
         c = self.connection
         rows = list(dict.fromkeys(chain.heads.values()))
         bases = {row: self.base(row) for row in rows}
-        gained = self.gained()
+        acquired = {str(byte) for _, _, byte, _, _ in counted(c, self.run)}
+        tally, listed = tally_of(c, self.run), [e.partition(":")[0] for e in self.listed.split(",")]
+        spent = {row: rare_spendables(self.emulator, state, tally, listed, np.random.default_rng(self.chunk)) for row, (_, state) in bases.items()}
         starts, head_places = {}, {}
         for row, (base, _) in bases.items():
             blob, head_places[row], x, y = c.execute("SELECT supplies, place, x, y FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()
@@ -254,16 +273,16 @@ class Step:
         new_rooms = len(set().union(*new_rooms_by_head.values()))
         quiet, ended = head_choice.quiet_streaks({d: len(new_rooms_by_head[row]) for d, row in chain.heads.items() if d in DIRECTIONS}, chain.quiet or {})
 
-        pool, base_of, edges, haul = {}, {}, set(), {}
+        pool, base_of, edges, needs = {}, {}, set(), {}
         found_by_fork = {}
         for head, run, _ in forks:
             found_by_fork[run], fork_edges = self.found(run, head_places[head])
             edges |= fork_edges
         for row in rows:
             saves = [v for head, run, _ in forks if head == row for v in found_by_fork[run].values()]
-            haul[row] = kept(gained, starts[row][0], saves)
+            needs[row] = kept(haul(starts[row][0], acquired, spent[row]), saves)
         for head, run, _ in forks:
-            holders = {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, starts[head][0], haul[head])}
+            holders = {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head])}
             pool |= holders
             base_of |= {key: head for key in holders}
         states = {}
@@ -324,7 +343,7 @@ class Step:
             subprocess.run(["rm", "-rf", str(Path(self.code) / "runs" / name)])
         return {"step": chain.step, "heads before": chain.heads, "next heads": heads, "ended": ended, "stayed": stayed, "forks": len(forks),
                 "chain-new places": new_places, "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
-                "chain-new rooms": new_rooms, "haul size per head": {row: len(h) for row, h in haul.items()},
+                "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(base_of[key] == row for key in pool) for row in rows},
                 "acquisitions": [a[3:5] for a in acquisitions], "frames": frames}
 
