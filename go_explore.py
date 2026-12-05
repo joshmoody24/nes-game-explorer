@@ -835,6 +835,7 @@ def parse_arguments():
     parser.add_argument("--hoard-controllable", action="store_true", help="race flag: hoard only the learned spendables the player controls")
     parser.add_argument("--haul-pool", action="store_true", help="race flag: a pool of the saves that first carried the run's best of a rare controllable spendable somewhere, newest first")
     parser.add_argument("--richer-ground", action="store_true", help="race flag: richer finds of rare controllable spendables are chain ground (Archive.richer)")
+    parser.add_argument("--no-death-traps", action="store_true", help="race flag: chain tries that die are ordinary misses (chains.py DEATH_TRAP off)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -1039,7 +1040,7 @@ def main():
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
-    chains = Chains(explorers.count, args.patience)
+    chains = Chains(explorers.count, args.patience, death_traps=not args.no_death_traps)
     richer_finds = 0
     spendables_at = 0
     control = {}  # spendable byte -> spendables.controllable share, judged once
