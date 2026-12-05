@@ -174,13 +174,13 @@ def rung(name, snapshot_name, rows):
     print(f"rung {name}: run {copy}, save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
 
 
-def chain(name, bench_name, fork, row, emulator=None, wall=None):
+def chain(name, bench_name, fork, row, emulator=None):
     """A one-save archive, as a run of its own (bench/<name>), from a fork's save (forks keep no states: its route is
     replayed from the bench's start save), with the bench run's hoard lists, tally and anchors: chaining a fresh layer
-    by hand (Dec 5)."""
+    by hand (Dec 5). The hoard lists, tally and anchors are the fork's when it kept them (it went on learning from
+    the bench's), and the wall is the watch-only "beyond": an inherited wall stopped every fork past it at its first save."""
     import os
     import zlib
-    from bench import SCORES
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
     from explorers import ROM, Settings, supplies
@@ -199,33 +199,28 @@ def chain(name, bench_name, fork, row, emulator=None, wall=None):
     for action in b"".join(reversed(pieces)):
         emulator.run(buttons[action], FRAMES_PER_STEP)
     state = emulator.save()
+    out = RUNS / "bench" / name
+    out.mkdir(parents=True)  # before any facts: a name already taken fails here, not halfway
+    source = fork if connection.execute("SELECT 1 FROM tallies WHERE run = ?", (fork,)).fetchone() else bench["run"]
     copy = facts.new_run(connection, f"red door chained rung {name}: save {row} of fork run {fork} (bench {bench_name})", name=f"bench/{name}",
                          start_kind="run", start_detail=f"save {row} of run {fork}")
-    hoarding, listed = connection.execute("SELECT id, list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (bench["run"],)).fetchone()
+    hoarding, listed = connection.execute("SELECT id, list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (source,)).fetchone()
     place, x, y = connection.execute("SELECT place, x, y FROM saves WHERE run = ? AND row = ?", (fork, row)).fetchone()
     held = supplies(emulator.memory(state), Settings(keep_more=listed))
     with connection:
         for table in ("hoardings", "anchors", "tallies"):
-            cursor = connection.execute(f"SELECT * FROM {table} WHERE run = ?", (bench["run"],))
+            cursor = connection.execute(f"SELECT * FROM {table} WHERE run = ?", (source,))
             names = [d[0] for d in cursor.description]
             connection.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({','.join('?' * len(names))})",
                                    [tuple(copy if n == "run" else v for n, v in zip(names, values)) for values in cursor])
         connection.execute("INSERT INTO saves (run, row, chunk, place, x, y, generation, tail, supplies, hoarding) VALUES (?, 0, 0, ?, ?, ?, 0, ?, ?, ?)",
                            (copy, place, x, y, b"", np.array(held, "<f8").tobytes(), hoarding))
         connection.execute("INSERT INTO states (run, row, state) VALUES (?, 0, ?)", (copy, zlib.compress(state)))
-    from metroid import MAP_Y, ROOM_Y
-    view = emulator.view(state)
-    wall = wall or bench["wall"]
-    mark = "beyond" if wall == "beyond" else bench["mark"]
-    floor = SCORES[mark](view) if mark in SCORES else -1
-    if floor is None:  # not holding the haul the grading watches (or outside Brinstar): its height as floor
-        floor = (12 * 240 - int(view[MAP_Y]) * 240 - int(view[ROOM_Y])) // 16
-    out = RUNS / "bench" / name
-    out.mkdir(parents=True)
+    flags = " ".join(dict.fromkeys(bench["flags"].split() + ["--freeze-hoard"]))
     (out / "rooms.json").write_text(json.dumps([]))
     (out / "bench.json").write_text(json.dumps({"source": f"save {row} of fork run {fork}", "run": copy, "save": 0, "generation": 0,
-                                                "flags": bench["flags"], "wall": wall, "mark": mark, "floor": floor}, indent=1))
-    print(f"chained rung {name}: run {copy} from save {row} of fork run {fork}, rung {floor}")
+                                                "flags": flags, "wall": "beyond", "mark": "beyond", "floor": -1}, indent=1))
+    print(f"chained {name}: run {copy} from save {row} of fork run {fork} (lists, tally and anchors of run {source})")
 
 
 def attention(snapshot_name, forks):

@@ -117,13 +117,14 @@ class Journal:
 
     def write(self, frames):
         """Everything gathered, the found saves' states (those still live) and the tally, in one transaction (a fork:
-        its tries, saves and hoarded lists only)."""
+        no states, labels or retirements: its tries, saves, hoarded lists, anchors and tally, which a chained bench
+        carries on)."""
         a = self.archive
         self.taken(frames)
         self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
-        written = ("saves", "tries", "hoardings") if self.fork else tuple(self.rows)
+        written = ("saves", "tries", "hoardings", "anchors") if self.fork else tuple(self.rows)
         with self.connection:
             for table in written:
                 rows = self.rows[table]
@@ -135,8 +136,8 @@ class Journal:
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
-                self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
-                                        (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+            self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
+                                    (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
         facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()

@@ -847,6 +847,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--freeze-hoard", action="store_true", help="keep the resumed hoarded list: a chained fork's haul is read by byte, and a relearned list can swap a haul byte for its twin (autochain, Dec 5)")
     parser.add_argument("--freeze-layers", action="store_true", help="TEMPORARY race flag: a gained byte rising while the game ignores input starts the try's next layer (explorers.frozen)")
     parser.add_argument("--fresh-layers", action="store_true", help="TEMPORARY race flag: a fresh layer every FRESH_EVERY_FRAMES from the newest Pareto frontier save")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
@@ -1225,7 +1226,7 @@ def main():
                     print(f"fresh layer {fresh_heads[archive.places[head]]} from save {archive.rows[head]} at {frames} frames", flush=True)
             if args.freeze_layers and frames - watch_at > FREEZE_WATCH_EVERY_FRAMES:
                 explorers.acquire_bytes, watch_at = freeze_watch(archive, settings), frames
-            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
+            if not args.freeze_hoard and frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames

@@ -166,21 +166,26 @@ def split(name, frames, forks_per_head, workers):
     arms.write_text("main\n")
     heads = state["heads"].values() if isinstance(state["heads"], dict) else state["heads"]
     names = [b for b in sorted(set(heads)) for _ in range(forks_per_head)]
+    question = f"autochain split {name} step {k}: {state['heads']}"
     race = subprocess.run([sys.executable, "forkbench.py", "race", ",".join(names), str(arms), "--seeds", f"{1000 * k + 1}-{1000 * k + len(names)}",
-                           "--frames", str(frames), "--workers", str(workers), "--parallel", str(len(names)),
-                           "--question", f"autochain split {name} step {k}: {state['heads']}"], capture_output=True, text=True)
+                           "--frames", str(frames), "--workers", str(workers), "--parallel", str(len(names)), "--question", question],
+                          capture_output=True, text=True)
     if race.returncode:
         sys.exit(race.stderr[-2000:])
+    state["race"] = facts.connect().execute("SELECT max(id) FROM experiments WHERE question = ?", (question,)).fetchone()[0]
+    (RUNS / "autochain" / f"{name}.state.json").write_text(json.dumps(state))
     advance(name, frames)
 
 
 MOVED_FRAMES = 1000  # a pick its fork found this early is the start again
 
 
-def latest_forks(connection, bench_name):
-    pattern = f"fork/{bench_name}/main-s%"
-    return [r for (r,) in connection.execute("SELECT id FROM runs WHERE name LIKE ? AND outcome IS NOT NULL AND experiment = "
-                                             "(SELECT max(experiment) FROM runs WHERE name LIKE ?)", (pattern, pattern))]
+def race_forks(connection, experiment):
+    """{bench: [fork run]} of a race's finished forks (a fork's run is named fork/<bench>/<arm>-s<seed>)."""
+    forks = {}
+    for run, name in connection.execute("SELECT id, name FROM runs WHERE experiment = ? AND outcome IS NOT NULL", (experiment,)):
+        forks.setdefault(name.split("/")[1], []).append(run)
+    return forks
 
 
 def gather(connection, emulator, rng, forks_by_bench):
@@ -247,14 +252,14 @@ def same_spot(place, position, center):
     return hops <= NEAR_HOPS or (near and hops <= SCREEN_HOPS)
 
 
-def pick_heads(state, pool, adjacency, starts, new_by_bench, usable):
+def pick_heads(state, pool, adjacency, starts, new_by_bench, usable, seen=frozenset()):
     """
     The next heads: each live direction's extreme haul holder (furthest up, down, left, right), then SPREAD heads by
     farthest-point sampling over the place graph: the holder farthest (in hops) from the starts and the heads so far.
     Hops follow the explorer's own moves, so an elevator or a door is one hop, whatever it does to the position.
     A direction whose pick didn't move (found in its fork's first MOVED_FRAMES, or the same spot as a start) is dropped,
     as is one whose forks found the fewest chain-new places two steps running (the fair tally); a pick at the same spot
-    as an earlier one shares its bench. starts: [(place, position)].
+    as an earlier one shares its bench. A spread head is never a place an earlier step found (seen). starts: [(place, position)].
     Returns ({role: (key, hops from the starts, merged-with role)}, dropped directions, fewest-streaks).
     """
     start_centers = [(position, hops_from(adjacency, [place])) for place, position in starts]
@@ -279,7 +284,7 @@ def pick_heads(state, pool, adjacency, starts, new_by_bench, usable):
             centers[d] = (position(key), hops_from(adjacency, [pool[key]["place"]]))
     by_place = {}
     for key, v in pool.items():
-        if v["found"] >= MOVED_FRAMES:
+        if v["found"] >= MOVED_FRAMES and v["place"] not in seen:
             by_place.setdefault(v["place"], []).append(key)
     all_centers = start_centers + list(centers.values())
     for i in range(SPREAD):
@@ -310,8 +315,10 @@ def advance(name, frames):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons = actions(True)
     seen = set(state.get("seen", []))  # earlier steps' places: each head is credited with every new place it found, shared or not
-    pool, places_by_bench, watches, starts, edges = gather(connection, emulator, np.random.default_rng(k),
-                                                           {b: latest_forks(connection, b) for b in sorted(set(state["heads"].values()))})
+    forks = race_forks(connection, state["race"]) if "race" in state else {}
+    if set(forks) != set(state["heads"].values()):
+        sys.exit(f"{name} step {k}: race {state.get('race')} has finished forks for {sorted(forks)}, not every head {sorted(set(state['heads'].values()))}")
+    pool, places_by_bench, watches, starts, edges = gather(connection, emulator, np.random.default_rng(k), forks)
 
     def replay(key):
         v = pool[key]
@@ -331,7 +338,7 @@ def advance(name, frames):
         return state_ is not None and not frozen(emulator, state_)
 
     new_by_bench = {b: len(p - seen) for b, p in places_by_bench.items()}
-    picks, dropped, streak = pick_heads(state, pool, graph(edges), [(start[2], start[3]) for start in starts.values()], new_by_bench, usable)
+    picks, dropped, streak = pick_heads(state, pool, graph(edges), [(start[2], start[3]) for start in starts.values()], new_by_bench, usable, seen)
     heads, report = {}, {}
     for role, ((run, row), hops, merged) in picks.items():
         v = pool[(run, row)]
