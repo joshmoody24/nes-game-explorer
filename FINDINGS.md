@@ -3001,3 +3001,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   "strictly below median" empties on ties); --fresh-layers crashes on ties (max of an empty frontier); fresh-layer
   chains start at a place, not the head row; frozen() frames aren't counted (listens() counts its own): share one
   helper. frozen() restores emulator state exactly (verified over 600 steps). Sent to the red-door agent.
+- **Red door passed, Long Beam taken (Dec 5; branch layers).** By hand-chaining fresh layers: each step a one-save
+  archive (gen9's hoard lists and tally) from the previous step's highest save holding 5 missiles, plain main code,
+  8 forks per step. Path: gen9 pickup save (row 1,801,518, 22 energy) -> 12M -> 5 steps of 6M -> chain-6 fork s1
+  (facts run 431): armed in the door room (5,8) at 3.37M, Long Beam at 3.53M frames. ~45M frames along the winning
+  lineage. The last wall was the climb to the column-11 shaft's top exit (not energy, not a missile spent at a door).
+  The head choice was by hand and used grading ("highest save holding 5 missiles"); next: automate it generically
+  (e.g. head = the newest carry record: furthest position among saves holding the run's best of a rare controllable
+  spendable).

@@ -57,3 +57,6 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   (--depth 1 --patience 200, c70f63c). Needed first: the two position-tracking fixes (falls, respawn), which removed
   the fake corridor copies that fed chains endless false novelty.
 
+- **Dec 5: red door opened and Long Beam taken by chaining fresh layers** (hand-picked heads by grading; ~45M frames
+  along the lineage from gen9's missile pickup). Not yet generic: the head choice must be automated. FINDINGS
+  "Red door passed".
