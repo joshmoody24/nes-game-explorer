@@ -885,7 +885,7 @@ def prepare_run_dir(args, settings, connection):
 
 
 
-CONTROL_SAMPLE = 30  # live saves a new spendable is probed from (hoard.controllable): ~9,000 emulated steps
+CONTROL_SAMPLE, CONTROL_TRIES = 10, 8  # saves holding some of a new spendable it's probed from, tries each (hoard.controllable)
 SPENDABLES_EVERY_FRAMES = 100_000  # how often --richer-ground rechecks its bytes (cheap, unlike a hoard relearn)
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
@@ -1035,10 +1035,15 @@ def main():
         names = [e.partition(":")[0] for e in entries(settings.keep_more)]
         spend = {b: r for b, r in hoard.spendables(archive.tally).items() if b in names}
         new = [b for b in spend if b not in control]
-        if new:
-            live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
-            sample = [archive.state(i) for i in rng.choice(live, min(CONTROL_SAMPLE, len(live)), replace=False)]
-            control.update(zip(new, hoard.controllable(emulator, sample, np.array([int(b) for b in new]), rng)))
+        live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)] if new else []
+        for b in new:
+            # From saves holding some to spend: from random saves, few held missiles (11% of saves disagreed, ~3% in a
+            # 30-save sample, under the cut).
+            k = names.index(b)
+            least = min(archive.supplies[i][k] for i in live)
+            holders = [i for i in live if archive.supplies[i][k] > least]
+            sample = [archive.state(i) for i in rng.choice(holders, min(CONTROL_SAMPLE, len(holders)), replace=False)]
+            control[b] = hoard.controllable(emulator, sample, np.array([int(b)]), rng, tries=CONTROL_TRIES)[0] if sample else 0.0
         rates = {b: r for b, r in spend.items() if control[b] >= hoard.CONTROL_SHARE}
         rare = sorted([b for b, r in rates.items() if r < np.median(list(rates.values()))] or [min(rates, key=rates.get)]) if rates else []
         positions = tuple(names.index(b) for b in rare)
