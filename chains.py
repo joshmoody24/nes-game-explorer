@@ -29,6 +29,7 @@ class Chains:
         self.patience = patience
         self.of = [None] * workers
         self.ended = []  # tries each finished chain ran
+        self.ends = {}  # why chains ended -> how many
 
     def head(self, worker, live_rows, times_chosen):
         """The row a chain try starts from, or None (no chain, or none of its places has a live save).
@@ -38,7 +39,7 @@ class Chains:
             return None
         rows = [row for place in chain.places for row in live_rows(place)]
         if not rows:
-            self._end(worker)
+            self._end(worker, "no live saves")
             return None
         return min(rows, key=lambda row: times_chosen[row])
 
@@ -65,9 +66,10 @@ class Chains:
                 if chain.deaths[start] >= DEATH_TRAP:
                     chain.places = [p for p in chain.places if p != start]
             if chain.misses_left <= 0 or not chain.places:
-                self._end(worker)
+                self._end(worker, "patience" if chain.misses_left <= 0 else "death traps")
 
-    def _end(self, worker):
+    def _end(self, worker, why):
+        self.ends[why] = self.ends.get(why, 0) + 1
         self.ended.append(self.of[worker].tries)
         self.of[worker] = None
 
@@ -75,4 +77,5 @@ class Chains:
         live = [c for c in self.of if c is not None]
         ended = sorted(self.ended)
         return {"chains ended": len(ended), "median tries per ended chain": ended[len(ended) // 2] if ended else None,
-                "longest chain": max([c.tries for c in live] + ended, default=0), "live chain places": sum(len(c.places) for c in live)}
+                "longest chain": max([c.tries for c in live] + ended, default=0), "live chain places": sum(len(c.places) for c in live),
+                "chains ended by": dict(self.ends)}
