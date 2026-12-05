@@ -44,7 +44,7 @@ from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 import spendables
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, inventory_value, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -718,6 +718,32 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     return archive
 
 
+def haul_layer(connection, run, emulator, rng):
+    """--haul-layer's inventory entries ("byte>=amount", Settings.inventory_bytes) from a run's facts: its rare
+    controllable spendables (the same cut as --richer-ground's: learned spendables the player controls, changing on
+    fewer steps than their median), each at the most any live save holds. Places then split into carrying the run's
+    best haul or not (Dec 5)."""
+    tally = saved_tally(connection, run)
+    listed = entries(connection.execute("SELECT list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (run,)).fetchone()[0])
+    latest = connection.execute("SELECT max(id) FROM hoardings WHERE run = ?", (run,)).fetchone()[0]
+    rows = connection.execute("SELECT s.row, s.supplies FROM saves s JOIN states t ON t.run = s.run AND t.row = s.row "
+                              "WHERE s.run = ? AND s.hoarding = ?", (run, latest)).fetchall()
+    held = np.array([np.frombuffer(supplies, "<f8") for _, supplies in rows])
+    names = [e.partition(":")[0] for e in listed]
+    rates = {}
+    for byte, rate in hoard.spendables(tally).items():
+        if byte not in names:
+            continue
+        column = held[:, names.index(byte)]
+        holders = [rows[k][0] for k in np.flatnonzero(column > column.min())]
+        sample = [unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, int(r))).fetchone()[0])
+                  for r in rng.choice(holders, min(CONTROL_SAMPLE, len(holders)), replace=False)] if holders else []
+        if sample and spendables.controllable(emulator, sample, np.array([int(byte)]), rng, plays=CONTROL_TRIES)[0] >= spendables.CONTROL_SHARE:
+            rates[byte] = rate
+    rare = [b for b, r in rates.items() if r < np.median(list(rates.values()))] or ([min(rates, key=rates.get)] if rates else [])
+    return ",".join(f"{b}>={held[:, names.index(b)].max():g}" for b in sorted(rare, key=int))
+
+
 def with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator):
     """Saved scroll places extended by the inventory bytes' values (Settings.inventory_bytes) when they were saved without
     them (a run without inventory places, resumed with them): from the save's state, else its supplies when it hoarded
@@ -735,7 +761,8 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
             return inventory_part(emulator.memory(state_of(row)), settings)
         listed = [e.partition(":")[0] for e in entries(hoardings.get(saves[row]["hoarding"], ""))]
         held = stored_supplies(saves[row])
-        return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
+        return tuple(inventory_value(held[listed.index(b.partition(">=")[0])], b) if b.partition(">=")[0] in listed else -1
+                     for b in wanted)
     return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
 
 
@@ -834,6 +861,7 @@ def parse_arguments():
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--hoard-controllable", action="store_true", help="race flag: hoard only the learned spendables the player controls")
     parser.add_argument("--haul-pool", action="store_true", help="race flag: a pool of the saves that first carried the run's best of a rare controllable spendable somewhere, newest first")
+    parser.add_argument("--haul-layer", action="store_true", help="race flag: places carry a bit per rare controllable spendable, 1 when holding the resumed run's best")
     parser.add_argument("--richer-ground", action="store_true", help="race flag: richer finds of rare controllable spendables are chain ground (Archive.richer)")
     parser.add_argument("--no-death-traps", action="store_true", help="race flag: chain tries that die are ordinary misses (chains.py DEATH_TRAP off)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
@@ -997,6 +1025,10 @@ def main():
         with connection:
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
     print(f"facts run {run}", flush=True)
+    if args.haul_layer:
+        assert resumed_run is not None, "--haul-layer judges its bytes from the resumed run's facts"
+        settings = dataclasses.replace(settings, inventory_bytes=haul_layer(connection, resumed_run, emulator, np.random.default_rng(args.seed)))
+        print(f"haul layer: {settings.inventory_bytes}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
         archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share,

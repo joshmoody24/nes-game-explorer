@@ -203,8 +203,15 @@ def scroll_place(position, settings):
 
 
 def inventory_part(memory, settings):
-    """The inventory bytes' values (Settings.inventory_bytes) a scroll place ends with."""
-    return tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
+    """What a scroll place ends with (Settings.inventory_bytes): each "byte"'s value, and for each "byte>=amount" 1 when
+    the byte holds at least amount (--haul-layer: carrying the run's best haul makes the map new)."""
+    return tuple(inventory_value(int(memory[int(e.partition(">=")[0])]), e) for e in settings.inventory_bytes.split(",") if e)
+
+
+def inventory_value(value, entry):
+    """One inventory entry's part of a place, from its byte's value."""
+    byte, bit, amount = entry.partition(">=")
+    return int(value >= float(amount)) if bit else int(value)
 
 
 def place_width(emulator, state, settings):
