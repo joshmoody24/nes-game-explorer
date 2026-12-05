@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
+from explorers import DOMINANCE, NOTHING_SEEN, ROM, brings, seeing, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -436,21 +436,32 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
+def acquired_so_far(connection, run):
+    """{byte: what the run's acquisitions noted of it (explorers.brings)}."""
+    acquired = {}
+    for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
+        acquired[b] = seeing(acquired.get(b, NOTHING_SEEN), v)
+    return acquired
+
+
 def confirm_acquisitions(pending, segment, kept, acquired, rows):
     """
     Acquisitions to note: [(row of the first kept save holding it, byte, value)]. The pickup's own try often keeps no
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
-    kept: [(archive index, step of the try, memory)] of the try's kept saves.
+    kept: [(archive index, step of the try, memory)] of the try's kept saves;
+    acquired: {byte: what the run acquired of it (explorers.brings)}, updated with what's returned.
     """
-    pending |= {(b, v) for b, v in segment.acquired or () if v > acquired.get(b, -1)}
-    found = {}
+    new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
+    pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}
+    found = []
     for b, v in sorted(pending):
         holders = [(step, rows[i]) for i, step, memory in kept if memory[b] == v]
-        if holders and v > acquired.get(b, -1):
-            found[b] = (v, min(holders)[1])
-    pending -= {(b, v) for b, v in pending if v <= max(acquired.get(b, -1), found.get(b, (-1,))[0])}
-    return sorted((row, b, v) for b, (v, row) in found.items())
+        if holders and new(b, v):
+            found.append((min(holders)[1], b, v))
+            acquired[b] = seeing(acquired.get(b, NOTHING_SEEN), v)
+    pending -= {(b, v) for b, v in pending if not new(b, v)}
+    return sorted(found)
 
 
 def adopt_anchor(archive, look, origin):
@@ -1053,8 +1064,7 @@ def main():
                 "pools (tries, new places)": dict(pool_results),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
-    # Acquisitions (explorers.explore): the highest noted per byte.
-    acquired = dict(connection.execute("SELECT byte, max(value) FROM acquisitions WHERE run = ? GROUP BY byte", (run,)).fetchall())
+    acquired = acquired_so_far(connection, run)
     pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
@@ -1102,7 +1112,6 @@ def main():
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 for row, b, v in confirm_acquisitions(pending, segment, kept, acquired, archive.rows):
-                    acquired[b] = v
                     journal.acquired(row, b, v, frames)
                 new_places = outcomes.count("new")
                 if args.depth:

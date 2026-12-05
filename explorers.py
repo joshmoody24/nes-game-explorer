@@ -293,7 +293,7 @@ PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its rec
 _last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
 _room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
-_highest = None  # per worker process: each memory byte's highest value this worker has seen
+_seen = None  # per worker process: each memory byte's values this worker has seen (see brings)
 # A step changing more bytes than this is play, not a frozen game: only quieter steps are probed (see frozen).
 QUIET_CHANGES = 24
 FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
@@ -303,6 +303,21 @@ PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
 LISTEN_EVERY, LISTEN_STEPS = 8, 128
 LONG_FREEZE = 32  # steps: a freeze this long that ends by itself is the game stopping for a pickup
 RISE_STEPS = 3  # a byte that rose on any of the last this many steps is a candidate at a quiet step
+NOTHING_SEEN = (0, -1)
+
+
+def brings(value, seen):
+    """Whether a byte's value (or an array's, elementwise) is new beside its earlier values, seen = (their bits OR'd,
+    the highest): higher, or holding a bit none had. Metroid's items are bits of one byte, so the Bombs (16 -> 17) on a
+    lineage without the Long Beam (20) is lower than the highest yet a pickup."""
+    bits, highest = seen
+    return (value > highest) | ((value & ~bits) != 0)
+
+
+def seeing(seen, value):
+    """seen (see brings) after value."""
+    bits, highest = seen
+    return bits | value, np.maximum(highest, value)
 
 
 def probe_input(emulator, state):
@@ -346,11 +361,12 @@ def style_values(style):
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
-    global _highest
+    global _seen
     died = False
     emulator.load(start_state)
-    _highest = emulator.memory(start_state) if _highest is None else np.maximum(_highest, emulator.memory(start_state))
-    # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle) for
+    memory = emulator.memory(start_state)
+    _seen = (memory, memory) if _seen is None else seeing(_seen, memory)
+    # An acquisition (an item, a tank): a byte new beside anything seen (brings) while the game ignores input (its jingle) for
     # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
@@ -422,7 +438,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
             # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
-            rose = rose[1 - RISE_STEPS:] + [np.flatnonzero(full_memory > _highest)]
+            rose = rose[1 - RISE_STEPS:] + [np.flatnonzero(brings(full_memory, _seen))]
             candidates = np.unique(np.concatenate(rose))
             if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
@@ -436,7 +452,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 if not frozen(emulator, state):
                     acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= LONG_FREEZE]
                     waiting = []
-            _highest = np.maximum(_highest, full_memory)
+            _seen = seeing(_seen, full_memory)
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or memory[GAME_MODE] == GAME_OVER

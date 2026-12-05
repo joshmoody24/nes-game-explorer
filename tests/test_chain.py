@@ -180,3 +180,19 @@ def test_a_new_bit_of_an_items_byte_starts_a_new_chain(tmp_path):
     add(20, 16 | 4, 200)  # the Long Beam's bit
     beam = chain.live(c, run, 2)
     assert beam.acquisition != morph.acquisition and beam.heads == {d: 20 for d in chain.DIRECTIONS}
+
+
+def test_an_item_bit_below_the_highest_is_still_an_acquisition():
+    """Morph Ball (16) then Long Beam (20) on one lineage, Bombs (17) on another: three acquisitions, at every filter."""
+    from types import SimpleNamespace
+    import explorers
+    import go_explore
+    memory = lambda value: np.array([0, value])
+    pending, acquired, noted = set(), {}, []
+    for value, row in ((16, 100), (20, 101), (17, 102), (16, 103)):
+        try_ = SimpleNamespace(acquired=[(1, value)])
+        noted += go_explore.confirm_acquisitions(pending, try_, [(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
+    assert noted == [(100, 1, 16), (101, 1, 20), (102, 1, 17)]
+    seen = explorers.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
+    assert explorers.brings(np.array([17], np.uint8), seen).tolist() == [True]
+    assert explorers.brings(np.array([20], np.uint8), seen).tolist() == [False]

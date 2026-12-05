@@ -94,13 +94,12 @@ def live(connection, run, patience):
     new to the haul" never let the Long Beam follow the Morph Ball; a door's or a map's byte rising again to a value
     seen isn't a pickup). Once the chain ended, any newer acquisition starts one.
     """
-    current, best = None, {}  # byte -> (its acquired values' bits, the highest)
+    from explorers import NOTHING_SEEN, brings, seeing
+    current, seen = None, {}
     for i, row, byte, value, at in counted(connection, run):
-        bits, highest = best.get(byte, (0, -1))
-        brings = value > highest or value & ~bits
-        if current is None or brings or progress(connection, run, *current, patience, before=at) is None:
+        if current is None or brings(value, seen.get(byte, NOTHING_SEEN)) or progress(connection, run, *current, patience, before=at) is None:
             current = (i, row)
-        best[byte] = (bits | value, max(highest, value))
+        seen[byte] = seeing(seen.get(byte, NOTHING_SEEN), value)
     return current and progress(connection, run, *current, patience)
 
 
@@ -317,11 +316,13 @@ class Step:
         for run in fork_runs:
             tally = hoard.merged(tally, tally_of(c, run))
         gained_now = hoard.kinds(tally)[1]
-        best = dict(c.execute("SELECT byte, max(value) FROM acquisitions WHERE run = ? GROUP BY byte", (self.run,)).fetchall())
+        from explorers import NOTHING_SEEN, brings, seeing
+        from go_explore import acquired_so_far
+        seen = acquired_so_far(c, self.run)
         for head, run, _ in forks:
             for row, byte, value in c.execute("SELECT row, byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)).fetchall():
-                if gained_now[byte] and value > best.get(byte, -1):
-                    best[byte] = value
+                if gained_now[byte] and brings(value, seen.get(byte, NOTHING_SEEN)):
+                    seen[byte] = seeing(seen.get(byte, NOTHING_SEEN), value)
                     key = (run, row)
                     if key not in as_row:
                         base_of[key] = head
