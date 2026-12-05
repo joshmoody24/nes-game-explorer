@@ -153,8 +153,11 @@ def rung(name, snapshot_name, rows):
     state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (snapshot["run"], row)).fetchone()[0])
     (bench / "start.state").write_bytes(state)
     (bench / "rooms.json").write_text(json.dumps([]))
+    # The snapshot run's learned hoard list, so a fresh fork hoards from its first try (it relearns only after 1M frames).
+    hoarded = connection.execute("SELECT list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (snapshot["run"],)).fetchone()[0]
     (bench / "bench.json").write_text(json.dumps({"source": f"bench {snapshot_name}", "source_run": snapshot["run"], "save": row,
-                                                  "start_state": str(bench / "start.state"), "generation": 0, "flags": snapshot["flags"],
+                                                  "start_state": str(bench / "start.state"), "generation": 0,
+                                                  "flags": f"{snapshot['flags']} --keep-more {hoarded}",
                                                   "wall": "long-beam", "mark": "red-door", "floor": floor}, indent=1))
     print(f"rung {name}: save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
 
