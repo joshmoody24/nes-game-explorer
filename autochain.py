@@ -175,7 +175,6 @@ def split(name, frames, forks_per_head, workers):
 
 
 MOVED_FRAMES = 1000  # a pick its fork found this early is the start again
-NEAR_HOPS = 3  # a pick this close to a start or another head is the same spot
 
 
 def latest_forks(connection, bench_name):
@@ -192,8 +191,8 @@ def gather(connection, emulator, rng, forks_by_bench):
     for bench_name, fork_runs in forks_by_bench.items():
         bench = json.loads((RUNS / "bench" / bench_name / "bench.json").read_text())
         start_state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0])
-        start_place = connection.execute("SELECT place FROM saves WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0]
-        starts[bench_name] = (bench, start_state, start_place)
+        start_place, sx, sy = connection.execute("SELECT place, x, y FROM saves WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()
+        starts[bench_name] = (bench, start_state, start_place, (sx, sy))
         bytes_ = sorted(set(haul(connection, bench["run"], start_state, emulator, rng)) | set(gained_held(connection, bench["run"])), key=int)
         start_amounts = amounts(connection, bench["run"], bytes_)[0].get(bench["save"], (0, 0, {b: -np.inf for b in bytes_}, 0))[2]
         places = set()
@@ -234,70 +233,64 @@ def graph(edges):
     return adjacency
 
 
-def spread_heads(pool, adjacency, distance, usable, count):
-    """
-    Farthest-point sampling over the place graph: the holder place farthest (in hops) from the centers so far
-    (distance: hops to the nearest), then the next farthest from those and the new head. Hops follow the explorer's own
-    moves, so an elevator or a door is one hop, whatever it does to the position. A place within NEAR_HOPS of a center
-    isn't a new head, and one whose saves all fail usable(key) is skipped. Returns [(key, hops)], and the distances.
-    """
-    by_place = {}
-    for key, v in pool.items():
-        by_place.setdefault(v["place"], []).append(key)
-    heads = []
-    while len(heads) < count:
-        candidates = sorted((d, p) for p, d in distance.items() if p in by_place and d > NEAR_HOPS)
-        if not candidates:
-            break
-        d, place = candidates[-1]
-        key = next((key for key in sorted(by_place[place], key=lambda key: pool[key]["found"]) if usable(key)), None)
-        if key is None:
-            del by_place[place]
-            continue
-        heads.append((key, d))
-        distance = closer(distance, hops_from(adjacency, [place]))
-    return heads, distance
-
-
-def closer(distance, other):
-    return {p: min(d, other.get(p, d)) for p, d in distance.items()}
-
-
+NEAR_HOPS = 3  # a place this few hops from a start or head is the same spot
+SCREEN_HOPS = 12  # ... and so is one within a screen and this few hops (a hop count alone splits a room into many places)
+SCREEN = (256, 240)
 DIRECTIONS = {"up": (1, -1), "down": (1, 1), "left": (0, -1), "right": (0, 1)}  # (axis, sign): extreme = max of sign * position
 SPREAD = 2  # spread heads per step, beside the axis extremes
 
 
-def pick_heads(state, pool, adjacency, start_places, new_by_bench, usable):
+def same_spot(place, position, center):
+    """Whether a place (at position) is the same spot as a center (position, {place: hops from it})."""
+    hops = center[1].get(place, np.inf)
+    near = abs(position[0] - center[0][0]) < SCREEN[0] and abs(position[1] - center[0][1]) < SCREEN[1]
+    return hops <= NEAR_HOPS or (near and hops <= SCREEN_HOPS)
+
+
+def pick_heads(state, pool, adjacency, starts, new_by_bench, usable):
     """
     The next heads: each live direction's extreme haul holder (furthest up, down, left, right), then SPREAD heads by
-    farthest-point sampling from the starts and those. A direction whose pick didn't move (its fork found it in the
-    first MOVED_FRAMES, or it is within NEAR_HOPS of a start) is dropped, as is one whose forks found the fewest
-    chain-new places two steps running; a pick within NEAR_HOPS of an earlier one shares its bench.
+    farthest-point sampling over the place graph: the holder farthest (in hops) from the starts and the heads so far.
+    Hops follow the explorer's own moves, so an elevator or a door is one hop, whatever it does to the position.
+    A direction whose pick didn't move (found in its fork's first MOVED_FRAMES, or the same spot as a start) is dropped,
+    as is one whose forks found the fewest chain-new places two steps running (the fair tally); a pick at the same spot
+    as an earlier one shares its bench. starts: [(place, position)].
     Returns ({role: (key, hops from the starts, merged-with role)}, dropped directions, fewest-streaks).
     """
-    from_starts = hops_from(adjacency, list(start_places))
+    start_centers = [(position, hops_from(adjacency, [place])) for place, position in starts]
+    from_starts = {}
+    for _, hops in start_centers:
+        from_starts = {p: min(d, from_starts.get(p, d)) for p, d in hops.items()}
     axis = {r: b for r, b in state["heads"].items() if r in DIRECTIONS}
     news = {r: new_by_bench[b] for r, b in axis.items()}
-    streak = {r: (state.get("fewest", {}).get(r, 0) + 1 if n == min(news.values()) and len(set(news.values())) > 1 else 0) for r, n in news.items()}  # fair tally
+    streak = {r: (state.get("fewest", {}).get(r, 0) + 1 if n == min(news.values()) and len(set(news.values())) > 1 else 0) for r, n in news.items()}
     dropped = set(state.get("dropped", [])) | {r for r, n in streak.items() if n >= 2}
-    picks, near = {}, {}  # near: role -> hops from its pick
+    picks, centers = {}, {}  # centers: role -> (position, hops from its pick)
+    position = lambda key: (pool[key]["x"], pool[key]["y"])
     for d in [d for d in DIRECTIONS if d not in dropped]:
         axis_, sign = DIRECTIONS[d]
-        key = next((key for key in sorted(pool, key=lambda key: sign * (pool[key]["x"], pool[key]["y"])[axis_], reverse=True)[:200] if usable(key)), None)
-        place = pool[key]["place"] if key else None
-        if key is None or pool[key]["found"] < MOVED_FRAMES or from_starts.get(place, 0) <= NEAR_HOPS:
+        key = next((key for key in sorted(pool, key=lambda key: sign * position(key)[axis_], reverse=True)[:200] if usable(key)), None)
+        if key is None or pool[key]["found"] < MOVED_FRAMES or any(same_spot(pool[key]["place"], position(key), c) for c in start_centers):
             dropped.add(d)
             continue
-        merged = next((r for r, h in near.items() if h.get(place, NEAR_HOPS + 1) <= NEAR_HOPS), None)
-        picks[d] = (key, from_starts.get(place), merged)
+        merged = next((r for r, c in centers.items() if same_spot(pool[key]["place"], position(key), c)), None)
+        picks[d] = (key, from_starts.get(pool[key]["place"]), merged)
         if not merged:
-            near[d] = hops_from(adjacency, [place])
-    distance = from_starts
-    for h in near.values():
-        distance = closer(distance, h)
-    spread, _ = spread_heads(pool, adjacency, distance, lambda key: pool[key]["found"] >= MOVED_FRAMES and usable(key), SPREAD)
-    for i, (key, hops) in enumerate(spread):
-        picks[f"s{i}"] = (key, hops, None)
+            centers[d] = (position(key), hops_from(adjacency, [pool[key]["place"]]))
+    by_place = {}
+    for key, v in pool.items():
+        if v["found"] >= MOVED_FRAMES:
+            by_place.setdefault(v["place"], []).append(key)
+    all_centers = start_centers + list(centers.values())
+    for i in range(SPREAD):
+        distance = {p: min(c[1].get(p, np.inf) for c in all_centers) for p in by_place}
+        for place in sorted((p for p in by_place if np.isfinite(distance[p])), key=distance.get, reverse=True):
+            key = next((key for key in sorted(by_place[place], key=lambda key: pool[key]["found"])
+                        if not any(same_spot(place, position(key), c) for c in all_centers) and usable(key)), None)
+            if key is not None:
+                picks[f"s{i}"] = (key, from_starts.get(place), None)
+                all_centers.append((position(key), hops_from(adjacency, [place])))
+                break
     return picks, sorted(dropped), {r: streak.get(r, 0) for r in picks if r in DIRECTIONS}
 
 
@@ -322,7 +315,7 @@ def advance(name, frames):
 
     def replay(key):
         v = pool[key]
-        bench, start_state, _ = starts[v["bench"]]
+        bench, start_state = starts[v["bench"]][:2]
         at, path = route(v["rows"], key[1])
         if at != bench["save"]:
             return None
@@ -338,7 +331,7 @@ def advance(name, frames):
         return state_ is not None and not frozen(emulator, state_)
 
     new_by_bench = {b: len(p - seen) for b, p in places_by_bench.items()}
-    picks, dropped, streak = pick_heads(state, pool, graph(edges), {start[2] for start in starts.values()}, new_by_bench, usable)
+    picks, dropped, streak = pick_heads(state, pool, graph(edges), [(start[2], start[3]) for start in starts.values()], new_by_bench, usable)
     heads, report = {}, {}
     for role, ((run, row), hops, merged) in picks.items():
         v = pool[(run, row)]

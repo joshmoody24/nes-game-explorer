@@ -23,13 +23,17 @@ for k, (line_run, line_row) in list(enumerate(line))[int(sys.argv[1]) if len(sys
     assert line_run in {r for rs in forks.values() for r in rs}, f"step {k}: the line's fork run {line_run} isn't in experiment {experiment}"
     pool, _, _, starts, edges = autochain.gather(c, emulator, np.random.default_rng(k), forks)
     adjacency = autochain.graph(edges)
-    picks, _, _ = autochain.pick_heads({"heads": {}}, pool, adjacency, {s[2] for s in starts.values()}, {}, lambda key: True)
+    picks, _, _ = autochain.pick_heads({"heads": {}}, pool, adjacency, [(s[2], s[3]) for s in starts.values()], {}, lambda key: True)
     heads = [(key, hops) for role, (key, hops, merged) in picks.items()]
     line_place = c.execute("SELECT place FROM saves WHERE run = ? AND row = ?", (line_run, line_row)).fetchone()[0]
     from_line = autochain.hops_from(adjacency, [line_place])
     from_start = autochain.hops_from(adjacency, [s[2] for s in starts.values()])
+    line_key = (line_run, line_row)
     to_heads = [from_line.get(pool[key]["place"]) for key, _ in heads]
     print(json.dumps({"step": k, "benches": sorted(forks), "holders": len(pool), "line save": [line_run, line_row],
                       "line hops from start": from_start.get(line_place), "line is a holder": (line_run, line_row) in pool,
                       "heads (role, hops from start, x, y)": [(role, hops, pool[key]["x"], pool[key]["y"]) for role, (key, hops, merged) in picks.items()],
-                      "hops from the line's save to each head": to_heads}), flush=True)
+                      "hops from the line's save to each head": to_heads,
+                      "line covered": line_key in pool and any(autochain.same_spot(line_place, (pool[line_key]["x"], pool[line_key]["y"]),
+                                                                                   ((pool[key]["x"], pool[key]["y"]), autochain.hops_from(adjacency, [pool[key]["place"]])))
+                                                               for key, _ in heads)}), flush=True)
