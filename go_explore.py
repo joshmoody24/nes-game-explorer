@@ -134,10 +134,11 @@ class Archive:
         self.look_counts[number] += 1
         return number
 
-    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None):
+    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None,
+              respawned=False):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
         save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
-        save's row in the run's facts (a new save gets the next one)."""
+        save's row in the run's facts (a new save gets the next one). respawned: its lineage passed through a respawn."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
         seen_before = place in self.known
         if seen_before:
@@ -190,7 +191,7 @@ class Archive:
         if parent >= 0:
             self.children[parent] += 1
         self.paths.append(path)
-        self.respawned.append(False)
+        self.respawned.append(respawned)
         self.supplies.append(held)
         self.active.append(True)
         self.deaths.append(0 if inherited is None else self.deaths[inherited])
@@ -692,11 +693,10 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
         archive.generation = s["generation"]
         look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
         if not archive.offer(place[row], None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
-                             style=s["style"], stored=(run, row), look=look, supersede=False, row=row):
+                             style=s["style"], stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"])):
             archive.retired_rows.append(row)  # beaten by a save offered before it
             continue
         new_index[row] = len(archive.places) - 1
-        archive.respawned[-1] = bool(s["respawned"])
         archive.parents[-1] = new_index.get(s["parent"], -1)
         for name, count in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
             getattr(archive, name)[-1] = count
@@ -1090,9 +1090,13 @@ def main():
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
+                    # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
+                    respawned = archive.respawned[segment.start] or (
+                        segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
-                                                  None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
+                                                  None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
+                                                  position=position, respawned=respawned))
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
@@ -1100,8 +1104,6 @@ def main():
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
-                        archive.respawned[-1] = archive.respawned[segment.start] or (
-                            segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
                         if start_path is not None:
                             kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
                         if watch and watch.see(emulator.view(state), frames):
