@@ -252,7 +252,7 @@ def same_spot(place, position, center):
     return hops <= NEAR_HOPS or (near and hops <= SCREEN_HOPS)
 
 
-def pick_heads(state, pool, adjacency, starts, new_by_bench, usable, seen=frozenset()):
+def pick_heads(state, pool, adjacency, starts, new_by_bench, usable, seen=frozenset(), drop_unmoved=True):
     """
     The next heads: each live direction's extreme haul holder (furthest up, down, left, right), then SPREAD heads by
     farthest-point sampling over the place graph: the holder farthest (in hops) from the starts and the heads so far.
@@ -275,7 +275,7 @@ def pick_heads(state, pool, adjacency, starts, new_by_bench, usable, seen=frozen
     for d in [d for d in DIRECTIONS if d not in dropped]:
         axis_, sign = DIRECTIONS[d]
         key = next((key for key in sorted(pool, key=lambda key: sign * position(key)[axis_], reverse=True)[:200] if usable(key)), None)
-        if key is None or pool[key]["found"] < MOVED_FRAMES or any(same_spot(pool[key]["place"], position(key), c) for c in start_centers):
+        if key is None or drop_unmoved and (pool[key]["found"] < MOVED_FRAMES or any(same_spot(pool[key]["place"], position(key), c) for c in start_centers)):
             dropped.add(d)
             continue
         merged = next((r for r, c in centers.items() if same_spot(pool[key]["place"], position(key), c)), None)

@@ -1,7 +1,7 @@
 """Usage: python -m checks.spread_sp1 [first step]
 Offline score of autochain.pick_heads (axis extremes plus spread heads) on the four-direction chain sp1's steps: per
 step, from that step's forks, the heads, and how many hops the winning line's save of that step (the save that became the next bench on the way to
-fork run 778's Long Beam) is from the nearest head. Saves are not replayed (no frozen test)."""
+fork run 778's Long Beam) is from the nearest head. Saves are not replayed (no frozen test). DROP_UNMOVED=0 keeps a direction whose pick didn't move."""
 import json
 import numpy as np
 import facts
@@ -23,7 +23,8 @@ for k, (line_run, line_row) in list(enumerate(line))[int(sys.argv[1]) if len(sys
     assert line_run in {r for rs in forks.values() for r in rs}, f"step {k}: the line's fork run {line_run} isn't in experiment {experiment}"
     pool, _, _, starts, edges = autochain.gather(c, emulator, np.random.default_rng(k), forks)
     adjacency = autochain.graph(edges)
-    picks, _, _ = autochain.pick_heads({"heads": {}}, pool, adjacency, [(s[2], s[3]) for s in starts.values()], {}, lambda key: True)
+    picks, _, _ = autochain.pick_heads({"heads": {}}, pool, adjacency, [(s[2], s[3]) for s in starts.values()], {}, lambda key: True,
+                                       drop_unmoved=os.environ.get("DROP_UNMOVED", "1") == "1")
     heads = [(key, hops) for role, (key, hops, merged) in picks.items()]
     line_place = c.execute("SELECT place FROM saves WHERE run = ? AND row = ?", (line_run, line_row)).fetchone()[0]
     from_line = autochain.hops_from(adjacency, [line_place])
