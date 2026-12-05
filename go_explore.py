@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies, within_a_screen, world_position
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -584,6 +584,8 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     place = {row: ast.literal_eval(s["place"]) for row, s in saves.items()}
     retired = {row for row, in query("SELECT row FROM retirements WHERE run = ?")}
     with_state = {row for row, in query("SELECT row FROM states WHERE run = ?")}
+    if settings.inventory_bytes:
+        place = with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator)
     candidates = [row for row in saves if row not in retired and row in with_state]
 
     # Attention history: per save, its tries (how many; when each finished one ended, whether it found new places,
@@ -677,6 +679,27 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
             held = carried(stored_supplies(saves[row]), entries(hoardings.get(saves[row]["hoarding"], current)), entries(current))
             archive.remember(place[row], (held, lengths[row]))
     return archive
+
+
+def with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator):
+    """Saved scroll places extended by the inventory bytes' values (Settings.inventory_bytes) when they were saved without
+    them (a run without inventory places, resumed with them): from the save's state, else its supplies when it hoarded
+    those bytes, else -1 (no value is -1, so the place is never found again). Without this every place found after
+    resuming was "new" (audit, Dec 4 ~23:30)."""
+    state_of = lambda row: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
+    any_live = next((row for row in saves if row in with_state and place[row][0] == "scroll"), None)
+    if any_live is None:
+        return place
+    width = place_width(emulator, state_of(any_live), settings)
+    wanted = [b for b in settings.inventory_bytes.split(",") if b]
+
+    def values(row):
+        if row in with_state:
+            return inventory_part(emulator.memory(state_of(row)), settings)
+        listed = [e.partition(":")[0] for e in entries(hoardings.get(saves[row]["hoarding"], ""))]
+        held = stored_supplies(saves[row])
+        return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
+    return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
 
 
 def stored_supplies(save):
@@ -777,6 +800,7 @@ def parse_arguments():
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
+    parser.add_argument("--mark-floor", type=int, default=-1, help="with --mark: score only rungs above this one (the best the start held)")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
@@ -934,6 +958,13 @@ def main():
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
                                    fork=bool(args.stop_new_rooms)))
+        if settings.place_scheme.startswith("scroll:"):
+            # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
+            # saved without it made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
+            # run's start save, whose place_of_state key is longer under player_world.
+            width = place_width(emulator, start, settings)
+            widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
+            assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
@@ -992,7 +1023,7 @@ def main():
     watch = None
     if args.stop_when or args.mark:
         from bench import Watch
-        watch = Watch(args.stop_when, args.mark)
+        watch = Watch(args.stop_when, args.mark, args.mark_floor)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),

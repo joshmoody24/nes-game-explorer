@@ -2885,3 +2885,37 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   runs; `--keep-more`, `--inventory-bytes` and `--kit-pool` still parse. climb.py (the Nov 25 layers) is stale: it passes
   `--record` and `--stop-after-stall`, which go_explore no longer has. Nothing makes a new hoard-byte record a new
   place or layer today.
+- **Red door audit (Dec 4, ~23:30; branch reddoor-audit).** Facts on gen9: (a) all 8,358 door-room saves since 147.7M
+  frames hold max missiles 0: no save that ever had missiles reached the door, so it isn't spending at the door. (b)
+  Column 13 was climbed row by row all the way up (12->11 ... 2->1, thousands of parent->child steps each, unarmed),
+  and so was column 11; the first save beside the door came up column 11 (rows 11 -> 4, then left along row 5). (c) The
+  misfiled filter at 2 screens flagged 44 rows before the Norfair copy, all map-cell misreads (map row jumps 2-3 while
+  the position moves 1 px); at 4 screens the first flagged row is 927,906 (the Norfair landing). (d) Fork keys match the
+  snapshot's (in 200K frames, 14 of 1,397 fork saves at new map places), but the first snapshot held only live saves
+  and their ancestors, so ~1.7K places gen9 knew (retired saves) came back "new" in 5M frames (99% of them are in gen9):
+  the snapshot now copies every clean save in the trip's rooms (1.52M saves, 215,833 live; run 52 on the unit).
+- **Fixes:** scores count only rungs above the snapshot's best armed rung (floor 30, the bottom of row 9); resumed places
+  get the --inventory-bytes part (from the state, else hoarded supplies), and resume asserts saved and new scroll keys are
+  the same length (explorers.place_width: explore()'s length; place_of_state adds a player part under player_world, so
+  the run's start save is the one exception). Without it, every find with inventory bytes was "new".
+- **Races on the live-saves-only snapshot (run 19; unit; 4 forks x 5M; floor 30):** main, kit, richer, inventory held
+  (4217), inventory max (4218): door 0/4, Long Beam 0/4, 0 rungs above the floor in every fork (20/20). Share of tries
+  starting armed within a row of the armed top: main 7-9%, kit 8-12%, richer 0.2-4%, inventory held 0.6-0.8%,
+  inventory max 4-9%.
+- **Skill test (fresh archive from one armed save; thinkpad; 4 forks x 1M):** from the top armed save in column 13
+  (rung 30) and from the start corridor below column 11: 0 armed rungs above the start in 8/8 forks; any save climbed
+  only 1-321 px. Saves that climb have spent missiles.
+- **Races on the snapshot with every trip save known (run 52; unit; 4 forks x 5M each, seeds 5-8; floor rung 30):**
+
+  | arm | door | Long Beam | rungs above floor (each) | tries starting armed within a row of the top |
+  |---|---|---|---|---|
+  | main (a83f80e) | 0/4 | 0/4 | 0, 0, 0, 0 | 4.6-7.3% |
+  | --kit-pool | 0/4 | 0/4 | 0, 0, 0, 0 | 5.8-10.2% |
+  | richer (38fa562) | 0/4 | 0/4 | 0, 0, 0, 0 | 2.4-5.2% |
+  | --inventory-bytes 4217 (held) | 0/4 | 0/4 | 0, 0, 0, 0 | 1.0-1.4% |
+  | --inventory-bytes 4218 (max) | 0/4 | 0/4 | 0, 0, 0, 0 | 4.5-14.6% |
+
+  No arm got a 5-missile save above the bottom of row 9. The trimmed snapshot still leaks: each main/kit fork finds
+  ~1.5K places gen9 knew but the snapshot doesn't (Norfair row 14 and Brinstar row 7, off the trip), so part of the
+  attention goes there. Holding missiles as a place byte (4217) made armed tries rarer (1%): missiles change all the
+  time, so unarmed variants of every place flood the archive.

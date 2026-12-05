@@ -202,10 +202,23 @@ def scroll_place(position, settings):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // block for p in position)
 
 
+def inventory_part(memory, settings):
+    """The inventory bytes' values (Settings.inventory_bytes) a scroll place ends with."""
+    return tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
+
+
+def place_width(emulator, state, settings):
+    """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
+    player part (so the run's start save has a place of its own length)."""
+    values = () if settings.player_world else player_values(emulator.view(state), settings)
+    return len(scroll_place((0, 0), settings) + player_part(values, settings) + inventory_part(emulator.memory(state), settings))
+
+
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
     if settings.place_scheme.startswith("scroll:"):
-        return scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
+        return (scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
+                + inventory_part(emulator.memory(state), settings))
     if learned_model(settings) and not uses_picture(settings):
         return learned_places.ram_place(emulator.memory(state), learned_model(settings))
     emulator.load(state)
@@ -373,7 +386,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
             previous_scroll = scroll
             values = player_values(memory, settings)
-            extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
+            extra = inventory_part(full_memory, settings)
             if settings.player_world:
                 values, at = (), world_position(position, scroll, memory, settings)
             else:
