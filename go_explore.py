@@ -438,28 +438,25 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
 
 def confirm_acquisitions(unconfirmed, segment, kept, acquired, rows):
     """
-    A try's acquisitions (explorers.explore) that now count: [(row of the first save holding it, byte, value)]. One counts
-    once a lineage holding exactly the new value passes a room load still holding it: an item carries across rooms, a
-    door's or block's state resets. Until then it rides on the kept saves holding it, in unconfirmed: {archive index:
-    [(byte, value, row of the first holder)]}. kept: [(archive index, step of the try, memory)] of the try's kept saves.
+    Acquisitions that now count: [(row of the first save holding it, byte, value)]. One counts once a kept save holds
+    exactly the new value after a room load in its try: an item carries across rooms, a door's or block's state resets.
+    The pickup's own try usually ends in its jingle, and the saves after it are rarely kept (old places), so the check
+    is any later kept save, not only the pickup's lineage. unconfirmed: {(byte, value): row of the try's first kept save
+    holding it}; kept: [(archive index, step of the try, memory)] of the try's kept saves.
     """
     fresh = {b: v for b, v in segment.acquired or () if v > acquired.get(b, -1)}
-    first = {}  # byte -> (step, row) of the try's first kept save holding its fresh value
-    for i, step, memory in kept:
-        for b, v in fresh.items():
-            if memory[b] == v and (step, rows[i]) < first.get(b, (math.inf,)):
-                first[b] = (step, rows[i])
-    carried = [(b, v, row, -1) for b, v, row in unconfirmed.get(segment.start, ())]
-    carried += [(b, fresh[b], row, step) for b, (step, row) in first.items()]
+    for b, v in fresh.items():
+        holders = [(step, rows[i]) for i, step, memory in kept if memory[b] == v]
+        if holders and (b, v) not in unconfirmed:
+            unconfirmed[(b, v)] = min(holders)[1]
+    loaded = min(segment.room_loads or (), default=math.inf)
     confirmed = {}
-    for i, step, memory in kept:
-        for b, v, row, since in carried:
-            if since > step or memory[b] != v or v <= acquired.get(b, -1):
-                continue
-            if any(since < load < step for load in segment.room_loads or ()):
-                confirmed[b] = max(confirmed.get(b, (-1, None)), (v, row))
-            else:
-                unconfirmed.setdefault(i, []).append((b, v, row))
+    for (b, v), row in list(unconfirmed.items()):
+        if v <= acquired.get(b, -1):
+            del unconfirmed[(b, v)]
+        elif any(step > loaded and memory[b] == v for _, step, memory in kept):
+            confirmed[b] = max(confirmed.get(b, (-1, None)), (v, row))
+            del unconfirmed[(b, v)]
     return sorted((row, b, v) for b, (v, row) in confirmed.items())
 
 

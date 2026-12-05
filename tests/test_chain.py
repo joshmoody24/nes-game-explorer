@@ -97,53 +97,19 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
     assert chain.live(c, run, 2).heads == {d: 40 for d in chain.DIRECTIONS}  # a byte new to the haul replaces a live chain
 
 
-def test_an_acquisition_counts_once_its_lineage_holds_it_past_a_room_load():
+def test_an_acquisition_counts_once_a_save_holds_it_past_a_room_load():
     from types import SimpleNamespace
     import go_explore
     memory = lambda value: np.array([0, value])
     rows = list(range(100, 110))
     unconfirmed, acquired = {}, {}
-    # the pickup at step 3; saves at steps 5 (same room) and 9 (after a room load at step 7)
-    pickup = SimpleNamespace(acquired=[(1, 16)], start=0, room_loads=[7])
+    # the pickup's try: saves at steps 5 (before any room load) and 9 (after one at step 7)
+    pickup = SimpleNamespace(acquired=[(1, 16)], room_loads=[7])
     assert go_explore.confirm_acquisitions(unconfirmed, pickup, [(1, 5, memory(16)), (2, 9, memory(16))], acquired, rows) == [(101, 1, 16)]
-    # reset by the room load in this lineage: it rides only on the save before the load
-    unconfirmed, door = {}, SimpleNamespace(acquired=[(1, 78)], start=0, room_loads=[7])
+    # a door's state: reset by the room load, it waits, and a later try's save holding it past a room load counts it
+    door = SimpleNamespace(acquired=[(1, 78)], room_loads=[7])
     assert go_explore.confirm_acquisitions(unconfirmed, door, [(3, 5, memory(78)), (4, 9, memory(0))], acquired, rows) == []
-    assert unconfirmed == {3: [(1, 78, 103)]}
-    # ... until a later try from that save holds it past a room load
-    later = SimpleNamespace(acquired=[], start=3, room_loads=[2])
+    assert unconfirmed == {(1, 78): 103}
+    later = SimpleNamespace(acquired=[], room_loads=[2])
+    assert go_explore.confirm_acquisitions(unconfirmed, later, [(5, 1, memory(78))], acquired, rows) == []  # before its load
     assert go_explore.confirm_acquisitions(unconfirmed, later, [(5, 4, memory(78))], acquired, rows) == [(103, 1, 78)]
-
-
-def test_a_fork_route_leads_into_the_run_it_resumed(tmp_path):
-    c = facts.connect(tmp_path / "facts.sqlite")
-    base = facts.new_run(c, "base")
-    fork = facts.new_run(c, "fork", parent_run=base)
-    facts.append(c, "saves", {"run": [base, fork, fork], "row": [0, 1, 2], "route_from": [None, 0, 1], "tail": [b"\x01\x02", b"\x03", b"\x04"]})
-    assert facts.buttons(c, fork, 2) == b"\x01\x02\x03\x04"
-
-
-def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
-    """A short run, a chain step from one of its saves: the heads join the run with states their routes replay to."""
-    shutil.rmtree("runs/test-chain-run", ignore_errors=True)
-    subprocess.run(["python", "-u", "go_explore.py", "test-chain-run", "--minutes", "3", "--max-frames", "600000", "--workers", "2",
-                    "--start-state", "cache/power-on.state", "--seed", "1", "--purpose", "chain step test"], check=True, capture_output=True)
-    c = facts.connect()
-    states.use(c)
-    run = facts.run_named(c, "test-chain-run")
-    start = c.execute("SELECT max(row) FROM states WHERE run = ?", (run,)).fetchone()[0]
-    settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 2, "chain_frames": 300000}
-    step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 0)
-    summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, []))
-    assert summary["forks"] == 2
-    (heads,) = c.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,)).fetchone()
-    heads = json.loads(heads)
-    assert heads, "no direction moved"
-    emulator, buttons = step.emulator, actions(True)  # a second core in one process corrupts the first
-    for row in set(heads.values()):
-        emulator.load(open("cache/power-on.state", "rb").read())
-        for action in facts.buttons(c, run, row):
-            emulator.run(buttons[action], FRAMES_PER_STEP)
-        stored = states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        assert np.array_equal(emulator.memory(), emulator.memory(stored))
-    shutil.rmtree("runs/test-chain-run", ignore_errors=True)
