@@ -860,6 +860,7 @@ def prepare_run_dir(args, settings, connection):
 
 
 
+SPENDABLES_EVERY_FRAMES = 100_000  # frugal chains' spendables, from the tally (cheap, unlike a hoard relearn)
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
@@ -999,6 +1000,7 @@ def main():
     chains = Chains(explorers.count, args.patience, frugal=args.frugal_chains)
     hoarded_names = lambda: [e.partition(":")[0] for e in entries(settings.keep_more)]
     held_of = lambda row: dict(zip(hoarded_names(), archive.supplies[row]))
+    spendables_at = 0
     if args.frugal_chains:
         chains.spendables = hoard.spendables(archive.tally)
         for i in range(len(archive.places)):
@@ -1104,10 +1106,10 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
+            if args.frugal_chains and frames - spendables_at > SPENDABLES_EVERY_FRAMES:  # a fresh run learns them in its first minute
+                chains.spendables, spendables_at = hoard.spendables(archive.tally), frames
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
-                if args.frugal_chains:
-                    chains.spendables = hoard.spendables(archive.tally)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:
