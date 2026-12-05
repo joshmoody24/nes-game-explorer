@@ -2905,3 +2905,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
 - **Skill test (fresh archive from one armed save; thinkpad; 4 forks x 1M):** from the top armed save in column 13
   (rung 30) and from the start corridor below column 11: 0 armed rungs above the start in 8/8 forks; any save climbed
   only 1-321 px. Saves that climb have spent missiles.
+- **Races on the snapshot with every trip save known (run 52; unit; 4 forks x 5M each, seeds 5-8; floor rung 30):**
+
+  | arm | door | Long Beam | rungs above floor (each) | tries starting armed within a row of the top |
+  |---|---|---|---|---|
+  | main (a83f80e) | 0/4 | 0/4 | 0, 0, 0, 0 | 4.6-7.3% |
+  | --kit-pool | 0/4 | 0/4 | 0, 0, 0, 0 | 5.8-10.2% |
+  | richer (38fa562) | 0/4 | 0/4 | 0, 0, 0, 0 | 2.4-5.2% |
+  | --inventory-bytes 4217 (held) | 0/4 | 0/4 | 0, 0, 0, 0 | 1.0-1.4% |
+  | --inventory-bytes 4218 (max) | 0/4 | 0/4 | 0, 0, 0, 0 | 4.5-14.6% |
+
+  No arm got a 5-missile save above the bottom of row 9. The trimmed snapshot still leaks: each main/kit fork finds
+  ~1.5K places gen9 knew but the snapshot doesn't (Norfair row 14 and Brinstar row 7, off the trip), so part of the
+  attention goes there. Holding missiles as a place byte (4217) made armed tries rarer (1%): missiles change all the
+  time, so unarmed variants of every place flood the archive.
