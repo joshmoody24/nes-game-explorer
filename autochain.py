@@ -201,16 +201,21 @@ def gather(connection, emulator, rng, forks_by_bench):
         bytes_ = sorted(set(haul(connection, bench["run"], start_state, emulator, rng)) | set(gained_held(connection, bench["run"])), key=int)
         start_amounts = amounts(connection, bench["run"], bytes_)[0].get(bench["save"], (0, 0, {b: -np.inf for b in bytes_}, 0))[2]
         places = set()
+        saves = {}
         for run in fork_runs:
             found, rows = amounts(connection, run, bytes_)
             extra = {r: (pl, bool(rs), f, rf) for r, pl, rs, f, rf in
                      connection.execute("SELECT row, place, respawned, found_at_frames, route_from FROM saves WHERE run = ?", (run,))}
             places |= {e[0] for e in extra.values()}
             edges |= {(extra[rf][0] if rf in extra else start_place, pl) for pl, _, _, rf in extra.values()}
-            for row, v in found.items():
-                if all(v[2][b] >= start_amounts[b] for b in bytes_) and not extra[row][1]:
-                    pool[(run, row)] = {"x": v[0], "y": v[1], "bench": bench_name, "rows": rows, "found": extra[row][2], "place": extra[row][0]}
+            saves |= {(run, row): (v, rows, extra[row]) for row, v in found.items() if not extra[row][1]}
             watches[run] = json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch")
+        # A byte no save kept at the start's amount was a passing high at the start, not something to carry (sp3 step 3:
+        # byte 1482, sorted as gained, was below the start in every save of four forks, so that head had no holders).
+        kept = [b for b in bytes_ if any(v[2][b] >= start_amounts[b] for v, _, _ in saves.values())]
+        for (run, row), (v, rows, e) in saves.items():
+            if all(v[2][b] >= start_amounts[b] for b in kept):
+                pool[(run, row)] = {"x": v[0], "y": v[1], "bench": bench_name, "rows": rows, "found": e[2], "place": e[0]}
         places_by_bench[bench_name] = places
     return pool, places_by_bench, watches, starts, edges
 
