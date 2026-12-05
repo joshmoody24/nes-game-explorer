@@ -4,13 +4,17 @@ for each run its map with its tries replayed.
 Start on the unit: viewer/serve.sh (a user service under a 4G cap).
 Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhost:8765
 """
+import gzip
 import json
 import sqlite3
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+import numpy as np
 
 import facts
 from viewer import queries
@@ -25,9 +29,13 @@ def connect():
     return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30)
 
 
-SUMMARIES = {}  # run -> (its last try, the summary's JSON): one per run, redone when the run records more tries
+SUMMARIES = {}  # run -> (its last try, the summary's JSON, its tries packed): one per run, redone when it has more tries
 SUMMARIES_LOCK = threading.Lock()
 SUMMARIES_KEPT = 4
+WARM_EVERY_SECONDS = 30
+# The tries as columns of little-endian numbers, one after another (the page reads them as typed arrays): JSON of a
+# 1.2M-try run was 33 MB and 9 s.
+TRY_COLUMNS = (("try_cell", "<i4"), ("try_frames", "<u4"), ("try_new", "<u2"), ("try_pool", "u1"), ("try_died", "u1"))
 
 
 def version(run):
@@ -38,14 +46,32 @@ def version(run):
 
 
 def summary(run):
+    """(JSON of the run's map and timeline, gzipped tries packed as TRY_COLUMNS), cached until the run has more tries."""
     last_try = version(run)["last_try"]
     with SUMMARIES_LOCK:
         if SUMMARIES.get(run, (None,))[0] != last_try:
             SUMMARIES.pop(run, None)
-            SUMMARIES[run] = (last_try, json.dumps(queries.summary(connect(), run)).encode())
+            whole = queries.summary(connect(), run)
+            packed = b"".join(np.ascontiguousarray(whole.pop(name), kind).tobytes() for name, kind in TRY_COLUMNS)
+            SUMMARIES[run] = (last_try, gzip.compress(json.dumps(whole).encode(), 1), gzip.compress(packed, 1))
             while len(SUMMARIES) > SUMMARIES_KEPT:  # the oldest made goes first
                 SUMMARIES.pop(next(iter(SUMMARIES)))
-        return SUMMARIES[run][1]
+        return SUMMARIES[run][1:]
+
+
+def keep_warm():
+    """Rebuilds a cached summary as soon as its run writes more tries, starting with the run that wrote last (a chain
+    sets ended_at at each chunk), so a page finds it ready: a 1.6M-try run takes ~7 s to summarize."""
+    latest = connect().execute("SELECT id FROM runs ORDER BY coalesce(ended_at, started_at) DESC LIMIT 1").fetchone()
+    if latest is not None:
+        summary(latest[0])
+    while True:
+        time.sleep(WARM_EVERY_SECONDS)
+        for run in list(SUMMARIES):
+            try:
+                summary(run)
+            except Exception as error:
+                print(f"keeping run {run} warm failed: {error!r}", file=sys.stderr, flush=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -59,7 +85,8 @@ class Handler(BaseHTTPRequestHandler):
         routes = {
             "/": lambda: (PAGE.read_bytes(), "text/html"),
             "/api/home": lambda: as_json(queries.home(connect())),
-            "/api/summary": lambda: (summary(number("run")), "application/json"),
+            "/api/summary": lambda: (summary(number("run"))[0], "application/json+gzip"),
+            "/api/tries": lambda: (summary(number("run"))[1], "application/octet-stream+gzip"),
             "/api/version": lambda: as_json(version(number("run"))),
             "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_runs(connect(), number("run"))[-1])),
             "/api/tile": lambda: (self.pictures.tile(number("run"), number("row")), "image/png"),
@@ -77,7 +104,10 @@ class Handler(BaseHTTPRequestHandler):
         if body is None:
             return self.send_error(404)
         self.send_response(200)
-        self.send_header("Content-Type", kind)
+        gzipped = kind.endswith("+gzip")
+        self.send_header("Content-Type", kind.removesuffix("+gzip"))
+        if gzipped:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "max-age=3600" if kind == "image/png" else "no-cache")
         self.end_headers()
@@ -89,5 +119,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     Handler.pictures = Pictures(facts.DATABASE.parent / "viewer")
+    threading.Thread(target=keep_warm, daemon=True).start()
     print(f"viewer on http://localhost:{PORT}, facts from {facts.DATABASE}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

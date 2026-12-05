@@ -154,8 +154,25 @@ async function route() {
   if (+wanted !== run) await loadRun(+wanted);
 }
 
+// The tries come packed (server.py TRY_COLUMNS): one little-endian column after another, read here as typed arrays.
+const TRY_COLUMNS = [["try_cell", Int32Array], ["try_frames", Uint32Array], ["try_new", Uint16Array], ["try_pool", Uint8Array], ["try_died", Uint8Array]];
+const TRY_BYTES = TRY_COLUMNS.reduce((n, [, Kind]) => n + Kind.BYTES_PER_ELEMENT, 0);
+
+async function getSummary() {
+  for (let attempt = 0; ; attempt++) {  // a chunk landing between the two requests: ask again
+    const [meta, buffer] = await Promise.all([get(`/api/summary?run=${run}`), fetch(`/api/tries?run=${run}`).then(r => r.arrayBuffer())]);
+    if (buffer.byteLength === meta.tries * TRY_BYTES || attempt === 2) {
+      const n = buffer.byteLength / TRY_BYTES;
+      let at = 0;
+      for (const [name, Kind] of TRY_COLUMNS) { meta[name] = new Kind(buffer, at, n); at += n * Kind.BYTES_PER_ELEMENT; }
+      meta.tries = n;
+      return meta;
+    }
+  }
+}
+
 async function loadData() {
-  [sum, tiles] = await Promise.all([get(`/api/summary?run=${run}`), get(`/api/tiles?run=${run}`)]);
+  [sum, tiles] = await Promise.all([getSummary(), get(`/api/tiles?run=${run}`)]);
   cellFirstBucket = new Int32Array(sum.cells.x.length).fill(1 << 30);
   sum.growth.cell.forEach((c, i) => { cellFirstBucket[c] = Math.min(cellFirstBucket[c], sum.growth.bucket[i]); });
   $("timeline").max = sum.tries;
@@ -215,14 +232,28 @@ function fit() {
 const toScreen = (x, y) => [(x - view.x) * view.scale + canvas.width / 2, (y - view.y) * view.scale + canvas.height / 2];
 const toWorld = (sx, sy) => [(sx - canvas.width / 2) / view.scale + view.x, (sy - canvas.height / 2) / view.scale + view.y];
 
+// Per-cell counts of the tries in [from, to), moved one try at a time as the timeline moves (recounting millions of
+// tries every frame stalled playback).
+const tally = { summary: null, mode: null, from: 0, to: 0, values: null };
+
+function moveTally(mode, from, to) {
+  if (tally.summary !== sum || tally.mode !== mode || to < tally.from || from > tally.to) {
+    Object.assign(tally, { summary: sum, mode, from, to: from, values: new Float64Array(sum.cells.x.length) });
+  }
+  const step = (k, by) => { const c = sum.try_cell[k]; if (c >= 0 && (mode !== "deaths" || sum.try_died[k])) tally.values[c] += by; };
+  while (tally.to < to) step(tally.to++, 1);  // grow first, then shrink: the range always covers what is kept
+  while (tally.from > from) step(--tally.from, 1);
+  while (tally.to > to) step(--tally.to, -1);
+  while (tally.from < from) step(tally.from++, -1);
+  return tally.values;
+}
+
 function cellValues() {
-  const values = new Float64Array(sum.cells.x.length), mode = $("mode").value;
-  if (mode === "tries" || mode === "recent" || mode === "deaths") {
-    for (let k = mode === "recent" ? Math.max(0, t - windowSize()) : 0; k < t; k++) {
-      const c = sum.try_cell[k];
-      if (c >= 0 && (mode !== "deaths" || sum.try_died[k])) values[c]++;
-    }
-  } else if (mode === "saves") {
+  const mode = $("mode").value;
+  if (mode === "tries" || mode === "deaths") return moveTally(mode, 0, t);
+  if (mode === "recent") return moveTally(mode, Math.max(0, t - windowSize()), t);
+  const values = new Float64Array(sum.cells.x.length);
+  if (mode === "saves") {
     const bucket = Math.floor(t / sum.bucket_size);
     sum.growth.cell.forEach((c, i) => { if (sum.growth.bucket[i] <= bucket) values[c] += sum.growth.saves[i]; });
   } else {
@@ -261,7 +292,10 @@ function draw() {
   ctx.globalAlpha = 1;
 
   const cell = sum.cell, size = Math.max(1, cell * view.scale), bucket = Math.floor(t / sum.bucket_size);
-  const values = cellValues(), max = values.reduce((a, b) => Math.max(a, b), 1), logMax = Math.log1p(max);
+  const values = cellValues();
+  let max = 1;
+  for (let c = 0; c < values.length; c++) if (values[c] > max) max = values[c];
+  const logMax = Math.log1p(max);
   $("legendMax").textContent = `${max.toLocaleString()} (log scale)`;
   ctx.globalAlpha = 0.8;
   for (let c = 0; c < values.length; c++) {
@@ -324,8 +358,11 @@ function drawSpark() {
   sctx.clearRect(0, 0, spark.width, spark.height);
   if (!sum.tries) return;
   const buckets = Math.ceil(sum.tries / sum.bucket_size), found = new Float64Array(buckets), died = new Float64Array(buckets);
-  sum.try_new.forEach((n, k) => { found[Math.floor(k / sum.bucket_size)] += n; });
-  sum.try_died.forEach((d, k) => { died[Math.floor(k / sum.bucket_size)] += d; });
+  for (let k = 0; k < sum.tries; k++) {
+    const b = Math.floor(k / sum.bucket_size);
+    found[b] += sum.try_new[k];
+    died[b] += sum.try_died[k];
+  }
   const most = a => a.reduce((x, y) => Math.max(x, y), 1), maxFound = most(found), w = spark.width / buckets, half = spark.height / 2;
   sctx.fillStyle = OUTCOME.found;
   found.forEach((n, b) => { const h = half * n / maxFound; sctx.fillRect(b * w, half - h, Math.max(1, w - 0.5), h); });
