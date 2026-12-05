@@ -23,19 +23,21 @@ def supplies_blob(held):
 
 class Journal:
     def __init__(self, connection, run, chunk, archive, emulator, fork=False, adopt=True):
-        """fork=True: a fork's journal (forkbench.py), small because the fork is thrown away: its tries and its own
+        """fork=True: a fork's journal (forkbench.py, chain.py), small because the fork is thrown away: its tries, acquisitions and own
         saves, with no states, labels, retirements, anchors or tally. adopt=False: the saves already in the archive
         aren't noted here (import_runs.py notes them itself; a fork's resumed saves are its source run's, see facts.py)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
         self.fork = fork
         query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
-        self.base_frames = query("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?")
+        # Chain steps (chain.py) between chunks spend frames too.
+        self.base_frames = max(query("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?"),
+                               query("SELECT coalesce(max(frames_at_end), 0) FROM chain_steps WHERE run = ?"))
         self.next_try = query("SELECT coalesce(max(try) + 1, 0) FROM tries WHERE run = ?")
         first_new_row = query("SELECT coalesce(max(row) + 1, 0) FROM saves WHERE run = ?")
         self.hoarding_id = query("SELECT max(id) FROM hoardings WHERE run = ?")
         self.hoarded = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, self.hoarding_id)).fetchone()
         self.hoarded = self.hoarded and self.hoarded[0]
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors")}
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions")}
         self.unlabeled = []
         self.anchors_taken = 0
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
@@ -88,6 +90,9 @@ class Journal:
         else:
             self.rows["labels"].append((self.run, row, *labels(memory)))
 
+    def acquired(self, row, byte, value, frames):
+        self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))
+
     def _route(self, i):
         """(route_from, tail): save i's route is the route of the save at facts row route_from (NULL: the start) plus
         tail. Usually its parent's: a try's finds extend the route of the save it started from."""
@@ -116,13 +121,13 @@ class Journal:
 
     def write(self, frames):
         """Everything gathered, the found saves' states (those still live) and the tally, in one transaction (a fork:
-        its tries, saves and hoarded lists only)."""
+        its tries, saves, hoarded lists and acquisitions only)."""
         a = self.archive
         self.taken(frames)
         self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
-        written = ("saves", "tries", "hoardings") if self.fork else tuple(self.rows)
+        written = ("saves", "tries", "hoardings", "acquisitions") if self.fork else tuple(self.rows)
         with self.connection:
             for table in written:
                 rows = self.rows[table]

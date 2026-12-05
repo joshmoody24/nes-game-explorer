@@ -22,7 +22,7 @@ from multiprocessing.connection import wait
 import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import Emulator
+from emulator import Emulator, button_mask
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
@@ -241,6 +241,7 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
+    acquired: list = None  # (byte, value): bytes that rose past this worker's highest while the game ignored input (see explore)
 
 
 def supplies(memory, settings):
@@ -291,6 +292,32 @@ PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its rec
 _last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
 _room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
+_highest = None  # per worker process: each memory byte's highest value this worker has seen
+# A step changing more bytes than this is play, not a frozen game: only quieter steps are probed (see frozen).
+QUIET_CHANGES = 24
+FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
+PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
+
+
+def probe_input(emulator, state):
+    """(how many memory bytes two different FROZEN_STEPS-step inputs leave apart, whether the picture moved) from state;
+    puts the emulator back."""
+    ends, scrolls = [], []
+    for buttons in (button_mask("RIGHT"), button_mask("LEFT", "A")):
+        emulator.load(state)
+        for _ in range(FROZEN_STEPS):
+            emulator.run(buttons, FRAMES_PER_STEP)
+        ends.append(emulator.memory().copy())
+        scrolls.append(emulator.scroll(emulator.save()))
+    emulator.load(state)
+    return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
+
+
+def frozen(emulator, state):
+    """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
+    44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
+    apart, moved = probe_input(emulator, state)
+    return apart <= FROZEN_DIFF and not moved
 
 
 def style_values(style):
@@ -301,8 +328,12 @@ def style_values(style):
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
+    global _highest
     died = False
     emulator.load(start_state)
+    _highest = emulator.memory(start_state) if _highest is None else np.maximum(_highest, emulator.memory(start_state))
+    # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle).
+    acquired, probe_frames = [], 0
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -367,6 +398,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
+            rose = np.flatnonzero(full_memory > _highest)
+            if len(rose) and np.count_nonzero(changed) <= QUIET_CHANGES:
+                probe_frames += PROBE_FRAMES
+                if frozen(emulator, state):
+                    acquired += [(int(b), int(full_memory[b])) for b in rose]
+            _highest = np.maximum(_highest, full_memory)
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or memory[GAME_MODE] == GAME_OVER
@@ -447,9 +484,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
-    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
+    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
+    segment.acquired = acquired
     return segment
 
 

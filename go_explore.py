@@ -1033,6 +1033,9 @@ def main():
                 "pools (tries, new places)": dict(pool_results),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
+    # Acquisitions (explorers.explore): the highest noted per byte, and those waiting for a kept save that holds them.
+    acquired = dict(connection.execute("SELECT byte, max(value) FROM acquisitions WHERE run = ? GROUP BY byte", (run,)).fetchall())
+    pending = {}  # byte -> the smallest value waiting
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
     # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
@@ -1053,6 +1056,10 @@ def main():
                 outcomes = []
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
+                for b, v in segment.acquired or ():
+                    if v > acquired.get(b, -1):
+                        pending[b] = min(v, pending.get(b, v))
+                holders = {}  # byte -> (path length, row) of the try's first kept save holding its pending value
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
@@ -1066,6 +1073,10 @@ def main():
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
+                        row = archive.rows[len(archive.places) - 1]
+                        for b, v in pending.items():
+                            if memory[b] >= v and (length, row) < holders.get(b, (math.inf,)):
+                                holders[b] = (length, row)
                         if watch and watch.see(emulator.view(state), frames):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
@@ -1073,6 +1084,9 @@ def main():
                             (run_dir / "goal.state").write_bytes(state)
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
+                for b, (_, row) in sorted(holders.items()):
+                    acquired[b] = pending.pop(b)
+                    journal.acquired(row, b, acquired[b], frames)
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
