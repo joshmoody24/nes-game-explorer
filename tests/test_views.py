@@ -3,7 +3,6 @@ import json
 import os
 import shutil
 import subprocess
-import zlib
 
 import checkpoints
 from emulator import Emulator
@@ -29,7 +28,7 @@ def test_grid_view_matches_the_explorer(tmp_path):
             place, position = saves.places[i], positions[i]
             if place is None or place[0] != "scroll" or position is None:
                 continue
-            state = zlib.decompress(saves.states[i])
+            state = saves.state(i)
             assert tuple(place) in [tuple(p) for p in grid(Facts(emulator.view(state), emulator.scroll(state), tuple(position)))]
             checked += 1
         assert checked > 100

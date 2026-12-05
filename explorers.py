@@ -486,9 +486,9 @@ def sprite_look(memory):
 
 def worker(connection, settings, seed, index):
     """
-    Explores from the saves the main process sends. States travel compressed both ways, and each find arrives already
-    described (its look): compressing and reading them in the main process took a third of its time on a big
-    archive while the workers waited.
+    Explores from the saves the main process sends. States travel raw both ways (the main process packs only the
+    finds it keeps: states.py), and each find arrives already described (its look): reading them in the main process
+    took a third of its time on a big archive while the workers waited.
     """
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
@@ -522,9 +522,9 @@ def worker(connection, settings, seed, index):
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, zlib.decompress(start_state), start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.keep_more = settings.keep_more
-        segment.found = {place: (zlib.compress(state, 1), length, held, position, sprite_look(emulator.view(state)))
+        segment.found = {place: (state, length, held, position, sprite_look(emulator.view(state)))
                          for place, (state, length, held, position) in segment.found.items()}
         if profile:
             profile.disable()

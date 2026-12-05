@@ -2,7 +2,6 @@
 import os
 import shutil
 import subprocess
-import zlib
 
 import numpy as np
 import pytest
@@ -10,6 +9,7 @@ import pytest
 import checkpoints
 import facts
 import go_explore
+import states
 from emulator import Emulator
 from explorers import ROM, Settings
 
@@ -21,14 +21,16 @@ def run(tmp_path_factory):
     subprocess.run(["python", "-u", "go_explore.py", "test-facts", "--minutes", "3", "--max-frames", "1500000", "--workers", "4", "--start-state",
                     "cache/power-on.state", "--seed", "1", "--facts", str(database), "--purpose", "test"], check=True, capture_output=True)
     yield "test-facts", database
+    states.use(None)  # back to the tests' database for the dictionaries
     shutil.rmtree("runs/test-facts", ignore_errors=True)
 
 
 def both(run, tmp_path):
     name, database = run
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    from_checkpoint = go_explore.resumed_archive([name], Settings(), emulator)
     connection = facts.connect(database)
+    states.use(connection)  # the run's dictionaries
+    from_checkpoint = go_explore.resumed_archive([name], Settings(), emulator)
     from_facts = go_explore.archive_from_facts(connection, 1, Settings(), emulator, tmp_path / "states.bin")
     return from_checkpoint, from_facts, connection
 
@@ -43,7 +45,7 @@ def test_facts_rebuild_the_checkpoints_archive(run, tmp_path):
         assert list(getattr(b, name)) == list(getattr(a, name)), name
     assert b.positions == a.positions and b.styles == a.styles
     assert [b.routes.buttons(p) for p in b.paths] == [a.routes.buttons(p) for p in a.paths]
-    assert [zlib.decompress(b.states[i]) for i in range(len(b.places))] == [zlib.decompress(a.states[i]) for i in range(len(a.places))]
+    assert [b.state(i) for i in range(len(b.places))] == [a.state(i) for i in range(len(a.places))]
     looks = lambda x: [None if n < 0 else list(x.look_ids)[n] for n in x.look_of]
     assert looks(b) == looks(a)
     assert list(b.room_order) == list(a.room_order)

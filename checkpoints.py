@@ -8,6 +8,8 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
+from states import unpack
+
 CHUNK = 1 << 24
 
 
@@ -69,7 +71,7 @@ def load(path, raw_states=True):
                 data[new] = data.pop(old)
     if raw_states and isinstance(data, dict) and data.get("states_compressed"):
         states = data["states"]  # a storage.StateStore, or (before Dec 2) a list
-        data["states"] = [zlib.decompress(states[i]) if states[i] else b"" for i in range(len(states))]  # b"": retired
+        data["states"] = [unpack(states[i]) if states[i] else b"" for i in range(len(states))]  # b"": retired
         data["states_compressed"] = False
     return data
 
@@ -111,7 +113,7 @@ class Saves:
         return [i for i in range(len(self.states)) if has(i)]
 
     def state(self, i):
-        return zlib.decompress(self.states[i])
+        return unpack(self.states[i])
 
     def buttons(self, i):
         """Action indices from the run's start state to save i."""

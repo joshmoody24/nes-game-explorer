@@ -121,7 +121,7 @@ class Journal:
         its tries, saves and hoarded lists only)."""
         a = self.archive
         self.taken(frames)
-        self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(zlib.decompress(a.states[i]))))
+        self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
         written = ("saves", "tries", "hoardings") if self.fork else tuple(self.rows)

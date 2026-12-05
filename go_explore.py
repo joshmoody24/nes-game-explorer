@@ -46,6 +46,8 @@ import hoard
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
+import states
+from states import pack, unpack
 from storage import StateStore
 from progress import Progress
 
@@ -70,7 +72,7 @@ class Archive:
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    # Each visit's save state, zlib-compressed (21 KB -> 7 KB; 300K+ saves didn't fit the memory cap raw).
+    # Each visit's save state, packed (states.py: 21 KB -> 0.6 KB; 300K+ saves didn't fit the memory cap raw).
     states_compressed: bool = True
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
@@ -180,7 +182,7 @@ class Archive:
         if isinstance(stored, tuple):  # (store, row): a resumed save, referenced in its store rather than copied
             self.states.add(*stored)
         else:
-            self.states.append(stored or zlib.compress(state, 1))  # stored: already compressed (from a worker)
+            self.states.append(stored or pack(state))  # stored: already packed (resumed from a checkpoint)
         self.positions.append(position)
         self.generations.append(self.generation)
         self.styles.append(style)
@@ -209,6 +211,10 @@ class Archive:
                 records[:] = [i for i in records if i in kept]
         self.updates.append((place, visit))
         return "better" if visits or seen_before else "new"
+
+    def state(self, i):
+        """Save i's state, raw (b"" once retired)."""
+        return unpack(self.states[i]) if self.states.live(i) else b""
 
     def retire(self, i):
         """Save i is no longer chosen and its state is freed; its row stays (others refer to saves by row)."""
@@ -547,7 +553,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, store=None
                           row=None if rows is None else rows[index])
             carry_history(index, rows_before)
             continue
-        stored, state = ((source, index) if in_store else source[index], zlib.decompress(source[index])) if compressed else (None, source[index])
+        stored, state = ((source, index) if in_store else source[index], unpack(source[index])) if compressed else (None, source[index])
         memory = emulator.view(state)
         place = places[index]
         # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
@@ -637,9 +643,9 @@ def archive_from_facts(connection, run, settings, emulator, store):
         s = saves[row]
         state = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
         held = held_under(stored_supplies(s), entries(hoardings.get(s["hoarding"], current)), entries(current),
-                          lambda: supplies(emulator.memory(zlib.decompress(state)), settings))
+                          lambda: supplies(emulator.memory(unpack(state)), settings))
         archive.generation = s["generation"]
-        look = s["look"] if s["look"] is not None else sprite_look(emulator.view(zlib.decompress(state)))  # the start save has none
+        look = s["look"] if s["look"] is not None else sprite_look(emulator.view(unpack(state)))  # the start save has none
         archive.offer(place[row], None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
                       style=s["style"], stored=state, look=look, supersede=False, row=row)
         new_index[row] = len(archive.places) - 1
@@ -737,7 +743,7 @@ def save_furthest(run_dir, archive, emulator):
     live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
-    scored = [(progress_key(emulator.memory(zlib.decompress(archive.states[i]))), i) for i in candidates]
+    scored = [(progress_key(emulator.memory(archive.state(i))), i) for i in candidates]
     if not scored:
         return
     key, index = max(scored)
@@ -746,7 +752,7 @@ def save_furthest(run_dir, archive, emulator):
     for i in live:
         held[str(room_of(archive.places[i]))] = held.get(str(room_of(archive.places[i])), 0) + 1
     (run_dir / "furthest.steps").write_bytes(steps)
-    (run_dir / "furthest.state").write_bytes(zlib.decompress(archive.states[index]))
+    (run_dir / "furthest.state").write_bytes(archive.state(index))
     (run_dir / "furthest.json").write_text(json.dumps(
         {"furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index, "steps": len(steps),
          "place": repr(archive.places[index]), "rooms held": len(held), "saves per room": held}) + "\n")  # repr: picture places hold bytes
@@ -846,7 +852,7 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
         kept = [position[e] for e in new]
         recompute = lambda i: tuple(archive.supplies[i][k] for k in kept)
     else:
-        recompute = lambda i: supplies(emulator.memory(zlib.decompress(archive.states[i])), settings)
+        recompute = lambda i: supplies(emulator.memory(archive.state(i)), settings)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             archive.supplies[i] = recompute(i)
@@ -906,6 +912,7 @@ def main():
               f"{settings.player_y_screen} ({args.conventions})", flush=True)
     run_dir, config = prepare_run_dir(args, settings)
     connection = facts.connect(args.facts)
+    states.use(connection)
     resumed_run = int(args.resume) if args.resume and args.resume.isdigit() else None
     if resumed_run is not None:
         assert args.run_id in (None, resumed_run), "--resume <run id> continues that run"
@@ -971,7 +978,7 @@ def main():
         else:
             index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool, index, journal.choose(), frames))
-        explorers.send(worker_index, index, archive.states[index], archive.path_length(index), archive.places[index],
+        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
@@ -1008,18 +1015,17 @@ def main():
                 gaps.extend(segment.gaps)
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []
-                parent_state = archive.states[segment.start]  # b"" once retired: its children are tallied without a step
-                parent_memory = emulator.memory(zlib.decompress(parent_state)).copy() if parent_state else None
-                for place, (stored, length, held, position, look) in segment.found.items():
+                parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
+                parent_memory = emulator.memory(parent_state).copy() if parent_state else None
+                for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
-                        held = supplies(emulator.memory(zlib.decompress(stored)), settings)
-                    outcomes.append(archive.offer(place, None, held, segment.start, style=segment.style, stored=stored,
+                        held = supplies(emulator.memory(state), settings)
+                    outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
-                        state = zlib.decompress(stored)
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         journal.save(len(archive.places) - 1, frames, number, memory)

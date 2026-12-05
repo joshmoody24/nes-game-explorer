@@ -12,6 +12,8 @@ import tempfile
 import sys
 
 import checkpoints
+import facts
+import states
 
 # Changes on purpose only, with the reason: 2026-12-02, saves became rows that are only added (a better visit is a new
 # row, the beaten one retired), so the archive keeps retired rows: 177 saves bb7934959738c76a -> 673 d68b5738486c2de9.
@@ -43,6 +45,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as scratch:
         subprocess.run(["python", "-u", "go_explore.py", *REFERENCE_RUN], check=True, capture_output=True,
                        env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{scratch}/facts.sqlite"})
-    found = fingerprint("refA")
+        states.use(facts.connect(f"{scratch}/facts.sqlite"))  # the dictionaries its states are packed with
+        found = fingerprint("refA")
     print(f"refA {found}: {'unchanged' if found == REFERENCE else 'CHANGED (expected ' + REFERENCE + ')'}")
     sys.exit(found != REFERENCE)

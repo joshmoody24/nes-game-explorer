@@ -10,6 +10,7 @@ from pathlib import Path
 
 from emulator import Emulator
 from explorers import ROM, Settings, world_position
+from states import unpack
 from metroid import PLAYING
 
 SCREEN = (256, 240)
@@ -28,7 +29,7 @@ def png(image):
 def state_of(connection, run, row):
     """A live save's raw emulator state (a retired save's state is gone)."""
     stored = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()
-    return stored and zlib.decompress(stored[0])
+    return stored and unpack(stored[0])
 
 
 def settings_of(connection, run):

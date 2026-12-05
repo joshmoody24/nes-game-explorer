@@ -2,7 +2,6 @@
 import os
 import shutil
 import subprocess
-import zlib
 
 import pytest
 
@@ -39,7 +38,7 @@ def test_resume_matches_the_states(run):
     look_of_number = {number: look for look, number in archive.look_ids.items()}
     assert len(archive.places) > 50
     for i, place in enumerate(archive.places):
-        state = zlib.decompress(archive.states[i])
+        state = archive.state(i)
         memory = emulator.view(state)
         assert archive.supplies[i] == supplies(memory, settings)
         assert look_of_number.get(archive.look_of[i]) == sprite_look(memory)
@@ -61,7 +60,7 @@ def test_a_compacted_store_still_matches(run, monkeypatch):
     assert archive.states.path.name != "states.bin"
     for i in range(len(archive.places)):
         if archive.states.live(i):
-            assert supplies(emulator.view(zlib.decompress(archive.states[i])), settings) == archive.supplies[i]
+            assert supplies(emulator.view(archive.state(i)), settings) == archive.supplies[i]
     archive.states.path.unlink()
 
 
@@ -84,4 +83,4 @@ def test_dropping_hoarded_bytes_matches_reading_the_states(run):
     settings = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
-            assert archive.supplies[i] == supplies(emulator.view(zlib.decompress(archive.states[i])), settings)
+            assert archive.supplies[i] == supplies(emulator.view(archive.state(i)), settings)
