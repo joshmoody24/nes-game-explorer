@@ -22,7 +22,7 @@ import dataclasses
 
 import checkpoints
 import facts
-from chains import Chains
+from chains import Chain, Chains
 from journal import Journal
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
@@ -844,6 +844,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--fresh-layers", action="store_true", help="TEMPORARY race flag: a fresh layer every FRESH_EVERY_FRAMES from the newest Pareto frontier save")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -909,6 +910,8 @@ def prepare_run_dir(args, settings, connection):
 
 
 
+FRESH_EVERY_FRAMES = 1_500_000  # --fresh-layers: a new layer this often (the hand chain's steps were 6M frames x 8 forks)
+FRESH_HEADS_FROM = 200  # --fresh-layers: the latest new map places a layer's head is chosen among
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
@@ -963,6 +966,8 @@ def relearn_keep(archive, settings, explorers, emulator):
 
 def main():
     args, settings = parse_arguments()
+    if args.fresh_layers:  # its places carry a layer, as --layers' do; it starts layers on a clock instead of on acquisitions
+        settings = dataclasses.replace(settings, layers=True)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
@@ -1047,12 +1052,29 @@ def main():
 
     chains = Chains(explorers.count, args.patience)
     acquisitions = None
-    if settings.layers:
+    if settings.layers and not args.fresh_layers:
         acquisitions = Acquisitions()
         acquisitions.learn(archive, [e.partition(":")[0] for e in entries(settings.keep_more)])
 
     def live_rows(place):
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
+
+    fresh_heads, fresh_at, fresh_finds = {}, 0, deque(maxlen=FRESH_HEADS_FROM)  # --fresh-layers
+
+    def fresh_layer():
+        """--fresh-layers: a fresh layer from the newest frontier: among the latest new map places, the newest save no
+        other of them beats on every hoarded byte (Pareto), as the hand chain did from its best save (FINDINGS, Dec 5
+        ~04:00). Its tries' finds are new places in the new layer, and every worker's chain starts from it."""
+        live = [i for i in fresh_finds if archive.active[i] and archive.states.live(i)]
+        if not live:
+            return None
+        frontier = [i for i in live if not any(j != i and beats((archive.supplies[j], 0), (archive.supplies[i], 0)) for j in live)]
+        head = max(frontier)
+        layer = 1 + max([0] + list(fresh_heads.values()) + [p[-1] for p in archive.index if p[0] == "scroll"])
+        fresh_heads[head] = layer
+        for worker in range(explorers.count):
+            chains.of[worker] = Chain([archive.places[head]], args.patience)
+        return head
 
     def assign(worker_index):
         # --depth P: with chance P a worker with a chain tries from it (chains.py); otherwise from the archive, and the
@@ -1065,7 +1087,10 @@ def main():
         else:
             index = archive.choose(rng)
         start_paths[worker_index].append((archive.paths[index], archive.last_pool, index, journal.choose(), frames))
-        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
+        place = archive.places[index]
+        if index in fresh_heads:  # --fresh-layers: tries from a layer's head find its places in the new layer
+            place = place[:-1] + (fresh_heads[index],)
+        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), place,
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
@@ -1120,6 +1145,8 @@ def main():
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]), position=position))
+                    if args.fresh_layers and outcomes[-1] == "new" and place[0] == "scroll":
+                        fresh_finds.append(len(archive.places) - 1)
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
@@ -1155,6 +1182,11 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
+            if args.fresh_layers and frames - fresh_at >= FRESH_EVERY_FRAMES:
+                fresh_at = frames
+                head = fresh_layer()
+                if head is not None:
+                    print(f"fresh layer {fresh_heads[head]} from save {archive.rows[head]} at {frames} frames", flush=True)
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
                 journal.hoarding(archive.hoarded, frames)
