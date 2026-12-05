@@ -1,6 +1,6 @@
 """Usage: python -m checks.spread_sp1 [first step]
-Offline score of autochain.spread_heads on the four-direction chain sp1's steps: per step, from that step's forks, the
-spread heads, and how many hops the winning line's save of that step (the save that became the next bench on the way to
+Offline score of autochain.pick_heads (axis extremes plus spread heads) on the four-direction chain sp1's steps: per
+step, from that step's forks, the heads, and how many hops the winning line's save of that step (the save that became the next bench on the way to
 fork run 778's Long Beam) is from the nearest head. Saves are not replayed (no frozen test)."""
 import json
 import numpy as np
@@ -22,16 +22,14 @@ for k, (line_run, line_row) in list(enumerate(line))[int(sys.argv[1]) if len(sys
         forks.setdefault(name.split("/")[1], []).append(run)
     assert line_run in {r for rs in forks.values() for r in rs}, f"step {k}: the line's fork run {line_run} isn't in experiment {experiment}"
     pool, _, _, starts, edges = autochain.gather(c, emulator, np.random.default_rng(k), forks)
-    heads = autochain.spread_heads(pool, edges, {s[2] for s in starts.values()}, lambda key: pool[key]["found"] >= autochain.MOVED_FRAMES)
-    adjacency = {}
-    for a, b in edges:
-        adjacency.setdefault(a, set()).add(b)
-        adjacency.setdefault(b, set()).add(a)
+    adjacency = autochain.graph(edges)
+    picks, _, _ = autochain.pick_heads({"heads": {}}, pool, adjacency, {s[2] for s in starts.values()}, {}, lambda key: True)
+    heads = [(key, hops) for role, (key, hops, merged) in picks.items()]
     line_place = c.execute("SELECT place FROM saves WHERE run = ? AND row = ?", (line_run, line_row)).fetchone()[0]
     from_line = autochain.hops_from(adjacency, [line_place])
     from_start = autochain.hops_from(adjacency, [s[2] for s in starts.values()])
     to_heads = [from_line.get(pool[key]["place"]) for key, _ in heads]
     print(json.dumps({"step": k, "benches": sorted(forks), "holders": len(pool), "line save": [line_run, line_row],
                       "line hops from start": from_start.get(line_place), "line is a holder": (line_run, line_row) in pool,
-                      "heads (hops from earlier centers, x, y)": [(d, pool[key]["x"], pool[key]["y"]) for key, d in heads],
+                      "heads (role, hops from start, x, y)": [(role, hops, pool[key]["x"], pool[key]["y"]) for role, (key, hops, merged) in picks.items()],
                       "hops from the line's save to each head": to_heads}), flush=True)
