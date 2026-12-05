@@ -1045,8 +1045,9 @@ def main():
             least = min(archive.supplies[i][k] for i in live) if k is not None else None
             holders = [i for i in live if k is None or archive.supplies[i][k] > least]
             sample = [archive.state(i) for i in rng.choice(holders, min(CONTROL_SAMPLE, len(holders)), replace=False)]
-            control[b] = spendables.controllable(emulator, sample, np.array([int(b)]), rng, plays=CONTROL_TRIES)[0] if sample else 0.0
-        return {b: r for b, r in spend.items() if control[b] >= spendables.CONTROL_SHARE}
+            if sample:  # none holds any to spend yet: judged later
+                control[b] = spendables.controllable(emulator, sample, np.array([int(b)]), rng, plays=CONTROL_TRIES)[0]
+        return {b: r for b, r in spend.items() if control.get(b, 0) >= spendables.CONTROL_SHARE}
 
     def watch_richer():
         """--richer-ground: the controlled spendables that change on fewer steps than their median: richer finds of these
