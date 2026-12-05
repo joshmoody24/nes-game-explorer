@@ -23,6 +23,16 @@ SMALL_SHARE = 0.99  # a spendable's changes are nearly all small steps: of gen6'
 MIN_ROOMS = 2  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
 
 
+def entries(keep_more):
+    """A hoard list's entries ("byte" or "byte:scale")."""
+    return [e for e in keep_more.split(",") if e and e != "none"]
+
+
+def listed(keep_more):
+    """A hoard list's bytes, as the texts supplies are keyed by."""
+    return [e.partition(":")[0] for e in entries(keep_more)]
+
+
 def new_tally(origin):
     """origin: memory at the run's start. Plain data, so checkpoints load without this module."""
     origin = np.asarray(origin, np.uint8)

@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, NOTHING_SEEN, ROM, brings, seeing, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
+from explorers import DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -441,7 +441,7 @@ def acquired_so_far(connection, run):
     """{byte: what the run's acquisitions noted of it (explorers.brings)}."""
     acquired = {}
     for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
-        acquired[b] = seeing(acquired.get(b, NOTHING_SEEN), v)
+        noted(acquired, b, v)
     return acquired
 
 
@@ -458,9 +458,8 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     found = []
     for b, v in sorted(pending):
         holders = [(step, rows[i]) for i, step, memory in kept if memory[b] == v]
-        if holders and new(b, v):
+        if holders and noted(acquired, b, v):
             found.append((min(holders)[1], b, v))
-            acquired[b] = seeing(acquired.get(b, NOTHING_SEEN), v)
     pending -= {(b, v) for b, v in pending if not new(b, v)}
     return sorted(found)
 
@@ -468,14 +467,9 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
 def adopt_anchor(archive, look, origin):
     """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a screen
     from the one kept (it saw the look before syncing), stays ambiguous."""
-    if look not in archive.anchors:
-        adopted = origin
-    elif archive.anchors[look] is not None and (origin is None or not within_a_screen(archive.anchors[look], origin)):
-        adopted = None
-    else:
-        return
-    archive.anchors[look] = adopted
-    archive.anchor_log.append((look, adopted))
+    entry = anchored(archive.anchors, look, origin)
+    if entry:
+        archive.anchor_log.append(entry)
 
 
 def resumed_archive(run_names, settings, emulator, firsts=(0,), run=None, fork=False):
@@ -668,7 +662,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
 
     archive = Archive(states=Store(connection), run=fork or run, next_row=max(saves, default=-1) + 1)  # a fork's own saves after all of run's
     archive.hoarded = current
-    archive.tally = saved_tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
+    archive.tally = facts.tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
     for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):
         adopt_anchor(archive, look, ast.literal_eval(origin))
     # A save's route is its route_from's plus its tail: the live saves' routes and their beginnings.
@@ -688,7 +682,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     for row in live:
         s = saves[row]
         state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        held = held_under(stored_supplies(s), entries(hoardings.get(s["hoarding"], current)), entries(current),
+        held = held_under(stored_supplies(s), hoard.entries(hoardings.get(s["hoarding"], current)), hoard.entries(current),
                           lambda: supplies(emulator.memory(state()), settings))
         archive.generation = s["generation"]
         look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
@@ -709,7 +703,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
         lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[route_from] if route_from is not None else 0) + len(tail))
     for row in saves:
         if row not in live_set:
-            held = carried(stored_supplies(saves[row]), entries(hoardings.get(saves[row]["hoarding"], current)), entries(current))
+            held = carried(stored_supplies(saves[row]), hoard.entries(hoardings.get(saves[row]["hoarding"], current)), hoard.entries(current))
             archive.remember(place[row], (held, lengths[row]))
     return archive
 
@@ -729,7 +723,7 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
     def values(row):
         if row in with_state:
             return inventory_part(emulator.memory(state_of(row)), settings)
-        listed = [e.partition(":")[0] for e in entries(hoardings.get(saves[row]["hoarding"], ""))]
+        listed = hoard.listed(hoardings.get(saves[row]["hoarding"], ""))
         held = stored_supplies(saves[row])
         return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
     return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
@@ -746,11 +740,6 @@ def held_under(held, old, new, read):
         return held
     position = {e: k for k, e in enumerate(old)}
     return tuple(held[position[e]] for e in new) if all(e in position for e in new) else read()
-
-
-def saved_tally(connection, run):
-    found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
-    return found and pickle.loads(zlib.decompress(found[0]))
 
 
 class Recordings:
@@ -904,7 +893,7 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     settings = dataclasses.replace(settings, keep_more=keep_more)
     if keep_more == archive.hoarded:
         return settings
-    old, new = entries(archive.hoarded), entries(keep_more)
+    old, new = hoard.entries(archive.hoarded), hoard.entries(keep_more)
     archive.hoarded = keep_more
     position = {e: k for k, e in enumerate(old)}
     if all(e in position for e in new):
@@ -918,10 +907,6 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
             archive.supplies[i] = recompute(i)
     archive.known = {place: (carried(held, old, new), length) for place, (held, length) in archive.known.items()}
     return settings
-
-
-def entries(keep_more):
-    return [e for e in keep_more.split(",") if e and e != "none"]
 
 
 def carried(held, old, new):

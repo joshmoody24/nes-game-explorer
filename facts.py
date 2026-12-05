@@ -190,6 +190,35 @@ def buttons(connection, run, row):
     return b"".join(reversed(pieces))
 
 
+def frames_so_far(connection, run):
+    """The run's frame count at its last written chunk or chain step."""
+    return max(connection.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (run,)).fetchone()[0],
+               connection.execute("SELECT coalesce(max(frames_at_end), 0) FROM chain_steps WHERE run = ?", (run,)).fetchone()[0])
+
+
+def tally(connection, run):
+    """The run's hoard tally (hoard.py), or None."""
+    import pickle
+    import zlib
+    found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
+    return found and pickle.loads(zlib.decompress(found[0]))
+
+
+def anchors(connection, run):
+    """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
+    import ast
+    return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
+
+
+def discard(connection, runs):
+    """Every fact of runs but their runs rows (a chain's spent bases and forks)."""
+    marks = ",".join("?" * len(runs))
+    with connection:
+        for table, columns in TABLES.items():
+            if "run" in columns:
+                connection.execute(f"DELETE FROM {table} WHERE run IN ({marks})", tuple(runs))
+
+
 def copy_run(connection, source, run):
     """Everything source's facts hold, as run's too (a frozen copy: a fork-bench snapshot of a run that goes on)."""
     with connection:
