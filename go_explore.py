@@ -256,23 +256,24 @@ class Archive:
         self.times_chosen[index] += 1
         return index
 
-    def merit(self, active):
-        """A save's own worth, before pools share attention out: rarely tried, one of few saves at its place, showing
-        a rare look, its measure moving, recent, its tries paying. Zero for retired saves."""
-        place_of = np.array(self.place_of)
-        visits_per_place = np.bincount(place_of, weights=active)
-        merit = active / (1 + np.array(self.times_chosen)) ** CHOICE_POWER / np.maximum(visits_per_place[place_of], 1)
+    def merit(self, rows):
+        """The worth of the live saves rows, before pools share attention out: rarely tried, one of few saves at its place,
+        showing a rare look, its measure moving, recent, its tries paying. Only live rows: rows are never removed, so
+        computing every row ever kept made pools() grow with the run's whole history (a retired save's merit is zero)."""
+        times_chosen = self.times_chosen.view()[rows]
+        place_of = self.place_of.view()[rows]
+        merit = 1 / (1 + times_chosen) ** CHOICE_POWER / np.maximum(np.bincount(place_of)[place_of], 1)
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-        merit = merit * records_set[np.array(self.measure_of)] ** MEASURE_MOMENTUM
+        merit = merit * records_set[self.measure_of.view()[rows]] ** MEASURE_MOMENTUM
         counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
-        merit = merit * counts[np.array(self.look_of)] ** -NOVELTY
+        merit = merit * counts[self.look_of.view()[rows]] ** -NOVELTY
         if self.fade_power:
-            merit = merit / (1 + self.generation - np.array(self.generations)) ** self.fade_power
+            merit = merit / (1 + self.generation - self.generations.view()[rows]) ** self.fade_power
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
-        merit = merit * ((1 + np.array(self.children)) / (1 + np.array(self.times_chosen))) ** PRODUCTIVITY
+        merit = merit * ((1 + self.children.view()[rows]) / (1 + times_chosen)) ** PRODUCTIVITY
         return merit
 
     def pools(self):
@@ -283,11 +284,12 @@ class Archive:
                     they took ~90% of attention
           map       every other save (all: records and map saves together, until the archive holds both)
         """
-        active = np.array(self.active)
-        merit = self.merit(active)
+        live = np.flatnonzero(self.active.view())
+        merit = np.zeros(len(self.places))
+        merit[live] = self.merit(live)
         alive = merit > 0
         pools = []
-        record = np.array([is_record(p) for p in self.places]) & alive
+        record = (self.measure_of.view() >= 0) & alive  # a record has a measure
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
         if self.kit_pool and self.hoarded:
             # What a person does with a new item: go try it everywhere. The best-equipped saves (top KIT_SHARE by how
