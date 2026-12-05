@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import facts
-from bench import RUNS
+from forkbench import RUNS
 from emulator import Emulator
 from explorers import ROM
 from controls import FRAMES_PER_STEP, actions
