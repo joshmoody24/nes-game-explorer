@@ -70,7 +70,7 @@ def test_a_chain_started_on_a_haul_keeps_the_haul():
     chains.spendables = {"m": 0.01}
     chains.know({"m": 0})
     chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})], start_held={"m": 0})  # picked up the run's best
-    assert chains.of[0].haul == ("m", 5)
+    assert chains.of[0].haul == {"m": 5}
     # a known place reached still holding the haul is ground the first time; spending it isn't
     chains.result(0, from_chain=True, ground=[], finds=[(B, {"m": 5})])
     assert B in chains.of[0].places and chains.of[0].misses_left == 3
@@ -93,17 +93,17 @@ def test_a_chain_from_a_save_holding_the_best_keeps_it():
     chains.spendables = {"m": 0.01}
     chains.know({"m": 5})
     chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})], start_held={"m": 5})
-    assert chains.of[0].haul == ("m", 5)  # a lineage holding the haul keeps it
+    assert chains.of[0].haul == {"m": 5}  # a lineage holding the haul keeps it
     chains.of[0] = None
     chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 4})], start_held={"m": 5})
     assert chains.of[0] is None  # the try that would start it spent it
 
 
-def test_a_rarer_spendable_takes_over_the_haul_and_others_never_start_one():
+def test_hauls_add_up_and_other_bytes_never_start_one():
     chains = Chains(1, patience=3, frugal=True)
     chains.spendables = {"energy": 0.2, "m": 0.01}
     chains.know({"energy": 10, "m": 5, "timer": 0})
     chains.result(0, from_chain=False, ground=[A], finds=[(A, {"energy": 10, "m": 4, "timer": 9})], start_held={"energy": 9, "m": 4, "timer": 0})
-    assert chains.of[0].haul == ("energy", 10)
+    assert chains.of[0].haul == {"energy": 10}
     chains.result(0, from_chain=True, ground=[B], finds=[(B, {"energy": 9, "m": 5, "timer": 12})], start_held={"energy": 10, "m": 4, "timer": 9})
-    assert chains.of[0].haul == ("m", 5)
+    assert chains.of[0].haul == {"energy": 10, "m": 5}

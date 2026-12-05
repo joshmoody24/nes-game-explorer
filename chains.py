@@ -8,13 +8,13 @@ finding new ground refills them. Only new places start or refill a chain: better
 byte up) are cheap from a snapshot's long routes and kept chains alive forever (audit, Dec 4 ~23:50). Out of misses, the chain ends. Only the chain's
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
 
-A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a chain starts from a save
-holding the run's best amount yet of a spendable, or a try gets to that best of a spendable (hoard.spendables: hoarded bytes that are spent in small drops, like missiles and energy)
-from less (a pickup, or a refill to the best), its chain takes that byte and amount as its haul; a rarer spendable's
-haul replaces a commoner one (bytes that change all the time came first otherwise). From then
-on its ground is only finds still holding the haul: new places, and known places reached with it for the first time
-(the climb back over seen ground counts); finds that spent it go to the archive as usual. Saves that climbed from an
-armed start had all spent their missiles first (FINDINGS "Climbers spend their missiles").
+A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains). Its haul is every spendable
+(hoard.spendables: hoarded bytes spent in small drops, like missiles and energy) its first save held at the run's best
+amount, plus any a try of it brings up to the run's best from less (a pickup, a refill). From then on its ground is only
+finds still holding all of it: new places, and known places reached with it for the first time (the climb back over
+seen ground counts); finds that spent some go to the archive as usual. Saves that climbed from an armed start had all
+spent their missiles first (FINDINGS "Climbers spend their missiles"). One byte per chain, the rarest-changing, picked
+learned junk bytes over missiles (missiles were the 10th rarest spendable in gen9's list).
 """
 import math
 from dataclasses import dataclass, field
@@ -31,7 +31,7 @@ class Chain:
     misses_left: int = 0
     tries: int = 0
     deaths: dict = field(default_factory=dict)  # place -> chain tries from it that died finding nothing
-    haul: tuple = None  # (byte, amount): what its tries must keep (frugal chains)
+    haul: dict = None  # byte -> amount: what its tries must keep (frugal chains)
     hauled: set = field(default_factory=set)  # places its tries reached holding the haul
 
 
@@ -56,7 +56,7 @@ class Chains:
         if chain is None:
             return None
         rows = [row for place in chain.places for row in live_rows(place)
-                if chain.haul is None or held_of(row).get(chain.haul[0], -math.inf) >= chain.haul[1]]
+                if chain.haul is None or self.holds(held_of(row), chain.haul)]
         if not rows:
             self._end(worker)
             return None
@@ -75,19 +75,19 @@ class Chains:
         if free and self.frugal and not hauls and self.of[worker] is not None:
             # A chain starting from a save that already holds the run's best of a spendable keeps that (a lineage
             # holding a haul: a snapshot's armed saves, or the pickup's own descendants).
-            held = [(b, a) for b, a in (start_held or {}).items() if b in self.spendables and a >= self.best.get(b, math.inf)]
+            held = {b: a for b, a in (start_held or {}).items() if b in self.spendables and a >= self.best.get(b, math.inf)}
             if held:
                 chain = self.of[worker]
-                chain.haul = min(held, key=lambda h: self.spendables[h[0]])
+                chain.haul = held
                 chain.places = self._kept_haul(chain, chain.places, finds)[-FRONT:]
                 if not chain.places:  # this try spent it: no frugal ground
                     self.of[worker] = None
         if hauls and (from_chain or free):
-            place, byte, amount = min(hauls, key=lambda h: self.spendables[h[1]])
+            place = hauls[-1][0]
             chain = self.of[worker] or Chain([], self.patience)
             self.of[worker] = chain
-            if chain.haul is None or self.spendables[byte] < self.spendables.get(chain.haul[0], math.inf):
-                chain.haul, chain.hauled = (byte, amount), set()
+            chain.haul = (chain.haul or {}) | {byte: amount for _, byte, amount in hauls}
+            chain.hauled = set()
             if place not in chain.places:
                 chain.places = (chain.places + [place])[-FRONT:]
             chain.hauled.add(place)
@@ -106,11 +106,14 @@ class Chains:
         return hauls
 
     @staticmethod
+    def holds(held, haul):
+        return all(held.get(byte, -math.inf) >= amount for byte, amount in haul.items())
+
+    @staticmethod
     def _kept_haul(chain, ground, finds):
         """A frugal chain's ground: its try's finds that kept the haul, new places or known ones reached with it first."""
-        byte, amount = chain.haul
         new = set(ground)
-        kept = [place for place, held in finds if not is_record(place) and held.get(byte, -math.inf) >= amount
+        kept = [place for place, held in finds if not is_record(place) and Chains.holds(held, chain.haul)
                 and (place in new or place not in chain.hauled)]
         chain.hauled.update(kept)
         return kept
@@ -145,4 +148,4 @@ class Chains:
         ended = sorted(self.ended)
         return {"chains ended": len(ended), "median tries per ended chain": ended[len(ended) // 2] if ended else None,
                 "longest chain": max([c.tries for c in live] + ended, default=0), "live chain places": sum(len(c.places) for c in live)} | (
-                {"frugal chains": sum(c.haul is not None for c in live), "hauls": sorted({c.haul for c in live if c.haul})[:8]} if self.frugal else {})
+                {"frugal chains": sum(c.haul is not None for c in live), "hauls": [sorted(c.haul.items())[:6] for c in live if c.haul][:4]} if self.frugal else {})
