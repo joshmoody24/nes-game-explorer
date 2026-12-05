@@ -2789,6 +2789,62 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   area; gen9 reaches it unarmed early. The "fell down column 13" note above was about getting down to the missiles.
   The wall is the climb back up while carrying them. Depth-first isn't the problem: after the pickup, the way back is
   all already-seen places (places don't count what Samus carries), so chain tries count as misses and the chain ends.
+- **gen9 final (12de7a7, depth-first + death-count rule; ~2 h approved, ended on its time limit):** main chunks 0-4:
+  16 / 104 / 105 / 111 / 118 rooms (game labels), Morph Ball only, red door never opened; ~520M main-chunk frames.
+  Past gen6 (99) and earlier generic runs; same wall as all generic runs. A Norfair game-over copy (respawn filed at
+  the run's start frame) duplicated much of Brinstar/Norfair from ~206M frames on (branch copies, "Respawn copies"),
+  so later chunks partly re-explored familiar rooms. Not continued: next full run waits on the teleport fix.
+- **Audit (Dec 4, ~20:50 MST).** Top points: (1) a teleport rule that snaps on every room load could glue look-alike
+  rooms together for good (dead reckoning then agrees with the wrong anchor, so it's never flagged): keep the
+  within-a-screen gate for ordinary room loads, snap ungated only when dead reckoning has nothing to say, keep
+  nothing until an unknown landing is placed; replay-measure wrong snaps first. Acting: sent to the copies agent.
+  (2) The red-door bench is built from gen9, which holds the second copy: use only saves from before the copy
+  (or drop lineages through the bad landing), add one untrimmed arm, record the clean row range. Acting: sent to the
+  reddoor agent. (3) The wall is the Nov 25 wall; that day's generic answer (a new layer when a learned hoard byte
+  sets a record, Long Beam at 176 s) is the first candidate to race. Acting: next, after the baseline. (4) Dropped
+  quietly: the listen branch was never raced; `died` reads Metroid's GAME_OVER and drives the death-count rule;
+  --loop-close changed meaning on the copies branch. (5) facts-db's plan to drop checkpoints breaks bench snapshots:
+  sent to the storage agent with a snapshot-resume test. (6) Guards: keep the red-door bench as a permanent wall
+  run before every full run; no fix enters a full run without a race or replay check.
+- **Respawn copies (gen9, facts DB; branch copies, checks/copies/):** the start corridor's second copy (-19 screens x,
+  +240 px y: ~40K saves, 14.8K live, first save row 1365914 at 206M frames, chunks 2/4/5, pools map/depth/records) is
+  one cause: game overs in Norfair. The respawn window set the position to the scroll, which assumes play resumes
+  where the run began; Metroid resumes at the area's entrance (Norfair's elevator room), filed at (0, 0) instead of
+  (4864, -240). Lineages from there rode the elevator back up: a whole second Brinstar + Norfair (Brinstar 850K of
+  2.45M playing saves, 218K live; Norfair 340K vs 170K in the true frame), drawn right under the start corridor in the
+  viewer. 108 + 80 corridor saves 1 px off in y are true cameras (stopped 1 px above the shaft's bottom).
+  - Fix (Josh: death is a teleport; one rule, no death concept): every camera jump is a teleport; at its settle (or
+    any stop: camera still SETTLE_STEPS) the screen's look is checked against its first sighting (explorers.recognise):
+    within a screen snaps there, farther marks the look ambiguous for good, new is noted. After the game waits (the idle
+    check's START) dead reckoning has nothing to say: the try is lost, notes nothing and keeps nothing until a known,
+    trusted look places it, at any distance. No save is kept between a jump and its settle. Replaces the respawn window
+    and --loop-close (snapping is now the behaviour). Anchors and ambiguous looks are in the metrics line.
+  - Offline (checks/copies/teleport_sim.py, 120 gen9 routes from power-on, 1.2M playing steps; graded by map labels):
+    off-frame steps, corridor / Brinstar / Norfair: gen9's rule 1.3% / 26.6% / 47.3%; snap at any distance after every
+    jump 0.0% / 8.6% / 0.0% (391 of 1,419 snaps onto another room: row 7's rooms repeat every 4 screens, glued for good;
+    the game-over screen glued to the corridor); within-a-screen only, no lost rule 53% / 84% / 99% (respawns never
+    placed); lost rule 0.0% / 0.0% / 0.0%, 957 snaps (233 far: respawn placements), 57 onto "another room", all the
+    elevator shaft whose area byte flips mid-ride (same spot); every lost stretch was placed (0 unplaced steps).
+  - Live (thinkpad, 4 min, 4 workers, seed 1, from a gen9 Norfair save at (14,24), energy 5): before (062ad87) 43,071
+    playing saves, 12,522 of 43,193 tries died, Norfair filed in the respawn frame and 9,556 Brinstar saves in a second
+    frame 20 screens off, 37 rooms; after 57,010 saves, 13,939 of 44,052 died, 0 saves more than a screen from the start
+    frame, 34 rooms; anchors 1,767 looks, 229 ambiguous. Speed (checks/copies/speed.py, 18,150 steps): 261-267 us a
+    step before, 261-263 after; looks are 0.6% of the time (screen_look, a crc of the visible tiles: background()'s
+    block summaries were 6%). refA unchanged (590 saves 4dc6d22437a41c84); tests pass.
+- **"Richer" chain ground (branch richer; power-on, seed 3, 15M frames, thinkpad):** a find at a known place holding
+  more of a hoarded byte than any visit there ever did counts as chain ground. It fired 54,613 times vs 2,834 new
+  places; one chain ran 19,401 tries, 9 rooms. Requiring also the run's best of that byte (36c436e): 31,804 richer,
+  longest chain 13,437, 10 rooms. Early-game hoarded bytes (energy and others) churn too much for either form. Not
+  merged; parked until the red-door bench can judge a form of it where it matters.
+- **Code review (Dec 4, ~22:15; 9c0daee..b3b1bed).** Confirmed with seconds-long probes (/tmp/review-probes):
+  (1) focused chunks count older rooms' places as new (left-out saves aren't in `known`), which fools room_order and
+  chains; (2) a look seen far apart by two workers stays trusted (adopt_anchor drops the second sighting), which can
+  glue rooms for lost tries; (3) the per-chunk WAL truncate waits up to 10 min behind a reader, then silently fails;
+  (4) a fork's own saves reuse its snapshot's row numbers (INSERT OR IGNORE hid it); (5) the viewer can segfault
+  (one zstd decompressor shared by threads). Possible: records/room stats update while a try is lost; game-over
+  screens as trusted looks; anchors growth (watch per chunk). Still Metroid knowledge in search: `died` from
+  GAME_OVER (race a generic "the game waited" later). Fixing 1-5 and the lost-try stats on branch review-fixes,
+  each with a test.
 - **Red door bench (branch reddoor; Dec 4, night).** Facts from gen9 (run 44, code 12de7a7, read at ~870M frames):
   max missiles 5 from ~147.7M frames (rooms (11,18)/(11,19)); saves holding 5 missiles from ~160M; door room (5,8)
   first reached at ~153M frames, ~8.4K saves there since, none holding a missile; (5,7) never entered: the door never

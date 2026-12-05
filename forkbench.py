@@ -9,15 +9,15 @@ A fork resumes the snapshot with the arm's options and runs until it has seen NE
 frame), which needs far fewer seeds than pass counts.
 
 Usage:
-  python forkbench.py snapshot <name> <run or chunk, e.g. gen7/c00> [--generation N] [--flags "..."]
-  python forkbench.py rung <name> <run or chunk> --save <index> --step <K> [--flags "..."]
+  python forkbench.py snapshot <name> <run id or name, e.g. gen9> [--generation N] [--flags "..."]
+  python forkbench.py rung <name> <run id or name> --save <row> --step <K> [--flags "..."]
       a rung: the state K steps along a save's route, forked as a fresh run from that state (a ladder up a hard spot
       along a route known to get through: forks from a rung where plain gets through about half the time answer in
       minutes, where forks from a whole archive below it almost never got through; audit, Dec 4 ~13:00)
   python forkbench.py race <name[,name...]> <arms file: one "<arm> <options...>" per line> [--seeds 1-8] [--frames 20e6]
                            [--workers 4] [--parallel 4] [--new-rooms 5]
 
-A snapshot's states stay in its source run's store file (named in bench.json): keep that run while the snapshot is used.
+A snapshot is a frozen copy of a run's facts, as a run of its own (bench.json names it); forks resume it from there.
 A race is an experiments row in the facts (facts.py), each fork a runs row with its arm; forks keep no saves.
 """
 
@@ -39,47 +39,40 @@ RUNS = Path("runs")
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
 
-def rooms_held(run):
+def rooms_held(connection, run):
     """Every room (area, map y, map x) a live save of run stands in, by the grading labels."""
-    import checkpoints
-    from emulator import Emulator
-    from explorers import ROM
-    from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
-    saves = checkpoints.open_saves(run)
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    rooms = set()
-    for i in saves.live():
-        m = emulator.memory(saves.state(i))
-        if m[GAME_MODE] == PLAYING:
-            rooms.add((area_of(m), int(m[MAP_Y]), int(m[MAP_X])))
-    return sorted(rooms)
+    from metroid import PLAYING
+    return sorted(set(connection.execute("SELECT area, map_y, map_x FROM labels WHERE run = ? AND game_mode = ? AND row IN "
+                                         "(SELECT row FROM states WHERE run = ?)", (run, PLAYING, run)).fetchall()))
 
 
 def snapshot(name, source, generation, flags):
+    """A frozen copy of a run's facts as they are now (the run may go on), as a run of its own: bench/<name>."""
+    connection = facts.connect()
+    source_run = facts.run_named(connection, source)
+    run = facts.new_run(connection, f"fork-bench snapshot {name}: run {source} ({source_run}) as it was", name=f"bench/{name}",
+                        start_kind="run", start_detail=f"a copy of run {source_run}", parent_run=source_run)
+    facts.copy_run(connection, source_run, run)
+    rooms = rooms_held(connection, run)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
-    for file in (RUNS / source).iterdir():
-        if file.is_file():
-            os.link(file, bench / file.name)
-    rooms = rooms_held(source)
     (bench / "rooms.json").write_text(json.dumps(rooms))
-    store = (RUNS / source / "store_path.txt").read_text().strip() if (RUNS / source / "store_path.txt").exists() else None
-    (bench / "bench.json").write_text(json.dumps({"source": source, "store": store, "generation": generation, "flags": flags,
+    (bench / "bench.json").write_text(json.dumps({"source": source, "run": run, "generation": generation, "flags": flags,
                                                   "rooms": len(rooms)}, indent=1))
-    print(f"snapshot {name} from {source}: {len(rooms)} rooms held; states stay in {store}")
+    print(f"snapshot {name}: run {run}, a copy of run {source_run}; {len(rooms)} rooms held")
 
 
 def rung(name, source, save, step, flags, also_known=()):
-    import checkpoints
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
     from explorers import ROM
     from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
-    saves = checkpoints.open_saves(source)
-    path = saves.buttons(save)[:step]
+    connection = facts.connect()
+    source_run = facts.run_named(connection, source)
+    path = facts.buttons(connection, source_run, save)[:step]
     buttons = actions(True)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    emulator.load(open(saves.config["start_state"], "rb").read())
+    emulator.load(open(json.loads(facts.run_row(connection, source_run)["settings"])["start_state"], "rb").read())
     rooms = set()  # every room the route saw on the way, counted per step as a fork's own count is
     for action in path:
         emulator.run(buttons[action], FRAMES_PER_STEP)
@@ -91,15 +84,17 @@ def rung(name, source, save, step, flags, also_known=()):
     bench.mkdir(parents=True)
     (bench / "start.state").write_bytes(emulator.save())
     (bench / "rooms.json").write_text(json.dumps(sorted(rooms)))
-    (bench / "bench.json").write_text(json.dumps({"source": source, "save": save, "step": step, "start_state": str(bench / "start.state"),
-                                                  "generation": 0, "flags": flags, "rooms": len(rooms)}, indent=1))
-    print(f"rung {name}: step {step} of {source} save {save}'s route; {len(rooms)} rooms seen on the way")
+    (bench / "bench.json").write_text(json.dumps({"source": source, "source_run": source_run, "save": save, "step": step,
+                                                  "start_state": str(bench / "start.state"), "generation": 0, "flags": flags,
+                                                  "rooms": len(rooms)}, indent=1))
+    print(f"rung {name}: step {step} of run {source_run} save {save}'s route; {len(rooms)} rooms seen on the way")
 
 
 def fork_run(connection, name, bench, arm, options, seed, experiment):
     """The fork's runs row: what it starts from, and the race it is part of."""
     kind = "rung" if "start_state" in bench else "snapshot"
-    found = connection.execute("SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"bench/{name}", bench["source"].split("/")[0])).fetchone()[0]
+    found = bench.get("run") or bench.get("source_run") or connection.execute(
+        "SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"bench/{name}", bench["source"].split("/")[0])).fetchone()[0]
     start = ("state file", bench["start_state"]) if "start_state" in bench else ("run", f"bench/{name} (snapshot of {bench['source']})")
     return facts.new_run(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
                          name=f"fork/{name}/{arm}-s{seed}", start_kind=start[0], start_detail=start[1], parent_run=found,
@@ -116,11 +111,13 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     run_dir.parent.mkdir(parents=True, exist_ok=True)
     connection = facts.connect()
     run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
-    start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", f"bench/{name}", "--own-store"]
+    # A snapshot from before the facts is a checkpoint folder (bench/<name>), resumed into a copy of its states.
+    start = (["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])] if "run" in bench
+             else ["--resume", f"bench/{name}"])
     # A bench with a wall (reddoor.py) is passed at the wall, not by new rooms: a room count it can't reach keeps the
     # fork's ways (no checkpoints, facts as a fork) without stopping it.
     wall = ["--stop-when", bench["wall"], "--mark", bench["mark"]] if "wall" in bench else []
-    command = [sys.executable, "-u", "go_explore.py", run, *start, "--store", str(run_dir / "states.bin"), "--run-id", str(run_id),
+    command = [sys.executable, "-u", "go_explore.py", run, *start, "--run-id", str(run_id),
                "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
                "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
                "--stop-new-rooms", str(10 ** 9 if wall else new_rooms)] + wall + bench["flags"].split() + options

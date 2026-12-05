@@ -67,6 +67,10 @@
   <div class="row" id="dotLegend"></div>
   <label>Recent window: <span id="windowText" class="num"></span> tries <input id="window" type="range" min="1" max="5" step="0.1" value="3"></label>
   <label>Map brightness <input id="bright" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+  <div id="referenceControls" hidden>
+    <label><input id="reference" type="checkbox" checked> Real Metroid map underneath <span class="note" id="referenceFit"></span></label>
+    <label>Its opacity <input id="referenceOpacity" type="range" min="0" max="1" step="0.05" value="0.25"></label>
+  </div>
   <h3>Now</h3>
   <dl id="now"></dl>
   <h3>Save</h3>
@@ -91,6 +95,17 @@ const OUTCOME = { found: "#4ade80", died: "#f87171", nothing: "#6b7280" };
 $("legend").style.background = `linear-gradient(to right, ${RAMP.join(",")})`;
 
 const view = { x: 0, y: 0, scale: 0.25 };
+const referenceMap = new Image();  // shown only when the server has one (cache/reference-map.png)
+referenceMap.onload = () => { dirty = true; if (sum) describeFit(); };
+referenceMap.src = "/api/reference-map";
+
+function describeFit() {
+  const fit = sum.reference;
+  $("referenceControls").hidden = !(fit && referenceMap.naturalWidth);
+  if (!fit) return;
+  const copies = fit.other_copies.map(c => `${c.rooms_x >= 0 ? "+" : ""}${c.rooms_x}, ${c.rooms_y >= 0 ? "+" : ""}${c.rooms_y} rooms (${(100 * c.share).toFixed(0)}%)`);
+  $("referenceFit").textContent = `(lined up on ${(100 * fit.main_share).toFixed(0)}% of saves${copies.length ? `; other copies at ${copies.join(", ")}` : ""})`;
+}
 let home = null, run = null, sum = null, tiles = [], images = new Map(), cellFirstBucket = null;
 let t = 0, playing = false, lastFrame = 0, selectedCell = null, selectedSave = null, dirty = true;
 
@@ -179,6 +194,7 @@ async function loadData() {
   $("freshness").textContent = `${sum.tries.toLocaleString()} tries, as of ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   drawDotLegend();
   drawSpark();
+  describeFit();
 }
 
 async function refresh() {
@@ -290,6 +306,14 @@ function draw() {
     if (image.complete && image.naturalWidth) ctx.drawImage(image, sx, sy, w, h);
   }
   ctx.globalAlpha = 1;
+  const fit = sum.reference;
+  if (fit && referenceMap.naturalWidth && $("reference").checked) {
+    // The image is Metroid's 32 x 32 room grid; the fit places room (0, 0)'s corner and each room's size in the world.
+    const [sx, sy] = toScreen(fit.left, fit.top);
+    ctx.globalAlpha = +$("referenceOpacity").value;
+    ctx.drawImage(referenceMap, sx, sy, 32 * fit.room_w * view.scale, 32 * fit.room_h * view.scale);
+    ctx.globalAlpha = 1;
+  }
 
   const cell = sum.cell, size = Math.max(1, cell * view.scale), bucket = Math.floor(t / sum.bucket_size);
   const values = cellValues();
@@ -327,8 +351,8 @@ function draw() {
     const [sx, sy] = toScreen(selectedCell[0] * cell, selectedCell[1] * cell);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(sx - 2, sy - 2, size + 4, size + 4);
   }
-  if (selectedSave && selectedSave.x !== null) {
-    const [sx, sy] = toScreen(selectedSave.x, selectedSave.y);
+  if (selectedSave && selectedSave.at_x !== null) {
+    const [sx, sy] = toScreen(selectedSave.at_x, selectedSave.at_y);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(sx - 8, sy); ctx.lineTo(sx + 8, sy); ctx.moveTo(sx, sy - 8); ctx.lineTo(sx, sy + 8); ctx.stroke();
   }
@@ -427,12 +451,12 @@ async function showSave(row, center = false) {
   if (!s) return;
   selectedSave = s; dirty = true;
   document.querySelectorAll("#cell tr.pick").forEach(tr => tr.classList.toggle("chosen", +tr.dataset.row === row));
-  if (center && s.x !== null) { view.x = s.x; view.y = s.y; }
+  if (center && s.at_x !== null) { view.x = s.at_x; view.y = s.at_y; }
   $("save").classList.remove("note");
   $("save").innerHTML = `<dl>
       <dt>save</dt><dd>${s.row}${s.retired ? ` (retired${s.retired_at_frames !== null ? ` at ${frames(s.retired_at_frames)} frames` : ""})` : ""}</dd>
       <dt>place</dt><dd>${escape(s.place)}</dd>
-      <dt>position</dt><dd>${s.x}, ${s.y}</dd>
+      <dt>player at</dt><dd>${s.at_x}, ${s.at_y} <span class="note">(camera ${s.x}, ${s.y})</span></dd>
       <dt>found</dt><dd>${s.run !== run ? `in run #${s.run}, before this fork` : s.found_by !== null ? `by <a id="foundBy">try ${s.found_by}</a> at ${frames(s.found_at_frames)} frames` : "at the start"}</dd>
       <dt>parent</dt><dd>${s.parent === null ? "none" : `<a id="parent">${s.parent}</a>`}${s.replaces !== null ? ` · beat <a id="replaces">${s.replaces}</a>` : ""}</dd>
       <dt>generation</dt><dd>${s.generation}</dd>
@@ -478,7 +502,7 @@ $("timeline").oninput = e => setTime(+e.target.value);
 $("play").onclick = () => togglePlay();
 $("speed").oninput = () => { $("speedText").textContent = `${speed().toLocaleString()} tries/s`; };
 $("window").oninput = () => { $("windowText").textContent = windowSize().toLocaleString(); dirty = true; };
-$("mode").onchange = $("bright").oninput = () => { dirty = true; };
+$("mode").onchange = $("bright").oninput = $("reference").onchange = $("referenceOpacity").oninput = () => { dirty = true; };
 $("dots").onchange = () => { if (sum) drawDotLegend(); dirty = true; };
 addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT" || !$("home").hidden) return;

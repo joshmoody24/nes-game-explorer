@@ -3,7 +3,6 @@ import json
 import os
 import shutil
 import subprocess
-import zlib
 
 import checkpoints
 from emulator import Emulator
@@ -16,7 +15,7 @@ FLAGS = "--start-state cache/power-on.state --seed 1 --workers 1".split()
 def test_grid_view_matches_the_explorer(tmp_path):
     run = "test-views"
     shutil.rmtree(f"runs/{run}", ignore_errors=True)
-    subprocess.run(["python", "-u", "go_explore.py", run, "--minutes", "0.3", *FLAGS], check=True, capture_output=True)
+    subprocess.run(["python", "-u", "go_explore.py", run, "--minutes", "0.3", "--checkpoint", *FLAGS], check=True, capture_output=True)
     try:
         config = json.load(open(f"runs/{run}/config.json"))
         positions = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)["positions"]
@@ -29,7 +28,7 @@ def test_grid_view_matches_the_explorer(tmp_path):
             place, position = saves.places[i], positions[i]
             if place is None or place[0] != "scroll" or position is None:
                 continue
-            state = zlib.decompress(saves.states[i])
+            state = saves.state(i)
             assert tuple(place) in [tuple(p) for p in grid(Facts(emulator.view(state), emulator.scroll(state), tuple(position)))]
             checked += 1
         assert checked > 100

@@ -13,7 +13,9 @@ saves         one per save the archive kept, in the order found. row numbers a s
               whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
               children of (go_explore Archive.offer). supplies are float64s under hoarding (the list in hoardings).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
-              whole run, all chunks).
+              whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a
+              resumed try restarts from); player_x, player_y is the player's world position (explorers.world_position,
+              what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
               source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
@@ -22,14 +24,15 @@ tries         one per try, numbered in the order chosen. frames_at_end and new_p
               ended before it finished (it was still chosen: times chosen counts it).
 retirements   a save beaten at its place, superseded as a record, or pruned at a resume: no longer explored from.
 labels        a grading lens from the game's RAM (metroid.py), for the viewer; never read by the explorer.
-states        each live save's zlib-compressed emulator state. Not a fact: a retired save's state is deleted.
+states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
 hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
-anchors       looks adopted as room anchors (explorers loop closure), in order; origin None marks one found ambiguous.
+anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
+dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
-nothing behind; run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
+nothing behind, then folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file); run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
 (rebuilds the archive), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
 for the lock instead of failing.
 """
@@ -38,6 +41,8 @@ import os
 import socket
 import sqlite3
 import subprocess
+import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -53,7 +58,7 @@ TABLES = {
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
               "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
-              "found_by": "INTEGER"},
+              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER"},
@@ -64,16 +69,18 @@ TABLES = {
     "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
+    "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
 }
 KEYS = {"saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin"}
 INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
 
 
-def connect(file=DATABASE):
+def connect(file=DATABASE, check_same_thread=True):
     file = Path(file)
     file.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(file, timeout=600)  # a chunk's write can hold the lock for a while: wait, don't fail
+    # A chunk's write can hold the lock for a while: wait, don't fail.
+    connection = sqlite3.connect(file, timeout=600, check_same_thread=check_same_thread)
     connection.execute("PRAGMA journal_mode = WAL")
     connection.execute("PRAGMA synchronous = NORMAL")
     with connection:
@@ -81,9 +88,33 @@ def connect(file=DATABASE):
             key = f", PRIMARY KEY ({KEYS[table]})" if table in KEYS else ""
             connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ("
                                + ", ".join(f'"{n}" {t}' for n, t in columns.items()) + key + ")")
+            # Columns added since the file was made (appended at the end, NULL in older rows).
+            have = {r[1] for r in connection.execute(f"PRAGMA table_info({table})")}
+            for name in columns.keys() - have:
+                connection.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {columns[name]}')
         for name, on in INDEXES.items():
             connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     return connection
+
+
+CHECKPOINT_WAIT_SECONDS = 5
+
+
+def fold_write_ahead_log(connection):
+    """Folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file). A reader mid-read
+    (the viewer) blocks that: wait a few seconds, not connect's 10 minutes, and leave it to the next write."""
+    file = connection.execute("PRAGMA database_list").fetchone()[2]
+    with closing(sqlite3.connect(file, timeout=CHECKPOINT_WAIT_SECONDS)) as impatient:
+        busy, pages, _ = impatient.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if busy:
+        print(f"WAL checkpoint busy: wal still {pages} pages", file=sys.stderr, flush=True)
+
+
+def used_bytes(connection):
+    """What the database holds: its pages in use (not the free ones it reuses before growing) and its write-ahead log."""
+    pages, free, size = (connection.execute(f"PRAGMA {p}").fetchone()[0] for p in ("page_count", "freelist_count", "page_size"))
+    wal = Path(connection.execute("PRAGMA database_list").fetchone()[2] + "-wal")
+    return (pages - free) * size + (wal.stat().st_size if wal.exists() else 0)
 
 
 def append(connection, table, columns, replace=False):
@@ -124,6 +155,30 @@ def run_row(connection, run):
     cursor = connection.execute("SELECT * FROM runs WHERE id = ?", (run,))
     found = cursor.fetchone()
     return None if found is None else dict(zip((d[0] for d in cursor.description), found))
+
+
+def run_named(connection, name):
+    """A run id given as itself or as the name of the newest run so named (e.g. a chain's, gen9)."""
+    return int(name) if str(name).isdigit() else connection.execute("SELECT max(id) FROM runs WHERE name = ?", (name,)).fetchone()[0]
+
+
+def buttons(connection, run, row):
+    """A save's route: the buttons (controls.actions(True) indices) from its run's start state."""
+    pieces = []
+    while row is not None:
+        row, tail = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        pieces.append(tail)
+    return b"".join(reversed(pieces))
+
+
+def copy_run(connection, source, run):
+    """Everything source's facts hold, as run's too (a frozen copy: a fork-bench snapshot of a run that goes on)."""
+    with connection:
+        for table, columns in TABLES.items():
+            if "run" in columns:
+                names = ", ".join(f'"{n}"' for n in columns)
+                picked = ", ".join("?" if n == "run" else f'"{n}"' for n in columns)
+                connection.execute(f"INSERT INTO {table} ({names}) SELECT {picked} FROM {table} WHERE run = ?", (run, source))
 
 
 def new_experiment(connection, question, arms):
