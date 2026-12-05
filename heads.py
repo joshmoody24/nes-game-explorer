@@ -3,7 +3,7 @@ Choosing a split chain's next heads from what a step's forks found (chain.py in 
 should import this rather than keep its copy). No grading: positions are the explorer's dead-reckoned ones, places and
 the place graph its own.
 
-- Holders: saves that kept the haul, at least the head's amount of every gained hoarded byte (items, tanks, capacity:
+- Holders: saves on lineages that never respawned that kept the haul, at least the head's amount of every gained hoarded byte (items, tanks, capacity:
   capacity stands in for what it holds, so spending a missile at a door doesn't drop a holder).
 - Heads: each live direction's furthest usable holder (up, down, left, right), then SPREAD heads by farthest-point
   sampling over the place graph (hops follow the explorer's own moves, so an elevator or a door is one hop: elevator
@@ -24,9 +24,10 @@ SCREEN = (256, 240)
 CANDIDATES = 200  # per direction, the furthest holders checked for usability
 
 
-def keeps_haul(held, start, gained):
-    """held, start: {byte: amount}; gained: the hoarded bytes of the gained kind (hoard.kinds)."""
-    return all(held.get(b, -np.inf) >= start[b] for b in gained if b in start)
+def holds(save, start, gained):
+    """Whether a save ({"held": {byte: amount}, "respawned"}) is a holder: it kept at least start's amount of every gained
+    hoarded byte, on a lineage that never respawned (a game over's continue isn't where the haul was carried)."""
+    return not save["respawned"] and all(save["held"].get(b, -np.inf) >= start[b] for b in gained if b in start)
 
 
 def graph(edges):

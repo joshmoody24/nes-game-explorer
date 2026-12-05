@@ -16,6 +16,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a
               resumed try restarts from); player_x, player_y is the player's world position (explorers.world_position,
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
+              respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
               A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
               source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
@@ -64,7 +65,7 @@ TABLES = {
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
               "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
-              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER"},
+              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER"},

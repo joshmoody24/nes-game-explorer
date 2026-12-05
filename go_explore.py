@@ -91,6 +91,7 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
+    respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
@@ -189,6 +190,7 @@ class Archive:
         if parent >= 0:
             self.children[parent] += 1
         self.paths.append(path)
+        self.respawned.append(False)
         self.supplies.append(held)
         self.active.append(True)
         self.deaths.append(0 if inherited is None else self.deaths[inherited])
@@ -434,6 +436,33 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
+def confirm_acquisitions(unconfirmed, segment, kept, acquired, rows):
+    """
+    A try's acquisitions (explorers.explore) that now count: [(row of the first save holding it, byte, value)]. One counts
+    once a lineage holding exactly the new value passes a room load still holding it: an item carries across rooms, a
+    door's or block's state resets. Until then it rides on the kept saves holding it, in unconfirmed: {archive index:
+    [(byte, value, row of the first holder)]}. kept: [(archive index, step of the try, memory)] of the try's kept saves.
+    """
+    fresh = {b: v for b, v in segment.acquired or () if v > acquired.get(b, -1)}
+    first = {}  # byte -> (step, row) of the try's first kept save holding its fresh value
+    for i, step, memory in kept:
+        for b, v in fresh.items():
+            if memory[b] == v and (step, rows[i]) < first.get(b, (math.inf,)):
+                first[b] = (step, rows[i])
+    carried = [(b, v, row, -1) for b, v, row in unconfirmed.get(segment.start, ())]
+    carried += [(b, fresh[b], row, step) for b, (step, row) in first.items()]
+    confirmed = {}
+    for i, step, memory in kept:
+        for b, v, row, since in carried:
+            if since > step or memory[b] != v or v <= acquired.get(b, -1):
+                continue
+            if any(since < load < step for load in segment.room_loads or ()):
+                confirmed[b] = max(confirmed.get(b, (-1, None)), (v, row))
+            else:
+                unconfirmed.setdefault(i, []).append((b, v, row))
+    return sorted((row, b, v) for b, (v, row) in confirmed.items())
+
+
 def adopt_anchor(archive, look, origin):
     """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a screen
     from the one kept (it saw the look before syncing), stays ambiguous."""
@@ -666,6 +695,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
             archive.retired_rows.append(row)  # beaten by a save offered before it
             continue
         new_index[row] = len(archive.places) - 1
+        archive.respawned[-1] = bool(s["respawned"])
         archive.parents[-1] = new_index.get(s["parent"], -1)
         for name, count in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
             getattr(archive, name)[-1] = count
@@ -1035,6 +1065,7 @@ def main():
 
     # Acquisitions (explorers.explore): the highest noted per byte.
     acquired = dict(connection.execute("SELECT byte, max(value) FROM acquisitions WHERE run = ? GROUP BY byte", (run,)).fetchall())
+    unconfirmed = {}  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
     # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
@@ -1055,10 +1086,7 @@ def main():
                 outcomes = []
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
-                # A try's acquisition is noted at its first kept save holding exactly the new value (a later save of
-                # another lineage may hold a different item's bits).
-                pending = {b: v for b, v in segment.acquired or () if v > acquired.get(b, -1)}
-                holders = {}  # byte -> (path length, row)
+                kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
@@ -1072,10 +1100,10 @@ def main():
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
-                        row = archive.rows[len(archive.places) - 1]
-                        for b, v in pending.items():
-                            if memory[b] == v and (length, row) < holders.get(b, (math.inf,)):
-                                holders[b] = (length, row)
+                        archive.respawned[-1] = archive.respawned[segment.start] or (
+                            segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
+                        if start_path is not None:
+                            kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
                         if watch and watch.see(emulator.view(state), frames):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
@@ -1083,9 +1111,9 @@ def main():
                             (run_dir / "goal.state").write_bytes(state)
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
-                for b, (_, row) in sorted(holders.items()):
-                    acquired[b] = pending[b]
-                    journal.acquired(row, b, acquired[b], frames)
+                for row, b, v in confirm_acquisitions(unconfirmed, segment, kept, acquired, archive.rows):
+                    acquired[b] = v
+                    journal.acquired(row, b, v, frames)
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],

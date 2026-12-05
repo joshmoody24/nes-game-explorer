@@ -241,6 +241,8 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
+    room_loads: list = None  # the steps a room load began
+    respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
 
 
@@ -351,6 +353,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle),
     # holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, probe_frames, rose = [], [], 0, 0, []
+    room_loads = []  # steps where the camera jumped (a room load)
+    lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -401,6 +405,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         elif rng.random() > repeat_probability:
             action = pick()
         press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
+        if press != action and not lost:
+            lost_at = position if scrolling else None
         lost = lost or press != action
         waiting = waiting if press == action else []
         idle_steps = 0 if press != action else idle_steps
@@ -441,12 +447,18 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             settled = False
             if room_load(previous_scroll, scroll):
                 settling = SETTLE_STEPS
+                room_loads.append(step)
             elif settling:
                 settling -= 1
                 settled = not settling
             if settled or (still == SETTLE_STEPS and not settling):
+                was_lost = lost
                 position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
                                            position, scroll, settled, lost)
+                # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
+                # entrance). A door or an item's jingle is re-placed at or next to the same spot.
+                if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
+                    respawned_at = step
             unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
             previous_scroll = scroll
             values = player_values(memory, settings)
@@ -519,6 +531,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquired = acquired
+    segment.room_loads = room_loads
+    segment.respawned_at = respawned_at
     return segment
 
 

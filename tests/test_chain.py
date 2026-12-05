@@ -49,27 +49,29 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
 
 def test_capacity_keeps_the_haul_when_ammo_is_spent():
     start = {"max": 5, "ammo": 5}
-    assert heads.keeps_haul({"max": 5, "ammo": 1}, start, ["max"])
-    assert not heads.keeps_haul({"max": 0, "ammo": 0}, start, ["max"])
+    assert heads.holds({"held": {"max": 5, "ammo": 1}, "respawned": False}, start, ["max"])
+    assert not heads.holds({"held": {"max": 0, "ammo": 0}, "respawned": False}, start, ["max"])
+    assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, start, ["max"])
 
 
 def test_forks_are_shared_evenly_over_distinct_heads():
     assert chain.split(5, [7, 7, 9, 7]) == [7, 9, 7, 9, 7]
 
 
-def tally_with_gained(byte, size=4096):
+def tally_with_gained(gained, size=4096):
     tally = hoard.new_tally(np.zeros(size, np.uint8))
     tally["steps"] = 1000
-    tally["up"][byte] = 3
-    tally["away"] = {("room", 0, 0): np.eye(size, dtype=bool)[byte], ("room", 0, 1): np.eye(size, dtype=bool)[byte]}
+    tally["up"][gained] = 3
+    mask = np.isin(np.arange(size), gained)
+    tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
     return tally
 
 
 def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_path):
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "chain view test")
-    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained(5)))))
-    add = lambda row, byte: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, 1, 0)", (run, row, byte))
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5, 6])))))
+    add = lambda row, byte, at=0: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, 1, ?)", (run, row, byte, at))
     assert chain.live(c, run, 2) is None
     add(10, 7)  # not a gained byte: a counter
     assert chain.live(c, run, 2) is None
@@ -77,15 +79,40 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
     first = chain.live(c, run, 2)
     assert first.step == 0 and set(first.heads.values()) == {11}
     step = lambda k, heads, new: facts.append(c, "chain_steps", {"run": [run], "chunk": [1], "chain": [first.acquisition], "step": [k],
-                                                                 "forks": [json.dumps([100 + k])], "heads": [json.dumps(heads)], "new_places": [new]})
+                                                                 "forks": [json.dumps([100 + k])], "heads": [json.dumps(heads)], "new_places": [new],
+                                                                 "frames_at_end": [100 * (k + 1)]})
     step(0, {"up": 20, "left": 21}, 5)
     assert chain.live(c, run, 2) == chain.Chain(first.acquisition, 1, {"up": 20, "left": 21}, [100])
+    add(12, 5, 150)  # the haul's byte again (a door's state, a map): the live chain stays
+    assert chain.live(c, run, 2).heads == {"up": 20, "left": 21}
     step(1, {"up": 22}, 0)
     assert chain.live(c, run, 2).heads == {"up": 22}
     step(2, {"up": 23}, 0)
     assert chain.live(c, run, 2) is None  # two quiet steps
-    add(30, 5)
-    assert chain.live(c, run, 2).heads == {d: 30 for d in chain.DIRECTIONS}  # the next acquisition starts a new chain
+    add(30, 5, 400)
+    assert chain.live(c, run, 2).heads == {d: 30 for d in chain.DIRECTIONS}  # once it ended, the next acquisition starts one
+    facts.append(c, "chain_steps", {"run": [run], "chunk": [3], "chain": [chain.live(c, run, 2).acquisition], "step": [0],
+                                    "forks": ["[]"], "heads": [json.dumps({"up": 31})], "new_places": [3], "frames_at_end": [500]})
+    add(40, 6, 600)
+    assert chain.live(c, run, 2).heads == {d: 40 for d in chain.DIRECTIONS}  # a byte new to the haul replaces a live chain
+
+
+def test_an_acquisition_counts_once_its_lineage_holds_it_past_a_room_load():
+    from types import SimpleNamespace
+    import go_explore
+    memory = lambda value: np.array([0, value])
+    rows = list(range(100, 110))
+    unconfirmed, acquired = {}, {}
+    # the pickup at step 3; saves at steps 5 (same room) and 9 (after a room load at step 7)
+    pickup = SimpleNamespace(acquired=[(1, 16)], start=0, room_loads=[7])
+    assert go_explore.confirm_acquisitions(unconfirmed, pickup, [(1, 5, memory(16)), (2, 9, memory(16))], acquired, rows) == [(101, 1, 16)]
+    # reset by the room load in this lineage: it rides only on the save before the load
+    unconfirmed, door = {}, SimpleNamespace(acquired=[(1, 78)], start=0, room_loads=[7])
+    assert go_explore.confirm_acquisitions(unconfirmed, door, [(3, 5, memory(78)), (4, 9, memory(0))], acquired, rows) == []
+    assert unconfirmed == {3: [(1, 78, 103)]}
+    # ... until a later try from that save holds it past a room load
+    later = SimpleNamespace(acquired=[], start=3, room_loads=[2])
+    assert go_explore.confirm_acquisitions(unconfirmed, later, [(5, 4, memory(78))], acquired, rows) == [(103, 1, 78)]
 
 
 def test_a_fork_route_leads_into_the_run_it_resumed(tmp_path):
