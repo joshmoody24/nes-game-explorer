@@ -41,7 +41,7 @@ class Pictures:
 
     def __init__(self, cache):
         self._emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-        self._lock = threading.Lock()
+        self._lock, self._tiles_lock = threading.Lock(), threading.Lock()
         self.cache = Path(cache)
 
     def screenshot(self, state):
@@ -71,29 +71,37 @@ class Pictures:
         return file.read_bytes() if file.exists() else None
 
     def tiles(self, connection, run):
-        """The map background's index, [{row, left, top}], built once per run (a run still going keeps its first
-        map): per screen-sized square of the world, the live playing save nearest its middle (so the camera sits on
-        the square), drawn where its camera was."""
+        """The map background, [{row, left, top, square}]: per screen-sized square of the world, a live playing save
+        near its middle (so the camera sits on the square), drawn where its camera was. Kept with the last save row
+        it has looked at, so a run still going only adds squares its newer saves reached."""
         index = self.cache / str(run) / "tiles.json"
-        if index.exists():
-            return json.loads(index.read_text())
-        settings = settings_of(connection, run)
-        w, h = SCREEN
-        candidates = connection.execute(f"""
-            SELECT row, x, y FROM (
-                SELECT s.row, s.x, s.y, ROW_NUMBER() OVER (
-                    PARTITION BY (s.x - ((s.x % {w}) + {w}) % {w}) / {w}, (s.y - ((s.y % {h}) + {h}) % {h}) / {h}
-                    ORDER BY abs(((s.x % {w}) + {w}) % {w} - {w // 2}) + abs(((s.y % {h}) + {h}) % {h} - {h // 2})) AS rank
-                FROM saves s JOIN labels l ON l.run = s.run AND l.row = s.row JOIN states t ON t.run = s.run AND t.row = s.row
-                WHERE s.run = ? AND l.game_mode = {PLAYING} AND s.x IS NOT NULL)
-            WHERE rank = 1""", (run,)).fetchall()
-        folder = index.parent / "tiles"
-        folder.mkdir(parents=True, exist_ok=True)
-        tiles = []
-        for row, x, y in candidates:
-            state = state_of(connection, run, row)
-            left, top = self.camera(state, (x, y), settings)
-            (folder / f"{row}.png").write_bytes(png(self.screenshot(state)))
-            tiles.append({"row": row, "left": left, "top": top})
-        index.write_text(json.dumps(tiles))
-        return tiles
+        with self._tiles_lock:
+            known = json.loads(index.read_text()) if index.exists() else {}
+            if not isinstance(known, dict):  # an index from before squares were kept: start again
+                known = {}
+            seen, tiles = known.get("rows_seen", -1), known.get("tiles", [])
+            newest = connection.execute("SELECT coalesce(max(row), -1) FROM saves WHERE run = ?", (run,)).fetchone()[0]
+            if newest <= seen:
+                return tiles
+            settings = settings_of(connection, run)
+            w, h = SCREEN
+            square_x, square_y = (f"(s.{c} - ((s.{c} % {n}) + {n}) % {n}) / {n}" for c, n in (("x", w), ("y", h)))
+            candidates = connection.execute(f"""
+                SELECT row, x, y, sx, sy FROM (
+                    SELECT *, ROW_NUMBER() OVER (PARTITION BY sx, sy ORDER BY abs(x - sx * {w} - {w // 2}) + abs(y - sy * {h} - {h // 2})) AS rank
+                    FROM (SELECT s.row, s.x, s.y, {square_x} AS sx, {square_y} AS sy
+                          FROM saves s JOIN labels l ON l.run = s.run AND l.row = s.row JOIN states t ON t.run = s.run AND t.row = s.row
+                          WHERE s.run = ? AND s.row > ? AND l.game_mode = {PLAYING} AND s.x IS NOT NULL))
+                WHERE rank = 1""", (run, seen)).fetchall()
+            drawn = {tuple(t["square"]) for t in tiles}
+            folder = index.parent / "tiles"
+            folder.mkdir(parents=True, exist_ok=True)
+            for row, x, y, sx, sy in candidates:
+                if (sx, sy) in drawn:
+                    continue
+                state = state_of(connection, run, row)
+                left, top = self.camera(state, (x, y), settings)
+                (folder / f"{row}.png").write_bytes(png(self.screenshot(state)))
+                tiles.append({"row": row, "left": left, "top": top, "square": [sx, sy]})
+            index.write_text(json.dumps({"rows_seen": newest, "tiles": tiles}))
+            return tiles
