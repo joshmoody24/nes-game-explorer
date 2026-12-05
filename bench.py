@@ -84,7 +84,7 @@ class Watch:
         if self.mark and self.marked_at is None and self.mark(view):
             self.marked_at = frames
         rung = self.score(view) if self.score else None
-        if rung is not None and rung >= 0:
+        if rung is not None:
             self.rungs.setdefault(rung, frames)
         passed = bool(self.stop and self.stop(view))
         if passed and self.passed_at is None:
