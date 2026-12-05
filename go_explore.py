@@ -724,24 +724,27 @@ def haul_layer(connection, run, emulator, rng):
     fewer steps than their median), each at the most any live save holds. Places then split into carrying the run's
     best haul or not (Dec 5)."""
     tally = saved_tally(connection, run)
-    listed = entries(connection.execute("SELECT list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (run,)).fetchone()[0])
-    latest = connection.execute("SELECT max(id) FROM hoardings WHERE run = ?", (run,)).fetchone()[0]
-    rows = connection.execute("SELECT s.row, s.supplies FROM saves s JOIN states t ON t.run = s.run AND t.row = s.row "
-                              "WHERE s.run = ? AND s.hoarding = ?", (run, latest)).fetchall()
-    held = np.array([np.frombuffer(supplies, "<f8") for _, supplies in rows])
-    names = [e.partition(":")[0] for e in listed]
-    rates = {}
+    lists = {i: [e.partition(":")[0] for e in entries(l)] for i, l in connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,))}
+    names = lists[max(lists)]
+    rows = connection.execute("SELECT s.row, s.hoarding, s.supplies FROM saves s JOIN states t ON t.run = s.run AND t.row = s.row "
+                              "WHERE s.run = ?", (run,)).fetchall()
+
+    def column(byte):  # each live save's amount of byte (-inf where its hoard list didn't have it)
+        return np.array([np.frombuffer(supplies, "<f8")[lists[h].index(byte)] if byte in lists.get(h, []) else -np.inf
+                         for _, h, supplies in rows])
+    rates, best = {}, {}
     for byte, rate in hoard.spendables(tally).items():
         if byte not in names:
             continue
-        column = held[:, names.index(byte)]
-        holders = [rows[k][0] for k in np.flatnonzero(column > column.min())]
+        amounts = column(byte)
+        best[byte] = amounts.max()
+        holders = [rows[k][0] for k in np.flatnonzero(amounts > 0)]  # some to spend (one-save rungs have no "least")
         sample = [unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, int(r))).fetchone()[0])
                   for r in rng.choice(holders, min(CONTROL_SAMPLE, len(holders)), replace=False)] if holders else []
         if sample and spendables.controllable(emulator, sample, np.array([int(byte)]), rng, plays=CONTROL_TRIES)[0] >= spendables.CONTROL_SHARE:
             rates[byte] = rate
     rare = [b for b, r in rates.items() if r < np.median(list(rates.values()))] or ([min(rates, key=rates.get)] if rates else [])
-    return ",".join(f"{b}>={held[:, names.index(b)].max():g}" for b in sorted(rare, key=int))
+    return ",".join(f"{b}>={best[b]:g}" for b in sorted(rare, key=int))
 
 
 def with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator):
