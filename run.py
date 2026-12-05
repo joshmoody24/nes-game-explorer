@@ -17,7 +17,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chain_forks      forks per chain step (default 16), shared over its heads
     chain_frames     frames per chain fork (default 6e6)
     chain_parallel   chain forks run at once (default: all)
-    chain_patience   chain steps finding no new places before the chain stops (default 2)
+    chain_patience   chain steps finding no new rooms before the chain stops (default 2)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
