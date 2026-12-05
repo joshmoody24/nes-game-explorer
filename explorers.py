@@ -300,8 +300,9 @@ QUIET_CHANGES = 24
 FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
 PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
 # An item's jingle freezes the game ~56 steps and ends by itself; a game over (which also raises bytes: Metroid writes its
-# password) waits for START however long.
+# password) waits for START however long; other freezes that raise bytes (a door's, a map's state) last 6-12 steps.
 LISTEN_EVERY, LISTEN_STEPS = 8, 128
+LONG_FREEZE = 32  # steps: a freeze this long that ends by itself is the game stopping for a pickup
 RISE_STEPS = 3  # a byte that rose on any of the last this many steps is a candidate at a quiet step
 
 
@@ -327,15 +328,15 @@ def frozen(emulator, state):
 
 
 def listens_again(emulator, state):
-    """Whether the game, left alone from state, listens to input again within LISTEN_STEPS steps; and the frames that
-    took."""
+    """The steps the game, left alone from state, takes to listen to input again (None: not within LISTEN_STEPS); and
+    the frames that took."""
     emulator.load(state)
     for k in range(LISTEN_EVERY, LISTEN_STEPS + 1, LISTEN_EVERY):
         for _ in range(LISTEN_EVERY):
             emulator.run(0, FRAMES_PER_STEP)
         if not frozen(emulator, emulator.save()):
-            return True, k * FRAMES_PER_STEP + k // LISTEN_EVERY * PROBE_FRAMES
-    return False, LISTEN_STEPS * FRAMES_PER_STEP + LISTEN_STEPS // LISTEN_EVERY * PROBE_FRAMES
+            return k, k * FRAMES_PER_STEP + k // LISTEN_EVERY * PROBE_FRAMES
+    return None, LISTEN_STEPS * FRAMES_PER_STEP + LISTEN_STEPS // LISTEN_EVERY * PROBE_FRAMES
 
 
 def style_values(style):
@@ -350,9 +351,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     died = False
     emulator.load(start_state)
     _highest = emulator.memory(start_state) if _highest is None else np.maximum(_highest, emulator.memory(start_state))
-    # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle),
-    # holding once the game listens again by itself (waiting: until then).
-    acquired, waiting, frozen_at, probe_frames, rose = [], [], 0, 0, []
+    # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle) for
+    # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
+    acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
     room_loads = []  # steps where the camera jumped (a room load)
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     changed = None
@@ -428,13 +429,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
                 if frozen(emulator, state):
+                    frozen_since = frozen_since if waiting else step
                     waiting += [(int(b), int(full_memory[b])) for b in candidates]
                     frozen_at = step
                 rose = []
             elif waiting and (step - frozen_at) % LISTEN_EVERY == 0:
                 probe_frames += PROBE_FRAMES
                 if not frozen(emulator, state):
-                    acquired += [(b, v) for b, v in waiting if full_memory[b] == v]
+                    acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= LONG_FREEZE]
                     waiting = []
             _highest = np.maximum(_highest, full_memory)
         previous_memory = full_memory
@@ -524,9 +526,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
     if waiting:  # the try ended frozen
-        listens, frames = listens_again(emulator, state)
+        idled, frames = listens_again(emulator, state)
         probe_frames += frames
-        acquired += [(b, v) for b, v in waiting if listens and emulator.memory()[b] == v]
+        long = idled is not None and step + idled - frozen_since >= LONG_FREEZE
+        acquired += [(b, v) for b, v in waiting if long and emulator.memory()[b] == v]
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
