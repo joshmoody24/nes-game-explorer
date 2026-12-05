@@ -374,11 +374,11 @@ def choice_group(place):
     return place[:2] if is_record(place) else place
 
 
-def directory_gigabytes(path):
+def directory_gigabytes(path, skip=()):
     """Disk used under path, each file once (a hard-linked snapshot counted twice pushed a run over the cap)."""
     sizes = {}
     for f in path.rglob("*"):
-        if f.is_file() and not f.is_symlink():
+        if f.is_file() and not f.is_symlink() and f.resolve() not in skip:
             stat = f.stat()
             sizes[(stat.st_dev, stat.st_ino)] = stat.st_size
     return sum(sizes.values()) / 1e9
@@ -808,11 +808,15 @@ def generated_purpose(args, argv):
     return f"{kind}{' ' + detail if detail else ''}, {' '.join(options) or 'defaults'} (started by hand)"
 
 
-def prepare_run_dir(args, settings):
+def prepare_run_dir(args, settings, connection):
+    """The run's folder, refusing to start when runs/ and the facts hold more than the cap: the facts count by the pages
+    they use (freed pages, e.g. retired saves' states, are reused before the file grows)."""
     RUNS.mkdir(exist_ok=True)
-    used = directory_gigabytes(RUNS)
+    database = Path(args.facts).resolve()
+    used = directory_gigabytes(RUNS, {database, database.with_name(database.name + "-wal"), database.with_name(database.name + "-shm")})
+    used += facts.used_bytes(connection) / 1e9
     if used > MAX_RUNS_GIGABYTES:
-        raise SystemExit(f"runs/ holds {used:.1f} GB, over the {MAX_RUNS_GIGABYTES} GB cap; clean up old runs first")
+        raise SystemExit(f"runs/ and the facts hold {used:.1f} GB, over the {MAX_RUNS_GIGABYTES} GB cap; clean up old runs first")
     run_dir = RUNS / args.name
     if run_dir.exists():
         shutil.rmtree(run_dir)
@@ -903,8 +907,8 @@ def main():
         args.conventions = f"x {'measured' if x_decided else 'default'}, y {'measured' if y_decided else 'default'}"
         print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: "
               f"{settings.player_y_screen} ({args.conventions})", flush=True)
-    run_dir, config = prepare_run_dir(args, settings)
     connection = facts.connect(args.facts)
+    run_dir, config = prepare_run_dir(args, settings, connection)
     states.use(connection)
     resumed_run = int(args.resume) if args.resume and args.resume.isdigit() else None
     if resumed_run is not None and args.run_id is None:

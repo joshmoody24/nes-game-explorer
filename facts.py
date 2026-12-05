@@ -30,7 +30,7 @@ tallies       the run's latest hoard tally (hoard.py): not a fact but a running 
               can't be redone once retired states are gone; replaced at each write.
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
-nothing behind; run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
+nothing behind, then folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file); run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
 (rebuilds the archive), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
 for the lock instead of failing.
 """
@@ -87,6 +87,13 @@ def connect(file=DATABASE, check_same_thread=True):
         for name, on in INDEXES.items():
             connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     return connection
+
+
+def used_bytes(connection):
+    """What the database holds: its pages in use (not the free ones it reuses before growing) and its write-ahead log."""
+    pages, free, size = (connection.execute(f"PRAGMA {p}").fetchone()[0] for p in ("page_count", "freelist_count", "page_size"))
+    wal = Path(connection.execute("PRAGMA database_list").fetchone()[2] + "-wal")
+    return (pages - free) * size + (wal.stat().st_size if wal.exists() else 0)
 
 
 def append(connection, table, columns, replace=False):
