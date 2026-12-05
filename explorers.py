@@ -241,7 +241,7 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
-    acquired: list = None  # (byte, value): bytes that rose past this worker's highest while the game ignored input (see explore)
+    acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
 
 
 def supplies(memory, settings):
@@ -297,6 +297,9 @@ _highest = None  # per worker process: each memory byte's highest value this wor
 QUIET_CHANGES = 24
 FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
 PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
+# An item's jingle freezes the game ~56 steps and ends by itself; a game over (which also raises bytes: Metroid writes its
+# password) waits for START however long.
+LISTEN_EVERY, LISTEN_STEPS = 8, 128
 
 
 def probe_input(emulator, state):
@@ -320,6 +323,18 @@ def frozen(emulator, state):
     return apart <= FROZEN_DIFF and not moved
 
 
+def listens_again(emulator, state):
+    """Whether the game, left alone from state, listens to input again within LISTEN_STEPS steps; and the frames that
+    took."""
+    emulator.load(state)
+    for k in range(LISTEN_EVERY, LISTEN_STEPS + 1, LISTEN_EVERY):
+        for _ in range(LISTEN_EVERY):
+            emulator.run(0, FRAMES_PER_STEP)
+        if not frozen(emulator, emulator.save()):
+            return True, k * FRAMES_PER_STEP + k // LISTEN_EVERY * PROBE_FRAMES
+    return False, LISTEN_STEPS * FRAMES_PER_STEP + LISTEN_STEPS // LISTEN_EVERY * PROBE_FRAMES
+
+
 def style_values(style):
     """A style as floats. Stored as float16 bytes: a tuple of ~70 Python floats per save was 1.4 GB of a 1M-save archive
     (every try mutates its style, so none are shared); older checkpoints hold tuples."""
@@ -332,8 +347,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     died = False
     emulator.load(start_state)
     _highest = emulator.memory(start_state) if _highest is None else np.maximum(_highest, emulator.memory(start_state))
-    # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle).
-    acquired, probe_frames, rose = [], 0, np.zeros(0, int)
+    # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle),
+    # holding once the game listens again by itself (waiting: until then).
+    acquired, waiting, frozen_at, probe_frames, rose = [], [], 0, 0, np.zeros(0, int)
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -385,6 +401,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             action = pick()
         press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
         lost = lost or press != action
+        waiting = waiting if press == action else []
         idle_steps = 0 if press != action else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(press)
@@ -404,8 +421,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
                 if frozen(emulator, state):
-                    acquired += [(int(b), int(full_memory[b])) for b in candidates]
+                    waiting += [(int(b), int(full_memory[b])) for b in candidates]
+                    frozen_at = step
                 rose = rose[:0]
+            elif waiting and (step - frozen_at) % LISTEN_EVERY == 0:
+                probe_frames += PROBE_FRAMES
+                if not frozen(emulator, state):
+                    acquired += [(b, v) for b, v in waiting if full_memory[b] >= v]
+                    waiting = []
             _highest = np.maximum(_highest, full_memory)
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
@@ -487,6 +510,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
+    if waiting:  # the try ended frozen
+        listens, frames = listens_again(emulator, state)
+        probe_frames += frames
+        acquired += [(b, v) for b, v in waiting if listens and emulator.memory()[b] >= v]
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
