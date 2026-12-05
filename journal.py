@@ -23,9 +23,9 @@ def supplies_blob(held):
 
 class Journal:
     def __init__(self, connection, run, chunk, archive, emulator, fork=False, adopt=True):
-        """fork=True: a fork's journal (forkbench.py, chain.py), small because the fork is thrown away: its tries, acquisitions and own
-        saves, with no states, labels, retirements, anchors or tally. adopt=False: the saves already in the archive
-        aren't noted here (import_runs.py notes them itself; a fork's resumed saves are its source run's, see facts.py)."""
+        """fork=True: a fork's journal (forkbench.py, chain.py), small because the fork is thrown away: its tries,
+        acquisitions, tally and own saves, with no states, labels, retirements or anchors. adopt=False: the saves already
+        in the archive aren't noted here (import_runs.py notes them itself; a fork's resumed saves are its source run's, see facts.py)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
         self.fork = fork
         query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
@@ -121,7 +121,7 @@ class Journal:
 
     def write(self, frames):
         """Everything gathered, the found saves' states (those still live) and the tally, in one transaction (a fork:
-        its tries, saves, hoarded lists and acquisitions only)."""
+        its tries, saves, hoarded lists, acquisitions and tally only)."""
         a = self.archive
         self.taken(frames)
         self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
@@ -139,8 +139,8 @@ class Journal:
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
-                self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
-                                        (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+            self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
+                                    (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
         facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()

@@ -13,12 +13,14 @@ chunks, until the chain goes quiet or the next pickup starts a new one.
   within a screen of its last head); heads within a screen of each other are one head.
 - Merge back: each head joins the run as a save holding its whole route from the run's start state, so the next chunk
   explores from it, the next step forks from it, and a goal passed from it replays from the start (run.py finish).
-  A fork's acquisitions join the run the same way, with their saves: the next step starts a new chain.
+  A fork's acquisitions join the run the same way, with their saves, and its tally joins the run's (hoard.merged), so
+  a pickup first made in a fork can count: the next step starts a new chain.
 - Stop: no places new to the run and chain for `patience` steps, every direction stopped, or a newer acquisition.
 No grading picks anything.
 """
 import json
 import os
+import pickle
 import subprocess
 import sys
 import zlib
@@ -47,7 +49,6 @@ class Chain:
 
 
 def tally_of(connection, run):
-    import pickle
     found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
     return found and pickle.loads(zlib.decompress(found[0]))
 
@@ -286,7 +287,12 @@ class Step:
                         saves.append(save), stored.append(packed), labelled.append(label)
                     acquisitions.append((self.run, self.chunk, as_row[key], byte, value, frames_at_end))
         heads = {d: as_row[key] for d, key in picked.items()}
+        # What the forks learned of how bytes change is the run's too: a pickup first made in a fork is then gained.
+        tally = tally_of(c, self.run)
+        for run in fork_runs:
+            tally = hoard.merged(tally, tally_of(c, run))
         with c:
+            c.execute("UPDATE tallies SET tally = ? WHERE run = ?", (zlib.compress(pickle.dumps(tally, pickle.HIGHEST_PROTOCOL), 1), self.run))
             for save in saves:
                 facts.append(c, "saves", {k: [v] for k, v in save.items()})
             c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", stored)
