@@ -22,7 +22,7 @@ from multiprocessing.connection import wait
 import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import Emulator
+from emulator import Emulator, button_mask
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
@@ -64,6 +64,9 @@ class Settings:
     # TEMPORARY race flag --layers (Dec 5): scroll places end with their lineage's layer, how many acquisitions it made
     # (go_explore.Acquisitions), so after a pickup the whole map is new for the acquiring lineage.
     layers: bool = False
+    # TEMPORARY race flag --freeze-layers: memory() indices of the gained-kind hoarded bytes; one rising on a step where
+    # the game ignores input (frozen) is an acquisition, and the try's later places are in the next layer.
+    acquire_bytes: str = ""
 
 
 def screen_cell(gray, width, height, levels):
@@ -210,9 +213,25 @@ def inventory_part(memory, settings):
     return tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
 
 
-def layer_part(start_place, settings):
-    """--layers: the layer a try's places carry, its start save's (the main process raises it on an acquisition)."""
-    return ((start_place[-1] if start_place and start_place[0] == "scroll" else 0),) if settings.layers else ()
+def layer_part(start_place, settings, acquired=False):
+    """--layers: the layer a try's places carry, its start save's (the main process raises it on an acquisition), one
+    more after an acquisition on this try (--freeze-layers)."""
+    return ((start_place[-1] if start_place and start_place[0] == "scroll" else 0) + int(acquired),) if settings.layers else ()
+
+
+FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
+
+
+def frozen(emulator, state):
+    """Whether the game ignores input at state (an item's jingle: 2 bytes apart; play: 44-469; FINDINGS, Dec 5)."""
+    ends = []
+    for buttons in (button_mask("RIGHT"), button_mask("LEFT", "A")):
+        emulator.load(state)
+        for _ in range(FROZEN_STEPS):
+            emulator.run(buttons, FRAMES_PER_STEP)
+        ends.append(emulator.memory().copy())
+    emulator.load(state)
+    return np.count_nonzero(ends[0] != ends[1]) <= FROZEN_DIFF
 
 
 def place_width(emulator, state, settings):
@@ -250,6 +269,7 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
+    acquisitions: int = 0  # --freeze-layers: gained bytes that rose while the game ignored input
 
 
 def supplies(memory, settings):
@@ -310,6 +330,8 @@ def style_values(style):
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (KnownPlaces)."""
+    acquire = np.array([int(b) for b in settings.acquire_bytes.split(",") if b]) if settings.acquire_bytes else None
+    acquisitions = 0
     died = False
     emulator.load(start_state)
     changed = None
@@ -376,6 +398,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
             progress.see_change(previous_memory, full_memory)
+            if acquire is not None and np.any(full_memory[acquire] > previous_memory[acquire]) and frozen(emulator, state):
+                acquisitions += 1
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or memory[GAME_MODE] == GAME_OVER
@@ -395,7 +419,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
             previous_scroll = scroll
             values = player_values(memory, settings)
-            extra = inventory_part(full_memory, settings) + layer_part(start_place, settings)
+            extra = inventory_part(full_memory, settings) + layer_part(start_place, settings, acquisitions > 0)
             if settings.player_world:
                 values, at = (), world_position(position, scroll, memory, settings)
             else:
@@ -459,6 +483,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
+    segment.acquisitions = acquisitions
     return segment
 
 

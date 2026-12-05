@@ -844,6 +844,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--freeze-layers", action="store_true", help="TEMPORARY race flag: a gained byte rising while the game ignores input starts the try's next layer (explorers.frozen)")
     parser.add_argument("--fresh-layers", action="store_true", help="TEMPORARY race flag: a fresh layer every FRESH_EVERY_FRAMES from the newest Pareto frontier save")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
@@ -966,7 +967,7 @@ def relearn_keep(archive, settings, explorers, emulator):
 
 def main():
     args, settings = parse_arguments()
-    if args.fresh_layers:  # its places carry a layer, as --layers' do; it starts layers on a clock instead of on acquisitions
+    if args.fresh_layers or args.freeze_layers:  # their places carry a layer, as --layers' do
         settings = dataclasses.replace(settings, layers=True)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = start_game(emulator)
@@ -1042,6 +1043,11 @@ def main():
     gaps = []
     tries_finished = 0
     recordings = Recordings()
+    if args.freeze_layers:  # the gained-kind hoarded bytes (hoard.kinds), watched by the workers
+        names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+        gained = hoard.kinds(archive.tally)[1] if archive.tally and archive.tally["steps"] else np.zeros(0, bool)
+        settings = dataclasses.replace(settings, acquire_bytes=",".join(b for b in names if int(b) < len(gained) and gained[int(b)]))
+        print(f"freeze layers: watching {settings.acquire_bytes}", flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
@@ -1051,8 +1057,8 @@ def main():
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     chains = Chains(explorers.count, args.patience)
-    acquisitions = None
-    if settings.layers and not args.fresh_layers:
+    acquisitions, freeze_acquisitions = None, 0
+    if settings.layers and not args.fresh_layers and not args.freeze_layers:
         acquisitions = Acquisitions()
         acquisitions.learn(archive, [e.partition(":")[0] for e in entries(settings.keep_more)])
 
@@ -1109,6 +1115,7 @@ def main():
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
                 **({"acquisitions": acquisitions.count, "acquisitions by byte": dict(acquisitions.by_byte.most_common(8)), "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if acquisitions else {}),
+                **({"freeze acquisitions": freeze_acquisitions, "highest layer": max((p[-1] for p in archive.index if p[0] == "scroll"), default=0)} if args.freeze_layers else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1131,6 +1138,7 @@ def main():
                 outcomes = []
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
+                freeze_acquisitions += segment.acquisitions
                 acquired = {}  # --layers: byte -> amount this try acquired
                 offered = []  # the places offered, in segment.found's order (--layers can change a find's layer)
                 for place, (state, length, held, position, look) in segment.found.items():
