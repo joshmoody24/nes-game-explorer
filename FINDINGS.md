@@ -2787,16 +2787,26 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Plan: zstd + a per-run dictionary stored in the DB; check decode speed first.
 - **Respawn copies (gen9, facts DB; branch copies, checks/copies/):** the start corridor's second copy (-19 screens x,
   +240 px y: ~40K saves, 14.8K live, first save row 1365914 at 206M frames, chunks 2/4/5, pools map/depth/records) is
-  one cause: a game over in Norfair. After the idle START the position follows the scroll, which assumes play resumes
-  where the run began; Metroid resumes at the area's entrance (Norfair's elevator room), so the landing got camera
-  (0, 0) instead of (4864, -240). Lineages from there rode the elevator back up and walked home: a whole second
-  Brinstar + Norfair (Brinstar 850K of 2.45M playing saves, 218K live; Norfair 340K vs 170K in the true frame), with
-  Norfair rows 14-15 filed right under the start corridor in the viewer. Brinstar game overs land at the run's start,
-  so they were right (and pull drifted lineages back). Fix (branch copies): views seen with the camera still for
-  SETTLE_STEPS are kept as anchors (look -> camera minus scroll, first sighting, the loop-closure channel); a respawn
-  landing whose look is known is placed there, else the scroll as before (and that try notes no views). Check
-  (checks/copies/replay.py --still --fix, replaying routes from power-on): 13 saves in the copy (incl. 1365914) all
-  land in the true frame (both Norfair landings snap to (4864, -240), the elevator arrival's view); 8 saves in the true
-  frame unchanged; refA unchanged (590 saves 4dc6d22437a41c84). Cost: a stop is ~3.5% of steps, background() 280 us:
-  ~10 us a step. Also seen: 108 + 80 corridor saves 1 px off in y are true cameras (stopped 1 px above the shaft's
-  bottom; world positions agree, only the viewer's camera squares differ).
+  one cause: game overs in Norfair. The respawn window set the position to the scroll, which assumes play resumes
+  where the run began; Metroid resumes at the area's entrance (Norfair's elevator room), filed at (0, 0) instead of
+  (4864, -240). Lineages from there rode the elevator back up: a whole second Brinstar + Norfair (Brinstar 850K of
+  2.45M playing saves, 218K live; Norfair 340K vs 170K in the true frame), drawn right under the start corridor in the
+  viewer. 108 + 80 corridor saves 1 px off in y are true cameras (stopped 1 px above the shaft's bottom).
+  - Fix (Josh: death is a teleport; one rule, no death concept): every camera jump is a teleport; at its settle (or
+    any stop: camera still SETTLE_STEPS) the screen's look is checked against its first sighting (explorers.recognise):
+    within a screen snaps there, farther marks the look ambiguous for good, new is noted. After the game waits (the idle
+    check's START) dead reckoning has nothing to say: the try is lost, notes nothing and keeps nothing until a known,
+    trusted look places it, at any distance. No save is kept between a jump and its settle. Replaces the respawn window
+    and --loop-close (snapping is now the behaviour). Anchors and ambiguous looks are in the metrics line.
+  - Offline (checks/copies/teleport_sim.py, 120 gen9 routes from power-on, 1.2M playing steps; graded by map labels):
+    off-frame steps, corridor / Brinstar / Norfair: gen9's rule 1.3% / 26.6% / 47.3%; snap at any distance after every
+    jump 0.0% / 8.6% / 0.0% (391 of 1,419 snaps onto another room: row 7's rooms repeat every 4 screens, glued for good;
+    the game-over screen glued to the corridor); within-a-screen only, no lost rule 53% / 84% / 99% (respawns never
+    placed); lost rule 0.0% / 0.0% / 0.0%, 957 snaps (233 far: respawn placements), 57 onto "another room", all the
+    elevator shaft whose area byte flips mid-ride (same spot); every lost stretch was placed (0 unplaced steps).
+  - Live (thinkpad, 4 min, 4 workers, seed 1, from a gen9 Norfair save at (14,24), energy 5): before (062ad87) 43,071
+    playing saves, 12,522 of 43,193 tries died, Norfair filed in the respawn frame and 9,556 Brinstar saves in a second
+    frame 20 screens off, 37 rooms; after 57,010 saves, 13,939 of 44,052 died, 0 saves more than a screen from the start
+    frame, 34 rooms; anchors 1,767 looks, 229 ambiguous. Speed (checks/copies/speed.py, 18,150 steps): 261-267 us a
+    step before, 261-263 after; looks are 0.6% of the time (screen_look, a crc of the visible tiles: background()'s
+    block summaries were 6%). refA unchanged (590 saves 4dc6d22437a41c84); tests pass.

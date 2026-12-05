@@ -23,5 +23,10 @@ if __name__ == "__main__":
     main = sum(n for (area, gx, gy), n in groups.items() if abs(gx) <= 1 and gy == 0)
     print(f"run {run}: {len(rows)} playing saves, {deaths[0]} tries ({deaths[1]} died); in the first save's frame "
           f"{main}, elsewhere {len(rows) - main}")
+    for area in sorted({a for a, _, _ in groups}):
+        mine = {k: n for k, n in groups.items() if k[0] == area}
+        _, mx, my = max(mine, key=mine.get)
+        far = sum(n for (_, gx, gy), n in mine.items() if abs(gx - mx) > 1 or abs(gy - my) > 1)
+        print(f"area {area}: {sum(mine.values())} saves, {far} more than a screen from its commonest frame")
     for key, n in groups.most_common(12):
         print(f"  area {key[0]}, {key[1]:+} screens x, {key[2]:+} screens y: {n}")
