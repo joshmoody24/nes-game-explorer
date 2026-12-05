@@ -3096,3 +3096,12 @@ Spread heads are farthest-point sampling over the step's place graph. The graph'
   - Spread heads skip places an earlier step found.
   - No LIKE matching on bench names.
   - A haul byte that no fork save kept at the start's amount is not carried. At sp3 step 3, byte 1482 (sorted as gained) was below the start in every save of four forks, so that head had no holders.
+
+## Re-race instead of drop (sp4, Dec 5)
+
+heads.py (shared with branch inrun-chain; autochain imports it) now says a direction whose pick didn't move *stays*: its head is raced again. autochain ends a direction only after 2 steps whose forks found no chain-new place.
+- Offline on sp1 (checks/spread_sp1.py), the line is covered at 11 of 13 steps. The misses are step 0 and step 12, which is the Long Beam save itself. Dropping unmoved heads had covered 3 of 8.
+- Live sp4, from fork 778's Long Beam save, 12 steps and 1608M frames. New rooms per step: 65 (Norfair at step 0), 17, 19, 0, 0, 2, 1, 5, 4, 0, 0, 0. It stopped after 3 steps without a new room. No new item. 114 rooms seen, 28 in Norfair.
+- No direction ever ended. A re-raced head always finds some chain-new places, because a place is much finer than a room, so the "no chain-new place" rule never fires. Steps cost 24 forks each from step 1 on.
+- The dead-reckoned y drifts. The up head's y went -2455, -2950, -3256, -3735, -4486 while it stayed in map column 11's shaft (rows 12, 10, 7). And two saves in row 14 read y 0 and y -2880. So "furthest up" rewards a loop that piles up position error, not real height.
+- Some heads have almost no haul holders (7-145 for several right heads). The gained-kind haul (55 bytes) is fragile even after dropping bytes no save kept.
