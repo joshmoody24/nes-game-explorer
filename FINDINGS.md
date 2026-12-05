@@ -2831,3 +2831,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     frame, 34 rooms; anchors 1,767 looks, 229 ambiguous. Speed (checks/copies/speed.py, 18,150 steps): 261-267 us a
     step before, 261-263 after; looks are 0.6% of the time (screen_look, a crc of the visible tiles: background()'s
     block summaries were 6%). refA unchanged (590 saves 4dc6d22437a41c84); tests pass.
+- **"Richer" chain ground (branch richer; power-on, seed 3, 15M frames, thinkpad):** a find at a known place holding
+  more of a hoarded byte than any visit there ever did counts as chain ground. It fired 54,613 times vs 2,834 new
+  places; one chain ran 19,401 tries, 9 rooms. Requiring also the run's best of that byte (36c436e): 31,804 richer,
+  longest chain 13,437, 10 rooms. Early-game hoarded bytes (energy and others) churn too much for either form. Not
+  merged; parked until the red-door bench can judge a form of it where it matters.
