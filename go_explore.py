@@ -1046,7 +1046,12 @@ def main():
     if args.freeze_layers:  # the gained-kind hoarded bytes (hoard.kinds), watched by the workers
         names = [e.partition(":")[0] for e in entries(settings.keep_more)]
         gained = hoard.kinds(archive.tally)[1] if archive.tally and archive.tally["steps"] else np.zeros(0, bool)
+        rate = hoard.kinds(archive.tally)[0] if archive.tally and archive.tally["steps"] else np.zeros(0)
         watched = [b for b in names if int(b) < len(gained) and gained[int(b)]]
+        # The rarer-changing half: counters that only go up (1921, 4524) also rise while the picture holds still and
+        # input does nothing (a game over), 40-66 times per 2M frames; items, tanks and capacity change rarely.
+        cut = np.median([rate[int(b)] for b in watched]) if watched else 0
+        watched = [b for b in watched if rate[int(b)] < cut]
         best = {b: max((archive.supplies[i][names.index(b)] for i in range(len(archive.places)) if archive.active[i] and len(archive.supplies[i]) == len(names)), default=-1) for b in watched}
         settings = dataclasses.replace(settings, acquire_bytes=",".join(f"{b}>{best[b]:g}" for b in watched))
         print(f"freeze layers: watching {settings.acquire_bytes}", flush=True)
