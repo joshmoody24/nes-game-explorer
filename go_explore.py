@@ -93,6 +93,7 @@ class Archive:
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
     most_held: dict = field(default_factory=dict)  # place -> the most of each hoarded byte any visit there held
+    best_held: tuple = ()  # the most of each hoarded byte any visit anywhere held
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
@@ -136,8 +137,10 @@ class Archive:
         return number
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None):
-        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "richer" (a known place, holding
-        more of something than any visit there ever did), "better" or None. A resumed
+        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "richer" (a known place,
+        holding the run's best of something, more than any visit there ever did: carrying a rare haul over seen ground;
+        "more than ever here" alone fired ~20x as often as new places on energy's ups and downs, Dec 4), "better" or
+        None. A resumed
         save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
         save's row in the run's facts (a new save gets the next one)."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
@@ -213,9 +216,12 @@ class Archive:
         most = self.most_held.get(place)
         most = most if most is not None and len(most) == len(held) else None  # a relearned hoard list changes the width
         self.most_held[place] = held if most is None else tuple(map(max, most, held))
+        best = self.best_held if len(self.best_held) == len(held) else held
+        self.best_held = tuple(map(max, best, held))
         if not (visits or seen_before):
             return "new"
-        return "richer" if most is not None and any(h > m for h, m in zip(held, most)) else "better"
+        rare = most is not None and any(h > m and h >= b for h, m, b in zip(held, most, best))
+        return "richer" if rare else "better"
 
     def retire(self, i):
         """Save i is no longer chosen and its state is freed; its row stays (others refer to saves by row)."""
