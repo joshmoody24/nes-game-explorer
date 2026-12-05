@@ -4,10 +4,10 @@ for each run its map with its tries replayed.
 Start on the unit: viewer/serve.sh (a user service under a 4G cap).
 Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhost:8765
 """
-import functools
 import json
 import sqlite3
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -25,14 +25,27 @@ def connect():
     return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30)
 
 
-@functools.lru_cache(maxsize=8)
-def summary(run, last_try):
-    """Cached per run until it records another try."""
-    return json.dumps(queries.summary(connect(), run)).encode()
+SUMMARIES = {}  # run -> (its last try, the summary's JSON): one per run, redone when the run records more tries
+SUMMARIES_LOCK = threading.Lock()
+SUMMARIES_KEPT = 4
 
 
-def last_try(run):
-    return connect().execute("SELECT max(try) FROM tries WHERE run = ?", (run,)).fetchone()[0]
+def version(run):
+    """What tells a page its run has moved on: its last try (a chain writes its tries at the end of each chunk)."""
+    last_try, ended_at = connect().execute("SELECT (SELECT max(try) FROM tries WHERE run = ?), ended_at FROM runs WHERE id = ?",
+                                           (run, run)).fetchone()
+    return {"last_try": last_try, "ended_at": ended_at}
+
+
+def summary(run):
+    last_try = version(run)["last_try"]
+    with SUMMARIES_LOCK:
+        if SUMMARIES.get(run, (None,))[0] != last_try:
+            SUMMARIES.pop(run, None)
+            SUMMARIES[run] = (last_try, json.dumps(queries.summary(connect(), run)).encode())
+            while len(SUMMARIES) > SUMMARIES_KEPT:  # the oldest made goes first
+                SUMMARIES.pop(next(iter(SUMMARIES)))
+        return SUMMARIES[run][1]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -46,7 +59,8 @@ class Handler(BaseHTTPRequestHandler):
         routes = {
             "/": lambda: (PAGE.read_bytes(), "text/html"),
             "/api/home": lambda: as_json(queries.home(connect())),
-            "/api/summary": lambda: (summary(number("run"), last_try(number("run"))), "application/json"),
+            "/api/summary": lambda: (summary(number("run")), "application/json"),
+            "/api/version": lambda: as_json(version(number("run"))),
             "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_runs(connect(), number("run"))[-1])),
             "/api/tile": lambda: (self.pictures.tile(number("run"), number("row")), "image/png"),
             "/api/cell": lambda: as_json(queries.saves_in_cell(connect(), number("run"), number("x"), number("y"))),

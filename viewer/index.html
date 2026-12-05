@@ -48,7 +48,7 @@
 <div id="home" hidden></div>
 <canvas id="map"></canvas>
 <div id="side">
-  <a href="#">← All runs</a>
+  <div class="row"><a href="#">← All runs</a><span><span id="freshness"></span> <button id="refresh" title="load what the run has written since">Refresh</button></span></div>
   <div id="title"></div>
   <label>Colour cells by <select id="mode">
     <option value="tries">tries started there, so far</option>
@@ -154,30 +154,52 @@ async function route() {
   if (+wanted !== run) await loadRun(+wanted);
 }
 
+async function loadData() {
+  [sum, tiles] = await Promise.all([get(`/api/summary?run=${run}`), get(`/api/tiles?run=${run}`)]);
+  cellFirstBucket = new Int32Array(sum.cells.x.length).fill(1 << 30);
+  sum.growth.cell.forEach((c, i) => { cellFirstBucket[c] = Math.min(cellFirstBucket[c], sum.growth.bucket[i]); });
+  $("timeline").max = sum.tries;
+  $("freshness").textContent = `${sum.tries.toLocaleString()} tries, as of ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  drawDotLegend();
+  drawSpark();
+}
+
+async function refresh() {
+  const atEnd = t >= sum.tries;
+  [home] = await Promise.all([get("/api/home"), loadData()]);
+  setTime(atEnd ? sum.tries : t);
+  renderTitle();
+}
+
+async function refreshIfMoved() {
+  if (!sum || document.hidden || !$("home").hidden) return;
+  const { last_try } = await get(`/api/version?run=${run}`);
+  if ((last_try ?? -1) + 1 !== sum.tries) await refresh();
+}
+
 async function loadRun(id) {
   run = id;
   sum = null; tiles = []; images = new Map(); selectedCell = null; selectedSave = null;
   $("cell").textContent = "Loading…"; $("save").textContent = "Click a save in a cell's list.";
   home = home || await get("/api/home");
-  const info = home.runs.find(r => r.id === id) || {};
-  $("title").innerHTML = `<h3>Run #${id}</h3><dl>
+  await loadData();
+  setTime(sum.tries);
+  $("cell").textContent = sum.tries ? "Click the map to list the saves in a 16 px cell."
+    : "This run recorded no tries (older forks wrote none), so there is nothing to replay.";
+  renderTitle();
+  fit();
+}
+
+function renderTitle() {
+  const info = home.runs.find(r => r.id === run) || {};
+  $("title").innerHTML = `<h3>Run #${run}</h3><dl>
     <dt>purpose</dt><dd>${escape(info.purpose)}</dd>
     <dt>started</dt><dd>${date(info.started_at)} on ${escape(info.machine)}</dd>
     <dt>start</dt><dd>${escape(info.start_kind)} ${escape(info.start_detail || "")}</dd>
     ${info.parent_run !== null && info.parent_run !== undefined ? `<dt>from</dt><dd><a href="#run=${info.parent_run}">run #${info.parent_run}</a></dd>` : ""}
     ${info.arm ? `<dt>arm</dt><dd>${escape(info.arm)} (experiment ${info.experiment})</dd>` : ""}
-    <dt>outcome</dt><dd>${escape(outcomeText(info.outcome || {}))}</dd></dl>`;
-  [sum, tiles] = await Promise.all([get(`/api/summary?run=${id}`), get(`/api/tiles?run=${id}`)]);
-  cellFirstBucket = new Int32Array(sum.cells.x.length).fill(1 << 30);
-  sum.growth.cell.forEach((c, i) => { cellFirstBucket[c] = Math.min(cellFirstBucket[c], sum.growth.bucket[i]); });
-  $("timeline").max = sum.tries;
-  setTime(sum.tries);
-  $("cell").textContent = sum.tries ? "Click the map to list the saves in a 16 px cell."
-    : "This run recorded no tries (older forks wrote none), so there is nothing to replay.";
-  if (sum.source_run !== null) $("title").insertAdjacentHTML("beforeend", `<div class="note">A fork: its own saves are drawn over run #${sum.source_run}'s, which it resumed from.</div>`);
-  drawDotLegend();
-  fit();
-  drawSpark();
+    <dt>outcome</dt><dd>${info.ended_at ? "" : "(so far) "}${escape(outcomeText(info.outcome || {}))}</dd></dl>
+    ${sum.source_run !== null ? `<div class="note">A fork: its own saves are drawn over run #${sum.source_run}'s, which it resumed from.</div>` : ""}`;
 }
 
 function fit() {
@@ -429,6 +451,8 @@ addEventListener("keydown", e => {
 });
 addEventListener("resize", resize);
 addEventListener("hashchange", route);
+$("refresh").onclick = () => { if (sum) refresh(); };
+setInterval(refreshIfMoved, 60000);  // a chain writes its facts at the end of each chunk
 
 resize();
 $("speed").oninput(); $("window").oninput();
