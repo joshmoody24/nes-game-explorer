@@ -95,6 +95,10 @@ def main():
             "base's latest-found place": max(keys, key=lambda k: (first.get(pool[k][2], float("inf")), pool[k][3])),
             "base's deepest place": max(keys, key=lambda k: (depth.get(pool[k][2], float("inf")), pool[k][3])),
             "base's rarest place": min(keys, key=lambda k: (visits.get(pool[k][2], 0), -pool[k][3])),
+            # The same among places the base reached (its trimmed snapshot doesn't hold every place the base knew).
+            "latest-found, reached only": max((k for k in keys if pool[k][2] in first), key=lambda k: (first[pool[k][2]], pool[k][3]), default=None),
+            "deepest, reached only": max((k for k in keys if pool[k][2] in depth), key=lambda k: (depth[pool[k][2]], pool[k][3]), default=None),
+            "rarest, reached only": min((k for k in keys if pool[k][2] in visits), key=lambda k: (visits[pool[k][2]], -pool[k][3]), default=None),
         }
         line = []
         for rule, pick in picks.items():
