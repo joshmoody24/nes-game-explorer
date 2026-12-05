@@ -135,16 +135,111 @@ def step(name, bench_name, frames, forks, workers):
         print(f"next bench: {nxt}")
 
 
+DIRECTIONS = {"up": (1, -1), "down": (1, 1), "left": (0, -1), "right": (0, 1)}  # (axis, sign): extreme = max of sign * position
+
+
+def split(name, frames, forks_per_head, workers):
+    """
+    One step of the split chain: forks from every active head (one bench per direction; the first step has one bench),
+    then per direction the haul holder at that direction's extreme (a carry record: furthest up, down, left, right),
+    from all the step's forks, becomes that direction's next head. A direction whose forks found the fewest places new
+    to the chain two steps running is dropped. No grading picks anything: bench.Watch is reported only.
+    State: runs/autochain/<name>.state.json ({"heads": {direction: bench}, "seen": [...], "fewest": {direction: n}}).
+    """
+    from controls import FRAMES_PER_STEP, actions
+    from emulator import Emulator
+    from explorers import ROM, frozen
+    from metroid import MAP_X, MAP_Y
+    from states import unpack
+    import reddoor
+    state_file = RUNS / "autochain" / f"{name}.state.json"
+    state = json.loads(state_file.read_text())
+    k = state.get("step", 0)
+    benches = sorted(set(state["heads"].values()))
+    arms = RUNS / "autochain" / "arms-main.txt"
+    arms.write_text("main\n")
+    names = [state["heads"][d] for d in sorted(state["heads"])]  # one name per head (the first step's heads share a bench)
+    count = forks_per_head * len(names)
+    race = subprocess.run([sys.executable, "forkbench.py", "race", ",".join(names), str(arms), "--seeds", f"{1000 * k + 1}-{1000 * k + count}",
+                           "--frames", str(frames), "--workers", str(workers), "--parallel", str(count),
+                           "--question", f"autochain split {name} step {k}: {state['heads']}"], capture_output=True, text=True)
+    if race.returncode:
+        sys.exit(race.stderr[-2000:])
+    connection = facts.connect()
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    buttons = actions(True)
+    rng = np.random.default_rng(k)
+    seen = set(state.get("seen", []))
+    pool, new_by_bench, watches, starts = {}, {}, [], {}
+    for bench_name in benches:
+        bench = json.loads((RUNS / "bench" / bench_name / "bench.json").read_text())
+        start_state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0])
+        starts[bench_name] = (bench, start_state)
+        bytes_ = haul(connection, bench["run"], start_state, emulator, rng)
+        start_amounts = amounts(connection, bench["run"], bytes_)[0].get(bench["save"], (0, 0, {b: -np.inf for b in bytes_}, 0))[2]
+        fork_runs = [r for (r,) in connection.execute("SELECT id FROM runs WHERE name LIKE ? AND outcome IS NOT NULL AND experiment = "
+                                                        "(SELECT max(experiment) FROM runs WHERE name LIKE ?)", (f"fork/{bench_name}/main-s%", f"fork/{bench_name}/main-s%"))]
+        places = set()
+        for run in fork_runs:
+            found, rows = amounts(connection, run, bytes_)
+            extra = {r: (pl, bool(rs)) for r, pl, rs in connection.execute("SELECT row, place, respawned FROM saves WHERE run = ?", (run,))}
+            places |= {pl for pl, _ in extra.values()}
+            for row, v in found.items():
+                if all(v[2][b] >= start_amounts[b] for b in bytes_) and not extra[row][1]:
+                    pool[(run, row)] = (v[0], v[1], bench_name, rows)
+            watches.append(json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch"))
+        new_by_bench[bench_name] = len(places - seen)
+        seen |= places
+    new_by_direction = {d: new_by_bench[b] for d, b in state["heads"].items()}
+    fewest = min(new_by_direction.values()) if new_by_direction else 0
+    streak = state.get("fewest", {})
+    streak = {d: (streak.get(d, 0) + 1 if n == fewest and len(set(new_by_direction.values())) > 1 else 0) for d, n in new_by_direction.items()}
+    active = [d for d in state["heads"] if streak[d] < 2]
+    report, heads = {}, {}
+    for d in active:
+        axis, sign = DIRECTIONS[d]
+        for (run, row), v in sorted(pool.items(), key=lambda kv: sign * kv[1][axis], reverse=True)[:50]:
+            bench, start_state = starts[v[2]]
+            at, path = route(v[3], row)
+            if at != bench["save"]:
+                continue
+            emulator.load(start_state)
+            for a in path:
+                emulator.run(buttons[a], FRAMES_PER_STEP)
+            if frozen(emulator, emulator.save()):
+                continue
+            m = emulator.memory()
+            nxt = f"{name}-{k + 1}-{d}"
+            reddoor.chain(nxt, v[2], run, row)
+            heads[d] = nxt
+            report[d] = {"room (grading)": (int(m[MAP_Y]), int(m[MAP_X])), "x": v[0], "y": v[1], "from": v[2]}
+            break
+    passed = [w["passed at frames"] for w in watches if w and w.get("passed at frames")]
+    marked = [w["marked at frames"] for w in watches if w and w.get("marked at frames")]
+    record = {"step": k, "heads before": state["heads"], "chain-new places per head": new_by_direction, "dropped": [d for d in state["heads"] if d not in active],
+              "next heads": report, "door marks": len(marked), "Long Beam": len(passed), "forks": count, "frames": count * frames}
+    with open(RUNS / "autochain" / f"{name}.jsonl", "a") as out:
+        out.write(json.dumps(record, default=float) + "\n")
+    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "seen": sorted(seen), "fewest": {d: streak[d] for d in heads}}))
+    print(json.dumps(record, default=float))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["step"])
+    parser.add_argument("command", choices=["step", "split", "start"])
     parser.add_argument("name")
-    parser.add_argument("bench")
+    parser.add_argument("bench", nargs="?")
     parser.add_argument("--frames", type=float, default=6e6)
     parser.add_argument("--forks", type=int, default=8)
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
-    step(args.name, args.bench, int(args.frames), args.forks, args.workers)
+    if args.command == "start":  # a split chain: every direction starts at bench
+        (RUNS / "autochain").mkdir(parents=True, exist_ok=True)
+        (RUNS / "autochain" / f"{args.name}.state.json").write_text(json.dumps({"step": 0, "heads": {d: args.bench for d in DIRECTIONS}}))
+    elif args.command == "split":
+        split(args.name, int(args.frames), args.forks, args.workers)
+    else:
+        step(args.name, args.bench, int(args.frames), args.forks, args.workers)
 
 
 if __name__ == "__main__":
