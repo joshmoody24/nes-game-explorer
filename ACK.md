@@ -6,6 +6,13 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 5 midday: autochain head rules dropped** (branch autochain): "furthest holder of the run's best haul"
+  and "furthest from every earlier start" chased the second missile tank (east/down); respawn filters by START
+  presses or position jumps also removed item jingles and doors. Freeze-gated in-run layers (branch layers) stopped
+  at 12M: they pull 42-82% of tries to the post-pickup layer but didn't beat main. List-free acquisition signal
+  (frozen rise that holds after a room change): tried offline, inconclusive, not built. Temporary race flags
+  --layers, --fresh-layers, --freeze-layers stay on branch layers only (parked, not merged).
+
 - **Dec 5 morning: in-run layer variants dropped or parked** (branch layers): v1-v3 (acquisition from hoard-list
   rarity cuts) fired on junk bytes 9-73 times per fork; fresh layers on a clock (every 1.5M frames from the newest
   Pareto-frontier save) gained nothing; the learned-by-consequence signal was suggestive for max missiles but noisy;

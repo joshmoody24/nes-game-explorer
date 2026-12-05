@@ -3013,3 +3013,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   main chunks 0-4: 39 / 79 / 99 / 113 / 112 rooms (focused: 50 / 96 / 108 / 111 / 97), Morph Ball only, red door
   closed; stalled for three chunks at the wall. No duplicate world (fit 0.99994). Slower to 100 rooms than gen9 (one
   seed each). Stopped after ~2 h to free the unit for the automated fresh-layer chain.
+- **Audit (Dec 5, ~06:50 MST).** Top points: (1) "newest place to the chain" is unsound as the autochain head
+  rule: the clock version (--fresh-layers) already lost, and open areas outproduce narrow shafts, so it chases side
+  branches like "furthest" did. Best untried: head = the haul holder nearest the base archive's walls (places
+  tried a lot that stopped giving new places: "new kit -> go back to where you were stuck"), plus splitting forks
+  across 3-4 heads per step and a random-holder control. Acting: sent. (2) Score head rules offline on the
+  existing hand-chain and ac2 forks (minutes) instead of rerunning step 0 live per variant. Acting: sent.
+  (3) Autochain isn't fully generic yet: hand-picked start save, gen9's borrowed hoard tally, a haul rule that
+  dies when missiles are spent at the door, and a respawn flag that may misfire on elevators. (4) run.py
+  integration: the focused-chunk slot becomes a chain step triggered by an acquisition. (5) ACK: autochain v1
+  rules, the START/position-jump filters, freeze layers stopped at 12M, list-free acquisitions not built.
