@@ -385,15 +385,18 @@ class Step:
             return as_row[key]
         for key in dict.fromkeys(picked.values()):
             join(key)
-        # A fork's pickups join the run as its own (with their saves) when new beside what the run acquired; whether
-        # they count is counted's to judge, with the run's tally then. What the forks learned of how bytes change is the
-        # run's too: a pickup first made in a fork can then be found gained.
+        # What the forks learned of how bytes change is the run's too: a pickup first made in a fork can then be found
+        # gained. A fork's pickups join the run as its own (with their saves) when new beside what the run acquired and
+        # of a byte the merged tally finds gained: with brings alone, a fresh fork's worker took everything rising past its
+        # start state (68 and 293 per step in a power-on test, mostly the picture's bytes), each a save to replay and join.
         from go_explore import acquired_so_far
-        seen = acquired_so_far(c, self.run)
         for run in fork_runs:
             tally = hoard.merged(tally, facts.tally(c, run))
+        gained_now = hoard.kinds(tally)[1]
+        seen = acquired_so_far(c, self.run)
+        for run in fork_runs:
             for row, byte, value in c.execute("SELECT row, byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)).fetchall():
-                if noted(seen, byte, value):
+                if gained_now[byte] and noted(seen, byte, value):
                     acquisitions.append((self.run, self.chunk, join((run, row)), byte, value, frames_at_end))
         goal = passed_goal(self.code / "runs", [(run, name) for _, run, name in forks], self.folder)
         if goal:
