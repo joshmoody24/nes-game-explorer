@@ -3046,3 +3046,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     game waits, an item's jingle too); "the lineage's position jumped > 512 px" drops every lineage through a door
     (the camera jump). Both left 0 holders. The head rule needs a game-over signal that tells respawns from doors and
     jingles, and a haul that doesn't make the chain chase the second tank instead of climbing.
+
+## Split autochain (sp1): four direction heads take the Long Beam with no hand picks (Dec 5)
+
+Each step forks every head 4 times (1 worker, 6M frames each). Each direction's next head is the haul holder (holding at least the start's rare controllable spendables, not respawned, not frozen) furthest that way, picked from all of that step's forks. A direction whose forks found the fewest chain-new places two steps running is dropped. From step 11 on, a head whose forks found chain-new places stays on as a second head for one more step. Grading (door marks, Long Beam) is only watched, never used to pick.
+
+From rung-pickup2, the first Long Beam came at step 12, after 1128M frames over 13 steps. The hand chain's winning lineage took ~45M frames.
+- Dropped: down at step 5, right at step 10 (stuck at (14,30) from step 4), left at step 12.
+- The up line won. Its forks marked the door from step 6. Fork run 778 of sp1-12-up took the Long Beam at 3.9M frames, starting at (4,11), y -2294.
+- Forks that started in the door room (5,8): 12 (steps 8-9). 11 of them marked the door and none took the Long Beam. The extremes then moved away again (left back to the start corridor x -364; up above the shaft top).
+- Persistence did not make the winner: sp1-12-up was a fresh up extreme.
+- `python -m checks.chain_route 778 runs/split-longbeam.steps` replays the 13 legs from power-on. That is 14597 steps (16.2 min of game time), and it asserts the replay ends holding the Long Beam. Video: videos/split-longbeam-8x.mp4.
