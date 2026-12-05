@@ -160,6 +160,7 @@ def rung(name, snapshot_name, rows):
 def attention(snapshot_name, forks):
     """Per fork: the share of its tries that started armed within a map row (240 px) of the snapshot's highest armed save,
     and how many of its new places sit on screens the snapshot already holds (a sign its keys don't match the snapshot's)."""
+    from collections import Counter
     from places import room_of
     snapshot = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
     connection = facts.connect()
@@ -176,7 +177,8 @@ def attention(snapshot_name, forks):
         "SELECT row, y, hoarding, supplies, place FROM saves WHERE run = ?", (snapshot["run"],))}
     live = {row for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (snapshot["run"],))}
     top = min(y for row, (y, a, _) in base.items() if a and row in live and y is not None)
-    places = {p for _, _, p in base.values()}
+    places = {eval(p) for _, _, p in base.values()}
+    width = Counter(len(p) for p in places).most_common(1)[0][0]  # a fork's places may also hold the inventory part
     screens = {room_of(eval(p)) for row, (_, _, p) in base.items() if row in live}
     for fork in forks:
         own = {row: (y, armed(fork, h, sup), place) for row, y, h, sup, place in connection.execute(
@@ -184,11 +186,11 @@ def attention(snapshot_name, forks):
         starts = [start for (start,) in connection.execute("SELECT start FROM tries WHERE run = ?", (fork,))]
         near = sum(1 for s in starts if (r := own.get(s) or base.get(s)) and r[1] and r[0] is not None and r[0] <= top + 240)
         armed_starts = sum(1 for s in starts if (r := own.get(s) or base.get(s)) and r[1])
-        new = [p for _, _, p in own.values() if p not in places]
-        known_screen = sum(room_of(eval(p)) in screens for p in new)
+        new = [p for p in (eval(p) for _, _, p in own.values()) if p[0] == "scroll" and p[:width] not in places]  # records: new values, not ground
+        known_screen = sum(room_of(p) in screens for p in new)
         print(f"fork run {fork}: {len(starts)} tries, armed {armed_starts / max(len(starts), 1):.1%}, armed within a row of the "
-              f"armed top {near / max(len(starts), 1):.2%}; {len(own)} saves, {len(new)} at new places, {known_screen} of them on "
-              f"screens the snapshot holds")
+              f"armed top {near / max(len(starts), 1):.2%}; {len(own)} saves, {len(new)} at new map places (position, without the inventory part), {known_screen} "
+              f"of them on screens the snapshot holds")
 
 
 def main():
