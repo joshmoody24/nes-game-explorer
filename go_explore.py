@@ -91,6 +91,8 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
+    most_held: dict = field(default_factory=dict)  # place -> the most of each hoarded byte any visit there held
+    best_held: tuple = ()  # the most of each hoarded byte any visit anywhere held
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
@@ -134,7 +136,10 @@ class Archive:
         return number
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None):
-        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
+        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "richer" (a known place,
+        holding the run's best of something, more than any visit there ever did: carrying a rare haul over seen ground;
+        "more than ever here" alone fired ~20x as often as new places on energy's ups and downs, Dec 4), "better" or
+        None. A resumed
         save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
         save's row in the run's facts (a new save gets the next one)."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
@@ -207,7 +212,15 @@ class Archive:
                         self.retire(old)
                 records[:] = [i for i in records if i in kept]
         self.updates.append((place, visit))
-        return "better" if visits or seen_before else "new"
+        most = self.most_held.get(place)
+        most = most if most is not None and len(most) == len(held) else None  # a relearned hoard list changes the width
+        self.most_held[place] = held if most is None else tuple(map(max, most, held))
+        best = self.best_held if len(self.best_held) == len(held) else held
+        self.best_held = tuple(map(max, best, held))
+        if not (visits or seen_before):
+            return "new"
+        rare = most is not None and any(h > m and h >= b for h, m, b in zip(held, most, best))
+        return "richer" if rare else "better"
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -993,6 +1006,7 @@ def main():
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
+    richer_finds = 0  # finds at known places holding more of something than ever there (chain ground, like new places)
 
     chains = Chains(explorers.count, args.patience)
 
@@ -1027,7 +1041,7 @@ def main():
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "pools (tries, new places)": dict(pool_results),
+                "pools (tries, new places)": dict(pool_results), "richer finds": richer_finds,
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1072,8 +1086,9 @@ def main():
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
                 if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome in ("new", "richer")],
                                   archive.places[segment.start], segment.died)
+                    richer_finds += outcomes.count("richer")
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
