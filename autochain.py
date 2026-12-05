@@ -144,21 +144,16 @@ def split(name, frames, forks_per_head, workers):
     then per direction the haul holder at that direction's extreme (a carry record: furthest up, down, left, right),
     from all the step's forks, becomes that direction's next head. A direction whose forks found the fewest places new
     to the chain two steps running is dropped. No grading picks anything: bench.Watch is reported only.
-    State: runs/autochain/<name>.state.json ({"heads": {direction: bench}, "seen": [...], "fewest": {direction: n}}).
+    A head whose forks found chain-new places stays on as a second head for one more step, so a head that reached a new
+    region gets a second try before the extremes move on.
+    State: runs/autochain/<name>.state.json ({"heads": {direction: [bench, ...]}, "kept": [bench, ...], "seen": [...],
+    "fewest": {direction: n}}).
     """
-    from controls import FRAMES_PER_STEP, actions
-    from emulator import Emulator
-    from explorers import ROM, frozen
-    from metroid import MAP_X, MAP_Y
-    from states import unpack
-    import reddoor
-    state_file = RUNS / "autochain" / f"{name}.state.json"
-    state = json.loads(state_file.read_text())
+    state = json.loads((RUNS / "autochain" / f"{name}.state.json").read_text())
     k = state.get("step", 0)
-    benches = sorted(set(state["heads"].values()))
     arms = RUNS / "autochain" / "arms-main.txt"
     arms.write_text("main\n")
-    names = [state["heads"][d] for d in sorted(state["heads"])]  # one name per head (the first step's heads share a bench)
+    names = [b for d in sorted(state["heads"]) for b in heads_of(state, d)]  # one name per head (the first step's heads share a bench)
     count = forks_per_head * len(names)
     race = subprocess.run([sys.executable, "forkbench.py", "race", ",".join(names), str(arms), "--seeds", f"{1000 * k + 1}-{1000 * k + count}",
                            "--frames", str(frames), "--workers", str(workers), "--parallel", str(count),
@@ -166,6 +161,11 @@ def split(name, frames, forks_per_head, workers):
     if race.returncode:
         sys.exit(race.stderr[-2000:])
     advance(name, frames, forks_per_head)
+
+
+def heads_of(state, direction):
+    heads = state["heads"][direction]
+    return [heads] if isinstance(heads, str) else heads
 
 
 def advance(name, frames, forks_per_head):
@@ -179,15 +179,16 @@ def advance(name, frames, forks_per_head):
     state_file = RUNS / "autochain" / f"{name}.state.json"
     state = json.loads(state_file.read_text())
     k = state.get("step", 0)
-    benches = sorted(set(state["heads"].values()))
-    count = forks_per_head * len(state["heads"])
+    benches = sorted({b for d in state["heads"] for b in heads_of(state, d)})
+    count = forks_per_head * sum(len(heads_of(state, d)) for d in state["heads"])
+    kept = set(state.get("kept", []))
     connection = facts.connect()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons = actions(True)
     rng = np.random.default_rng(k)
     seen = set(state.get("seen", []))  # earlier steps' places: each head is credited with every new place it found, shared or not
     found_now = set()
-    pool, new_by_bench, watches, starts = {}, {}, [], {}
+    pool, places_by_bench, watches, starts = {}, {}, [], {}
     for bench_name in benches:
         bench = json.loads((RUNS / "bench" / bench_name / "bench.json").read_text())
         start_state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (bench["run"], bench["save"])).fetchone()[0])
@@ -205,9 +206,10 @@ def advance(name, frames, forks_per_head):
                 if all(v[2][b] >= start_amounts[b] for b in bytes_) and not extra[row][1]:
                     pool[(run, row)] = (v[0], v[1], bench_name, rows)
             watches.append(json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch"))
-        new_by_bench[bench_name] = len(places - seen)
+        places_by_bench[bench_name] = places
         found_now |= places
-    new_by_direction = {d: new_by_bench[b] for d, b in state["heads"].items()}
+    new_by_bench = {b: len(places - seen) for b, places in places_by_bench.items()}
+    new_by_direction = {d: len(set().union(*(places_by_bench[b] for b in heads_of(state, d))) - seen) for d in state["heads"]}
     fewest = min(new_by_direction.values()) if new_by_direction else 0
     streak = state.get("fewest", {})
     streak = {d: (streak.get(d, 0) + 1 if n == fewest and len(set(new_by_direction.values())) > 1 else 0) for d, n in new_by_direction.items()}
@@ -230,16 +232,16 @@ def advance(name, frames, forks_per_head):
             made = RUNS / "bench" / nxt / "bench.json"
             if not made.exists() or json.loads(made.read_text())["source"] != f"save {row} of fork run {run}":
                 reddoor.chain(nxt, v[2], run, row, emulator)
-            heads[d] = nxt
+            heads[d] = [nxt] + [b for b in heads_of(state, d) if b not in kept and new_by_bench[b] > 0]
             report[d] = {"room (grading)": (int(m[MAP_Y]), int(m[MAP_X])), "x": v[0], "y": v[1], "from": v[2]}
             break
     passed = [w["passed at frames"] for w in watches if w and w.get("passed at frames")]
     marked = [w["marked at frames"] for w in watches if w and w.get("marked at frames")]
-    record = {"step": k, "heads before": state["heads"], "chain-new places per head": new_by_direction, "dropped": [d for d in state["heads"] if d not in active],
+    record = {"step": k, "heads before": state["heads"], "chain-new places per direction": new_by_direction, "chain-new places per head": new_by_bench, "dropped": [d for d in state["heads"] if d not in active],
               "next heads": report, "door marks": len(marked), "Long Beam": len(passed), "forks": count, "frames": count * frames}
     with open(RUNS / "autochain" / f"{name}.jsonl", "a") as out:
         out.write(json.dumps(record, default=float) + "\n")
-    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "seen": sorted(seen | found_now), "fewest": {d: streak[d] for d in heads}}))
+    state_file.write_text(json.dumps({"step": k + 1, "heads": heads, "kept": sorted(b for d in heads for b in heads[d][1:]), "seen": sorted(seen | found_now), "fewest": {d: streak[d] for d in heads}}))
     print(json.dumps(record, default=float))
 
 
