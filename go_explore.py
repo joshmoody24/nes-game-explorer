@@ -43,6 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
+import spendables
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
@@ -794,6 +795,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--carry-records", action="store_true", help="TEMPORARY race flag: records of how far saves holding the run's best of a rare controllable spendable got (CarryRecords)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -898,6 +900,58 @@ def carried(held, old, new):
     return tuple(value.get(e, math.inf) for e in new)
 
 
+class CarryRecords:
+    """
+    TEMPORARY race flag --carry-records (Dec 5): records of how far saves holding the run's best of a rare controllable
+    spendable have been carried, each axis each way, as record places ("record", ("carry", byte, axis), sign, value),
+    so the furthest armed save is a record and gets the records pool's attention; older ones retire as records do.
+    watched: [(supplies position, byte)].
+    """
+
+    def __init__(self, watched):
+        self.watched = watched
+        self.best = {byte: -math.inf for _, byte in watched}
+        self.extreme = {}  # (byte, axis, sign) -> the furthest value so far
+
+    def see(self, held, at):
+        """The record places a save holding held at position at sets."""
+        found = []
+        for k, byte in self.watched:
+            if k >= len(held) or at is None:
+                continue
+            if held[k] > self.best[byte]:  # a bigger haul: a new layer, its extremes start over
+                self.best[byte] = held[k]
+                self.extreme = {key: v for key, v in self.extreme.items() if key[0] != byte}
+            if held[k] < self.best[byte]:
+                continue
+            for axis in (0, 1):
+                for sign in (1, -1):
+                    key, v = (byte, axis, sign), sign * at[axis]
+                    if v > self.extreme.get(key, -math.inf):
+                        self.extreme[key] = v
+                        found.append(("record", ("carry", byte, axis), sign, v))
+        return found
+
+
+def carry_watch(archive, settings, emulator, rng, sample=10, plays=8):
+    """--carry-records' bytes: learned spendables the player controls (spendables.controllable, probed from live saves
+    holding some), changing on fewer steps than their median (the rarest one if that leaves none)."""
+    names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+    live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i) and len(archive.supplies[i]) == len(names)]
+    rates = {}
+    for byte, rate in hoard.spendables(archive.tally).items():
+        if byte not in names or not live:
+            continue
+        k = names.index(byte)
+        least = min(archive.supplies[i][k] for i in live)
+        holders = [i for i in live if archive.supplies[i][k] > least]
+        states = [archive.state(i) for i in rng.choice(holders, min(sample, len(holders)), replace=False)] if holders else []
+        if states and spendables.controllable(emulator, states, np.array([int(byte)]), rng, plays=plays)[0] >= spendables.CONTROL_SHARE:
+            rates[byte] = rate
+    rare = [b for b, r in rates.items() if r < np.median(list(rates.values()))] or ([min(rates, key=rates.get)] if rates else [])
+    return [(names.index(b), b) for b in sorted(rare, key=int)]
+
+
 def relearn_keep(archive, settings, explorers, emulator):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
@@ -996,6 +1050,20 @@ def main():
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     chains = Chains(explorers.count, args.patience)
+    carry, carry_found = None, 0
+    if args.carry_records:
+        carry = CarryRecords(carry_watch(archive, settings, emulator, rng))
+        extremes = {}
+        for i in range(len(archive.places)):
+            if archive.active[i] and not is_record(archive.places[i]):
+                for record in carry.see(archive.supplies[i], archive.positions[i]):
+                    extremes[(record[1], record[2])] = (record, i)
+        for record, i in extremes.values():  # the furthest carried saves already held become records
+            state = archive.state(i)
+            if archive.offer(record, state, archive.supplies[i], i, style=archive.styles[i], look=archive.look_list[archive.look_of[i]] if archive.look_of[i] >= 0 else None,
+                             path=archive.paths[i], position=archive.positions[i]):
+                journal.save(len(archive.places) - 1, frames, None, emulator.memory(state))
+        print(f"carry records: bytes {[b for _, b in carry.watched]}, {len(extremes)} held extremes made records", flush=True)
 
     def live_rows(place):
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
@@ -1029,6 +1097,7 @@ def main():
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
+                **({"carry records": carry_found, "carry bytes": [b for _, b in carry.watched]} if carry else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1064,6 +1133,12 @@ def main():
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
+                        if carry is not None and not is_record(place):
+                            kept = len(archive.places) - 1
+                            for record in carry.see(held, position):
+                                if archive.offer(record, state, held, segment.start, style=segment.style, look=look, path=archive.paths[kept], position=position):
+                                    journal.save(len(archive.places) - 1, frames, number, memory, player)
+                                    carry_found += 1
                         if watch and watch.see(emulator.view(state), frames):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
