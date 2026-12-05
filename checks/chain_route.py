@@ -50,23 +50,24 @@ def replay(route):
     return e
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument("run", type=int)
-parser.add_argument("out")
-parser.add_argument("--item", default="Long Beam")
-parser.add_argument("--frames", type=int)
-args = parser.parse_args()
-run, out = args.run, args.out
-bit = {name: b for b, name in ITEM_BITS.items()}[args.item]
-passed = args.frames or json.loads(c.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0])["watch"]["passed at frames"]
-for (row,) in c.execute("SELECT row FROM saves WHERE run = ? AND found_at_frames = ? ORDER BY row", (run, passed)):
-    steps = legs(run, row)
-    route = facts.buttons(c, *BASE) + b"".join(fork_route(f, r) for f, r in steps)
-    end = replay(route)
-    if end.memory()[at(ITEMS)] & bit:
-        break
-else:
-    sys.exit(f"no save of run {run} found at {passed} frames replays to the {args.item}")
-open(out, "wb").write(bytes(route))
-Path(out).with_suffix(".state").write_bytes(end.save())
-print(f"{len(route)} steps ({len(route) * FRAMES_PER_STEP} frames) from power-on; ends holding the {args.item}; legs {steps}")
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("run", type=int)
+    parser.add_argument("out")
+    parser.add_argument("--item", default="Long Beam")
+    parser.add_argument("--frames", type=int)
+    args = parser.parse_args()
+    run, out = args.run, args.out
+    bit = {name: b for b, name in ITEM_BITS.items()}[args.item]
+    passed = args.frames or json.loads(c.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0])["watch"]["passed at frames"]
+    for (row,) in c.execute("SELECT row FROM saves WHERE run = ? AND found_at_frames = ? ORDER BY row", (run, passed)):
+        steps = legs(run, row)
+        route = facts.buttons(c, *BASE) + b"".join(fork_route(f, r) for f, r in steps)
+        end = replay(route)
+        if end.memory()[at(ITEMS)] & bit:
+            break
+    else:
+        sys.exit(f"no save of run {run} found at {passed} frames replays to the {args.item}")
+    open(out, "wb").write(bytes(route))
+    Path(out).with_suffix(".state").write_bytes(end.save())
+    print(f"{len(route)} steps ({len(route) * FRAMES_PER_STEP} frames) from power-on; ends holding the {args.item}; legs {steps}")
