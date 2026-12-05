@@ -991,7 +991,8 @@ def main():
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "pools (tries, new places)": dict(pool_results)} | progress.summary() | (chains.summary() if args.depth else {})
+                "pools (tries, new places)": dict(pool_results),
+                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a

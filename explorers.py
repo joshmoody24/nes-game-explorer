@@ -26,7 +26,7 @@ from emulator import Emulator
 import learned_places
 
 from metroid import GAME_MODE, GAME_OVER
-from looks import background
+from looks import screen_look
 from places import SCREEN, room_of
 from progress import Progress
 
@@ -61,7 +61,6 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    loop_close: bool = False  # experiment: recognise rooms by their look after a load (see explore)
 
 
 def screen_cell(gray, width, height, levels):
@@ -155,7 +154,7 @@ def room_load(previous_scroll, scroll):
     return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
 
 
-SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over
+SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over; also steps still that make a stop
 
 
 def moved(position, previous_scroll, scroll, block):
@@ -166,6 +165,29 @@ def moved(position, previous_scroll, scroll, block):
         move = (s - q + r // 2) % r - r // 2
         return p + (move if abs(move) <= CUT else (move + block // 2) % block - block // 2)
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
+
+
+def recognise(anchors, noted, look, position, scroll, settled, lost):
+    """Dead reckoning checked against looks, at a settle (SETTLE_STEPS after a camera jump: a door, an elevator, a
+    respawn, any teleport) or a stop (the camera still SETTLE_STEPS steps): (position, lost) after seeing look.
+    anchors maps each look to its first sighting's origin (position minus scroll), or None once seen more than a screen
+    from it (a look many rooms share: Brinstar's row 7 repeats every 4 screens); new entries also go into noted.
+    A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
+    nothing to say: a game over resumes at the area's entrance) notes nothing until a known, trusted look places it at
+    any distance. Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
+    screens off); placing respawns by the scroll filed gen9's Norfair respawns 19 screens off, a second copy of
+    Brinstar and Norfair (FINDINGS "Respawn copies")."""
+    here = tuple(p - s for p, s in zip(position, scroll))
+    origin = anchors.get(look, ())
+    if lost:
+        return (tuple(o + s for o, s in zip(origin, scroll)), False) if origin not in ((), None) else (position, True)
+    if origin == ():
+        noted[look] = anchors[look] = here
+    elif origin is not None and all(abs(o - h) <= SCREEN for o, h in zip(origin, here)):
+        return (tuple(o + s for o, s in zip(origin, scroll)) if settled else position), False
+    elif origin is not None:
+        noted[look] = anchors[look] = None
+    return position, False
 
 
 def scroll_place(position, settings):
@@ -200,7 +222,7 @@ class Segment:
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
-    anchors: dict = None  # looks first seen on this try after a room load: look -> origin (position minus scroll)
+    anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
 
 
 def supplies(memory, settings):
@@ -240,7 +262,6 @@ STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FIN
 # A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
 LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
-RESPAWN_STEPS = 200  # at most this many steps after START from an idle screen before play counts as back (see explore)
 IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
@@ -289,8 +310,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = pick()
     stale = 0
     idle_steps = 0
-    respawning = settling = 0
+    settling = still = 0
+    lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
+    anchors = {} if anchors is None else anchors
     history = start_place[1] if start_place[0] == "screen" else ()
     # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
     # far the camera moved since its picture cell began, so a stretch that looks the same throughout (a shaft of
@@ -312,8 +335,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         elif rng.random() > repeat_probability:
             action = pick()
         press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
-        if press != action:
-            respawning = RESPAWN_STEPS
+        lost = lost or press != action
         idle_steps = 0 if press != action else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
         pressed.append(press)
@@ -332,42 +354,18 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            if respawning:
-                # START out of an idle screen (a game over) puts the player back where play began, a teleport the
-                # camera can't follow: the position follows the scroll, as at the run's start, until play is back (the
-                # camera's first smooth move; the menus took up to ~112 steps). A fixed 60-step window ran out on the
-                # menu, and play resumed from the menu's scroll: the corridor tracked ~430 px off (FINDINGS "Two
-                # tracking bugs"; before, 171 tracked screens for one room).
-                move = tuple(s - p for s, p in zip(scroll, previous_scroll))
-                respawning = 0 if any(move) and not room_load(previous_scroll, scroll) else respawning - 1
-                position = tuple(scroll)
-            else:
-                position = moved(position, previous_scroll, scroll, scroll_block(settings))
-            # After this step's move and any respawn: closing first counted the step's move twice, and the respawn
-            # window overwrote snaps (code review, Dec 4).
-            if settings.loop_close and room_load(previous_scroll, scroll):
+            position = moved(position, previous_scroll, scroll, scroll_block(settings))
+            still = still + 1 if scroll == previous_scroll else 0
+            settled = False
+            if room_load(previous_scroll, scroll):
                 settling = SETTLE_STEPS
-            elif settings.loop_close and settling:
+            elif settling:
                 settling -= 1
-                if not settling:
-                    # Loop closure as a hint: a person entering a room recognises it, but dead reckoning stays in
-                    # charge. A settled screen's sprite-free look snaps the position back to its first sighting only
-                    # from within a screen of it; a look seen farther away is one many rooms share (a door
-                    # transition's screen looked the same in four rooms) and is never trusted again (FINDINGS
-                    # "Places hint, offline": wrong snaps 257 of 1,111 -> 1 of 721).
-                    look = background(emulator.nametable(state), scroll)[1]
-                    here = tuple(p - s for p, s in zip(position, scroll))
-                    known_look = anchors is not None and look in anchors
-                    origin = anchors[look] if known_look else None
-                    if not known_look:
-                        new_anchors[look] = here
-                        if anchors is not None:
-                            anchors[look] = here
-                    elif origin is not None and all(abs(o - h) <= SCREEN for o, h in zip(origin, here)):
-                        position = tuple(o + s for o, s in zip(origin, scroll))
-                        respawning = 0
-                    elif origin is not None:
-                        new_anchors[look] = anchors[look] = None
+                settled = not settling
+            if settled or (still == SETTLE_STEPS and not settling):
+                position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
+                                           position, scroll, settled, lost)
+            unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
             previous_scroll = scroll
             values = player_values(memory, settings)
             extra = tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
@@ -392,7 +390,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         held = supplies(memory, settings)
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-        if not (scrolling and respawning) and not any(beats(rival, (held, length)) for rival in rivals):  # menus during a respawn: no real place
+        if not (scrolling and unsure) and not any(beats(rival, (held, length)) for rival in rivals):
             found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
@@ -423,7 +421,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
-                if at_record and one_way and count >= PROGRESS_RECORDS and not (scrolling and respawning):
+                if at_record and one_way and count >= PROGRESS_RECORDS and not (scrolling and unsure):
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
