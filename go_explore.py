@@ -95,6 +95,7 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
+    carry_pool: bool = False  # TEMPORARY race flag --carry-pool: carry records (CarryRecords) get a pool of their own
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -289,7 +290,13 @@ class Archive:
         alive = merit > 0
         pools = []
         record = np.array([is_record(p) for p in self.places]) & alive
-        kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
+        carried = (np.array([is_record(p) and p[1][0] == "carry" for p in self.places]) & alive if self.carry_pool
+                   else np.zeros(len(self.places), bool))
+        record = record & ~carried
+        others = alive & ~record & ~carried
+        kinds = [("records", record), ("map", others)] if record.any() and others.any() else [("all", alive & ~carried)]
+        if carried.any():
+            kinds.append(("carry", carried))
         if self.kit_pool and self.hoarded:
             # What a person does with a new item: go try it everywhere. The best-equipped saves (top KIT_SHARE by how
             # high they stand among all saves on the hoarded bytes) get a pool of their own.
@@ -784,6 +791,7 @@ def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
     archive.kit_pool = args.kit_pool
+    archive.carry_pool = args.carry_pool
 
 
 def parse_arguments():
@@ -795,6 +803,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--carry-pool", action="store_true", help="TEMPORARY race flag: --carry-records, in a pool of their own")
     parser.add_argument("--carry-records", action="store_true", help="TEMPORARY race flag: records of how far saves holding the run's best of a rare controllable spendable got (CarryRecords)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
@@ -1051,7 +1060,7 @@ def main():
 
     chains = Chains(explorers.count, args.patience)
     carry, carry_found = None, 0
-    if args.carry_records:
+    if args.carry_records or args.carry_pool:
         carry = CarryRecords(carry_watch(archive, settings, emulator, rng))
         extremes = {}
         for i in range(len(archive.places)):
