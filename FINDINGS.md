@@ -3009,3 +3009,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   The head choice was by hand and used grading ("highest save holding 5 missiles"); next: automate it generically
   (e.g. head = the newest carry record: furthest position among saves holding the run's best of a rare controllable
   spendable).
+- **gen10 final (91f9696: teleport rule, facts-only storage, review fixes; gen9's settings; Josh-approved baseline):**
+  main chunks 0-4: 39 / 79 / 99 / 113 / 112 rooms (focused: 50 / 96 / 108 / 111 / 97), Morph Ball only, red door
+  closed; stalled for three chunks at the wall. No duplicate world (fit 0.99994). Slower to 100 rooms than gen9 (one
+  seed each). Stopped after ~2 h to free the unit for the automated fresh-layer chain.
