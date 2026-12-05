@@ -412,9 +412,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
         keeps = not (scrolling and respawning) and not any(beats(rival, (held, length)) for rival in rivals)  # menus during a respawn: no real place
-        listening = None  # asked at most once a step, only when something would be kept
+        # Asked at most once a step, only when something would be kept and the screen looks frozen (the same bytes changed
+        # as last step, as on a game-over screen); asking at every kept step ate ~70% of a run's frames.
+        listening = True if idle_steps == 0 else None
         if keeps:
-            listening, probes = listens(emulator, state), probes + 1
+            if listening is None:
+                listening, probes = listens(emulator, state), probes + 1
             if listening:
                 found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
