@@ -88,14 +88,12 @@ def test_without_frugal_chains_finds_change_nothing():
     assert chains.of[0].haul is None
 
 
-def test_holding_the_best_from_the_start_is_no_haul():
+def test_a_chain_from_a_save_holding_the_best_keeps_it():
     chains = Chains(1, patience=3, frugal=True)
     chains.spendables = {"m": 0.01}
     chains.know({"m": 5})
-    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 5})], start_held={"m": 5})
-    assert chains.of[0].haul is None
-    chains.result(0, from_chain=True, ground=[B], finds=[(B, {"m": 5})], start_held={"m": 4})  # a refill to the best
-    assert chains.of[0].haul == ("m", 5)
+    chains.result(0, from_chain=False, ground=[A], finds=[(A, {"m": 4})], start_held={"m": 5})
+    assert chains.of[0].haul == ("m", 5)  # a lineage holding the haul keeps it
 
 
 def test_a_rarer_spendable_takes_over_the_haul_and_others_never_start_one():

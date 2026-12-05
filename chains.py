@@ -8,8 +8,8 @@ finding new ground refills them. Only new places start or refill a chain: better
 byte up) are cheap from a snapshot's long routes and kept chains alive forever (audit, Dec 4 ~23:50). Out of misses, the chain ends. Only the chain's
 own tries change it: an archive try that finds something elsewhere doesn't take it over (audit, Dec 4 ~22:00).
 
-A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a try gets to the run's best
-amount yet of a spendable (hoard.spendables: hoarded bytes that are spent in small drops, like missiles and energy)
+A chain started on a haul keeps the haul (frugal chains, race flag --frugal-chains): when a chain starts from a save
+holding the run's best amount yet of a spendable, or a try gets to that best of a spendable (hoard.spendables: hoarded bytes that are spent in small drops, like missiles and energy)
 from less (a pickup, or a refill to the best), its chain takes that byte and amount as its haul; a rarer spendable's
 haul replaces a commoner one (bytes that change all the time came first otherwise). From then
 on its ground is only finds still holding the haul: new places, and known places reached with it for the first time
@@ -72,6 +72,16 @@ class Chains:
             ground = self._kept_haul(self.of[worker], ground, finds)
         free = self.of[worker] is None  # a worker without a chain takes one from any try's haul
         self._extend(worker, from_chain, [place for place in ground if not is_record(place)], start, died)
+        if free and self.frugal and self.of[worker] is not None:
+            # A chain starting from a save that already holds the run's best of a spendable keeps that (a lineage
+            # holding a haul: a snapshot's armed saves, or the pickup's own descendants).
+            held = [(b, a) for b, a in (start_held or {}).items() if b in self.spendables and a >= self.best.get(b, math.inf)]
+            if held:
+                chain = self.of[worker]
+                chain.haul = min(held, key=lambda h: self.spendables[h[0]])
+                chain.places = self._kept_haul(chain, chain.places, finds)[-FRONT:]
+                if not chain.places:  # this try spent it: no frugal ground
+                    self.of[worker] = None
         if hauls and (from_chain or free):
             place, byte, amount = min(hauls, key=lambda h: self.spendables[h[1]])
             chain = self.of[worker] or Chain([], self.patience)
