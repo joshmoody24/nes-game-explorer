@@ -3050,3 +3050,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   test (2-minute chunks, 4 forks x 1M per step): chunk 0 took the Morph Ball (9 rooms); chain step 0 forked from its
   save, kept 3 axis heads and 2 spread heads (left stopped); chunk 1 tried from the merged heads (rooms 9 -> 16); step 1
   kept only the spread heads. A head's route from power-on replays to its stored state (checks/chain_route).
+- **In-run chain, review round (Dec 5).** Junk triggers: the ones that passed (1397 = 4, 1382 = 7) froze the game 6
+  and 12 steps; the Morph Ball's and the missiles' jingles 54-56 (checked by replay). An acquisition now needs a freeze of
+  32+ steps that ends by itself. The asked-for "holds past a room load" check instead delayed the Morph Ball to 7M
+  frames and lost the pickup in 2 of 3 short runs (the pickup's try rarely keeps a save holding it, and later saves
+  past a room load are rarer still), so it was replaced; an acquisition now waits for the first kept save of any try
+  holding exactly its value. 3 min x 8 workers, seed 2: power-on -> only the Morph Ball's bytes (at 65K frames);
+  pre-missiles -> only the missiles' (4218 = 5, 4230, 4233, 4234; at 0.32M). A newer acquisition replaces a live chain
+  only with a byte new to the chain's haul (the bytes acquired so far). Heads: a pick that didn't move keeps its head
+  and races again (sp3); a direction is dropped after two steps whose forks found no chain-new places; holders exclude
+  respawned lineages (saves.respawned, carried through resume). autochain imports the same heads.py on branch
+  autochain-heads.
