@@ -5,8 +5,8 @@ next step's head is chosen with no grading:
   - the haul: the rare controllable spendables (hoard.spendables, spendables.controllable probed from the step's start
     save, then those changing on fewer steps than their median; the rarest if that leaves none);
   - candidates: the step's saves holding at least the step's best of every haul byte (a carry record holder);
-  - head: the candidate furthest from the step's start (dead-reckoned position, x and y moves added), then the most of
-    the other hoarded bytes; a dying frame (the game ignores input: explorers.frozen) is skipped.
+  - head: the candidate furthest from every start the chain has had (dead-reckoned position, x and y moves added),
+    then the most of the other hoarded bytes; a dying frame (the game ignores input: explorers.frozen) is skipped.
 bench.Watch's wall and mark are only reported (the forks are forkbench forks).
 
 Usage: python autochain.py step <chain name> <bench> [--frames 6e6 --forks 8 --workers 1]
@@ -71,7 +71,8 @@ def step(name, bench_name, frames, forks, workers):
     import reddoor
     log = RUNS / "autochain" / f"{name}.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
-    k = sum(1 for _ in open(log)) if log.exists() else 0
+    previous = [json.loads(line) for line in open(log)] if log.exists() else []
+    k = len(previous)
     arms = RUNS / "autochain" / "arms-main.txt"
     arms.write_text("main\n")
     race = subprocess.run([sys.executable, "forkbench.py", "race", bench_name, str(arms), "--seeds", f"{100 * k + 1}-{100 * k + forks}",
@@ -97,7 +98,11 @@ def step(name, bench_name, frames, forks, workers):
         watches.append(json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch"))
     best = {b: max(v[2][b] for v in saves.values()) for b in bytes_} if saves else {}
     holders = [(key, v) for key, v in saves.items() if all(v[2][b] >= best[b] for b in bytes_)]
-    order = sorted(holders, key=lambda kv: (abs(kv[1][0] - sx) + abs(kv[1][1] - sy), kv[1][3]), reverse=True)
+    # Furthest from every place the chain has started from (its earlier heads and this step's start), not just this
+    # step's: by "furthest from this step's start" alone the chain went east, then east again, then back west.
+    origins = [(sx, sy)] + [tuple(r["start"]) for r in previous if r.get("start")]
+    away = lambda v: min(abs(v[0] - ox) + abs(v[1] - oy) for ox, oy in origins)
+    order = sorted(holders, key=lambda kv: (away(kv[1]), kv[1][3]), reverse=True)
     buttons = actions(True)
     head = None
     for (run, row), v in order[:CANDIDATES_PROBED]:
@@ -108,9 +113,9 @@ def step(name, bench_name, frames, forks, workers):
         for a in path:
             emulator.run(buttons[a], FRAMES_PER_STEP)
         if not frozen(emulator, emulator.save()):
-            head = (run, row, v[0], v[1], abs(v[0] - sx) + abs(v[1] - sy))
+            head = (run, row, v[0], v[1], away(v))
             break
-    record = {"step": k, "bench": bench_name, "haul": bytes_, "best": best, "holders": len(holders), "forks": fork_runs,
+    record = {"step": k, "bench": bench_name, "start": [sx, sy], "haul": bytes_, "best": best, "holders": len(holders), "forks": fork_runs,
               "head": head, "frames": frames * forks, "watch (grading, reported only)": watches}
     with open(log, "a") as out:
         out.write(json.dumps(record, default=float) + "\n")
