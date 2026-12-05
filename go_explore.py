@@ -765,7 +765,7 @@ def parse_arguments():
     parser.add_argument("--store", help="where saved states go that aren't in a store yet (a fresh run, an older checkpoint); a resumed store is kept unless --own-store")
     parser.add_argument("--own-store", action="store_true", help="with --resume: copy the resumed states into --store (a fork: two runs appending to one file corrupt each other silently)")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
-    parser.add_argument("--depth", type=float, default=0.0, help="experiment: chance a worker with a chain (chains.py) tries from it instead of the archive")
+    parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")

@@ -12,6 +12,7 @@ move to the bottom with the date.
   reliable (never built). Replaced by depth-first chaining (--depth).
 
 ## Acknowledged
+- Dec 4 (Josh: "OK"): depth-first (--depth 1, patience 200) is the default; full run from power-on approved.
 - Dec 4 (Josh: "I okay both of those"):
   - **--check-saves deleted** (deaf saves get no tries, doomed ones fewer; final rule: doomed only if every short future
     dies). On rung 2806: 12/24 vs plain 17/24 (x0.44). Its frames cost more than it saved near the shaft top. Untested:

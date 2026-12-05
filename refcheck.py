@@ -22,7 +22,7 @@ import checkpoints
 # 2026-12-03 late night, grid places carry their screen again (room order and focus counted 16 px cells as rooms):
 # -> 744 982a085715a9133c (same saves, places spelled with the screen).
 # 2026-12-03 late night, hoarded bytes learned from a tally of every kept save (hoard.count): -> 508 c7bcb193d7739f16.
-REFERENCE = "478 saves 28ea9547e3dec3a6"  # Dec 4: falls and respawns tracked right (FINDINGS "Two tracking bugs")
+REFERENCE = "590 saves 4dc6d22437a41c84"  # Dec 4: depth-first is the default (MILESTONES)
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 
