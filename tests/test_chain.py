@@ -34,9 +34,9 @@ def test_each_direction_takes_its_furthest_usable_holder_and_one_that_didnt_move
 
 
 def test_a_direction_ends_after_two_steps_without_chain_new_rooms():
-    streaks, dropped = heads.quiet_streaks({"up": 0, "left": 3}, {})
+    streaks, dropped = heads.quiet_streaks({"up": 0, "left": 3}, {}, 2)
     assert dropped == []
-    streaks, dropped = heads.quiet_streaks({"up": 0, "left": 0}, streaks)
+    streaks, dropped = heads.quiet_streaks({"up": 0, "left": 0}, streaks, 2)
     assert dropped == ["up"] and streaks == {"up": 2, "left": 1}
 
 
@@ -103,7 +103,7 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
                                                                  "forks": [json.dumps([100 + k])], "heads": [json.dumps(heads)], "new_places": [50], "new_rooms": [new],
                                                                  "frames_at_end": [100 * (k + 1)]})
     step(0, {"up": 20, "left": 21}, 5)
-    assert chain.live(c, run, 2) == chain.Chain(first.acquisition, 1, {"up": 20, "left": 21}, [100], {})
+    assert chain.live(c, run, 2) == chain.Chain(first.acquisition, 1, {"up": 20, "left": 21}, {})
     add(12, 5, 150)  # the haul's byte again (a door's state, a map): the live chain stays
     assert chain.live(c, run, 2).heads == {"up": 20, "left": 21}
     step(1, {"up": 22}, 0)
@@ -148,14 +148,22 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     states.use(c)
     run = facts.run_named(c, "test-chain-run")
     start = c.execute("SELECT max(row) FROM states WHERE run = ?", (run,)).fetchone()[0]
-    settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 2, "chain_frames": 300000}
+    settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 3, "chain_frames": 300000}
     step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 0)
-    summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, []))
-    assert summary["forks"] == 2
+    leftover = facts.new_run(c, "a fork a crashed try at this step left", name="test-chain-run/s00/f1999")
+    explore = step.explore
+    step.explore = lambda base, fork, name, seed: seed % 1000 != 2 and explore(base, fork, name, seed)  # the third fork crashes
+    summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, {}))
+    assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1
+    assert facts.run_row(c, leftover) is None
+    (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
+    spent = json.loads(forks) + summary["crashed forks"]
+    assert c.execute(f"SELECT count(*) FROM saves WHERE run IN ({','.join(map(str, spent))})").fetchone() == (0,)  # discarded
+    assert c.execute("SELECT count(*) FROM chain_places WHERE run = ?", (run,)).fetchone()[0] == summary["chain-new places"] > 0
     (heads,) = c.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,)).fetchone()
     heads = json.loads(heads)
     assert heads, "no direction moved"
-    emulator, buttons = step.emulator, actions(True)  # a second core in one process corrupts the first
+    emulator, buttons = chain.emulator(), actions(True)  # a second core in one process corrupts the first
     for row in set(heads.values()):
         emulator.load(open("cache/power-on.state", "rb").read())
         for action in facts.buttons(c, run, row):
@@ -212,3 +220,46 @@ def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
     assert not explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
     assert explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], explorers.LISTEN_STEPS)  # a game over still gets START
     assert not explorers.presses_start(explorers.IDLE_STEPS - 1, [], 0)
+
+
+def test_a_finished_chain_stays_finished_when_the_tally_changes(tmp_path):
+    """counted judges each acquisition once: re-judged with a later tally, an old one could start counting (or stop)
+    and bring a chain back at step 0."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "chain counts test")
+    set_tally = lambda gained: c.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)",
+                                         (run, zlib.compress(pickle.dumps(tally_with_gained(gained)))))
+    add = lambda row, byte, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, 1, ?)", (run, row, byte, at))
+    set_tally([5])
+    add(10, 7, 0)  # not gained by this tally
+    add(11, 5, 10)
+    started = chain.live(c, run, 2)
+    for k in range(2):
+        facts.append(c, "chain_steps", {"run": [run], "chunk": [k], "chain": [started.acquisition], "step": [k], "forks": ["[]"],
+                                        "heads": [json.dumps({"up": 12})], "new_rooms": [0], "frames_at_end": [100 * (k + 1)]})
+    assert chain.live(c, run, 2) is None
+    set_tally([7])  # now 7 looks gained and 5 doesn't
+    assert chain.live(c, run, 2) is None
+
+
+def test_forks_anchors_join_the_run_by_first_sighting(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run, fork = facts.new_run(c, "run"), facts.new_run(c, "fork")
+    with c:
+        c.executemany("INSERT INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, 0)",
+                      [(run, 1, "(0, 0)"), (fork, 1, "(4096, 0)"), (fork, 2, "(10, 10)"), (fork, 3, "None")])
+    assert chain.adopt_anchors(c, run, [fork], 50) == 3
+    assert dict(facts.anchors(c, run)) == {1: None, 2: (10, 10), 3: None}
+
+
+def test_a_chain_keeps_one_emulator():
+    assert chain.emulator() is chain.emulator()
+
+
+def test_a_fork_that_passes_the_goal_hands_it_to_the_step(tmp_path):
+    (tmp_path / "s01" / "f2").mkdir(parents=True)
+    (tmp_path / "s01" / "f2" / "goal.steps").write_bytes(b"\x01\x02")
+    (tmp_path / "s01" / "f2" / "goal.row").write_text("77\n")
+    assert chain.passed_goal(tmp_path, [(40, "s01/f1"), (41, "s01/f2")], "s01") == (41, 77)
+    assert (tmp_path / "s01" / "goal.steps").read_bytes() == b"\x01\x02"
+    assert chain.passed_goal(tmp_path, [(40, "s01/f1")], "s02") is None

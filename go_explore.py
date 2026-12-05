@@ -17,7 +17,6 @@ for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 import argparse
 import ast
 import ctypes
-import pickle
 import dataclasses
 
 import checkpoints
@@ -30,7 +29,6 @@ import shutil
 import sqlite3
 import sys
 import time
-import zlib
 from bisect import bisect_left
 from collections import Counter, deque
 from dataclasses import dataclass, field
@@ -43,7 +41,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
+from explorers import DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -1096,6 +1094,7 @@ def main():
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
                             (run_dir / "goal.state").write_bytes(state)
+                            (run_dir / "goal.row").write_text(f"{archive.rows[passed]}\n")  # a chain fork's pass joins its run
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 for row, b, v in confirm_acquisitions(pending, segment, kept, acquired, archive.rows):

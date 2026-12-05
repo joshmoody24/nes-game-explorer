@@ -28,14 +28,16 @@ labels        a grading lens from the game's RAM (metroid.py), for the viewer; n
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
 hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
-acquisitions  a byte that rose past every value its worker had seen and the run's earlier acquisitions of it while the
-              game ignored input for a while (an item's jingle: explorers.LONG_FREEZE), and held when the game listened again
-              by itself, with the first kept save holding exactly that value (row) and the run's frames then. chain.py
-              decides which bytes count.
+acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
+              (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
+              explorers.LONG_FREEZE), and held when the game listened again by itself, with the first kept save holding
+              exactly that value (row) and the run's frames then; a chain step adds its forks' the same way. counts:
+              whether it counts for a chain (chain.counted judges it once, with the tally of then; NULL until judged).
 chain_steps   one per step of an in-run split chain (chain.py): the acquisition it follows (chain: its acquisitions
               rowid), the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
-              its forks found that the run and the chain's earlier steps hadn't, the run's frames after it, and per
-              direction the steps running its head's forks found none of those (quiet).
+              and rooms its forks found that the run and the chain's earlier steps hadn't, the run's frames after it, and
+              per direction the steps running its head's forks found no such room (quiet).
+chain_places  the places a chain's forks found (their own saves are discarded once a step merges them back).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -80,12 +82,13 @@ TABLES = {
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
-                     "at_frames": "INTEGER"},
+                     "at_frames": "INTEGER", "counts": "INTEGER"},
+    "chain_places": {"run": "INTEGER", "chain": "INTEGER", "place": "TEXT"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "chain": "INTEGER", "step": "INTEGER", "forks": "TEXT",
                     "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT",
                     "new_rooms": "INTEGER"},
 }
-KEYS = {"saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
+KEYS = {"chain_places": "run, chain, place", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin"}
 INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
 

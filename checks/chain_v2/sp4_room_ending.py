@@ -20,7 +20,7 @@ for record in map(json.loads, open(Path("runs/autochain/sp4.jsonl"))):
     places = {bench: {p for run in runs for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (run,))} for bench, runs in forks.items()}
     new_rooms = {bench: chain.rooms(p) - seen_rooms for bench, p in places.items()}
     by_direction = {d: len(new_rooms[bench]) for d, bench in record["heads before"].items() if d in heads.DIRECTIONS}
-    streaks, ended = heads.quiet_streaks(by_direction, streaks)
+    streaks, ended = heads.quiet_streaks(by_direction, streaks, 2)
     print(json.dumps({"step": k, "chain-new places": {b: len(p - seen_places) for b, p in places.items()},
                       "chain-new rooms per direction": by_direction, "would end": ended}), flush=True)
     seen_places |= set().union(*places.values())

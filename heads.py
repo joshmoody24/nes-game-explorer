@@ -10,7 +10,7 @@ the place graph its own.
 - A direction whose pick didn't move (found in its fork's first MOVED_FRAMES, or the same spot as a start) stays: its
   head is raced again (the Long Beam line stood nearly still at the door, and a re-race there won; dropping such heads
   cut it from 6 of 8 sp1 steps to 3: FINDINGS, Dec 5). A pick at the same spot as an earlier one shares it.
-- A direction ends after QUIET_STEPS steps whose head's forks found no chain-new rooms (quiet_streaks). Rooms, not
+- A direction ends after `patience` steps (run.py's chain_patience) whose head's forks found no chain-new rooms (quiet_streaks). Rooms, not
   places: a re-raced head always finds a few new fine-grained places, so in sp4 no direction ever ended.
 """
 from collections import deque
@@ -23,7 +23,6 @@ MOVED_FRAMES = 1000  # a pick its fork found this early is the start again (sp1'
 NEAR_HOPS = 3  # a place this few hops from a start or head is the same spot
 SCREEN_HOPS = 12  # ... and so is one within a screen and this few hops (a hop count alone splits a room into many places)
 SCREEN = (256, 240)
-QUIET_STEPS = 2
 CANDIDATES = 200  # per direction, the furthest holders checked for usability
 
 
@@ -100,9 +99,9 @@ def pick_heads(directions, pool, adjacency, starts, usable, covered=frozenset())
     return picks, stayed
 
 
-def quiet_streaks(new_rooms, streaks):
+def quiet_streaks(new_rooms, streaks, patience):
     """The fair tally: each direction is credited with every chain-new room its head's forks found, shared or not.
     new_rooms: {direction: that count this step}; streaks: {direction: steps running it found none}. Returns the new
     streaks and the directions that end."""
     streaks = {d: streaks.get(d, 0) + 1 if n == 0 else 0 for d, n in new_rooms.items()}
-    return streaks, sorted(d for d, n in streaks.items() if n >= QUIET_STEPS)
+    return streaks, sorted(d for d, n in streaks.items() if n >= patience)

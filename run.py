@@ -17,7 +17,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chain_forks      forks per chain step (default 16), shared over its heads
     chain_frames     frames per chain fork (default 6e6)
     chain_parallel   chain forks run at once (default: all)
-    chain_patience   chain steps finding no new rooms before the chain stops (default 2)
+    chain_patience   chain steps finding no new rooms before the chain stops, or a direction of it ends (default 2)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
@@ -72,24 +72,42 @@ def pin_code(name, ref):
     return code
 
 
-def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
-    """One chunk of the run: go_explore from the pinned code, resuming the run from its facts (the first chunk: from the
-    start state). Its folder (runs/<folder>) keeps its small files. Returns its last metrics line. The chunk's number is
-    also its seed: 2 per chunk number, the focused one odd."""
-    command = ["python", "-u", "go_explore.py", folder, "--minutes", str(settings["chunk_minutes"]), "--seed", str(chunk),
-               "--start-state", settings["start_state"], "--run-id", str(run_id), "--chunk", str(chunk)] + settings["flags"]
-    if chunk > 0:
-        command += ["--resume", str(run_id)]
-    if focus_share:
-        command += ["--focus-share", str(focus_share)]
+def go_explore_command(settings, folder, seed, run_id, generation, *extra):
+    """go_explore for a chunk or a chain fork (chain.py): the run's flags, fading and goal (a pass stops it and leaves
+    goal.steps in its folder), then extra (a flag given again there wins)."""
+    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--start-state", settings["start_state"],
+               "--run-id", str(run_id)] + settings["flags"]
     if settings.get("fade_power"):
         command += ["--fade-power", str(settings["fade_power"]), "--generation", str(generation)]
     if settings.get("goal"):
         command += ["--stop-when", settings["goal"]]
+    return command + list(extra)
+
+
+def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
+    """One chunk of the run: go_explore from the pinned code, resuming the run from its facts (the first chunk: from the
+    start state). Its folder (runs/<folder>) keeps its small files. Returns its last metrics line. The chunk's number is
+    also its seed: 2 per chunk number, the focused one odd."""
+    extra = ["--minutes", str(settings["chunk_minutes"]), "--chunk", str(chunk)]
+    if chunk > 0:
+        extra += ["--resume", str(run_id)]
+    if focus_share:
+        extra += ["--focus-share", str(focus_share)]
+    command = go_explore_command(settings, folder, chunk, run_id, generation, *extra)
     subprocess.run(command, cwd=code, stdout=subprocess.DEVNULL, check=False)  # stderr passes through
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
     return json.loads((RUNS / folder / "metrics.jsonl").read_text().splitlines()[-1])
+
+
+def chain_step(code, name, run_id, chunk, folder, generation):
+    """A chain step (chain.py) from the pinned code, like a chunk: its summary, or None when no chain is live."""
+    summary = RUNS / folder / "step.json"
+    summary.unlink(missing_ok=True)
+    subprocess.run([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation)], cwd=code, check=False)
+    if not summary.exists():
+        sys.exit(f"{folder}: the chain step didn't finish")
+    return json.loads(summary.read_text())
 
 
 def discoveries(run_id, count_records, chunks):
@@ -141,10 +159,12 @@ def run(name):
         chunk = chunks_done(run_id) + 1
         number, focused = divmod(chunk, 2)
         if focused:
-            import chain
-            summary = chain.step(connect(), run_id, chunk, settings, code, f"{name}/s{number:02d}", state["generation"])
+            folder = f"{name}/s{number:02d}"
+            summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
                 print(f"chain step {number}: {json.dumps(summary)}", flush=True)
+                if passed_goal(folder):
+                    return finish(code, name, settings, folder)
                 continue
         if focused and not settings.get("focus_share"):
             chunk, number, focused = chunk + 1, number + 1, 0
