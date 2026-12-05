@@ -35,7 +35,7 @@ def batches(rows):
 
 
 def copy_trip(source, run, target):
-    """The facts of run's live saves in TRIP and the saves their routes start from, into a new facts file target: small
+    """The facts of run's live saves in TRIP and the saves their routes and histories need, into a new facts file target: small
     enough for go_explore.archive_from_facts, which reads a whole run."""
     rooms = {row: (y, x) for row, y, x in source.execute(
         "SELECT row, map_y, map_x FROM labels WHERE run = ? AND area = 0 AND game_mode = 3", (run,))}
@@ -44,11 +44,11 @@ def copy_trip(source, run, target):
         f"SELECT row FROM states WHERE run = ? AND row IN ({','.join('?' * len(chunk))})", (run, *chunk))]
     columns = list(facts.TABLES["saves"])
     saves, wanted = {}, set(live)
-    while wanted:  # routes: each save's route_from, back to the start
+    while wanted:  # each save's route_from (its route) and the save it replaced (its history), back to the start
         for chunk in batches(wanted):
             for values in source.execute(f"SELECT {', '.join(columns)} FROM saves WHERE run = ? AND row IN ({','.join('?' * len(chunk))})", (run, *chunk)):
                 saves[values[1]] = values
-        wanted = {s[columns.index("route_from")] for s in saves.values()} - set(saves) - {None}
+        wanted = {s[columns.index(c)] for s in saves.values() for c in ("route_from", "replaces")} - set(saves) - {None}
     connection = facts.connect(target)
 
     def put(table, rows):
