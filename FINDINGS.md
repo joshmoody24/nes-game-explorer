@@ -2733,3 +2733,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Challenge to the direction: the tracking fix alone raised plain's ladder ~2.5 -> ~9 and power-on shaft passes
   0/4 -> 1/4; the shaft wall may have been mostly fake novelty. Next: a <10-minute race, depth 1 (fixed) vs plain
   on the two fixed snapshots where plain climbs, scored gapless, compared within snapshot.
+- **Depth-first works (c70f63c; --depth 1 --patience 200; chains are a front of the last 8 finds, only new places
+  start or refill a chain; fixed tracking; gapless ladder, 5M-frame forks):** race 1 (snapshots fixed-pre-23/24):
+  plain 8, 13, 17, 19 (mean 14.2) vs depth 23, 25, 30, 35 (mean 28.2; p 0.03), through the shaft 0/4 vs 2/4. Race 2
+  (fresh seeds, fixed-pre-21/23/24): plain 0, 0, 13, 13, 15, 15 (mean 9.3) vs depth 0, 20, 26, 26, 30, 37 (mean 23.2;
+  p 0.05), through 0/6 vs 2/6. Pooled: ~2.3x the climb, 4/10 vs 0/10 through, and depth never lost a within-snapshot
+  pairing (one 0-0 tie on the stuck snapshot 21). Josh's prior was right; the earlier nulls were broken experiments
+  (code on the wrong branch; better visits kept chains alive forever; chains as piles; fake corridor novelty).

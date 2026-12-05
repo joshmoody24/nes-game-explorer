@@ -51,3 +51,9 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
 - **Profiling fixes** (Dec 1-2). The choice draw rebuilt a 1M-entry sum every pick (~5 ms), the route tree doubled every
   chunk (16 GB of a 9 GB checkpoint), checkpoints recompressed compressed states: the unit's resume went from 56 s /
   7.8 GB to 26 s / 4.1 GB. FINDINGS "Memory and speed bugs found by profiling".
+- **Depth-first search climbs the first shaft** (Dec 4, Josh's idea). A worker whose try finds a new place keeps trying
+  from its newest finds (a front of 8), giving up only after 200 tries in a row find nothing new. From snapshots stuck
+  below the first shaft, 5M-frame forks climbed ~2.3x higher than plain and got through the shaft in 4/10 forks vs 0/10
+  (--depth 1 --patience 200, c70f63c). Needed first: the two position-tracking fixes (falls, respawn), which removed
+  the fake corridor copies that fed chains endless false novelty.
+
