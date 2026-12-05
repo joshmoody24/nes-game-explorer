@@ -2919,3 +2919,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   ~1.5K places gen9 knew but the snapshot doesn't (Norfair row 14 and Brinstar row 7, off the trip), so part of the
   attention goes there. Holding missiles as a place byte (4217) made armed tries rarer (1%): missiles change all the
   time, so unarmed variants of every place flood the archive.
+- **Climbers spend their missiles (Dec 5, `python -m checks.reddoor_spend`, replays of the skill-test forks' top saves):**
+  all 47 saves that climbed 16 px or more above an armed start had spent missiles first; 33 held 0 at the end, the rest
+  2-4. The first missile went 5-31% of the way along most routes (73-92% in one fork), well before the climb. The 4
+  steps up to each first drop: SELECT 40, B or B+direction 54, A/A+direction 94 (SELECT switches to missiles; a
+  later B fires one).
+- **Frugal diagnostic (branch frugal-diagnostic, never merged: --frugal 4217:5 keeps only saves still holding 5
+  missiles, a hand-named byte; thinkpad, fresh archive from the two armed rungs, 1M frames per fork, 16 forks per arm):**
+  main: armed gapless rungs above the start 0 in 16/16 forks (highest rung 11 once). Frugal: gapless 15, 15, 3, 3, 2
+  and 0 in 11 forks (mean 2.4); highest rung 25, 15, 15, 15, 14, 13, 13 and 0 in 9; 2 of 16 climbed a full map row while
+  armed. Door 0/16 for both. Keeping only unspent saves lets armed lineages climb at all; the effect is real but
+  small in 1M frames. Next: a generic per-spendable frugal branch (coordinator to design).
