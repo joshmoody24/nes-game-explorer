@@ -2979,3 +2979,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (770 on 13/20). Next: 8 x 30M from rung-pickup2, then a generic "new layer at each acquisition" inside a run.
 - **gen10 not launched:** the 10-minute hook's reviewer refused the JOSH_APPROVED marker twice (it reads the marker as
   part of the command), so the approved baseline run is waiting for Josh to start it or reword the hook.
+- **Hand-chained fresh layers (Dec 5, ~04:00; one-save archives, gen9's hoard lists and tally, main code, 8 x 6M per
+  step, reddoor.py chain):** pickup (gen9 row 1,801,518, 22 energy) -> fork s13 (12M) at (8,13) y -1335 -> chain-s13
+  best -1542 -> chain-2 -1670 -> chain-3 -1736 at (6,13)/(6,11) -> chain-4 -1958 at (5,11) -> chain-5: no armed save
+  left of the shaft's left edge (x 2048); every armed save above y -1900 holds 1 energy. The door room starts at y
+  -2161. The only armed save near the top with energy >= 20 (chain-4 s4, y -1684, 93 energy) keeps 1-2 saves per 6M
+  fork (unusable head). Stall at (10,22) (y -758) for 10 of 12 first-step forks: the dead end east of the pickup;
+  the 2 climbers turned west to column 13, crossing at (11,13) with B+RIGHT+A.
+- **In-run layers (--layers, branch layers):** v1 (any hoarded byte +2 to a new best) fired 39-73 per 6M fork, v2
+  (gained-kind) 26-63, v3 (rarer half of gained) 9-21; v3 on the pre-pickup bench: 4/8 forks took the missiles (main
+  7/8), armed rungs above the floor 0 x6, 6, 20 (main 0, 0, 6 x5, 7). Junk gained bytes (1286-1386, likely block or
+  door state) are as rare as items.
