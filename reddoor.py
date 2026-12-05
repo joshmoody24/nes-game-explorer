@@ -71,7 +71,9 @@ def copy_trip(source, run, connection, copy, whole):
     trip = [row for row, room in rooms.items() if whole or (room[0] == 0 and room[1:] in TRIP)]
     live = [row for chunk in batches(trip) for (row,) in source.execute(
         f"SELECT row FROM states WHERE run = ? AND row IN ({','.join('?' * len(chunk))})", (run, *chunk))]
-    saves, wanted = {}, set(live)
+    # Every save in those rooms, not just the live ones: the run knew their places (a retired save's place is known, not
+    # new), and without them forks found ~1.7K of gen9's places "new" in 5M frames (audit, Dec 4 ~23:30).
+    saves, wanted = {}, set(trip)
     while wanted:  # each save's route_from (its route) and the save it replaced (its history), back to the start
         for chunk in batches(wanted):
             for row, route_from, replaces in source.execute(
