@@ -2794,3 +2794,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Past gen6 (99) and earlier generic runs; same wall as all generic runs. A Norfair game-over copy (respawn filed at
   the run's start frame) duplicated much of Brinstar/Norfair from ~206M frames on (branch copies, "Respawn copies"),
   so later chunks partly re-explored familiar rooms. Not continued: next full run waits on the teleport fix.
+- **Audit (Dec 4, ~20:50 MST).** Top points: (1) a teleport rule that snaps on every room load could glue look-alike
+  rooms together for good (dead reckoning then agrees with the wrong anchor, so it's never flagged): keep the
+  within-a-screen gate for ordinary room loads, snap ungated only when dead reckoning has nothing to say, keep
+  nothing until an unknown landing is placed; replay-measure wrong snaps first. Acting: sent to the copies agent.
+  (2) The red-door bench is built from gen9, which holds the second copy: use only saves from before the copy
+  (or drop lineages through the bad landing), add one untrimmed arm, record the clean row range. Acting: sent to the
+  reddoor agent. (3) The wall is the Nov 25 wall; that day's generic answer (a new layer when a learned hoard byte
+  sets a record, Long Beam at 176 s) is the first candidate to race. Acting: next, after the baseline. (4) Dropped
+  quietly: the listen branch was never raced; `died` reads Metroid's GAME_OVER and drives the death-count rule;
+  --loop-close changed meaning on the copies branch. (5) facts-db's plan to drop checkpoints breaks bench snapshots:
+  sent to the storage agent with a snapshot-resume test. (6) Guards: keep the red-door bench as a permanent wall
+  run before every full run; no fix enters a full run without a race or replay check.

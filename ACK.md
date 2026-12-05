@@ -66,3 +66,5 @@ move to the bottom with the date.
     rooms at chunk 0, the shaft coin flip).
 - Dec 4: relearn the hoard list every 250 frames per place (was 50).
 - Dec 4: no bespoke height heuristic from nudges (Josh's call).
+- **Dec 4: "keep a save only where inputs do something" (branch listen) not raced yet.** Single 15M runs were too
+  noisy; parked behind the teleport fix and the red-door bench. Will race on fixed snapshots before the next full run.
