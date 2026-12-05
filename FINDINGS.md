@@ -2769,3 +2769,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   misses most deaths (a 50-step try rarely idles 30 steps); most general threshold-free form: a place's chance of
   finding new ground, or better fix the cause: don't keep saves where inputs do nothing. Acted on: focused-chunk
   logging; the "inputs do nothing" fix is next, raced on the bench before any full run. Funnel branch parked.
+- **"Inputs do nothing" saves (branch listen; power-on, seed 3, 15M frames, thinkpad):** keeping a save only where two
+  different 4-step inputs leave different memory: chain deaths 4.7% (vs 18% for the death-count rule) but only 33K
+  tries in the budget (the probes ate ~70%), 9 rooms. Probing only on frozen-looking steps (6683535): deaths 18%,
+  58K tries, 13 rooms. Single 15M power-on runs are too noisy to judge (identical code gave 9 and 14 rooms): next
+  test on the fixed snapshots with several forks. Not merged.
+- **gen9 (12de7a7, depth-first + death-count rule):** chunk 1 (main + focused) 104 rooms by the run's count, 102 by
+  labels, 301M frames: past gen6's 99. Stopped twice on the 80 GB runs/ cap; deleted gen8, gen5, gen7, the
+  old-tracking snapshots (pre-shaft-11..14, shaft-stuck) and their runs (Josh: past data is disposable while
+  iterating). Running again.
