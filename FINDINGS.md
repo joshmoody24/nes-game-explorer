@@ -3003,3 +3003,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   save among the latest 200 new places; every chain restarts from it.** Pre-pickup bench, thinkpad, 8 x 6M: armed rungs
   above the floor 0, 0, 0, 2, 2, 2, 6, 6 (main on the unit: 0, 0, 6 x5, 7); door 0/8; 7/8 forks took the missiles.
   No gain: on a clock, the newest frontier is usually not the armed climb.
+- **Freeze layers (--freeze-layers, worker-side, branch layers 0bd5c5b..):** an acquisition is a watched byte rising
+  past the run's best-at-start on a step where two different 4-step inputs leave at most 4 bytes apart and the
+  picture holds still; watched = the rarer-changing half of gained-kind hoarded bytes. Without the picture test door
+  scrolls fired (483 per 2M frames, 15 layers); without the rarity cut, counters (1921, 4524) fired 40-66 per 2M
+  frames at game overs. Pre-pickup bench, thinkpad, 8 x 6M: armed rungs above the floor 0, 4, 6, 6, 6, 6, 7, 7 (main on
+  the unit 0, 0, 6 x5, 7); 7/8 took the missiles (main 7/8); door 0/8; acquisitions 1-159 per fork, mostly the pickup's
+  bytes (4218, 4230, 4233: once per lineage that takes it) and 4491/4510 (second missile tank in fork s1: 151), plus
+  rare 1285/1286/1320-1322/1386. Layers 1-4 deep. Same as main in 6M frames: the climb from row 11 happens later (the
+  rung-pickup2 forks needed ~8-12M frames from the pickup).
