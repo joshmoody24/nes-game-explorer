@@ -106,22 +106,17 @@ def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_p
     assert chain.live(c, run, 2).heads == {d: 40 for d in chain.DIRECTIONS}  # a byte new to the haul replaces a live chain
 
 
-def test_an_acquisition_counts_once_a_save_holds_it_past_a_room_load():
+def test_an_acquisition_waits_for_the_first_kept_save_holding_exactly_its_value():
     from types import SimpleNamespace
     import go_explore
     memory = lambda value: np.array([0, value])
     rows = list(range(100, 110))
-    unconfirmed, acquired = {}, {}
-    # the pickup's try: saves at steps 5 (before any room load) and 9 (after one at step 7)
-    pickup = SimpleNamespace(acquired=[(1, 16)], room_loads=[7])
-    assert go_explore.confirm_acquisitions(unconfirmed, pickup, [(1, 5, memory(16)), (2, 9, memory(16))], acquired, rows) == [(101, 1, 16)]
-    # a door's state: reset by the room load, it waits, and a later try's save holding it past a room load counts it
-    door = SimpleNamespace(acquired=[(1, 78)], room_loads=[7])
-    assert go_explore.confirm_acquisitions(unconfirmed, door, [(3, 5, memory(78)), (4, 9, memory(0))], acquired, rows) == []
-    assert unconfirmed == {(1, 78): 103}
-    later = SimpleNamespace(acquired=[], room_loads=[2])
-    assert go_explore.confirm_acquisitions(unconfirmed, later, [(5, 1, memory(78))], acquired, rows) == []  # before its load
-    assert go_explore.confirm_acquisitions(unconfirmed, later, [(5, 4, memory(78))], acquired, rows) == [(103, 1, 78)]
+    pending, acquired = set(), {}
+    pickup = SimpleNamespace(acquired=[(1, 16)])  # its try kept no save holding it
+    assert go_explore.confirm_acquisitions(pending, pickup, [(1, 5, memory(0))], acquired, rows) == []
+    later = SimpleNamespace(acquired=[])
+    assert go_explore.confirm_acquisitions(pending, later, [(2, 9, memory(20)), (3, 7, memory(16))], acquired, rows) == [(103, 1, 16)]
+    assert pending == set()
 
 
 def test_a_fork_route_leads_into_the_run_it_resumed(tmp_path):

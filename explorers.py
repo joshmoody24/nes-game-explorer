@@ -241,7 +241,6 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
-    room_loads: list = None  # the steps a room load began
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
 
@@ -354,7 +353,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # An acquisition (an item, a tank): a byte rising past anything seen while the game ignores input (its jingle) for
     # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
-    room_loads = []  # steps where the camera jumped (a room load)
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     changed = None
     found, progress, gaps = {}, Progress(), []
@@ -449,7 +447,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             settled = False
             if room_load(previous_scroll, scroll):
                 settling = SETTLE_STEPS
-                room_loads.append(step)
             elif settling:
                 settling -= 1
                 settled = not settling
@@ -534,7 +531,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquired = acquired
-    segment.room_loads = room_loads
     segment.respawned_at = respawned_at
     return segment
 

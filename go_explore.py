@@ -436,28 +436,21 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def confirm_acquisitions(unconfirmed, segment, kept, acquired, rows):
+def confirm_acquisitions(pending, segment, kept, acquired, rows):
     """
-    Acquisitions that now count: [(row of the first save holding it, byte, value)]. One counts once a kept save holds
-    exactly the new value after a room load in its try: an item carries across rooms, a door's or block's state resets.
-    The pickup's own try usually ends in its jingle, and the saves after it are rarely kept (old places), so the check
-    is any later kept save, not only the pickup's lineage. unconfirmed: {(byte, value): row of the try's first kept save
-    holding it}; kept: [(archive index, step of the try, memory)] of the try's kept saves.
+    Acquisitions to note: [(row of the first kept save holding it, byte, value)]. The pickup's own try often keeps no
+    save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
+    the first kept save of any later try holding exactly the new value (bits of another item would differ).
+    kept: [(archive index, step of the try, memory)] of the try's kept saves.
     """
-    fresh = {b: v for b, v in segment.acquired or () if v > acquired.get(b, -1)}
-    for b, v in fresh.items():
+    pending |= {(b, v) for b, v in segment.acquired or () if v > acquired.get(b, -1)}
+    found = {}
+    for b, v in sorted(pending):
         holders = [(step, rows[i]) for i, step, memory in kept if memory[b] == v]
-        if holders and (b, v) not in unconfirmed:
-            unconfirmed[(b, v)] = min(holders)[1]
-    loaded = min(segment.room_loads or (), default=math.inf)
-    confirmed = {}
-    for (b, v), row in list(unconfirmed.items()):
-        if v <= acquired.get(b, -1):
-            del unconfirmed[(b, v)]
-        elif any(step > loaded and memory[b] == v for _, step, memory in kept):
-            confirmed[b] = max(confirmed.get(b, (-1, None)), (v, row))
-            del unconfirmed[(b, v)]
-    return sorted((row, b, v) for b, (v, row) in confirmed.items())
+        if holders and v > acquired.get(b, -1):
+            found[b] = (v, min(holders)[1])
+    pending -= {(b, v) for b, v in pending if v <= max(acquired.get(b, -1), found.get(b, (-1,))[0])}
+    return sorted((row, b, v) for b, (v, row) in found.items())
 
 
 def adopt_anchor(archive, look, origin):
@@ -1062,7 +1055,7 @@ def main():
 
     # Acquisitions (explorers.explore): the highest noted per byte.
     acquired = dict(connection.execute("SELECT byte, max(value) FROM acquisitions WHERE run = ? GROUP BY byte", (run,)).fetchall())
-    unconfirmed = {}  # see confirm_acquisitions
+    pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
     # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
@@ -1108,7 +1101,7 @@ def main():
                             (run_dir / "goal.state").write_bytes(state)
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
-                for row, b, v in confirm_acquisitions(unconfirmed, segment, kept, acquired, archive.rows):
+                for row, b, v in confirm_acquisitions(pending, segment, kept, acquired, archive.rows):
                     acquired[b] = v
                     journal.acquired(row, b, v, frames)
                 new_places = outcomes.count("new")
