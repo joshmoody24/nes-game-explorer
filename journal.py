@@ -127,14 +127,16 @@ class Journal:
             for table in written:
                 rows = self.rows[table]
                 names = columns[table]
-                self.connection.executemany(f"INSERT OR IGNORE INTO {table} (" + ", ".join(f'"{n}"' for n in names)
+                # Two saves or tries on one row is a numbering bug: fail. Anchors resumed from the facts are logged again.
+                insert = "INSERT" if table in ("saves", "tries") else "INSERT OR IGNORE"
+                self.connection.executemany(f"{insert} INTO {table} (" + ", ".join(f'"{n}"' for n in names)
                                             + f") VALUES ({', '.join('?' * len(names))})", rows)
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
                 self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                         (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
-        self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()
         self.unlabeled.clear()

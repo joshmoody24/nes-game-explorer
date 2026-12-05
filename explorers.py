@@ -103,7 +103,8 @@ def picture_place(history, gray, settings):
     return screen_place(history, gray, settings)
 
 
-SCROLL_RANGE = (512, 480)  # the picture chip scrolls over two name tables each way: 2 x 256 wide, 2 x 240 tall
+SCREEN_SIZE = (256, 240)  # px of one name table
+SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
 
 
 @functools.cache  # Settings is frozen: parsed once, not every step
@@ -127,7 +128,7 @@ def world_position(camera, scroll, memory, settings):
     on_screen = [int(memory[int(b)]) for b in settings.player_bytes.split(",") if b][:2]
     if settings.player_x_scrolled:
         scrolled = [True, not settings.player_y_screen]
-        on_screen = [(v - s) % r if on else v for v, s, r, on in zip(on_screen, scroll, (256, 240), scrolled)]
+        on_screen = [(v - s) % r if on else v for v, s, r, on in zip(on_screen, scroll, SCREEN_SIZE, scrolled)]
     return tuple(c + o for c, o in zip(camera, on_screen + [0] * (2 - len(on_screen))))
 
 
@@ -167,6 +168,10 @@ def moved(position, previous_scroll, scroll, block):
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
 
 
+def within_a_screen(a, b):
+    return all(abs(p - q) <= size for p, q, size in zip(a, b, SCREEN_SIZE))
+
+
 def recognise(anchors, noted, look, position, scroll, settled, lost):
     """Dead reckoning checked against looks, at a settle (SETTLE_STEPS after a camera jump: a door, an elevator, a
     respawn, any teleport) or a stop (the camera still SETTLE_STEPS steps): (position, lost) after seeing look.
@@ -183,7 +188,7 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
         return (tuple(o + s for o, s in zip(origin, scroll)), False) if origin not in ((), None) else (position, True)
     if origin == ():
         noted[look] = anchors[look] = here
-    elif origin is not None and all(abs(o - h) <= SCREEN for o, h in zip(origin, here)):
+    elif origin is not None and within_a_screen(origin, here):
         return (tuple(o + s for o, s in zip(origin, scroll)) if settled else position), False
     elif origin is not None:
         noted[look] = anchors[look] = None
@@ -397,7 +402,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale = 0
         else:
             stale += 1
-        if changed is not None:
+        if changed is not None and not (scrolling and lost):  # a lost try's room is a guess: its records would land in the wrong room
             # Records need a room-sized grouping to pile up (PROGRESS_RECORDS per room): a scrolling place's screen, not
             # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
             room = room if scrolling else room_of(place)

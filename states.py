@@ -25,7 +25,15 @@ MAGIC = b"\x28\xb5\x2f\xfd"
 
 _connection = None
 _lock = threading.Lock()
-_decompressors = {0: zstd.ZstdDecompressor()}
+
+
+class _Decompressors(threading.local):
+    """Each thread's own: one decompressor shared by the viewer's threads crashed it (zstd contexts aren't thread-safe)."""
+    def __init__(self):
+        self.by_dictionary = {0: zstd.ZstdDecompressor()}
+
+
+_decompressors = _Decompressors()
 
 
 def use(connection):
@@ -45,11 +53,12 @@ def unpack(packed):
     if packed[:4] != MAGIC:
         return zlib.decompress(packed)
     number = zstd.get_frame_parameters(packed).dict_id
-    if number not in _decompressors:
+    mine = _decompressors.by_dictionary
+    if number not in mine:
         data = _database().execute("SELECT data FROM dictionaries WHERE id = ?", (number,)).fetchone()
         assert data, f"state packed with dictionary {number}, which isn't in the database"
-        _decompressors[number] = zstd.ZstdDecompressor(dict_data=zstd.ZstdCompressionDict(data[0]))
-    return _decompressors[number].decompress(packed)
+        mine[number] = zstd.ZstdDecompressor(dict_data=zstd.ZstdCompressionDict(data[0]))
+    return mine[number].decompress(packed)
 
 
 class _Packer:
@@ -87,7 +96,6 @@ class _Packer:
         with _database() as connection:
             connection.execute("INSERT OR IGNORE INTO dictionaries (id, trained_at, data) VALUES (?, ?, ?)",
                                (dictionary.dict_id(), facts.now(), dictionary.as_bytes()))
-        _decompressors[dictionary.dict_id()] = zstd.ZstdDecompressor(dict_data=dictionary)
         self._adopt(dictionary)
 
 

@@ -26,7 +26,7 @@ retirements   a save beaten at its place, superseded as a record, or pruned at a
 labels        a grading lens from the game's RAM (metroid.py), for the viewer; never read by the explorer.
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
 hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
-anchors       looks adopted as room anchors (explorers loop closure), in order; origin None marks one found ambiguous.
+anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -41,6 +41,8 @@ import os
 import socket
 import sqlite3
 import subprocess
+import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -93,6 +95,19 @@ def connect(file=DATABASE, check_same_thread=True):
         for name, on in INDEXES.items():
             connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     return connection
+
+
+CHECKPOINT_WAIT_SECONDS = 5
+
+
+def fold_write_ahead_log(connection):
+    """Folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file). A reader mid-read
+    (the viewer) blocks that: wait a few seconds, not connect's 10 minutes, and leave it to the next write."""
+    file = connection.execute("PRAGMA database_list").fetchone()[2]
+    with closing(sqlite3.connect(file, timeout=CHECKPOINT_WAIT_SECONDS)) as impatient:
+        busy, pages, _ = impatient.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if busy:
+        print(f"WAL checkpoint busy: wal still {pages} pages", file=sys.stderr, flush=True)
 
 
 def used_bytes(connection):

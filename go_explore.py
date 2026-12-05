@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies, world_position
+from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, place_of_state, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
@@ -66,12 +66,11 @@ class Archive:
     """
     places: list = field(default_factory=list)
     states: Store = None  # each save's packed state (states.py), b"" once retired
+    states_compressed: bool = True  # tells checkpoint readers the states are packed (older checkpoints kept them raw)
     times_chosen: Column = field(default_factory=Column)
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    # Each visit's save state, packed (states.py: 21 KB -> 0.6 KB; 300K+ saves didn't fit the memory cap raw).
-    states_compressed: bool = True
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     supplies: list = field(default_factory=list)  # see explorers.supplies
@@ -95,7 +94,7 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
-    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (loop closure)
+    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
@@ -434,10 +433,16 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
 
 
 def adopt_anchor(archive, look, origin):
-    """First sighting wins, but a look found ambiguous (None: seen far from its first sighting) stays ambiguous."""
-    if look not in archive.anchors or (origin is None and archive.anchors[look] is not None):
-        archive.anchors[look] = origin
-        archive.anchor_log.append((look, origin))
+    """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a screen
+    from the one kept (it saw the look before syncing), stays ambiguous."""
+    if look not in archive.anchors:
+        adopted = origin
+    elif archive.anchors[look] is not None and (origin is None or not within_a_screen(archive.anchors[look], origin)):
+        adopted = None
+    else:
+        return
+    archive.anchors[look] = adopted
+    archive.anchor_log.append((look, adopted))
 
 
 def resumed_archive(run_names, settings, emulator, firsts=(0,), run=None, fork=False):
@@ -566,7 +571,8 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
     States stay where they are in the facts, read when explored from.
     focus_share: only the live saves in this share of rooms by latest find (Archive.room_order), counting rooms that
-    hold live saves (a focused chunk, run.py); the other live saves are left out, neither retired nor known.
+    hold live saves (a focused chunk, run.py); the other live saves are known without a state, not retired (finding
+    their places again isn't new).
     fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
     """
     query = lambda sql: connection.execute(sql, (run,)).fetchall()
@@ -610,7 +616,6 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
             activity += 1
             order.pop(room_of(place[row]), None)
             order[room_of(place[row])] = activity
-    left_out = set()
     if focus_share:
         held = {room_of(place[row]) for row in candidates}
         rooms = [r for r in held if r not in order] + [r for r in order if r in held]  # rooms without a new place: oldest
@@ -626,7 +631,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     live = [row for row in candidates if position_of[row] in kept]
     live_set = set(live)
 
-    archive = Archive(states=Store(connection), run=fork or run)
+    archive = Archive(states=Store(connection), run=fork or run, next_row=max(saves, default=-1) + 1)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = saved_tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
     for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):
@@ -668,7 +673,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
         route_from, tail = s["route_from"], s["tail"]
         lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[route_from] if route_from is not None else 0) + len(tail))
     for row in saves:
-        if row not in live_set and row not in left_out:
+        if row not in live_set:
             held = carried(stored_supplies(saves[row]), entries(hoardings.get(saves[row]["hoarding"], current)), entries(current))
             archive.remember(place[row], (held, lengths[row]))
     return archive
