@@ -62,13 +62,20 @@ def teleported(connection, run, row, positions):
     """Whether row's lineage in run jumped more than TELEPORT between a save and its parent."""
     if run not in positions:
         positions[run] = {r: (x, y, p) for r, x, y, p in connection.execute("SELECT row, x, y, parent FROM saves WHERE run = ?", (run,))}
-    saves = positions[run]
-    while row in saves:
+    saves, memo = positions[run], positions.setdefault(("memo", run), {})
+    walked = []
+    found = False
+    while row in saves and row not in memo:
+        walked.append(row)
         x, y, parent = saves[row]
         if parent in saves and x is not None and saves[parent][0] is not None and abs(x - saves[parent][0]) + abs(y - saves[parent][1]) > TELEPORT:
-            return True
+            found = True
+            break
         row = parent
-    return False
+    found = found or memo.get(row, False)
+    for r in walked:
+        memo[r] = found
+    return found
 
 
 def route(rows, row):
