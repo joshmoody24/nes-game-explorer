@@ -47,3 +47,16 @@ def test_a_chain_keeps_only_its_newest_finds():
     for k in range(1, 20):
         chains.result(0, from_chain=True, ground=[("scroll", 0, 0, k, 0)])
     assert chains.of[0].places == [("scroll", 0, 0, k, 0) for k in range(20 - FRONT, 20)]
+
+
+def test_a_place_that_keeps_killing_leaves_the_front():
+    from chains import DEATH_TRAP
+    chains = Chains(1, patience=100)
+    chains.result(0, from_chain=False, ground=[A])
+    chains.result(0, from_chain=True, ground=[B], start=A)
+    for _ in range(DEATH_TRAP):
+        chains.result(0, from_chain=True, ground=[], start=B, died=True)
+    assert chains.of[0].places == [A]
+    for _ in range(DEATH_TRAP):
+        chains.result(0, from_chain=True, ground=[], start=A, died=True)
+    assert chains.of[0] is None  # every place a death trap: the chain ends

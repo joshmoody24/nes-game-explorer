@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from places import is_record
 
 FRONT = 8  # the places a chain tries from: its newest finds
+DEATH_TRAP = 3  # a place a chain's tries died at this many times without finding anything leaves the front
 
 
 @dataclass
@@ -20,6 +21,7 @@ class Chain:
     places: list = field(default_factory=list)  # in the order found
     misses_left: int = 0
     tries: int = 0
+    deaths: dict = field(default_factory=dict)  # place -> chain tries from it that died finding nothing
 
 
 class Chains:
@@ -40,8 +42,10 @@ class Chains:
             return None
         return min(rows, key=lambda row: times_chosen[row])
 
-    def result(self, worker, from_chain, ground):
-        """A try finished. from_chain: it started from this worker's chain; ground: the map places it found or bettered."""
+    def result(self, worker, from_chain, ground, start=None, died=False):
+        """A try finished. from_chain: it started from this worker's chain, at place start; ground: the new map places it
+        found; died: it ended in a game over. A person stops retrying a spot that keeps killing them: in gen8's first
+        chunk 86% of chain tries died, at newest finds made in the moments before a death (FINDINGS "Death traps")."""
         ground = [place for place in ground if not is_record(place)]
         chain = self.of[worker]
         if chain is None:
@@ -56,7 +60,11 @@ class Chains:
             chain.misses_left = self.patience
         else:
             chain.misses_left -= 1
-            if chain.misses_left <= 0:
+            if died and start in chain.places:
+                chain.deaths[start] = chain.deaths.get(start, 0) + 1
+                if chain.deaths[start] >= DEATH_TRAP:
+                    chain.places = [p for p in chain.places if p != start]
+            if chain.misses_left <= 0 or not chain.places:
                 self._end(worker)
 
     def _end(self, worker):

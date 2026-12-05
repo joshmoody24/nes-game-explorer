@@ -1029,7 +1029,8 @@ def main():
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
                 if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"])
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
+                                  archive.places[segment.start], segment.died)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
