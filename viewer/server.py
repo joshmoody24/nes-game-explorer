@@ -23,6 +23,9 @@ from viewer.pictures import Pictures
 
 PORT = int(os.environ.get("VIEWER_PORT", 8765))
 PAGE = Path(__file__).with_name("index.html")
+# A real map of Metroid's rooms, drawn faintly under the discovered map (a grading lens). Kept out of git: it carries
+# someone else's copyright, so it is only served when the machine has it.
+REFERENCE_MAP = Path("cache/reference-map.png")
 
 
 def connect():
@@ -89,6 +92,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/summary": lambda: (summary(number("run"))[0], "application/json+gzip"),
             "/api/tries": lambda: (summary(number("run"))[1], "application/octet-stream+gzip"),
             "/api/version": lambda: as_json(version(number("run"))),
+            "/api/reference-map": lambda: (REFERENCE_MAP.read_bytes() if REFERENCE_MAP.exists() else None, "image/png"),
             "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_runs(connect(), number("run"))[-1])),
             "/api/tile": lambda: (self.pictures.tile(number("run"), number("row")), "image/png"),
             "/api/cell": lambda: as_json(queries.saves_in_cell(connect(), number("run"), number("x"), number("y"))),
