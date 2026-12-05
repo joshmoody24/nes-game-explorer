@@ -213,7 +213,11 @@ def chain(name, bench_name, fork, row):
         connection.execute("INSERT INTO saves (run, row, chunk, place, x, y, generation, tail, supplies, hoarding) VALUES (?, 0, 0, ?, ?, ?, 0, ?, ?, ?)",
                            (copy, place, x, y, b"", np.array(held, "<f8").tobytes(), hoarding))
         connection.execute("INSERT INTO states (run, row, state) VALUES (?, 0, ?)", (copy, zlib.compress(state)))
-    floor = SCORES["red-door"](emulator.view(state))
+    from metroid import MAP_Y, ROOM_Y
+    view = emulator.view(state)
+    floor = SCORES["red-door"](view)
+    if floor is None:  # not holding the haul the grading watches (or outside Brinstar): its height as floor
+        floor = (12 * 240 - int(view[MAP_Y]) * 240 - int(view[ROOM_Y])) // 16
     out = RUNS / "bench" / name
     out.mkdir(parents=True)
     (out / "rooms.json").write_text(json.dumps([]))
