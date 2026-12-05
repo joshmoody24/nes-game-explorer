@@ -6,6 +6,13 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 5: red-door arms dropped, none beat main** (branch richer-control a90fb6b, frugal-chains 26b3bc7; details in
+  FINDINGS there). Kit pool; places counting missiles (held, max); "richer" chain ground (old, and controllable-only);
+  frugal chains (4 versions); hoard list = controllable spendables only; haul pool; haul layer (a place bit for
+  holding the run's best of a rare controllable byte); death-trap rule off (chains 200-758 tries but 71% of their
+  tries died, reached the top a third as often). Kept: the controllable-spendable detector, the red-door bench tools
+  and proxy. Also corrected: "climbers spend missiles" was confounded (main hadn't hoarded missiles in those tests).
+
 ## Acknowledged
 - Dec 5 (Josh: "Ok to all"):
   - **--room-yield deleted** (a room's saves weigh by new saves per try started there, to write off the finished
