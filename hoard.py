@@ -122,10 +122,15 @@ def spendables(tally):
     return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
 
 
+SPENT_LIKE_SMALL = 0.9  # a spendable's small share, loosened: gen13's missiles fell to 0.942 through a bad merge
+
+
 def spent_like(tally):
-    """Bytes that drop far more often than they rise (the spent kind without its other tests): what a hoard list's
-    leaving byte is worth a warning for."""
-    return (tally["down"] >= SPENT_RATIO * tally["up"]) & (tally["up"] >= 1)
+    """Bytes nearly of the spent kind (dropping far more often than they rise, nearly always in small steps): what a
+    hoard list's leaving byte is worth a warning for. Without the small-step test, a dozen bytes warned per relearn."""
+    up, down = tally["up"], tally["down"]
+    small = tally["small"] / np.maximum(up + down, 1)
+    return (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SPENT_LIKE_SMALL)
 
 
 def kinds(tally):
