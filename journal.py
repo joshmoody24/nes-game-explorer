@@ -70,8 +70,8 @@ class Journal:
                                    None if frames_at_end is None else self.frames(frames_at_end), new_places,
                                    None if died is None else int(died), worker))
 
-    def save(self, i, frames, found_by=None, memory=None):
-        """Archive row i, just added."""
+    def save(self, i, frames, found_by=None, memory=None, player=(None, None)):
+        """Archive row i, just added; player: its player's world position."""
         a = self.archive
         number = a.look_of[i]
         position = a.positions[i] or (None, None)
@@ -81,7 +81,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             a.generations[i], route_from, tail, supplies_blob(a.supplies[i]), self.hoarding_id,
-            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by))
+            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by, *player))
         if self.fork:
             return
         if memory is None:

@@ -1,16 +1,42 @@
 """What the page shows, computed from the facts (facts.py). The map is cut into CELL-pixel squares; the timeline is a
 run's tries in the order chosen. A fork resumed from a snapshot draws its own saves over its source run's, whose rows its
 tries also start from."""
+import dataclasses
 import json
 
 import numpy as np
 
+from explorers import Settings, scroll_block
 from metroid import GAME_OVER
 
 CELL = 16
 TIMELINE_BUCKETS = 500
 PAIR = 1 << 32  # two numbers in one: a * PAIR + b, b within +-PAIR / 2
 OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "items", "frames", "goal passed")
+
+
+def run_settings(connection, run):
+    config = json.loads(connection.execute("SELECT settings FROM runs WHERE id = ?", (run,)).fetchone()[0] or "{}")
+    return Settings(**{f.name: config[f.name] for f in dataclasses.fields(Settings) if f.name in config})
+
+
+# A place's text, e.g. "('scroll', 3, -1, 52, -10)", read as the JSON list ["scroll", 3, -1, 52, -10].
+PLACE_AS_JSON = """('[' || replace(substr(s.place, 2, length(s.place) - 2), '''', '"') || ']')"""
+
+
+def player_sql(connection, run):
+    """SQL for a save's (s.) player world position. saves.x, saves.y is the camera (the screen's top-left), not the
+    player: player_x, player_y when stored; else (older saves) the middle of its scroll place's cell, which was cut
+    from that position; else (a record place) the middle of its camera's screen."""
+    settings = run_settings(connection, run)
+    block = scroll_block(settings) if settings.place_scheme.startswith("scroll:") else CELL
+    stored = "player_x" in {r[1] for r in connection.execute("PRAGMA table_info(saves)")}
+
+    def axis(name, index, middle):
+        guess = (f"CASE WHEN s.place LIKE '(''scroll''%' THEN json_extract({PLACE_AS_JSON}, '$[{index}]') * {block} + {block // 2} "
+                 f"ELSE s.{name} + {middle} END")
+        return f"coalesce(s.player_{name}, {guess})" if stored else guess
+    return axis("x", 3, 128), axis("y", 4, 120)
 
 
 def rows_of(cursor):
@@ -60,6 +86,52 @@ def numbers(cursor, columns, kind=np.int64, chunk=1 << 18):
     return np.concatenate(parts) if parts else np.zeros((0, columns), kind)
 
 
+ROOM = (256, 240)  # px of one of Metroid's map rooms (a screen) in the dead-reckoned world
+REFERENCE_SAMPLE = 50_000  # labelled saves the reference map's fit reads at most
+
+
+def reference_fit(connection, run):
+    """Where Metroid's 32 x 32 room grid sits in the run's dead-reckoned world, fitted from its saves' labels (their
+    room, a grading lens) and player positions, for drawing a real map under the discovered one. Dead reckoning can
+    draw a place again somewhere else; each such copy is a shift by whole rooms. The labels' room is often one off
+    (the map row flips mid-screen), so saves within a room of each other count as one copy. The fit uses the biggest
+    copy (the main one) and lists the others. None without labels."""
+    runs = map_runs(connection, run)
+    marks = ",".join("?" * len(runs))
+    count = connection.execute(f"SELECT count(*) FROM labels WHERE run IN ({marks})", runs).fetchone()[0]
+    if not count:
+        return None
+    player_x, player_y = player_sql(connection, run)
+    every = max(1, count // REFERENCE_SAMPLE)
+    found = numbers(connection.execute(f"""SELECT {player_x}, {player_y}, l.map_x, l.map_y FROM saves s
+                                           JOIN labels l ON l.run = s.run AND l.row = s.row
+                                           WHERE s.run IN ({marks}) AND s.row % ? = 0 AND s.x IS NOT NULL""", (*runs, every)), 4)
+    position, room = found[:, :2], found[:, 2:]
+    left_over = position - room * ROOM
+    shift = np.floor_divide(left_over, ROOM)  # in whole rooms
+    bins, members, sizes = np.unique(shift, axis=0, return_inverse=True, return_counts=True)
+    centres, copy_of_bin = [], np.empty(len(bins), np.int64)
+    for b in np.argsort(-sizes):  # biggest first: each bin joins the first copy within a room of it
+        near = [k for k, centre in enumerate(centres) if np.abs(bins[b] - centre).max() <= 1]
+        copy_of_bin[b] = near[0] if near else len(centres)
+        if not near:
+            centres.append(bins[b])
+    copy = copy_of_bin[members.reshape(-1)]
+    main = copy == 0
+
+    def fitted(axis):
+        """position = scale * room + offset; with the main copy in one row (or column) of rooms, the scale is a room."""
+        if len(np.unique(room[main, axis])) < 3:
+            return ROOM[axis], float(np.mean(left_over[main, axis]))
+        return tuple(np.polyfit(room[main, axis], position[main, axis], 1))
+    (room_w, offset_x), (room_h, offset_y) = fitted(0), fitted(1)
+    shares = np.bincount(copy) / len(found)
+    others = [{"rooms_x": int(centre[0] - centres[0][0]), "rooms_y": int(centre[1] - centres[0][1]), "share": float(share)}
+              for centre, share in zip(centres[1:], shares[1:]) if share >= 0.01]
+    return {"room_w": room_w, "room_h": room_h, "left": offset_x - room_w / 2, "top": offset_y - room_h / 2,
+            "main_share": float(shares[0]), "other_copies": others}
+
+
 def summary(connection, run):
     """The whole run in a few arrays: map cells with their end-of-run counts, when saves were found in each cell
     (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, pool, frames when
@@ -72,8 +144,9 @@ def summary(connection, run):
                                                   coalesce(died, 0) FROM tries WHERE run = ? ORDER BY try""", (*pool_names, run)), 5)
     starts, pools, chosen_at, new_places, died = tries.T
     # found_by names a try of the save's own run: a source run's saves were there before the fork's first try.
-    saves = numbers(connection.execute(f"""SELECT row, x, y, CASE WHEN run = ? THEN coalesce(found_by, -1) ELSE -1 END
-                                           FROM saves WHERE run IN ({marks}) AND x IS NOT NULL""", (run, *runs)), 4)
+    player_x, player_y = player_sql(connection, run)
+    saves = numbers(connection.execute(f"""SELECT s.row, {player_x}, {player_y}, CASE WHEN s.run = ? THEN coalesce(s.found_by, -1) ELSE -1 END
+                                           FROM saves s WHERE s.run IN ({marks}) AND s.x IS NOT NULL""", (run, *runs)), 4)
     row, x, y, found_here = saves.T
     rows = int(row.max()) + 1 if len(row) else 0
     retired, dead = np.zeros(rows, bool), np.zeros(rows, bool)
@@ -93,6 +166,7 @@ def summary(connection, run):
     growth = np.stack([pairs // PAIR, pairs % PAIR], 1)
     live = ~retired[row]
     return {
+        "reference": reference_fit(connection, run),
         "run": run, "source_run": runs[-1] if len(runs) > 1 else None, "tiles_run": runs[-1], "cell": CELL, "tries": len(tries),
         "bucket_size": bucket_size, "pools": pool_names,
         "cells": {"x": cells[:, 0].tolist(), "y": cells[:, 1].tolist(),
@@ -110,8 +184,9 @@ def saves(connection, run, where, parameters=()):
     """Saves of the run's map matching a condition on saves (s.), most tried first, with counts over the run's tries."""
     runs = map_runs(connection, run)
     marks = ",".join("?" * len(runs))
+    player_x, player_y = player_sql(connection, run)
     found = rows_of(connection.execute(f"""
-        SELECT s.run, s.row, s.place, s.x, s.y, s.parent, s.replaces, s.generation, s.found_by, s.found_at_frames,
+        SELECT s.run, s.row, s.place, s.x, s.y, {player_x} AS at_x, {player_y} AS at_y, s.parent, s.replaces, s.generation, s.found_by, s.found_at_frames,
                l.area, l.map_y, l.map_x, l.energy, l.game_mode, r.row IS NOT NULL AS retired, r.at_frames AS retired_at_frames
         FROM saves s LEFT JOIN labels l ON l.run = s.run AND l.row = s.row
                      LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row
@@ -131,8 +206,11 @@ def saves(connection, run, where, parameters=()):
 
 
 def saves_in_cell(connection, run, cx, cy, shown=60):
-    found = saves(connection, run, "s.x BETWEEN ? AND ? AND s.y BETWEEN ? AND ?",
-                  (cx * CELL, cx * CELL + CELL - 1, cy * CELL, cy * CELL + CELL - 1))
+    player_x, player_y = player_sql(connection, run)
+    x0, y0 = cx * CELL, cy * CELL
+    # The player is on the camera's screen: that cheap test first, before reading places.
+    found = saves(connection, run, f"s.x BETWEEN ? AND ? AND s.y BETWEEN ? AND ? AND {player_x} BETWEEN ? AND ? AND {player_y} BETWEEN ? AND ?",
+                  (x0 - 256, x0 + CELL - 1, y0 - 240, y0 + CELL - 1, x0, x0 + CELL - 1, y0, y0 + CELL - 1))
     return {"count": len(found), "live": sum(not s["retired"] for s in found), "tries": sum(s["tries"] for s in found),
             "new_places": sum(s["new_places"] for s in found), "deaths": sum(s["deaths"] for s in found), "saves": found[:shown]}
 

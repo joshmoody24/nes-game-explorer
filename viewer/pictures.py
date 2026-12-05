@@ -1,6 +1,5 @@
 """Screenshots of saves, and the map background: one screenshot per screen of the dead-reckoned world, laid where its
 camera was. Cached as PNGs next to the facts database (runs/viewer/<run id>/)."""
-import dataclasses
 import json
 import os
 import struct
@@ -9,10 +8,11 @@ import zlib
 from pathlib import Path
 
 from emulator import Emulator
-from explorers import ROM, Settings, world_position
+from explorers import ROM
 from metroid import PLAYING
 
 SCREEN = (256, 240)
+LAYOUT = 2  # tiles.json's layout: 2 since saves.x, saves.y are read as the camera (1 took them for the player)
 
 
 def png(image):
@@ -31,11 +31,6 @@ def state_of(connection, run, row):
     return stored and zlib.decompress(stored[0])
 
 
-def settings_of(connection, run):
-    config = json.loads(connection.execute("SELECT settings FROM runs WHERE id = ?", (run,)).fetchone()[0] or "{}")
-    return Settings(**{f.name: config[f.name] for f in dataclasses.fields(Settings) if f.name in config})
-
-
 class Pictures:
     """One emulator per process (libretro cores keep globals), shared by the server's threads."""
 
@@ -48,12 +43,6 @@ class Pictures:
         with self._lock:
             self._emulator.load(state)
             return self._emulator.frame(0)
-
-    def camera(self, state, position, settings):
-        """Where the screen's top-left was in the world: the save's position less the player's place on screen."""
-        with self._lock:
-            on_screen = world_position((0, 0), self._emulator.scroll(state), self._emulator.memory(state), settings)
-        return tuple(int(p - o) for p, o in zip(position, on_screen))
 
     def shot(self, connection, run, row):
         """PNG of one live save, cached."""
@@ -71,24 +60,24 @@ class Pictures:
         return file.read_bytes() if file.exists() else None
 
     def tiles(self, connection, run):
-        """The map background, [{row, left, top, square}]: per screen-sized square of the world, a live playing save
-        near its middle (so the camera sits on the square), drawn where its camera was. Kept with the last save row
-        it has looked at, so a run still going only adds squares its newer saves reached."""
+        """The map background, [{row, left, top, square}]: per screen-sized square of the world, the live playing save
+        whose camera (saves.x, saves.y: the screen's top-left) is nearest the square's corner, drawn there. Kept with
+        the last save row it has looked at, so a run still going only adds squares its newer saves reached."""
         index = self.cache / str(run) / "tiles.json"
         with self._tiles_lock:
             known = json.loads(index.read_text()) if index.exists() else {}
-            if not isinstance(known, dict):  # an index from before squares were kept: start again
+            if not isinstance(known, dict) or known.get("layout") != LAYOUT:  # an older index: start again
                 known = {}
             seen, tiles = known.get("rows_seen", -1), known.get("tiles", [])
             newest = connection.execute("SELECT coalesce(max(row), -1) FROM saves WHERE run = ?", (run,)).fetchone()[0]
             if newest <= seen:
                 return tiles
-            settings = settings_of(connection, run)
             w, h = SCREEN
-            square_x, square_y = (f"(s.{c} - ((s.{c} % {n}) + {n}) % {n}) / {n}" for c, n in (("x", w), ("y", h)))
+            # The square holding the middle of the camera's screen.
+            square_x, square_y = (f"(s.{c} + {n // 2} - ((s.{c} + {n // 2}) % {n} + {n}) % {n}) / {n}" for c, n in (("x", w), ("y", h)))
             candidates = connection.execute(f"""
                 SELECT row, x, y, sx, sy FROM (
-                    SELECT *, ROW_NUMBER() OVER (PARTITION BY sx, sy ORDER BY abs(x - sx * {w} - {w // 2}) + abs(y - sy * {h} - {h // 2})) AS rank
+                    SELECT *, ROW_NUMBER() OVER (PARTITION BY sx, sy ORDER BY abs(x - sx * {w}) + abs(y - sy * {h})) AS rank
                     FROM (SELECT s.row, s.x, s.y, {square_x} AS sx, {square_y} AS sy
                           FROM saves s JOIN labels l ON l.run = s.run AND l.row = s.row JOIN states t ON t.run = s.run AND t.row = s.row
                           WHERE s.run = ? AND s.row > ? AND l.game_mode = {PLAYING} AND s.x IS NOT NULL))
@@ -99,9 +88,7 @@ class Pictures:
             for row, x, y, sx, sy in candidates:
                 if (sx, sy) in drawn:
                     continue
-                state = state_of(connection, run, row)
-                left, top = self.camera(state, (x, y), settings)
-                (folder / f"{row}.png").write_bytes(png(self.screenshot(state)))
-                tiles.append({"row": row, "left": left, "top": top, "square": [sx, sy]})
-            index.write_text(json.dumps({"rows_seen": newest, "tiles": tiles}))
+                (folder / f"{row}.png").write_bytes(png(self.screenshot(state_of(connection, run, row))))
+                tiles.append({"row": row, "left": x, "top": y, "square": [sx, sy]})
+            index.write_text(json.dumps({"layout": LAYOUT, "rows_seen": newest, "tiles": tiles}))
             return tiles
