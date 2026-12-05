@@ -134,6 +134,7 @@ class Journal:
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
                 self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                         (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+        self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         for rows in self.rows.values():
             rows.clear()
         self.unlabeled.clear()
