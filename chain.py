@@ -190,15 +190,15 @@ def fork_saves(connection, fork, head_place):
     return saves, edges
 
 
-def copied_save(connection, run, row, state, listed, **fields):
-    """A save of run as a saves row of another run (a base's, or the run's own from a fork): its whole route from the
-    start state, its supplies under hoard list listed, and fields (run, row, chunk, ...)."""
+def copied_save(connection, source, state, listed, **fields):
+    """A save (source: (run, row)) as a saves row of another run (a base's, or the run's own from a fork): its whole
+    route from the start state, its supplies under hoard list listed, and fields (run, row, chunk, ...)."""
     from explorers import Settings, supplies
     place, x, y, player_x, player_y, respawned = connection.execute(
-        "SELECT place, x, y, player_x, player_y, respawned FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        "SELECT place, x, y, player_x, player_y, respawned FROM saves WHERE run = ? AND row = ?", source).fetchone()
     held = supplies(emulator().memory(state), Settings(keep_more=listed))
     return {"place": place, "x": x, "y": y, "player_x": player_x, "player_y": player_y, "respawned": respawned,
-            "tail": facts.buttons(connection, run, row), "supplies": np.array(held, "<f8").tobytes()} | fields
+            "tail": facts.buttons(connection, *source), "supplies": np.array(held, "<f8").tobytes()} | fields
 
 
 def adopt_anchors(connection, run, forks, frames):
@@ -263,7 +263,7 @@ class Step:
         state = self.state_of(self.run, row)
         base = facts.new_run(c, f"chain base: save {row} of run {self.run} alone", name=f"{self.folder}/base-{row}",
                              start_kind="run", start_detail=f"save {row} of run {self.run}", parent_run=self.run)
-        save = copied_save(c, self.run, row, state, self.listed, run=base, row=0, chunk=0, generation=0, hoarding=0)
+        save = copied_save(c, (self.run, row), state, self.listed, run=base, row=0, chunk=0, generation=0, hoarding=0)
         with c:
             for table in ("anchors", "tallies"):
                 cursor = c.execute(f"SELECT * FROM {table} WHERE run = ?", (self.run,))
@@ -301,7 +301,7 @@ class Step:
         from journal import labels
         new = self.next_row
         self.next_row += 1
-        save = copied_save(self.connection, run, row, state, self.listed, run=self.run, row=new, chunk=self.chunk, generation=self.generation,
+        save = copied_save(self.connection, (run, row), state, self.listed, run=self.run, row=new, chunk=self.chunk, generation=self.generation,
                            hoarding=self.hoarding_id, look=sprite_look(emulator().view(state)), found_at_frames=frames)
         return new, save, (self.run, new, zlib.compress(state)), (self.run, new, *labels(emulator().memory(state)))
 
