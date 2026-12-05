@@ -4,9 +4,11 @@ layer: forks of plain go_explore from a one-save archive (reddoor.py chain) that
 next step's head is chosen with no grading:
   - the haul: the rare controllable spendables (hoard.spendables, spendables.controllable probed from the step's start
     save, then those changing on fewer steps than their median; the rarest if that leaves none);
-  - candidates: the step's saves holding at least the step's best of every haul byte (a carry record holder);
-  - head: the candidate furthest from every start the chain has had (dead-reckoned position, x and y moves added),
-    then the most of the other hoarded bytes; a dying frame (the game ignores input: explorers.frozen) is skipped.
+  - candidates: the step's saves still holding at least what its start save held of every haul byte (keep, don't
+    maximize: "the step's best" chased the second missile tank), on lineages that never respawned (explorers.explore's
+    respawned_at, in the facts as saves.respawned);
+  - head: the newest carry record: the candidate at a place new to the whole chain that was found latest, then the
+    most of the other hoarded bytes; a dying frame (the game ignores input: explorers.frozen) is skipped.
 bench.Watch's wall and mark are only reported (the forks are forkbench forks).
 
 Usage: python autochain.py step <chain name> <bench> [--frames 6e6 --forks 8 --workers 1]
@@ -55,29 +57,6 @@ def amounts(connection, run, bytes_):
     return out, rows
 
 
-TELEPORT = 512  # px a save may be from its parent (x and y moves added) before its lineage counts as having teleported
-
-
-def teleported(connection, run, row, positions):
-    """Whether row's lineage in run jumped more than TELEPORT between a save and its parent."""
-    if run not in positions:
-        positions[run] = {r: (x, y, p) for r, x, y, p in connection.execute("SELECT row, x, y, parent FROM saves WHERE run = ?", (run,))}
-    saves, memo = positions[run], positions.setdefault(("memo", run), {})
-    walked = []
-    found = False
-    while row in saves and row not in memo:
-        walked.append(row)
-        x, y, parent = saves[row]
-        if parent in saves and x is not None and saves[parent][0] is not None and abs(x - saves[parent][0]) + abs(y - saves[parent][1]) > TELEPORT:
-            found = True
-            break
-        row = parent
-    found = found or memo.get(row, False)
-    for r in walked:
-        memo[r] = found
-    return found
-
-
 def route(rows, row):
     pieces, at = [], row
     while at in rows:
@@ -112,43 +91,44 @@ def step(name, bench_name, frames, forks, workers):
     bytes_ = haul(connection, bench["run"], start_state, emulator, rng)
     fork_runs = [r for (r,) in connection.execute("SELECT id FROM runs WHERE name LIKE ? AND outcome IS NOT NULL ORDER BY id DESC LIMIT ?",
                                                     (f"fork/{bench_name}/main-s%", forks))]
-    saves = {}
-    watches = []
+    start_amounts = amounts(connection, bench["run"], bytes_)[0].get(bench["save"], (0, 0, {b: -np.inf for b in bytes_}, 0))[2]
+    # Places the chain saw before this step: a head's place should be new to the whole chain.
+    seen = {p for r in previous for run in r["forks"] for (p,) in connection.execute("SELECT place FROM saves WHERE run = ?", (run,))}
+    saves, watches = {}, []
     for run in fork_runs:
         found, rows = amounts(connection, run, bytes_)
+        extra = {r: (place, f, bool(rs)) for r, place, f, rs in connection.execute(
+            "SELECT row, place, found_at_frames, respawned FROM saves WHERE run = ?", (run,))}
         for row, value in found.items():
-            saves[(run, row)] = value + (rows,)
+            saves[(run, row)] = value + (rows,) + extra[row]
         watches.append(json.loads(connection.execute("SELECT outcome FROM runs WHERE id = ?", (run,)).fetchone()[0]).get("watch"))
-    best = {b: max(v[2][b] for v in saves.values()) for b in bytes_} if saves else {}
-    holders = [(key, v) for key, v in saves.items() if all(v[2][b] >= best[b] for b in bytes_)]
-    # A respawn (a game over puts Samus back at the area's start) isn't somewhere the haul was carried: skip lineages
-    # whose dead-reckoned position jumped between a save and its parent. Pressing START isn't the sign: tries press it
-    # whenever the game waits, an item's jingle too.
-    positions = {}
-    # Furthest from every place the chain has started from (its earlier heads and this step's start), not just this
-    # step's: by "furthest from this step's start" alone the chain went east, then east again, then back west.
-    origins = [(sx, sy)] + [tuple(r["start"]) for r in previous if r.get("start")]
-    away = lambda v: min(abs(v[0] - ox) + abs(v[1] - oy) for ox, oy in origins)
+    # Keep the haul, don't maximize it: "the step's best" sent the chain after the second missile tank (FINDINGS).
+    # A lineage through a respawn (explorers.explore: re-placed more than a screen from where it went lost) isn't where
+    # the haul was carried.
+    holders = [(key, v) for key, v in saves.items() if all(v[2][b] >= start_amounts[b] for b in bytes_) and not v[7]]
     buttons = actions(True)
     routes = {key: route(v[4], key[1]) for key, v in holders}
-    holders = [(key, v) for key, v in holders if routes[key][0] == bench["save"] and not teleported(connection, key[0], key[1], positions)]
-    order = sorted(holders, key=lambda kv: (away(kv[1]), kv[1][3]), reverse=True)
-    head = None
+    # The newest carry record: the holder at a place new to the whole chain, found latest; then most other hoard.
+    order = sorted((kv for kv in holders if routes[kv[0]][0] == bench["save"] and kv[1][5] not in seen),
+                   key=lambda kv: (kv[1][6], kv[1][3]), reverse=True)
+    head, cell = None, None
+    from metroid import MAP_X, MAP_Y
     for (run, row), v in order[:CANDIDATES_PROBED]:
-        path = routes[(run, row)][1]
         emulator.load(start_state)
-        for a in path:
+        for a in routes[(run, row)][1]:
             emulator.run(buttons[a], FRAMES_PER_STEP)
         if not frozen(emulator, emulator.save()):
-            head = (run, row, v[0], v[1], away(v))
+            m = emulator.memory()
+            head, cell = (run, row, v[0], v[1]), (int(m[MAP_Y]), int(m[MAP_X]))  # cell: grading, reported only
             break
-    record = {"step": k, "bench": bench_name, "start": [sx, sy], "haul": bytes_, "best": best, "holders": len(holders), "forks": fork_runs,
-              "head": head, "frames": frames * forks, "watch (grading, reported only)": watches}
+    best = start_amounts
+    record = {"step": k, "bench": bench_name, "start": [sx, sy], "haul": bytes_, "kept at least": best, "holders": len(holders),
+              "forks": fork_runs, "head": head, "head room (grading)": cell, "frames": frames * forks, "watch (grading, reported only)": watches}
     with open(log, "a") as out:
         out.write(json.dumps(record, default=float) + "\n")
     passed = [w["passed at frames"] for w in watches if w and w.get("passed at frames")]
     marked = [w["marked at frames"] for w in watches if w and w.get("marked at frames")]
-    print(f"step {k} from {bench_name}: haul {bytes_} at {best}; {len(holders)} holders; head {head}; door marks {len(marked)}/{forks}, Long Beam {len(passed)}/{forks}")
+    print(f"step {k} from {bench_name}: haul {bytes_} kept at {best}; {len(holders)} holders; head {head} in room {cell}; door marks {len(marked)}/{forks}, Long Beam {len(passed)}/{forks}")
     if head and not passed:
         nxt = f"{name}-{k + 1}"
         reddoor.chain(nxt, bench_name, head[0], head[1])

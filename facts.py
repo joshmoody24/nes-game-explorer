@@ -58,7 +58,7 @@ TABLES = {
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
               "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
-              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER"},
+              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER"},

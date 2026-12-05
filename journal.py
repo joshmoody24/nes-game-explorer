@@ -80,7 +80,8 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             a.generations[i], route_from, tail, supplies_blob(a.supplies[i]), self.hoarding_id,
-            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by, *player))
+            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by, *player,
+            int(a.respawned[i]) if i < len(a.respawned) else None))
         if self.fork:
             return
         if memory is None:

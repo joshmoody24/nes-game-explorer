@@ -91,6 +91,7 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
+    respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
@@ -189,6 +190,7 @@ class Archive:
         if parent >= 0:
             self.children[parent] += 1
         self.paths.append(path)
+        self.respawned.append(False)
         self.supplies.append(held)
         self.active.append(True)
         self.deaths.append(0 if inherited is None else self.deaths[inherited])
@@ -1182,6 +1184,8 @@ def main():
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
+                        archive.respawned[-1] = (segment.start < len(archive.respawned) and archive.respawned[segment.start]) or (
+                            segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
