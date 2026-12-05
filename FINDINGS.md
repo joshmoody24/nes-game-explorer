@@ -2789,3 +2789,27 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   area; gen9 reaches it unarmed early. The "fell down column 13" note above was about getting down to the missiles.
   The wall is the climb back up while carrying them. Depth-first isn't the problem: after the pickup, the way back is
   all already-seen places (places don't count what Samus carries), so chain tries count as misses and the chain ends.
+- **Red door bench (branch reddoor; Dec 4, night).** Facts from gen9 (run 44, code 12de7a7, read at ~870M frames):
+  max missiles 5 from ~147.7M frames (rooms (11,18)/(11,19)); saves holding 5 missiles from ~160M; door room (5,8)
+  first reached at ~153M frames, ~8.4K saves there since, none holding a missile; (5,7) never entered: the door never
+  opened. Armed saves (5 missiles held) spread along row 11, to the start corridor (row 14, by game overs, which keep
+  the missiles) and up column 13 to row 9 at best; none ever above row 9. gen9 has a second copy of the world from
+  row 928041 (~139.8M frames, the first Norfair entry filed ~19 screens off): 2.48M of its saves descend from a
+  misfiled landing (a jump of more than 2 screens against the map cell, from the parent), and both copies stall the
+  same way (armed top row 10 in the clean one, 9 in the copy).
+- **Does gen9's code ever treat carrying missiles as new?** No. Places are position only (inventory_bytes empty). A
+  visit with more missiles at a known place is kept as a Pareto extra ("better", learned hoarding has 4217/4218 since
+  ~160M), but chains refill only on "new" (chains.py), pools are credited only with new places, room_order (what focused
+  chunks pick) moves only on new map places, and the kit pool is off. So carrying missiles up is invisible to every
+  part that steers attention; the extra saves only get a small 1/(1+times chosen) bump for being untried.
+- **Bench** (`reddoor.py snapshot`, then `forkbench.py race`): a snapshot of gen9's live saves in the trip's rooms
+  (row 11 missile rooms, columns 11 and 13, the start corridor, row 5 up to the door), leaving out misfiled lineages,
+  built from the facts (215,642 live saves, 42 rooms; a chunk checkpoint didn't load in 6 GB). Forks resume it, so
+  the way up is already known, as in the run. Wall: Long Beam taken; mark: 5 missiles held in the door room; score:
+  gapless 16 px rungs above row 11's floor among new saves holding 5 missiles (row 10 is rungs 15-29, row 9 30-44,
+  the door ~90-105). `reddoor-whole` is the untrimmed variant (all 426,548 clean live saves, 108 rooms).
+- **Baseline (current main = 12de7a7 explorer + bench code, depth-first default; thinkpad, 3 workers per fork):**
+  trip snapshot, 4 forks x 5M frames (6 min): door 0/4, Long Beam 0/4, gapless 15, 15, 15, 18 (mean 15.8), highest
+  28-29; an earlier 4 x 3M (4 min): gapless 14, 14, 30, 30, highest 28-30. Every fork stops at the row 10/9 line in
+  column 13, gen9's own top: the bench reproduces the wall. Run it: `python forkbench.py race reddoor-trip <arms>
+  --frames 5e6 --seeds 1-4 --workers 3 --parallel 2` (each fork ~1.4 GB; 6 workers per fork thrashed at a 9 GB cap).
