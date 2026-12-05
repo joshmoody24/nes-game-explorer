@@ -172,14 +172,21 @@ def split(name, frames, forks_per_head, workers):
     k = state.get("step", 0)
     arms = RUNS / "autochain" / "arms-main.txt"
     arms.write_text("main\n")
-    names = [b for d in sorted(state["heads"]) for b in heads_of(state, d)]  # one name per head (the first step's heads share a bench)
-    count = forks_per_head * len(names)
+    names = listings(state, forks_per_head)
+    count = len(names)
     race = subprocess.run([sys.executable, "forkbench.py", "race", ",".join(names), str(arms), "--seeds", f"{1000 * k + 1}-{1000 * k + count}",
                            "--frames", str(frames), "--workers", str(workers), "--parallel", str(count),
                            "--question", f"autochain split {name} step {k}: {state['heads']}"], capture_output=True, text=True)
     if race.returncode:
         sys.exit(race.stderr[-2000:])
     advance(name, frames, forks_per_head)
+
+
+def listings(state, forks_per_head):
+    """One race name per fork: a fresh head gets forks_per_head forks, a kept head half as many (so a step stays under
+    10 minutes on the unit)."""
+    return [b for d in sorted(state["heads"]) for i, b in enumerate(heads_of(state, d))
+            for _ in range(forks_per_head if i == 0 else forks_per_head // 2)]
 
 
 def heads_of(state, direction):
@@ -199,7 +206,7 @@ def advance(name, frames, forks_per_head):
     state = json.loads(state_file.read_text())
     k = state.get("step", 0)
     benches = sorted({b for d in state["heads"] for b in heads_of(state, d)})
-    count = forks_per_head * sum(len(heads_of(state, d)) for d in state["heads"])
+    count = len(listings(state, forks_per_head))
     kept = set(state.get("kept", []))
     connection = facts.connect()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
@@ -252,7 +259,8 @@ def advance(name, frames, forks_per_head):
             made = RUNS / "bench" / nxt / "bench.json"
             if not made.exists() or json.loads(made.read_text())["source"] != f"save {row} of fork run {run}":
                 reddoor.chain(nxt, v[2], run, row, emulator)
-            heads[d] = [nxt] + [b for b in heads_of(state, d) if b not in kept and new_by_bench[b] > 0]
+            again = [b for b in heads_of(state, d) if b not in kept and new_by_bench[b] > 0 and b not in {c for h in heads.values() for c in h}]
+            heads[d] = [nxt] + again[:1]
             report[d] = {"room (grading)": (int(m[MAP_Y]), int(m[MAP_X])), "x": v[0], "y": v[1], "from": v[2]}
             break
     passed = [w["passed at frames"] for w in watches if w and w.get("passed at frames")]
