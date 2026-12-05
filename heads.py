@@ -54,7 +54,7 @@ def hops_from(adjacency, sources):
 def same_spot(place, position, center):
     """Whether a place (at position) is the same spot as a center (position, {place: hops from it})."""
     hops = center[1].get(place, np.inf)
-    near = abs(position[0] - center[0][0]) < SCREEN[0] and abs(position[1] - center[0][1]) < SCREEN[1]
+    near = None not in center[0] and abs(position[0] - center[0][0]) < SCREEN[0] and abs(position[1] - center[0][1]) < SCREEN[1]
     return hops <= NEAR_HOPS or (near and hops <= SCREEN_HOPS)
 
 

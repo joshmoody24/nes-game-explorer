@@ -249,10 +249,15 @@ class Step:
         for key in dict.fromkeys(picked.values()):
             as_row[key], save, packed, label = self.joined(*key, state(key), frames_at_end)
             saves.append(save), stored.append(packed), labelled.append(label)
+        # What the forks learned of how bytes change is the run's too: a pickup first made in a fork is then gained.
+        tally = tally_of(c, self.run)
+        for run in fork_runs:
+            tally = hoard.merged(tally, tally_of(c, run))
+        gained_now = hoard.kinds(tally)[1]
         best = dict(c.execute("SELECT byte, max(value) FROM acquisitions WHERE run = ? GROUP BY byte", (self.run,)).fetchall())
         for head, run, _ in forks:
             for row, byte, value in c.execute("SELECT row, byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)).fetchall():
-                if value > best.get(byte, -1):
+                if gained_now[byte] and value > best.get(byte, -1):
                     best[byte] = value
                     key = (run, row)
                     if key not in as_row:
@@ -261,10 +266,6 @@ class Step:
                         saves.append(save), stored.append(packed), labelled.append(label)
                     acquisitions.append((self.run, self.chunk, as_row[key], byte, value, frames_at_end))
         heads = {d: as_row[key] for d, key in picked.items()}
-        # What the forks learned of how bytes change is the run's too: a pickup first made in a fork is then gained.
-        tally = tally_of(c, self.run)
-        for run in fork_runs:
-            tally = hoard.merged(tally, tally_of(c, run))
         with c:
             c.execute("UPDATE tallies SET tally = ? WHERE run = ?", (zlib.compress(pickle.dumps(tally, pickle.HIGHEST_PROTOCOL), 1), self.run))
             for save in saves:
