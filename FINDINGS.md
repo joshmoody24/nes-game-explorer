@@ -3046,3 +3046,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   rule itself: areas entered by elevator (Norfair, Kraid's) sit inside Brinstar's x/y range, so their saves are
   never an axis extreme. The respawn flag was checked: it fires on a real death and continue in Norfair, not on the
   elevator ride (kept). Next: heads spread out by place-graph hops (farthest-point sampling), not axis extremes.
+- **Code review (Dec 5, afternoon; main 197eb14..7e14ac9, autochain 1579f74, inrun-chain a5de692).** Main's speed
+  fix checked equivalent. Autochain: chained benches inherit the grading wall, so forks stop when they take the
+  Long Beam and, after a Long-Beam head, at their first save (Metroid knowledge steering the chain; sp1's winner
+  fork stopped at the beam, sp2 escaped by a hand "beyond" wall); rerunning advance wipes heads; haul holders drop
+  saves after a fork relearns its hoard list; spread heads can pick ground earlier steps covered; forks' tallies and
+  anchors are discarded each step (the chain runs on gen9's tally throughout). inrun-chain: axis extremes only, no
+  respawn filter (and resume drops saves.respawned), pending acquisitions can attach to another lineage's save.
+  Sent to both agents; haul/route/bench-copy logic is duplicated 3-4 times and should become one module.
