@@ -186,10 +186,10 @@ def attention(snapshot_name, forks):
         starts = [start for (start,) in connection.execute("SELECT start FROM tries WHERE run = ?", (fork,))]
         near = sum(1 for s in starts if (r := own.get(s) or base.get(s)) and r[1] and r[0] is not None and r[0] <= top + 240)
         armed_starts = sum(1 for s in starts if (r := own.get(s) or base.get(s)) and r[1])
-        new = [p for p in (eval(p) for _, _, p in own.values()) if p[:width] not in places]
+        new = [p for p in (eval(p) for _, _, p in own.values()) if p[0] == "scroll" and p[:width] not in places]  # records: new values, not ground
         known_screen = sum(room_of(p) in screens for p in new)
         print(f"fork run {fork}: {len(starts)} tries, armed {armed_starts / max(len(starts), 1):.1%}, armed within a row of the "
-              f"armed top {near / max(len(starts), 1):.2%}; {len(own)} saves, {len(new)} at new places (position, without the inventory part), {known_screen} "
+              f"armed top {near / max(len(starts), 1):.2%}; {len(own)} saves, {len(new)} at new map places (position, without the inventory part), {known_screen} "
               f"of them on screens the snapshot holds")
 
 
