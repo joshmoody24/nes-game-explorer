@@ -22,10 +22,12 @@ import sqlite3
 import facts
 from forkbench import RUNS
 
-# (map y, map x) in Brinstar: the missile rooms along row 11, up column 13 to row 7, across to column 11, up it to row 5,
-# and left along row 5 to the door room (5, 8). The Long Beam is behind the door, in (5, 7).
-TRIP = ({(11, x) for x in range(13, 20)} | {(y, 13) for y in range(7, 12)} | {(7, 12)}
-        | {(y, 11) for y in range(5, 8)} | {(5, x) for x in range(8, 11)})
+# (map y, map x) in Brinstar: the missile rooms along row 11 (and the rooms off its east end), up column 13 to row 7, across
+# to column 11, up it to row 5, and left along row 5 to the door room (5, 8); the Long Beam is behind the door, in (5, 7).
+# Also the other way armed saves went in gen9: a game over keeps the missiles and restarts in the start corridor (row 14),
+# below the first shaft (column 11).
+TRIP = ({(11, x) for x in range(13, 23)} | {(10, 22), (12, 22)} | {(y, 13) for y in range(7, 13)} | {(7, 12)}
+        | {(y, 11) for y in range(5, 16)} | {(14, x) for x in range(1, 11)} | {(5, x) for x in range(8, 11)})
 BATCH = 500  # rows per IN (...) query
 
 
