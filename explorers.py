@@ -320,6 +320,13 @@ def seeing(seen, value):
     return bits | value, np.maximum(highest, value)
 
 
+def presses_start(idle_steps, waiting, frozen_for):
+    """Whether a try presses START: after IDLE_STEPS of the game waiting, but not during a freeze that may be a pickup's
+    jingle (waiting: bytes that rose in it) until it has lasted LISTEN_STEPS: a jingle freezes 54-56 steps, past IDLE_STEPS
+    (30) and LONG_FREEZE (32), and START there cut it short. A game over waits for START however long, so it still comes."""
+    return idle_steps >= IDLE_STEPS and (not waiting or frozen_for >= LISTEN_STEPS)
+
+
 def probe_input(emulator, state):
     """(how many memory bytes two different FROZEN_STEPS-step inputs leave apart, whether the picture moved) from state;
     puts the emulator back."""
@@ -419,7 +426,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             action = queued.pop(0)
         elif rng.random() > repeat_probability:
             action = pick()
-        press = len(buttons) - 1 if idle_steps >= IDLE_STEPS else action  # START: see the idle check below
+        press = len(buttons) - 1 if presses_start(idle_steps, waiting, step - frozen_since) else action  # START: see the idle check below
         if press != action and not lost:
             lost_at = position if scrolling else None
         lost = lost or press != action

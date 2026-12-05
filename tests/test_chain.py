@@ -204,3 +204,11 @@ def test_hops_from_the_starts_count_every_start():
     pool = {"from a": holder(1000, 0, "a5"), "from b": holder(1000, 9000, "b4")}
     picks, _ = heads.pick_heads(["up", "down"], pool, heads.graph(edges), [("a", (1000, 1000)), ("b", (1000, 5000))], lambda k: True)
     assert picks["up"][:2] == ("from a", 5) and picks["down"][:2] == ("from b", 4)
+
+
+def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
+    import explorers
+    assert explorers.presses_start(explorers.IDLE_STEPS, [], 0)
+    assert not explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
+    assert explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], explorers.LISTEN_STEPS)  # a game over still gets START
+    assert not explorers.presses_start(explorers.IDLE_STEPS - 1, [], 0)
