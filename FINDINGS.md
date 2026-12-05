@@ -2954,3 +2954,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   check covers live places but not known (retired) ones. A duplicate row now fails the whole chunk at its final write
   (intended: loud). Quality: the ladder gap is repeated in bench.py and forkbench.py; forkbench turns on fork mode
   with --stop-new-rooms 10**9. Not yet reviewed: branches richer-control and frugal-chains (unmerged).
+- **Carry records (TEMPORARY flag --carry-records, branch carry-records 22c36ad, Dec 5):** records of how far saves
+  holding the run's best of a rare controllable spendable (bytes 770 and 4217, sometimes 1867) were carried, each axis
+  each way, in the existing record machinery; the furthest held saves become records at resume (8 per fork). Trip
+  snapshot, 4 x 5M: 0 above the floor; tries from armed saves within 48 px of gen9's top 5-8 per fork (main 0-1);
+  proxy (a) 7.4%, (b) 33 climbed (0.57%), (c) 5 of 118 chosen again; 147-178 carry records per fork. Pre-top bench,
+  8 x 1M: gapless 1 x6, 16, 19 (mean 5.1; main 3.1), highest 1 x4, 11, 16, 28, 31 (main up to 16); tries from armed
+  saves at or above gen9's top 4,683 (main 3,259). Better than main on the pre-top bench, within the ~4-rung noise of
+  8 forks; no door anywhere. The furthest armed save gets some attention now (a few tries in 19K on the trip), but it
+  is one record among ~100K in the records pool.
