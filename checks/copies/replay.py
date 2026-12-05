@@ -9,7 +9,7 @@ landing look was seen before and where that would put the camera: the check for 
 --loads keeps looks the way explorers' loop closure does (only as the camera settles after a room load; a look seen
 again more than a screen away is ambiguous for good) instead of at every settled step.
 --still keeps looks the proposed way: once per stop, when the camera has not moved for SETTLE_STEPS steps.
---fix tries the proposed fix: a respawn whose landing look was seen before puts the camera there, and each try starts
+--fix tries the first proposed fix (superseded: see teleport_sim.py's lost rule, now explorers.recognise): a respawn whose landing look was seen before puts the camera there, and each try starts
 from the previous try's replayed camera (not the stored one), so the fix carries down the chain.
 Usage: python checks/copies/replay.py <run id> <row> [child row of a link to trace ...] [--loads|--still] [--fix] [--database file]
 """
@@ -21,7 +21,9 @@ from pathlib import Path
 
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import RESPAWN_STEPS, ROM, SETTLE_STEPS, moved, room_load, scroll_block, Settings
+from explorers import ROM, SETTLE_STEPS, moved, room_load, scroll_block, Settings
+
+RESPAWN_STEPS = 200  # gen9's respawn window (12de7a7): this replays gen9's tracking
 from looks import screen_look
 from places import SCREEN
 from metroid import GAME_MODE, MAP_X, MAP_Y, area_of
