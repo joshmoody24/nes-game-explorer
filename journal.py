@@ -36,7 +36,6 @@ class Journal:
         self.hoarded = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, self.hoarding_id)).fetchone()
         self.hoarded = self.hoarded and self.hoarded[0]
         self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors")}
-        self.found = []  # archive rows of the saves this chunk added, for their states at the end
         self.unlabeled = []
         self.anchors_taken = 0
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
@@ -88,7 +87,6 @@ class Journal:
             self.unlabeled.append(i)  # read from its state when written (a fork's resumed saves are never written)
         else:
             self.rows["labels"].append((self.run, row, *labels(memory)))
-        self.found.append(i)
 
     def _route(self, i):
         """(route_from, tail): save i's route is the route of the save at facts row route_from (NULL: the start) plus
@@ -121,7 +119,7 @@ class Journal:
         its tries, saves and hoarded lists only)."""
         a = self.archive
         self.taken(frames)
-        self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(zlib.decompress(a.states[i]))))
+        self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
         written = ("saves", "tries", "hoardings") if self.fork else tuple(self.rows)
@@ -132,12 +130,11 @@ class Journal:
                 self.connection.executemany(f"INSERT OR IGNORE INTO {table} (" + ", ".join(f'"{n}"' for n in names)
                                             + f") VALUES ({', '.join('?' * len(names))})", rows)
             if not self.fork:
-                self.connection.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)",
-                                            ((self.run, a.rows[i], a.states[i]) for i in self.found if a.states.live(i)))
+                self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
                 self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                         (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+        self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         for rows in self.rows.values():
             rows.clear()
-        self.found.clear()
         self.unlabeled.clear()

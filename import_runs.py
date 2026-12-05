@@ -28,9 +28,19 @@ from emulator import Emulator
 from explorers import ROM
 from journal import Journal
 from routes import Routes, from_paths
-from run import focus_rows
 
 RUNS = Path("runs")
+
+
+def focus_rows(saved, share):
+    """The rows of a chunk's checkpoint (saved) that its focused chunk starts from, in order: live saves in the share of
+    rooms with the most recent finds."""
+    from places import room_of
+    listed = list(saved.get("room_order") or {})
+    rooms = [r for r in dict.fromkeys(room_of(p) for p in saved["places"] if p is not None) if r not in set(listed)] + listed  # unlisted: oldest
+    rank = {room: i for i, room in enumerate(rooms)}
+    newest = len(rooms) * (1 - share)
+    return [i for i, p in enumerate(saved["places"]) if p is not None and saved["states"].live(i) and rank[room_of(p)] >= newest]
 
 
 def entries(file):
