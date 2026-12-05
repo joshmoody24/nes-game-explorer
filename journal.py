@@ -39,7 +39,6 @@ class Journal:
         self.found = []  # archive rows of the saves this chunk added, for their states at the end
         self.unlabeled = []
         self.anchors_taken = 0
-        self.looks = []
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
         self.hoarding(archive.hoarded, 0)
         # Saves already in the archive that this run's facts don't hold: the start state, another run's resumed saves.
@@ -75,8 +74,6 @@ class Journal:
         """Archive row i, just added."""
         a = self.archive
         number = a.look_of[i]
-        if number >= len(self.looks):
-            self.looks = list(a.look_ids)
         position = a.positions[i] or (None, None)
         row = a.rows[i]
         route_from, tail = self._route(i)
@@ -84,7 +81,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             a.generations[i], route_from, tail, supplies_blob(a.supplies[i]), self.hoarding_id,
-            self.looks[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by))
+            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by))
         if self.fork:
             return
         if memory is None:

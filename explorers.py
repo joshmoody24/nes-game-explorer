@@ -392,7 +392,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         held = supplies(memory, settings)
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-        if not respawning and not any(beats(rival, (held, length)) for rival in rivals):  # menus during a respawn: no real place
+        if not (scrolling and respawning) and not any(beats(rival, (held, length)) for rival in rivals):  # menus during a respawn: no real place
             found[place] = (state, length, held, tuple(position) if scrolling else None)
         if new:
             gaps.append(stale + 1)
@@ -423,7 +423,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
-                if at_record and one_way and count >= PROGRESS_RECORDS and not respawning:
+                if at_record and one_way and count >= PROGRESS_RECORDS and not (scrolling and respawning):
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):

@@ -2718,7 +2718,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a gen6-sized resume estimated ~5 min (profile before relying on it). Reference and tests write to a throwaway DB.
   Not yet: import of old runs (imports.tsv purposes to correct), states read straight from the DB (then storage.py
   goes), deleting checkpoints.py/segments.npz once their readers move.
-||||||| parent of 4afc6e8 (Findings: final depth ladder race numbers)
   Final (8 forks per arm, 10M frames, ladder mean): plain 3.0 [0,0,0,0,1,3,9,11]; depth 1 patience 200 and 1000:
   0.0 (all 0; p 0.08); depth 0.5 patience 200: 0.8 [0,...,1,5] (p 0.28). Explained by the chain-as-pile design and
   fake corridor novelty above; depth stays the direction (Josh), retested once both are fixed.
@@ -2740,3 +2739,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   p 0.05), through 0/6 vs 2/6. Pooled: ~2.3x the climb, 4/10 vs 0/10 through, and depth never lost a within-snapshot
   pairing (one 0-0 tie on the stuck snapshot 21). Josh's prior was right; the earlier nulls were broken experiments
   (code on the wrong branch; better visits kept chains alive forever; chains as piles; fake corridor novelty).
+- **Code review (Dec 4, evening; eb561bf..9c0daee).** Defaults unchanged. Risks to gen8 (running from 9c0daee): the
+  facts DB lives in runs/ and counts toward its 80 GB cap (runs/ at 59 GB; gen8 should fit its 2 h; move the DB out
+  later); main-process memory holds a chunk's tries until the chunk ends (~1.3 GB/h, resets per chunk); a chunk that
+  crashes after its 5-minute checkpoint leaves holes in the facts (lost retirements; with focus chunks, rows the
+  next chunk won't adopt); focus chunks write retirements the next chunk undoes. Fixed now (main, not gen8's copy):
+  the per-new-look copy of look_ids (~7 ms at 1M looks) replaced by Archive.look_list; depth tries no longer credit
+  the pools (it faded their learned shares); run.py uses facts.DATABASE (EXPLORER_FACTS); the respawn guard on keeping
+  saves applies only to scroll places (picture/screen places kept nothing after a game-over START); a leftover
+  merge marker in FINDINGS. Open: archive_from_facts and the viewer's summary load every try (too big for gen8-sized
+  runs); fork parent_run picked by name; facts.append unused outside tests; INSERT OR IGNORE hides collisions.
+- **Death traps (gen8 chunk 0, 106M frames, 17 rooms):** depth-chain tries 163K, 5.9K new places, 140K died (86%);
+  archive tries died 13-15%. Every try started in the start corridor (map row 14). Chains returned to newest finds
+  made just before deaths. Fix (61d791e): a place a chain's tries died at 3 times without a find leaves the front;
+  a chain with no places left ends.

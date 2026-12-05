@@ -185,7 +185,7 @@ def facts_run(name, state, state_path):
         settings = settings_of(name)
         purpose = settings.get("purpose") or (f"chain run {name}: {settings['chunk_minutes']}-minute chunks from "
                                               f"{settings['start_state']}, flags {' '.join(settings['flags']) or 'none'}")
-        with facts.connect(RUNS / "explorer.sqlite") as connection:
+        with facts.connect(facts.DATABASE) as connection:
             state["run_id"] = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file",
                                             start_detail=settings["start_state"])
         state_path.write_text(json.dumps(state) + "\n")

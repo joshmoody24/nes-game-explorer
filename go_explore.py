@@ -103,6 +103,7 @@ class Archive:
     records_total: int = 0  # sum of records_per_measure
     look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
+    look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
     look_counts: list = field(default_factory=list)
     updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
     # Fading (--fade-power): each visit's generation is the chain stall count when it was found; older generations weigh
@@ -126,6 +127,8 @@ class Archive:
         if look is None:
             return -1
         number = self.look_ids.setdefault(look, len(self.look_ids))
+        if number == len(self.look_list):
+            self.look_list.append(look)
         if number == len(self.look_counts):
             self.look_counts.append(0)
         self.look_counts[number] += 1
@@ -1034,7 +1037,8 @@ def main():
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
                 pool_results[pool][1] += new_places
-                archive.credit(pool, new_places)
+                if pool != "depth":  # a chain isn't a pool: crediting it faded the pools' learned shares
+                    archive.credit(pool, new_places)
                 archive.deaths[segment.start] += segment.died
                 archive.productive[segment.start] += new_places > 0
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, new_places, segment.died)
