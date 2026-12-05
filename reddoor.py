@@ -79,7 +79,7 @@ def copy_trip(source, run, connection, copy, whole):
         names = [d[0] for d in cursor.description]
         marks = ",".join("?" * len(names))
         connection.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({marks})",
-                               ((copy if n == "run" else v for n, v in zip(names, values)) for values in cursor))
+                               (tuple(copy if n == "run" else v for n, v in zip(names, values)) for values in cursor))
 
     with connection:
         for table in ("hoardings", "anchors", "tallies"):
