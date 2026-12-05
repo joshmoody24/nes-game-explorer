@@ -159,7 +159,7 @@ def permutation_p(a, b, draws=20000, seed=0):
 
 def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question=None):
     """Several snapshots take turns by seed, so no one unlucky archive decides a race."""
-    name = "+".join(names)
+    name = "+".join(dict.fromkeys(names))  # a name listed twice gets twice the forks
     arms = [(line.split()[0], line.split()[1:]) for line in Path(arms_file).read_text().splitlines() if line.strip()]
     question = question or (f"Which arm gets through {name} sooner or climbs higher: "
                             + "; ".join(f"{arm} ({' '.join(options) or 'no extra options'})" for arm, options in arms) + "?")
