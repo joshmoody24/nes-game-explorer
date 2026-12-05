@@ -43,6 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
+import spendables
 from explorers import DOMINANCE, ROM, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, within_a_screen, world_position
 from metroid import progress_key, start_game
 from places import is_record, measure, room_of, value
@@ -885,7 +886,7 @@ def prepare_run_dir(args, settings, connection):
 
 
 
-CONTROL_SAMPLE, CONTROL_TRIES = 10, 8  # saves holding some of a new spendable it's probed from, tries each (hoard.controllable)
+CONTROL_SAMPLE, CONTROL_TRIES = 10, 8  # saves holding some of a new spendable it's probed from, tries each (spendables.controllable)
 SPENDABLES_EVERY_FRAMES = 100_000  # how often --richer-ground rechecks its bytes (cheap, unlike a hoard relearn)
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
@@ -1026,10 +1027,10 @@ def main():
     chains = Chains(explorers.count, args.patience)
     richer_finds = 0
     spendables_at = 0
-    control = {}  # spendable byte -> hoard.controllable share, judged once
+    control = {}  # spendable byte -> spendables.controllable share, judged once
 
     def watch_richer():
-        """--richer-ground: the controllable spendables (hoard.spendables, hoard.controllable; new ones probed from a sample
+        """--richer-ground: the controllable spendables (hoard.spendables, spendables.controllable; new ones probed from a sample
         of live saves) that change on fewer steps than their median: richer finds of these are chain ground. Without the
         controllable test and the rarity cut, junk and energy churn made "richer" fire 11-20x as often as new places."""
         names = [e.partition(":")[0] for e in entries(settings.keep_more)]
@@ -1043,8 +1044,8 @@ def main():
             least = min(archive.supplies[i][k] for i in live)
             holders = [i for i in live if archive.supplies[i][k] > least]
             sample = [archive.state(i) for i in rng.choice(holders, min(CONTROL_SAMPLE, len(holders)), replace=False)]
-            control[b] = hoard.controllable(emulator, sample, np.array([int(b)]), rng, tries=CONTROL_TRIES)[0] if sample else 0.0
-        rates = {b: r for b, r in spend.items() if control[b] >= hoard.CONTROL_SHARE}
+            control[b] = spendables.controllable(emulator, sample, np.array([int(b)]), rng, plays=CONTROL_TRIES)[0] if sample else 0.0
+        rates = {b: r for b, r in spend.items() if control[b] >= spendables.CONTROL_SHARE}
         rare = sorted([b for b, r in rates.items() if r < np.median(list(rates.values()))] or [min(rates, key=rates.get)]) if rates else []
         positions = tuple(names.index(b) for b in rare)
         if positions != archive.richer_positions:

@@ -85,33 +85,6 @@ def spendables(tally):
     return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
 
 
-CONTROL_SHARE = 0.05  # a spendable the player spends: tries from one save disagree on dropping it in this share of saves
-
-
-def controllable(emulator, states, columns, rng, tries=10, steps=30):
-    """For each memory column, the share of states from which random tries disagree on whether it drops. A resource the
-    player spends (missiles, energy) drops on some tries and not others; a timer drops whatever is pressed: on gen9's
-    snapshot, held missiles 11%, energy 40%, and 26 of 32 learned spendables 0% (checks/controllable_probe.py, Dec 5)."""
-    from controls import FRAMES_PER_STEP, actions, pickable
-    buttons = actions(True)
-    disagree = np.zeros(len(columns))
-    for state in states:
-        emulator.load(state)
-        before = emulator.memory()[columns].astype(int)
-        dropped = []
-        for _ in range(tries):
-            emulator.load(state)
-            action = rng.integers(pickable(buttons))
-            for _ in range(steps):
-                if rng.random() > 0.9:
-                    action = rng.integers(pickable(buttons))
-                emulator.run(buttons[action], FRAMES_PER_STEP)
-            dropped.append(emulator.memory()[columns].astype(int) < before)
-        dropped = np.array(dropped)
-        disagree += dropped.any(axis=0) & ~dropped.all(axis=0)
-    return disagree / max(len(states), 1)
-
-
 def kinds(tally):
     """(how often each byte changes per step, the gained ones, the spent ones)."""
     up, down = tally["up"], tally["down"]

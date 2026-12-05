@@ -13,7 +13,7 @@ import numpy as np
 
 import facts
 import hoard
-from controls import FRAMES_PER_STEP, actions, pickable
+import spendables
 from emulator import Emulator
 from explorers import ROM
 from states import unpack
@@ -28,25 +28,9 @@ def main(run, saves, tries, steps):
     columns = np.array([int(b) for b in names])
     rows = [r for (r,) in connection.execute("SELECT row FROM states WHERE run = ? ORDER BY random() LIMIT ?", (run, saves))]
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    buttons = actions(True)
     rng = np.random.default_rng(0)
-    disagree = np.zeros(len(names))
-    for row in rows:
-        start = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        emulator.load(start)
-        before = emulator.memory()[columns].astype(int)
-        dropped = []
-        for _ in range(tries):
-            emulator.load(start)
-            action = rng.integers(pickable(buttons))
-            for _ in range(steps):
-                if rng.random() > 0.9:
-                    action = rng.integers(pickable(buttons))
-                emulator.run(buttons[action], FRAMES_PER_STEP)
-            dropped.append(emulator.memory()[columns].astype(int) < before)
-        dropped = np.array(dropped)
-        disagree += dropped.any(axis=0) & ~dropped.all(axis=0)
-    share = disagree / len(rows)
+    states = [unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0]) for row in rows]
+    share = spendables.controllable(emulator, states, columns, rng, plays=tries, steps=steps)
     order = np.argsort(-share)
     print(f"{len(rows)} saves x {tries} tries x {steps} steps; {len(names)} learned spendables")
     for k in order:
