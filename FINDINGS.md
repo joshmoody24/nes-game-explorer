@@ -2785,3 +2785,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   zstd-19 6.36, xor against the parent + zstd-3 0.81 KB (96.4% of bytes match the parent), zstd-19 with a dictionary
   trained on half and tested on the other half 0.56 KB (12x smaller than today, each state still decodes alone).
   Plan: zstd + a per-run dictionary stored in the DB; check decode speed first.
+- **Respawn copies (gen9, facts DB; branch copies, checks/copies/):** the start corridor's second copy (-19 screens x,
+  +240 px y: ~40K saves, 14.8K live, first save row 1365914 at 206M frames, chunks 2/4/5, pools map/depth/records) is
+  one cause: a game over in Norfair. After the idle START the position follows the scroll, which assumes play resumes
+  where the run began; Metroid resumes at the area's entrance (Norfair's elevator room), so the landing got camera
+  (0, 0) instead of (4864, -240). Lineages from there rode the elevator back up and walked home: a whole second
+  Brinstar + Norfair (Brinstar 850K of 2.45M playing saves, 218K live; Norfair 340K vs 170K in the true frame), with
+  Norfair rows 14-15 filed right under the start corridor in the viewer. Brinstar game overs land at the run's start,
+  so they were right (and pull drifted lineages back). Fix (branch copies): views seen with the camera still for
+  SETTLE_STEPS are kept as anchors (look -> camera minus scroll, first sighting, the loop-closure channel); a respawn
+  landing whose look is known is placed there, else the scroll as before (and that try notes no views). Check
+  (checks/copies/replay.py --still --fix, replaying routes from power-on): 13 saves in the copy (incl. 1365914) all
+  land in the true frame (both Norfair landings snap to (4864, -240), the elevator arrival's view); 8 saves in the true
+  frame unchanged; refA unchanged (590 saves 4dc6d22437a41c84). Cost: a stop is ~3.5% of steps, background() 280 us:
+  ~10 us a step. Also seen: 108 + 80 corridor saves 1 px off in y are true cameras (stopped 1 px above the shaft's
+  bottom; world positions agree, only the viewer's camera squares differ).
