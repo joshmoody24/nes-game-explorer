@@ -1,6 +1,5 @@
 """The in-run split chain (chain.py): which chain is live, how heads are picked, and a step that merges back."""
 import json
-import os
 import pickle
 import shutil
 import subprocess
@@ -13,8 +12,6 @@ import facts
 import hoard
 import states
 from controls import FRAMES_PER_STEP, actions
-from emulator import Emulator
-from explorers import ROM
 
 
 def test_each_direction_takes_its_furthest_moving_candidate():
@@ -91,7 +88,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     (heads,) = c.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,)).fetchone()
     heads = json.loads(heads)
     assert heads, "no direction moved"
-    emulator, buttons = Emulator(os.environ["QUICKNES_CORE"], ROM), actions(True)
+    emulator, buttons = step.emulator, actions(True)  # a second core in one process corrupts the first
     for row in set(heads.values()):
         emulator.load(open("cache/power-on.state", "rb").read())
         for action in facts.buttons(c, run, row):

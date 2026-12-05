@@ -90,14 +90,15 @@ def pick_heads(chain_heads, positions, pool, moving):
     at its fork's start). A direction whose furthest usable candidate is within a screen of its last head stops.
     """
     from explorers import within_a_screen
+    near = lambda a, b: a is not None and b is not None and None not in a + b and within_a_screen(a, b)
     heads = {}
     for direction in chain_heads:
         axis, sign = DIRECTIONS[direction]
         ranked = sorted(pool, key=lambda k: sign * positions[k][axis], reverse=True)[:CANDIDATES]
         head = next((k for k in ranked if moving(k)), None)
-        if head is None or within_a_screen(positions[head], positions[chain_heads[direction]]):
+        if head is None or near(positions[head], positions[chain_heads[direction]]):
             continue
-        heads[direction] = next((h for h in heads.values() if within_a_screen(positions[h], positions[head])), head)
+        heads[direction] = next((h for h in heads.values() if near(positions[h], positions[head])), head)
     return heads
 
 
@@ -158,11 +159,13 @@ class Step:
         return base, state
 
     def fork(self, base, seed):
-        """One fork from base, as its own run: (its run id, its folder)."""
-        c = self.connection
+        """A fork's runs row: (its run id, its folder)."""
         name = f"{self.folder}/f{seed}"
-        run = facts.new_run(c, f"chain fork from base run {base}, seed {seed}", name=name, start_kind="run",
-                            start_detail=f"base run {base}", parent_run=base)
+        return facts.new_run(self.connection, f"chain fork from base run {base}, seed {seed}", name=name, start_kind="run",
+                             start_detail=f"base run {base}", parent_run=base), name
+
+    def explore(self, base, run, name, seed):
+        """One fork from base (in a thread: no facts connection here)."""
         command = [sys.executable, "-u", "go_explore.py", name, *self.settings["flags"], "--resume", str(base), "--run-id", str(run),
                    "--seed", str(seed), "--workers", "1", "--max-frames", str(int(self.settings.get("chain_frames", 6e6))),
                    "--minutes", "600", "--start-state", self.settings["start_state"], "--stop-new-rooms", str(10 ** 9)]
@@ -182,7 +185,7 @@ class Step:
         listed = [e.partition(":")[0] for e in self.listed.split(",") if e and e != "none"]
         gained = hoard.kinds(tally)[1]
         spend = {b: r for b, r in hoard.spendables(tally).items() if b in listed}
-        shares = spendables.controllable(self.emulator, [state], np.array([int(b) for b in spend]), np.random.default_rng(self.chunk), plays=16)
+        shares = spendables.controllable(self.emulator, [state], np.array([int(b) for b in spend], int), np.random.default_rng(self.chunk), plays=16)
         controlled = {b: r for (b, r), share in zip(spend.items(), shares) if share >= spendables.CONTROL_SHARE}
         rare = [b for b, r in controlled.items() if r < np.median(list(controlled.values()))] or ([min(controlled, key=controlled.get)] if controlled else [])
         return [b for b in listed if gained[int(b)]], rare
@@ -231,8 +234,9 @@ class Step:
             starts[row] = dict(zip([e.partition(":")[0] for e in self.listed.split(",")], np.frombuffer(blob, "<f8")))
         plan = split(int(self.settings.get("chain_forks", 16)), list(chain.heads.values()))
         parallel = int(self.settings.get("chain_parallel", len(plan)))
+        forks = [(head, *self.fork(bases[head][0], self.chunk * 1000 + k)) for k, head in enumerate(plan)]
         with ThreadPoolExecutor(parallel) as pool:
-            forks = list(pool.map(lambda k: (plan[k], *self.fork(bases[plan[k]][0], self.chunk * 1000 + k)), range(len(plan))))
+            list(pool.map(lambda k: self.explore(bases[forks[k][0]][0], *forks[k][1:], self.chunk * 1000 + k), range(len(forks))))
         passed = next((name for _, _, name in forks if (Path(self.code) / "runs" / name / "goal.steps").exists()), None)
         frames = sum(json.loads(facts.run_row(c, run)["outcome"])["chunk frames"] for _, run, _ in forks)
         before = max(c.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (self.run,)).fetchone()[0],
