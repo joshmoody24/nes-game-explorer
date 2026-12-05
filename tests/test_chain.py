@@ -150,12 +150,12 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     start = c.execute("SELECT max(row) FROM states WHERE run = ?", (run,)).fetchone()[0]
     settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 3, "chain_frames": 300000}
     step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 0)
-    leftover = facts.new_run(c, "a fork a crashed try at this step left", name="test-chain-run/s00/f1999")
+    facts.new_run(c, "a fork a crashed try at this step left", name="test-chain-run/s00/f1999")
     explore = step.explore
     step.explore = lambda base, fork, name, seed: seed % 1000 != 2 and explore(base, fork, name, seed)  # the third fork crashes
     summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, {}))
     assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1
-    assert facts.run_row(c, leftover) is None
+    assert c.execute("SELECT count(*) FROM runs WHERE name = 'test-chain-run/s00/f1999'").fetchone() == (0,)
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
     spent = json.loads(forks) + summary["crashed forks"]
     assert c.execute(f"SELECT count(*) FROM saves WHERE run IN ({','.join(map(str, spent))})").fetchone() == (0,)  # discarded
