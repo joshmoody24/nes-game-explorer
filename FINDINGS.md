@@ -3054,3 +3054,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   anchors are discarded each step (the chain runs on gen9's tally throughout). inrun-chain: axis extremes only, no
   respawn filter (and resume drops saves.respawned), pending acquisitions can attach to another lineage's save.
   Sent to both agents; haul/route/bench-copy logic is duplicated 3-4 times and should become one module.
+- **Audit (Dec 5, ~11:35 MST).** Two bugs in gen11's code (inrun-chain f44dc1a): items are bits of one byte, so
+  after the Morph Ball no later item could restart a chain; and chain patience counted places, which never run
+  out, so one chain would hold the focused slot for the whole run. Josh: stop, fix, restart. Fixed on chain-v2
+  (e63d488: value-based restart, room-based ending, smaller haul, per-head logging; 53 tests, refcheck unchanged);
+  gen11 stopped in chunk 0, relaunched as gen12. Also: two sp4 forks reached Brinstar (5,26), next to the Bombs
+  door, from spread heads, holding 0 missiles; 8 fresh 5M forks from there got no Bombs. Position drift in tall
+  shafts is an explorer issue (an unplaced camera jump), not a head-rule one: open. Simpler alternative to weigh:
+  a "fresh focused step" seeded from haul holders in the newest rooms.
