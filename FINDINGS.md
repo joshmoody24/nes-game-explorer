@@ -2947,3 +2947,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   9.8%, 68 (0.90%), 32 of 216 / 194; frugal chains (28eeb53) 13.2%, 88 (0.87%), 78 of 294 / 124. In every arm under 1%
   of near-top armed tries climb armed, and the higher armed saves are mostly never tried again: the climb isn't
   followed up.
+- **Why armed climbs aren't followed up (trace of the richer-ground forks, Dec 5):** the 31 climbing tries in (b) all
+  came from archive pools (map/records), none from chains, and they climbed inside the zone gen9 already held armed.
+  First-time-armed places near the top (17-31 per fork, richer or new) were mostly tried again (12-22 per fork), so the
+  chain rule isn't what drops them. None of them was above the armed top: the snapshot's highest armed saves (within
+  48 px of the top) were chosen 0-5 times in ~19K tries per fork, in every arm (main, richer ground). From that save
+  alone (the col13 rung) forks do climb a row in some seeds. The wall on the trip snapshot is attention to the single
+  frontier save, which in the run was a chain's find that later ran out of patience; nothing re-selects it.
+- **Haul pool (--haul-pool, 318d324):** a pool of saves that first carried the run's best of a rare controllable
+  byte to their place, newest weighing most. 48K saves qualified (byte 770 and every armed place); trip 4 x 5M: 0 above
+  the floor, armed tries near the top fell to 2-6%, top saves tried 0-2 times. Worse.
