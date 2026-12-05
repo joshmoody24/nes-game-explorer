@@ -13,7 +13,7 @@ holding 5 missiles first stands in the door room (the "red-door" mark), and how 
 
 Usage:
   python reddoor.py snapshot <name> <facts run id, e.g. 44 for gen9> --facts <its database> [--whole]
-  python reddoor.py rung <name> <snapshot> <save row...>       (a fresh start from the highest of those saves)
+  python reddoor.py rung <name> <snapshot> <save row...>       (an archive of just the highest of those saves)
   python reddoor.py attention <snapshot> <fork run id...>     (where forks' tries started; keys vs the snapshot's)
   then: python forkbench.py race <name> <arms file> --frames 5e6 --seeds 1-4
 """
@@ -73,7 +73,14 @@ def copy_trip(source, run, connection, copy, whole):
         f"SELECT row FROM states WHERE run = ? AND row IN ({','.join('?' * len(chunk))})", (run, *chunk))]
     # Every save in those rooms, not just the live ones: the run knew their places (a retired save's place is known, not
     # new), and without them forks found ~1.7K of gen9's places "new" in 5M frames (audit, Dec 4 ~23:30).
-    saves, wanted = {}, set(trip)
+    saves = copy_rows(source, run, connection, copy, trip, live)
+    return sorted({rooms[row] for row in live}), len(live), saves, len(bad), min(bad, default=None)
+
+
+def copy_rows(source, run, connection, copy, rows, live):
+    """Into run copy at connection: source's run's saves rows (states for those in live), the saves their routes and
+    histories need, and the run's hoard lists, tally and anchors. Returns how many saves were copied."""
+    saves, wanted = {}, set(rows)
     while wanted:  # each save's route_from (its route) and the save it replaced (its history), back to the start
         for chunk in batches(wanted):
             for row, route_from, replaces in source.execute(
@@ -96,7 +103,7 @@ def copy_trip(source, run, connection, copy, whole):
                 put(table, source.execute(f"SELECT * FROM {table} WHERE run = ? AND {key} IN ({marks})", (run, *chunk)))
         for chunk in batches(live):
             put("states", source.execute(f"SELECT * FROM states WHERE run = ? AND row IN ({','.join('?' * len(chunk))})", (run, *chunk)))
-    return sorted({rooms[row] for row in live}), len(live), len(saves), len(bad), min(bad, default=None)
+    return len(saves)
 
 
 def snapshot(name, run, database, whole):
@@ -140,23 +147,25 @@ def best_rung(connection, run):
 
 
 def rung(name, snapshot_name, rows):
-    """A fresh start from one save of a snapshot (attention isn't the question there): bench/<name>, its floor that save's
-    rung. rows: the snapshot's saves to pick from; the one at the highest rung is used."""
+    """An archive of one save of a snapshot (attention isn't the question there), as a run of its own: bench/<name>, its
+    floor that save's rung. It keeps the snapshot run's hoard lists and tally (what was learned about the bytes) and knows
+    the places along the save's route. rows: the snapshot's saves to pick from; the one at the highest rung is used."""
     from bench import SCORES
-    from states import unpack
     snapshot = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
     connection = facts.connect()
     scored = [(SCORES["red-door"](v), row) for row, v in views(connection, snapshot["run"], set(rows))]
     floor, row = max(s for s in scored if s[0] is not None)
+    copy = facts.new_run(connection, f"red door rung {name}: save {row} of {snapshot_name} (run {snapshot['run']}) alone",
+                         name=f"bench/{name}", start_kind="run", start_detail=f"save {row} of run {snapshot['run']}")
+    source = sqlite3.connect(f"file:{facts.DATABASE}?mode=ro", uri=True, timeout=60)
+    copy_rows(source, snapshot["run"], connection, copy, [row], [row])
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
-    state = unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (snapshot["run"], row)).fetchone()[0])
-    (bench / "start.state").write_bytes(state)
     (bench / "rooms.json").write_text(json.dumps([]))
-    (bench / "bench.json").write_text(json.dumps({"source": f"bench {snapshot_name}", "source_run": snapshot["run"], "save": row,
-                                                  "start_state": str(bench / "start.state"), "generation": 0, "flags": snapshot["flags"],
+    (bench / "bench.json").write_text(json.dumps({"source": f"bench {snapshot_name}", "run": copy, "save": row,
+                                                  "generation": snapshot["generation"], "flags": snapshot["flags"],
                                                   "wall": "long-beam", "mark": "red-door", "floor": floor}, indent=1))
-    print(f"rung {name}: save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
+    print(f"rung {name}: run {copy}, save {row} of {snapshot_name} (run {snapshot['run']}), rung {floor}")
 
 
 def attention(snapshot_name, forks):

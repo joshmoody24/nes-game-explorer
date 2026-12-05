@@ -62,6 +62,58 @@ def learn(tally):
     is better for both; bytes that only go down, mostly object slots, aren't listed)."""
     if tally is None or not tally["steps"]:
         return ()
+    _, gained, spent = kinds(tally)
+    up, down = tally["up"], tally["down"]
+    qualifies = gained | spent
+    # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
+    # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
+    masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
+    seen, chosen = set(), []
+    for b in np.flatnonzero(qualifies):
+        key = (int(up[b]), int(down[b]), masks[:, b].tobytes())
+        if key not in seen:
+            seen.add(key)
+            chosen.append(b)
+    return tuple(str(b) for b in chosen)
+
+
+def spendables(tally):
+    """{byte: share of steps it changes on} for the spent kind (missiles, energy): what a frugal chain keeps (chains.py)."""
+    if tally is None or not tally["steps"]:
+        return {}
+    rate, _, spent = kinds(tally)
+    return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
+
+
+CONTROL_SHARE = 0.05  # a spendable the player spends: tries from one save disagree on dropping it in this share of saves
+
+
+def controllable(emulator, states, columns, rng, tries=10, steps=30):
+    """For each memory column, the share of states from which random tries disagree on whether it drops. A resource the
+    player spends (missiles, energy) drops on some tries and not others; a timer drops whatever is pressed: on gen9's
+    snapshot, held missiles 11%, energy 40%, and 26 of 32 learned spendables 0% (checks/controllable_probe.py, Dec 5)."""
+    from controls import FRAMES_PER_STEP, actions, pickable
+    buttons = actions(True)
+    disagree = np.zeros(len(columns))
+    for state in states:
+        emulator.load(state)
+        before = emulator.memory()[columns].astype(int)
+        dropped = []
+        for _ in range(tries):
+            emulator.load(state)
+            action = rng.integers(pickable(buttons))
+            for _ in range(steps):
+                if rng.random() > 0.9:
+                    action = rng.integers(pickable(buttons))
+                emulator.run(buttons[action], FRAMES_PER_STEP)
+            dropped.append(emulator.memory()[columns].astype(int) < before)
+        dropped = np.array(dropped)
+        disagree += dropped.any(axis=0) & ~dropped.all(axis=0)
+    return disagree / max(len(states), 1)
+
+
+def kinds(tally):
+    """(how often each byte changes per step, the gained ones, the spent ones)."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
@@ -75,14 +127,4 @@ def learn(tally):
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)
-    qualifies = gained | spent
-    # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
-    # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
-    masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
-    seen, chosen = set(), []
-    for b in np.flatnonzero(qualifies):
-        key = (int(up[b]), int(down[b]), masks[:, b].tobytes())
-        if key not in seen:
-            seen.add(key)
-            chosen.append(b)
-    return tuple(str(b) for b in chosen)
+    return rate, gained, spent

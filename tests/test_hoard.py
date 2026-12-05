@@ -45,3 +45,14 @@ def test_a_tally_from_before_small_steps_were_counted_keeps_counting():
     tally = hoard.merged(None, old)
     hoard.count(tally, np.zeros(4, np.uint8), np.ones(4, np.uint8), ("room", 0, 0))
     assert tally["small"].tolist() == [1, 1, 1, 1]
+
+
+def test_richer_counts_a_haul_over_seen_ground_once():
+    from go_explore import Archive
+    archive = Archive()
+    archive.richer_positions, archive.best_held = (0,), (5.0,)
+    archive.most_held = {"here": (0.0,)}
+    assert archive.richer("here", (5.0, 1.0))  # more than ever here, the run's best
+    assert not archive.richer("here", (5.0, 1.0))  # not more than ever here any more
+    assert not archive.richer("there", (5.0, 1.0))  # a place never seen before is new, not richer
+    assert not archive.richer("there2", (4.0, 1.0))

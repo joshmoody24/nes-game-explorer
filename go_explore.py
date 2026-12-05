@@ -91,6 +91,9 @@ class Archive:
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
+    richer_positions: tuple = ()  # positions in supplies of the bytes "richer" finds count (see richer)
+    most_held: dict = field(default_factory=dict)  # place -> the most of those bytes any visit there held
+    best_held: tuple = ()  # the most of those bytes any visit anywhere held
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
@@ -134,7 +137,8 @@ class Archive:
         return number
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None):
-        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
+        """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "richer" (see richer),
+        "better" or None. A resumed
         save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
         save's row in the run's facts (a new save gets the next one)."""
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
@@ -207,7 +211,28 @@ class Archive:
                         self.retire(old)
                 records[:] = [i for i in records if i in kept]
         self.updates.append((place, visit))
-        return "better" if visits or seen_before else "new"
+        richer = self.richer(place, held)
+        return ("richer" if richer else "better") if visits or seen_before else "new"
+
+    def richer(self, place, held):
+        """Whether a visit holds more of a watched byte (richer_positions) than any visit at its place ever did, and at
+        least the run's best of it: carrying a haul over seen ground (Dec 5). Notes the visit's amounts either way."""
+        if not self.richer_positions or max(self.richer_positions) >= len(held):  # a relearn changed the list: rewatched soon
+            return False
+        amounts = tuple(held[k] for k in self.richer_positions)
+        most = self.most_held.get(place)
+        found = most is not None and any(a > m and a >= b for a, m, b in zip(amounts, most, self.best_held))
+        self.most_held[place] = amounts if most is None else tuple(map(max, most, amounts))
+        self.best_held = tuple(map(max, self.best_held, amounts))
+        return found
+
+    def watch_richer(self, positions):
+        """Watch these supplies positions for richer visits, from what the live saves hold now."""
+        self.richer_positions, self.most_held = tuple(positions), {}
+        self.best_held = (-math.inf,) * len(positions)
+        for i, place in enumerate(self.places):
+            if self.active[i]:
+                self.richer(place, self.supplies[i])
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -794,6 +819,7 @@ def parse_arguments():
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--richer-ground", action="store_true", help="race flag: richer finds of rare controllable spendables are chain ground (Archive.richer)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -859,6 +885,8 @@ def prepare_run_dir(args, settings, connection):
 
 
 
+CONTROL_SAMPLE = 30  # live saves a new spendable is probed from (hoard.controllable): ~9,000 emulated steps
+SPENDABLES_EVERY_FRAMES = 100_000  # how often --richer-ground rechecks its bytes (cheap, unlike a hoard relearn)
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
@@ -996,6 +1024,28 @@ def main():
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
 
     chains = Chains(explorers.count, args.patience)
+    richer_finds = 0
+    spendables_at = 0
+    control = {}  # spendable byte -> hoard.controllable share, judged once
+
+    def watch_richer():
+        """--richer-ground: the controllable spendables (hoard.spendables, hoard.controllable; new ones probed from a sample
+        of live saves) that change on fewer steps than their median: richer finds of these are chain ground. Without the
+        controllable test and the rarity cut, junk and energy churn made "richer" fire 11-20x as often as new places."""
+        names = [e.partition(":")[0] for e in entries(settings.keep_more)]
+        spend = {b: r for b, r in hoard.spendables(archive.tally).items() if b in names}
+        new = [b for b in spend if b not in control]
+        if new:
+            live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
+            sample = [archive.state(i) for i in rng.choice(live, min(CONTROL_SAMPLE, len(live)), replace=False)]
+            control.update(zip(new, hoard.controllable(emulator, sample, np.array([int(b) for b in new]), rng)))
+        rates = {b: r for b, r in spend.items() if control[b] >= hoard.CONTROL_SHARE}
+        rare = sorted([b for b, r in rates.items() if r < np.median(list(rates.values()))] or [min(rates, key=rates.get)]) if rates else []
+        positions = tuple(names.index(b) for b in rare)
+        if positions != archive.richer_positions:
+            archive.watch_richer(positions)
+        return rare
+    richer_bytes = watch_richer() if args.richer_ground else []
 
     def live_rows(place):
         return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
@@ -1029,6 +1079,7 @@ def main():
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
+                **({"richer finds": richer_finds, "richer bytes": richer_bytes} if args.richer_ground else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -1073,7 +1124,8 @@ def main():
                             deadline = time.perf_counter()
                 new_places = outcomes.count("new")
                 if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
+                    richer_finds += outcomes.count("richer")
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome in ("new", "richer")],
                                   archive.places[segment.start], segment.died)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1
@@ -1092,8 +1144,12 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
+            if args.richer_ground and frames - spendables_at > SPENDABLES_EVERY_FRAMES:  # a fresh run learns them in its first minute
+                richer_bytes, spendables_at = watch_richer(), frames
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator)
+                if args.richer_ground:
+                    richer_bytes = watch_richer()
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:
