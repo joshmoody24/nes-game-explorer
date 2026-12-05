@@ -2753,3 +2753,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   archive tries died 13-15%. Every try started in the start corridor (map row 14). Chains returned to newest finds
   made just before deaths. Fix (61d791e): a place a chain's tries died at 3 times without a find leaves the front;
   a chain with no places left ends.
+  Check (thinkpad, power-on, seed 3, 3 workers, 15M frames): 9c0daee (gen8's code) chain tries 44,552, died 39,278
+  (88%), 0.04 new places per chain try, 9 rooms; 12de7a7 (death-trap fix) chain tries 14,555, died 2,702 (19%), 0.17
+  new places per try, 14 rooms. gen8 stopped mid-chunk 1 (17 rooms); gen9 = the same run on 12de7a7 (run row "Full
+  run ... drop death traps").
