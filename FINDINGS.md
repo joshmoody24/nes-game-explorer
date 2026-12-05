@@ -2930,3 +2930,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and 0 in 11 forks (mean 2.4); highest rung 25, 15, 15, 15, 14, 13, 13 and 0 in 9; 2 of 16 climbed a full map row while
   armed. Door 0/16 for both. Keeping only unspent saves lets armed lineages climb at all; the effect is real but
   small in 1M frames. Next: a generic per-spendable frugal branch (coordinator to design).
+- **Correction (audit, Dec 5 ~08:00):** "climbers spend missiles; keeping only unspent saves lets armed lineages
+  climb" was confounded. In those 1M-frame skill tests main never hoarded missiles (fresh forks relearn the hoard
+  list only after 1M frames), so the comparison was no hoarding vs hoarding missiles. With gen9's hoard list seeded,
+  main and the hand frugal diagnostic climb about equally on the one-save rungs (col 13: 2.2 vs 5.5, p 0.57; col 11:
+  8.1 vs 7.9, p 1.0). The trip-snapshot forks and gen9 after ~160M frames always hoarded missiles. The wall is
+  attention again: on a known map, an armed climb is an extra save with no chain behind it (one-save rungs make every
+  step up new, so they're easier by construction).
+- **Audit (Dec 5, ~08:00 MST).** Top points: (1) the correction above; I had told Josh spending was the real cause.
+  (2) The 5M trip bench can't show a win (armed tries are 5-14%, ~0.25-0.7M frames of effort per fork; Nov 25 needed
+  tens of millions): judge arms by seconds-long proxies: armed tries near the top, share ending higher and still
+  armed, and whether those get chosen again. Acting: sent. (3) Rework: spendables.py (Nov 25) already did the
+  controllable test; the Nov 25 portfolio (one branch per spendable) never raced here. Acting: one detector; race the
+  portfolio and "controllable-only hoard list". (4) Ideas: an acquisition starts a layer (places gain the acquired
+  byte); "new kit -> retry barrier places" (generic, fits Zelda keys). (5) Recommends a full run now with what's
+  merged (teleport fix, storage, review fixes have never run at scale; gen9 is a bad baseline), if Josh waives his
+  condition. Asked Josh.
