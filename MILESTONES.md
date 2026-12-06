@@ -72,3 +72,6 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
 - **Dec 6: an armed save reached the top of the red-door shaft inside a full run.** gen16 (chain-v4, one armed-only
   archive per chain) climbed column 11 to row 5 holding 5 missiles within 2 chain steps (192M archive frames):
   (5,11) at 170M. The door room (5,8) is 3 rooms to the left. Energy at the top is nearly gone (median 2).
+- **Dec 6: an armed save reached the red door room inside a full run.** gen16's armed archive (holding >= 5
+  missiles) crossed the (5,11) ledge and walked row 5 to the door room (5,8) at 222.5M archive frames, in chain step 3:
+  1,947 saves at (5,8). Nothing past the door (5,7) yet. Earlier runs only ever reached (5,8) unarmed.
