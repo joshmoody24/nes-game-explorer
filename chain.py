@@ -16,7 +16,8 @@ chain steps instead of focused chunks, until the chain goes quiet; a later picku
 - Merge back: the step's first save in each room new to the archive joins the run (with its whole route and state), as
   do its pickups' saves and a save that passed the run's goal; its tally joins the run's (hoard.merged).
 - Stop: `patience` steps (run.py's chain_patience) running without rooms new to the archive; a new pickup revives it,
-  resuming the same archive. A new ammo byte starts a new archive (the old one's saves were kept to the old haul).
+  resuming the same archive. A changed haul (a new ammo byte, a new least amount) keeps the archive: it only changes
+  what new saves must hold.
 run.py runs each step as `python chain.py <run name> <run id> <chunk> <folder> <generation>` from the run's pinned
 code, like a chunk. No grading picks anything.
 """
@@ -271,13 +272,11 @@ class Step:
         standing = stand_ins(c, self.run, unarmed, haul) if unarmed else {}
         seeds = {row: standing[row] if row in unarmed else row for row in state.pickups if row not in unarmed or row in standing}
         waiting = [row for row in state.pickups if row not in seeds]
-        archive = state.archive if state.hold == hold else None
-        if archive is None and state.archive is not None:  # a new ammo byte: the old archive's saves were kept to the old haul
-            with c:
-                facts.discard(c, [state.archive])
-        if not seeds and (archive is None or state.quiet >= self.patience):
+        if not seeds and (state.archive is None or state.quiet >= self.patience):
             return None
-        archive = archive or self.new_archive(hold)
+        # One archive for good: a changed haul only changes what new saves must hold. Its old saves hold none of a new
+        # ammo byte, so their children are held to none of it (kept_holding); a new byte's seeds hold it.
+        archive = state.archive or self.new_archive(hold)
         archive_tally = facts.tally(c, archive)
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
         seed_rows = list(dict.fromkeys(seeds.values()))

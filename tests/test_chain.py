@@ -380,3 +380,20 @@ def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, c
         run_py.pinned(tmp_path, {"code": "HEAD~1"}, state, state_path)
     assert run_py.pinned(tmp_path, {"code_rollback": True}, state, state_path) == old
     assert f"code {new} -> {old}" in capsys.readouterr().out
+
+
+def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
+    """A new ammo byte used to discard the archive (gen16's: 1.85M saves at the red door) for a new one."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "archive identity test")
+    archive = facts.new_run(c, "its archive", parent_run=run)
+    with c:
+        facts.append(c, "saves", {"run": [archive], "row": [0]})
+    step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0)
+    assert step(chain.ChainState(3, archive, "4217=5", 2, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
+    resumed = []
+    monkeypatch.setattr(chain.Step, "explore", lambda self, a, hold: resumed.append((a, hold)) or False)
+    with pytest.raises(RuntimeError):
+        step(chain.ChainState(3, archive, "4217=5", 0, []), {"4217": 5.0, "4219": 1.0})
+    assert resumed == [(archive, "4217=5,4219=1")]
+    assert c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone() == (1,)
