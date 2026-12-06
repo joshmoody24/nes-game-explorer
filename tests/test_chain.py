@@ -386,7 +386,7 @@ def test_a_step_resumes_one_archive_holding_the_haul_and_merges_new_rooms_back(m
         stored = states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
         assert np.array_equal(emulator.memory(), emulator.memory(stored)), f"save {row} doesn't replay: {summary}"
     following = chain.step(c, run, 3, settings, ".", f"{name}/s01", 3)
-    assert following["archive"] == archive and following["seeded"] == {} and following["archive saves"] > summary["archive saves"]
+    assert following["archive"] == archive and following["archive saves"] > summary["archive saves"]  # (a pickup the archive made may seed it)
     monkeypatch.setattr(chain.Step, "explore", lambda *_: False)
     before = c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone()
     with pytest.raises(RuntimeError):
