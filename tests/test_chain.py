@@ -148,7 +148,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
     spent = json.loads(forks) + summary["crashed forks"]
     assert c.execute(f"SELECT count(*) FROM saves WHERE run IN ({','.join(map(str, spent))})").fetchone() == (0,)  # discarded
-    assert c.execute("SELECT count(*) FROM chain_places WHERE run = ?", (run,)).fetchone()[0] == summary["chain-new places"] > 0, summary
+    assert c.execute("SELECT count(*) FROM chain_reached WHERE run = ?", (run,)).fetchone()[0] == summary["chain-new places"] > 0, summary
     (heads,) = c.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,)).fetchone()
     heads = json.loads(heads)
     assert heads, f"no direction moved: {summary}"
@@ -236,10 +236,12 @@ def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_pat
         facts.append(c, "saves", {"run": [run] * 3, "row": [0, 1, 2], "hoarding": [0] * 3, "respawned": [0, 0, 1],
                                   "place": ["('scroll', 5, 0, 80, 0)", "('scroll', 9, 0, 144, 0)", "('scroll', 7, 0, 112, 0)"],
                                   "supplies": [blob(0, 0), blob(3, 5), blob(5, 5)]})
-        c.execute("INSERT INTO chain_places (run, place) VALUES (?, ?)", (run, "('scroll', 6, 0, 96, 0)"))
+        c.executemany("INSERT INTO chain_reached (run, haul, place) VALUES (?, ?, ?)",
+                      [(run, "4217", "('scroll', 6, 0, 96, 0)"), (run, "", "('scroll', 3, 0, 48, 0)")])
     need = {"4217": 1, "4218": 5}
-    known = chain.held_covered(c, run, [need])
-    assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)", "('scroll', 7, 0, 112, 0)"}  # not the unarmed room 5
+    known = chain.held_covered(c, run, [need], {"4217"})
+    # Not the run's unarmed room 5, nor room 3 the chain's holders reached before it carried anything (gen14's Morph Ball steps)
+    assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)", "('scroll', 7, 0, 112, 0)"}
     assert ("room", 5, 0) not in chain.rooms(known)
 
 

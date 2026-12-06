@@ -37,7 +37,8 @@ chain_steps   one per step of the run's split chain (chain.py): the step's numbe
               and rooms its haul holders reached that no save holding the haul had (chain.held_covered), the run's frames after it, and
               per direction the steps running its head's forks found no such room (quiet), and the pickup rows it
               raced (pickups: their saves joined the heads).
-chain_places  the places the run's chain's haul holders reached (the forks' own saves are discarded once a step merges them back).
+chain_reached the places the run's chain's holders reached, with the haul bytes they held (haul: sorted, comma-separated);
+              the forks' own saves are discarded once a step merges them back.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -83,12 +84,12 @@ TABLES = {
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER", "counts": "INTEGER"},
-    "chain_places": {"run": "INTEGER", "place": "TEXT"},
+    "chain_reached": {"run": "INTEGER", "haul": "TEXT", "place": "TEXT"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
                     "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT", "pickups": "TEXT",
                     "new_rooms": "INTEGER"},
 }
-KEYS = {"chain_places": "run, place", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
+KEYS = {"chain_reached": "run, haul, place", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin"}
 INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
 

@@ -23,7 +23,8 @@ of focused chunks, until the chain goes quiet; a later pickup revives it.
   renders the final video.
 - Chain-new: a room no save holding the haul had reached (held_covered), for a direction's end, the chain's stop and
   the spread heads alike.
-- After the merge the bases' and forks' facts go (facts.discard); the places the holders reached stay in chain_places.
+- After the merge the bases' and forks' facts go (facts.discard); the places the holders reached stay in chain_reached,
+  with the haul they held.
   A crashed fork is left out; a crashed step leaves bases and forks the retry discards first.
 - Stop: every direction ended, each after `patience` steps (run.py's chain_patience) without chain-new rooms
   (places.room_of), until a new pickup. Rooms, not places: re-raced heads always find a few new fine-grained
@@ -127,14 +128,20 @@ def json_dict(text):
     return value if isinstance(value, dict) else {}
 
 
-def held_covered(connection, run, needs):
+def haul_key(carried):
+    return ",".join(sorted(carried, key=int))
+
+
+def held_covered(connection, run, needs, carried):
     """
-    The places saves holding the haul had reached: the chain's holders' (chain_places) and those of the run's saves
-    holding one of needs ({byte: least amount}). The run walking a room unarmed doesn't make it known to
+    The places saves holding the haul had reached: the chain's holders' that held all of carried (chain_reached) and
+    the run's saves holding one of needs ({byte: least amount}). The run walking a room unarmed doesn't make it known to
     a chain carrying something: gen13's missile chain found 0 chain-new rooms in step 1 over all 6 heads, with 36-72K
-    holders each, because the run had walked those rooms (the red door's too) with no missiles.
+    holders each, because the run had walked those rooms (the red door's too) with no missiles; and gen14's missile
+    chain ended on rooms its Morph Ball steps had walked with no haul.
     """
-    places = {p for (p,) in connection.execute("SELECT place FROM chain_places WHERE run = ?", (run,))}
+    places = {p for haul_text, p in connection.execute("SELECT haul, place FROM chain_reached WHERE run = ?", (run,))
+              if set(carried) <= set(filter(None, (haul_text or "").split(",")))}
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     for place, hoarding, blob in connection.execute("SELECT place, hoarding, supplies FROM saves WHERE run = ?", (run,)):
         if place not in places and any(head_choice.has(hoard.held(lists.get(hoarding, ""), blob), need) for need in needs):
@@ -441,7 +448,7 @@ class Step:
             print(f"WARNING: chain step {self.folder}: heads with no haul holders among their forks' saves: "
                   f"{ {row: saves_per_head[row] for row in empty} }", file=sys.stderr, flush=True)
         # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
-        known = held_covered(c, self.run, list(needs.values()))
+        known = held_covered(c, self.run, list(needs.values()), carried)
         found_by_head = {row: {v["place"] for (run, _), v in pool.items() if head_of[run] == row} for row in rows}
         found = set().union(*found_by_head.values())
         new_rooms_by_head = {row: rooms(places) - rooms(known) for row, places in found_by_head.items()}
@@ -492,7 +499,8 @@ class Step:
             c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", stored)
             c.executemany("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", labelled)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
-            c.executemany("INSERT OR IGNORE INTO chain_places (run, place) VALUES (?, ?)", [(self.run, p) for p in found - known])
+            c.executemany("INSERT OR IGNORE INTO chain_reached (run, haul, place) VALUES (?, ?, ?)",
+                          [(self.run, haul_key(carried), p) for p in found - known])
             self.record(state, fork_runs, heads, len(found - known), new_rooms, frames_at_end, quiet,
                         raced={row: (holders.get(row, 0) if row in rows else -1) for row in [state.start, *state.pickups] if row is not None})
             facts.discard(c, [base for base, _ in bases.values()] + fork_runs + crashed)
