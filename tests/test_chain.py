@@ -58,20 +58,26 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
     assert picks["s0"][0] == "k18"
 
 
-def test_a_haul_is_some_of_the_pickups_droppable_bytes():
-    """Missiles (4217) drop in small steps; capacity (4218) and an item slot (4230) never drop; one missile is enough."""
+def test_a_haul_is_the_ammo_pickups_gave():
+    """Missiles (4217) drop in small steps and came in a small freeze with capacity (4218, gained, never dropped); a timer
+    (25) drops too but rose in no such freeze; junk riding a big freeze with a permanent byte isn't ammo either."""
     import hoard
     tally = hoard.new_tally(np.zeros(4300, np.uint8))
-    tally["up"][[4217, 4218, 4230]] = 300, 2, 3
-    tally["down"][4217], tally["small"][4217] = 249, 549  # refilled more than spent: still droppable
-    carried = chain.haul_bytes(tally, [4217, 4218, 4230])
-    assert carried == {"4217"}
-    need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, carried)
+    tally["steps"] = 1000
+    tally["up"][[4217, 4218, 4230, 25, 30]] = 300, 3, 3, 400, 50
+    tally["down"][[4217, 25, 30]] = 249, 380, 40
+    tally["small"][[4217, 25, 30]] = 549, 780, 90
+    mask = np.isin(np.arange(4300), [4218, 4230])
+    tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
+    freezes = [{4217, 4218, 4230}, {25}, {30, 4218} | set(range(500, 510))]
+    assert hoard.ammo(tally, freezes) == {4217}
+    assert hoard.acquired(tally, freezes) == {4217, 4218, 4230}
+    need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217"})
     assert need == {"4217": 1}
     assert heads.holds({"held": {"4217": 1}, "respawned": False}, need)
     assert not heads.holds({"held": {"4217": 0}, "respawned": False}, need)
     assert not heads.holds({"held": {"4217": 5}, "respawned": True}, need)
-    assert chain.haul_bytes(tally, [4215, 4218]) == set()  # an energy tank's pickup: nothing droppable, an empty haul
+    assert hoard.ammo(tally, [{4215, 4218}]) == set()  # an energy tank's pickup: no ammo, an empty haul
 
 
 def test_rooms_are_the_places_coarse_part():
@@ -260,7 +266,7 @@ def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
     mask = np.isin(np.arange(4300), [100, 4217])
     tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
     assert "4217" not in hoard.learn(tally) and "100" in hoard.learn(tally)
-    assert "4217" in hoard.learn(tally, hoard.acquired(tally, [4217]))
+    assert "4217" in hoard.learn(tally, {4217})
     assert hoard.why_not_listed(tally, 4217)["moved with"] == [100]
 
 
@@ -299,34 +305,20 @@ def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
 
 
 
-def test_a_chains_own_pickup_is_its_haul_from_the_start(tmp_path):
-    """The first chain after the missiles: 4217 wasn't spent-like yet (none spent), and the haul left it out."""
-    c = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(c, "pickup test")
-    rows = [(run, 9, 4218, 5, 100), (run, 9, 4217, 5, 100), (run, 9, 4230, 4, 100), (run, 10, 1382, 7, 100), (run, 9, 4217, 4, 50)]
-    c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
-    (trigger,) = c.execute("SELECT rowid FROM acquisitions WHERE byte = 4218").fetchone()
-    assert sorted(chain.pickup_bytes(c, trigger)) == [4217, 4218, 4230]
-    assert chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217", "4218"}) == {"4217": 1, "4218": 1}
-
-
 def test_a_value_of_zero_is_no_acquisition():
     import explorers
     assert not explorers.noted({}, 1392, 0) and explorers.noted({}, 1392, 4)
 
 
-def test_a_slot_shuffle_trigger_after_missiles_still_carries_them(tmp_path):
-    """4233 78 -> 75 at another save keyed the chain; the missiles' pickup is still the run's."""
-    import hoard
+def test_the_haul_is_the_runs_ammo_whichever_pickup_came_last(tmp_path):
+    """4233 78 -> 75 (another missile tank) at another save keyed the old chain; the missiles' freeze is still the run's."""
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "haul history test")
     tally = tally_with_gained([4218, 4230, 4233], size=4300)
     tally["down"][4217], tally["small"][4217] = 30, 30
-    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
     rows = [(run, 9, 4217, 5, 100), (run, 9, 4218, 5, 100), (run, 9, 4233, 78, 100), (run, 12, 4233, 75, 200)]
     c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
-    carried = chain.carried_bytes(c, run, tally)
-    assert carried == {"4217"} and chain.haul({"4217": 5, "4218": 5, "4233": 75}, carried) == {"4217": 1}
+    assert chain.carried_bytes(c, run, tally) == {"4217"}
 
 
 def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):

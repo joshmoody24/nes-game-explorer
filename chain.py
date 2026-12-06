@@ -9,8 +9,8 @@ of focused chunks, until the chain goes quiet; a later pickup revives it.
   forks on its first step (next_state).
 - Step: every distinct head gets an even share of the forks; a fork is plain go_explore from a fresh one-save archive
   (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors).
-- Haul: what the run's counted pickups raised that it has seen dropping in small steps (carried_bytes: missiles, not
-  capacity or item slots), at least one of each; empty if nothing droppable was picked up.
+- Haul: the ammo the run's pickups gave (hoard.ammo: missiles, not capacity, item slots, energy or timers), at least one
+  of each the head holds; empty if no pickup gave ammo.
 - Next heads: heads.py, from all the step's forks' haul holders (not a frozen frame: a dying or waiting one): each
   live direction's furthest, and spread heads farthest in the place graph from the step's heads. A direction whose pick
   didn't move keeps its head, raced again; one whose head's forks found no chain-new rooms two steps running ends;
@@ -134,19 +134,10 @@ def rooms(places):
     return {room_of(ast.literal_eval(p)) for p in places}
 
 
-def haul_bytes(tally, pickup):
-    """Of bytes pickups raised, those the run has seen drop in small steps (hoard.dropped: ammo). Capacity and item
-    slots never drop so; whether a byte drops is a fact once seen, where a spends-versus-refills ratio let missiles
-    flicker out of the list and the haul."""
-    dropped = hoard.dropped(tally)
-    return {str(b) for b in pickup if dropped[int(b)]}
-
-
 def carried_bytes(connection, run, tally):
-    """The haul's bytes: droppable ones any of the run's counted acquisitions raised (in its freeze: pickup_bytes), not
-    just the chain trigger's. A later slot-byte shuffle (4233 78 -> 75) keyed a chain whose own pickup had nothing
-    droppable, so the missiles picked up just before went uncarried."""
-    return haul_bytes(tally, {b for i, *_ in counted(connection, run) for b in pickup_bytes(connection, i)})
+    """The haul's bytes: the ammo the run's pickups gave (hoard.ammo), whichever pickup the chain started from."""
+    from go_explore import acquisition_freezes
+    return {str(b) for b in hoard.ammo(tally, acquisition_freezes(connection, run))}
 
 
 def haul(start, carried):
@@ -166,13 +157,6 @@ def split(total, heads, first=()):
         return [distinct[k % len(distinct)] for k in range(total)] if distinct else []
     half = total // 2
     return [first[k % len(first)] for k in range(half)] + [rest[k % len(rest)] for k in range(total - half)]
-
-
-def pickup_bytes(connection, acquisition):
-    """The bytes an acquisition's freeze raised: those acquired at the same save and frames."""
-    return [b for (b,) in connection.execute(
-        "SELECT a.byte FROM acquisitions a JOIN acquisitions t ON t.rowid = ? WHERE a.run = t.run AND a.row = t.row AND a.at_frames = t.at_frames",
-        (acquisition,))]
 
 
 def fork_saves(connection, fork, head_place):
@@ -361,12 +345,13 @@ class Step:
 
     def merged_back(self, forks, tally, run_acquired, join, frames_at_end):
         """The forks' tally into the run's, and their pickups as the run's own: (tally, acquisitions rows)."""
-        from go_explore import leaving
+        from go_explore import acquisition_freezes, leaving
         c = self.connection
         fork_runs = [run for _, run, _ in forks]
-        listed_before = hoard.listing(tally, run_acquired)
+        freezes = acquisition_freezes(c, self.run)
+        listed_before = hoard.listing(tally, freezes)
         tally = hoard.merged(tally, [facts.tally(c, run) for run in fork_runs], base=tally)  # each fork's base copied it
-        if left := leaving(listed_before, hoard.listing(tally, run_acquired), tally, run_acquired):
+        if left := leaving(listed_before, hoard.listing(tally, freezes), tally, run_acquired):
             print(f"chain step {self.folder}, at the merge: {left}", file=sys.stderr, flush=True)
         # A fork's pickups join the run as its own (with their saves) when new beside what the run acquired and of a byte
         # the merged tally finds gained: with brings alone, a fresh fork's worker took everything rising past its start

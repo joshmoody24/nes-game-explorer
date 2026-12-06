@@ -435,6 +435,15 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
+def acquisition_freezes(connection, *runs):
+    """[set of bytes] the runs' acquisitions raised together: at one save, at one time (one freeze)."""
+    freezes = {}
+    for run in runs:
+        for row, at, b in connection.execute("SELECT row, at_frames, byte FROM acquisitions WHERE run = ?", (run,)):
+            freezes.setdefault((run, row, at), set()).add(b)
+    return list(freezes.values())
+
+
 def acquired_so_far(connection, *runs):
     """{byte: what the runs' acquisitions noted of it (explorers.brings)}, in order."""
     acquired = {}
@@ -928,11 +937,11 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep_more = hoard.listing(archive.tally, acquired)
+    keep_more = hoard.listing(archive.tally, freezes)
     if rescued := {int(b) for b in hoard.listed(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
@@ -1069,7 +1078,8 @@ def main():
 
     # A fork starts from what its source run acquired (a chain base holds the run's): without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
-    acquired = acquired_so_far(connection, *dict.fromkeys(r for r in (resumed_run, run) if r is not None))
+    sources = list(dict.fromkeys(r for r in (resumed_run, run) if r is not None))
+    acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
@@ -1119,8 +1129,10 @@ def main():
                             (run_dir / "goal.row").write_text(f"{archive.rows[passed]}\n")  # a chain fork's pass joins its run
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
-                for row, b, v in confirm_acquisitions(pending, segment, kept, acquired, archive.rows):
+                confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
+                for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
+                freezes += [{b for r, b, _ in confirmed if r == row} for row in dict.fromkeys(r for r, _, _ in confirmed)]
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
@@ -1143,7 +1155,7 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
-                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:
