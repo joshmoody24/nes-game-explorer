@@ -75,3 +75,6 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
 - **Dec 6: an armed save reached the red door room inside a full run.** gen16's armed archive (holding >= 5
   missiles) crossed the (5,11) ledge and walked row 5 to the door room (5,8) at 222.5M archive frames, in chain step 3:
   1,947 saves at (5,8). Nothing past the door (5,7) yet. Earlier runs only ever reached (5,8) unarmed.
+- **Dec 6: first armed pass of the red door by the generic explorer (probe).** From 2,000 of gen16's archive saves
+  around the door, an armed-only archive with the "full floor outside the room you spent in" rule got into (5,7),
+  past the red door, in 0.54M frames (318 saves). The same archive without the rule never did in 28M.

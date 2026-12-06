@@ -3212,3 +3212,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   discards the archive and then returns None, which would kill the chain and its door frontier. Disk: about 10 h of
   headroom (facts 63 GB, cap 80). Archive resume grows (5 GB, 98 s at 1.38M saves). Sent for fixing: disk (discard
   old runs' facts in batches), never discard-then-None, archive identity by byte set, a door-rate probe, the floor rule.
+- **Disk and the spend floor (Dec 6).** Discarded gen8-gen15 facts (82M rows): the facts now use 10.8 GB of the 80 GB
+  cap. Spend-to-open fired about 15.8K times on new dead-reckoned screens (long rooms and shafts), and only 3 times on
+  a first visit to a map cell. So lineages dropped below 5 for good: 324K of 1.38M saves, and every 4-missile save
+  at the door had lost its 5th in (5,9). Fix: a save keeps its lower count only inside the room where it spent it;
+  any other known room needs the full 5 again. Probe from 2,000 near-door saves, 28M frames per arm: (5,7) reached
+  at 0.54M with the rule (318 saves), never without; new cells elsewhere 63 vs 59. Going into chain-v4, with the
+  haul bytes pinned on the archive's hoard list.
