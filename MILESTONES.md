@@ -69,3 +69,6 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
 - **Dec 6: first armed climb of the red-door route.** An armed-only fork (keeps only saves that still hold 5
   missiles) climbed from (14,9) through (14,11) and up column 11 to row 8 holding 5 missiles, in 50M frames. No
   earlier run got an armed save past (14,10).
+- **Dec 6: an armed save reached the top of the red-door shaft inside a full run.** gen16 (chain-v4, one armed-only
+  archive per chain) climbed column 11 to row 5 holding 5 missiles within 2 chain steps (192M archive frames):
+  (5,11) at 170M. The door room (5,8) is 3 rooms to the left. Energy at the top is nearly gone (median 2).

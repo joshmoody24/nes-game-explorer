@@ -3188,3 +3188,8 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the same 4 items early), so gen15 was waiting on pickups that are only item-slot reshuffles; restart fresh. Its
   steps 2-4 ran on 4478bcb because re-passing the settings file at restart reverted my a814d81 switch; code-pin
   guards go into chain-v4.
+- **gen16 armed progress (Dec 6, checks/armed_progress.py on branch checks-armed-progress).** Archive 484 after 2
+  steps: armed saves in every route cell from (14,9) up column 11 to (5,11), but none at (5,10)-(5,7). Rows 10-6
+  first appeared together around 128.8M, and (5,11) at 170M. Energy median 1-2 from (12,11) up, max 2 at (5,11):
+  the armed climbers arrive almost dead, which likely blocks the walk left to the door. The energy probe (no rule /
+  strict / gentle) is the next decision.
