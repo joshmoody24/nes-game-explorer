@@ -58,11 +58,15 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
     assert picks["s0"][0] == "k18"
 
 
-def test_a_holder_keeps_the_heads_ammo_and_capacity():
-    need = chain.haul({"max": 5, "ammo": 5, "energy": 30, "door": 1}, acquired={"max"}, spent=["ammo"])
-    assert need == {"max": 5, "ammo": 5}
-    assert heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": False}, need)
+def test_a_haul_is_the_heads_ammo_only():
+    """Capacity, item lists and junk acquired bytes can't be lost by playing: demanding them left a missile head 2 holders."""
+    start = {"max": 5, "ammo": 5, "item list": 75, "junk": 64, "energy": 30}
+    need = chain.haul(start, spent={"ammo"})
+    assert need == {"ammo": 5}
+    assert heads.holds({"held": {"max": 5, "ammo": 5, "item list": 38, "junk": 0}, "respawned": False}, need)
     assert not heads.holds({"held": {"max": 5, "ammo": 4}, "respawned": False}, need)
+    start = {"4217": 5, "4218": 5}
+    assert chain.left_out(start, {"4217": 5}, {"4217"}) == [] and chain.left_out(start, {}, {"4217", "4300"}) == ["4217"]
     assert not heads.holds({"held": {"max": 0, "ammo": 5}, "respawned": False}, need)
     assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, need)
 
@@ -361,3 +365,11 @@ def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
     monkeypatch.setattr(run_py.subprocess, "run", fake_step)
     assert run_py.chain_step(tmp_path, "r", 1, 3, "r/s01", 0) is None
     assert not run_py.passed_goal("r/s01")
+
+
+def test_a_launch_that_didnt_finish_runs_once_more(monkeypatch, tmp_path):
+    import run as run_py
+    monkeypatch.setattr(run_py, "RUNS", tmp_path)
+    launches = []
+    assert run_py.once_more(lambda: launches.append(1), lambda: len(launches) == 2, "r/c01") and len(launches) == 2
+    assert not run_py.once_more(lambda: launches.append(1), lambda: False, "r/c02") and len(launches) == 4

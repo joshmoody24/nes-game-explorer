@@ -155,16 +155,18 @@ def rare_spendables(state, tally, listed, rng):
     return rare or ([min(controlled, key=controlled.get)] if controlled else [])
 
 
-def haul(start, acquired, spent):
-    """{byte: the least a holder holds}: the head's amount of what the run's acquisitions raised (items, tanks, capacity)
-    and of its rare spendables (Josh, Dec 5: a holder keeps the head's ammo; both sp4 forks that reached the Bombs
-    door's neighbour room held 0 missiles)."""
-    return {b: start[b] for b in set(acquired) | set(spent) if b in start}
+def haul(start, spent):
+    """{byte: the least a holder holds}: the head's amount of its spendables, what playing can lose (Josh, Dec 5: a
+    holder keeps the head's ammo; both sp4 forks that reached the Bombs door's neighbour room held 0 missiles).
+    Capacity, item lists and the like can't be lost by playing, and 5 missiles held imply their pickup: demanding the
+    head's amount of every acquired byte (1677 = 64 among them) left a missile head 2 holders."""
+    return {b: start[b] for b in spent if b in start}
 
 
-def left_out(start, need, tally, listed):
-    """The listed spendables (hoard.spendables) the head holds some of that its haul leaves out: each worth a warning."""
-    return sorted((b for b in hoard.spendables(tally) if b in listed and start.get(b, 0) > 0 and b not in need), key=int)
+def left_out(start, need, ammo):
+    """The ammo (spent-like bytes the run acquired) the head holds some of that its haul leaves out: each worth a
+    warning."""
+    return sorted((b for b in ammo if start.get(b, 0) > 0 and b not in need), key=int)
 
 
 def kept(need, saves):
@@ -348,7 +350,6 @@ class Step:
                 c.execute(f"DELETE FROM runs WHERE id IN ({','.join('?' * len(leftovers))})", leftovers)
         rows = list(dict.fromkeys(chain.heads.values()))
         bases = {row: self.base(row) for row in rows}
-        acquired = {str(byte) for _, _, byte, _, _ in counted(c, self.run)}
         tally, listed = facts.tally(c, self.run), hoard.listed(self.listed)
         from go_explore import acquired_so_far, leaving
         run_acquired = acquired_so_far(c, self.run)
@@ -382,8 +383,8 @@ class Step:
             edges |= fork_edges
         for row in rows:
             saves = [v for head, run, _ in forks if head == row for v in found_by_fork[run].values()]
-            needs[row] = kept(haul(starts[row][0], acquired, spent[row]), saves)
-            if missing := left_out(starts[row][0], needs[row], tally, listed):
+            needs[row] = kept(haul(starts[row][0], spent[row]), saves)
+            if missing := left_out(starts[row][0], needs[row], ammo):
                 print(f"WARNING: chain step {self.folder}: head {row} holds listed spendables its haul leaves out: "
                       f"{ {b: float(starts[row][0][b]) for b in missing} }", file=sys.stderr, flush=True)
         for head, run, _ in forks:
