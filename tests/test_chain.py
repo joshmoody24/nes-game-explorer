@@ -365,3 +365,19 @@ def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
     assert run_py.chain_step(tmp_path, "r", 1, 3, "r/s01", 0) is None
     assert not run_py.passed_goal("r/s01")
 
+
+
+def test_a_chains_own_pickup_is_its_haul_from_the_start(tmp_path):
+    """The first chain after the missiles: 4217 wasn't spent-like yet (none spent), and the haul left it out."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "pickup test")
+    rows = [(run, 9, 4218, 5, 100), (run, 9, 4217, 5, 100), (run, 9, 4230, 4, 100), (run, 10, 1382, 7, 100), (run, 9, 4217, 4, 50)]
+    c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
+    (trigger,) = c.execute("SELECT rowid FROM acquisitions WHERE byte = 4218").fetchone()
+    assert sorted(chain.pickup_bytes(c, trigger)) == [4217, 4218, 4230]
+    assert chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217", "4218"}) == {"4217": 5, "4218": 5}
+
+
+def test_a_value_of_zero_is_no_acquisition():
+    import explorers
+    assert not explorers.noted({}, 1392, 0) and explorers.noted({}, 1392, 4)

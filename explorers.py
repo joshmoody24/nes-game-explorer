@@ -304,7 +304,7 @@ PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
 LISTEN_EVERY, LISTEN_STEPS = 8, 128
 LONG_FREEZE = 32  # steps: a freeze this long that ends by itself is the game stopping for a pickup
 RISE_STEPS = 3  # a byte that rose on any of the last this many steps is a candidate at a quiet step
-NOTHING_SEEN = (0, -1)
+NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
 
 def brings(value, seen):

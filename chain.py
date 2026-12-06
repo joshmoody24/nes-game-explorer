@@ -182,6 +182,13 @@ def split(total, heads):
     return [distinct[k % len(distinct)] for k in range(total)] if distinct else []
 
 
+def pickup_bytes(connection, acquisition):
+    """The bytes an acquisition's freeze raised: those acquired at the same save and frames."""
+    return [b for (b,) in connection.execute(
+        "SELECT a.byte FROM acquisitions a JOIN acquisitions t ON t.rowid = ? WHERE a.run = t.run AND a.row = t.row AND a.at_frames = t.at_frames",
+        (acquisition,))]
+
+
 def fork_saves(connection, fork, head_place):
     """{(fork, row): {"x", "y", "place", "found", "held", "respawned"}} of a fork's saves, and its place graph's edges (a
     save's route_from save's place to its own)."""
@@ -356,7 +363,10 @@ class Step:
         # Ammo a pickup raised (spent-like bytes the run acquired) is carried with the rare spendables: rare_spendables'
         # random plays rarely fire missiles, and a head holding 5 left them out of its haul.
         ammo = {str(b) for b in hoard.acquired(tally, run_acquired) if hoard.spent_like(tally)[b]}
-        spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | (ammo & set(listed))
+        # What the chain's own pickup raised (missiles: 4217, 4218 and slot bytes): held from the start, before the run
+        # has spent any, so before 4217 is spent-like (the first chain after the missiles left them out of its haul).
+        pickup = {str(b) for b in pickup_bytes(c, chain.acquisition)}
+        spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | ((ammo | pickup) & set(listed))
                  for row, (_, state) in bases.items()}
         starts, head_places = {}, {}
         for row, (base, _) in bases.items():
@@ -415,6 +425,11 @@ class Step:
         directions = [d for d in chain.heads if d in DIRECTIONS and d not in ended]
         picks, stayed = head_choice.pick_heads(directions, pool, head_choice.graph(edges),
                                                [(head_places[row], starts[row][1]) for row in rows], usable, known)
+        moved = [v for v in pool.values() if v["found"] >= head_choice.MOVED_FRAMES]
+        holder_span = {"holders found after MOVED_FRAMES": len(moved),
+                       "x": [min((v["x"] for v in moved), default=None), max((v["x"] for v in moved), default=None)],
+                       "y": [min((v["y"] for v in moved), default=None), max((v["y"] for v in moved), default=None)],
+                       "starts": [starts[row][1] for row in rows]}
         picked = {}
         for role, (key, _, merged) in picks.items():
             picked[role] = picked[merged] if merged else key
@@ -481,7 +496,8 @@ class Step:
                 "crashed forks": crashed, "chain-new places": len(found - known), "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "ammo": sorted(ammo, key=int),
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "ammo": sorted(ammo, key=int), "pickup": sorted(pickup, key=int),
+                "holder span": holder_span,
                 "next heads carry": heads_carry, "next heads without ammo": {d: [b for b in ammo if held.get(b, 0) <= 0] for d, held in heads_carry.items()
                                                                               if any(held.get(b, 0) <= 0 for b in ammo)}, "goal": bool(goal), "frames": frames,
                 "listed spendables each head holds": {row: {b: float(starts[row][0][b]) for b in hoard.spendables(tally)
