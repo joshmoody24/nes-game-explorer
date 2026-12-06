@@ -3141,3 +3141,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   armed lineages carry little energy and die 5-6x more at the same energy. In gen14 no lineage, armed or not, ever
   climbed column 13 past row 9; the door was reached via column 11 then row 5, never armed. Fixing (a) for sure,
   with offline checks for a full-amount haul (ammo bytes only) and an energy tie-break.
+- **gen14 stopped, gen15 launched fresh (Dec 6 early, chain-v3 4478bcb).** gen14 reached 119 rooms with missiles and
+  an energy tank, but its missile chain had already ended under the old room count, and reviving it would have taken
+  a hand-made chain_steps row (no hand steps). gen15 has every fix from the start: covered counted per haul
+  (chain_reached; offline on gen14, steps 2 and 3 would have found >= 5 and >= 2 new rooms instead of 0); haul =
+  ammo bytes at the head's amount (offline from gen14's heads: 3.2K-3.6K holders, heads keep 5-9 missiles, the up
+  head reaches the same spot). Not wired: an energy tie-break ("energy-like" bytes were mostly junk; needs a real
+  energy signal first).
