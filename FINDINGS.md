@@ -3279,3 +3279,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (three code versions, known-bad floors), after exporting the Kraid-room and richest near-door saves. Next: a
   seconds-long Kraid damage probe (missile vs each beam) to learn whether any hold amount can win; uint8 supplies;
   a metroid.py real-Kraid-HP function with a test; labels for seeded rows.
+- **Code review (Dec 6 afternoon; chain-v4 7d85f15..124b41a).** Confirmed on gen16's archive: the door escape lets a
+  save through if its try crossed any door before it, even when the spend came after the door. Each such save
+  writes a lower floor for its whole lineage, so the archive slowly turns unarmed: of 54.5K floor rows for missiles,
+  30.2K are below 5 and 11.7K are 0. Also: the running DoorWatch isn't the rule that was scored offline (it probes
+  once per move with a 4-step probe); it counts the nametable flip (-240) as a move; its probe costs about 11% of
+  archive frames; uint8 supplies are told apart by blob length (fragile); reddoor.py still reads float64 raw; a
+  crash retry leaves retirements and acquisitions at reused row numbers. Nothing crashes gen16. All sent for
+  fixing, the ordering of door vs spend first.
