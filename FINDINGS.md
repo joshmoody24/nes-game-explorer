@@ -3123,3 +3123,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Near-missile test: 4217 stays listed, the chain carries [4217] with 1,600-1,900 holders, and directions move.
   Also in: one chain per run (pickups join as heads; a revival gets every direction), fork pickups merge their
   whole freeze, pickups tracked by chain_steps.pickups, run.py kills leftover children on start.
+- **Audit (Dec 5 ~22:50; gen14 early).** The first chunk's 18 rooms was luck: every run stalls at the (8,*) shaft
+  and passes it in one burst (gen14 reached 88 rooms in chunk 1). Bug, confirmed in data: the respawned flag is
+  inherited down lineages, so 81% of gen14's saves are marked (97% in chunk 1), all three pickup heads among them;
+  their forks' saves all inherit it and heads.holds rejects them, so the pickups get 0 holders. The filter had never
+  run before (gen13's flag was always 0): the second filter in a row to go live without being measured. Design flaw:
+  heads with no haul make every unarmed place "known", bringing back gen13's trap. Morph-Ball-only chain step 0 cost
+  96M frames for 0 rooms. The leaving-byte warning is noise. Acting on: delete the respawned filter (the haul test
+  is enough), per-haul known, a filter-share guard in the step log, the warning narrowed; then resume gen14 on the
+  fixed code.
