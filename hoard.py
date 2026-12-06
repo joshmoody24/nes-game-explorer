@@ -117,9 +117,10 @@ def held(keep_more, blob):
     return dict(zip(listed(keep_more), np.frombuffer(blob, "<f8") if blob else ()))
 
 
-def listing(tally, freezes):
-    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired)."""
-    return ",".join(learn(tally, acquired(tally, freezes)))
+def listing(tally, freezes, pinned=()):
+    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and pinned (ints: a
+    chain archive's haul, which its own tally may stop finding ammo)."""
+    return ",".join(learn(tally, acquired(tally, freezes) | set(pinned)))
 
 
 def seen_dropping(tally):

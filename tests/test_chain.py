@@ -261,7 +261,7 @@ def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
     assert not go_explore.holds(memory, {4217: 5}) and go_explore.holds(memory, {})
 
 
-def test_a_run_holding_bytes_keeps_only_saves_that_hold_what_their_parent_held_or_open_a_new_room(tmp_path):
+def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_in_its_room_or_in_a_new_room(tmp_path):
     """A chain fork runs with --hold set to its head's need. Energy's tens byte here: hits spend it."""
     import ast
     from places import room_of
@@ -277,10 +277,11 @@ def test_a_run_holding_bytes_keeps_only_saves_that_hold_what_their_parent_held_o
     run = facts.run_named(c, name)
     memory = {row: emulator.memory(states.unpack(s)) for row, s in c.execute("SELECT row, state FROM states WHERE run = ?", (run,))}
     rooms, checked = set(), 0
-    for row, parent, place in c.execute("SELECT row, parent, place FROM saves WHERE run = ? ORDER BY row", (run,)):
-        room = room_of(ast.literal_eval(place))
+    saves = {row: (parent, room_of(ast.literal_eval(place))) for row, parent, place in c.execute("SELECT row, parent, place FROM saves WHERE run = ? ORDER BY row", (run,))}
+    for row, (parent, room) in saves.items():
         if row in memory and parent in memory and room in rooms:
-            assert memory[row][byte] >= min(start, memory[parent][byte]), (row, parent)
+            floor = min(start, memory[parent][byte]) if saves[parent][1] == room else start
+            assert memory[row][byte] >= floor, (row, parent)
             checked += 1
         rooms.add(room)
     assert checked > 10
@@ -292,12 +293,14 @@ def test_a_save_below_the_need_is_kept_only_in_a_new_room():
     """A red door takes 5 missiles: a lineage holding 5 could never keep a save past one."""
     import go_explore
     memory = lambda missiles: np.array([0] * 4217 + [missiles])
-    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(5), True)
-    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(5), True)
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(5), False)  # past the door
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), True)  # its children: held to what it holds
-    assert not go_explore.kept_holding(memory(2), {4217: 5}, memory(3), True)
-    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(9), True)  # spending above the need
+    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(5), True, True)
+    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(5), True, True)
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(5), False, False)  # past the door
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), True, True)  # its children, in its room: held to what it holds
+    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(0), True, False)  # ... elsewhere: to the full need
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), False, False)  # ... unless the room is new
+    assert not go_explore.kept_holding(memory(2), {4217: 5}, memory(3), True, True)
+    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(9), True, False)  # spending above the need
 
 
 def test_one_chain_per_run_quiet_after_patience_and_revived_by_a_pickup(tmp_path):
@@ -398,3 +401,10 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
     assert resumed == [(archive, "4217=5,4219=1")]
     assert c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone() == (1,)
     step.crashed_before.unlink()
+
+
+def test_a_chain_archive_keeps_its_haul_hoarded_whatever_its_tally_says():
+    """gen16's archive's relearn dropped 4217: its dominance stopped valuing missiles."""
+    tally = tally_with_gained([5], size=4300)
+    assert "4217" not in hoard.listed(hoard.listing(tally, []))
+    assert "4217" in hoard.listed(hoard.listing(tally, [], pinned={4217}))

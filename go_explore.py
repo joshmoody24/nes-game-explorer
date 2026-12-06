@@ -739,11 +739,14 @@ def holds(memory, hold):
     return all(memory[byte] >= amount for byte, amount in hold.items())
 
 
-def kept_holding(memory, hold, parent_memory, known_room):
-    """Whether a run holding hold (--hold) keeps a found save: it holds what its parent held of hold, up to hold, or it
-    spent some to reach a room the archive hasn't seen (a red door takes 5 missiles: a lineage holding 5 could never
-    keep a save past one). Its own children are then held to what it holds."""
-    floor = hold if parent_memory is None else {b: min(amount, parent_memory[b]) for b, amount in hold.items()}
+def kept_holding(memory, hold, parent_memory, known_room, parent_room):
+    """Whether a run holding hold (--hold) keeps a found save: it holds hold, or it spent some to reach a room the
+    archive hasn't seen (a red door takes 5 missiles: a lineage holding 5 could never keep a save past one). Inside its
+    parent's room a save is held only to what its parent held, up to hold, so a lineage that spent can go on there; in
+    any other known room it needs the full hold. Held to what they held everywhere, spent lineages wandered gen16's
+    known rooms: from its door frontier none passed the red door in 28M frames, against 318 saves past it, the first
+    at 0.54M, held to the full hold outside the room they spent in."""
+    floor = hold if parent_memory is None or not parent_room else {b: min(amount, parent_memory[b]) for b, amount in hold.items()}
     return holds(memory, floor) or not known_room
 
 
@@ -839,7 +842,7 @@ def parse_arguments():
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
     parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
-                        "parent did, up to amount, isn't kept unless its room is new (kept_holding): the run explores where it "
+                        "parent did (in its parent's room) or than amount (elsewhere) isn't kept unless its room is new (kept_holding): the run explores where it "
                         "still holds them (a chain fork carrying a haul)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (chain.py, forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
@@ -950,11 +953,11 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep_more = hoard.listing(archive.tally, freezes)
+    keep_more = hoard.listing(archive.tally, freezes, pinned)
     if rescued := {int(b) for b in hoard.listed(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
@@ -1117,7 +1120,9 @@ def main():
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
-                    if hold and not kept_holding(emulator.memory(state), hold, parent_memory, room_of(place) in archive.room_order):
+                    parent_place = archive.places[segment.start]
+                    if hold and not kept_holding(emulator.memory(state), hold, parent_memory, room_of(place) in archive.room_order,
+                                                 parent_place is not None and room_of(parent_place) == room_of(place)):
                         continue
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
@@ -1171,7 +1176,7 @@ def main():
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
-                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, pinned=hold)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:
