@@ -3250,3 +3250,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Possible: pruning can drop fresh seeds and adopted or acquiring saves; a changed haul would freeze the old
   archive under the full floor. Per-row memory is still several hundred bytes (Row objects, style blobs, history).
   All sent for fixing, memory first.
+- **Door-crossing escape (Dec 6, chain-v4 b6fcaab; gen16 switched).** A save below its lineage's floor is kept only
+  if its try crossed a door before it: a camera move of over half a screen made while the game ignores input
+  (explorers.DoorWatch). It then writes a floors row, so its lineage goes on at the lower amount. This replaces
+  "room new to the archive", which was wrong in both directions (too fine in the red-door corridor, too coarse at
+  Kraid). Offline on the main run's Kraid entries: 4 of 8 spending entries caught (camera jump: 1), and 64% of the
+  "opened it on an earlier try" lineages; about 8% of spends elsewhere let through. Probes from gen16's saves: red
+  door: 543 saves past it in 28M (old rule 318), 69 new cells vs 63; Kraid: 1,387 saves in his room (397 still
+  holding 5), the HP byte down to 91 from 96, no kill yet.
