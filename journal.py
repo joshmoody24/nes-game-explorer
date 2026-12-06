@@ -6,7 +6,6 @@ facts behind and its redo starts clean. Frames, tries and save rows carry on fro
 import pickle
 import zlib
 
-import numpy as np
 
 import facts
 import hoard

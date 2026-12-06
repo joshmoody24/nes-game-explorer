@@ -28,6 +28,16 @@ def entries(keep_more):
     return [e for e in keep_more.split(",") if e and e != "none"]
 
 
+def parse_hold(text):
+    """{byte (int): amount} of a --hold text ("4217=5,4219=1")."""
+    return {int(b): float(amount) for b, _, amount in (item.partition("=") for item in text.split(",") if item)}
+
+
+def scale_list(keep_more):
+    """Each entry's scale, in list order (duplicates kept): how supplies line up with a hoard list."""
+    return [float(scale or 1) for _, _, scale in (e.partition(":") for e in entries(keep_more))]
+
+
 def scales(keep_more):
     """{byte (int): scale} of a hoard list's entries, in list order: a supplies value times its scale is the byte's memory value."""
     return {int(b): float(scale or 1) for b, _, scale in (e.partition(":") for e in entries(keep_more))}
@@ -121,7 +131,9 @@ def supplies_blob(held, keep_more):
     """A save's supplies (explorers.supplies, under hoard list keep_more) as stored: the memory values as bytes, one
     each, when every one is a whole number 0-255 (always, so far: float64 made supplies 75% of gen16's 22 GB of saves),
     else float64 each."""
-    values = np.asarray(held, float) * np.array(list(scales(keep_more).values()) or [1.0])[:len(held)]
+    scale = scale_list(keep_more)
+    assert len(held) == len(scale), f"{len(held)} supplies under a hoard list of {len(scale)} entries"
+    values = np.asarray(held, float) * np.array(scale)
     whole = np.rint(values)
     if len(values) and np.all(whole == values) and np.all((whole >= 0) & (whole <= 255)):
         return whole.astype(np.uint8).tobytes()
@@ -133,7 +145,7 @@ def stored_supplies(blob, keep_more):
     by the entries' scales) or float64 per entry (rows written before Dec 6)."""
     if not blob:
         return ()
-    scale = list(scales(keep_more).values())
+    scale = scale_list(keep_more)
     if len(blob) == len(scale):
         return tuple((np.frombuffer(blob, np.uint8) / np.array(scale)).tolist())
     return tuple(np.frombuffer(blob, "<f8").tolist())

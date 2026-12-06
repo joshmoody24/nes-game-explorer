@@ -22,6 +22,7 @@ import json
 import sqlite3
 
 import facts
+import hoard
 from forkbench import RUNS
 
 # (map y, map x) in Brinstar: the missile rooms along row 11 (and the rooms off its east end), up column 13 to row 7, across
@@ -180,10 +181,9 @@ def attention(snapshot_name, forks):
     lists = {}
 
     def armed(run, hoarding, supplies):
-        listed = lists.setdefault((run, hoarding), [e.partition(":")[0] for e in (connection.execute(
-            "SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, hoarding)).fetchone() or [""])[0].split(",")])
-        held = np.frombuffer(supplies, "<f8") if supplies else ()
-        return "4217" in listed and listed.index("4217") < len(held) and held[listed.index("4217")] >= 5
+        keep_more = lists.setdefault((run, hoarding), (connection.execute(
+            "SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, hoarding)).fetchone() or [""])[0])
+        return (hoard.held(keep_more, supplies).get("4217") or 0) >= 5
 
     import numpy as np
     base = {row: (y, armed(snapshot["run"], h, sup), place) for row, y, h, sup, place in connection.execute(

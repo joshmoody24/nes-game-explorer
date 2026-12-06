@@ -1,70 +1,56 @@
-# Offline: run from the repo on the thinkpad with /tmp/door_export.pkl (made read-only on the unit from gen16 483/484).
-"""Offline score of a "crossed a door since spending" flag: a stretch of steps where the game ignores input (two
-different inputs leave memory the same but for a few input bytes) while the picture scrolls, adding up to more than
-half a screen. Per save: whether such a stretch lies between its parent's step and its own, and between the last
-missile drop on its route and its own step."""
-import os, pickle, random, sys
+"""
+Offline score of the door escape as the run applies it (go_explore.kept_holding with explorers.DoorWatch): per save,
+replays its route and asks whether a door crossing ends after the last drop of missiles (4217) on its own try (the
+steps since its parent's), as door_after_drop does, and on its whole lineage (the multi-try path the main run walks
+into Kraid's room). Input: /tmp/door_export.pkl, made read-only on the unit from gen16's 483/484.
+
+Usage: python -m checks.door_crossing_score [entries] [main drops]
+"""
+import os
+import pickle
+import random
+import sys
 from multiprocessing import Pool
-from collections import Counter
-sys.path.insert(0, ".")
-MISSILES, HALF = 4217, (128, 120)
+
+MISSILES = 4217
+
 
 def flags(item):
-    import numpy as np
-    from emulator import Emulator
-    from explorers import ROM, SCROLL_RANGE
     from controls import FRAMES_PER_STEP, actions
+    from emulator import Emulator
+    from explorers import DOOR_PROBE_STEPS, ROM, DoorWatch, camera_move, probe_input
+    from go_explore import door_after_drop
     global E, B, START
     if "E" not in globals():
         E, B, START = Emulator(os.environ["QUICKNES_CORE"], ROM), actions(True), open("cache/power-on.state", "rb").read()
     E.load(START)
-    route = item["route"]
-    missiles, last_spend = [], 0
-    states, scrolls = [], []
-    for k, a in enumerate(route):
+    doors, drops, first = DoorWatch(), [], item["parent_steps"]
+    previous_scroll, previous_missiles = E.scroll(START), int(E.memory(START)[MISSILES])
+    for step, a in enumerate(item["route"]):
         E.run(B[a], FRAMES_PER_STEP)
-        s = E.save()
-        m = int(E.memory(s)[MISSILES])
-        if missiles and m < missiles[-1]:
-            last_spend = k
-        missiles.append(m)
-        states.append(s)
-        scrolls.append(E.scroll(s))
-    # door stretches after `start`: consecutive steps ignoring input while the scroll moves, adding up over half a screen
-    def door_after(start):
-        run_x = run_y = 0
-        for k in range(max(start, 1), len(route)):
-            moved = [((s - q + r // 2) % r - r // 2) for q, s, r in zip(scrolls[k - 1], scrolls[k], SCROLL_RANGE)]
-            if not any(moved):
-                run_x = run_y = 0
-                continue
-            E.load(stored[k - 1])
-            E.run(0, FRAMES_PER_STEP)
-            idle = E.memory()
-            E.load(stored[k - 1])
-            E.run(max(B), FRAMES_PER_STEP)
-            pressed = E.memory()
-            if np.count_nonzero(idle != pressed) <= 4:
-                run_x, run_y = run_x + abs(moved[0]), run_y + abs(moved[1])
-                if run_x > HALF[0] or run_y > HALF[1]:
-                    return True
-            else:
-                run_x = run_y = 0
-        return False
-    stored = states
-    return door_after(item["parent_steps"]), door_after(last_spend), missiles[-1]
+        state = E.save()
+        missiles = int(E.memory(state)[MISSILES])
+        if missiles < previous_missiles:
+            drops.append(step)
+        scroll = E.scroll(state)
+        doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(E, state, DOOR_PROBE_STEPS))
+        previous_scroll, previous_missiles = scroll, missiles
+    end = len(item["route"]) - 1
+    own_try = door_after_drop([d for d in doors.steps if d >= first], [d for d in drops if d >= first], end)
+    return own_try, door_after_drop(doors.steps, drops, end)
+
 
 if __name__ == "__main__":
     data = pickle.load(open("/tmp/door_export.pkl", "rb"))
     random.seed(1)
-    entries = random.sample(data["entries"], 300)
-    sets = {"entries": entries, "drops": data["drops"], "main_drops": random.sample(data["main_drops"], 150)}
+    n_entries, n_main = (int(a) for a in (sys.argv[1:3] if len(sys.argv) > 2 else (300, 150)))
+    sets = {"entries": random.sample(data["entries"], n_entries), "drops": data["drops"], "main_drops": random.sample(data["main_drops"], n_main)}
     with Pool(12) as pool:
         for kind, items in sets.items():
             out = pool.map(flags, items, chunksize=2)
             below = [i for i, it in enumerate(items) if it["missiles"] < min(5, it["parent_missiles"])]
-            print(f"{kind}: {len(items)} saves; door since the parent {sum(o[0] for o in out)}; door since the last spend {sum(o[1] for o in out)}; "
-                  f"below the floor {len(below)}, of those with a door since the parent {sum(out[i][0] for i in below)}", flush=True)
+            print(f"{kind}: {len(items)} saves; a door after the last drop on its own try {sum(o[0] for o in out)}, on its lineage "
+                  f"{sum(o[1] for o in out)}; below the floor {len(below)}, of those kept by the escape {sum(out[i][0] for i in below)}", flush=True)
             if kind == "entries":
                 zero = [i for i, it in enumerate(items) if it["parent_missiles"] == 0 and it["missiles"] == 0]
-                print(f"   0 -> 0 entries: {len(zero)}, whose lineage crossed a door after its last spend: {sum(out[i][1] for i in zero)}", flush=True)
+                print(f"   0 -> 0 entries: {len(zero)}, a door after the lineage's last drop: {sum(out[i][1] for i in zero)}", flush=True)

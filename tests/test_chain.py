@@ -38,7 +38,7 @@ def test_a_haul_is_the_ammo_pickups_gave():
 def test_a_step_joins_the_first_save_in_each_room_new_to_the_archive():
     places = {0: "('scroll', 1, -2, 17, -30)", 1: "('scroll', 1, -2, 18, -31)", 2: "('scroll', 2, -2, 40, -30)",
               3: "('record', ('room', 3, 0), 14, 112)", 4: "('scroll', 2, -2, 41, -30)"}
-    assert chain.first_in_new_rooms([places[0]], {row: p for row, p in places.items() if row}) == {("room", 2, -2): 2, ("room", 3, 0): 3}
+    assert chain.first_in_new_rooms(chain.rooms([places[0]]), {row: p for row, p in places.items() if row}) == {("room", 2, -2): 2, ("room", 3, 0): 3}
 
 
 def tally_with_gained(gained, size=4096):
@@ -290,17 +290,25 @@ def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_
     chain.emulator.cache_clear()
 
 
-def test_a_save_below_the_need_is_kept_only_past_a_door():
-    """A red door takes 5 missiles: a lineage holding 5 could never keep a save past one."""
+def test_a_save_below_the_need_is_kept_only_past_a_door_crossed_after_the_spend():
+    """A red door takes 5 missiles: a lineage holding 5 could never keep a save past one. But a door crossed before
+    the spend (shooting enemies after it) mustn't pass: its lower floor stuck, and gen16's archive drifted unarmed."""
     import go_explore
     memory = lambda missiles: np.array([0] * 4217 + [missiles])
-    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(5), False, True)
-    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(5), False, True)
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(5), True, False)  # past the door
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), False, True)  # its children, in its room: held to what it holds
-    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(0), False, False)  # ... elsewhere: to the full need
-    assert not go_explore.kept_holding(memory(2), {4217: 5}, memory(3), False, True)
-    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(9), False, False)  # spending above the need
+    assert go_explore.kept_holding(memory(5), {4217: 5}, False) and not go_explore.kept_holding(memory(0), {4217: 5}, False)
+    assert go_explore.kept_holding(memory(0), {4217: 5}, True)
+    assert go_explore.door_after_drop([20], [10], 25)  # spent at 10, through a door at 20
+    assert not go_explore.door_after_drop([5], [30], 35)  # through a door at 5, then shot at 30
+    assert not go_explore.door_after_drop([20], [10], 15)  # the save came before the door
+    assert go_explore.door_after_drop([20], [], 25)  # spent on an earlier try
+    assert not go_explore.door_after_drop([], [10], 25)
+
+
+def test_a_name_table_flip_is_no_camera_move():
+    import explorers
+    assert explorers.camera_move((0, 0), (0, 240)) == (0, 0) and explorers.camera_move((0, 0), (8, 0)) == (8, 0)
+    assert explorers.camera_move((500, 0), (4, 0)) == (16, 0)  # the short way round
+    assert not explorers.room_load((0, 0), (256, 0)) and explorers.room_load((0, 0), (100, 0))
 
 
 def test_a_door_is_a_camera_move_the_game_makes_ignoring_input_for_over_half_a_screen():
@@ -482,7 +490,7 @@ def test_floors_are_rebuilt_over_every_rows_parent_and_floor_rows_set_them():
     parent = np.array([-1, 0, 1, 2, 0, 4])
     c.execute("INSERT INTO runs (id, purpose, parent_run) VALUES (1, 'archive', 2), (2, 'its run', NULL)")
     c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (2, 0, 5, 4215, 1, 7), (1, 0, 5, 4215, 1, 7)")  # copied
-    floor_id, floors = go_explore.rebuilt_floors(c, 1, {4217: 5}, parent, np.ones(6, bool), {0: "4217"})
+    floor_id, floors = go_explore.rebuilt_floors(c, 1, {4217: 5}, parent, np.ones(6, bool), {0: "4217"}, go_explore.own_acquiring_rows(c, 1))
     of = lambda row: floors[floor_id[row]] if floor_id[row] >= 0 else None
     assert [of(r) for r in range(6)] == [None, None, {4217: 3}, {4217: 3}, {4217: 2}, {4217: 2}]
 
@@ -514,8 +522,9 @@ def test_the_step_log_compares_the_room_key_with_the_map_cells(tmp_path):
     with c:
         c.executemany("INSERT INTO labels (run, row, area, map_y, map_x) VALUES (?, ?, 2, ?, ?)", [(archive, 0, 29, 9), (archive, 1, 29, 8), (archive, 2, 29, 9), (archive, 3, 29, 10)])
     new = {row: p for row, p in places.items() if row}
-    firsts = set(chain.first_in_new_rooms([places[0]], new).values())
-    assert chain.room_mismatches(c, archive, 1, new, firsts) == {"new map cells under known rooms": [(2, 29, 8)], "new rooms in known map cells": 1}
+    firsts = set(chain.first_in_new_rooms(chain.rooms([places[0]]), new).values())
+    assert chain.room_mismatches(c, archive, 1, new, firsts, {(2, 29, 9)}) == (
+        {"new map cells under known rooms": [(2, 29, 8)], "new rooms in known map cells": 1}, {(2, 29, 9), (2, 29, 8), (2, 29, 10)})
 
 
 def test_real_kraid_hp_skips_the_fake_kraid():

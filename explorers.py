@@ -38,7 +38,7 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 50
-    watch_doors: bool = False  # find door crossings (DoorWatch): a run holding a haul (go_explore --hold) needs them; probes cost frames
+    hold_bytes: str = ""  # a run holding a haul (go_explore --hold): its bytes, comma-separated; a try notes their drops and door crossings (DoorWatch)
     macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
@@ -152,9 +152,16 @@ CUT = 32  # pixels: a camera move bigger than this in one step is a jump (a new 
 # "Two tracking bugs")
 
 
+def camera_move(previous_scroll, scroll):
+    """The camera's move between two scroll readings, each axis the short way round; a flip of exactly one name table
+    (half the scroll range) is no move."""
+    moves = (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE))
+    return tuple(0 if abs(m) == r // 2 else m for m, r in moves)
+
+
 def room_load(previous_scroll, scroll):
-    """Whether the camera jumped (a room load) rather than moved; a flip of exactly one name table is no jump."""
-    return any(CUT < abs(m) != r // 2 for m, r in (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)))
+    """Whether the camera jumped (a room load) rather than moved."""
+    return any(abs(m) > CUT for m in camera_move(previous_scroll, scroll))
 
 
 SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over; also steps still that make a stop
@@ -246,6 +253,7 @@ class Segment:
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     door_steps: list = None  # the steps at which a door crossing ended (DoorWatch)
+    drop_steps: list = None  # the steps at which a held byte (Settings.hold_bytes) dropped
 
 
 def supplies(memory, settings):
@@ -369,13 +377,13 @@ def presses_start(idle_steps, waiting, frozen_for):
     return idle_steps >= IDLE_STEPS and (not waiting or frozen_for >= LISTEN_STEPS)
 
 
-def probe_input(emulator, state):
-    """(how many memory bytes two different FROZEN_STEPS-step inputs leave apart, whether the picture moved) from state;
+def probe_input(emulator, state, steps=FROZEN_STEPS):
+    """(how many memory bytes two different steps-step inputs leave apart, whether the picture moved) from state;
     puts the emulator back."""
     ends, scrolls = [], []
     for buttons in (button_mask("RIGHT"), button_mask("LEFT", "A")):
         emulator.load(state)
-        for _ in range(FROZEN_STEPS):
+        for _ in range(steps):
             emulator.run(buttons, FRAMES_PER_STEP)
         ends.append(emulator.memory().copy())
         scrolls.append(emulator.scroll(emulator.save()))
@@ -383,7 +391,9 @@ def probe_input(emulator, state):
     return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
 
 
-DOOR_PROBE_AFTER = 64  # pixels of one unbroken camera move before it's probed for a door (play scrolls too; probing costs 8 steps)
+DOOR_PROBE_AFTER = 64  # pixels of one unbroken camera move before it's probed for a door (play scrolls too)
+DOOR_PROBE_STEPS = 1  # a door probe plays this many steps each way (DOOR_PROBE_FRAMES): 4 cost the archive 11% of its frames
+DOOR_PROBE_FRAMES = 2 * DOOR_PROBE_STEPS * FRAMES_PER_STEP
 
 
 class DoorWatch:
@@ -447,7 +457,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
-    doors = DoorWatch()
+    doors, drops = DoorWatch(), []  # door crossings; steps a held byte dropped (go_explore.kept_holding)
+    hold_bytes = [int(b) for b in settings.hold_bytes.split(",") if b]
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -532,14 +543,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= LONG_FREEZE]
                     waiting = []
             _seen = seeing(_seen, full_memory)
+            if any(full_memory[b] < previous_memory[b] for b in hold_bytes):
+                drops.append(step)
         previous_memory = full_memory
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            delta = [(s - q + r // 2) % r - r // 2 for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)]
-            if settings.watch_doors and doors.see(step, delta, lambda: probe_input(emulator, state)):
-                probe_frames += PROBE_FRAMES
+            if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, DOOR_PROBE_STEPS)):
+                probe_frames += DOOR_PROBE_FRAMES
             position = moved(position, previous_scroll, scroll, scroll_block(settings))
             still = still + 1 if scroll == previous_scroll else 0
             settled = False
@@ -630,7 +642,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.anchors = new_anchors
     segment.acquired = acquired
     segment.respawned_at = respawned_at
-    segment.door_steps = doors.steps
+    segment.door_steps, segment.drop_steps = doors.steps, drops
     return segment
 
 

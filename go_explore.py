@@ -29,7 +29,7 @@ import shutil
 import sqlite3
 import sys
 import time
-from bisect import bisect_left
+
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -706,14 +706,15 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     history = {row: [a + b for a, b in zip(counts(row), inherited_of(row))] for row in candidates}
 
     generation = {row: g for row, g in connection.execute("SELECT row, generation FROM saves WHERE run = ?", (run,)) if row in history}
-    candidate = set(candidates)
-    stateless = [place_of(row) for row in np.flatnonzero(exists).tolist() if row not in candidate]
+    is_candidate = np.zeros(size, bool)
+    is_candidate[candidates] = True
+    # Pruned and retired saves count only toward which records move (record_frontier): their record places, each once per row.
+    counts = np.bincount(place_id[exists & ~is_candidate], minlength=len(places))
+    stateless = [places[i] for i in np.flatnonzero(counts).tolist() if is_record(places[i]) for _ in range(int(counts[i]))]
     kept = most_valuable([place_of(row) for row in candidates], [generation[row] for row in candidates],
                          [history[row][0] for row in candidates], [history[row][1] for row in candidates], keep_saves, stateless)
-    always = set(np.flatnonzero(exists).tolist()[np.searchsorted(np.flatnonzero(exists), keep_from):] if keep_from is not None else [])
-    if hold:
-        always |= {row for (row,) in connection.execute("SELECT row FROM acquisitions WHERE run = ? AND row IS NOT NULL", (run,))}
-    kept |= {k for k, row in enumerate(candidates) if row in always}
+    acquiring = own_acquiring_rows(connection, run) if hold else set()
+    kept |= {k for k, row in enumerate(candidates) if (keep_from is not None and row >= keep_from) or row in acquiring}
     live = [row for k, row in enumerate(candidates) if k in kept]
     live_set = set(live)
 
@@ -761,32 +762,36 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
             held = carried(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
             archive.remember(place_of(row), (held, int(lengths[row])))
     if hold:
-        floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings)
+        floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings, acquiring)
         archive.floors = {i: floor_list[floor_id[row]] for row, i in new_index.items() if floor_id[row] >= 0}
     return archive
 
 
-def rebuilt_floors(connection, run, hold, parent, exists, hoardings):
-    """The floors (lineage_floors) of the run's rows below an acquisition or a floor row (facts' floors: a chain seed,
-    a haul change), over every row's parent, so a retired ancestor doesn't cut a live lineage off: the acquiring save's
-    holding of hold (its supplies, in memory units) or the floor row's amounts, passed down. (floor id by row, -1 for
-    none; floors): an array, since nearly every row of a seeded archive has one. Acquisitions copied from the parent
-    run with its row numbers (chain archives before 4d298d6, gen16's) aren't this run's rows and are left out."""
-    scales = {}
+def own_acquiring_rows(connection, run):
+    """The run's own rows that made an acquisition: not acquisitions copied from its parent run with the parent's row
+    numbers (chain archives before 4d298d6, gen16's)."""
+    return {row for (row,) in connection.execute(
+        "SELECT a.row FROM acquisitions a WHERE a.run = ? AND a.row IS NOT NULL AND NOT EXISTS (SELECT 1 FROM acquisitions p "
+        "WHERE p.run = (SELECT parent_run FROM runs WHERE id = ?) AND p.row = a.row AND p.byte = a.byte AND p.value = a.value "
+        "AND p.at_frames = a.at_frames)", (run, run))}
+
+
+def rebuilt_floors(connection, run, hold, parent, exists, hoardings, acquiring):
+    """The floors of the run's rows below an acquisition (acquiring: own_acquiring_rows) or a floor row (facts' floors:
+    a chain seed, a haul change, a spend past a door), over every row's parent, so a retired ancestor doesn't cut a live
+    lineage off: the acquiring save's holding of hold (memory units) or the floor row's amounts, passed down.
+    (floor id by row, -1 for none; floors): an array, since nearly every row of a seeded archive has one."""
     marked = {}
-    for row, hoarding, blob in connection.execute(
-            "SELECT s.row, s.hoarding, s.supplies FROM saves s WHERE s.run = ? AND s.row IN (SELECT a.row FROM acquisitions a WHERE a.run = ? "
-            "AND a.row IS NOT NULL AND NOT EXISTS (SELECT 1 FROM acquisitions p WHERE p.run = (SELECT parent_run FROM runs WHERE id = ?) "
-            "AND p.row = a.row AND p.byte = a.byte AND p.value = a.value AND p.at_frames = a.at_frames))",
-            (run, run, run)):
-        if hoarding not in scales:
-            scales[hoarding] = {b: (k, scale) for k, (b, scale) in enumerate(hoard.scales(hoardings.get(hoarding, "")).items())}
-        values = hoard.stored_supplies(blob, hoardings.get(hoarding, ""))
-        marked[row] = {b: float(values[scales[hoarding][b][0]] * scales[hoarding][b][1]) for b in hold if b in scales[hoarding]}
+    for row in acquiring:
+        hoarding, blob = connection.execute("SELECT hoarding, supplies FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        keep_more = hoardings.get(hoarding, "")
+        held, scale = hoard.held(keep_more, blob), hoard.scales(keep_more)
+        marked[row] = {b: float(held[str(b)] * scale[b]) for b in hold if str(b) in held}
     for row, byte, amount in connection.execute("SELECT row, byte, amount FROM floors WHERE run = ?", (run,)):
         marked.setdefault(row, {})[byte] = float(amount)
     floor_id, floors = np.full(len(exists), -1, np.int64), []
-    for row in np.flatnonzero(exists).tolist():
+    rows = np.flatnonzero(exists)
+    for row in rows[rows >= min(marked, default=len(exists))].tolist():
         above = floor_id[parent[row]] if parent[row] >= 0 else -1
         if row in marked:
             floors.append(floored(hold, {**(floors[above] if above >= 0 else {}), **marked[row]}))
@@ -822,17 +827,20 @@ def holds(memory, hold):
     return all(memory[byte] >= amount for byte, amount in hold.items())
 
 
-def kept_holding(memory, hold, parent_memory, crossed_door, parent_room):
-    """Whether a run holding hold (--hold) keeps a found save: it holds hold, or it spent some and then crossed a door
-    (explorers.DoorWatch) on the same try: a red door takes 5 missiles, so a lineage holding 5 could never keep a save
-    past one. Inside its parent's room a save is held only to what its parent held, up to hold, so a lineage that spent
-    can go on there; in any other room it needs the full hold. Held to what they held everywhere, spent lineages wandered
-    gen16's known rooms (none past the red door in 28M frames from its door frontier; 318 saves past it held to the
-    full hold outside their room). The escape was a room new to the archive by dead-reckoned screens, which was wrong
-    both ways: offline on gen16's saves, 0 of the 8 that spent walking into Kraid's room would have been kept, against
-    4 with a door crossing, which lets through 12 of 150 of the main run's other spends."""
-    floor = hold if parent_memory is None or not parent_room else {b: min(amount, parent_memory[b]) for b, amount in hold.items()}
-    return holds(memory, floor) or crossed_door
+def kept_holding(memory, need, crossed_door):
+    """Whether a run holding a haul (--hold) keeps a found save: it holds its lineage's need (floored), or it spent
+    some and then crossed a door on the same try (door_after_drop): a red door takes 5 missiles, so a lineage holding 5
+    could never keep a save past one. The escape was a room new to the archive by dead-reckoned screens, which was
+    wrong both ways: offline on gen16's saves, 0 of the 8 that spent walking into Kraid's room would have been kept."""
+    return holds(memory, need) or crossed_door
+
+
+def door_after_drop(door_steps, drop_steps, step):
+    """Whether a door crossing (explorers.DoorWatch) ends after the try's last drop of a held byte up to step (any
+    door, when nothing dropped on this try: the lineage spent before it). A door before the spend let a save that shot
+    enemies after it through, and its lower floor stuck: gen16's archive drifted unarmed (30,191 floors below 5)."""
+    last_drop = max((d for d in drop_steps or () if d <= step), default=-1)
+    return any(last_drop < d <= step for d in door_steps or ())
 
 
 def floored(hold, floor):
@@ -1064,8 +1072,10 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
 def main():
     args, settings = parse_arguments()
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
-    hold = {int(byte): float(amount) for byte, _, amount in (item.partition("=") for item in args.hold.split(",") if item)}
-    settings = dataclasses.replace(settings, watch_doors=bool(hold))
+    hold = hoard.parse_hold(args.hold)
+    if hold and not settings.place_scheme.startswith("scroll:"):
+        raise SystemExit("--hold needs a scroll place scheme: its door crossings are camera moves")
+    settings = dataclasses.replace(settings, hold_bytes=",".join(map(str, hold)))
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
@@ -1146,6 +1156,7 @@ def main():
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
+    doors_crossed = kept_past_doors = 0  # --hold: door crossings tries made, and saves below their floor kept past one
 
     chains = Chains(explorers.count, args.patience)
 
@@ -1181,6 +1192,7 @@ def main():
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "pools (tries, new places)": dict(pool_results),
+                **({"doors crossed": doors_crossed, "saves kept past a door": kept_past_doors} if hold else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
     # A fork starts from what its source run acquired (a chain base holds the run's): without it, a fork relearned at
@@ -1207,16 +1219,15 @@ def main():
                 gaps.extend(segment.gaps)
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []
+                doors_crossed += len(segment.door_steps or ())
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
-                    parent_place = archive.places[segment.start]
                     step_of_save = None if start_path is None else length - archive.routes.length[start_path] - 1
-                    crossed = step_of_save is not None and any(d <= step_of_save for d in segment.door_steps or ())
+                    crossed = step_of_save is not None and door_after_drop(segment.door_steps, segment.drop_steps, step_of_save)
                     need = floored(hold, floors.get(segment.start)) if hold else None
-                    if hold and not kept_holding(emulator.memory(state), need, parent_memory, crossed,
-                                                 parent_place is not None and room_of(parent_place) == room_of(place)):
+                    if hold and not kept_holding(emulator.memory(state), need, crossed):
                         continue
                     # Spent below its lineage's floor and crossed a door: the lineage goes on from what it holds now.
                     spent_floor = floored(hold, {b: int(emulator.memory(state)[b]) for b in hold}) if hold and not holds(emulator.memory(state), need) else None
@@ -1235,6 +1246,7 @@ def main():
                         if spent_floor is not None:
                             floors[len(archive.places) - 1] = spent_floor
                             journal.floor(archive.rows[-1], spent_floor)
+                            kept_past_doors += 1
                         elif segment.start in floors:
                             floors[len(archive.places) - 1] = floors[segment.start]
                         memory = emulator.memory(state)

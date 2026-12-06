@@ -35,7 +35,6 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-import numpy as np
 
 import facts
 import hoard
@@ -90,11 +89,6 @@ def hold_of(haul, listed):
     """go_explore --hold for a haul ({byte: least}): memory values, so each byte's amount times its hoard-list scale."""
     scale = hoard.scales(listed)
     return ",".join(f"{b}={haul[b] * scale.get(int(b), 1):g}" for b in sorted(haul, key=int))
-
-
-def hauled(hold):
-    """{byte (int): amount} of a --hold text."""
-    return {int(b): float(amount) for b, _, amount in (item.partition("=") for item in hold.split(",") if item)}
 
 
 def armed(held, haul):
@@ -174,27 +168,27 @@ def archive_pickups(rows, gained, seen):
             for byte, value in raised.items() if noted(seen, byte, value)]
 
 
-def first_in_new_rooms(known_places, new_places):
-    """{room: the first row found in it} of the rooms (places.room_of) of new_places ({row: place text}) that none of
-    known_places is in."""
-    known, first = rooms(known_places), {}
+def first_in_new_rooms(known, new_places):
+    """{room: the first row found in it} of the rooms (places.room_of) of new_places ({row: place text}) not in known."""
+    first = {}
     for row in sorted(new_places):
         if (room := room_of(ast.literal_eval(new_places[row]))) not in known:
             first.setdefault(room, row)
     return first
 
 
-def room_mismatches(connection, archive, found_from, new_places, firsts):
+def room_mismatches(connection, archive, found_from, new_places, firsts, known):
     """Grading only (the map cells of the facts' labels), for the step log: the step's map cells new to the archive
-    where its room key found no new room, and its new rooms (first rows: firsts) in map cells it already had. The room
-    key was wrong both ways: too fine at the red door's corridor, too coarse at Kraid's room."""
-    known = set(connection.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ? AND row < ?", (archive, found_from)))
+    (known: the cells it had) where its room key found no new room, and its new rooms (first rows: firsts) in map cells
+    it already had. The room key was wrong both ways: too fine at the red door's corridor, too coarse at Kraid's room.
+    Returns (that, the cells it has now)."""
     cell = {row: tuple(rest) for row, *rest in connection.execute("SELECT row, area, map_y, map_x FROM labels WHERE run = ? AND row >= ?", (archive, found_from))}
     new_room_of = {room_of(ast.literal_eval(new_places[row])) for row in firsts}
     cells_unannounced = {cell[row] for row in new_places if row in cell and cell[row] not in known
                          and room_of(ast.literal_eval(new_places[row])) not in new_room_of}
     rooms_in_known_cells = [row for row in firsts if cell.get(row) in known]
-    return {"new map cells under known rooms": sorted(cells_unannounced), "new rooms in known map cells": len(rooms_in_known_cells)}
+    return ({"new map cells under known rooms": sorted(cells_unannounced), "new rooms in known map cells": len(rooms_in_known_cells)},
+            known | set(cell.values()))
 
 
 def copied_save(connection, source, state, listed, **fields):
@@ -290,13 +284,13 @@ class Step:
             c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)",
                       (archive, first_row + k, *labels(memory)))
             c.executemany("INSERT INTO floors (run, row, byte, amount) VALUES (?, ?, ?, ?)",
-                          [(archive, first_row + k, b, float(memory[b])) for b in hauled(hold)])
+                          [(archive, first_row + k, b, float(memory[b])) for b in hoard.parse_hold(hold)])
 
     def haul_changed(self, archive, old, new):
         """Floor rows for the archive's saves with a state at a haul change: what each holds of the new bytes (a new ammo
         byte: mostly none). Held to the full new haul, its old saves couldn't move through rooms they know (the caller
         commits)."""
-        added = set(hauled(new)) - set(hauled(old))
+        added = set(hoard.parse_hold(new)) - set(hoard.parse_hold(old))
         if not added:
             return
         lists = dict(self.connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (archive,)))
@@ -329,12 +323,14 @@ class Step:
                            hoarding=self.hoarding_id, look=sprite_look(emulator().view(state)), found_at_frames=frames)
         return save, (self.run, row, zlib.compress(state)), (self.run, row, *labels(emulator().memory(state)))
 
-    def record(self, state, archive, hold, new_places, new_rooms, frames_at_end, quiet, seeded, scanned):
-        """The step's chain_steps row (the caller commits): its archive (forks), haul and the run's last save it looked
-        at for adoptable ones (heads), quiet streak, the pickups it seeded."""
+    def record(self, state, archive, hold, new_places, new_rooms, frames_at_end, quiet, seeded, scanned, known=None):
+        """The step's chain_steps row (the caller commits): its archive (forks); in heads its haul, the run's last save it
+        looked at for adoptable ones, and the archive's rooms and map cells so far (known: (rooms, cells)), so the next step
+        needn't read every row for them; quiet streak, the pickups it seeded."""
+        rooms_so_far, cells_so_far = known or (None, None)
         facts.append(self.connection, "chain_steps", {
             "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps([archive])],
-            "heads": [json.dumps({"hold": hold, "scanned places": scanned})],
+            "heads": [json.dumps({"hold": hold, "scanned places": scanned} | ({"rooms": sorted(map(list, rooms_so_far)), "cells": sorted(map(list, cells_so_far))} if known else {}))],
             "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end], "quiet": [json.dumps(quiet)],
             "pickups": [json.dumps(seeded)]})
 
@@ -355,27 +351,37 @@ class Step:
         if state.archive is not None and state.hold != hold:
             with c:
                 self.haul_changed(archive, state.hold, hold)
-        last = c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone()
-        scanned_before = json.loads(last[0]).get("scanned places", -1) if last else -1
+        last = json.loads((c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone() or ["{}"])[0])
+        scanned_before = last.get("scanned places", -1)
         adopted, scanned = adoptable(c, self.run, archive, haul, scanned_before)
         archive_tally = facts.tally(c, archive)
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
+        frames_before = facts.frames_so_far(c, archive)
+        if "rooms" in last:
+            rooms_known, cells_known = {tuple(r) for r in last["rooms"]}, {tuple(x) for x in last["cells"]}
+        else:  # once: every row's
+            rooms_known = rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,)))
+            cells_known = set(c.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ?", (archive,)))
         seed_rows = list(dict.fromkeys([*seeds.values(), *adopted.values()]))
         with c:
             self.seed(archive, seed_rows, first_new, hold)
         if not self.explore(archive, hold, first_new):
-            with c:  # the seeds go in again with the retry
-                for table in ("saves", "states", "labels", "floors"):
+            with c:  # the seeds go in again with the retry, and whatever the crashed resume wrote goes
+                for table in ("saves", "states", "labels", "floors", "retirements", "acquisitions"):
                     c.execute(f"DELETE FROM {table} WHERE run = ? AND row >= ?", (archive, first_new))
+                c.execute("DELETE FROM tries WHERE run = ? AND chunk = ?", (archive, self.chunk))
+                c.execute("DELETE FROM anchors WHERE run = ? AND at_frames > ?", (archive, frames_before))
             return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         frames = json.loads(facts.run_row(c, archive)["outcome"])["chunk frames"]
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         found_from = first_new + len(seed_rows)
         new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ?", (archive, found_from)))
-        new_rooms = first_in_new_rooms((p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ? AND row < ?", (archive, found_from))), new_places)
+        rooms_known |= rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ? AND row >= ? AND row < ?", (archive, first_new, found_from)))
+        new_rooms = first_in_new_rooms(rooms_known, new_places)
         archive_saves = found_from + len(new_places)
-        misfiled = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()))
+        misfiled, cells_known = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()), cells_known)
+        rooms_known |= rooms(new_places.values())
         next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
         joined, as_row = [], {}
 
@@ -406,7 +412,7 @@ class Step:
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", packed)
                 c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", label)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
-            self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeds), scanned)
+            self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeds), scanned, (rooms_known, cells_known))
         areas = Counter(area for (area,) in c.execute(
             f"SELECT area FROM labels WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (self.run, *adopted.values()))) if adopted else {}
         return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "adopted per area": dict(areas),
