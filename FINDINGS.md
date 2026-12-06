@@ -3092,3 +3092,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   tally merge math, schema migration on the live DB, facts.discard keeps routes and covered places. Remaining
   duplicates: hoard list from tally+acquisitions (3x), supplies -> held (4x), anchors query, latest hoarding,
   forkbench's command. All sent for fixing on chain-v3 before the relaunch.
+- **Audit (Dec 5 ~19:00; gen13 data, no new runs).** Room x ammo check: gen13 chunk 0 plus step-0 forks gave 107
+  rooms, 29 of them reached armed (+27% cells; +5% at place level). Armed saves sat in column 13 rows 11/10 in every
+  later chunk (4,288 / 863 live saves) but only 5 ever reached row 9 and none higher; the door room was never reached
+  armed. The key would reward a climb only after it happens, so keep it inside the chain (held_covered already is it),
+  not in the main explorer. "Run-best" amount breaks once capacity rises; use the head's amount. Blockers ranked:
+  gen13's heads held 0 missiles (16 of 18 bases; fixed by chain-v3's listing); chains keyed on junk (fixed); heads
+  nearly dead (92% of armed col-13 fork saves under 10 energy, but armed tries die about as often as unarmed); no
+  missile-eating enemies in the shaft (5% of steps lose one). Acting on: an armed chain-step test from gen13 save
+  642021 before relaunch, plus a warning when a head after step 0 holds none of an acquired ammo byte.
