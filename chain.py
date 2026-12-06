@@ -9,8 +9,8 @@ chunks, until the chain goes quiet or the next pickup starts a new one.
 - Start: the earliest save holding it (the acquisition's row), a head for every direction.
 - Step: every distinct head gets an even share of the forks; a fork is plain go_explore from a fresh one-save archive
   (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors).
-- Haul: per head, only what the run's own evidence calls a resource (haul): bytes its acquisitions raised and the rare
-  spendables the player spends, not every gained-kind hoarded byte (~55 in sp4).
+- Haul: what the chain's own pickup raised that the run has seen dropping in small steps (haul_bytes: missiles, not
+  capacity or item slots), at least one of each; empty if the pickup raised nothing droppable.
 - Next heads: heads.py, from all the step's forks' haul holders (not a frozen frame: a dying or waiting one): each
   live direction's furthest, and spread heads farthest in the place graph from the step's heads. A direction whose pick
   didn't move keeps its head, raced again; one whose head's forks found no chain-new rooms two steps running ends;
@@ -50,7 +50,6 @@ import numpy as np
 import facts
 import heads as head_choice
 import hoard
-import spendables
 from controls import FRAMES_PER_STEP, actions
 from explorers import noted
 from heads import DIRECTIONS
@@ -145,29 +144,19 @@ def rooms(places):
     return {room_of(ast.literal_eval(p)) for p in places}
 
 
-def rare_spendables(state, tally, listed, rng):
-    """The listed spendables (hoard.spendables) the player spends from state (spendables.controllable: not timers), the
-    rarer half by how often they change (missiles, not energy); the rarest when that leaves none."""
-    spent = {b: rate for b, rate in hoard.spendables(tally).items() if b in listed}
-    control = spendables.controllable(emulator(), [state], np.array([int(b) for b in spent], np.int64), rng, plays=16) if spent else []
-    controlled = {b: spent[b] for b, share in zip(spent, control) if share >= spendables.CONTROL_SHARE}
-    rare = [b for b, rate in controlled.items() if rate < np.median(list(controlled.values()))]
-    return rare or ([min(controlled, key=controlled.get)] if controlled else [])
+def haul_bytes(tally, pickup):
+    """The chain's haul: the bytes its own pickup raised that the run has seen drop in small steps (hoard.dropped:
+    ammo). Capacity and item slots never drop so; whether a byte drops is a fact once seen, where a spends-versus-
+    refills ratio let missiles flicker out of the list and the haul."""
+    dropped = hoard.dropped(tally)
+    return {str(b) for b in pickup if dropped[int(b)]}
 
 
-def haul(start, spent, share=1.0):
-    """{byte: the least a holder holds}: the head's amount of its spendables, what playing can lose (Josh, Dec 5: a
-    holder keeps the head's ammo; both sp4 forks that reached the Bombs door's neighbour room held 0 missiles).
-    Capacity, item lists and the like can't be lost by playing, and 5 missiles held imply their pickup: demanding the
-    head's amount of every acquired byte (1677 = 64 among them) left a missile head 2 holders."""
-    # share: of the head's amount, rounded up (chain_haul_share: a race setting, Dec 6, until one rule wins)
-    return {b: float(np.ceil(start[b] * share)) for b in spent if start.get(b, 0) > 0}  # none held: nothing to keep
-
-
-def left_out(start, need, ammo):
-    """The ammo (spent-like bytes the run acquired) the head holds some of that its haul leaves out: each worth a
-    warning."""
-    return sorted((b for b in ammo if start.get(b, 0) > 0 and b not in need), key=int)
+def haul(start, carried):
+    """{byte: the least a holder holds}: some of each carried byte the head holds. One missile is enough: demanding the
+    head's full ammo, or the energy-like and slot bytes with it, kept every holder in gen13's start room, where 4217 >= 1
+    alone moved every direction (from save 642021, 8 forks x 2M, Dec 6)."""
+    return {b: 1.0 for b in carried if start.get(b, 0) >= 1}
 
 
 def kept(need, saves):
@@ -361,24 +350,7 @@ class Step:
         tally, listed = facts.tally(c, self.run), hoard.listed(self.listed)
         from go_explore import acquired_so_far, leaving
         run_acquired = acquired_so_far(c, self.run)
-        # Ammo a pickup raised (spent-like bytes the run acquired) is carried with the rare spendables: rare_spendables'
-        # random plays rarely fire missiles, and a head holding 5 left them out of its haul.
-        ammo = {str(b) for b in hoard.acquired(tally, run_acquired) if hoard.spent_like(tally)[b]}
-        # What the chain's own pickup raised (missiles: 4217, 4218 and slot bytes): held from the start, before the run
-        # has spent any, so before 4217 is spent-like (the first chain after the missiles left them out of its haul).
-        pickup = {str(b) for b in pickup_bytes(c, chain.acquisition)}
-        spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | ((ammo | pickup) & set(listed))
-                 for row, (_, state) in bases.items()}
-        # Race settings (Dec 6, until one rule wins): chain_haul_bytes, the haul's bytes alone; chain_haul_rule
-        # "autochain", the split chain's (its rare spendables and every gained-kind listed byte, at the head's amount);
-        # chain_respawned_holders, respawned lineages hold.
-        if self.settings.get("chain_haul_bytes"):
-            spent = {row: set(map(str, self.settings["chain_haul_bytes"])) & set(listed) for row in bases}
-        elif self.settings.get("chain_haul_rule") == "autochain":
-            gained_listed = {b for b in listed if hoard.kinds(tally)[1][int(b)]}
-            spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | gained_listed
-                     for row, (_, state) in bases.items()}
-        respawned_ok = bool(self.settings.get("chain_respawned_holders")) or self.settings.get("chain_haul_rule") == "autochain"
+        carried = haul_bytes(tally, pickup_bytes(c, chain.acquisition)) & set(listed)  # empty: the chain just explores
         starts, head_places = {}, {}
         for row, (base, _) in bases.items():
             blob, head_places[row], x, y = c.execute("SELECT supplies, place, x, y FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()
@@ -404,12 +376,9 @@ class Step:
             edges |= fork_edges
         for row in rows:
             saves = [v for head, run, _ in forks if head == row for v in found_by_fork[run].values()]
-            needs[row] = kept(haul(starts[row][0], spent[row], float(self.settings.get("chain_haul_share", 1.0))), saves)
-            if missing := left_out(starts[row][0], needs[row], ammo):
-                print(f"WARNING: chain step {self.folder}: head {row} holds listed spendables its haul leaves out: "
-                      f"{ {b: float(starts[row][0][b]) for b in missing} }", file=sys.stderr, flush=True)
+            needs[row] = kept(haul(starts[row][0], carried), saves)
         for head, run, _ in forks:
-            pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head], respawned_ok)}
+            pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head])}
         # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
         known, armed_top = held_covered(c, self.run, chain.acquisition, list(needs.values()))
         known_rooms = rooms(known)
@@ -488,7 +457,6 @@ class Step:
         if goal:
             join(goal)
         heads = {d: chain.heads[d] for d in stayed} | {d: as_row[key] for d, key in picked.items()}
-        carried = ammo | {b for need in needs.values() for b in need}
         held_by_head = {d: starts[chain.heads[d]][0] for d in stayed} | {d: pool[key]["held"] for d, key in picked.items()}
         heads_carry = {d: {b: float(held.get(b, -1)) for b in sorted(carried, key=int)} for d, held in held_by_head.items()}
         anchors = adopt_anchors(c, self.run, fork_runs, frames_at_end)
@@ -513,10 +481,10 @@ class Step:
                 "crashed forks": crashed, "chain-new places": len(found - known), "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "ammo": sorted(ammo, key=int), "pickup": sorted(pickup, key=int),
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "carried": sorted(carried, key=int),
                 "holder span": holder_span,
-                "next heads carry": heads_carry, "next heads without ammo": {d: [b for b in ammo if held.get(b, 0) <= 0] for d, held in heads_carry.items()
-                                                                              if any(held.get(b, 0) <= 0 for b in ammo)}, "goal": bool(goal), "frames": frames,
+                "next heads carry": heads_carry, "next heads without the haul": {d: [b for b in carried if held.get(b, 0) <= 0] for d, held in heads_carry.items()
+                                                                                  if any(held.get(b, 0) <= 0 for b in carried)}, "goal": bool(goal), "frames": frames,
                 "listed spendables each head holds": {row: {b: float(starts[row][0][b]) for b in hoard.spendables(tally)
                                                             if b in listed and starts[row][0].get(b, 0) > 0} for row in rows},
                 "spent-like bytes listed after the merge": sorted((b for b in hoard.listed(listed_after) if hoard.spent_like(tally)[int(b)]), key=int),

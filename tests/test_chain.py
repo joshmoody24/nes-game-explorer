@@ -58,16 +58,20 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
     assert picks["s0"][0] == "k18"
 
 
-def test_a_haul_is_the_heads_ammo_only():
-    """Capacity, item lists and junk acquired bytes can't be lost by playing: demanding them left a missile head 2 holders."""
-    start = {"max": 5, "ammo": 5, "item list": 75, "junk": 64, "energy": 30}
-    need = chain.haul(start | {"none left": 0}, spent={"ammo", "none left"})
-    assert need == {"ammo": 5}
-    assert heads.holds({"held": {"max": 5, "ammo": 5, "item list": 38, "junk": 0}, "respawned": False}, need)
-    assert not heads.holds({"held": {"max": 5, "ammo": 4}, "respawned": False}, need)
-    start = {"4217": 5, "4218": 5}
-    assert chain.left_out(start, {"4217": 5}, {"4217"}) == [] and chain.left_out(start, {}, {"4217", "4300"}) == ["4217"]
-    assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, need)
+def test_a_haul_is_some_of_the_pickups_droppable_bytes():
+    """Missiles (4217) drop in small steps; capacity (4218) and an item slot (4230) never drop; one missile is enough."""
+    import hoard
+    tally = hoard.new_tally(np.zeros(4300, np.uint8))
+    tally["up"][[4217, 4218, 4230]] = 300, 2, 3
+    tally["down"][4217], tally["small"][4217] = 249, 549  # refilled more than spent: still droppable
+    carried = chain.haul_bytes(tally, [4217, 4218, 4230])
+    assert carried == {"4217"}
+    need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, carried)
+    assert need == {"4217": 1}
+    assert heads.holds({"held": {"4217": 1}, "respawned": False}, need)
+    assert not heads.holds({"held": {"4217": 0}, "respawned": False}, need)
+    assert not heads.holds({"held": {"4217": 5}, "respawned": True}, need)
+    assert chain.haul_bytes(tally, [4215, 4218]) == set()  # an energy tank's pickup: nothing droppable, an empty haul
 
 
 def test_a_haul_byte_no_save_kept_is_not_carried():
@@ -375,14 +379,9 @@ def test_a_chains_own_pickup_is_its_haul_from_the_start(tmp_path):
     c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
     (trigger,) = c.execute("SELECT rowid FROM acquisitions WHERE byte = 4218").fetchone()
     assert sorted(chain.pickup_bytes(c, trigger)) == [4217, 4218, 4230]
-    assert chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217", "4218"}) == {"4217": 5, "4218": 5}
+    assert chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217", "4218"}) == {"4217": 1, "4218": 1}
 
 
 def test_a_value_of_zero_is_no_acquisition():
     import explorers
     assert not explorers.noted({}, 1392, 0) and explorers.noted({}, 1392, 4)
-
-
-def test_a_haul_can_keep_a_share_of_the_heads_ammo():
-    assert chain.haul({"4217": 5, "263": 2}, {"4217", "263"}, 0.5) == {"4217": 3, "263": 1}
-    assert chain.haul({"4217": 5}, {"4217"}, 0.01) == {"4217": 1}

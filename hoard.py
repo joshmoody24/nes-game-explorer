@@ -122,11 +122,18 @@ def listing(tally, acquired_bytes):
     return ",".join(learn(tally, acquired(tally, acquired_bytes)))
 
 
+def dropped(tally):
+    """Bytes the run has seen drop in small steps (MIN_CHANGES drops, nearly all changes small): spent, like ammo. An
+    existence test: missiles refilled about as often as spent flickered in and out of a ratio test (spent_like)."""
+    small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
+    return (tally["down"] >= MIN_CHANGES) & (small >= SMALL_SHARE)
+
+
 def acquired(tally, bytes_):
-    """Of the bytes the run's acquisitions raised, those to keep hoarded for good: of the gained kind, or spent-like (a
-    pickup's ammo). Screen bytes a fresh worker saw rise are neither."""
+    """Of the bytes the run's acquisitions raised, those to keep hoarded for good: of the gained kind, or dropped in
+    small steps (a pickup's ammo). Screen bytes a fresh worker saw rise are neither."""
     _, gained, _ = kinds(tally)
-    spent = spent_like(tally)
+    spent = dropped(tally)
     return {int(b) for b in bytes_ if gained[int(b)] or spent[int(b)]}
 
 
