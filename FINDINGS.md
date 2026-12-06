@@ -3072,3 +3072,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Duplicated rules (now bugs per the brief): acquisition "new so far" 3 ways, run frame SQL 2x, go_explore command
   2x (forks miss --fade-power/--generation), hoard-list parsing 4x+, tally loading 2x+, two patience settings.
   gen13 keeps running (none of these crash it now); all fixed on chain-v3 for the next run.
+- **Audit (Dec 5 ~14:50) and gen13 stopped.** gen13 (2d42164) reached 119 rooms with Morph Ball, missiles 5 -> 10 and
+  an energy tank, then sat flat for ~900M frames. No save holding >=5 missiles ever got above map row 10; unarmed saves
+  reached the door room at 115M and rows 1-3 by 750M. Biggest cause: hoard.merged took the max of each tally count
+  across 16 forks, so current missiles (4217) fell to a 0.983 small share (< 0.99) and left the hoard list after
+  chunk 0 for good. The haul then held only max missiles (4218), so many "holders" carried 0 missiles. Also: up
+  direction ended at step 3 by the old room rule; heads near death (0-8 energy); junk acquisitions (1382=7) keyed
+  chains. Fixed on chain-v3: merge adds each fork's change since its base (16 forks with share 1.0 -> 1.0); a byte
+  leaving the list is logged, with a WARNING if it looks spendable or was acquired; acquisitions decided per freeze.
+  Open before relaunch: 4217 still dropped in a plain chunk relearn in the pre-missile test (cause being found).
+  Haul rule (my call, Josh delegated): holders keep at least the head's amount of each listed spendable.
+  Parked idea from the audit: make (room, ammo at run-best) the place key, so the main explorer chases armed climbs
+  without a chain.
