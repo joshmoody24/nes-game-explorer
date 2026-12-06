@@ -74,9 +74,7 @@ def test_a_haul_is_the_ammo_pickups_gave():
     assert hoard.acquired(tally, freezes) == {4217, 4218, 4230}
     need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217"})
     assert need == {"4217": 1}
-    assert heads.holds({"held": {"4217": 1}, "respawned": False}, need)
-    assert not heads.holds({"held": {"4217": 0}, "respawned": False}, need)
-    assert not heads.holds({"held": {"4217": 5}, "respawned": True}, need)
+    assert heads.has({"4217": 1}, need) and not heads.has({"4217": 0}, need)
     assert hoard.ammo(tally, [{4215: 1, 4218: 5}]) == set()  # an energy tank's pickup: no ammo, an empty haul
 
 
@@ -128,8 +126,9 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     states.use(c)
     run = facts.run_named(c, "test-chain-run")
     start = c.execute("SELECT max(row) FROM states WHERE run = ?", (run,)).fetchone()[0]
-    with c:  # the run acquired missiles: its forks start knowing it
+    with c:  # the run acquired missiles: its forks start knowing it; the head's lineage had respawned
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 4217, 5, 0)", (run, start))
+        c.execute("UPDATE saves SET respawned = 1 WHERE run = ? AND row = ?", (run, start))
     settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 3, "chain_frames": 300000}
     step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 3)
     facts.new_run(c, "a fork a crashed try at this step left", name="test-chain-run/s00/f1999")
@@ -143,6 +142,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     step.explore = watched
     summary = step(chain.ChainState(0, {d: start for d in chain.DIRECTIONS}, {}, []))
     assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1, summary
+    assert summary["holders per head"][start] > 0 and 0 <= summary["fork saves without the haul per head"][start] < 1, summary  # a respawned head holds
     assert all(generation == 3 and 4217 in acquired for generation, acquired in seen)  # the run's generation; its acquisitions
     assert c.execute("SELECT count(*) FROM runs WHERE name = 'test-chain-run/s00/f1999'").fetchone() == (0,)
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
@@ -239,7 +239,7 @@ def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_pat
         c.execute("INSERT INTO chain_places (run, place) VALUES (?, ?)", (run, "('scroll', 6, 0, 96, 0)"))
     need = {"4217": 1, "4218": 5}
     known = chain.held_covered(c, run, [need])
-    assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)"}  # not the unarmed room 5, nor the respawned 7
+    assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)", "('scroll', 7, 0, 112, 0)"}  # not the unarmed room 5
     assert ("room", 5, 0) not in chain.rooms(known)
 
 
@@ -335,18 +335,22 @@ def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
     assert chain.next_state(c, run, 2) is None
     add(10, 16, 0)  # the Morph Ball
     assert chain.next_state(c, run, 2) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [], start=10)
-    step(0, {"up": 11, "s0": 12}, 3, [10])
+    step(0, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, 3, [10])
     add(20, 20, 150)  # the Long Beam: its save joins the heads
     add(25, 24, 160)
-    assert chain.next_state(c, run, 2) == chain.ChainState(1, {"up": 11, "s0": 12}, {}, [20, 25])
-    step(1, {"up": 13}, 0, [20], quiet='{"up": 1}')  # 25 got no fork: still new
+    assert chain.next_state(c, run, 2) == chain.ChainState(1, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, {}, [20, 25])
+    step(1, {d: 13 for d in chain.DIRECTIONS}, 0, [20], quiet='{"up": 1}')  # 25 got no fork: still new
     assert chain.next_state(c, run, 2).pickups == [25]
     add(30, 17, 50)  # counted late, from before: still a pickup to race
     assert chain.next_state(c, run, 2).pickups == [25, 30]
-    step(2, {}, 0, [25, 30])  # every direction ended
+    step(2, {"up": 13, "s0": 14}, 3, [25, 30])  # left, right and down ended, the chain still live
+    add(35, 19, 260)  # a pickup restarts the ended directions from its save, with fresh streaks
+    assert chain.next_state(c, run, 2) == chain.ChainState(3, {"up": 13, "s0": 14} | {d: 35 for d in ("down", "left", "right")}, {}, [], start=35)
+    step(3, {}, 0, [35])
+    step(4, {}, 0, [])
     assert chain.next_state(c, run, 2) is None
-    add(40, 21, 350)  # a new pickup revives it: every direction, quiet streaks reset
-    assert chain.next_state(c, run, 2) == chain.ChainState(3, {d: 40 for d in chain.DIRECTIONS}, {}, [], start=40)
+    add(40, 21, 550)  # a new pickup revives it: every direction, quiet streaks reset
+    assert chain.next_state(c, run, 2) == chain.ChainState(5, {d: 40 for d in chain.DIRECTIONS}, {}, [], start=40)
 
 
 def test_a_forks_pickup_joins_with_its_whole_freeze():
@@ -367,3 +371,23 @@ def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
     processes = {11: ["python", "-u", "go_explore.py", "gen14/c03", "--seed", "3"], 12: ["python", "-u", "chain.py", "gen14", "159", "7", "gen14/s03", "0"],
                  13: ["python", "-u", "go_explore.py", "gen14/s03/f7001"], 14: ["python", "-u", "go_explore.py", "gen15/c01"], 15: ["vim", "gen14/c03"]}
     assert run_py.leftovers("gen14", processes) == [11, 12, 13]
+
+
+def test_heads_without_the_haul_retire_when_a_pickup_brings_ammo():
+    """gen14: old heads with an empty haul took the directions while the missile pickups' forks were judged by another."""
+    starts = {1: ({"4217": 0}, (0, 0)), 2: ({"4217": 0}, (0, 0)), 3: ({"4217": 5}, (0, 0)), 4: ({"4217": 5}, (0, 0))}
+    heads_now = {"up": 1, "left": 3, "s0": 2, "p3": 3, "p4": 4}
+    kept, quiet = chain.retire_unarmed(heads_now, starts, {"4217"}, {"up": 1, "left": 1}, [None, 3, 4])
+    assert kept == {"left": 3, "p3": 3, "p4": 4, "up": 3} and quiet == {"left": 1}
+    assert chain.retire_unarmed(heads_now, starts, set(), {}, []) == (heads_now, {})  # no haul: nothing retires
+
+
+def test_no_chain_step_until_a_pickup_gave_ammo(tmp_path):
+    """gen14's step 0 cost 96M frames for 0 rooms with nothing to carry: a focused chunk runs instead."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "no ammo test")
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([4216], size=4300)))))
+    c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, 4216, 16, 0)", (run,))  # the Morph Ball
+    chain.judge(c, run)
+    assert chain.next_state(c, run, 2) is not None
+    assert chain.step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0) is None

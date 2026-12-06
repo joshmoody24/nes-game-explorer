@@ -3,7 +3,8 @@ Choosing a split chain's next heads from what a step's forks found (chain.py in 
 should import this rather than keep its copy). No grading: positions are the explorer's dead-reckoned ones, places and
 the place graph its own.
 
-- Holders: saves on lineages that never respawned that kept the haul (chain.py decides what each byte must keep).
+- Holders: saves that kept the haul (chain.py decides what each byte must keep). Respawned lineages count: missiles
+  survive a continue, and the flag, inherited down a lineage, had marked 81% of gen14's saves and every pickup head.
 - Heads: each live direction's furthest usable holder (up, down, left, right), then SPREAD heads by farthest-point
   sampling over the place graph (hops follow the explorer's own moves, so an elevator or a door is one hop: elevator
   areas are never an axis extreme), skipping places the run and chain already covered.
@@ -24,12 +25,6 @@ NEAR_HOPS = 3  # a place this few hops from a start or head is the same spot
 SCREEN_HOPS = 12  # ... and so is one within a screen and this few hops (a hop count alone splits a room into many places)
 SCREEN = (256, 240)
 CANDIDATES = 200  # per direction, the furthest holders checked for usability
-
-
-def holds(save, need):
-    """Whether a save ({"held": {byte: amount}, "respawned"}) is a holder: it holds the haul (has), on a lineage that
-    never respawned (a game over's continue isn't where the haul was carried)."""
-    return not save["respawned"] and has(save["held"], need)
 
 
 def has(held, need):

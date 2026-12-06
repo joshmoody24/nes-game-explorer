@@ -931,9 +931,8 @@ def leaving(old, new, tally, acquired=()):
     left = sorted(set(hoard.listed(old)) - set(hoard.listed(new)), key=int)
     if not left:
         return None
-    drops = hoard.seen_dropping(tally)
-    alarming = [b for b in left if int(b) in acquired or drops[int(b)]]
-    return (f"WARNING: bytes leaving the hoard list that the run acquired or has seen dropping in small steps: "
+    alarming = [b for b in left if int(b) in acquired]
+    return (f"WARNING: bytes the run acquired leave the hoard list: "
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
