@@ -98,30 +98,18 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
     if focus_share:
         extra += ["--focus-share", str(focus_share)]
     command = go_explore_command(settings, folder, chunk, run_id, generation, *extra)
-    if not once_more(lambda: subprocess.run(command, cwd=code, stdout=subprocess.DEVNULL, check=False),  # stderr passes through
-                     lambda: chunks_done(run_id) == chunk, folder):
+    subprocess.run(command, cwd=code, stdout=subprocess.DEVNULL, check=False)  # stderr passes through
+    if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
     return json.loads((RUNS / folder / "metrics.jsonl").read_text().splitlines()[-1])
-
-
-def once_more(launch, finished, folder):
-    """Launches a chunk or chain step, and once more if it didn't finish: the first launch after a new checkout twice
-    failed to import zstandard on the thinkpad, and the next worked (cause unknown). A chunk writes its facts all at
-    once at its end, and a chain step discards a crashed try's leftovers, so a second try is safe."""
-    launch()
-    if not finished():
-        print(f"{folder} didn't finish: once more", file=sys.stderr, flush=True)
-        shutil.rmtree(RUNS / folder, ignore_errors=True)
-        launch()
-    return finished()
 
 
 def chain_step(code, name, run_id, chunk, folder, generation):
     """A chain step (chain.py) from the pinned code, like a chunk: its summary, or None when no chain is live."""
     shutil.rmtree(RUNS / folder, ignore_errors=True)  # a crashed try's goal.steps would end the run with a false goal
     summary = RUNS / folder / "step.json"
-    if not once_more(lambda: subprocess.run([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation)],
-                                            cwd=code, check=False), summary.exists, folder):
+    subprocess.run([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation)], cwd=code, check=False)
+    if not summary.exists():
         sys.exit(f"{folder}: the chain step didn't finish")
     return json.loads(summary.read_text())
 

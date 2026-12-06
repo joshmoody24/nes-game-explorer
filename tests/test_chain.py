@@ -365,10 +365,3 @@ def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
     assert run_py.chain_step(tmp_path, "r", 1, 3, "r/s01", 0) is None
     assert not run_py.passed_goal("r/s01")
 
-
-def test_a_launch_that_didnt_finish_runs_once_more(monkeypatch, tmp_path):
-    import run as run_py
-    monkeypatch.setattr(run_py, "RUNS", tmp_path)
-    launches = []
-    assert run_py.once_more(lambda: launches.append(1), lambda: len(launches) == 2, "r/c01") and len(launches) == 2
-    assert not run_py.once_more(lambda: launches.append(1), lambda: False, "r/c02") and len(launches) == 4
