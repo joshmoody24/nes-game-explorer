@@ -56,11 +56,11 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
     assert picks["s0"][0] == "k18"
 
 
-def test_capacity_keeps_the_haul_when_ammo_is_spent_but_not_when_it_runs_out():
+def test_a_holder_keeps_the_heads_ammo_and_capacity():
     need = chain.haul({"max": 5, "ammo": 5, "energy": 30, "door": 1}, acquired={"max"}, spent=["ammo"])
-    assert need == {"max": 5, "ammo": 1}
-    assert heads.holds({"held": {"max": 5, "ammo": 1}, "respawned": False}, need)
-    assert not heads.holds({"held": {"max": 5, "ammo": 0}, "respawned": False}, need)
+    assert need == {"max": 5, "ammo": 5}
+    assert heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": False}, need)
+    assert not heads.holds({"held": {"max": 5, "ammo": 4}, "respawned": False}, need)
     assert not heads.holds({"held": {"max": 0, "ammo": 5}, "respawned": False}, need)
     assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, need)
 
@@ -300,3 +300,15 @@ def test_a_short_freeze_doesnt_ride_along_with_a_pickups():
     waiting, since, at, heard = explorers.watched_freeze([], 0, 0, 300, True, [1382], memory)
     waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 306, False, [], memory)  # it listens: too short
     assert heard == [] and waiting == []
+
+
+def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
+    """Bytes that moved together keep one of them: a lower-numbered mirror could stand in for current missiles."""
+    import hoard
+    tally = hoard.new_tally(np.zeros(4300, np.uint8))
+    tally["steps"], tally["up"][[100, 4217]], tally["down"][[100, 4217]], tally["small"][[100, 4217]] = 1000, 3, 30, 33
+    mask = np.isin(np.arange(4300), [100, 4217])
+    tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
+    assert "4217" not in hoard.learn(tally) and "100" in hoard.learn(tally)
+    assert "4217" in hoard.learn(tally, hoard.acquired(tally, [4217]))
+    assert hoard.why_not_listed(tally, 4217)["moved with"] == [100]

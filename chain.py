@@ -157,12 +157,15 @@ def rare_spendables(state, tally, listed, rng):
 
 
 def haul(start, acquired, spent):
-    """{byte: the least a holder holds}: what the run's acquisitions raised (items, tanks, capacity), at the head's
-    amount; the rare spendables, at least one if the head had any. Capacity is what's carried for good: demanding the
-    head's ammo dropped ~95% of sp4's down head's saves (4217, missiles), while one left still marks a save that didn't
-    arrive empty (both sp4 forks that reached the Bombs door's neighbour room held 0 missiles)."""
-    need = {b: start[b] for b in acquired if b in start}
-    return need | {b: min(start[b], 1) for b in spent if b in start}
+    """{byte: the least a holder holds}: the head's amount of what the run's acquisitions raised (items, tanks, capacity)
+    and of its rare spendables (Josh, Dec 5: a holder keeps the head's ammo; both sp4 forks that reached the Bombs
+    door's neighbour room held 0 missiles)."""
+    return {b: start[b] for b in set(acquired) | set(spent) if b in start}
+
+
+def left_out(start, need, tally, listed):
+    """The listed spendables (hoard.spendables) the head holds some of that its haul leaves out: each worth a warning."""
+    return sorted((b for b in hoard.spendables(tally) if b in listed and start.get(b, 0) > 0 and b not in need), key=int)
 
 
 def kept(need, saves):
@@ -345,6 +348,9 @@ class Step:
         for row in rows:
             saves = [v for head, run, _ in forks if head == row for v in found_by_fork[run].values()]
             needs[row] = kept(haul(starts[row][0], acquired, spent[row]), saves)
+            if missing := left_out(starts[row][0], needs[row], tally, listed):
+                print(f"WARNING: chain step {self.folder}: head {row} holds listed spendables its haul leaves out: "
+                      f"{ {b: float(starts[row][0][b]) for b in missing} }", file=sys.stderr, flush=True)
         for head, run, _ in forks:
             pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head])}
         # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
@@ -393,10 +399,11 @@ class Step:
         # of a byte the merged tally finds gained: with brings alone, a fresh fork's worker took everything rising past its
         # start state (68 and 293 per step in a power-on test, mostly the picture's bytes), each a save to replay and join.
         from go_explore import acquired_so_far, leaving
-        listed_before = ",".join(hoard.learn(tally))
+        run_acquired = acquired_so_far(c, self.run)
+        listed_before = ",".join(hoard.learn(tally, hoard.acquired(tally, run_acquired)))
         tally = hoard.merged(tally, [facts.tally(c, run) for run in fork_runs], base=tally)  # each fork's base copied it
-        listed_after = ",".join(hoard.learn(tally))
-        if left := leaving(listed_before, listed_after, tally, acquired_so_far(c, self.run)):
+        listed_after = ",".join(hoard.learn(tally, hoard.acquired(tally, run_acquired)))
+        if left := leaving(listed_before, listed_after, tally, run_acquired):
             print(f"chain step {self.folder}, at the merge: {left}", file=sys.stderr, flush=True)
         gained_now = hoard.kinds(tally)[1]
         seen = acquired_so_far(c, self.run)
@@ -430,6 +437,8 @@ class Step:
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(goal), "frames": frames,
+                "listed spendables each head holds": {row: {b: float(starts[row][0][b]) for b in hoard.spendables(tally)
+                                                            if b in listed and starts[row][0].get(b, 0) > 0} for row in rows},
                 "spent-like bytes listed after the merge": sorted((b for b in hoard.listed(listed_after) if hoard.spent_like(tally)[int(b)]), key=int),
                 "head energy (grading, reported only)": dict(c.execute(
                     f"SELECT row, energy FROM labels WHERE run = ? AND row IN ({','.join(map(str, set(heads.values())))})", (self.run,)).fetchall()),

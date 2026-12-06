@@ -93,24 +93,43 @@ def merged(run, forks, base):
     return {"origin": run["origin"], **counts, "away": rooms_joined([run] + forks)}
 
 
-def learn(tally):
+def learn(tally, keep=()):
     """keep_more entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
-    is better for both; bytes that only go down, mostly object slots, aren't listed)."""
+    is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
+    whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired)."""
     if tally is None or not tally["steps"]:
-        return ()
+        return tuple(str(b) for b in sorted(keep))
     _, gained, spent = kinds(tally)
     up, down = tally["up"], tally["down"]
     qualifies = gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
-    seen, chosen = set(), []
+    groups = {}
     for b in np.flatnonzero(qualifies):
-        key = (int(up[b]), int(down[b]), masks[:, b].tobytes())
-        if key not in seen:
-            seen.add(key)
-            chosen.append(b)
-    return tuple(str(b) for b in chosen)
+        groups.setdefault((int(up[b]), int(down[b]), masks[:, b].tobytes()), []).append(int(b))
+    chosen = {next((b for b in group if b in keep), group[0]) for group in groups.values()} | set(keep)
+    return tuple(str(b) for b in sorted(chosen))
+
+
+def acquired(tally, bytes_):
+    """Of the bytes the run's acquisitions raised, those to keep hoarded for good: of the gained kind, or spent-like (a
+    pickup's ammo). Screen bytes a fresh worker saw rise are neither."""
+    _, gained, _ = kinds(tally)
+    spent = spent_like(tally)
+    return {int(b) for b in bytes_ if gained[int(b)] or spent[int(b)]}
+
+
+def why_not_listed(tally, byte):
+    """Why learn leaves byte out, for the log: its counts against each test, and the bytes it moved together with."""
+    up, down, small = int(tally["up"][byte]), int(tally["down"][byte]), int(tally["small"][byte])
+    rate, gained, spent = kinds(tally)
+    rooms = sum(bool(m[byte]) for m in tally["away"].values())
+    masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(tally["up"])), bool)
+    twins = [int(b) for b in np.flatnonzero((tally["up"] == up) & (tally["down"] == down) & (gained | spent))
+             if b != byte and np.array_equal(masks[:, b], masks[:, byte])]
+    return {"byte": byte, "up": up, "down": down, "small share": round(small / max(up + down, 1), 4), "rate": float(rate[byte]),
+            "rooms": rooms, "gained": bool(gained[byte]), "spent": bool(spent[byte]), "moved with": twins}
 
 
 def spendables(tally):

@@ -922,15 +922,15 @@ def leaving(old, new, tally, acquired=()):
         return None
     spent_like = hoard.spent_like(tally)
     alarming = [b for b in left if int(b) in acquired or spent_like[int(b)]]
-    return (f"WARNING: hoarded bytes an acquisition raised or spendables leave the hoard list: {alarming}; all leaving: {left}"
-            if alarming else f"bytes leaving the hoard list: {left}")
+    return (f"WARNING: hoarded bytes an acquisition raised or spendables leave the hoard list: "
+            f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
 def relearn_keep(archive, settings, explorers, emulator, acquired=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep_more = ",".join(hoard.learn(archive.tally))
+    keep_more = ",".join(hoard.learn(archive.tally, hoard.acquired(archive.tally, acquired)))
     changed = keep_more != archive.hoarded
     left = leaving(archive.hoarded, keep_more, archive.tally, acquired)
     if left:
