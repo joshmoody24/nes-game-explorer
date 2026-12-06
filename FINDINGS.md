@@ -3179,3 +3179,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   per step) climbed about one row per step, worse per frame than one archive that keeps growing. So continuity
   matters more than head choice. Armed-only is wired into the chain (chain-v3 2f36b62). Next race: one persistent
   armed-only archive per chain vs the per-step forks.
+- **Persistent armed archive wins; gen15 stopped (Dec 6 ~03:00).** From the same armed (14,9) save at about 48M frames
+  each, one armed-only archive resumed every step reached column 11 row 8; the per-step chain (armed-only forks)
+  reached row 12. Resuming the archive further, with spend-to-open (a save below the need is kept if its room is
+  new to the archive, and its children are held to what it holds), reached (7,11) holding 5 at 81M; only 1 of
+  107K saves needed the rule. Josh approved building it (chain-v4): one archive per chain, which deletes heads and
+  directions. Audit: 119 rooms is everything reachable unarmed (gen13, gen14 and gen15 all stop there, each with
+  the same 4 items early), so gen15 was waiting on pickups that are only item-slot reshuffles; restart fresh. Its
+  steps 2-4 ran on 4478bcb because re-passing the settings file at restart reverted my a814d81 switch; code-pin
+  guards go into chain-v4.
