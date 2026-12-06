@@ -73,8 +73,8 @@ def test_a_haul_is_the_ammo_pickups_gave():
     assert hoard.ammo(tally, freezes) == {4217}
     assert hoard.acquired(tally, freezes) == {4217, 4218, 4230}
     need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217"})
-    assert need == {"4217": 1}
-    assert heads.has({"4217": 1}, need) and not heads.has({"4217": 0}, need)
+    assert need == {"4217": 5}
+    assert heads.has({"4217": 5}, need) and not heads.has({"4217": 4}, need)
     assert hoard.ammo(tally, [{4215: 1, 4218: 5}]) == set()  # an energy tank's pickup: no ammo, an empty haul
 
 

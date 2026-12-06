@@ -187,10 +187,11 @@ def carried_bytes(connection, run, tally):
 
 
 def haul(start, carried):
-    """{byte: the least a holder holds}: some of each carried byte the head holds. One missile is enough: demanding the
-    head's full ammo, or the energy-like and slot bytes with it, kept every holder in gen13's start room, where 4217 >= 1
-    alone moved every direction (from save 642021, 8 forks x 2M, Dec 6)."""
-    return {b: 1.0 for b in carried if start.get(b, 0) >= 1}
+    """{byte: the least a holder holds}: the head's amount of each carried byte (its ammo) it holds. A red door takes 5
+    missiles, and with 1 enough gen14's heads fell from 5 and 7 to 1-2 in a step; at the head's amount its missile heads
+    kept 3,178 and 3,593 holders and the up head reached the same height (8 forks x 2M, Dec 6). Only the ammo: requiring
+    energy-like and slot bytes too had kept every holder in the start room."""
+    return {b: float(start[b]) for b in carried if start.get(b, 0) >= 1}
 
 
 def split(total, heads, first=()):
