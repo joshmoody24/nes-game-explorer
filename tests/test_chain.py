@@ -332,28 +332,30 @@ def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
     step = lambda k, heads, rooms, raced, quiet="{}": facts.append(c, "chain_steps", {
         "run": [run], "chunk": [k], "step": [k], "forks": ["[]"], "heads": [json.dumps(heads)], "new_rooms": [rooms],
         "frames_at_end": [100 * (k + 1)], "pickups": [json.dumps(raced)], "quiet": [quiet]})
-    assert chain.next_state(c, run, 2) is None
+    assert chain.next_state(c, run) is None
     add(10, 16, 0)  # the Morph Ball
-    assert chain.next_state(c, run, 2) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [], start=10)
+    assert chain.next_state(c, run) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [], start=10)
     step(0, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, 3, {10: 900})
     add(20, 20, 150)  # the Long Beam: its save joins the heads
     add(25, 24, 160)
-    assert chain.next_state(c, run, 2) == chain.ChainState(1, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, {}, [20, 25])
+    assert chain.next_state(c, run) == chain.ChainState(1, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, {}, [20, 25])
     step(1, {d: 13 for d in chain.DIRECTIONS}, 0, {20: 40, 25: 0}, quiet='{"up": 1}')  # 25's head got no holders: still new
-    assert chain.next_state(c, run, 2).pickups == [25]
+    assert chain.next_state(c, run).pickups == [25]
     add(30, 17, 50)  # counted late, from before: still a pickup to race
-    assert chain.next_state(c, run, 2).pickups == [25, 30]
+    assert chain.next_state(c, run).pickups == [25, 30]
     step(2, {"up": 13, "s0": 14}, 3, {25: 8, 30: -1})  # 30 retired; left, right and down ended, the chain still live
     add(35, 19, 260)  # a pickup restarts the ended directions from its save, with fresh streaks
-    assert chain.next_state(c, run, 2) == chain.ChainState(3, {"up": 13, "s0": 14} | {d: 35 for d in ("down", "left", "right")}, {}, [], start=35)
+    assert chain.next_state(c, run) == chain.ChainState(3, {"up": 13, "s0": 14} | {d: 35 for d in ("down", "left", "right")}, {}, [], start=35)
     step(3, {}, 0, {35: 12})
     step(4, {}, 0, {})
-    assert chain.next_state(c, run, 2) is None
+    assert chain.next_state(c, run) is None
     add(40, 21, 550)  # a new pickup revives it: every direction, quiet streaks reset
-    assert chain.next_state(c, run, 2) == chain.ChainState(5, {d: 40 for d in chain.DIRECTIONS}, {}, [], start=40)
-    step(5, {}, 0, [40])  # a bare list (before Dec 6) has no holders: raced again
-    step(6, {}, 0, {})
-    assert chain.next_state(c, run, 2).start == 40
+    assert chain.next_state(c, run) == chain.ChainState(5, {d: 40 for d in chain.DIRECTIONS}, {}, [], start=40)
+    step(5, {d: 41 for d in chain.DIRECTIONS}, 0, {40: 30}, quiet=json.dumps({d: 1 for d in chain.DIRECTIONS}))
+    assert chain.next_state(c, run).heads == {d: 41 for d in chain.DIRECTIONS}  # a revival's first quiet step: still live
+    add(45, 22, 700)
+    step(6, {}, 0, [45])  # a bare list (before Dec 6) has no holders: raced again
+    assert chain.next_state(c, run).start == 45
 
 
 def test_a_forks_pickup_joins_with_its_whole_freeze():
@@ -392,5 +394,5 @@ def test_no_chain_step_until_a_pickup_gave_ammo(tmp_path):
     c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([4216], size=4300)))))
     c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, 4216, 16, 0)", (run,))  # the Morph Ball
     chain.judge(c, run)
-    assert chain.next_state(c, run, 2) is not None
+    assert chain.next_state(c, run) is not None
     assert chain.step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0) is None

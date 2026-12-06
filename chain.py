@@ -25,8 +25,8 @@ of focused chunks, until the chain goes quiet; a later pickup revives it.
   the spread heads alike.
 - After the merge the bases' and forks' facts go (facts.discard); the places the holders reached stay in chain_places.
   A crashed fork is left out; a crashed step leaves bases and forks the retry discards first.
-- Stop: no chain-new rooms (places.room_of) for `patience` steps (run.py's chain_patience, also what
-  ends a direction), until a new pickup. Rooms, not places: re-raced heads always find a few new fine-grained
+- Stop: every direction ended, each after `patience` steps (run.py's chain_patience) without chain-new rooms
+  (places.room_of), until a new pickup. Rooms, not places: re-raced heads always find a few new fine-grained
   places, so sp4 never went quiet.
 run.py runs each step as `python chain.py <run name> <run id> <chunk> <folder> <generation>` from the run's pinned
 code, like a chunk.
@@ -91,20 +91,22 @@ def counted(connection, run):
     return connection.execute("SELECT rowid, row, byte, value, at_frames FROM acquisitions WHERE run = ? AND counts = 1 ORDER BY rowid", (run,)).fetchall()
 
 
-def next_state(connection, run, patience):
+def next_state(connection, run):
     """
     The run's one chain, to step next, or None. It starts at the first counted acquisition's save, a head for every
     direction. A later counted pickup adds its save as a head rather than starting over: a new value of any counted byte
     used to restart the chain at step 0, throwing every head away (gen13 near-missile test: a slot byte's 78 -> 75
-    replaced the missile chain before its first step). It ends after patience steps without chain-new rooms, until a
-    new pickup comes.
+    replaced the missile chain before its first step). It ends when every direction has ended (patience steps without
+    chain-new rooms each), until a new pickup comes.
     """
     steps = connection.execute("SELECT step, heads, coalesce(new_rooms, new_places), quiet, pickups FROM chain_steps "
                                "WHERE run = ? ORDER BY rowid", (run,)).fetchall()
     raced = {int(row) for s in steps for row, holders in json_dict(s[4]).items() if holders}
     new = [row for row in dict.fromkeys(row for _, row, *_ in counted(connection, run)) if row not in raced]
     step, heads, quiet = (steps[-1][0] + 1, json.loads(steps[-1][1]), json.loads(steps[-1][3] or "{}")) if steps else (0, {}, {})
-    ended = not heads or next((k for k, s in enumerate(reversed(steps)) if s[2]), len(steps)) >= patience
+    # One patience: the chain has ended when every direction has (heads.quiet_streaks); a separate count of quiet steps
+    # ran back through every step, so a revival after quiet ones ended after its first (gen14 s03).
+    ended = not any(d in heads for d in DIRECTIONS)
     if ended and not new:
         return None
     if not new:
@@ -512,7 +514,7 @@ def step(connection, run, chunk, settings, code, folder, generation):
     rooms, gen13's no-haul steps found 0-1 rooms each; the Long Beam's split chain (sp1) carried missiles. A pickup
     without ammo (the Morph Ball, a tank, a beam) waits as a head for the first step that has some."""
     judge(connection, run)
-    state = next_state(connection, run, int(settings.get("chain_patience", 2)))
+    state = next_state(connection, run)
     if state is None or not carried_bytes(connection, run, facts.tally(connection, run)):
         return None
     return Step(connection, run, chunk, settings, code, folder, generation)(state)
