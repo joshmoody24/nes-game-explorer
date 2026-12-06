@@ -3241,3 +3241,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the spent floor until the lineage crosses a door), tested offline on the 972 entry saves; then a probe from the
   13- and 10-missile saves. A challenge test is worth a slot: the plain main run (with refills) vs the archive on
   "Kraid HP below 85". Guard: log map cells new to the archive whose screen it says it already knows.
+- **Code review (Dec 6; chain-v4 6335b2a..7d85f15).** 7d85f15's streamed resume rebuilds exactly the same archive
+  (every field matched 4d4a718's on a 32K-row test, at three budgets). The memory guard's stop leaves the run
+  resumable, but resumes are still growing (chain 6.4 -> 8.8 GB over s10-s13; main about 12 GB), so a restart would stop
+  again within a cycle. Confirmed: lineage floors vanish at resume (93 of the archive's 97 acquiring rows are
+  retired, and the rebuild only walks live parents, so 4,510 live descendants lose their floors). Latent:
+  new_archive copies the run's acquisitions with the run's row numbers, so floors land on unrelated archive rows.
+  Possible: pruning can drop fresh seeds and adopted or acquiring saves; a changed haul would freeze the old
+  archive under the full floor. Per-row memory is still several hundred bytes (Row objects, style blobs, history).
+  All sent for fixing, memory first.
