@@ -81,14 +81,16 @@ def export(source, name, out, rows):
 
 def labelled_forks(*extra):
     """chain.Step whose forks keep their saves' labels and states (no --fork: their journal writes everything), with
-    extra go_explore flags."""
+    extra go_explore flags (the chain's own --hold too, when it passes a need)."""
     import chain
 
     class Step(chain.Step):
-        def explore(self, base, run, name, seed):
+        def explore(self, base, run, name, seed, need=None):
             from run import go_explore_command
+            hold = ",".join(f"{b}={v}" for b, v in (need or {}).items())
             command = go_explore_command(self.settings, name, seed, run, self.generation, "--resume", str(base), "--workers", "1",
-                                         "--max-frames", str(int(self.frames)), "--minutes", str(chain.fork_minutes(self.frames)), *extra)
+                                         "--max-frames", str(int(self.frames)), "--minutes", str(chain.fork_minutes(self.frames)), *extra,
+                                         *(["--hold", hold] if hold else []))
             log = Path("runs") / f"{name}.log"
             log.parent.mkdir(parents=True, exist_ok=True)
             with open(log, "w") as out:
@@ -121,7 +123,7 @@ class Oracle:
         c = self.c
         step = self.Step(c, self.run, k + 1, self.settings, ".", f"oracle-{self.arm}/s{k:02}", 0)
         bases = {row: step.base(row, step.state_of(self.run, row)) for row in heads}
-        forks, crashed = step.run_forks({f"h{i}": row for i, row in enumerate(heads)}, bases, [])
+        forks, crashed = step.run_forks({f"h{i}": row for i, row in enumerate(heads)}, bases, [], {row: {} for row in heads})
         frames = sum(json.loads(facts.run_row(c, run)["outcome"])["chunk frames"] for _, run, _ in forks)
         head_of = {run: head for head, run, _ in forks}
         candidates, past, saves_seen = [], None, 0

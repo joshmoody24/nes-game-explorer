@@ -32,7 +32,7 @@ def probe(path, frames, arm, workers=1, rows=None):
     step = labelled_forks(*extra)(c, run, 1, settings, ".", folder, 0)
     started = time.time()
     bases = {row: step.base(row, step.state_of(run, row)) for row in rows}
-    forks, crashed = step.run_forks({f"h{i}": row for i, row in enumerate(rows)}, bases, [])
+    forks, crashed = step.run_forks({f"h{i}": row for i, row in enumerate(rows)}, bases, [], {row: {} for row in rows})
     index = {cell: i for i, cell in enumerate(ROUTE)}
     reached, furthest, unarmed_reached, per_fork = Counter(), Counter(), Counter(), []
     for head, fork, _ in forks:
