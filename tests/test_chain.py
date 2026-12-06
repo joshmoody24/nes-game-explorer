@@ -439,3 +439,13 @@ def test_no_chain_step_until_a_pickup_gave_ammo(tmp_path):
     chain.judge(c, run)
     assert chain.next_state(c, run) is not None
     assert chain.step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0) is None
+
+
+def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
+    """gen15: forks' saves spent their missiles crossing (14,9) -> (14,10), and every later try started from spent ones."""
+    import go_explore
+    memory = np.zeros(4300, np.uint8)
+    memory[4217] = 5
+    assert go_explore.holds(memory, {4217: 5})
+    memory[4217] = 4
+    assert not go_explore.holds(memory, {4217: 5}) and go_explore.holds(memory, {})
