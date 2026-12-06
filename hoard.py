@@ -155,13 +155,15 @@ SPENT_LIKE_SMALL = 0.9  # a spendable's small share, loosened: gen13's missiles 
 
 
 def spent_like(tally):
-    """Bytes nearly of the spent kind (dropping far more often than they rise, nearly always in small steps): what a
-    hoard list's leaving byte is worth a warning for. Without the small-step test, a dozen bytes warned per relearn."""
+    """Bytes nearly of the spent kind (dropping at least as often as they rise, nearly always in small steps): ammo, when
+    the run acquired it, and a hoard list's leaving byte worth a warning. Without the small-step test, a dozen bytes
+    warned per relearn."""
     up, down = tally["up"], tally["down"]
     small = tally["small"] / np.maximum(up + down, 1)
-    # No refill needed: missiles picked up and spent, never refilled yet, weren't spent-like, so a chain's forks dropped
-    # them from their hoard lists (pre-missile test, step 0).
-    return (down >= SPENT_RATIO * up) & (down >= 1) & (small >= SPENT_LIKE_SMALL)
+    # Dropping at least as often as rising, not SPENT_RATIO times: missiles refilled by enemy drops sat near the ratio (a
+    # run's tally: 70 up, 157 down) and left the list for most of a run. No refill needed either: picked up and spent,
+    # never refilled yet, they weren't spent-like, and a chain's forks dropped them (pre-missile test, step 0).
+    return (down >= up) & (down >= 1) & (small >= SPENT_LIKE_SMALL)
 
 
 def kinds(tally):
