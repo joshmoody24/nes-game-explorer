@@ -17,7 +17,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chain_step_frames  frames per chain step: its archive resumed for this many (default 96e6)
     chain_workers    the chain archive's workers (default 16)
     chain_keep_saves the chain archive's saves keeping their states at each resume (go_explore --keep-saves; default 100000)
-    chain_patience   chain steps finding no rooms new to its archive before the chain stops (default 2)
+    chain_patience   quiet chain steps in a row (fewer than chain.QUIET_ROOMS rooms new to its archive) that end the chain (default 3)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms

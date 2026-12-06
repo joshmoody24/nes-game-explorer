@@ -96,9 +96,14 @@ def armed(held, haul):
     return any((held.get(b) or 0) >= 1 for b in haul)
 
 
+QUIET_ROOMS = 3  # a step finding fewer rooms new to the archive is quiet: gen16's steps 14-22 found 0-2 each for 9 steps
+PATIENCE = 3  # quiet steps in a row that end the chain (run.py's chain_patience overrides)
+
+
 def next_state(connection, run, patience):
-    """The run's one chain, to step next, or None: no pickup yet, or it ended (patience steps without rooms new to its
-    archive) and no pickup is left to seed. A pickup revives it."""
+    """The run's one chain, to step next, or None: no pickup yet, or it ended (patience quiet steps in a row) and no
+    pickup brings something new (revives). Other pickups wait as seeds for a live chain: gen16's archive took a seed
+    nearly every step, and seeds resetting the streak kept it running 9 steps past its last room."""
     steps = connection.execute("SELECT step, forks, heads, quiet, pickups FROM chain_steps WHERE run = ? ORDER BY rowid", (run,)).fetchall()
     seeded = {row for s in steps for row in json.loads(s[4] or "[]")}
     pickups = [row for row in dict.fromkeys(row for (row,) in connection.execute(
@@ -106,9 +111,26 @@ def next_state(connection, run, patience):
     if not steps:
         return ChainState(0, None, "", 0, pickups) if pickups else None
     step, archive, hold, quiet = steps[-1][0] + 1, (json.loads(steps[-1][1]) or [None])[0], json.loads(steps[-1][2]).get("hold", ""), int(steps[-1][3] or 0)
-    if quiet >= patience and not pickups:
-        return None
+    if quiet >= patience:
+        if not revives(connection, run, pickups, hold):
+            return None
+        quiet = 0
     return ChainState(step, archive, hold, quiet, pickups)
+
+
+def revives(connection, run, pickups, hold):
+    """Whether some pickup brings a value with a bit none of the run's earlier acquisitions of its byte had (an item) or
+    an ammo byte the haul doesn't hold: what reopens an ended chain. Other pickups wait as seeds."""
+    held = set(hoard.parse_hold(hold))
+    for rowid, row, byte, value, ammo in connection.execute(
+            "SELECT rowid, row, byte, value, ammo FROM acquisitions WHERE run = ? AND counts = 1 ORDER BY rowid", (run,)):
+        if row in pickups:
+            earlier = 0
+            for (v,) in connection.execute("SELECT value FROM acquisitions WHERE run = ? AND byte = ? AND rowid < ?", (run, byte, rowid)):
+                earlier |= v
+            if value & ~earlier or (ammo and byte not in held):
+                return True
+    return False
 
 
 def stand_ins(connection, run, pickups, haul):
@@ -230,7 +252,7 @@ class Step:
         self.frames = float(settings.get("chain_step_frames", 96e6))
         self.workers = int(settings.get("chain_workers", 16))
         self.keep_saves = int(settings.get("chain_keep_saves", 100_000))
-        self.patience = int(settings.get("chain_patience", 2))
+        self.patience = int(settings.get("chain_patience", PATIENCE))
         self.crashed_before = self.code / "runs" / f"{folder}.crashed"  # beside the step's folder, which run.py clears
 
     def state_of(self, run, row):
@@ -403,7 +425,7 @@ class Step:
         if goal_row.exists():
             join(int(goal_row.read_text()))
         anchors = adopt_anchors(c, self.run, [archive], frames_at_end)
-        quiet = 0 if new_rooms else (0 if seeds else state.quiet) + 1
+        quiet = 0 if len(new_rooms) >= QUIET_ROOMS else state.quiet + 1
         with c:
             c.execute("UPDATE tallies SET tally = ?, at_frames = ? WHERE run = ?",
                       (zlib.compress(pickle.dumps(tally, pickle.HIGHEST_PROTOCOL), 1), frames_at_end, self.run))
@@ -419,6 +441,7 @@ class Step:
                 "pickups waiting": waiting,
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
+                "quiet because": None if len(new_rooms) >= QUIET_ROOMS else f"{len(new_rooms)} rooms new to the archive, under {QUIET_ROOMS}",
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames,
                 "grading only": misfiled}
 
@@ -439,7 +462,7 @@ def step(connection, run, chunk, settings, code, folder, generation):
     """A chain step if the chain is live and some pickup gave ammo: its summary, or None (a focused chunk instead).
     Without ammo a step is plain exploration at a chain's price: gen14's step 0 cost 96M frames for 0 rooms."""
     judge(connection, run)
-    state = next_state(connection, run, int(settings.get("chain_patience", 2)))
+    state = next_state(connection, run, int(settings.get("chain_patience", PATIENCE)))
     haul = carried(connection, run)
     if state is None or not haul:
         return None

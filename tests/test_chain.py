@@ -327,25 +327,30 @@ def test_a_door_is_a_camera_move_the_game_makes_ignoring_input_for_over_half_a_s
 
 
 
-def test_one_chain_per_run_quiet_after_patience_and_revived_by_a_pickup(tmp_path):
+def test_one_chain_per_run_quiet_after_patience_and_revived_only_by_something_new(tmp_path):
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "next state test")
-    add = lambda row: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts) VALUES (?, 0, ?, 5, 1, 0, 1)", (run, row))
+    add = lambda row, byte, value, ammo=None: c.execute(
+        "INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts, ammo) VALUES (?, 0, ?, ?, ?, 0, 1, ?)", (run, row, byte, value, ammo))
     step = lambda k, quiet, seeded: facts.append(c, "chain_steps", {
         "run": [run], "chunk": [k], "step": [k], "forks": ["[77]"], "heads": ['{"hold": "4217=5"}'], "new_rooms": [0],
         "frames_at_end": [100 * k], "pickups": [json.dumps(seeded)], "quiet": [json.dumps(quiet)]})
     assert chain.next_state(c, run, 2) is None
-    add(10)
-    add(10)  # one pickup, two bytes
+    add(10, 4216, 16)
+    add(10, 4217, 5, 1)  # one pickup, two bytes
     assert chain.next_state(c, run, 2) == chain.ChainState(0, None, "", 0, [10])
     step(0, 0, [10])
     assert chain.next_state(c, run, 2) == chain.ChainState(1, 77, "4217=5", 0, [])
     step(1, 1, [])
-    assert chain.next_state(c, run, 2).quiet == 1
-    step(2, 2, [])
+    add(15, 4217, 10, 1)  # more missiles: a seed for the live chain, it doesn't reset the streak
+    assert chain.next_state(c, run, 2) == chain.ChainState(2, 77, "4217=5", 1, [15])
+    step(2, 2, [15])
     assert chain.next_state(c, run, 2) is None  # quiet for patience steps
-    add(20)
-    assert chain.next_state(c, run, 2) == chain.ChainState(3, 77, "4217=5", 2, [20])  # a pickup revives the same archive
+    add(20, 4215, 1)  # an energy tank's first bit
+    assert chain.next_state(c, run, 2) == chain.ChainState(3, 77, "4217=5", 0, [20])  # something new revives it
+    step(3, 2, [20])
+    add(25, 4216, 16)  # the same item bit again
+    assert chain.next_state(c, run, 2) is None
 
 
 def test_a_step_resumes_one_archive_holding_the_haul_and_merges_new_rooms_back(monkeypatch):
