@@ -42,7 +42,7 @@ from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
-from metroid import progress_key, start_game
+from metroid import energy_of, progress_key, start_game
 from places import is_record, measure, room_of, value
 import states
 from states import Store, pack, unpack
@@ -837,6 +837,7 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--energy-slack", type=int, default=-1, help="probe (energy-probe branch): a save whose energy fell more than this below its parent's is kept only in a room new to the archive; -1: off")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
     parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
                         "parent did, up to amount, isn't kept unless its room is new (kept_holding): the run explores where it "
@@ -1118,6 +1119,9 @@ def main():
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
                     if hold and not kept_holding(emulator.memory(state), hold, parent_memory, room_of(place) in archive.room_order):
+                        continue
+                    if (args.energy_slack >= 0 and parent_memory is not None and room_of(place) in archive.room_order
+                            and energy_of(emulator.memory(state)) < energy_of(parent_memory) - args.energy_slack):
                         continue
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
