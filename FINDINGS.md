@@ -3294,3 +3294,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   So no missile hold wins at Kraid: the thing to carry or select for is energy. Next test: the same race with an
   energy hold or energy-ranked seeds. gen16 stays on dad7025 until the review fixes land (124b41a's uint8 format
   is pushed but fragile).
+- **Energy race (Dec 6).** The same 90-seed race near Kraid, seeds ranked by energy. Holding energy and 5 missiles
+  carries energy in (one save held 9 full tanks inside) and lowers Kraid's HP a little earlier (78-84 at 20M vs 82-92
+  plain). But every entry into Kraid's room has 0 missiles (the door takes them), and 20-28M frames land only 10-20
+  HP of hits. No kill in any arm. Holds have done what they can here; the gap is landing many hits in one life.
+  Measurement fix: real Kraid HP is read only in his room (2,29,8), because type-0C/0D enemies elsewhere read as
+  "HP 190". Next: attention in the fight, i.e. depth on records (a try that lowers a dominant moving measure, such
+  as Kraid's HP, gets follow-up tries from that save), checked offline and with a probe first.
