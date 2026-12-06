@@ -3117,3 +3117,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   sNN.crashed; leftover children after a run.py restart. Migration on the live DB is fine. Quality: counted() writes
   during a "read-only" report; two live "spent" rules; dead hoard.spendables. Test flake likely nondeterminism (2
   workers, 3-minute limit), not isolation. All sent for fixing with the junk filter.
+- **gen14 launched (Dec 5 night, chain-v3 5de98d4).** Haul = ammo: a byte seen dropping in small steps that some
+  freeze raised to the same value as a permanent gained byte (missiles 4217 = 5 with capacity 4218 = 5). On gen13 this
+  picks {4217} alone and cuts the acquired hoard bytes from 54 to 11, all real; 263 (energy high byte) is excluded.
+  Near-missile test: 4217 stays listed, the chain carries [4217] with 1,600-1,900 holders, and directions move.
+  Also in: one chain per run (pickups join as heads; a revival gets every direction), fork pickups merge their
+  whole freeze, pickups tracked by chain_steps.pickups, run.py kills leftover children on start.
