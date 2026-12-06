@@ -3171,3 +3171,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   are equal (not attention); the missile toggle ($010E) is off in 97% of armed saves (not mode); energy is partly
   involved. Next: chain forks keep only saves that still hold the haul (novelty in armed space), and a bigger or
   persistent fork budget; probes from gen15's armed (14,9) saves, with the oracle-head baseline as the best case.
+- **Armed-only forks (Dec 6, probes from gen15's armed (14,9) saves).** A fork that keeps only saves still holding the
+  haul (go_explore --hold 4217=5) gets armed saves through the wall: of 32 forks of 500K frames, 13 reached (14,11)
+  with >= 5 missiles and 12 reached the bottom of column 11, against 0 with the current forks (which crossed
+  only with spent saves). One armed-only fork of 50M frames (16 workers) climbed column 11 to row 8, still holding
+  5: the furthest any armed save has got. The oracle best case (label-chosen heads plus armed-only forks, 24M frames
+  per step) climbed about one row per step, worse per frame than one archive that keeps growing. So continuity
+  matters more than head choice. Armed-only is wired into the chain (chain-v3 2f36b62). Next race: one persistent
+  armed-only archive per chain vs the per-step forks.

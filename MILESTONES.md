@@ -66,3 +66,6 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   chain-new places two steps running are dropped; productive heads persist one step. Long Beam at step 12 (fork run
   778), 1,128M frames from the pickup save (~3x the hand chain's total ~400M; 25x its winning line alone). Video: 16.2 min of game time from power-on.
   Remaining non-generic parts: the start save (pickup, 22 energy) and gen9's hoard tally were picked/borrowed.
+- **Dec 6: first armed climb of the red-door route.** An armed-only fork (keeps only saves that still hold 5
+  missiles) climbed from (14,9) through (14,11) and up column 11 to row 8 holding 5 missiles, in 50M frames. No
+  earlier run got an armed save past (14,10).
