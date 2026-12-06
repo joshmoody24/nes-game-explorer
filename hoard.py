@@ -159,7 +159,9 @@ def spent_like(tally):
     hoard list's leaving byte is worth a warning for. Without the small-step test, a dozen bytes warned per relearn."""
     up, down = tally["up"], tally["down"]
     small = tally["small"] / np.maximum(up + down, 1)
-    return (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SPENT_LIKE_SMALL)
+    # No refill needed: missiles picked up and spent, never refilled yet, weren't spent-like, so a chain's forks dropped
+    # them from their hoard lists (pre-missile test, step 0).
+    return (down >= SPENT_RATIO * up) & (down >= 1) & (small >= SPENT_LIKE_SMALL)
 
 
 def kinds(tally):

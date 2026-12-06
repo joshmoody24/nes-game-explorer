@@ -61,7 +61,7 @@ def test_spread_heads_go_farthest_in_hops_and_skip_covered_places():
 def test_a_haul_is_the_heads_ammo_only():
     """Capacity, item lists and junk acquired bytes can't be lost by playing: demanding them left a missile head 2 holders."""
     start = {"max": 5, "ammo": 5, "item list": 75, "junk": 64, "energy": 30}
-    need = chain.haul(start, spent={"ammo"})
+    need = chain.haul(start | {"none left": 0}, spent={"ammo", "none left"})
     assert need == {"ammo": 5}
     assert heads.holds({"held": {"max": 5, "ammo": 5, "item list": 38, "junk": 0}, "respawned": False}, need)
     assert not heads.holds({"held": {"max": 5, "ammo": 4}, "respawned": False}, need)

@@ -167,6 +167,8 @@ def run(name):
             summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
                 print(f"chain step {number}: {json.dumps(summary)}", flush=True)
+                if summary.get("next heads without ammo"):  # the haul should carry what pickups gave (gen13 lost its missiles)
+                    print(f"WARNING: chain step {number}: next heads hold none of the run's ammo: {summary['next heads without ammo']}", flush=True)
                 if passed_goal(folder):
                     return finish(code, name, settings, folder)
                 continue

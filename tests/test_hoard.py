@@ -83,3 +83,10 @@ def test_merging_forks_never_lowers_a_share_every_fork_has_whole():
     share = lambda t: t["small"][0] / (t["up"][0] + t["down"][0])
     assert share(base) == 1.0 and all(share(f) == 1.0 for f in forks) and share(merged) == 1.0
     assert merged["steps"] == base["steps"] + sum(f["steps"] - base["steps"] for f in forks)
+
+
+def test_ammo_spent_but_never_refilled_is_spent_like():
+    import numpy as np
+    tally = hoard.new_tally(np.zeros(3, np.uint8))
+    tally["down"][0], tally["small"][0] = 4, 4  # fired, never refilled
+    assert hoard.spent_like(tally).tolist() == [True, False, False]

@@ -160,7 +160,7 @@ def haul(start, spent):
     holder keeps the head's ammo; both sp4 forks that reached the Bombs door's neighbour room held 0 missiles).
     Capacity, item lists and the like can't be lost by playing, and 5 missiles held imply their pickup: demanding the
     head's amount of every acquired byte (1677 = 64 among them) left a missile head 2 holders."""
-    return {b: start[b] for b in spent if b in start}
+    return {b: start[b] for b in spent if start.get(b, 0) > 0}  # none held is nothing to keep (and a list without it held -inf)
 
 
 def left_out(start, need, ammo):
@@ -456,6 +456,9 @@ class Step:
         if goal:
             join(goal)
         heads = {d: chain.heads[d] for d in stayed} | {d: as_row[key] for d, key in picked.items()}
+        carried = ammo | {b for need in needs.values() for b in need}
+        held_by_head = {d: starts[chain.heads[d]][0] for d in stayed} | {d: pool[key]["held"] for d, key in picked.items()}
+        heads_carry = {d: {b: float(held.get(b, -1)) for b in sorted(carried, key=int)} for d, held in held_by_head.items()}
         anchors = adopt_anchors(c, self.run, fork_runs, frames_at_end)
         with c:
             c.execute("UPDATE tallies SET tally = ?, at_frames = ? WHERE run = ?",
@@ -478,7 +481,9 @@ class Step:
                 "crashed forks": crashed, "chain-new places": len(found - known), "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "ammo": sorted(ammo, key=int), "goal": bool(goal), "frames": frames,
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "ammo": sorted(ammo, key=int),
+                "next heads carry": heads_carry, "next heads without ammo": {d: [b for b in ammo if held.get(b, 0) <= 0] for d, held in heads_carry.items()
+                                                                              if any(held.get(b, 0) <= 0 for b in ammo)}, "goal": bool(goal), "frames": frames,
                 "listed spendables each head holds": {row: {b: float(starts[row][0][b]) for b in hoard.spendables(tally)
                                                             if b in listed and starts[row][0].get(b, 0) > 0} for row in rows},
                 "spent-like bytes listed after the merge": sorted((b for b in hoard.listed(listed_after) if hoard.spent_like(tally)[int(b)]), key=int),
