@@ -750,6 +750,24 @@ def kept_holding(memory, hold, parent_memory, known_room, parent_room):
     return holds(memory, floor) or not known_room
 
 
+def floored(hold, floor):
+    """The hold a lineage is held to: hold, lowered to its floor (lineage_floors) where it has one."""
+    return hold if floor is None else {b: min(amount, floor.get(b, amount)) for b, amount in hold.items()}
+
+
+def lineage_floors(parents, acquiring, hold):
+    """{archive index: floor ({byte: amount})} of the saves below an acquisition: the acquiring save's holding of hold
+    (acquiring: {index: {byte: amount}}) becomes its lineage's floor, so a lineage that spent its haul on what it
+    acquired (Kraid, with 3 missiles left) isn't held to the full hold for good. parents: each save's parent index."""
+    floors = {}
+    for i, parent in enumerate(parents):
+        if i in acquiring:
+            floors[i] = floored(hold, acquiring[i])
+        elif parent in floors:
+            floors[i] = floors[parent]
+    return floors
+
+
 def stored_supplies(save):
     return tuple(np.frombuffer(save["supplies"], "<f8").tolist())
 
@@ -1097,6 +1115,14 @@ def main():
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
     sources = list(dict.fromkeys(r for r in (resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
+    floors = {}
+    if hold:
+        index_of = {row: i for i, row in enumerate(archive.rows)}
+        column = {int(e.partition(":")[0]): (k, float(e.partition(":")[2] or 1)) for k, e in enumerate(hoard.entries(archive.hoarded))}
+        acquiring = {index_of[row]: {b: archive.supplies[index_of[row]][column[b][0]] * column[b][1] for b in hold if b in column}
+                     for run_id in sources for (row,) in connection.execute("SELECT DISTINCT row FROM acquisitions WHERE run = ?", (run_id,))
+                     if row in index_of and archive.supplies[index_of[row]] is not None}
+        floors = lineage_floors(archive.parents, acquiring, hold)
     pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
@@ -1121,7 +1147,7 @@ def main():
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
                     parent_place = archive.places[segment.start]
-                    if hold and not kept_holding(emulator.memory(state), hold, parent_memory, room_of(place) in archive.room_order,
+                    if hold and not kept_holding(emulator.memory(state), floored(hold, floors.get(segment.start)), parent_memory, room_of(place) in archive.room_order,
                                                  parent_place is not None and room_of(parent_place) == room_of(place)):
                         continue
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
@@ -1136,6 +1162,8 @@ def main():
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
+                        if segment.start in floors:
+                            floors[len(archive.places) - 1] = floors[segment.start]
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
@@ -1151,6 +1179,10 @@ def main():
                             print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
+                if hold:
+                    for i, _, memory in kept:
+                        if any(archive.rows[i] == row for row, _, _ in confirmed):
+                            floors[i] = floored(hold, {b: memory[b] for b in hold})
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
                 freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())

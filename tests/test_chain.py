@@ -420,3 +420,12 @@ def test_run_py_stops_at_a_boundary_once_the_scope_used_too_much_memory(tmp_path
     assert run_py.over_memory("abc1234", watch)
     assert "scope anon peak 41.0 GB" in capsys.readouterr().out
     assert watch.highest == 5_000_000_000 and not run_py.over_memory("abc1234", watch)  # the peak starts again from now
+
+
+def test_a_lineage_that_acquired_something_is_held_to_what_it_held_then():
+    """Kraid takes missiles: a kill with 3 left mustn't need 5 to get back out."""
+    parents = [-1, 0, 1, 2, 1, 4]
+    floors = go_explore.lineage_floors(parents, {2: {4217: 3}}, {4217: 5})
+    assert floors == {2: {4217: 3}, 3: {4217: 3}}
+    assert go_explore.floored({4217: 5}, floors.get(3)) == {4217: 3} and go_explore.floored({4217: 5}, floors.get(4)) == {4217: 5}
+    assert go_explore.floored({4217: 5}, {4217: 9}) == {4217: 5}  # never above the hold
