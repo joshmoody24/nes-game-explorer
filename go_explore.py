@@ -837,6 +837,7 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--full-floor-outside", action="store_true", help="probe (b3-probe branch): with --hold, a save in a known room other than its parent's must hold the full hold")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
     parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
                         "parent did, up to amount, isn't kept unless its room is new (kept_holding): the run explores where it "
@@ -1118,6 +1119,9 @@ def main():
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
                     if hold and not kept_holding(emulator.memory(state), hold, parent_memory, room_of(place) in archive.room_order):
+                        continue
+                    if (hold and args.full_floor_outside and room_of(place) in archive.room_order and archive.places[segment.start] is not None
+                            and room_of(place) != room_of(archive.places[segment.start]) and not holds(emulator.memory(state), hold)):
                         continue
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
