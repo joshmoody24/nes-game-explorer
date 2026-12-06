@@ -478,7 +478,7 @@ class Step:
                 "crashed forks": crashed, "chain-new places": len(found - known), "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "goal": bool(goal), "frames": frames,
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "ammo": sorted(ammo, key=int), "goal": bool(goal), "frames": frames,
                 "listed spendables each head holds": {row: {b: float(starts[row][0][b]) for b in hoard.spendables(tally)
                                                             if b in listed and starts[row][0].get(b, 0) > 0} for row in rows},
                 "spent-like bytes listed after the merge": sorted((b for b in hoard.listed(listed_after) if hoard.spent_like(tally)[int(b)]), key=int),
