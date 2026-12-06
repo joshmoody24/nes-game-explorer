@@ -3193,3 +3193,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   first appeared together around 128.8M, and (5,11) at 170M. Energy median 1-2 from (12,11) up, max 2 at (5,11):
   the armed climbers arrive almost dead, which likely blocks the walk left to the door. The energy probe (no rule /
   strict / gentle) is the next decision.
+- **Audit (Dec 6 ~04:50; gen16 at the top of the shaft).** Still 2 archive steps; nothing at (5,10) or beyond.
+  The wall at (5,11) is one hard climb inside the room: every main-run crossing to (5,10) or (4,11) starts at
+  player_y -2047 to -2105, and the archive's highest save is -2001. The main run needed about 3.4M frames stuck at the
+  same ledge and passed at about 0.2% per try from those heights. The archive's 613 tries there are within luck
+  (expected about 1.3 passes). Not energy (main-run saves at <= 2 energy still pass 13.8%) and not the hold. Archive
+  health is fine (resume 18s, 1.1 GB), but step 2 spent 50% of its tries in Norfair and 0.2% at the frontier. Acting
+  on: let gen16 run 2 more steps; kill line = still nothing above -2040 after about 2,000 archive tries at (5,11).
+  Judge the energy probe on the (5,10) -> door leg. Freed 8.4 GB of Dec 4 bench snapshots (runs/ 66 -> 58 GB,
+  under the 80 GB cap). Open: weight the archive's tries toward its newest cells (offline replay test first); a
+  disk-headroom line in the step log.
