@@ -3110,3 +3110,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   heads; one shared fork archive vs 16 single-head forks. Counting armed holders' new rooms in the main explorer
   alone is unlikely to work (gen13 kept 4,288 armed saves at the bottom of the shaft and never climbed); the fresh,
   small fork archive is what does the work.
+- **Code review (Dec 5 night; chain-v3 aa0fe3a, one chain per run).** Confirmed by reading: a pickup that revives
+  a quiet chain gets no directions (they all ended), so it gets one step of spread heads and dies; a fork's missile
+  pickup merges only its capacity byte (ammo isn't gained-kind), so the haul misses it; a pickup that counts late
+  never becomes a head (frames comparison). Also: unforked pickups dropped silently; the cleanup glob crashes on
+  sNN.crashed; leftover children after a run.py restart. Migration on the live DB is fine. Quality: counted() writes
+  during a "read-only" report; two live "spent" rules; dead hoard.spendables. Test flake likely nondeterminism (2
+  workers, 3-minute limit), not isolation. All sent for fixing with the junk filter.
