@@ -12,7 +12,8 @@ chain steps instead of focused chunks, until the chain goes quiet; a later picku
   to the archive, as past a red door). Forks from heads restarted every step and kept spent saves: from gen15's armed
   (14,9) saves at equal frames (48M), the archive climbed column 11 to row 8, the chain's forks to row 12.
 - Seeds: every counted pickup's save holding some of the haul joins the archive at the next step; for one holding
-  none, the run's first save holding its item and the haul (stand_ins); with none, it waits.
+  none, the run's first save holding its item and the haul (stand_ins); with none, it waits. So does the run's first
+  save holding the whole haul in each room new to the archive (adoptable): the run's chunks explore too.
 - Merge back: the step's first save in each room new to the archive joins the run (with its whole route and state), as
   do its pickups' saves and a save that passed the run's goal; its tally joins the run's (hoard.merged).
 - Stop: `patience` steps (run.py's chain_patience) running without rooms new to the archive; a new pickup revives it,
@@ -124,6 +125,28 @@ def stand_ins(connection, run, pickups, haul):
                 found[pickup] = row
                 del wanted[pickup]
     return found
+
+
+def adoptable(connection, run, archive, haul, after_row):
+    """The run's live saves (row > after_row) holding the whole haul in rooms the archive has no save in: ({room: its
+    first such row}, the last row looked at). The run's own chunks find rooms too (gen16's reached (29,9) in front of
+    Kraid's door; its archive, (29,11)), and with the haul they're the archive's to go on from."""
+    known = rooms(p for (p,) in connection.execute("SELECT place FROM saves WHERE run = ?", (archive,)))
+    lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
+    first, last = {}, after_row
+    for row, place, hoarding, blob in connection.execute(
+            "SELECT s.row, s.place, s.hoarding, s.supplies FROM saves s JOIN states t USING (run, row) WHERE s.run = ? AND s.row > ? ORDER BY s.row",
+            (run, after_row)):
+        last = row
+        held = hoard.held(lists.get(hoarding, ""), blob)
+        if all((held.get(b) or 0) >= amount for b, amount in haul.items()) and (room := room_of(ast.literal_eval(place))) not in known:
+            first.setdefault(room, row)
+    return first, last
+
+
+def rooms(places):
+    """The rooms (places.room_of) of place texts as the facts hold them."""
+    return {room_of(ast.literal_eval(p)) for p in places}
 
 
 def holds_value(amount, value):
@@ -255,11 +278,12 @@ class Step:
                            hoarding=self.hoarding_id, look=sprite_look(emulator().view(state)), found_at_frames=frames)
         return save, (self.run, row, zlib.compress(state)), (self.run, row, *labels(emulator().memory(state)))
 
-    def record(self, state, archive, hold, new_places, new_rooms, frames_at_end, quiet, seeded):
-        """The step's chain_steps row (the caller commits): its archive (forks), haul (heads), quiet streak, the pickups
-        it seeded."""
+    def record(self, state, archive, hold, new_places, new_rooms, frames_at_end, quiet, seeded, scanned):
+        """The step's chain_steps row (the caller commits): its archive (forks), haul and the run's last save it looked
+        at for adoptable ones (heads), quiet streak, the pickups it seeded."""
         facts.append(self.connection, "chain_steps", {
-            "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps([archive])], "heads": [json.dumps({"hold": hold})],
+            "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps([archive])],
+            "heads": [json.dumps({"hold": hold, "scanned": scanned})],
             "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end], "quiet": [json.dumps(quiet)],
             "pickups": [json.dumps(seeded)]})
 
@@ -277,16 +301,19 @@ class Step:
         # One archive for good: a changed haul only changes what new saves must hold. Its old saves hold none of a new
         # ammo byte, so their children are held to none of it (kept_holding); a new byte's seeds hold it.
         archive = state.archive or self.new_archive(hold)
+        last = c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone()
+        scanned_before = json.loads(last[0]).get("scanned", -1) if last else -1
+        adopted, scanned = adoptable(c, self.run, archive, haul, scanned_before)
         archive_tally = facts.tally(c, archive)
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
-        seed_rows = list(dict.fromkeys(seeds.values()))
+        seed_rows = list(dict.fromkeys([*seeds.values(), *adopted.values()]))
         with c:
             self.seed(archive, seed_rows, first_new)
         if not self.explore(archive, hold):
             with c:  # the seeds go in again with the retry
                 for table in ("saves", "states", "labels"):
                     c.execute(f"DELETE FROM {table} WHERE run = ? AND row >= ?", (archive, first_new))
-            return self.crashed(state, archive, hold, list(seeds))
+            return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         frames = json.loads(facts.run_row(c, archive)["outcome"])["chunk frames"]
         frames_at_end = facts.frames_so_far(c, self.run) + frames
@@ -323,13 +350,13 @@ class Step:
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", packed)
                 c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", label)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
-            self.record(state, archive, hold, len(places) - len(known_rows), len(new_rooms), frames_at_end, quiet, list(seeds))
-        return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "pickups waiting": waiting,
+            self.record(state, archive, hold, len(places) - len(known_rows), len(new_rooms), frames_at_end, quiet, list(seeds), scanned)
+        return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "pickups waiting": waiting,
                 "archive saves": len(places), "new saves": len(places) - len(known_rows), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames}
 
-    def crashed(self, state, archive, hold, seeds):
+    def crashed(self, state, archive, hold, seeds, scanned):
         """The archive's resume crashed: raise, so run.py stops and a retry runs the step again; the second time,
         record the step as finding nothing (its pickups seeded) instead of retrying for ever."""
         if not self.crashed_before.exists():
@@ -338,7 +365,7 @@ class Step:
             raise RuntimeError(f"chain step {self.folder}: the archive's resume crashed; see {self.code / 'runs' / self.folder}.log")
         self.crashed_before.unlink()
         with self.connection:
-            self.record(state, archive, hold, 0, 0, facts.frames_so_far(self.connection, self.run), state.quiet + 1, seeds)
+            self.record(state, archive, hold, 0, 0, facts.frames_so_far(self.connection, self.run), state.quiet + 1, seeds, scanned)
         return {"step": state.step, "archive": archive, "crashed twice": True}
 
 

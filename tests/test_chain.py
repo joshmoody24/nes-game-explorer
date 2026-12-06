@@ -391,7 +391,7 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
     run = facts.new_run(c, "archive identity test")
     archive = facts.new_run(c, "its archive", parent_run=run)
     with c:
-        facts.append(c, "saves", {"run": [archive], "row": [0]})
+        facts.append(c, "saves", {"run": [archive], "row": [0], "place": ["('scroll', 1, 0, 16, 0)"]})
     step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", f"identity-{os.getpid()}/s00", 0)
     assert step(chain.ChainState(3, archive, "4217=5", 2, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
     resumed = []
@@ -429,3 +429,21 @@ def test_a_lineage_that_acquired_something_is_held_to_what_it_held_then():
     assert floors == {2: {4217: 3}, 3: {4217: 3}}
     assert go_explore.floored({4217: 5}, floors.get(3)) == {4217: 3} and go_explore.floored({4217: 5}, floors.get(4)) == {4217: 5}
     assert go_explore.floored({4217: 5}, {4217: 9}) == {4217: 5}  # never above the hold
+
+
+def test_the_archive_adopts_the_runs_saves_holding_the_haul_in_rooms_new_to_it(tmp_path):
+    """gen16's chunks reached (29,9) in front of Kraid's door; its archive, holding 5 missiles, only (29,11)."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "adoption test")
+    archive = facts.new_run(c, "its archive", parent_run=run)
+    blob = lambda missiles: np.array([missiles], "<f8").tobytes()
+    room = lambda x: f"('scroll', {x}, 0, {16 * x}, 0)"
+    with c:
+        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217')", (run,))
+        facts.append(c, "saves", {"run": [archive], "row": [0], "place": [room(1)]})
+        facts.append(c, "saves", {"run": [run] * 5, "row": [1, 2, 3, 4, 5], "hoarding": [0] * 5,
+                                  "place": [room(1), room(2), room(3), room(3), room(4)], "supplies": [blob(5), blob(5), blob(4), blob(6), blob(9)]})
+        c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(run, row, b"") for row in (1, 2, 3, 4)])
+    adopted, last = chain.adoptable(c, run, archive, {"4217": 5.0}, -1)
+    assert adopted == {("room", 2, 0): 2, ("room", 3, 0): 4} and last == 4  # 1: the archive's room; 3: too few; 5: no state
+    assert chain.adoptable(c, run, archive, {"4217": 5.0}, 4) == ({}, 4)
