@@ -176,6 +176,19 @@ def first_in_new_rooms(known_places, new_places):
     return first
 
 
+def room_mismatches(connection, archive, found_from, new_places, firsts):
+    """Grading only (the map cells of the facts' labels), for the step log: the step's map cells new to the archive
+    where its room key found no new room, and its new rooms (first rows: firsts) in map cells it already had. The room
+    key was wrong both ways: too fine at the red door's corridor, too coarse at Kraid's room."""
+    known = set(connection.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ? AND row < ?", (archive, found_from)))
+    cell = {row: tuple(rest) for row, *rest in connection.execute("SELECT row, area, map_y, map_x FROM labels WHERE run = ? AND row >= ?", (archive, found_from))}
+    new_room_of = {room_of(ast.literal_eval(new_places[row])) for row in firsts}
+    cells_unannounced = {cell[row] for row in new_places if row in cell and cell[row] not in known
+                         and room_of(ast.literal_eval(new_places[row])) not in new_room_of}
+    rooms_in_known_cells = [row for row in firsts if cell.get(row) in known]
+    return {"new map cells under known rooms": sorted(cells_unannounced), "new rooms in known map cells": len(rooms_in_known_cells)}
+
+
 def copied_save(connection, source, state, listed, **fields):
     """A save (source: (run, row)) as a saves row of another run (a seed in the archive, or the run's own from the
     archive): its whole route from the start state, its supplies under hoard list listed, and fields (run, row, ...)."""
@@ -350,6 +363,7 @@ class Step:
         new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ?", (archive, found_from)))
         new_rooms = first_in_new_rooms((p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ? AND row < ?", (archive, found_from))), new_places)
         archive_saves = found_from + len(new_places)
+        misfiled = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()))
         next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
         joined, as_row = [], {}
 
@@ -384,7 +398,8 @@ class Step:
         return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "pickups waiting": waiting,
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames}
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames,
+                "grading only": misfiled}
 
     def crashed(self, state, archive, hold, seeds, scanned):
         """The archive's resume crashed: raise, so run.py stops and a retry runs the step again; the second time,

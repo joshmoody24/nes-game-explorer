@@ -483,3 +483,15 @@ def test_a_haul_change_gives_the_archives_saves_floors_of_the_new_byte(tmp_path)
 
 def test_hoard_scales_are_read_once():
     assert hoard.scales("4217,263:5,none") == {4217: 1.0, 263: 5.0}
+
+
+def test_the_step_log_compares_the_room_key_with_the_map_cells(tmp_path):
+    """Grading only: Kraid's room's screens were known from next door, so entering it found no new room."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    archive = facts.new_run(c, "an archive")
+    places = {0: "('scroll', 1, 0, 16, 0)", 1: "('scroll', 1, 0, 17, 0)", 2: "('scroll', 2, 0, 32, 0)", 3: "('scroll', 3, 0, 48, 0)"}
+    with c:
+        c.executemany("INSERT INTO labels (run, row, area, map_y, map_x) VALUES (?, ?, 2, ?, ?)", [(archive, 0, 29, 9), (archive, 1, 29, 8), (archive, 2, 29, 9), (archive, 3, 29, 10)])
+    new = {row: p for row, p in places.items() if row}
+    firsts = set(chain.first_in_new_rooms([places[0]], new).values())
+    assert chain.room_mismatches(c, archive, 1, new, firsts) == {"new map cells under known rooms": [(2, 29, 8)], "new rooms in known map cells": 1}
