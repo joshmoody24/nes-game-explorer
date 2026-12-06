@@ -423,7 +423,7 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
     with c:
         facts.append(c, "saves", {"run": [archive], "row": [0], "place": ["('scroll', 1, 0, 16, 0)"]})
     step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", f"identity-{os.getpid()}/s00", 0)
-    assert step(chain.ChainState(3, archive, "4217=5", 2, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
+    assert step(chain.ChainState(3, archive, "4217=5", chain.PATIENCE, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
     resumed = []
     monkeypatch.setattr(chain.Step, "explore", lambda self, a, hold, keep_from: resumed.append((a, hold)) or False)
     with pytest.raises(RuntimeError):
