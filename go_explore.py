@@ -734,6 +734,11 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
     return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
 
 
+def holds(memory, hold):
+    """Whether memory holds at least hold's {byte: amount}."""
+    return all(memory[byte] >= amount for byte, amount in hold.items())
+
+
 def stored_supplies(save):
     return tuple(np.frombuffer(save["supplies"], "<f8").tolist())
 
@@ -824,6 +829,8 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) "
+                        "isn't kept, so the run explores only where it still holds them (a chain fork carrying a haul)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (chain.py, forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
@@ -955,6 +962,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
 def main():
     args, settings = parse_arguments()
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
+    hold = {int(byte): float(amount) for byte, _, amount in (item.partition("=") for item in args.hold.split(",") if item)}
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
@@ -1099,6 +1107,8 @@ def main():
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
+                    if hold and not holds(emulator.memory(state), hold):
+                        continue
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.

@@ -5,12 +5,13 @@ Usage:
   python -m checks.oracle_red_door export <source facts> <run name> <out facts> <save row>...
       The saves as a run of their own (read-only on the source), with its hoard list, tally, anchors, acquisitions up
       to the first save, and the map cell of each of its rooms (from its labelled saves).
-  python -m checks.oracle_red_door run <exported facts> <arm> <frames per fork> <minutes> [<start row>]
+  python -m checks.oracle_red_door run <exported facts> <arm> <frames per fork> <minutes> <start rows a,b> [hold]
+      hold: forks keep only saves holding the haul (go_explore --hold).
       Chain steps (16 forks each, as the real chain) until a holder of 5 missiles reaches the red door's room, then until
       a save is past the door, or the minutes run out.
 
-Heads: each step, the holders (4217 >= 5) closest to the door along ROUTE, the reference map's way up: west along row
-11 to column 11, up column 11 to row 5, west to the door. 1-4 heads, the best in each of the closest cells.
+Heads: each step, the holders (4217 >= 5) closest to the door along ROUTE, the way gen15's saves took to it, armed or
+not: (14,9) east to (14,11), up column 11 to row 5, west to the door. 1-4 heads, the best in each of the closest cells.
 """
 import json
 import os
@@ -25,7 +26,7 @@ from pathlib import Path
 MISSILES, HAUL = "4217", 5
 BRINSTAR = 0
 DOOR, PAST_DOOR = (5, 8), (5, 7)
-ROUTE = [(11, x) for x in range(18, 10, -1)] + [(y, 11) for y in range(10, 4, -1)] + [(5, 10), (5, 9), DOOR, PAST_DOOR]
+ROUTE = [(14, 9), (14, 10), (14, 11)] + [(y, 11) for y in range(13, 4, -1)] + [(5, 10), (5, 9), DOOR, PAST_DOOR]
 HEADS = 4
 FORKS = 16
 
@@ -59,6 +60,9 @@ def export(source, name, out, rows):
             facts.append(dst, "saves", {"run": [run], "row": [k], "chunk": [0], "place": [save["place"]], "x": [save["x"]], "y": [save["y"]],
                                         "generation": [0], "tail": [facts.buttons(src, run_id, row)], "supplies": [save["supplies"]],
                                         "hoarding": [0], "player_x": [save["player_x"]], "player_y": [save["player_y"]], "respawned": [0]})
+            stored = src.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row)).fetchone()
+            if stored:
+                dst.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, k, stored[0]))
             label = src.execute("SELECT area, map_y, map_x, energy, game_mode FROM labels WHERE run = ? AND row = ?", (run_id, row)).fetchone()
             if label:
                 dst.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", (run, k, *label))
@@ -75,11 +79,28 @@ def export(source, name, out, rows):
     print(f"{len(shares)} rooms with a map cell; {sum(s >= 0.9 for s in shares)} with >= 90% of their saves in one cell")
 
 
+def labelled_forks(*extra):
+    """chain.Step whose forks keep their saves' labels and states (no --fork: their journal writes everything), with
+    extra go_explore flags."""
+    import chain
+
+    class Step(chain.Step):
+        def explore(self, base, run, name, seed):
+            from run import go_explore_command
+            command = go_explore_command(self.settings, name, seed, run, self.generation, "--resume", str(base), "--workers", "1",
+                                         "--max-frames", str(int(self.frames)), "--minutes", str(chain.fork_minutes(self.frames)), *extra)
+            log = Path("runs") / f"{name}.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "w") as out:
+                return subprocess.run(command, stdout=out, stderr=subprocess.STDOUT).returncode == 0
+    return Step
+
+
 class Oracle:
     """Chain steps from the exported run, as chain.Step makes them, but with forks that keep their saves' labels (no
     --fork: their journal writes everything) and heads picked by those labels."""
 
-    def __init__(self, path, arm, frames):
+    def __init__(self, path, arm, frames, hold=False):
         import chain
         import facts
         import states
@@ -91,16 +112,7 @@ class Oracle:
                          "chain_forks": FORKS, "chain_frames": frames, "chain_parallel": int(os.environ.get("ORACLE_PARALLEL", FORKS))}
         self.at_door = False  # once a head stands at the door, unarmed saves count for passing it: opening it spends missiles
 
-        class Step(chain.Step):
-            def explore(self, base, run, name, seed):
-                from run import go_explore_command
-                command = go_explore_command(self.settings, name, seed, run, self.generation, "--resume", str(base), "--workers", "1",
-                                             "--max-frames", str(int(self.frames)), "--minutes", str(chain.fork_minutes(self.frames)))
-                log = Path("runs") / f"{name}.log"
-                log.parent.mkdir(parents=True, exist_ok=True)
-                with open(log, "w") as out:
-                    return subprocess.run(command, stdout=out, stderr=subprocess.STDOUT).returncode == 0
-        self.Step = Step
+        self.Step = labelled_forks(*(["--hold", f"{MISSILES}={HAUL}"] if hold else []))
 
     def step(self, k, heads):
         import chain
@@ -153,10 +165,10 @@ class Oracle:
                 "best distance": candidates[0][0] if candidates else None, "heads": joined, "past the door": past_save}
 
 
-def run(path, arm, frames, minutes, start_row=0):
+def run(path, arm, frames, minutes, start_rows, hold=False):
     os.environ["EXPLORER_FACTS"] = path  # the forks' facts too
-    oracle = Oracle(path, arm, frames)
-    started, total, heads, first_frames, since_closer, best = time.time(), 0, [start_row], {}, 0, None
+    oracle = Oracle(path, arm, frames, hold)
+    started, total, heads, first_frames, since_closer, best = time.time(), 0, start_rows, {}, 0, None
     k, last = 0, 0
     while time.time() - started + last * 1.1 < minutes * 60:
         t = time.time()
@@ -183,4 +195,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "export":
         export(sys.argv[2], sys.argv[3], sys.argv[4], [int(r) for r in sys.argv[5:]])
     else:
-        run(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5]), int(sys.argv[6]) if len(sys.argv) > 6 else 0)
+        run(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5]), [int(r) for r in sys.argv[6].split(",")], "hold" in sys.argv[7:])
