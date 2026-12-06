@@ -3156,3 +3156,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   saves at column 13 rows 9-12, the high-health third dies 0.3% of tries (low third 46%) yet none climbs above
   row 9. Energy tie-break stays parked. Open (de-Metroid): store a generic death per try (respawned_at) and
   re-score.
+- **Code review (Dec 6; chain-v3 4478bcb, which gen15 runs).** Nothing crashes or stalls. Confirmed in gen15's
+  data: a pickup whose save holds no missiles (the energy tank 519310) is retired forever, and a later beam or
+  bombs found on a spent lineage would be too. The haul need only goes up (a 10-missile head's holders can't fire
+  one; a 5-missile head can't spend 5 on a door). Also: chain_reached tags break if a second ammo byte arrives; two
+  definitions of carried (an empty-haul step could tag rooms "" and poison later counts); ammo isn't sticky; a
+  pickup whose forks always crash can cycle under a supervisor. "Holds the haul" is written 4 ways, and the freeze
+  grouping 3 ways. All sent for fixing; gen15 switches at a step boundary.
