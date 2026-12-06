@@ -3301,3 +3301,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Measurement fix: real Kraid HP is read only in his room (2,29,8), because type-0C/0D enemies elsewhere read as
   "HP 190". Next: attention in the fight, i.e. depth on records (a try that lowers a dominant moving measure, such
   as Kraid's HP, gets follow-up tries from that save), checked offline and with a probe first.
+- **Pre-relaunch audit (Dec 6 ~15:00).** gen16 averaged only about 115K frames/s (the unit can do 377K): main and
+  chain take turns, and resumes now take about 38% of each cycle. It switched code 9 times. Plan for gen17: chain-v4
+  0ba80cb pinned by SHA, gen16's final settings, no probe branches. Export Kraid-room and richest near-door saves,
+  then discard gen16's facts (otherwise gen17 hits the 80 GB cap in about 4 h). Highest risk: the door rule that
+  will run (776e6ef) was changed after its probe and is untested at the red door; rerun the 3-minute door probe.
+  The code has never started from power-on through a first missile chain: run a near-missile smoke test. The
+  chain's patience never fired in gen16 (any 1-2 new rooms or a seed reset it); proposed: quiet = fewer than 3 new
+  rooms, seeds don't reset it, patience 3, replayed offline first. Kill lines: missiles by 2 h, armed at the red
+  door by 3.5 h, past it by 5 h, Kraid's room by 9 h, Kraid HP below 71 within 4 h after that. Honest read: without
+  a Kraid-fight fix, gen17 is a 9-13 h reproduction of the red door on final code, not a 24 h run.
