@@ -3228,3 +3228,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   about 1.5-2 GB per cycle, so it binds in about 6-8 h; disk is fine (11 GB used). Acting on: a Kraid door probe, a
   two-way join (the archive adopts main saves holding the haul), the floor resetting after acquisitions, and a
   memory guard that stops at a step boundary. Track "most items on one save" as the progress measure.
+- **Audit (Dec 6 ~08:50; gen16 at Kraid's door).** The archive can never keep a save inside Kraid's room:
+  spend-to-open needs a room new to the archive, and Kraid's room maps onto dead-reckoned screens the archive already
+  knows from (28,8) and (29,9). So 0 archive saves in (29,8), against the about 26 expected from the main run's rate.
+  Room identity has now been wrong both ways: too fine for the red door's corridor, too coarse here. The main run
+  enters Kraid's room often (972 entries, 5,178 saves), but always with 0-2 missiles and Bombs+Morph only, and
+  Kraid's HP byte stays at 85-96: no kill. 80% of its entries span tries (the door opened on an earlier try).
+  Richest saves: 13 missiles at (29,10), 10 at (27-28,9), and they get almost no tries at the door. Most items on one
+  save: Bombs+Morph+Ice; the Long Beam never joins another item. Throughput: 7-minute chunks cost 33% of main
+  frames, and workers matter little (main process bound; about 10 min per cycle in resumes and merges). Set
+  chunk_minutes back to 10. Next: fix "room new" for spend-to-open (e.g. "crossed a door since spending", or keep
+  the spent floor until the lineage crosses a door), tested offline on the 972 entry saves; then a probe from the
+  13- and 10-missile saves. A challenge test is worth a slot: the plain main run (with refills) vs the archive on
+  "Kraid HP below 85". Guard: log map cells new to the archive whose screen it says it already knows.
