@@ -3287,3 +3287,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   archive frames; uint8 supplies are told apart by blob length (fragile); reddoor.py still reads float64 raw; a
   crash retry leaves retirements and acquisitions at reused row numbers. Nothing crashes gen16. All sent for
   fixing, the ordering of door vs spend first.
+- **Kraid race and damage probe (Dec 6).** A missile takes 4 of Kraid's 96 HP, a beam hit 1, so a full 15-missile load
+  gives at most 60 and a kill needs about 36+ beam hits survived in the room. The race from 90 Pareto-rich near-door
+  saves, 28M frames per arm, 2 seeds: plain explorer HP 88 / 76 at 20M; --hold 4217=10 HP 83 / 85 (it hurts Kraid
+  earlier, at 1-2M, but no better by 20M). Every arm walks in with 1-3 missiles, because the door takes 5. No kill.
+  So no missile hold wins at Kraid: the thing to carry or select for is energy. Next test: the same race with an
+  energy hold or energy-ranked seeds. gen16 stays on dad7025 until the review fixes land (124b41a's uint8 format
+  is pushed but fragile).
