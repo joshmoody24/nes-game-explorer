@@ -85,17 +85,11 @@ def test_merging_forks_never_lowers_a_share_every_fork_has_whole():
     assert merged["steps"] == base["steps"] + sum(f["steps"] - base["steps"] for f in forks)
 
 
-def test_ammo_spent_but_never_refilled_is_spent_like():
+def test_ammo_is_dropped_however_often_refilled():
+    """Missiles refilled more often than spent (up 300, down 249) still dropped in small steps."""
     import numpy as np
     tally = hoard.new_tally(np.zeros(3, np.uint8))
-    tally["down"][0], tally["small"][0] = 4, 4  # fired, never refilled
-    assert hoard.spent_like(tally).tolist() == [True, False, False]
-
-
-def test_ammo_refilled_often_is_still_spent_like():
-    """A run's missiles: 70 up, 157 down (under SPENT_RATIO's 2x for a while) and left the hoard list."""
-    import numpy as np
-    tally = hoard.new_tally(np.zeros(2, np.uint8))
-    tally["up"][0], tally["down"][0], tally["small"][0] = 80, 157, 237
-    tally["up"][1], tally["down"][1], tally["small"][1] = 3, 1, 0  # rises more than it drops, in jumps
-    assert hoard.spent_like(tally).tolist() == [True, False]
+    tally["up"][0], tally["down"][0], tally["small"][0] = 300, 249, 549
+    tally["down"][1], tally["small"][1] = 1, 1  # dropped once only
+    tally["up"][2], tally["down"][2] = 3, 5  # drops in jumps
+    assert hoard.dropped(tally).tolist() == [True, False, False]

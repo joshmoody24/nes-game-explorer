@@ -74,17 +74,13 @@ def test_a_haul_is_some_of_the_pickups_droppable_bytes():
     assert chain.haul_bytes(tally, [4215, 4218]) == set()  # an energy tank's pickup: nothing droppable, an empty haul
 
 
-def test_a_haul_byte_no_save_kept_is_not_carried():
-    saves = [{"held": {"max": 5, "passing high": 3}}, {"held": {"max": 4, "passing high": 8}}]
-    assert chain.kept({"max": 5, "passing high": 9}, saves) == {"max": 5}
-
-
 def test_rooms_are_the_places_coarse_part():
     assert chain.rooms(["('scroll', 1, -2, 17, -30)", "('scroll', 1, -2, 18, -31)", "('record', ('room', 3, 0), 14, 112)"]) == {("room", 1, -2), ("room", 3, 0)}
 
 
 def test_forks_are_shared_evenly_over_distinct_heads():
     assert chain.split(5, [7, 7, 9, 7]) == [7, 9, 7, 9, 7]
+    assert chain.split(8, [7, 9, 4], first=[4]) == [4, 4, 4, 4, 7, 9, 7, 9]  # a new pickup's head: half the forks
 
 
 def tally_with_gained(gained, size=4096):
@@ -94,37 +90,6 @@ def tally_with_gained(gained, size=4096):
     mask = np.isin(np.arange(size), gained)
     tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
     return tally
-
-
-def test_a_chain_follows_the_newest_gained_acquisition_until_it_goes_quiet(tmp_path):
-    c = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(c, "chain view test")
-    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5, 6])))))
-    add = lambda row, byte, at=0, value=1: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)",
-                                                     (run, row, byte, value, at))
-    assert chain.live(c, run, 2) is None
-    add(10, 7)  # not a gained byte: a counter
-    assert chain.live(c, run, 2) is None
-    add(11, 5)
-    first = chain.live(c, run, 2)
-    assert first.step == 0 and set(first.heads.values()) == {11}
-    step = lambda k, heads, new: facts.append(c, "chain_steps", {"run": [run], "chunk": [1], "chain": [first.acquisition], "step": [k],
-                                                                 "forks": [json.dumps([100 + k])], "heads": [json.dumps(heads)], "new_places": [50], "new_rooms": [new],
-                                                                 "frames_at_end": [100 * (k + 1)]})
-    step(0, {"up": 20, "left": 21}, 5)
-    assert chain.live(c, run, 2) == chain.Chain(first.acquisition, 1, {"up": 20, "left": 21}, {})
-    add(12, 5, 150)  # the haul's byte again (a door's state, a map): the live chain stays
-    assert chain.live(c, run, 2).heads == {"up": 20, "left": 21}
-    step(1, {"up": 22}, 0)
-    assert chain.live(c, run, 2).heads == {"up": 22}
-    step(2, {"up": 23}, 0)
-    assert chain.live(c, run, 2) is None  # two steps without a chain-new room, though each found new places
-    add(30, 5, 400)
-    assert chain.live(c, run, 2).heads == {d: 30 for d in chain.DIRECTIONS}  # once it ended, the next acquisition starts one
-    facts.append(c, "chain_steps", {"run": [run], "chunk": [3], "chain": [chain.live(c, run, 2).acquisition], "step": [0],
-                                    "forks": ["[]"], "heads": [json.dumps({"up": 31})], "new_rooms": [3], "frames_at_end": [500]})
-    add(40, 6, 600)
-    assert chain.live(c, run, 2).heads == {d: 40 for d in chain.DIRECTIONS}  # a byte new to the haul replaces a live chain
 
 
 def test_an_acquisition_waits_for_the_first_kept_save_holding_exactly_its_value():
@@ -170,7 +135,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
                      go_explore.acquired_so_far(own, base, fork)))
         return seed % 1000 != 2 and explore(base, fork, name, seed)
     step.explore = watched
-    summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, {}))
+    summary = step(chain.ChainState(0, {d: start for d in chain.DIRECTIONS}, {}, []))
     assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1
     assert all(generation == 3 and 4217 in acquired for generation, acquired in seen)  # the run's generation; its acquisitions
     assert c.execute("SELECT count(*) FROM runs WHERE name = 'test-chain-run/s00/f1999'").fetchone() == (0,)
@@ -190,30 +155,13 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
         assert np.array_equal(emulator.memory(), emulator.memory(stored))
     crashing = chain.Step(c, run, 3, settings, ".", "test-chain-run/s01", 3)
     crashing.explore = lambda *_: False
-    following = chain.Chain(0, 1, heads, {})
+    following = chain.ChainState(1, heads, {}, [])
     with pytest.raises(RuntimeError):
         crashing(following)  # every fork crashed: run.py stops, and the retry runs the step again
     assert crashing(following)["every fork crashed twice"]  # ... and then it counts as a step that found nothing
     assert c.execute("SELECT new_rooms FROM chain_steps WHERE run = ? AND chunk = 3", (run,)).fetchone() == (0,)
     shutil.rmtree("runs/test-chain-run", ignore_errors=True)
     chain.emulator.cache_clear()
-
-
-def test_a_new_bit_of_an_items_byte_starts_a_new_chain(tmp_path):
-    """Every Metroid item is a bit of one byte (4216): the Long Beam must start a chain after the Morph Ball's."""
-    c = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(c, "chain items test")
-    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5])))))
-    add = lambda row, value, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 5, ?, ?)", (run, row, value, at))
-    add(10, 16, 0)  # the Morph Ball
-    morph = chain.live(c, run, 2)
-    facts.append(c, "chain_steps", {"run": [run], "chunk": [1], "chain": [morph.acquisition], "step": [0], "forks": ["[]"],
-                                    "heads": [json.dumps({"up": 11})], "new_rooms": [4], "frames_at_end": [100]})
-    add(12, 16, 150)  # the same value again: no pickup
-    assert chain.live(c, run, 2).acquisition == morph.acquisition
-    add(20, 16 | 4, 200)  # the Long Beam's bit
-    beam = chain.live(c, run, 2)
-    assert beam.acquisition != morph.acquisition and beam.heads == {d: 20 for d in chain.DIRECTIONS}
 
 
 def test_an_item_bit_below_the_highest_is_still_an_acquisition():
@@ -246,26 +194,6 @@ def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
     assert not explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
     assert explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], explorers.LISTEN_STEPS)  # a game over still gets START
     assert not explorers.presses_start(explorers.IDLE_STEPS - 1, [], 0)
-
-
-def test_a_finished_chain_stays_finished_when_the_tally_changes(tmp_path):
-    """counted judges each acquisition once: re-judged with a later tally, an old one could start counting (or stop)
-    and bring a chain back at step 0."""
-    c = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(c, "chain counts test")
-    set_tally = lambda gained: c.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)",
-                                         (run, zlib.compress(pickle.dumps(tally_with_gained(gained)))))
-    add = lambda row, byte, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, 1, ?)", (run, row, byte, at))
-    set_tally([5])
-    add(10, 7, 0)  # not gained by this tally
-    add(11, 5, 10)
-    started = chain.live(c, run, 2)
-    for k in range(2):
-        facts.append(c, "chain_steps", {"run": [run], "chunk": [k], "chain": [started.acquisition], "step": [k], "forks": ["[]"],
-                                        "heads": [json.dumps({"up": 12})], "new_rooms": [0], "frames_at_end": [100 * (k + 1)]})
-    assert chain.live(c, run, 2) is None
-    set_tally([7])  # now 7 looks gained and 5 doesn't
-    assert chain.live(c, run, 2) is None
 
 
 def test_forks_anchors_join_the_run_by_first_sighting(tmp_path):
@@ -302,9 +230,9 @@ def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_pat
         facts.append(c, "saves", {"run": [run] * 3, "row": [0, 1, 2], "hoarding": [0] * 3, "respawned": [0, 0, 1],
                                   "place": ["('scroll', 5, 0, 80, 0)", "('scroll', 9, 0, 144, 0)", "('scroll', 7, 0, 112, 0)"],
                                   "supplies": [blob(0, 0), blob(3, 5), blob(5, 5)]})
-        c.execute("INSERT INTO chain_places (run, chain, place) VALUES (?, 1, ?)", (run, "('scroll', 6, 0, 96, 0)"))
+        c.execute("INSERT INTO chain_places (run, place) VALUES (?, ?)", (run, "('scroll', 6, 0, 96, 0)"))
     need = {"4217": 1, "4218": 5}
-    known, top = chain.held_covered(c, run, 1, [need])
+    known = chain.held_covered(c, run, [need])
     assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)"}  # not the unarmed room 5, nor the respawned 7
     assert ("room", 5, 0) not in chain.rooms(known)
 
@@ -397,7 +325,30 @@ def test_a_slot_shuffle_trigger_after_missiles_still_carries_them(tmp_path):
     c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
     rows = [(run, 9, 4217, 5, 100), (run, 9, 4218, 5, 100), (run, 9, 4233, 78, 100), (run, 12, 4233, 75, 200)]
     c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
-    shuffle = chain.live(c, run, 2).acquisition
-    assert chain.pickup_bytes(c, shuffle) == [4233]  # the live chain's own pickup has nothing droppable
     carried = chain.carried_bytes(c, run, tally)
     assert carried == {"4217"} and chain.haul({"4217": 5, "4218": 5, "4233": 75}, carried) == {"4217": 1}
+
+
+def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
+    """A new value of a counted byte used to restart the chain at step 0 (gen13: a slot byte's 78 -> 75 replaced the
+    missile chain before its first step)."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "one chain test")
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5])))))
+    add = lambda row, value, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 5, ?, ?)",
+                                           (run, row, value, at))
+    step = lambda k, heads, rooms, at: facts.append(c, "chain_steps", {"run": [run], "chunk": [k], "step": [k], "forks": ["[]"],
+                                                                       "heads": [json.dumps(heads)], "new_rooms": [rooms], "frames_at_end": [at]})
+    assert chain.next_state(c, run, 2) is None
+    add(10, 16, 0)  # the Morph Ball
+    assert chain.next_state(c, run, 2) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [])
+    step(0, {"up": 11, "s0": 12}, 3, 100)
+    add(20, 20, 150)  # the Long Beam: its save joins the heads
+    assert chain.next_state(c, run, 2) == chain.ChainState(1, {"up": 11, "s0": 12}, {}, [20])
+    step(1, {"up": 13}, 0, 200)
+    step(2, {"up": 13}, 0, 300)
+    assert chain.next_state(c, run, 2) is None  # quiet two steps running, no new pickup
+    add(30, 17, 50)  # judged late, from before the last step: not new
+    assert chain.next_state(c, run, 2) is None
+    add(40, 21, 350)  # a new pickup revives it
+    assert chain.next_state(c, run, 2) == chain.ChainState(3, {"up": 13}, {}, [40])

@@ -818,6 +818,7 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--fork", action="store_true", help="a throwaway fork (chain.py, forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
@@ -921,8 +922,8 @@ def leaving(old, new, tally, acquired=()):
     left = sorted(set(hoard.listed(old)) - set(hoard.listed(new)), key=int)
     if not left:
         return None
-    spent_like = hoard.spent_like(tally)
-    alarming = [b for b in left if int(b) in acquired or spent_like[int(b)]]
+    dropped = hoard.dropped(tally)
+    alarming = [b for b in left if int(b) in acquired or dropped[int(b)]]
     return (f"WARNING: hoarded bytes an acquisition raised or spendables leave the hoard list: "
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
@@ -948,6 +949,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=()):
 
 def main():
     args, settings = parse_arguments()
+    args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
@@ -992,7 +994,7 @@ def main():
         archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share,
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
-                                   fork=bool(args.stop_new_rooms)))
+                                   fork=args.fork))
         if settings.place_scheme.startswith("scroll:"):
             # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
             # saved without it made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
@@ -1014,8 +1016,7 @@ def main():
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
     configure_archive(archive, args)
-    journal = Journal(connection, run, args.chunk, archive, emulator, fork=bool(args.stop_new_rooms),
-                      adopt=not (args.stop_new_rooms and args.resume))
+    journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0
@@ -1161,7 +1162,7 @@ def main():
         ladder = {"rungs": len(rungs), "highest": max(rungs, default=-1) + 1, "gapless": gapless(rungs),
                   "frames at each rung": [rungs[k] for k in sorted(rungs)]}
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
-    if not args.stop_new_rooms:  # a fork measuring time to new rooms is thrown away
+    if not args.fork:  # a fork is thrown away
         save_furthest(run_dir, archive, emulator)
         recordings.save(run_dir / "trajectories.npz")
     if args.checkpoint:

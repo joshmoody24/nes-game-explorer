@@ -124,7 +124,7 @@ def listing(tally, acquired_bytes):
 
 def dropped(tally):
     """Bytes the run has seen drop in small steps (MIN_CHANGES drops, nearly all changes small): spent, like ammo. An
-    existence test: missiles refilled about as often as spent flickered in and out of a ratio test (spent_like)."""
+    existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
     small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
     return (tally["down"] >= MIN_CHANGES) & (small >= SMALL_SHARE)
 
@@ -156,21 +156,6 @@ def spendables(tally):
         return {}
     rate, _, spent = kinds(tally)
     return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
-
-
-SPENT_LIKE_SMALL = 0.9  # a spendable's small share, loosened: gen13's missiles fell to 0.942 through a bad merge
-
-
-def spent_like(tally):
-    """Bytes nearly of the spent kind (dropping at least as often as they rise, nearly always in small steps): ammo, when
-    the run acquired it, and a hoard list's leaving byte worth a warning. Without the small-step test, a dozen bytes
-    warned per relearn."""
-    up, down = tally["up"], tally["down"]
-    small = tally["small"] / np.maximum(up + down, 1)
-    # Dropping at least as often as rising, not SPENT_RATIO times: missiles refilled by enemy drops sat near the ratio (a
-    # run's tally: 70 up, 157 down) and left the list for most of a run. No refill needed either: picked up and spent,
-    # never refilled yet, they weren't spent-like, and a chain's forks dropped them (pre-missile test, step 0).
-    return (down >= up) & (down >= 1) & (small >= SPENT_LIKE_SMALL)
 
 
 def kinds(tally):
