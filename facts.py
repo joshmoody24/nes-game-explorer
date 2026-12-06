@@ -35,7 +35,8 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               whether it counts for a chain (chain.counted judges it once, with the tally of then; NULL until judged).
 chain_steps   one per step of the run's split chain (chain.py): the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
               and rooms its haul holders reached that no save holding the haul had (chain.held_covered), the run's frames after it, and
-              per direction the steps running its head's forks found no such room (quiet).
+              per direction the steps running its head's forks found no such room (quiet), and the pickup rows it
+              raced (pickups: their saves joined the heads).
 chain_places  the places the run's chain's haul holders reached (the forks' own saves are discarded once a step merges them back).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
@@ -84,7 +85,7 @@ TABLES = {
                      "at_frames": "INTEGER", "counts": "INTEGER"},
     "chain_places": {"run": "INTEGER", "place": "TEXT"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
-                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT",
+                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT", "pickups": "TEXT",
                     "new_rooms": "INTEGER"},
 }
 KEYS = {"chain_places": "run, place", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",

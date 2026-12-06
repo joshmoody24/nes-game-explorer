@@ -62,7 +62,8 @@ class ChainState:
     step: int  # the next step's number
     heads: dict  # role (a direction, a spread head s0, s1, ..., or a new pickup's p<row>) -> the run's save row
     quiet: dict  # direction -> steps running its head's forks found no chain-new rooms (heads.quiet_streaks)
-    pickups: list  # rows of counted pickups since the last step: heads with half the forks on their first step
+    pickups: list  # rows of counted pickups not yet raced: heads with half the forks on their first step
+    start: int = None  # the pickup row every direction starts from (step 0, or a revival)
 
 
 @cache
@@ -73,18 +74,20 @@ def emulator():
     return Emulator(os.environ["QUICKNES_CORE"], ROM)
 
 
-def counted(connection, run):
-    """
-    The run's acquisitions that count, oldest first: (rowid, row, byte, value, at frames): of a byte the tally finds of
-    the gained kind (hoard.kinds) the first time it does, and for good. One that stopped counting with a later tally let
-    a finished chain come back at step 0; one not gained yet is judged again later (gen13's 16896 counted 8 chunks on).
-    """
+def judge(connection, run):
+    """Marks the run's acquisitions that count: of a byte the tally finds of the gained kind (hoard.kinds) the first time
+    it does, and for good. One that stopped counting with a later tally let a finished chain come back at step 0; one
+    not gained yet is judged again later (gen13's 16896 counted 8 chunks on)."""
     tally = facts.tally(connection, run)
     if tally is not None and tally["steps"]:
         gained = hoard.kinds(tally)[1]
         with connection:
             connection.executemany("UPDATE acquisitions SET counts = 1 WHERE rowid = ?", [
                 (i,) for i, byte in connection.execute("SELECT rowid, byte FROM acquisitions WHERE run = ? AND counts IS NULL", (run,)) if gained[byte]])
+
+
+def counted(connection, run):
+    """The run's acquisitions that count (judge), oldest first: (rowid, row, byte, value, at frames)."""
     return connection.execute("SELECT rowid, row, byte, value, at_frames FROM acquisitions WHERE run = ? AND counts = 1 ORDER BY rowid", (run,)).fetchall()
 
 
@@ -96,21 +99,18 @@ def next_state(connection, run, patience):
     replaced the missile chain before its first step). It ends after patience steps without chain-new rooms, until a
     new pickup comes.
     """
-    pickups = counted(connection, run)
-    steps = connection.execute("SELECT step, heads, coalesce(new_rooms, new_places), frames_at_end, quiet FROM chain_steps "
+    steps = connection.execute("SELECT step, heads, coalesce(new_rooms, new_places), quiet, pickups FROM chain_steps "
                                "WHERE run = ? ORDER BY rowid", (run,)).fetchall()
-    if not steps:
-        if not pickups:
-            return None
-        first = pickups[0][1]
-        return ChainState(0, {d: first for d in DIRECTIONS}, {}, list(dict.fromkeys(row for _, row, *_ in pickups if row != first)))
-    step, heads, _, frames_at_end, quiet = steps[-1]
-    heads = json.loads(heads)
-    new = list(dict.fromkeys(row for _, row, _, _, at in pickups if at >= frames_at_end and row not in heads.values()))
-    quiet_steps = next((k for k, s in enumerate(reversed(steps)) if s[2]), len(steps))
-    if (quiet_steps >= patience or not heads) and not new:
+    raced = {row for s in steps for row in json.loads(s[4] or "[]")}
+    new = [row for row in dict.fromkeys(row for _, row, *_ in counted(connection, run)) if row not in raced]
+    step, heads, quiet = (steps[-1][0] + 1, json.loads(steps[-1][1]), json.loads(steps[-1][3] or "{}")) if steps else (0, {}, {})
+    ended = not heads or next((k for k, s in enumerate(reversed(steps)) if s[2]), len(steps)) >= patience
+    if not ended:
+        return ChainState(step, heads, quiet, new)
+    if not new:
         return None
-    return ChainState(step + 1, heads, json.loads(quiet or "{}"), new)
+    # Started, or revived: by then every direction had ended, so a revival with spread heads alone went quiet at once.
+    return ChainState(step, {d: new[0] for d in DIRECTIONS}, {}, new[1:], start=new[0])
 
 
 def held_covered(connection, run, needs):
@@ -123,15 +123,24 @@ def held_covered(connection, run, needs):
     places = {p for (p,) in connection.execute("SELECT place FROM chain_places WHERE run = ?", (run,))}
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     for place, hoarding, blob, respawned in connection.execute("SELECT place, hoarding, supplies, respawned FROM saves WHERE run = ?", (run,)):
-        if place not in places and not respawned:
-            if any(head_choice.holds({"held": hoard.held(lists.get(hoarding, ""), blob), "respawned": False}, need) for need in needs):
-                places.add(place)
+        if place not in places and not respawned and any(head_choice.has(hoard.held(lists.get(hoarding, ""), blob), need) for need in needs):
+            places.add(place)
     return places
 
 
 def rooms(places):
     """The rooms (places.room_of) of place texts as the facts hold them."""
     return {room_of(ast.literal_eval(p)) for p in places}
+
+
+def fork_pickups(rows, gained, seen):
+    """[(row, byte, value)] of a fork's acquisitions [(row, at frames, byte, value)] that join the run: every byte of a
+    freeze (one save, one time) that raised a gained-kind byte, each new beside seen (noted: seen notes it)."""
+    freezes = {}
+    for row, at, byte, value in rows:
+        freezes.setdefault((row, at), []).append((byte, value))
+    return [(row, byte, value) for (row, _), raised in freezes.items() if any(gained[byte] for byte, _ in raised)
+            for byte, value in raised if noted(seen, byte, value)]
 
 
 def carried_bytes(connection, run, tally):
@@ -315,10 +324,12 @@ class Step:
             facts.discard(c, [base for base, _ in bases.values()] + crashed)
         return {"step": state.step, "every fork crashed twice": crashed, "next heads": heads, "ended": ended}
 
-    def record(self, state, fork_runs, heads, new_places, new_rooms, frames_at_end, quiet):
-        """The step's chain_steps row (the caller commits)."""
+    def record(self, state, fork_runs, heads, new_places, new_rooms, frames_at_end, quiet, raced=()):
+        """The step's chain_steps row (the caller commits); raced: the pickup rows whose forks ran (a pickup none raced,
+        all its forks crashed or fewer forks than pickups, stays new for the next step)."""
+        raced = ([state.start] if state.start is not None else []) + sorted(raced)
         facts.append(self.connection, "chain_steps", {
-            "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps(fork_runs)],
+            "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps(fork_runs)], "pickups": [json.dumps(raced)],
             "heads": [json.dumps(heads)], "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end],
             "quiet": [json.dumps({d: quiet[d] for d in heads if d in quiet})]})
 
@@ -353,14 +364,15 @@ class Step:
         tally = hoard.merged(tally, [facts.tally(c, run) for run in fork_runs], base=tally)  # each fork's base copied it
         if left := leaving(listed_before, hoard.listing(tally, freezes), tally, run_acquired):
             print(f"chain step {self.folder}, at the merge: {left}", file=sys.stderr, flush=True)
-        # A fork's pickups join the run as its own (with their saves) when new beside what the run acquired and of a byte
-        # the merged tally finds gained: with brings alone, a fresh fork's worker took everything rising past its start
-        # state (68 and 293 per step in a power-on test), each a save to replay and join.
+        # A fork's pickup joins the run as its own (with its save) when its freeze raised a byte the merged tally finds
+        # gained, all of that freeze's bytes new beside what the run acquired, as a chunk's do: keeping only the gained
+        # ones merged a missile tank's capacity but not its missiles. Freezes with no gained byte stay out: a fresh fork's
+        # worker took everything rising past its start state (68 and 293 per step in a power-on test).
         gained_now, seen, acquisitions = hoard.kinds(tally)[1], dict(run_acquired), []
         for run in fork_runs:
-            for row, byte, value in c.execute("SELECT row, byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)).fetchall():
-                if gained_now[byte] and noted(seen, byte, value):
-                    acquisitions.append((self.run, self.chunk, join((run, row)), byte, value, frames_at_end))
+            rows = c.execute("SELECT row, at_frames, byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+            for row, byte, value in fork_pickups(rows, gained_now, seen):
+                acquisitions.append((self.run, self.chunk, join((run, row)), byte, value, frames_at_end))
         return tally, acquisitions
 
     def __call__(self, state):
@@ -443,7 +455,8 @@ class Step:
             c.executemany("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", labelled)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
             c.executemany("INSERT OR IGNORE INTO chain_places (run, place) VALUES (?, ?)", [(self.run, p) for p in found - known])
-            self.record(state, fork_runs, heads, len(found - known), new_rooms, frames_at_end, quiet)
+            self.record(state, fork_runs, heads, len(found - known), new_rooms, frames_at_end, quiet,
+                        raced={head for head, _, _ in forks} & set(state.pickups))
             facts.discard(c, [base for base, _ in bases.values()] + fork_runs + crashed)
         for _, _, name in forks:
             shutil.rmtree(self.code / "runs" / name, ignore_errors=True)
@@ -458,6 +471,7 @@ class Step:
 
 def step(connection, run, chunk, settings, code, folder, generation):
     """A chain step if the chain is live: its summary, or None."""
+    judge(connection, run)
     state = next_state(connection, run, int(settings.get("chain_patience", 2)))
     return state and Step(connection, run, chunk, settings, code, folder, generation)(state)
 

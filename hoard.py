@@ -122,31 +122,31 @@ def listing(tally, freezes):
     return ",".join(learn(tally, acquired(tally, freezes)))
 
 
-def dropped(tally):
-    """Bytes the run has seen drop in small steps (MIN_CHANGES drops, nearly all changes small): spent, like ammo. An
-    existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
+def seen_dropping(tally):
+    """Bytes the run has seen drop in small steps (MIN_CHANGES drops, nearly all changes small), like ammo; kinds()'s
+    spent kind also wants them dropping far more often than rising. An existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
     small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
     return (tally["down"] >= MIN_CHANGES) & (small >= SMALL_SHARE)
 
 
-PICKUP_BYTES = 8  # a pickup's freeze raises a handful of bytes (missiles: 5); a room load's or a title's, dozens
-
-
 def ammo(tally, freezes):
-    """What the run can spend that pickups gave: bytes dropped in small steps, raised in a freeze (freezes: the sets of
-    bytes acquisitions raised together, explorers.watched_freeze) of at most PICKUP_BYTES bytes alongside a byte that is
-    gained and never drops (capacity, an item: a pickup leaves something permanent). On gen13's acquisitions only 4217
-    (missiles) passes; dropped alone kept 44 bytes (timers, screen bytes), dropped with a permanent byte in any freeze 4
-    (junk 30, 1582, 1585 rode the Morph Ball's 18-byte freeze), and no change-rate cap kept 4217 without 24 junk."""
+    """
+    What the run can spend that pickups gave: bytes seen dropping in small steps, raised in a freeze (freezes: {byte:
+    value} of the bytes acquisitions raised together, explorers.watched_freeze) to the same value as a byte there that is
+    gained and never drops: a pickup that gives room for 5 fills it (missiles: 4217 = 5 with capacity 4218 = 5).
+    On gen13's acquisitions and a near-missile test run only 4217 passes. Seen dropping alone kept 44 bytes (timers,
+    screen bytes); with a gained byte in any freeze 4 (junk riding the Morph Ball's 18-byte freeze); a freeze-size cap
+    failed when the missile freeze itself had 22 bytes; no change-rate cap kept 4217 without 24 junk bytes.
+    """
     _, gained, _ = kinds(tally)
-    spent = dropped(tally)
-    permanent = gained & ~spent
-    return {int(b) for f in freezes if len(f) <= PICKUP_BYTES and any(permanent[int(x)] for x in f) for b in f if spent[int(b)]}
+    drops = seen_dropping(tally)
+    permanent = gained & ~drops
+    return {int(b) for f in freezes for b, v in f.items() if drops[int(b)] and any(permanent[int(x)] and w == v for x, w in f.items() if x != b)}
 
 
 def acquired(tally, freezes):
-    """Of the bytes the run's acquisitions raised, those to keep hoarded for good: of the gained kind, or ammo (its
-    pickups' spendables). Screen and timer bytes a fresh worker saw rise are neither."""
+    """Of the bytes the run's acquisitions raised ({byte: value} per freeze), those to keep hoarded for good: of the
+    gained kind, or ammo (its pickups' spendables). Screen and timer bytes a fresh worker saw rise are neither."""
     _, gained, _ = kinds(tally)
     return {int(b) for f in freezes for b in f if gained[int(b)]} | ammo(tally, freezes)
 
@@ -161,15 +161,6 @@ def why_not_listed(tally, byte):
              if b != byte and np.array_equal(masks[:, b], masks[:, byte])]
     return {"byte": byte, "up": up, "down": down, "small share": round(small / max(up + down, 1), 4), "rate": float(rate[byte]),
             "rooms": rooms, "gained": bool(gained[byte]), "spent": bool(spent[byte]), "moved with": twins}
-
-
-def spendables(tally):
-    """{byte: share of steps it changes on} for the spent kind (missiles, energy); spendables.controllable tells the
-    ones the player spends from timers (checks/controllable_probe.py)."""
-    if tally is None or not tally["steps"]:
-        return {}
-    rate, _, spent = kinds(tally)
-    return {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
 
 
 def kinds(tally):

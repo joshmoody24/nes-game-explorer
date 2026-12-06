@@ -27,9 +27,14 @@ CANDIDATES = 200  # per direction, the furthest holders checked for usability
 
 
 def holds(save, need):
-    """Whether a save ({"held": {byte: amount}, "respawned"}) is a holder: it holds at least need's amount of every byte,
-    on a lineage that never respawned (a game over's continue isn't where the haul was carried)."""
-    return not save["respawned"] and all(save["held"].get(b, -np.inf) >= amount for b, amount in need.items())
+    """Whether a save ({"held": {byte: amount}, "respawned"}) is a holder: it holds the haul (has), on a lineage that
+    never respawned (a game over's continue isn't where the haul was carried)."""
+    return not save["respawned"] and has(save["held"], need)
+
+
+def has(held, need):
+    """Whether held ({byte: amount}) has at least need's amount of every byte."""
+    return all(held.get(b, -np.inf) >= amount for b, amount in need.items())
 
 
 def graph(edges):

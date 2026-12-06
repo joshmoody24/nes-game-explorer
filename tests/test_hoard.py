@@ -92,4 +92,4 @@ def test_ammo_is_dropped_however_often_refilled():
     tally["up"][0], tally["down"][0], tally["small"][0] = 300, 249, 549
     tally["down"][1], tally["small"][1] = 1, 1  # dropped once only
     tally["up"][2], tally["down"][2] = 3, 5  # drops in jumps
-    assert hoard.dropped(tally).tolist() == [True, False, False]
+    assert hoard.seen_dropping(tally).tolist() == [True, False, False]

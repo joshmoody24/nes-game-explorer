@@ -69,7 +69,7 @@ def test_a_haul_is_the_ammo_pickups_gave():
     tally["small"][[4217, 25, 30]] = 549, 780, 90
     mask = np.isin(np.arange(4300), [4218, 4230])
     tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
-    freezes = [{4217, 4218, 4230}, {25}, {30, 4218} | set(range(500, 510))]
+    freezes = [{4217: 5, 4218: 5, 4230: 4}, {25: 3}, {30: 3, 4218: 5, **{b: 255 for b in range(500, 510)}}]
     assert hoard.ammo(tally, freezes) == {4217}
     assert hoard.acquired(tally, freezes) == {4217, 4218, 4230}
     need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217"})
@@ -77,7 +77,7 @@ def test_a_haul_is_the_ammo_pickups_gave():
     assert heads.holds({"held": {"4217": 1}, "respawned": False}, need)
     assert not heads.holds({"held": {"4217": 0}, "respawned": False}, need)
     assert not heads.holds({"held": {"4217": 5}, "respawned": True}, need)
-    assert hoard.ammo(tally, [{4215, 4218}]) == set()  # an energy tank's pickup: no ammo, an empty haul
+    assert hoard.ammo(tally, [{4215: 1, 4218: 5}]) == set()  # an energy tank's pickup: no ammo, an empty haul
 
 
 def test_rooms_are_the_places_coarse_part():
@@ -142,23 +142,23 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
         return seed % 1000 != 2 and explore(base, fork, name, seed)
     step.explore = watched
     summary = step(chain.ChainState(0, {d: start for d in chain.DIRECTIONS}, {}, []))
-    assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1
+    assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1, summary
     assert all(generation == 3 and 4217 in acquired for generation, acquired in seen)  # the run's generation; its acquisitions
     assert c.execute("SELECT count(*) FROM runs WHERE name = 'test-chain-run/s00/f1999'").fetchone() == (0,)
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
     spent = json.loads(forks) + summary["crashed forks"]
     assert c.execute(f"SELECT count(*) FROM saves WHERE run IN ({','.join(map(str, spent))})").fetchone() == (0,)  # discarded
-    assert c.execute("SELECT count(*) FROM chain_places WHERE run = ?", (run,)).fetchone()[0] == summary["chain-new places"] > 0
+    assert c.execute("SELECT count(*) FROM chain_places WHERE run = ?", (run,)).fetchone()[0] == summary["chain-new places"] > 0, summary
     (heads,) = c.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,)).fetchone()
     heads = json.loads(heads)
-    assert heads, "no direction moved"
+    assert heads, f"no direction moved: {summary}"
     emulator, buttons = chain.emulator(), actions(True)  # a second core in one process corrupts the first
     for row in set(heads.values()):
         emulator.load(open("cache/power-on.state", "rb").read())
         for action in facts.buttons(c, run, row):
             emulator.run(buttons[action], FRAMES_PER_STEP)
         stored = states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        assert np.array_equal(emulator.memory(), emulator.memory(stored))
+        assert np.array_equal(emulator.memory(), emulator.memory(stored)), f"head {row} doesn't replay: {summary}"
     crashing = chain.Step(c, run, 3, settings, ".", "test-chain-run/s01", 3)
     crashing.explore = lambda *_: False
     following = chain.ChainState(1, heads, {}, [])
@@ -278,11 +278,11 @@ def test_an_acquisition_not_gained_yet_is_judged_again():
                                          (run, zlib.compress(pickle.dumps(tally_with_gained(gained)))))
     c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, 7, 1, 0)", (run,))
     set_tally([5])
-    assert chain.counted(c, run) == []
+    assert (chain.judge(c, run), chain.counted(c, run))[1] == []
     set_tally([7])
-    assert [a[2] for a in chain.counted(c, run)] == [7]
+    assert [a[2] for a in (chain.judge(c, run), chain.counted(c, run))[1]] == [7]
     set_tally([5])
-    assert [a[2] for a in chain.counted(c, run)] == [7]  # never un-counts
+    assert [a[2] for a in (chain.judge(c, run), chain.counted(c, run))[1]] == [7]  # never un-counts
 
 
 def test_a_fork_has_a_few_times_its_frames_time():
@@ -323,24 +323,47 @@ def test_the_haul_is_the_runs_ammo_whichever_pickup_came_last(tmp_path):
 
 def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
     """A new value of a counted byte used to restart the chain at step 0 (gen13: a slot byte's 78 -> 75 replaced the
-    missile chain before its first step)."""
+    missile chain before its first step). A pickup is raced once, whenever it's counted; a revival races every direction."""
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "one chain test")
     c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([5])))))
-    add = lambda row, value, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 5, ?, ?)",
+    add = lambda row, value, at: c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts) VALUES (?, 0, ?, 5, ?, ?, 1)",
                                            (run, row, value, at))
-    step = lambda k, heads, rooms, at: facts.append(c, "chain_steps", {"run": [run], "chunk": [k], "step": [k], "forks": ["[]"],
-                                                                       "heads": [json.dumps(heads)], "new_rooms": [rooms], "frames_at_end": [at]})
+    step = lambda k, heads, rooms, raced, quiet="{}": facts.append(c, "chain_steps", {
+        "run": [run], "chunk": [k], "step": [k], "forks": ["[]"], "heads": [json.dumps(heads)], "new_rooms": [rooms],
+        "frames_at_end": [100 * (k + 1)], "pickups": [json.dumps(raced)], "quiet": [quiet]})
     assert chain.next_state(c, run, 2) is None
     add(10, 16, 0)  # the Morph Ball
-    assert chain.next_state(c, run, 2) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [])
-    step(0, {"up": 11, "s0": 12}, 3, 100)
+    assert chain.next_state(c, run, 2) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [], start=10)
+    step(0, {"up": 11, "s0": 12}, 3, [10])
     add(20, 20, 150)  # the Long Beam: its save joins the heads
-    assert chain.next_state(c, run, 2) == chain.ChainState(1, {"up": 11, "s0": 12}, {}, [20])
-    step(1, {"up": 13}, 0, 200)
-    step(2, {"up": 13}, 0, 300)
-    assert chain.next_state(c, run, 2) is None  # quiet two steps running, no new pickup
-    add(30, 17, 50)  # judged late, from before the last step: not new
+    add(25, 24, 160)
+    assert chain.next_state(c, run, 2) == chain.ChainState(1, {"up": 11, "s0": 12}, {}, [20, 25])
+    step(1, {"up": 13}, 0, [20], quiet='{"up": 1}')  # 25 got no fork: still new
+    assert chain.next_state(c, run, 2).pickups == [25]
+    add(30, 17, 50)  # counted late, from before: still a pickup to race
+    assert chain.next_state(c, run, 2).pickups == [25, 30]
+    step(2, {}, 0, [25, 30])  # every direction ended
     assert chain.next_state(c, run, 2) is None
-    add(40, 21, 350)  # a new pickup revives it
-    assert chain.next_state(c, run, 2) == chain.ChainState(3, {"up": 13}, {}, [40])
+    add(40, 21, 350)  # a new pickup revives it: every direction, quiet streaks reset
+    assert chain.next_state(c, run, 2) == chain.ChainState(3, {d: 40 for d in chain.DIRECTIONS}, {}, [], start=40)
+
+
+def test_a_forks_pickup_joins_with_its_whole_freeze():
+    """Keeping only gained bytes merged a missile tank's capacity (4218) but not its missiles (4217)."""
+    gained = np.zeros(5000, bool)
+    gained[4218] = True
+    rows = [(7, 100, 4217, 5), (7, 100, 4218, 5), (8, 120, 25, 3)]  # the tank's freeze, and a timer's
+    assert chain.fork_pickups(rows, gained, {}) == [(7, 4217, 5), (7, 4218, 5)]
+    assert chain.fork_pickups(rows, gained, {4217: (5, 5), 4218: (5, 5)}) == []  # nothing new beside the run's
+
+
+def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
+    import run as run_py
+    for name in ("c01", "s01", "f02", "c09"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "s02.crashed").touch()
+    assert sorted(p.name for p in run_py.older_folders(tmp_path, 5)) == ["c01", "f02", "s01"]
+    processes = {11: ["python", "-u", "go_explore.py", "gen14/c03", "--seed", "3"], 12: ["python", "-u", "chain.py", "gen14", "159", "7", "gen14/s03", "0"],
+                 13: ["python", "-u", "go_explore.py", "gen14/s03/f7001"], 14: ["python", "-u", "go_explore.py", "gen15/c01"], 15: ["vim", "gen14/c03"]}
+    assert run_py.leftovers("gen14", processes) == [11, 12, 13]

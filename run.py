@@ -30,6 +30,7 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -148,6 +149,34 @@ def facts_run(name, state, state_path):
     return state["run_id"]
 
 
+def older_folders(folder, number):
+    """The run's chunk and chain-step folders (cNN, fNN, sNN; not sNN.crashed) numbered below number."""
+    return [old for old in folder.glob("[cfs][0-9]*") if old.is_dir() and old.name[1:].isdigit() and int(old.name[1:]) < number]
+
+
+def leftovers(name, processes):
+    """The pids of processes ({pid: argv}) a killed run.py of this run left: its chunks' go_explore and its chain steps
+    (and their forks), which kept writing the run's facts after a restart began a new chunk."""
+    return [pid for pid, argv in processes.items() if any(a.endswith(("go_explore.py", "chain.py")) for a in argv)
+            and any(a == name or a.startswith(f"{name}/") for a in argv)]
+
+
+def kill_leftovers(name):
+    processes = {}
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit() and int(entry.name) != os.getpid():
+            try:
+                processes[int(entry.name)] = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            except OSError:
+                continue
+    for pid in leftovers(name, processes):
+        print(f"stopping leftover process {pid}: {' '.join(processes[pid])[:200]}", flush=True)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
 def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
@@ -198,8 +227,7 @@ def run(name):
             state_path.write_text(json.dumps(state) + "\n")
             print(f"  generation {state['generation']}", flush=True)
         previous_found = None if stalled else found
-        for old in (RUNS / name).glob("[cfs][0-9]*"):  # the facts hold the run: older chunks' folders only keep small files
-            if int(old.name[1:]) < number:
+        for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
                 (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
                 if (old / "metrics.jsonl").exists():
                     shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
@@ -227,4 +255,5 @@ if __name__ == "__main__":
         sys.exit(ALREADY_RUNNING)
     if len(sys.argv) > 2:
         shutil.copy(sys.argv[2], RUNS / name / "settings.json")
+    kill_leftovers(name)  # holding the lock: no live run.py owns them
     run(name)

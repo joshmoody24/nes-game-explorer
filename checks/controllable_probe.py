@@ -22,7 +22,8 @@ from states import unpack
 def main(run, saves, tries, steps):
     connection = facts.connect()
     tally = pickle.loads(zlib.decompress(connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()[0]))
-    rates = hoard.spendables(tally)
+    rate, _, spent = hoard.kinds(tally)
+    rates = {str(b): float(rate[b]) for b in np.flatnonzero(spent)}
     listed = set(connection.execute("SELECT list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (run,)).fetchone()[0].split(","))
     names = sorted((b for b in rates if b in listed), key=int)
     columns = np.array([int(b) for b in names])

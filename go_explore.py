@@ -436,11 +436,11 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
 
 
 def acquisition_freezes(connection, *runs):
-    """[set of bytes] the runs' acquisitions raised together: at one save, at one time (one freeze)."""
+    """[{byte: value}] the runs' acquisitions raised together: at one save, at one time (one freeze)."""
     freezes = {}
     for run in runs:
-        for row, at, b in connection.execute("SELECT row, at_frames, byte FROM acquisitions WHERE run = ?", (run,)):
-            freezes.setdefault((run, row, at), set()).add(b)
+        for row, at, b, v in connection.execute("SELECT row, at_frames, byte, value FROM acquisitions WHERE run = ?", (run,)):
+            freezes.setdefault((run, row, at), {})[b] = v
     return list(freezes.values())
 
 
@@ -931,9 +931,9 @@ def leaving(old, new, tally, acquired=()):
     left = sorted(set(hoard.listed(old)) - set(hoard.listed(new)), key=int)
     if not left:
         return None
-    dropped = hoard.dropped(tally)
-    alarming = [b for b in left if int(b) in acquired or dropped[int(b)]]
-    return (f"WARNING: hoarded bytes an acquisition raised or spendables leave the hoard list: "
+    drops = hoard.seen_dropping(tally)
+    alarming = [b for b in left if int(b) in acquired or drops[int(b)]]
+    return (f"WARNING: bytes leaving the hoard list that the run acquired or has seen dropping in small steps: "
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
@@ -1132,7 +1132,7 @@ def main():
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
-                freezes += [{b for r, b, _ in confirmed if r == row} for row in dict.fromkeys(r for r, _, _ in confirmed)]
+                freezes += [{b: v for r, b, v in confirmed if r == row} for row in dict.fromkeys(r for r, _, _ in confirmed)]
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
