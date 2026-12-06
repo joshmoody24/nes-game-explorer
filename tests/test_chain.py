@@ -158,8 +158,9 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     explore, seen = step.explore, []
 
     def watched(base, fork, name, seed):  # the third fork crashes
-        seen.append((c.execute("SELECT generation FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()[0],
-                     go_explore.acquired_so_far(c, base, fork)))
+        own = facts.connect()  # in a fork's thread
+        seen.append((own.execute("SELECT generation FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()[0],
+                     go_explore.acquired_so_far(own, base, fork)))
         return seed % 1000 != 2 and explore(base, fork, name, seed)
     step.explore = watched
     summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, {}))
