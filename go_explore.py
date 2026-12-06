@@ -596,7 +596,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, fork=False
             archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
 
 
-def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, fork=None):
+def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, fork=None, keep_saves=KEEP_SAVES):
     """
     A run's archive rebuilt from its facts (facts.py), as resumed_archive rebuilds one from a checkpoint: its live saves
     offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
@@ -661,7 +661,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     position_of = {row: k for k, row in enumerate(rows)}
     stateless = [place[row] for row in rows if row not in candidate]
     kept = most_valuable([place[row] if row in candidate else None for row in rows], [saves[row]["generation"] for row in rows],
-                         [history[row][0] for row in rows], [history[row][1] for row in rows], KEEP_SAVES, stateless)
+                         [history[row][0] for row in rows], [history[row][1] for row in rows], keep_saves, stateless)
     live = [row for row in candidates if position_of[row] in kept]
     live_set = set(live)
 
@@ -837,6 +837,7 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
     parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
                         "parent did, up to amount, isn't kept unless its room is new (kept_holding): the run explores where it "
                         "still holds them (a chain fork carrying a haul)")
@@ -1013,7 +1014,7 @@ def main():
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share,
+        archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share, keep_saves=args.keep_saves,
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
                                    fork=args.fork))

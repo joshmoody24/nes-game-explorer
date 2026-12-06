@@ -34,12 +34,12 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               exactly that value (row) and the run's frames then; a chain step adds its forks' the same way. counts:
               whether it counts for a chain (chain.judge: once gained, for good); ammo: whether its byte is ammo
               (hoard.ammo, judged by chain.judge, for good).
-chain_steps   one per step of the run's split chain (chain.py): the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
-              and rooms its haul holders reached that no save holding the haul had (chain.held_covered), the run's frames after it, and
-              per direction the steps running its head's forks found no such room (quiet), and the pickup rows it
-              raced (pickups: their saves joined the heads).
-chain_reached the places the run's chain's holders reached, with the haul bytes they held (haul: sorted, comma-separated);
-              the forks' own saves are discarded once a step merges them back.
+chain_steps   one per step of the run's chain (chain.py): the step's number, its archive ([runs id] in forks), the haul
+              it held ({"hold": go_explore --hold} in heads), its new saves (new_places) and rooms new to the archive,
+              the run's frames after it, the steps running without such rooms (quiet), and the pickup rows it seeded
+              (pickups). Before chain-v4 forks, heads and quiet held a step's forks, next heads and per-direction streaks.
+chain_reached chain-v3's: the places its forks' holders reached, with the haul bytes they held; no longer written.
+chunk_codes   the code (short git SHA) each of a run's chunks and chain steps ran (run.py).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -86,11 +86,12 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER", "counts": "INTEGER", "ammo": "INTEGER"},
     "chain_reached": {"run": "INTEGER", "haul": "TEXT", "place": "TEXT"},
+    "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
                     "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT", "pickups": "TEXT",
                     "new_rooms": "INTEGER"},
 }
-KEYS = {"chain_reached": "run, haul, place", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
+KEYS = {"chain_reached": "run, haul, place", "chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin"}
 INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
 

@@ -1,9 +1,10 @@
 """Usage: python -m checks.chain_report <run name or id>
-What the run's chain steps left in the facts, for reading (grading labels reported only): per step, its heads' map cells
-and energy, what each holds of the haul's bytes, chain-new rooms and quiet streaks; and the run's highest haul holder.
-The step summaries (run.py's log) keep only the one-line watchdogs."""
+What the run's chain left in the facts, for reading (grading labels reported only): per step, its haul, seeds, rooms
+new to the archive and quiet streak; then the map cells the archive's saves stand in, with how many hold the haul and
+how many spent some to get there (go_explore.kept_holding)."""
 import json
 import sys
+from collections import Counter
 
 import chain
 import facts
@@ -11,17 +12,21 @@ import hoard
 
 c = facts.connect()
 run = facts.run_named(c, sys.argv[1])
-carried = chain.carried(c, run)
-lists = dict(c.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
-print(f"run {run}: carried bytes {carried}")
-for step, chunk, heads, rooms, quiet, frames in c.execute(
-        "SELECT step, chunk, heads, new_rooms, quiet, frames_at_end FROM chain_steps WHERE run = ? ORDER BY rowid", (run,)):
-    print(f"step {step} (chunk {chunk}, {frames / 1e6:.0f}M frames): chain-new rooms {rooms}, quiet {quiet}")
-    for role, row in json.loads(heads).items():
-        x, y, hoarding, blob = c.execute("SELECT x, y, hoarding, supplies FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
-        label = c.execute("SELECT area, map_y, map_x, energy FROM labels WHERE run = ? AND row = ?", (run, row)).fetchone()
+haul = chain.carried(c, run)
+print(f"run {run}: haul {haul}")
+archive = None
+for step, chunk, forks, heads, rooms, saves, quiet, seeded, frames in c.execute(
+        "SELECT step, chunk, forks, heads, new_rooms, new_places, quiet, pickups, frames_at_end FROM chain_steps WHERE run = ? ORDER BY rowid", (run,)):
+    archive = (json.loads(forks) or [archive])[0]
+    print(f"step {step} (chunk {chunk}, {frames / 1e6:.0f}M frames): archive {archive} holding {json.loads(heads).get('hold')}, "
+          f"seeded {json.loads(seeded or '[]')}, new saves {saves}, rooms new to the archive {rooms}, quiet {quiet}")
+if archive is not None:
+    lists = dict(c.execute("SELECT id, list FROM hoardings WHERE run = ?", (archive,)))
+    holding, spent = Counter(), Counter()
+    for hoarding, blob, area, y, x in c.execute("SELECT s.hoarding, s.supplies, l.area, l.map_y, l.map_x FROM saves s "
+                                                "JOIN labels l USING (run, row) WHERE s.run = ?", (archive,)):
         held = hoard.held(lists.get(hoarding, ""), blob)
-        print(f"   {role}: row {row}, x {x} y {y}, (area, map y, map x, energy) {label}, holds {({b: held.get(b) for b in sorted(carried, key=int)})}")
-top = min((y for y, hoarding, blob in c.execute("SELECT y, hoarding, supplies FROM saves WHERE run = ?", (run,))
-           if y is not None and chain.armed(hoard.held(lists.get(hoarding, ""), blob), carried)), default=None)
-print(f"highest (least dead-reckoned y) save of the run holding the haul: {top}")
+        (holding if all((held.get(b) or 0) >= v for b, v in haul.items()) else spent)[(area, y, x)] += 1
+    print(f"archive {archive}: (area, map y, map x) -> saves holding the haul / below it")
+    for cell in sorted(set(holding) | set(spent)):
+        print(f"   {cell}: {holding[cell]} / {spent[cell]}")

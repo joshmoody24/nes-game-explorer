@@ -14,10 +14,11 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chunk_minutes    length of a chunk
     focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none);
                      while a split chain is live (chain.py, after the run picks something up), a chain step instead
-    chain_forks      forks per chain step (default 16), shared over its heads
-    chain_frames     frames per chain fork (default 6e6)
-    chain_parallel   chain forks run at once (default: all)
-    chain_patience   chain steps finding no new rooms before the chain stops, or a direction of it ends (default 2)
+    chain_step_frames  frames per chain step: its archive resumed for this many (default 96e6)
+    chain_workers    the chain archive's workers (default 16)
+    chain_keep_saves the chain archive's saves keeping their states at each resume (go_explore --keep-saves; default 100000)
+    chain_patience   chain steps finding no rooms new to its archive before the chain stops (default 2)
+    code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
@@ -177,32 +178,61 @@ def kill_leftovers(name):
             pass
 
 
+def short_sha(path, ref="HEAD"):
+    return subprocess.run(["git", "-C", str(path), "rev-parse", "--short", ref], capture_output=True, text=True).stdout.strip()
+
+
+def pinned(code, settings, state, state_path):
+    """The pinned code's short SHA, noted in state.json (the last code the run ran) when it changes. A settings code
+    older than that is refused unless "code_rollback" is set, so a stale ref can't move a run back unseen."""
+    sha, last = short_sha(code), state.get("code")
+    if sha != last:
+        older = last and subprocess.run(["git", "-C", str(code), "merge-base", "--is-ancestor", sha, last]).returncode == 0
+        if older and not settings.get("code_rollback"):
+            sys.exit(f"settings code {settings.get('code')} is {sha}, older than {last}, the code the run last ran: "
+                     f"set \"code_rollback\": true in its settings to go back")
+        print(f"code {last} -> {sha}", flush=True)
+        state["code"] = sha
+        state_path.write_text(json.dumps(state) + "\n")
+    return sha
+
+
+def noted_code(run_id, chunk, sha):
+    with connect() as connection:
+        connection.execute("INSERT OR REPLACE INTO chunk_codes (run, chunk, code) VALUES (?, ?, ?)", (run_id, chunk, sha))
+
+
 def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
     run_id = facts_run(name, state, state_path)
     previous_found = None
+    settings = settings_of(name)
+    if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
+        print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
+              f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
     while True:
         settings = settings_of(name)
         code = pin_code(name, settings.get("code", "HEAD"))
+        sha = pinned(code, settings, state, state_path)
         if (code / "run.py").read_bytes() != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
         chunk = chunks_done(run_id) + 1
+        noted_code(run_id, chunk, sha)
         number, focused = divmod(chunk, 2)
         if focused:
             folder = f"{name}/s{number:02d}"
             summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
-                print(f"chain step {number}: {json.dumps(summary)}", flush=True)
-                if summary.get("next heads without the haul"):  # holders carry the haul (gen13 lost its missiles)
-                    print(f"WARNING: chain step {number}: next heads hold none of the haul: {summary['next heads without the haul']}", flush=True)
+                print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
                 if passed_goal(folder):
                     return finish(code, name, settings, folder)
                 continue
         if focused and not settings.get("focus_share"):
             chunk, number, focused = chunk + 1, number + 1, 0
+            noted_code(run_id, chunk, sha)
         folder = f"{name}/{'f' if focused else 'c'}{number:02d}"
         shutil.rmtree(RUNS / folder, ignore_errors=True)  # what a crash left of this chunk
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
@@ -210,13 +240,13 @@ def run(name):
             return finish(code, name, settings, folder)
         if focused:
             # Logged like a chunk: gen8 and gen9 climbed the first shaft in focused chunks nobody saw (audit, Dec 4 ~19:30).
-            print(f"focused chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
+            print(f"[{sha}] focused chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
                   f"{metrics['frames'] / 1e6:.0f}M frames | pools {metrics.get('pools (tries, new places)')}", flush=True)
             continue
         count_records = settings.get("count_records", False)
         found = len(discoveries(run_id, count_records, [chunk]) - discoveries(run_id, count_records, range(chunk)))
         stalled = found == 0 or (previous_found is not None and found < previous_found)
-        print(f"chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
+        print(f"[{sha}] chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''} | "
               f"pools {metrics.get('pools (tries, new places)')}", flush=True)
         report(code, name)
