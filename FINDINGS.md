@@ -3258,3 +3258,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   "opened it on an earlier try" lineages; about 8% of spends elsewhere let through. Probes from gen16's saves: red
   door: 543 saves past it in 28M (old rule 318), 69 new cells vs 63; Kraid: 1,387 saves in his room (397 still
   holding 5), the HP byte down to 91 from 96, no kill yet.
+- **Audit (Dec 6 ~10:50; gen16 at Kraid).** The archive was essential for the red door: every armed Kraid-room entry
+  the main run made descends from saves the archive handed it in steps 6 and 8. Since about step 9 it has added
+  nothing (the main run is flat at 238-239 rooms, and the archive has 0 saves in Kraid's room), yet it takes about 44%
+  of wall time. The main run chips at Kraid by itself (lowest real HP 80, from the beam; "HP 16/4" saves are other
+  enemies in slot 0, so check slot 0's type). No save brings a full load to Kraid: 10,968 archive saves with 10+
+  missiles and 150+ energy sit far from the door. The step-16 diagnosis: the archive's (29,9) saves sit east of the
+  door and holding exactly 5 can't push west; the main run holds 8.9K armed saves at places the archive lacks, 147
+  inside Kraid's room. Next: adopt by place (being built); a 10-minute race from the richest near-door saves (plain
+  explorer vs --hold 4217=10); a "loaded frontier" focus pool as the simpler replacement for the chain at this
+  wall. gen16's systemd limit stops it at 03:40 Dec 7. Facts grow about 3 GB/h, so they'd be near the 80 GB cap by
+  then: trim before any relaunch.
