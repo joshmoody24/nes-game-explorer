@@ -6,8 +6,10 @@ import subprocess
 import zlib
 
 import numpy as np
+import pytest
 
 import chain
+import go_explore
 import facts
 import heads
 import hoard
@@ -148,13 +150,21 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     states.use(c)
     run = facts.run_named(c, "test-chain-run")
     start = c.execute("SELECT max(row) FROM states WHERE run = ?", (run,)).fetchone()[0]
+    with c:  # the run acquired missiles: its forks start knowing it
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 4217, 5, 0)", (run, start))
     settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 3, "chain_frames": 300000}
-    step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 0)
+    step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 3)
     facts.new_run(c, "a fork a crashed try at this step left", name="test-chain-run/s00/f1999")
-    explore = step.explore
-    step.explore = lambda base, fork, name, seed: seed % 1000 != 2 and explore(base, fork, name, seed)  # the third fork crashes
+    explore, seen = step.explore, []
+
+    def watched(base, fork, name, seed):  # the third fork crashes
+        seen.append((c.execute("SELECT generation FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()[0],
+                     go_explore.acquired_so_far(c, base, fork)))
+        return seed % 1000 != 2 and explore(base, fork, name, seed)
+    step.explore = watched
     summary = step(chain.Chain(0, 0, {d: start for d in chain.DIRECTIONS}, {}))
     assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1
+    assert all(generation == 3 and 4217 in acquired for generation, acquired in seen)  # the run's generation; its acquisitions
     assert c.execute("SELECT count(*) FROM runs WHERE name = 'test-chain-run/s00/f1999'").fetchone() == (0,)
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
     spent = json.loads(forks) + summary["crashed forks"]
@@ -170,6 +180,13 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
             emulator.run(buttons[action], FRAMES_PER_STEP)
         stored = states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
         assert np.array_equal(emulator.memory(), emulator.memory(stored))
+    crashing = chain.Step(c, run, 3, settings, ".", "test-chain-run/s01", 3)
+    crashing.explore = lambda *_: False
+    following = chain.Chain(0, 1, heads, {})
+    with pytest.raises(RuntimeError):
+        crashing(following)  # every fork crashed: run.py stops, and the retry runs the step again
+    assert crashing(following)["every fork crashed twice"]  # ... and then it counts as a step that found nothing
+    assert c.execute("SELECT new_rooms FROM chain_steps WHERE run = ? AND chunk = 3", (run,)).fetchone() == (0,)
     shutil.rmtree("runs/test-chain-run", ignore_errors=True)
     chain.emulator.cache_clear()
 
@@ -285,21 +302,18 @@ def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_pat
 
 
 def test_a_short_freeze_doesnt_ride_along_with_a_pickups():
-    """gen13: 1382 = 7 rose in a short freeze, stayed waiting into the missiles' jingle and passed as long."""
+    """gen13: 1382 = 7 rose in a short freeze; a probe that found the game listening again decided nothing, so it
+    could stay waiting into the missiles' jingle and pass as long."""
     import explorers
     memory = np.zeros(2000, np.uint8)
     memory[1382], memory[4] = 7, 16
     waiting, since, at, heard = explorers.watched_freeze([], 0, 0, 100, True, [1382], memory)  # a junk freeze starts
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 112, True, [], memory)
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 140, True, [4], memory)  # unwatched since 112: a new freeze
-    assert heard == [] and waiting == [(4, 16)] and since == 140
-    for step in range(148, 200, 8):
-        waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, step, True, [], memory)
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 200, False, [], memory)  # the jingle ends
-    assert heard == [(4, 16)] and waiting == []
-    waiting, since, at, heard = explorers.watched_freeze([], 0, 0, 300, True, [1382], memory)
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 306, False, [], memory)  # it listens: too short
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 106, False, [77], memory)  # it listens: too short
     assert heard == [] and waiting == []
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 140, True, [4], memory)  # the pickup's jingle
+    assert waiting == [(4, 16)] and since == 140
+    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 196, False, [9], memory)  # it ends
+    assert heard == [(4, 16)] and waiting == []
 
 
 def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
@@ -312,3 +326,37 @@ def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
     assert "4217" not in hoard.learn(tally) and "100" in hoard.learn(tally)
     assert "4217" in hoard.learn(tally, hoard.acquired(tally, [4217]))
     assert hoard.why_not_listed(tally, 4217)["moved with"] == [100]
+
+
+def test_an_acquisition_not_gained_yet_is_judged_again():
+    import tempfile, pathlib
+    c = facts.connect(pathlib.Path(tempfile.mkdtemp()) / "facts.sqlite")
+    run = facts.new_run(c, "counts test")
+    set_tally = lambda gained: c.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)",
+                                         (run, zlib.compress(pickle.dumps(tally_with_gained(gained)))))
+    c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, 7, 1, 0)", (run,))
+    set_tally([5])
+    assert chain.counted(c, run) == []
+    set_tally([7])
+    assert [a[2] for a in chain.counted(c, run)] == [7]
+    set_tally([5])
+    assert [a[2] for a in chain.counted(c, run)] == [7]  # never un-counts
+
+
+def test_a_fork_has_a_few_times_its_frames_time():
+    assert chain.fork_minutes(6e6) == 15 and chain.fork_minutes(1e5) == 5
+
+
+def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
+    """A crashed try's goal.steps there would end the run with a false goal."""
+    import run as run_py
+    monkeypatch.setattr(run_py, "RUNS", tmp_path)
+    (tmp_path / "r" / "s01").mkdir(parents=True)
+    (tmp_path / "r" / "s01" / "goal.steps").write_bytes(b"\x01")
+
+    def fake_step(command, **_):
+        (tmp_path / "r" / "s01").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "r" / "s01" / "step.json").write_text("null")
+    monkeypatch.setattr(run_py.subprocess, "run", fake_step)
+    assert run_py.chain_step(tmp_path, "r", 1, 3, "r/s01", 0) is None
+    assert not run_py.passed_goal("r/s01")

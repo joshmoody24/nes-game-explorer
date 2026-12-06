@@ -75,17 +75,16 @@ def emulator():
 
 def counted(connection, run):
     """
-    The run's acquisitions that count, oldest first: (rowid, row, byte, value, at frames). Each is judged once, the
-    first time it's looked at with a tally that has counted anything: its byte is of the gained kind (hoard.kinds).
-    Re-judging every time with the tally of the moment let an old acquisition start or stop counting, so a finished
-    chain could come back at step 0.
+    The run's acquisitions that count, oldest first: (rowid, row, byte, value, at frames): of a byte the tally finds of
+    the gained kind (hoard.kinds) the first time it does, and for good. One that stopped counting with a later tally let
+    a finished chain come back at step 0; one not gained yet is judged again later (gen13's 16896 counted 8 chunks on).
     """
     tally = facts.tally(connection, run)
     if tally is not None and tally["steps"]:
         gained = hoard.kinds(tally)[1]
         with connection:
-            connection.executemany("UPDATE acquisitions SET counts = ? WHERE rowid = ?", [
-                (int(gained[byte]), i) for i, byte in connection.execute("SELECT rowid, byte FROM acquisitions WHERE run = ? AND counts IS NULL", (run,))])
+            connection.executemany("UPDATE acquisitions SET counts = 1 WHERE rowid = ?", [
+                (i,) for i, byte in connection.execute("SELECT rowid, byte FROM acquisitions WHERE run = ? AND counts IS NULL", (run,)) if gained[byte]])
     return connection.execute("SELECT rowid, row, byte, value, at_frames FROM acquisitions WHERE run = ? AND counts = 1 ORDER BY rowid", (run,)).fetchall()
 
 
@@ -130,11 +129,11 @@ def held_covered(connection, run, chain, needs):
     Also returns the highest (least) dead-reckoned y of the run's own holders, for the step's log.
     """
     places = {p for (p,) in connection.execute("SELECT place FROM chain_places WHERE run = ? AND chain = ?", (run, chain))}
-    lists = {i: hoard.listed(l) for i, l in connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,))}
+    lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     top = None
     for place, y, hoarding, blob, respawned in connection.execute("SELECT place, y, hoarding, supplies, respawned FROM saves WHERE run = ?", (run,)):
         if place not in places and not respawned:
-            save = {"held": dict(zip(lists.get(hoarding, []), np.frombuffer(blob, "<f8") if blob else ())), "respawned": False}
+            save = {"held": hoard.held(lists.get(hoarding, ""), blob), "respawned": False}
             if any(head_choice.holds(save, need) for need in needs):
                 places.add(place)
                 top = y if top is None or (y is not None and y < top) else top
@@ -184,14 +183,14 @@ def split(total, heads):
 def fork_saves(connection, fork, head_place):
     """{(fork, row): {"x", "y", "place", "found", "held", "respawned"}} of a fork's saves, and its place graph's edges (a
     save's route_from save's place to its own)."""
-    lists = {i: hoard.listed(l) for i, l in connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (fork,))}
+    lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (fork,)))
     rows = {row: rest for row, *rest in connection.execute(
         "SELECT row, x, y, place, found_at_frames, hoarding, supplies, route_from, respawned FROM saves WHERE run = ?", (fork,))}
     saves, edges = {}, set()
     for row, (x, y, place, found, hoarding, blob, route_from, respawned) in rows.items():
         edges.add((rows[route_from][2] if route_from in rows else head_place, place))
         if x is not None:
-            held = dict(zip(lists.get(hoarding, []), np.frombuffer(blob, "<f8") if blob else ()))
+            held = hoard.held(lists.get(hoarding, ""), blob)
             saves[(fork, row)] = {"x": x, "y": y, "place": place, "found": found, "held": held, "respawned": bool(respawned)}
     return saves, edges
 
@@ -220,6 +219,14 @@ def adopt_anchors(connection, run, forks, frames):
     return len(entries)
 
 
+FORK_FRAMES_PER_SECOND = 20_000  # one worker, a busy machine (a free one runs ~30K)
+
+
+def fork_minutes(frames):
+    """A fork's time limit: a few times what its frames should take."""
+    return max(5, int(np.ceil(3 * frames / FORK_FRAMES_PER_SECOND / 60)))
+
+
 def passed_goal(runs, forks, folder):
     """The save (fork run, row) of the first fork [(run, folder)] that passed the run's goal, with its goal.steps copied
     to folder, where run.py looks for it; or None."""
@@ -239,9 +246,10 @@ class Step:
         self.folder, self.generation = folder, generation
         self.buttons = actions(True)
         self.start_state = (self.code / settings["start_state"]).read_bytes()
-        hoarding = connection.execute("SELECT id, list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (run,)).fetchone()
-        self.hoarding_id, self.listed = hoarding if hoarding else (None, "")
+        self.hoarding_id, self.listed = facts.latest_hoarding(connection, run)
         self.patience = int(settings.get("chain_patience", 2))
+        self.frames = float(settings.get("chain_frames", 6e6))
+        self.crashed_before = self.code / "runs" / f"{folder}.crashed"  # beside the step's folder, which run.py clears
 
     def leftovers(self):
         """Bases and forks an earlier, crashed try at this step left."""
@@ -269,9 +277,10 @@ class Step:
         state = self.state_of(self.run, row)
         base = facts.new_run(c, f"chain base: save {row} of run {self.run} alone", name=f"{self.folder}/base-{row}",
                              start_kind="run", start_detail=f"save {row} of run {self.run}", parent_run=self.run)
-        save = copied_save(c, (self.run, row), state, self.listed, run=base, row=0, chunk=0, generation=0, hoarding=0)
+        # The run's generation: a base save from an older one faded under the fork's own new saves at once.
+        save = copied_save(c, (self.run, row), state, self.listed, run=base, row=0, chunk=0, generation=self.generation, hoarding=0)
         with c:
-            for table in ("anchors", "tallies"):
+            for table in ("anchors", "tallies", "acquisitions"):  # acquisitions: what the fork keeps hoarded from the start
                 cursor = c.execute(f"SELECT * FROM {table} WHERE run = ?", (self.run,))
                 names = [d[0] for d in cursor.description]
                 c.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({','.join('?' * len(names))})",
@@ -291,7 +300,7 @@ class Step:
         """One fork from base (in a thread: no facts connection here): whether it finished."""
         from run import go_explore_command
         command = go_explore_command(self.settings, name, seed, run, self.generation, "--resume", str(base), "--workers", "1",
-                                     "--max-frames", str(int(self.settings.get("chain_frames", 6e6))), "--minutes", "600",
+                                     "--max-frames", str(int(self.frames)), "--minutes", str(fork_minutes(self.frames)),
                                      "--stop-new-rooms", str(10 ** 9))
         log = self.code / "runs" / f"{name}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -311,22 +320,47 @@ class Step:
                            hoarding=self.hoarding_id, look=sprite_look(emulator().view(state)), found_at_frames=frames)
         return new, save, (self.run, new, zlib.compress(state)), (self.run, new, *labels(emulator().memory(state)))
 
+    def all_crashed(self, chain, bases, crashed):
+        """Every fork crashed: raise, so run.py stops and a retry runs the step again; the second time, record the step
+        as finding nothing (its heads stay) instead of retrying for ever."""
+        if not self.crashed_before.exists():
+            self.crashed_before.parent.mkdir(parents=True, exist_ok=True)
+            self.crashed_before.touch()
+            raise RuntimeError(f"every fork of chain step {self.folder} crashed")
+        self.crashed_before.unlink()
+        quiet, ended = head_choice.quiet_streaks({d: 0 for d in chain.heads if d in DIRECTIONS}, chain.quiet or {}, self.patience)
+        heads = {d: row for d, row in chain.heads.items() if d not in ended}
+        c = self.connection
+        with c:
+            facts.append(c, "chain_steps", {"run": [self.run], "chunk": [self.chunk], "chain": [chain.acquisition], "step": [chain.step],
+                                            "forks": ["[]"], "heads": [json.dumps(heads)], "new_places": [0], "new_rooms": [0],
+                                            "frames_at_end": [facts.frames_so_far(c, self.run)],
+                                            "quiet": [json.dumps({d: quiet[d] for d in heads if d in quiet})]})
+            facts.discard(c, [base for base, _ in bases.values()] + crashed)
+        return {"step": chain.step, "every fork crashed twice": crashed, "next heads": heads, "ended": ended}
+
     def __call__(self, chain):
         """Runs the step; returns a summary for the log."""
         c = self.connection
         if leftovers := self.leftovers():
-            facts.discard(c, leftovers)
             with c:
+                facts.discard(c, leftovers)
                 c.execute(f"DELETE FROM runs WHERE id IN ({','.join('?' * len(leftovers))})", leftovers)
         rows = list(dict.fromkeys(chain.heads.values()))
         bases = {row: self.base(row) for row in rows}
         acquired = {str(byte) for _, _, byte, _, _ in counted(c, self.run)}
         tally, listed = facts.tally(c, self.run), hoard.listed(self.listed)
-        spent = {row: rare_spendables(state, tally, listed, np.random.default_rng(self.chunk)) for row, (_, state) in bases.items()}
+        from go_explore import acquired_so_far, leaving
+        run_acquired = acquired_so_far(c, self.run)
+        # Ammo a pickup raised (spent-like bytes the run acquired) is carried with the rare spendables: rare_spendables'
+        # random plays rarely fire missiles, and a head holding 5 left them out of its haul.
+        ammo = {str(b) for b in hoard.acquired(tally, run_acquired) if hoard.spent_like(tally)[b]}
+        spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | (ammo & set(listed))
+                 for row, (_, state) in bases.items()}
         starts, head_places = {}, {}
         for row, (base, _) in bases.items():
             blob, head_places[row], x, y = c.execute("SELECT supplies, place, x, y FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()
-            starts[row] = (dict(zip(listed, np.frombuffer(blob, "<f8"))), (x, y))
+            starts[row] = (hoard.held(self.listed, blob), (x, y))
         plan = split(int(self.settings.get("chain_forks", 16)), list(chain.heads.values()))
         parallel = int(self.settings.get("chain_parallel", len(plan)))
         forks = [(head, *self.fork(bases[head][0], self.chunk * 1000 + k)) for k, head in enumerate(plan)]
@@ -335,7 +369,8 @@ class Step:
         crashed = [run for (_, run, _), done in zip(forks, finished) if not done]
         forks = [fork for fork, done in zip(forks, finished) if done]
         if not forks:
-            raise RuntimeError(f"every fork of chain step {self.folder} crashed")
+            return self.all_crashed(chain, bases, crashed)
+        self.crashed_before.unlink(missing_ok=True)
         frames = sum(json.loads(facts.run_row(c, run)["outcome"])["chunk frames"] for _, run, _ in forks)
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         fork_runs = [run for _, run, _ in forks]
@@ -398,15 +433,20 @@ class Step:
         # gained. A fork's pickups join the run as its own (with their saves) when new beside what the run acquired and
         # of a byte the merged tally finds gained: with brings alone, a fresh fork's worker took everything rising past its
         # start state (68 and 293 per step in a power-on test, mostly the picture's bytes), each a save to replay and join.
-        from go_explore import acquired_so_far, leaving
-        run_acquired = acquired_so_far(c, self.run)
-        listed_before = ",".join(hoard.learn(tally, hoard.acquired(tally, run_acquired)))
+        listed_before = hoard.listing(tally, run_acquired)
         tally = hoard.merged(tally, [facts.tally(c, run) for run in fork_runs], base=tally)  # each fork's base copied it
-        listed_after = ",".join(hoard.learn(tally, hoard.acquired(tally, run_acquired)))
+        listed_after = hoard.listing(tally, run_acquired)
         if left := leaving(listed_before, listed_after, tally, run_acquired):
             print(f"chain step {self.folder}, at the merge: {left}", file=sys.stderr, flush=True)
         gained_now = hoard.kinds(tally)[1]
-        seen = acquired_so_far(c, self.run)
+        # Every fork should hoard what the run keeps for its acquisitions (a fork once relearned without them).
+        kept_for_acquisitions = {str(b) for b in hoard.acquired(tally, run_acquired)}
+        forks_missing = {run: sorted(kept_for_acquisitions - set(hoard.listed(facts.latest_hoarding(c, run)[1])), key=int) for run in fork_runs}
+        forks_missing = {run: missing for run, missing in forks_missing.items() if missing}
+        if forks_missing:
+            print(f"WARNING: chain step {self.folder}: forks whose hoard list lacks bytes the run keeps for its acquisitions: {forks_missing}",
+                  file=sys.stderr, flush=True)
+        seen = dict(run_acquired)
         for run in fork_runs:
             for row, byte, value in c.execute("SELECT row, byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)).fetchall():
                 if gained_now[byte] and noted(seen, byte, value):
@@ -417,7 +457,8 @@ class Step:
         heads = {d: chain.heads[d] for d in stayed} | {d: as_row[key] for d, key in picked.items()}
         anchors = adopt_anchors(c, self.run, fork_runs, frames_at_end)
         with c:
-            c.execute("UPDATE tallies SET tally = ? WHERE run = ?", (zlib.compress(pickle.dumps(tally, pickle.HIGHEST_PROTOCOL), 1), self.run))
+            c.execute("UPDATE tallies SET tally = ?, at_frames = ? WHERE run = ?",
+                      (zlib.compress(pickle.dumps(tally, pickle.HIGHEST_PROTOCOL), 1), frames_at_end, self.run))
             for save in saves:
                 facts.append(c, "saves", {k: [v] for k, v in save.items()})
             c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", stored)
@@ -429,14 +470,14 @@ class Step:
                                             "forks": [json.dumps(fork_runs)], "heads": [json.dumps(heads)], "new_places": [len(found - known)],
                                             "new_rooms": [new_rooms], "frames_at_end": [frames_at_end],
                                             "quiet": [json.dumps({d: quiet[d] for d in heads if d in quiet})]})
-        facts.discard(c, [base for base, _ in bases.values()] + fork_runs + crashed)
+            facts.discard(c, [base for base, _ in bases.values()] + fork_runs + crashed)
         for _, _, name in forks:
             shutil.rmtree(self.code / "runs" / name, ignore_errors=True)
         return {"step": chain.step, "heads before": chain.heads, "next heads": heads, "ended": ended, "stayed": stayed, "forks": len(forks),
                 "crashed forks": crashed, "chain-new places": len(found - known), "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()},
                 "chain-new rooms": new_rooms, "haul per head": needs,
                 "holders per head": {row: sum(head_of[run] == row for run, _ in pool) for row in rows},
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(goal), "frames": frames,
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "forks missing kept bytes": forks_missing, "goal": bool(goal), "frames": frames,
                 "listed spendables each head holds": {row: {b: float(starts[row][0][b]) for b in hoard.spendables(tally)
                                                             if b in listed and starts[row][0].get(b, 0) > 0} for row in rows},
                 "spent-like bytes listed after the merge": sorted((b for b in hoard.listed(listed_after) if hoard.spent_like(tally)[int(b)]), key=int),

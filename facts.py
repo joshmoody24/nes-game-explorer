@@ -214,12 +214,17 @@ def anchors(connection, run):
 
 
 def discard(connection, runs):
-    """Every fact of runs but their runs rows (a chain's spent bases and forks)."""
+    """Every fact of runs but their runs rows (a chain's spent bases and forks). The caller commits: a chain step
+    discards in the transaction that writes it."""
     marks = ",".join("?" * len(runs))
-    with connection:
-        for table, columns in TABLES.items():
-            if "run" in columns:
-                connection.execute(f"DELETE FROM {table} WHERE run IN ({marks})", tuple(runs))
+    for table, columns in TABLES.items():
+        if "run" in columns:
+            connection.execute(f"DELETE FROM {table} WHERE run IN ({marks})", tuple(runs))
+
+
+def latest_hoarding(connection, run):
+    """(id, list) of the run's latest hoard list, or (None, "")."""
+    return connection.execute("SELECT id, list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (run,)).fetchone() or (None, "")
 
 
 def copy_run(connection, source, run):

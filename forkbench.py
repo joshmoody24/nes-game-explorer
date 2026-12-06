@@ -27,7 +27,6 @@ import math
 import os
 import shutil
 import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -117,10 +116,10 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     # A bench with a wall (reddoor.py) is passed at the wall, not by new rooms: a room count it can't reach keeps the
     # fork's ways (no checkpoints, facts as a fork) without stopping it.
     wall = ["--stop-when", bench["wall"], "--mark", bench["mark"], "--mark-floor", str(bench.get("floor", -1))] if "wall" in bench else []
-    command = [sys.executable, "-u", "go_explore.py", run, *start, "--run-id", str(run_id),
-               "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
-               "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
-               "--stop-new-rooms", str(10 ** 9 if wall else new_rooms)] + wall + bench["flags"].split() + options
+    from run import go_explore_command
+    command = go_explore_command({"flags": []}, run, seed, run_id, bench["generation"], *start, "--workers", str(workers),
+                                 "--max-frames", str(int(frames)), "--minutes", "600", "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
+                                 "--stop-new-rooms", str(10 ** 9 if wall else new_rooms), *wall, *bench["flags"].split(), *options)
     with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
         exit_code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
     if exit_code:  # a crash isn't a fork that didn't get through (code review, Dec 4 afternoon)

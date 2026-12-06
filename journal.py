@@ -33,9 +33,8 @@ class Journal:
         self.base_frames = facts.frames_so_far(connection, run)
         self.next_try = query("SELECT coalesce(max(try) + 1, 0) FROM tries WHERE run = ?")
         first_new_row = query("SELECT coalesce(max(row) + 1, 0) FROM saves WHERE run = ?")
-        self.hoarding_id = query("SELECT max(id) FROM hoardings WHERE run = ?")
-        self.hoarded = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, self.hoarding_id)).fetchone()
-        self.hoarded = self.hoarded and self.hoarded[0]
+        self.hoarding_id, self.hoarded = facts.latest_hoarding(connection, run)
+        self.hoarded = self.hoarded if self.hoarding_id is not None else None
         self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions")}
         self.unlabeled = []
         self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again

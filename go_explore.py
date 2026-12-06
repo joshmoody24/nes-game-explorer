@@ -435,11 +435,12 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def acquired_so_far(connection, run):
-    """{byte: what the run's acquisitions noted of it (explorers.brings)}."""
+def acquired_so_far(connection, *runs):
+    """{byte: what the runs' acquisitions noted of it (explorers.brings)}, in order."""
     acquired = {}
-    for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
-        noted(acquired, b, v)
+    for run in runs:
+        for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
+            noted(acquired, b, v)
     return acquired
 
 
@@ -661,8 +662,8 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     archive = Archive(states=Store(connection), run=fork or run, next_row=max(saves, default=-1) + 1)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = facts.tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
-    for look, origin in query("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid"):
-        adopt_anchor(archive, look, ast.literal_eval(origin))
+    for look, origin in facts.anchors(connection, run):
+        adopt_anchor(archive, look, origin)
     # A save's route is its route_from's plus its tail: the live saves' routes and their beginnings.
     needed = set()
     for row in live:
@@ -930,9 +931,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep = hoard.acquired(archive.tally, acquired)
-    keep_more = ",".join(hoard.learn(archive.tally, keep))
-    if rescued := keep - {int(b) for b in hoard.learn(archive.tally)}:
+    keep_more = hoard.listing(archive.tally, acquired)
+    if rescued := {int(b) for b in hoard.listed(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
@@ -1066,7 +1066,9 @@ def main():
                 "pools (tries, new places)": dict(pool_results),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
-    acquired = acquired_so_far(connection, run)
+    # A fork starts from what its source run acquired (a chain base holds the run's): without it, a fork relearned at
+    # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
+    acquired = acquired_so_far(connection, *dict.fromkeys(r for r in (resumed_run, run) if r is not None))
     pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a

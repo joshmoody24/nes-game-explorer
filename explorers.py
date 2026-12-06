@@ -344,16 +344,14 @@ def anchored(anchors, look, origin):
 def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidates, memory):
     """
     A quiet step's probe while bytes rose (candidates): (waiting, frozen_since, frozen_at, acquired). Frozen: they wait
-    for the freeze to end, from its start (frozen_since). Not frozen: the game listens, so what waited is decided now.
-    A freeze is a byte's own only while watched: a probe after more than LISTEN_EVERY unwatched steps decides what
-    waited by the freeze it was seen in. Before, a short junk freeze (gen13's 1382 = 7) stayed waiting into the next
-    pickup's freeze and passed as long, keying a chain on the junk save.
+    for the freeze to end, from its start (frozen_since). Not frozen: the game listens, so what waited is decided now,
+    by how long the freeze lasted. Before, such a probe decided nothing, so a short junk freeze (gen13's 1382 = 7) could
+    stay waiting into the next pickup's freeze and pass as long, keying a chain on the junk save. (The listen probe in
+    explore, every LISTEN_EVERY steps of a freeze, also keeps frozen_at current.)
     """
     acquired = []
-    unwatched = step - frozen_at > LISTEN_EVERY
-    if waiting and (unwatched or not frozen_now):
-        lasted = (frozen_at if unwatched else step) - frozen_since
-        acquired = [(b, v) for b, v in waiting if memory[b] == v and lasted >= LONG_FREEZE]
+    if waiting and not frozen_now:
+        acquired = [(b, v) for b, v in waiting if memory[b] == v and step - frozen_since >= LONG_FREEZE]
         waiting = []
     if frozen_now:
         frozen_since = frozen_since if waiting else step

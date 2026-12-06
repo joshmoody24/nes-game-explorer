@@ -73,12 +73,16 @@ def pin_code(name, ref):
 
 
 def go_explore_command(settings, folder, seed, run_id, generation, *extra):
-    """go_explore for a chunk or a chain fork (chain.py): the run's flags, fading and goal (a pass stops it and leaves
-    goal.steps in its folder), then extra (a flag given again there wins)."""
-    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--start-state", settings["start_state"],
-               "--run-id", str(run_id)] + settings["flags"]
+    """go_explore for a chunk, a chain fork (chain.py) or a bench fork (forkbench.py): the flags, start state, fading
+    and goal of settings (a pass stops it and leaves goal.steps in its folder), then extra (a flag given again there
+    wins)."""
+    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + settings["flags"]
+    if settings.get("start_state"):
+        command += ["--start-state", settings["start_state"]]
     if settings.get("fade_power"):
-        command += ["--fade-power", str(settings["fade_power"]), "--generation", str(generation)]
+        command += ["--fade-power", str(settings["fade_power"])]
+    if generation is not None:
+        command += ["--generation", str(generation)]
     if settings.get("goal"):
         command += ["--stop-when", settings["goal"]]
     return command + list(extra)
@@ -102,8 +106,8 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
 
 def chain_step(code, name, run_id, chunk, folder, generation):
     """A chain step (chain.py) from the pinned code, like a chunk: its summary, or None when no chain is live."""
+    shutil.rmtree(RUNS / folder, ignore_errors=True)  # a crashed try's goal.steps would end the run with a false goal
     summary = RUNS / folder / "step.json"
-    summary.unlink(missing_ok=True)
     subprocess.run([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation)], cwd=code, check=False)
     if not summary.exists():
         sys.exit(f"{folder}: the chain step didn't finish")

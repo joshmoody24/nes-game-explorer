@@ -112,6 +112,16 @@ def learn(tally, keep=()):
     return tuple(str(b) for b in sorted(chosen))
 
 
+def held(keep_more, blob):
+    """{byte: amount} of a save's stored supplies (explorers.supplies) under the hoard list keep_more."""
+    return dict(zip(listed(keep_more), np.frombuffer(blob, "<f8") if blob else ()))
+
+
+def listing(tally, acquired_bytes):
+    """The hoard list (keep_more) from the tally, keeping what the run's acquisitions raised (acquired)."""
+    return ",".join(learn(tally, acquired(tally, acquired_bytes)))
+
+
 def acquired(tally, bytes_):
     """Of the bytes the run's acquisitions raised, those to keep hoarded for good: of the gained kind, or spent-like (a
     pickup's ammo). Screen bytes a fresh worker saw rise are neither."""
