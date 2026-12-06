@@ -117,9 +117,31 @@ def learn(tally, keep=()):
     return tuple(str(b) for b in sorted(chosen))
 
 
+def supplies_blob(held, keep_more):
+    """A save's supplies (explorers.supplies, under hoard list keep_more) as stored: the memory values as bytes, one
+    each, when every one is a whole number 0-255 (always, so far: float64 made supplies 75% of gen16's 22 GB of saves),
+    else float64 each."""
+    values = np.asarray(held, float) * np.array(list(scales(keep_more).values()) or [1.0])[:len(held)]
+    whole = np.rint(values)
+    if len(values) and np.all(whole == values) and np.all((whole >= 0) & (whole <= 255)):
+        return whole.astype(np.uint8).tobytes()
+    return np.asarray(held, "<f8").tobytes()
+
+
+def stored_supplies(blob, keep_more):
+    """A save's supplies from their stored blob (supplies_blob), either form: one byte per entry (memory values, divided
+    by the entries' scales) or float64 per entry (rows written before Dec 6)."""
+    if not blob:
+        return ()
+    scale = list(scales(keep_more).values())
+    if len(blob) == len(scale):
+        return tuple((np.frombuffer(blob, np.uint8) / np.array(scale)).tolist())
+    return tuple(np.frombuffer(blob, "<f8").tolist())
+
+
 def held(keep_more, blob):
     """{byte: amount} of a save's stored supplies (explorers.supplies) under the hoard list keep_more."""
-    return dict(zip(listed(keep_more), np.frombuffer(blob, "<f8") if blob else ()))
+    return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
 def listing(tally, freezes, pinned=()):

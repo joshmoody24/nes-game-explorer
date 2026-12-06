@@ -361,6 +361,7 @@ def test_a_step_resumes_one_archive_holding_the_haul_and_merges_new_rooms_back(m
     summary = chain.step(c, run, 1, settings, ".", f"{name}/s00", 3)
     assert summary["seeded"] == {start: start} and summary["hold"] == "263=3" and summary["new saves"] > 0, summary
     assert summary["joined the run"] >= summary["rooms new to the archive"] > 0, summary
+    assert c.execute("SELECT count(*) FROM labels WHERE run = ? AND row = 0", (summary["archive"],)).fetchone() == (1,)  # the seed's
     archive = summary["archive"]
     joined = c.execute("SELECT row FROM saves WHERE run = ? AND row > ?", (run, last)).fetchall()
     assert len(joined) == summary["joined the run"]
@@ -515,3 +516,13 @@ def test_the_step_log_compares_the_room_key_with_the_map_cells(tmp_path):
     new = {row: p for row, p in places.items() if row}
     firsts = set(chain.first_in_new_rooms([places[0]], new).values())
     assert chain.room_mismatches(c, archive, 1, new, firsts) == {"new map cells under known rooms": [(2, 29, 8)], "new rooms in known map cells": 1}
+
+
+def test_real_kraid_hp_skips_the_fake_kraid():
+    """Grading only. A type-0C enemy at y=104 with 16 HP is a fake Kraid; the real one has 96 HP, lower on screen."""
+    from metroid import kraid_hp
+    memory = np.zeros(0x500, np.uint8)
+    memory[0x400], memory[0x408], memory[0x40B] = 104, 0x0C, 16  # slot 0: the fake
+    assert kraid_hp(memory) is None
+    memory[0x410], memory[0x418], memory[0x41B] = 180, 0x0D, 96  # slot 1: the real one
+    assert kraid_hp(memory) == 96

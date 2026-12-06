@@ -9,16 +9,13 @@ import zlib
 import numpy as np
 
 import facts
+import hoard
 from metroid import GAME_MODE, MAP_X, MAP_Y, area_of, energy_of
 from routes import ROOT
 
 
 def labels(memory):
     return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
-
-
-def supplies_blob(held):
-    return np.asarray(held, "<f8").tobytes()
 
 
 class Journal:
@@ -79,7 +76,7 @@ class Journal:
         self.rows["saves"].append((
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
-            a.generations[i], route_from, tail, supplies_blob(a.supplies[i]), self.hoarding_id,
+            a.generations[i], route_from, tail, hoard.supplies_blob(a.supplies[i], a.hoarded), self.hoarding_id,
             a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i])))
         if self.fork:
             return

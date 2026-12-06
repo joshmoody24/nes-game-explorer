@@ -649,7 +649,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
         if row < size:
             with_state[row] = True
     blob = lambda column, row: connection.execute(f"SELECT {column} FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
-    supplies_of = lambda row: tuple(np.frombuffer(blob("supplies", row), "<f8").tolist())
+    supplies_of = lambda row: hoard.stored_supplies(blob("supplies", row), hoardings.get(blob("hoarding", row), current))
     if settings.inventory_bytes:
         hoarding_of = dict(query("SELECT row, hoarding FROM saves WHERE run = ?"))
         extended = with_inventory({row: place_of(row) for row in np.flatnonzero(exists).tolist()}, hoarding_of, supplies_of,
@@ -741,7 +741,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     for row in live:
         s = cursor.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
         state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        held = held_under(tuple(np.frombuffer(s["supplies"], "<f8").tolist()), hoard.entries(hoardings.get(s["hoarding"], current)),
+        held = held_under(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoard.entries(hoardings.get(s["hoarding"], current)),
                           hoard.entries(current), lambda: supplies(emulator.memory(state()), settings))
         archive.generation = s["generation"]
         look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
@@ -758,7 +758,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     archive.activity = max(archive.activity, activity)
     for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
         if row not in live_set:  # streamed: one row's supplies at a time
-            held = carried(tuple(np.frombuffer(supplies_blob, "<f8").tolist()), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
+            held = carried(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
             archive.remember(place_of(row), (held, int(lengths[row])))
     if hold:
         floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings)
@@ -781,7 +781,7 @@ def rebuilt_floors(connection, run, hold, parent, exists, hoardings):
             (run, run, run)):
         if hoarding not in scales:
             scales[hoarding] = {b: (k, scale) for k, (b, scale) in enumerate(hoard.scales(hoardings.get(hoarding, "")).items())}
-        values = np.frombuffer(blob, "<f8")
+        values = hoard.stored_supplies(blob, hoardings.get(hoarding, ""))
         marked[row] = {b: float(values[scales[hoarding][b][0]] * scales[hoarding][b][1]) for b in hold if b in scales[hoarding]}
     for row, byte, amount in connection.execute("SELECT row, byte, amount FROM floors WHERE run = ?", (run,)):
         marked.setdefault(row, {})[byte] = float(amount)

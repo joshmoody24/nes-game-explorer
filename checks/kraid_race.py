@@ -1,11 +1,11 @@
 """
 Race at Kraid: one go_explore run resumed from exported saves (an "oracle" run, as checks.oracle_red_door exports),
 for <frames>, with extra flags (e.g. --hold 4217=10). Reports, from its saves (grading bytes, reported only): the
-lowest real Kraid HP (an enemy slot with the mini-boss flag, $040F+16k bit 6, and a live status, $6AF4+16k; HP
-$040B+16k: other enemies in slot 0 read as "HP 16/4") among saves found by each frame count, frames to a kill (Kraid's
+lowest real Kraid HP (metroid.kraid_hp) among saves found by each frame count, frames to a kill (Kraid's
 statue byte $687B & 3), and missiles and energy at the first save inside Kraid's room (2,29,8).
 
 Usage: python -m checks.kraid_race <exported facts> <arm> <frames> <seed> [go_explore flags...]
+       MEASURE_ONLY=1 python -m checks.kraid_race ...   (report an arm already run)
 """
 import os
 import subprocess
@@ -17,24 +17,21 @@ import chain
 import facts
 import hoard
 import states
-from metroid import at
+from metroid import at, kraid_hp
 from run import go_explore_command
 
 path, arm, frames, seed, flags = sys.argv[1], sys.argv[2], float(sys.argv[3]), int(sys.argv[4]), sys.argv[5:]
 c = facts.connect(path)
 states.use(c)
 seeds = facts.run_named(c, "oracle")
-run = facts.new_run(c, f"kraid race {arm} seed {seed}", name=f"kraid-race-{arm}-{seed}", start_kind="run", parent_run=seeds)
 settings = {"flags": [], "start_state": "cache/power-on.state", "goal": "escape", "fade_power": 1}
 started = time.time()
-subprocess.run(go_explore_command(settings, f"kraid-race-{arm}-{seed}", seed, run, 0, "--resume", str(seeds), "--workers", "16",
+measure_only = os.environ.get("MEASURE_ONLY")  # an arm already run: its facts are in the file
+run = (facts.run_named(c, f"kraid-race-{arm}-{seed}") if measure_only else
+       facts.new_run(c, f"kraid race {arm} seed {seed}", name=f"kraid-race-{arm}-{seed}", start_kind="run", parent_run=seeds))
+measure_only or subprocess.run(go_explore_command(settings, f"kraid-race-{arm}-{seed}", seed, run, 0, "--resume", str(seeds), "--workers", "16",
                                   "--max-frames", str(int(frames)), "--minutes", "30", *flags), stdout=subprocess.DEVNULL, check=True)
 emulator = chain.emulator()
-
-
-def kraid_hp(m):
-    hp = [int(m[0x040B + 16 * k]) for k in range(6) if m[0x040F + 16 * k] & 0x40 and m[at(0x6AF4) + 16 * k]]
-    return min(hp) if hp else None
 
 
 found = dict(c.execute("SELECT row, found_at_frames FROM saves WHERE run = ?", (run,)))

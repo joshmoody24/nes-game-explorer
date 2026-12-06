@@ -42,6 +42,19 @@ def energy_of(memory):
     return 10 * (int(memory[0x107]) & 0x0F) + (int(memory[0x106]) >> 4)
 
 
+ENEMY_SLOTS, ENEMY_Y, ENEMY_TYPE, ENEMY_HP = 6, 0x400, 0x408, 0x40B  # enemy slot k's bytes are at these + 16 k
+KRAID_TYPES = (0x0C, 0x0D)
+KRAID_LOWEST_Y = 140  # a type-0C enemy at a fixed y=104 (x=140) with 16 HP is a fake Kraid in his room
+
+
+def kraid_hp(memory):
+    """Grading only: the real Kraid's hit points (96 full), or None when no slot holds him (type 0C/0D below y 140).
+    Slot 0's HP read alone counts other enemies ("HP 16/4")."""
+    hp = [int(memory[ENEMY_HP + 16 * k]) for k in range(ENEMY_SLOTS)
+          if memory[ENEMY_TYPE + 16 * k] in KRAID_TYPES and memory[ENEMY_Y + 16 * k] > KRAID_LOWEST_Y]
+    return min(hp) if hp else None
+
+
 def permanent_progress(memory):
     """What can't be lost: items held and bosses beaten."""
     return int(memory[at(ITEMS)]), int(memory[at(KRAID_STATUE)]) & 3, int(memory[at(RIDLEY_STATUE)]) & 3

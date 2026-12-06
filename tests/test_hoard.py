@@ -1,3 +1,5 @@
+import numpy as np
+
 import hoard
 
 
@@ -93,3 +95,13 @@ def test_ammo_is_dropped_however_often_refilled():
     tally["down"][1], tally["small"][1] = 1, 1  # dropped once only
     tally["up"][2], tally["down"][2] = 3, 5  # drops in jumps
     assert hoard.seen_dropping(tally).tolist() == [True, False, False]
+
+
+def test_supplies_are_stored_one_byte_each_and_old_rows_still_read():
+    """Every sampled value is a whole number 0-255: float64 made supplies 75% of gen16's saves."""
+    blob = hoard.supplies_blob((5.0, 2.0, 0.0), "4217,263:5,4218")
+    assert blob == bytes([5, 10, 0]) and hoard.stored_supplies(blob, "4217,263:5,4218") == (5.0, 2.0, 0.0)
+    old = np.array([5.0, 2.0, 0.0], "<f8").tobytes()
+    assert hoard.stored_supplies(old, "4217,263:5,4218") == (5.0, 2.0, 0.0)
+    assert hoard.held("4217,263:5,4218", blob) == hoard.held("4217,263:5,4218", old) == {"4217": 5.0, "263": 2.0, "4218": 0.0}
+    assert hoard.supplies_blob((0.5,), "4217") == np.array([0.5], "<f8").tobytes()  # not whole: float64 as before

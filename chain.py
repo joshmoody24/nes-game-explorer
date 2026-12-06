@@ -205,7 +205,7 @@ def copied_save(connection, source, state, listed, **fields):
         "SELECT place, x, y, player_x, player_y, respawned FROM saves WHERE run = ? AND row = ?", source).fetchone()
     held = supplies(emulator().memory(state), Settings(keep_more=listed))
     return {"place": place, "x": x, "y": y, "player_x": player_x, "player_y": player_y, "respawned": respawned,
-            "tail": facts.buttons(connection, *source), "supplies": np.array(held, "<f8").tobytes()} | fields
+            "tail": facts.buttons(connection, *source), "supplies": hoard.supplies_blob(held, listed)} | fields
 
 
 def adopt_anchors(connection, run, sources, frames):
@@ -254,7 +254,7 @@ class Step:
     def holding(self, state):
         """{byte: amount} a state holds of the run's latest hoard list."""
         from explorers import Settings, supplies
-        return hoard.held(self.listed, np.array(supplies(emulator().memory(state), Settings(keep_more=self.listed)), "<f8").tobytes())
+        return dict(zip(hoard.listed(self.listed), supplies(emulator().memory(state), Settings(keep_more=self.listed))))
 
     def new_archive(self, hold):
         """The chain's archive: a run of its own with the run's hoard list, tally, anchors and acquisitions (rows left out:
@@ -273,9 +273,11 @@ class Step:
         return archive
 
     def seed(self, archive, rows, first_row, hold):
-        """The run's saves rows into the archive as its rows from first_row on, each with a floor row: its holding of
-        hold, so a seed holding less (a Kraid kill with 3 missiles) isn't held to more (the caller commits)."""
+        """The run's saves rows into the archive as its rows from first_row on, each with its labels (grading) and a
+        floor row: its holding of hold, so a seed holding less (a Kraid kill with 3 missiles) isn't held to more (the
+        caller commits)."""
         from explorers import sprite_look
+        from journal import labels
         c = self.connection
         hoarding, listed = facts.latest_hoarding(c, archive)
         for k, row in enumerate(rows):
@@ -285,6 +287,8 @@ class Step:
             facts.append(c, "saves", {key: [v] for key, v in save.items()})
             c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (archive, first_row + k, zlib.compress(state)))
             memory = emulator().memory(state)
+            c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (archive, first_row + k, *labels(memory)))
             c.executemany("INSERT INTO floors (run, row, byte, amount) VALUES (?, ?, ?, ?)",
                           [(archive, first_row + k, b, float(memory[b])) for b in hauled(hold)])
 
