@@ -78,3 +78,6 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
 - **Dec 6: first armed pass of the red door by the generic explorer (probe).** From 2,000 of gen16's archive saves
   around the door, an armed-only archive with the "full floor outside the room you spent in" rule got into (5,7),
   past the red door, in 0.54M frames (318 saves). The same archive without the rule never did in 28M.
+- **Dec 6: gen16 passed the red door in a full generic run (no hand steps).** Chain step 5 (archive 484, chain-v4
+  018c21c, before the floor fix) reached (5,7) at 453.3M archive frames (1,014 saves) and (5,6) beyond (107), and the
+  archive picked up the Long Beam (4216 = 20) in the same step. Bombs (4216 = 17) came in step 4.
