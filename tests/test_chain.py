@@ -335,22 +335,25 @@ def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
     assert chain.next_state(c, run, 2) is None
     add(10, 16, 0)  # the Morph Ball
     assert chain.next_state(c, run, 2) == chain.ChainState(0, {d: 10 for d in chain.DIRECTIONS}, {}, [], start=10)
-    step(0, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, 3, [10])
+    step(0, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, 3, {10: 900})
     add(20, 20, 150)  # the Long Beam: its save joins the heads
     add(25, 24, 160)
     assert chain.next_state(c, run, 2) == chain.ChainState(1, {d: 11 for d in chain.DIRECTIONS} | {"s0": 12}, {}, [20, 25])
-    step(1, {d: 13 for d in chain.DIRECTIONS}, 0, [20], quiet='{"up": 1}')  # 25 got no fork: still new
+    step(1, {d: 13 for d in chain.DIRECTIONS}, 0, {20: 40, 25: 0}, quiet='{"up": 1}')  # 25's head got no holders: still new
     assert chain.next_state(c, run, 2).pickups == [25]
     add(30, 17, 50)  # counted late, from before: still a pickup to race
     assert chain.next_state(c, run, 2).pickups == [25, 30]
-    step(2, {"up": 13, "s0": 14}, 3, [25, 30])  # left, right and down ended, the chain still live
+    step(2, {"up": 13, "s0": 14}, 3, {25: 8, 30: -1})  # 30 retired; left, right and down ended, the chain still live
     add(35, 19, 260)  # a pickup restarts the ended directions from its save, with fresh streaks
     assert chain.next_state(c, run, 2) == chain.ChainState(3, {"up": 13, "s0": 14} | {d: 35 for d in ("down", "left", "right")}, {}, [], start=35)
-    step(3, {}, 0, [35])
-    step(4, {}, 0, [])
+    step(3, {}, 0, {35: 12})
+    step(4, {}, 0, {})
     assert chain.next_state(c, run, 2) is None
     add(40, 21, 550)  # a new pickup revives it: every direction, quiet streaks reset
     assert chain.next_state(c, run, 2) == chain.ChainState(5, {d: 40 for d in chain.DIRECTIONS}, {}, [], start=40)
+    step(5, {}, 0, [40])  # a bare list (before Dec 6) has no holders: raced again
+    step(6, {}, 0, {})
+    assert chain.next_state(c, run, 2).start == 40
 
 
 def test_a_forks_pickup_joins_with_its_whole_freeze():

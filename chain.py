@@ -101,7 +101,7 @@ def next_state(connection, run, patience):
     """
     steps = connection.execute("SELECT step, heads, coalesce(new_rooms, new_places), quiet, pickups FROM chain_steps "
                                "WHERE run = ? ORDER BY rowid", (run,)).fetchall()
-    raced = {row for s in steps for row in json.loads(s[4] or "[]")}
+    raced = {int(row) for s in steps for row, holders in json_dict(s[4]).items() if holders}
     new = [row for row in dict.fromkeys(row for _, row, *_ in counted(connection, run)) if row not in raced]
     step, heads, quiet = (steps[-1][0] + 1, json.loads(steps[-1][1]), json.loads(steps[-1][3] or "{}")) if steps else (0, {}, {})
     ended = not heads or next((k for k, s in enumerate(reversed(steps)) if s[2]), len(steps)) >= patience
@@ -116,6 +116,13 @@ def next_state(connection, run, patience):
         return ChainState(step, heads, quiet, new)
     heads = ({} if ended else heads) | {d: new[0] for d in restarted}
     return ChainState(step, heads, {d: n for d, n in quiet.items() if d not in restarted and not ended}, new[1:], start=new[0])
+
+
+def json_dict(text):
+    """A pickups record: {row: holders}. Rows recorded as a bare list (before Dec 6) carry no holders and count as not
+    raced, so they're raced again (gen14's step 1 listed its missile pickups, whose heads had no holders)."""
+    value = json.loads(text or "{}")
+    return value if isinstance(value, dict) else {}
 
 
 def held_covered(connection, run, needs):
@@ -345,12 +352,12 @@ class Step:
             facts.discard(c, [base for base, _ in bases.values()] + crashed)
         return {"step": state.step, "every fork crashed twice": crashed, "next heads": heads, "ended": ended}
 
-    def record(self, state, fork_runs, heads, new_places, new_rooms, frames_at_end, quiet, raced=()):
-        """The step's chain_steps row (the caller commits); raced: the pickup rows whose forks ran (a pickup none raced,
-        all its forks crashed or fewer forks than pickups, stays new for the next step)."""
-        raced = ([state.start] if state.start is not None else []) + sorted(raced)
+    def record(self, state, fork_runs, heads, new_places, new_rooms, frames_at_end, quiet, raced=None):
+        """The step's chain_steps row (the caller commits); raced: {pickup row: its head's holders, or -1 retired}. A
+        pickup counts as raced only once its head had holders (or it retired): one whose head got none (gen14's missile
+        pickups, under a respawn-flag bug; all its forks crashed; no fork for it) stays new for the next step."""
         facts.append(self.connection, "chain_steps", {
-            "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps(fork_runs)], "pickups": [json.dumps(raced)],
+            "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps(fork_runs)], "pickups": [json.dumps(raced or {})],
             "heads": [json.dumps(heads)], "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end],
             "quiet": [json.dumps({d: quiet[d] for d in heads if d in quiet})]})
 
@@ -485,7 +492,7 @@ class Step:
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
             c.executemany("INSERT OR IGNORE INTO chain_places (run, place) VALUES (?, ?)", [(self.run, p) for p in found - known])
             self.record(state, fork_runs, heads, len(found - known), new_rooms, frames_at_end, quiet,
-                        raced=({head for head, _, _ in forks} | (set(state.pickups) - set(rows))) & set(state.pickups))  # retired: done too
+                        raced={row: (holders.get(row, 0) if row in rows else -1) for row in [state.start, *state.pickups] if row is not None})
             facts.discard(c, [base for base, _ in bases.values()] + fork_runs + crashed)
         for _, _, name in forks:
             shutil.rmtree(self.code / "runs" / name, ignore_errors=True)
