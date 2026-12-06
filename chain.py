@@ -8,7 +8,8 @@ of focused chunks, until the chain goes quiet; a later pickup revives it.
 - Start: the first pickup's save, a head for every direction. A later pickup's save joins the heads, with half the
   forks on its first step (next_state).
 - Step: every distinct head gets an even share of the forks; a fork is plain go_explore from a fresh one-save archive
-  (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors).
+  (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors) that keeps only saves
+  holding the head's need of the haul (go_explore --hold): it explores where it still carries it.
 - Haul: the ammo the run's pickups gave (hoard.ammo, judged once for good: missiles, not capacity, item slots, energy
   or timers), of each the head holds its amount up to the least a pickup gave (carried, haul); no step without some.
   Heads holding none retire; a pickup holding none is raced from a save holding its item and the haul, else waits.
@@ -367,12 +368,16 @@ class Step:
         return facts.new_run(self.connection, f"chain fork from base run {base}, seed {seed}", name=name, start_kind="run",
                              start_detail=f"base run {base}", parent_run=base), name
 
-    def explore(self, base, run, name, seed):
-        """One fork from base (in a thread: no facts connection here): whether it finished."""
+    def explore(self, base, run, name, seed, need):
+        """One fork from base (in a thread: no facts connection here), keeping only saves that hold need (go_explore
+        --hold): whether it finished. Spent saves had filled the forks' archives: from gen15's armed (14,9) saves, 6 of 32
+        forks reached (14,10) still holding 5 missiles and none (14,11); keeping only holders, 22 and 13 (500K frames each)."""
         from run import go_explore_command
+        scale = {byte: float(s or 1) for byte, _, s in (e.partition(":") for e in hoard.entries(self.listed))}
+        hold = ",".join(f"{b}={amount * scale.get(b, 1)}" for b, amount in need.items())
         command = go_explore_command(self.settings, name, seed, run, self.generation, "--resume", str(base), "--workers", "1",
                                      "--max-frames", str(int(self.frames)), "--minutes", str(fork_minutes(self.frames)),
-                                     "--fork")
+                                     "--fork", *(["--hold", hold] if hold else []))
         log = self.code / "runs" / f"{name}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "w") as out:
@@ -418,27 +423,25 @@ class Step:
             "heads": [json.dumps(heads)], "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end],
             "quiet": [json.dumps({d: quiet[d] for d in heads if d in quiet})]})
 
-    def run_forks(self, heads, bases, pickups):
-        """Forks from the heads, run at once: (finished [(head row, fork run, folder)], crashed fork runs)."""
+    def run_forks(self, heads, bases, pickups, needs):
+        """Forks from the heads, each holding its head's need, run at once: (finished [(head row, fork run, folder)],
+        crashed fork runs)."""
         plan = split(int(self.settings.get("chain_forks", 16)), list(heads.values()), pickups)
         parallel = int(self.settings.get("chain_parallel", len(plan)))
         forks = [(head, *self.fork(bases[head][0], self.chunk * 1000 + k)) for k, head in enumerate(plan)]
         with ThreadPoolExecutor(parallel) as threads:
-            finished = list(threads.map(lambda k: self.explore(bases[forks[k][0]][0], *forks[k][1:], self.chunk * 1000 + k), range(len(forks))))
+            finished = list(threads.map(lambda k: self.explore(bases[forks[k][0]][0], *forks[k][1:], self.chunk * 1000 + k, needs[forks[k][0]]),
+                                        range(len(forks))))
         return [f for f, done in zip(forks, finished) if done], [run for (_, run, _), done in zip(forks, finished) if not done]
 
-    def holders(self, forks, starts, head_places, carried):
-        """The forks' saves holding each head's haul: (pool {(fork, row): save}, place-graph edges, needs {head: haul},
-        fork saves per head)."""
-        pool, edges, needs, found = {}, set(), {}, {}
+    def holders(self, forks, head_places):
+        """The forks' saves, every one holding its head's need (explore): (pool {(fork, row): save}, place-graph edges)."""
+        pool, edges = {}, set()
         for head, run, _ in forks:
-            found[run], fork_edges = fork_saves(self.connection, run, head_places[head])
+            saves, fork_edges = fork_saves(self.connection, run, head_places[head])
+            pool |= saves
             edges |= fork_edges
-        for row, (held, _) in starts.items():
-            needs[row] = haul(held, carried)
-        for head, run, _ in forks:
-            pool |= {key: v for key, v in found[run].items() if head_choice.has(v["held"], needs[head])}
-        return pool, edges, needs, {row: sum(len(found[run]) for head, run, _ in forks if head == row) for row in starts}
+        return pool, edges
 
     def merged_back(self, forks, tally, run_acquired, join, frames_at_end):
         """The forks' tally into the run's, and their pickups as the run's own: (tally, acquisitions rows)."""
@@ -484,7 +487,8 @@ class Step:
         for row in rows:
             head_places[row], x, y = c.execute("SELECT place, x, y FROM saves WHERE run = ? AND row = ?", (self.run, row)).fetchone()
             starts[row] = (held[row], (x, y))
-        forks, crashed = self.run_forks(heads_before, bases, [r for p, r in raced_from.items() if p in state.pickups and r is not None])
+        needs = {row: haul(held[row], haul_floor) for row in rows}
+        forks, crashed = self.run_forks(heads_before, bases, [r for p, r in raced_from.items() if p in state.pickups and r is not None], needs)
         if not forks:
             return self.all_crashed(state, bases, crashed)
         self.crashed_before.unlink(missing_ok=True)
@@ -492,11 +496,10 @@ class Step:
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         fork_runs = [run for _, run, _ in forks]
         head_of = {run: head for head, run, _ in forks}
-        pool, edges, needs, saves_per_head = self.holders(forks, starts, head_places, haul_floor)
+        pool, edges = self.holders(forks, head_places)
         holders = {row: sum(head_of[run] == row for run, _ in pool) for row in rows}
         if empty := [row for row in rows if not holders[row]]:
-            print(f"WARNING: chain step {self.folder}: heads with no haul holders among their forks' saves: "
-                  f"{ {row: saves_per_head[row] for row in empty} }", file=sys.stderr, flush=True)
+            print(f"WARNING: chain step {self.folder}: heads whose forks kept no saves: {empty}", file=sys.stderr, flush=True)
         # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
         known = held_covered(c, self.run, list(needs.values()))
         found_by_head = {row: {v["place"] for (run, _), v in pool.items() if head_of[run] == row} for row in rows}
@@ -561,7 +564,6 @@ class Step:
                 "chain-new rooms per head": {row: len(r) for row, r in new_rooms_by_head.items()}, "carried": haul_floor,
                 "pickups waiting": [row for row, r in raced_from.items() if r is None],
                 "haul per head": needs, "holders per head": holders,
-                "fork saves without the haul per head": {row: round(1 - holders[row] / max(saves_per_head[row], 1), 3) for row in rows},
                 "next heads without the haul": [d for d, h in held_by_head.items() if not armed(h, haul_floor)],
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(goal), "frames": frames}
 

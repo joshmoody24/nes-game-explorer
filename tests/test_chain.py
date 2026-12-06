@@ -1,5 +1,6 @@
 """The in-run split chain (chain.py): which chain is live, how heads are picked, and a step that merges back."""
 import json
+import os
 import pickle
 import shutil
 import subprocess
@@ -144,7 +145,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     step.explore = watched
     summary = step(chain.ChainState(0, {d: start for d in chain.DIRECTIONS}, {}, []))
     assert summary["forks"] == 2 and len(summary["crashed forks"]) == 1, summary
-    assert summary["holders per head"][start] > 0 and 0 <= summary["fork saves without the haul per head"][start] < 1, summary  # a respawned head holds
+    assert summary["holders per head"][start] > 0, summary  # a respawned head holds
     assert all(generation == 3 and 4217 in acquired for generation, acquired in seen)  # the run's generation; its acquisitions
     assert c.execute("SELECT count(*) FROM runs WHERE name = 'test-chain-run/s00/f1999'").fetchone() == (0,)
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
@@ -449,3 +450,22 @@ def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
     assert go_explore.holds(memory, {4217: 5})
     memory[4217] = 4
     assert not go_explore.holds(memory, {4217: 5}) and go_explore.holds(memory, {})
+
+
+def test_a_run_holding_bytes_keeps_only_saves_that_hold_them(tmp_path):
+    """A chain fork runs with --hold set to its head's need: every save it keeps holds it."""
+    from metroid import MAP_X
+    name = f"hold-test-{os.getpid()}"
+    shutil.rmtree(f"runs/{name}", ignore_errors=True)
+    emulator = chain.emulator()
+    start = emulator.memory(open("cache/power-on.state", "rb").read())[MAP_X]
+    subprocess.run(["python", "-u", "go_explore.py", name, "--minutes", "1", "--max-frames", "150000", "--workers", "2", "--start-state",
+                    "cache/power-on.state", "--seed", "1", "--hold", f"{MAP_X}={start}", "--purpose", "hold test"], check=True, capture_output=True)
+    c = facts.connect()
+    states.use(c)
+    run = facts.run_named(c, name)
+    kept = [states.unpack(s) for (s,) in c.execute("SELECT state FROM states WHERE run = ?", (run,))]
+    assert len(kept) > 1 and all(emulator.memory(s)[MAP_X] >= start for s in kept)
+    assert any(emulator.memory(s)[MAP_X] > start for s in kept)  # it went somewhere, to the side it may
+    shutil.rmtree(f"runs/{name}", ignore_errors=True)
+    chain.emulator.cache_clear()
