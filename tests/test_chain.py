@@ -385,3 +385,19 @@ def test_a_chains_own_pickup_is_its_haul_from_the_start(tmp_path):
 def test_a_value_of_zero_is_no_acquisition():
     import explorers
     assert not explorers.noted({}, 1392, 0) and explorers.noted({}, 1392, 4)
+
+
+def test_a_slot_shuffle_trigger_after_missiles_still_carries_them(tmp_path):
+    """4233 78 -> 75 at another save keyed the chain; the missiles' pickup is still the run's."""
+    import hoard
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "haul history test")
+    tally = tally_with_gained([4218, 4230, 4233], size=4300)
+    tally["down"][4217], tally["small"][4217] = 30, 30
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
+    rows = [(run, 9, 4217, 5, 100), (run, 9, 4218, 5, 100), (run, 9, 4233, 78, 100), (run, 12, 4233, 75, 200)]
+    c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
+    shuffle = chain.live(c, run, 2).acquisition
+    assert chain.pickup_bytes(c, shuffle) == [4233]  # the live chain's own pickup has nothing droppable
+    carried = chain.carried_bytes(c, run, tally)
+    assert carried == {"4217"} and chain.haul({"4217": 5, "4218": 5, "4233": 75}, carried) == {"4217": 1}

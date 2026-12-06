@@ -9,8 +9,8 @@ chunks, until the chain goes quiet or the next pickup starts a new one.
 - Start: the earliest save holding it (the acquisition's row), a head for every direction.
 - Step: every distinct head gets an even share of the forks; a fork is plain go_explore from a fresh one-save archive
   (a base: a run of its own holding only the head, with the run's hoard list, tally and anchors).
-- Haul: what the chain's own pickup raised that the run has seen dropping in small steps (haul_bytes: missiles, not
-  capacity or item slots), at least one of each; empty if the pickup raised nothing droppable.
+- Haul: what the run's counted pickups raised that it has seen dropping in small steps (carried_bytes: missiles, not
+  capacity or item slots), at least one of each; empty if nothing droppable was picked up.
 - Next heads: heads.py, from all the step's forks' haul holders (not a frozen frame: a dying or waiting one): each
   live direction's furthest, and spread heads farthest in the place graph from the step's heads. A direction whose pick
   didn't move keeps its head, raced again; one whose head's forks found no chain-new rooms two steps running ends;
@@ -145,11 +145,18 @@ def rooms(places):
 
 
 def haul_bytes(tally, pickup):
-    """The chain's haul: the bytes its own pickup raised that the run has seen drop in small steps (hoard.dropped:
-    ammo). Capacity and item slots never drop so; whether a byte drops is a fact once seen, where a spends-versus-
-    refills ratio let missiles flicker out of the list and the haul."""
+    """Of bytes pickups raised, those the run has seen drop in small steps (hoard.dropped: ammo). Capacity and item
+    slots never drop so; whether a byte drops is a fact once seen, where a spends-versus-refills ratio let missiles
+    flicker out of the list and the haul."""
     dropped = hoard.dropped(tally)
     return {str(b) for b in pickup if dropped[int(b)]}
+
+
+def carried_bytes(connection, run, tally):
+    """The haul's bytes: droppable ones any of the run's counted acquisitions raised (in its freeze: pickup_bytes), not
+    just the chain trigger's. A later slot-byte shuffle (4233 78 -> 75) keyed a chain whose own pickup had nothing
+    droppable, so the missiles picked up just before went uncarried."""
+    return haul_bytes(tally, {b for i, *_ in counted(connection, run) for b in pickup_bytes(connection, i)})
 
 
 def haul(start, carried):
@@ -350,7 +357,7 @@ class Step:
         tally, listed = facts.tally(c, self.run), hoard.listed(self.listed)
         from go_explore import acquired_so_far, leaving
         run_acquired = acquired_so_far(c, self.run)
-        carried = haul_bytes(tally, pickup_bytes(c, chain.acquisition)) & set(listed)  # empty: the chain just explores
+        carried = carried_bytes(c, self.run, tally) & set(listed)  # empty: the chain just explores
         starts, head_places = {}, {}
         for row, (base, _) in bases.items():
             blob, head_places[row], x, y = c.execute("SELECT supplies, place, x, y FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()
