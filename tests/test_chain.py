@@ -381,3 +381,8 @@ def test_a_chains_own_pickup_is_its_haul_from_the_start(tmp_path):
 def test_a_value_of_zero_is_no_acquisition():
     import explorers
     assert not explorers.noted({}, 1392, 0) and explorers.noted({}, 1392, 4)
+
+
+def test_a_haul_can_keep_a_share_of_the_heads_ammo():
+    assert chain.haul({"4217": 5, "263": 2}, {"4217", "263"}, 0.5) == {"4217": 3, "263": 1}
+    assert chain.haul({"4217": 5}, {"4217"}, 0.01) == {"4217": 1}

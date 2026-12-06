@@ -155,12 +155,13 @@ def rare_spendables(state, tally, listed, rng):
     return rare or ([min(controlled, key=controlled.get)] if controlled else [])
 
 
-def haul(start, spent):
+def haul(start, spent, share=1.0):
     """{byte: the least a holder holds}: the head's amount of its spendables, what playing can lose (Josh, Dec 5: a
     holder keeps the head's ammo; both sp4 forks that reached the Bombs door's neighbour room held 0 missiles).
     Capacity, item lists and the like can't be lost by playing, and 5 missiles held imply their pickup: demanding the
     head's amount of every acquired byte (1677 = 64 among them) left a missile head 2 holders."""
-    return {b: start[b] for b in spent if start.get(b, 0) > 0}  # none held is nothing to keep (and a list without it held -inf)
+    # share: of the head's amount, rounded up (chain_haul_share: a race setting, Dec 6, until one rule wins)
+    return {b: float(np.ceil(start[b] * share)) for b in spent if start.get(b, 0) > 0}  # none held: nothing to keep
 
 
 def left_out(start, need, ammo):
@@ -393,7 +394,7 @@ class Step:
             edges |= fork_edges
         for row in rows:
             saves = [v for head, run, _ in forks if head == row for v in found_by_fork[run].values()]
-            needs[row] = kept(haul(starts[row][0], spent[row]), saves)
+            needs[row] = kept(haul(starts[row][0], spent[row], float(self.settings.get("chain_haul_share", 1.0))), saves)
             if missing := left_out(starts[row][0], needs[row], ammo):
                 print(f"WARNING: chain step {self.folder}: head {row} holds listed spendables its haul leaves out: "
                       f"{ {b: float(starts[row][0][b]) for b in missing} }", file=sys.stderr, flush=True)
