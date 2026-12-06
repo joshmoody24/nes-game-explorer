@@ -3132,3 +3132,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   96M frames for 0 rooms. The leaving-byte warning is noise. Acting on: delete the respawned filter (the haul test
   is enough), per-haul known, a filter-share guard in the step log, the warning narrowed; then resume gen14 on the
   fixed code.
+- **gen14 missile chain autopsy (Dec 6 early).** After the respawn and quiet fixes, the missile chain ran 2 steps
+  (16K-74K holders per head, every direction moved, 0 chain-new rooms) and ended. Spending is not the wall: about 0.1-0.3
+  missiles lost per room climbed, and every losing move pressed B, but so did 77% of the moves that lost nothing, so
+  masking B would cost the beam. The real blockers: (a) held_covered counted the Morph Ball steps' unarmed rooms as
+  covered for the missile chain; without them step 2 had about 4 new rooms and step 3 about 2, all on the column-11
+  route to the door; (b) heads fell from 5-7 missiles to 1-2 in one step (a red door takes 5, ROM door table); (c)
+  armed lineages carry little energy and die 5-6x more at the same energy. In gen14 no lineage, armed or not, ever
+  climbed column 13 past row 9; the door was reached via column 11 then row 5, never armed. Fixing (a) for sure,
+  with offline checks for a full-amount haul (ammo bytes only) and an energy tie-break.
