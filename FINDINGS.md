@@ -3269,3 +3269,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   explorer vs --hold 4217=10); a "loaded frontier" focus pool as the simpler replacement for the chain at this
   wall. gen16's systemd limit stops it at 03:40 Dec 7. Facts grow about 3 GB/h, so they'd be near the 80 GB cap by
   then: trim before any relaunch.
+- **Audit (Dec 6 ~13:00; gen16 after adopt-by-place).** Adoption got the archive into Kraid's room (1,475 / 2,440 /
+  2,919 saves in steps 18-20) but didn't help the damage: the archive's lowest real Kraid HP is 80, the main run's
+  71, and every save at HP 71-83 holds 0 missiles (often 0 energy). No kill. Correction: "HP 16" with type 0C is the
+  fake Kraid at a fixed spot (y=104, x=140); real Kraid needs type 0C/0D and y > 140. The chain will likely end on
+  patience at step 23 (0 rooms new to the archive for 6 steps); let it. Disk: saves are 22 of 28 GB, 75% of that
+  float64 supplies that are all whole numbers 0-255, so uint8 cuts saves to about 7 GB losslessly. The facts should
+  reach about 65-73 GB at the 03:40 stop. Recommendation: start fresh on the final code rather than resume gen16
+  (three code versions, known-bad floors), after exporting the Kraid-room and richest near-door saves. Next: a
+  seconds-long Kraid damage probe (missile vs each beam) to learn whether any hold amount can win; uint8 supplies;
+  a metroid.py real-Kraid-HP function with a test; labels for seeded rows.
