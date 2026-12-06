@@ -19,6 +19,8 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chain_keep_saves the chain archive's saves keeping their states at each resume (go_explore --keep-saves; default 100000)
     chain_patience   chain steps finding no rooms new to its archive before the chain stops (default 2)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
+Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
+MEMORY_LIMIT_GB the run stops there (exit 0: tools/supervise doesn't restart it).
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
@@ -34,9 +36,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 RUNS = Path("runs").resolve()
+MEMORY_LIMIT_GB = 40  # the run's scope's anonymous memory (chunks and chain steps included): stop at a boundary past it
+MEMORY_SAMPLE_SECONDS = 10
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
@@ -178,6 +184,49 @@ def kill_leftovers(name):
             pass
 
 
+def anon_bytes(cgroup):
+    """The cgroup's anonymous memory (memory.stat's anon: its processes' own memory, not the page cache), or None."""
+    try:
+        return next(int(line.split()[1]) for line in (cgroup / "memory.stat").read_text().splitlines() if line.startswith("anon "))
+    except (OSError, StopIteration):
+        return None
+
+
+def own_cgroup():
+    """This process's cgroup (v2) directory: the run's scope, which its chunks' and chain steps' processes share."""
+    path = next(line.split("::", 1)[1] for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::"))
+    return Path("/sys/fs/cgroup") / path.lstrip("/")
+
+
+class MemoryWatch(threading.Thread):
+    """Samples the scope's anon memory every MEMORY_SAMPLE_SECONDS; peak() is the highest since the last call. At a
+    boundary the chunk's processes are gone, so the scope's memory then says nothing about what a chunk takes."""
+
+    def __init__(self, cgroup):
+        super().__init__(daemon=True)
+        self.cgroup, self.highest = cgroup, 0
+
+    def run(self):
+        while True:
+            self.highest = max(self.highest, anon_bytes(self.cgroup) or 0)
+            time.sleep(MEMORY_SAMPLE_SECONDS)
+
+    def peak(self):
+        highest, self.highest = self.highest, anon_bytes(self.cgroup) or 0
+        return highest
+
+
+def over_memory(sha, watch):
+    """Logs the last cycle's peak anon memory and the disk use; whether it went over MEMORY_LIMIT_GB."""
+    import facts
+    peak = watch.peak() / 1e9
+    used = facts.used_bytes(connect()) / 1e9
+    free = shutil.disk_usage(RUNS).free / 1e9
+    print(f"[{sha}] memory: scope anon peak {peak:.1f} GB since the last boundary (limit {MEMORY_LIMIT_GB}) | facts {used:.1f} GB used, "
+          f"disk {free:.0f} GB free", flush=True)
+    return peak > MEMORY_LIMIT_GB
+
+
 def short_sha(path, ref="HEAD"):
     return subprocess.run(["git", "-C", str(path), "rev-parse", "--short", ref], capture_output=True, text=True).stdout.strip()
 
@@ -211,10 +260,16 @@ def run(name):
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
+    watch = MemoryWatch(own_cgroup())
+    watch.start()
     while True:
         settings = settings_of(name)
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
+        if over_memory(sha, watch):
+            # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
+            print(f"STOPPED: the scope's memory went over {MEMORY_LIMIT_GB} GB in the last chunk or step; restart when there's room", flush=True)
+            return
         if (code / "run.py").read_bytes() != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py changed: continuing as {code / 'run.py'}", flush=True)
