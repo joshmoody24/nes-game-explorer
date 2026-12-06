@@ -41,3 +41,20 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
 def test_pruning_keeps_everything_within_budget():
     places = [record(v) for v in range(5)] + [("scroll", 0, 0, 3, 2)]
     assert most_valuable(places, [0] * 6, [0] * 6, [0] * 6, budget=100) == set(range(6))
+
+
+def test_pruning_drops_map_saves_past_the_budget_but_keeps_a_moving_measures_extremes():
+    fight = [record(v) for v in [96, 90, 80, 70, 60, 50, 13, 40, 45, 55, 65, 75]]
+    quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]  # one record each: the fight is a moving measure beside them
+    spots = [("scroll", 0, 0, x, 2) for x in range(30)]
+    places = fight + quiet + spots
+    n = len(places)
+    children = [0] * (len(fight) + len(quiet)) + [k % 3 for k in range(30)]
+    kept = most_valuable(places, [0] * n, [1] * n, children, budget=20)
+    assert len(kept) == 20
+    assert {record(13), record(96)} <= {places[i] for i in kept}  # the best fight survives
+    first_spot = len(fight) + len(quiet)
+    dropped_spots = [k for k in range(30) if first_spot + k not in kept]
+    kept_spots = [k for k in range(30) if first_spot + k in kept]
+    assert dropped_spots and kept_spots and min(children[first_spot + k] for k in kept_spots) >= max(children[first_spot + k] for k in dropped_spots)
+    assert not any(len(fight) + k in kept for k in range(20))  # quiet records went before any map save

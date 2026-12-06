@@ -204,7 +204,7 @@ class MemoryWatch(threading.Thread):
 
     def __init__(self, cgroup):
         super().__init__(daemon=True)
-        self.cgroup, self.highest = cgroup, 0
+        self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
 
     def run(self):
         while True:

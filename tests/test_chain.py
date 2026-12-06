@@ -416,6 +416,7 @@ def test_run_py_stops_at_a_boundary_once_the_scope_used_too_much_memory(tmp_path
     (tmp_path / "memory.stat").write_text("anon 5000000000\nfile 90000000000\n")
     assert run_py.anon_bytes(tmp_path) == 5_000_000_000 and run_py.anon_bytes(tmp_path / "missing") is None
     watch = run_py.MemoryWatch(tmp_path)
+    assert watch.highest == 5_000_000_000  # what the scope holds already, before the first sample
     watch.highest = 41_000_000_000
     assert run_py.over_memory("abc1234", watch)
     assert "scope anon peak 41.0 GB" in capsys.readouterr().out

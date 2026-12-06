@@ -420,16 +420,17 @@ def records_to_keep(records, value_of):
 def most_valuable(places, generations, times_chosen, children, budget, also_known=()):
     """
     Which saves keep their state: all of them while they fit the budget; past it, the least valuable go first.
-    Never dropped: each moving measure's extremes and newest records (record_frontier), and map saves. Dropped: other
-    records, those tried most for the fewest new saves first, then the oldest. Pruning by age lost Kraid's best fight four times, and a pruned save stays
-    known, so finding it again counts for nothing.
+    Never dropped: each moving measure's extremes and newest records (record_frontier). Dropped first: other records,
+    then map saves, each those tried most for the fewest new saves first, then the oldest. Pruning by age lost Kraid's
+    best fight four times, and a pruned save stays known, so finding it again counts for nothing. Map saves were
+    never dropped, so the budget bound nothing: gen16's archive resumed 346K states under a budget of 100K, and its
+    main run's scope peaked at 37 GB.
     """
     alive = [i for i, p in enumerate(places) if p is not None]
     if len(alive) <= budget:
         return set(alive)
     newest_first = sorted(alive, key=lambda i: (generations[i], i), reverse=True)
     keep = record_frontier(places, newest_first, also_known)
-    keep.update(i for i in alive if not is_record(places[i]))
     rest = sorted((i for i in alive if i not in keep),
                   key=lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
