@@ -3084,3 +3084,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Haul rule (my call, Josh delegated): holders keep at least the head's amount of each listed spendable.
   Parked idea from the audit: make (room, ammo at run-best) the place key, so the main explorer chases armed climbs
   without a chain.
+- **Code review (Dec 5, evening; chain-v3 3d8cd3c, before relaunch).** Confirmed by reading go_explore.py:1069:
+  chain forks load acquisitions for their own (empty) run id, so they relearn the hoard list without the run's
+  pickups, dropping missiles from their saves and silently from the haul. Likely: an acquisition judged "not counted"
+  too early stays that way forever. Possible: a stale goal.steps after a crash fakes the goal; one hung fork holds a
+  step for 10 h; all forks crashing loops forever; forks fade their own head (base generation 0). Checked fine: the
+  tally merge math, schema migration on the live DB, facts.discard keeps routes and covered places. Remaining
+  duplicates: hoard list from tally+acquisitions (3x), supplies -> held (4x), anchors query, latest hoarding,
+  forkbench's command. All sent for fixing on chain-v3 before the relaunch.
