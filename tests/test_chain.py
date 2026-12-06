@@ -459,6 +459,8 @@ def test_floors_are_rebuilt_over_every_rows_parent_and_floor_rows_set_them():
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (1, 0, 2, 4216, 17, 0)")  # Kraid, 3 missiles left
         c.execute("INSERT INTO floors (run, row, byte, amount) VALUES (1, 4, 4217, 2)")  # a seed holding 2
     parent = np.array([-1, 0, 1, 2, 0, 4])
+    c.execute("INSERT INTO runs (id, purpose, parent_run) VALUES (1, 'archive', 2), (2, 'its run', NULL)")
+    c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (2, 0, 5, 4215, 1, 7), (1, 0, 5, 4215, 1, 7)")  # copied
     floor_id, floors = go_explore.rebuilt_floors(c, 1, {4217: 5}, parent, np.ones(6, bool), {0: "4217"})
     of = lambda row: floors[floor_id[row]] if floor_id[row] >= 0 else None
     assert [of(r) for r in range(6)] == [None, None, {4217: 3}, {4217: 3}, {4217: 2}, {4217: 2}]

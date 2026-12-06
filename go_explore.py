@@ -770,12 +770,15 @@ def rebuilt_floors(connection, run, hold, parent, exists, hoardings):
     """The floors (lineage_floors) of the run's rows below an acquisition or a floor row (facts' floors: a chain seed,
     a haul change), over every row's parent, so a retired ancestor doesn't cut a live lineage off: the acquiring save's
     holding of hold (its supplies, in memory units) or the floor row's amounts, passed down. (floor id by row, -1 for
-    none; floors): an array, since nearly every row of a seeded archive has one."""
+    none; floors): an array, since nearly every row of a seeded archive has one. Acquisitions copied from the parent
+    run with its row numbers (chain archives before 4d298d6, gen16's) aren't this run's rows and are left out."""
     scales = {}
     marked = {}
     for row, hoarding, blob in connection.execute(
-            "SELECT s.row, s.hoarding, s.supplies FROM saves s WHERE s.run = ? AND s.row IN (SELECT row FROM acquisitions WHERE run = ? AND row IS NOT NULL)",
-            (run, run)):
+            "SELECT s.row, s.hoarding, s.supplies FROM saves s WHERE s.run = ? AND s.row IN (SELECT a.row FROM acquisitions a WHERE a.run = ? "
+            "AND a.row IS NOT NULL AND NOT EXISTS (SELECT 1 FROM acquisitions p WHERE p.run = (SELECT parent_run FROM runs WHERE id = ?) "
+            "AND p.row = a.row AND p.byte = a.byte AND p.value = a.value AND p.at_frames = a.at_frames))",
+            (run, run, run)):
         if hoarding not in scales:
             scales[hoarding] = {b: (k, scale) for k, (b, scale) in enumerate(hoard.scales(hoardings.get(hoarding, "")).items())}
         values = np.frombuffer(blob, "<f8")
