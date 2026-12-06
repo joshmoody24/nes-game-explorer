@@ -42,7 +42,7 @@ for row, blob in c.execute("SELECT row, state FROM states WHERE run = ?", (run,)
     if cell.get(row, (None,))[:3] == (2, 29, 8):
         energy = (int(m[0x107]) >> 4, energy_of(m))  # (full tanks, energy)
         most_inside = max(most_inside or energy, energy)
-    if (hp := kraid_hp(m)) is not None:
+    if cell.get(row, (None,))[:3] == (2, 29, 8) and (hp := kraid_hp(m)) is not None:  # other rooms' type-0C/0D enemies read as Kraid
         hp_at.append((found.get(row) or 0, hp))
     if m[at(0x687B)] & 3:
         kill_at = min(kill_at or float("inf"), found.get(row) or 0)
