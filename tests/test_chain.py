@@ -445,22 +445,26 @@ def test_a_lineage_is_held_to_its_floor_never_above_the_hold():
     assert go_explore.floored({4217: 5}, {4217: 9}) == {4217: 5}
 
 
-def test_the_archive_adopts_the_runs_saves_holding_the_haul_in_rooms_new_to_it(tmp_path):
-    """gen16's chunks reached (29,9) in front of Kraid's door; its archive, holding 5 missiles, only (29,11)."""
+def test_the_archive_adopts_the_runs_saves_holding_the_haul_at_places_new_to_it(tmp_path):
+    """gen16's main run had 147 saves holding 5 missiles inside Kraid's room, a room its archive knew by screens."""
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "adoption test")
     archive = facts.new_run(c, "its archive", parent_run=run)
     blob = lambda missiles: np.array([missiles], "<f8").tobytes()
-    room = lambda x: f"('scroll', {x}, 0, {16 * x}, 0)"
+    place = lambda x: f"('scroll', 1, 0, {x}, 0)"  # one room, places apart
     with c:
         c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217')", (run,))
-        facts.append(c, "saves", {"run": [archive], "row": [0], "place": [room(1)]})
-        facts.append(c, "saves", {"run": [run] * 5, "row": [1, 2, 3, 4, 5], "hoarding": [0] * 5,
-                                  "place": [room(1), room(2), room(3), room(3), room(4)], "supplies": [blob(5), blob(5), blob(4), blob(6), blob(9)]})
-        c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(run, row, b"") for row in (1, 2, 3, 4)])
+        facts.append(c, "saves", {"run": [archive], "row": [0], "place": [place(16)]})
+        facts.append(c, "saves", {"run": [run] * 7, "row": [1, 2, 3, 4, 5, 6, 7], "hoarding": [0] * 7,
+                                  "place": [place(16), place(17), place(18), place(18), place(19), place(20), place(21)],
+                                  "supplies": [blob(5), blob(5), blob(4), blob(6), blob(9), blob(5), blob(5)]})
+        c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(run, row, b"") for row in (1, 2, 3, 4, 6, 7)])
     adopted, last = chain.adoptable(c, run, archive, {"4217": 5.0}, -1)
-    assert adopted == {("room", 2, 0): 2, ("room", 3, 0): 4} and last == 4  # 1: the archive's room; 3: too few; 5: no state
-    assert chain.adoptable(c, run, archive, {"4217": 5.0}, 4) == ({}, 4)
+    # 1: the archive's place; 3: too few; 5: no state
+    assert adopted == {place(17): 2, place(18): 4, place(20): 6, place(21): 7} and last == 7
+    capped, stopped = chain.adoptable(c, run, archive, {"4217": 5.0}, -1, cap=2)
+    assert capped == {place(17): 2, place(18): 4} and stopped == 4  # the rest at the next step
+    assert chain.adoptable(c, run, archive, {"4217": 5.0}, stopped) == ({place(20): 6, place(21): 7}, 7)
 
 
 def test_floors_are_rebuilt_over_every_rows_parent_and_floor_rows_set_them():

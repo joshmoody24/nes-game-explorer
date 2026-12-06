@@ -13,7 +13,7 @@ chain steps instead of focused chunks, until the chain goes quiet; a later picku
   (14,9) saves at equal frames (48M), the archive climbed column 11 to row 8, the chain's forks to row 12.
 - Seeds: every counted pickup's save holding some of the haul joins the archive at the next step; for one holding
   none, the run's first save holding its item and the haul (stand_ins); with none, it waits. So does the run's first
-  save holding the whole haul in each room new to the archive (adoptable): the run's chunks explore too.
+  save holding the whole haul at each place new to the archive (adoptable): the run's chunks explore too.
 - Merge back: the step's first save in each room new to the archive joins the run (with its whole route and state), as
   do its pickups' saves and a save that passed the run's goal; its tally joins the run's (hoard.merged).
 - Stop: `patience` steps (run.py's chain_patience) running without rooms new to the archive; a new pickup revives it,
@@ -30,6 +30,7 @@ import pickle
 import subprocess
 import sys
 import zlib
+from collections import Counter
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -132,20 +133,27 @@ def stand_ins(connection, run, pickups, haul):
     return found
 
 
-def adoptable(connection, run, archive, haul, after_row):
-    """The run's live saves (row > after_row) holding the whole haul in rooms the archive has no save in: ({room: its
-    first such row}, the last row looked at). The run's own chunks find rooms too (gen16's reached (29,9) in front of
-    Kraid's door; its archive, (29,11)), and with the haul they're the archive's to go on from."""
-    known = rooms(p for (p,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,)))
+ADOPT_PER_STEP = 10_000  # a first scan of a long run mustn't flood the archive's budget: the rest waits for the next steps
+
+
+def adoptable(connection, run, archive, haul, after_row, cap=ADOPT_PER_STEP):
+    """The run's live saves (row > after_row) holding the whole haul at places the archive has no save at: ({place:
+    its first such row}, the last row looked at), at most cap of them. The run's own chunks go places too, and with
+    the haul they're the archive's to go on from: gen16's main run had 147 saves holding 5 missiles inside Kraid's room,
+    where its archive had none. By room (the dead-reckoned room key) none were adopted: the archive knew that room's
+    screens from next door, and its own saves there stood away from the door."""
+    known = {p for (p,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,))}
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     first, last = {}, after_row
     for row, place, hoarding, blob in connection.execute(
             "SELECT s.row, s.place, s.hoarding, s.supplies FROM saves s JOIN states t USING (run, row) WHERE s.run = ? AND s.row > ? ORDER BY s.row",
             (run, after_row)):
-        last = row
         held = hoard.held(lists.get(hoarding, ""), blob)
-        if all((held.get(b) or 0) >= amount for b, amount in haul.items()) and (room := room_of(ast.literal_eval(place))) not in known:
-            first.setdefault(room, row)
+        if all((held.get(b) or 0) >= amount for b, amount in haul.items()) and place not in known and place not in first:
+            if len(first) == cap:
+                break
+            first[place] = row
+        last = row
     return first, last
 
 
@@ -322,7 +330,7 @@ class Step:
         at for adoptable ones (heads), quiet streak, the pickups it seeded."""
         facts.append(self.connection, "chain_steps", {
             "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps([archive])],
-            "heads": [json.dumps({"hold": hold, "scanned": scanned})],
+            "heads": [json.dumps({"hold": hold, "scanned places": scanned})],
             "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end], "quiet": [json.dumps(quiet)],
             "pickups": [json.dumps(seeded)]})
 
@@ -344,7 +352,7 @@ class Step:
             with c:
                 self.haul_changed(archive, state.hold, hold)
         last = c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone()
-        scanned_before = json.loads(last[0]).get("scanned", -1) if last else -1
+        scanned_before = json.loads(last[0]).get("scanned places", -1) if last else -1
         adopted, scanned = adoptable(c, self.run, archive, haul, scanned_before)
         archive_tally = facts.tally(c, archive)
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
@@ -395,7 +403,10 @@ class Step:
                 c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", label)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
             self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeds), scanned)
-        return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "pickups waiting": waiting,
+        areas = Counter(area for (area,) in c.execute(
+            f"SELECT area FROM labels WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (self.run, *adopted.values()))) if adopted else {}
+        return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "adopted per area": dict(areas),
+                "pickups waiting": waiting,
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames,
