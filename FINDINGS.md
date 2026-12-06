@@ -3101,3 +3101,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   nearly dead (92% of armed col-13 fork saves under 10 energy, but armed tries die about as often as unarmed); no
   missile-eating enemies in the shaft (5% of steps lose one). Acting on: an armed chain-step test from gen13 save
   642021 before relaunch, plus a warning when a head after step 0 holds none of an acquired ammo byte.
+- **Audit (Dec 5 late; design of chain-v3 9ad981f).** A chain step uses ~30 concepts, and it braids two ideas
+  together: depth-first forks from a pickup (useful for every item) and carrying ammo (only matters when a pickup
+  raised a byte that goes down). Real bug: a junk new-bit pickup (slot shuffle 4233=75) still restarts the chain at
+  step 0 and throws away every head. Acting on: one chain per run (a new pickup adds a head); an explicit --fork
+  flag; delete spent_like (tuned to the bad-merge 0.942) and kept(); move ~35 log-only lines out of the step; rename
+  the second Chain class. Cheap races first: farthest-point heads on screen position vs the 4 axes plus spread
+  heads; one shared fork archive vs 16 single-head forks. Counting armed holders' new rooms in the main explorer
+  alone is unlikely to work (gen13 kept 4,288 armed saves at the bottom of the shaft and never climbed); the fresh,
+  small fork archive is what does the work.
