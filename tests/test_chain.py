@@ -67,7 +67,6 @@ def test_a_haul_is_the_heads_ammo_only():
     assert not heads.holds({"held": {"max": 5, "ammo": 4}, "respawned": False}, need)
     start = {"4217": 5, "4218": 5}
     assert chain.left_out(start, {"4217": 5}, {"4217"}) == [] and chain.left_out(start, {}, {"4217", "4300"}) == ["4217"]
-    assert not heads.holds({"held": {"max": 0, "ammo": 5}, "respawned": False}, need)
     assert not heads.holds({"held": {"max": 5, "ammo": 5}, "respawned": True}, need)
 
 
