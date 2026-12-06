@@ -389,7 +389,7 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
     archive = facts.new_run(c, "its archive", parent_run=run)
     with c:
         facts.append(c, "saves", {"run": [archive], "row": [0]})
-    step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0)
+    step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", f"identity-{os.getpid()}/s00", 0)
     assert step(chain.ChainState(3, archive, "4217=5", 2, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
     resumed = []
     monkeypatch.setattr(chain.Step, "explore", lambda self, a, hold: resumed.append((a, hold)) or False)
@@ -397,3 +397,4 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
         step(chain.ChainState(3, archive, "4217=5", 0, []), {"4217": 5.0, "4219": 1.0})
     assert resumed == [(archive, "4217=5,4219=1")]
     assert c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone() == (1,)
+    step.crashed_before.unlink()
