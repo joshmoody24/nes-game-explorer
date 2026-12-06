@@ -822,15 +822,17 @@ def holds(memory, hold):
     return all(memory[byte] >= amount for byte, amount in hold.items())
 
 
-def kept_holding(memory, hold, parent_memory, known_room, parent_room):
-    """Whether a run holding hold (--hold) keeps a found save: it holds hold, or it spent some to reach a room the
-    archive hasn't seen (a red door takes 5 missiles: a lineage holding 5 could never keep a save past one). Inside its
-    parent's room a save is held only to what its parent held, up to hold, so a lineage that spent can go on there; in
-    any other known room it needs the full hold. Held to what they held everywhere, spent lineages wandered gen16's
-    known rooms: from its door frontier none passed the red door in 28M frames, against 318 saves past it, the first
-    at 0.54M, held to the full hold outside the room they spent in."""
+def kept_holding(memory, hold, parent_memory, crossed_door, parent_room):
+    """Whether a run holding hold (--hold) keeps a found save: it holds hold, or it spent some and then crossed a door
+    (explorers.DoorWatch) on the same try: a red door takes 5 missiles, so a lineage holding 5 could never keep a save
+    past one. Inside its parent's room a save is held only to what its parent held, up to hold, so a lineage that spent
+    can go on there; in any other room it needs the full hold. Held to what they held everywhere, spent lineages wandered
+    gen16's known rooms (none past the red door in 28M frames from its door frontier; 318 saves past it held to the
+    full hold outside their room). The escape was a room new to the archive by dead-reckoned screens, which was wrong
+    both ways: offline on gen16's saves, 0 of the 8 that spent walking into Kraid's room would have been kept, against
+    4 with a door crossing, which lets through 12 of 150 of the main run's other spends."""
     floor = hold if parent_memory is None or not parent_room else {b: min(amount, parent_memory[b]) for b, amount in hold.items()}
-    return holds(memory, floor) or not known_room
+    return holds(memory, floor) or crossed_door
 
 
 def floored(hold, floor):
@@ -1063,6 +1065,7 @@ def main():
     args, settings = parse_arguments()
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     hold = {int(byte): float(amount) for byte, _, amount in (item.partition("=") for item in args.hold.split(",") if item)}
+    settings = dataclasses.replace(settings, watch_doors=bool(hold))
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
@@ -1209,9 +1212,14 @@ def main():
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
                     parent_place = archive.places[segment.start]
-                    if hold and not kept_holding(emulator.memory(state), floored(hold, floors.get(segment.start)), parent_memory, room_of(place) in archive.room_order,
+                    step_of_save = None if start_path is None else length - archive.routes.length[start_path] - 1
+                    crossed = step_of_save is not None and any(d <= step_of_save for d in segment.door_steps or ())
+                    need = floored(hold, floors.get(segment.start)) if hold else None
+                    if hold and not kept_holding(emulator.memory(state), need, parent_memory, crossed,
                                                  parent_place is not None and room_of(parent_place) == room_of(place)):
                         continue
+                    # Spent below its lineage's floor and crossed a door: the lineage goes on from what it holds now.
+                    spent_floor = floored(hold, {b: int(emulator.memory(state)[b]) for b in hold}) if hold and not holds(emulator.memory(state), need) else None
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
@@ -1224,7 +1232,10 @@ def main():
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
                         rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
                     if outcomes[-1]:
-                        if segment.start in floors:
+                        if spent_floor is not None:
+                            floors[len(archive.places) - 1] = spent_floor
+                            journal.floor(archive.rows[-1], spent_floor)
+                        elif segment.start in floors:
                             floors[len(archive.places) - 1] = floors[segment.start]
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))

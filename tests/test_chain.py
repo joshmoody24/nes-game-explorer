@@ -261,8 +261,9 @@ def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
     assert not go_explore.holds(memory, {4217: 5}) and go_explore.holds(memory, {})
 
 
-def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_in_its_room_or_in_a_new_room(tmp_path):
-    """A chain fork runs with --hold set to its head's need. Energy's tens byte here: hits spend it."""
+def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_in_its_room_or_past_a_door(tmp_path):
+    """A chain's archive runs with --hold set to the haul. Energy's tens byte here: hits spend it. A save below its floor
+    is kept only past a door, and then sets its lineage's floor (a floors row)."""
     import ast
     from places import room_of
     byte = 0x107
@@ -276,31 +277,46 @@ def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_
     states.use(c)
     run = facts.run_named(c, name)
     memory = {row: emulator.memory(states.unpack(s)) for row, s in c.execute("SELECT row, state FROM states WHERE run = ?", (run,))}
-    rooms, checked = set(), 0
+    floored = {row for (row,) in c.execute("SELECT row FROM floors WHERE run = ?", (run,))}
     saves = {row: (parent, room_of(ast.literal_eval(place))) for row, parent, place in c.execute("SELECT row, parent, place FROM saves WHERE run = ? ORDER BY row", (run,))}
+    checked = 0
     for row, (parent, room) in saves.items():
-        if row in memory and parent in memory and room in rooms:
+        if row in memory and parent in memory and parent not in floored and row not in floored:
             floor = min(start, memory[parent][byte]) if saves[parent][1] == room else start
             assert memory[row][byte] >= floor, (row, parent)
             checked += 1
-        rooms.add(room)
     assert checked > 10
     shutil.rmtree(f"runs/{name}", ignore_errors=True)
     chain.emulator.cache_clear()
 
 
-def test_a_save_below_the_need_is_kept_only_in_a_new_room():
+def test_a_save_below_the_need_is_kept_only_past_a_door():
     """A red door takes 5 missiles: a lineage holding 5 could never keep a save past one."""
     import go_explore
     memory = lambda missiles: np.array([0] * 4217 + [missiles])
-    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(5), True, True)
-    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(5), True, True)
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(5), False, False)  # past the door
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), True, True)  # its children, in its room: held to what it holds
-    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(0), True, False)  # ... elsewhere: to the full need
-    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), False, False)  # ... unless the room is new
-    assert not go_explore.kept_holding(memory(2), {4217: 5}, memory(3), True, True)
-    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(9), True, False)  # spending above the need
+    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(5), False, True)
+    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(5), False, True)
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(5), True, False)  # past the door
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), False, True)  # its children, in its room: held to what it holds
+    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(0), False, False)  # ... elsewhere: to the full need
+    assert not go_explore.kept_holding(memory(2), {4217: 5}, memory(3), False, True)
+    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(9), False, False)  # spending above the need
+
+
+def test_a_door_is_a_camera_move_the_game_makes_ignoring_input_for_over_half_a_screen():
+    """Metroid's doors scroll the picture smoothly, so no camera jump (room_load) shows them."""
+    import explorers
+    probes = []
+    probe = lambda answer: lambda: probes.append(answer) or answer
+    door = explorers.DoorWatch()
+    for step in range(20):  # 8 px a step: probed once at 64 px, counted past 128
+        door.see(step, (8, 0), probe((2, True)))
+    assert door.steps == [16] and len(probes) == 1
+    walk = explorers.DoorWatch()
+    for step in range(40):
+        walk.see(step, (2, 0) if step % 10 else (0, 0), probe((150, True)))  # play: input matters; stops break the move
+    assert walk.steps == []
+
 
 
 def test_one_chain_per_run_quiet_after_patience_and_revived_by_a_pickup(tmp_path):

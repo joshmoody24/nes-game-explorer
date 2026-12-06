@@ -38,6 +38,7 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 50
+    watch_doors: bool = False  # find door crossings (DoorWatch): a run holding a haul (go_explore --hold) needs them; probes cost frames
     macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
@@ -244,6 +245,7 @@ class Segment:
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
+    door_steps: list = None  # the steps at which a door crossing ended (DoorWatch)
 
 
 def supplies(memory, settings):
@@ -381,6 +383,34 @@ def probe_input(emulator, state):
     return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
 
 
+DOOR_PROBE_AFTER = 64  # pixels of one unbroken camera move before it's probed for a door (play scrolls too; probing costs 8 steps)
+
+
+class DoorWatch:
+    """Door crossings: a camera move the game makes while it ignores input (probe_input: a door's scroll, an elevator)
+    that adds up to more than half a screen. One unbroken camera move is probed once, after DOOR_PROBE_AFTER pixels.
+    The room key a chain's hold used for "spent to open something" (a room new to the archive) was dead-reckoned screens:
+    too fine in the red door's corridor, too coarse at Kraid's door, where the archive kept no save inside."""
+
+    def __init__(self):
+        self.steps, self.moved, self.probed, self.door, self.counted = [], [0, 0], False, False, False
+
+    def see(self, step, delta, probe):
+        """delta: the camera's move this step (pixels, x and y); probe(): (apart, moved) as probe_input. Whether it probed."""
+        if not any(delta):
+            self.moved, self.probed, self.door, self.counted = [0, 0], False, False, False
+            return False
+        self.moved = [m + abs(d) for m, d in zip(self.moved, delta)]
+        probed = False
+        if not self.probed and max(self.moved) >= DOOR_PROBE_AFTER:
+            apart, moved = probe()
+            self.probed, self.door, probed = True, apart <= FROZEN_DIFF and moved, True
+        if self.door and not self.counted and (self.moved[0] > SCREEN_SIZE[0] // 2 or self.moved[1] > SCREEN_SIZE[1] // 2):
+            self.steps.append(step)
+            self.counted = True
+        return probed
+
+
 def frozen(emulator, state):
     """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
     44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
@@ -417,6 +447,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
+    doors = DoorWatch()
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -506,6 +537,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
+            delta = [(s - q + r // 2) % r - r // 2 for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE)]
+            if settings.watch_doors and doors.see(step, delta, lambda: probe_input(emulator, state)):
+                probe_frames += PROBE_FRAMES
             position = moved(position, previous_scroll, scroll, scroll_block(settings))
             still = still + 1 if scroll == previous_scroll else 0
             settled = False
@@ -596,6 +630,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.anchors = new_anchors
     segment.acquired = acquired
     segment.respawned_at = respawned_at
+    segment.door_steps = doors.steps
     return segment
 
 
