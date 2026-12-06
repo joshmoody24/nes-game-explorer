@@ -3163,3 +3163,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   definitions of carried (an empty-haul step could tag rooms "" and poison later counts); ammo isn't sticky; a
   pickup whose forks always crash can cycle under a supervisor. "Holds the haul" is written 4 ways, and the freeze
   grouping 3 ways. All sent for fixing; gen15 switches at a step boundary.
+- **Door climbers vs stalled armed saves (Dec 6, offline on gen14/gen15).** The unarmed lineages that reach the red
+  door take (14,9) -> (14,10) -> (14,11) -> up column 11 -> row 5 -> (5,8). gen15 needed 83M frames from (14,10) to the
+  door; gen14 needed 460M. No armed save has ever crossed (14,10) -> (14,11). Missiles are lost at (14,9) -> (14,10):
+  only 25% of crossings keep >= 5, against 90-99% elsewhere, and every holder that reached column 11 had fewer than 5.
+  Armed saves are 10-100x fewer at these rooms and never sit in the spots the exits are crossed from. Tries per save
+  are equal (not attention); the missile toggle ($010E) is off in 97% of armed saves (not mode); energy is partly
+  involved. Next: chain forks keep only saves that still hold the haul (novelty in armed space), and a bigger or
+  persistent fork budget; probes from gen15's armed (14,9) saves, with the oracle-head baseline as the best case.
