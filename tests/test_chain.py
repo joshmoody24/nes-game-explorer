@@ -452,20 +452,40 @@ def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
     assert not go_explore.holds(memory, {4217: 5}) and go_explore.holds(memory, {})
 
 
-def test_a_run_holding_bytes_keeps_only_saves_that_hold_them(tmp_path):
-    """A chain fork runs with --hold set to its head's need: every save it keeps holds it."""
-    from metroid import MAP_X
+def test_a_run_holding_bytes_keeps_only_saves_that_hold_what_their_parent_held_or_open_a_new_room(tmp_path):
+    """A chain fork runs with --hold set to its head's need. Energy's tens byte here: hits spend it."""
+    import ast
+    from places import room_of
+    byte = 0x107
     name = f"hold-test-{os.getpid()}"
     shutil.rmtree(f"runs/{name}", ignore_errors=True)
     emulator = chain.emulator()
-    start = emulator.memory(open("cache/power-on.state", "rb").read())[MAP_X]
+    start = emulator.memory(open("cache/power-on.state", "rb").read())[byte]
     subprocess.run(["python", "-u", "go_explore.py", name, "--minutes", "1", "--max-frames", "150000", "--workers", "2", "--start-state",
-                    "cache/power-on.state", "--seed", "1", "--hold", f"{MAP_X}={start}", "--purpose", "hold test"], check=True, capture_output=True)
+                    "cache/power-on.state", "--seed", "1", "--hold", f"{byte}={start}", "--purpose", "hold test"], check=True, capture_output=True)
     c = facts.connect()
     states.use(c)
     run = facts.run_named(c, name)
-    kept = [states.unpack(s) for (s,) in c.execute("SELECT state FROM states WHERE run = ?", (run,))]
-    assert len(kept) > 1 and all(emulator.memory(s)[MAP_X] >= start for s in kept)
-    assert any(emulator.memory(s)[MAP_X] > start for s in kept)  # it went somewhere, to the side it may
+    memory = {row: emulator.memory(states.unpack(s)) for row, s in c.execute("SELECT row, state FROM states WHERE run = ?", (run,))}
+    rooms, checked = set(), 0
+    for row, parent, place in c.execute("SELECT row, parent, place FROM saves WHERE run = ? ORDER BY row", (run,)):
+        room = room_of(ast.literal_eval(place))
+        if row in memory and parent in memory and room in rooms:
+            assert memory[row][byte] >= min(start, memory[parent][byte]), (row, parent)
+            checked += 1
+        rooms.add(room)
+    assert checked > 10
     shutil.rmtree(f"runs/{name}", ignore_errors=True)
     chain.emulator.cache_clear()
+
+
+def test_a_save_below_the_need_is_kept_only_in_a_new_room():
+    """A red door takes 5 missiles: a lineage holding 5 could never keep a save past one."""
+    import go_explore
+    memory = lambda missiles: np.array([0] * 4217 + [missiles])
+    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(5), True)
+    assert not go_explore.kept_holding(memory(0), {4217: 5}, memory(5), True)
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(5), False)  # past the door
+    assert go_explore.kept_holding(memory(0), {4217: 5}, memory(0), True)  # its children: held to what it holds
+    assert not go_explore.kept_holding(memory(2), {4217: 5}, memory(3), True)
+    assert go_explore.kept_holding(memory(5), {4217: 5}, memory(9), True)  # spending above the need

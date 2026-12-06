@@ -739,6 +739,14 @@ def holds(memory, hold):
     return all(memory[byte] >= amount for byte, amount in hold.items())
 
 
+def kept_holding(memory, hold, parent_memory, known_room):
+    """Whether a run holding hold (--hold) keeps a found save: it holds what its parent held of hold, up to hold, or it
+    spent some to reach a room the archive hasn't seen (a red door takes 5 missiles: a lineage holding 5 could never
+    keep a save past one). Its own children are then held to what it holds."""
+    floor = hold if parent_memory is None else {b: min(amount, parent_memory[b]) for b, amount in hold.items()}
+    return holds(memory, floor) or not known_room
+
+
 def stored_supplies(save):
     return tuple(np.frombuffer(save["supplies"], "<f8").tolist())
 
@@ -829,8 +837,9 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
-    parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) "
-                        "isn't kept, so the run explores only where it still holds them (a chain fork carrying a haul)")
+    parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
+                        "parent did, up to amount, isn't kept unless its room is new (kept_holding): the run explores where it "
+                        "still holds them (a chain fork carrying a haul)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (chain.py, forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
@@ -1107,7 +1116,7 @@ def main():
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 for place, (state, length, held, position, look) in segment.found.items():
-                    if hold and not holds(emulator.memory(state), hold):
+                    if hold and not kept_holding(emulator.memory(state), hold, parent_memory, room_of(place) in archive.room_order):
                         continue
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)

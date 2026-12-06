@@ -5,6 +5,7 @@ frames at which a save holding 5 missiles first stood in each route cell (gradin
 
 Usage: python -m checks.persistent_race <exported facts> chain <steps> <frames per fork> [row]
        python -m checks.persistent_race <exported facts> persistent <steps> <frames per step> [row]
+       python -m checks.persistent_race <persistent arm's facts> resume <steps> <frames per step>
 """
 import json
 import os
@@ -18,14 +19,14 @@ from checks.oracle_red_door import BRINSTAR, HAUL, MISSILES, ROUTE, labelled_for
 SETTINGS = {"flags": [], "start_state": "cache/power-on.state", "goal": "escape", "fade_power": 1, "chain_forks": 16, "chain_parallel": 16}
 
 
-def first_reached(c, run, frames_before=0, scale=1):
-    """{route cell: the frames (frames_before + scale x found at) its first save there holding the haul was found}."""
+def first_reached(c, run, frames_before=0, scale=1, least=HAUL):
+    """{route cell: the frames (frames_before + scale x found at) its first save there holding least missiles was found}."""
     import hoard
     lists = dict(c.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     reached = {}
     for found, hoarding, blob, area, y, x in c.execute(
             "SELECT s.found_at_frames, s.hoarding, s.supplies, l.area, l.map_y, l.map_x FROM saves s JOIN labels l USING (run, row) WHERE s.run = ?", (run,)):
-        if area == BRINSTAR and (y, x) in ROUTE and (hoard.held(lists.get(hoarding, ""), blob).get(MISSILES) or 0) >= HAUL:
+        if area == BRINSTAR and (y, x) in ROUTE and (hoard.held(lists.get(hoarding, ""), blob).get(MISSILES) or 0) >= least:
             at = frames_before + scale * (found or 0)
             reached[(y, x)] = min(reached.get((y, x), at), at)
     return reached
@@ -82,7 +83,25 @@ def persistent_arm(path, steps, frames, row):
     shutil.rmtree("runs/race-persistent", ignore_errors=True)
 
 
+def resume_arm(path, steps, frames, _):
+    """More steps of persistent_arm's archive (its facts in path), from where it stopped."""
+    import facts
+    from run import go_explore_command
+    c = facts.connect(path)
+    archive = facts.run_named(c, "race-persistent")
+    done = c.execute("SELECT max(chunk) FROM saves WHERE run = ?", (archive,)).fetchone()[0] + 1
+    started, before = time.time(), facts.frames_so_far(c, archive)
+    for k in range(done, done + steps):
+        command = go_explore_command(SETTINGS, f"race-persistent/c{k:02}", k, archive, 0, "--resume", str(archive), "--chunk", str(k),
+                                     "--workers", "16", "--max-frames", str(int(frames)), "--minutes", "60", "--hold", f"{MISSILES}={HAUL}")
+        subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
+        frames_now = facts.frames_so_far(c, archive)
+        report(f"resumed (from {before / 1e6:.0f}M), holding {HAUL}", first_reached(c, archive), frames_now, started)
+        report(f"resumed (from {before / 1e6:.0f}M), any missiles", first_reached(c, archive, least=0), frames_now, started)
+    shutil.rmtree("runs/race-persistent", ignore_errors=True)
+
+
 if __name__ == "__main__":
     os.environ["EXPLORER_FACTS"] = sys.argv[1]
-    arm = {"chain": chain_arm, "persistent": persistent_arm}[sys.argv[2]]
+    arm = {"chain": chain_arm, "persistent": persistent_arm, "resume": resume_arm}[sys.argv[2]]
     arm(sys.argv[1], int(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else 0)
