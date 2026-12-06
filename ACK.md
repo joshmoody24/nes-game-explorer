@@ -106,3 +106,6 @@ move to the bottom with the date.
     rooms at chunk 0, the shaft coin flip).
 - Dec 4: relearn the hoard list every 250 frames per place (was 50).
 - Dec 4: no bespoke height heuristic from nudges (Josh's call).
+- **(Dec 5) Parked: "room x ammo" places.** Audit idea: count a room as new when a save holding a listed spendable at
+  its run-best amount first reaches it, so the main explorer itself chases armed climbs (no chain). Parked behind the
+  chain-v3 relaunch; first cheap check = how many (room, >=5 missiles) cells gen13 chunk 0 + forks would have found.
