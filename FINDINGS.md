@@ -3219,3 +3219,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   any other known room needs the full 5 again. Probe from 2,000 near-door saves, 28M frames per arm: (5,7) reached
   at 0.54M with the rule (318 saves), never without; new cells elsewhere 63 vs 59. Going into chain-v4, with the
   haul bytes pinned on the archive's hoard list.
+- **Audit (Dec 6 ~06:50; gen16 beyond the red door).** gen16 holds Morph Ball, Bombs, Long Beam, 2 tanks and missile
+  capacity 15, and covers 206 rooms (Brinstar 103, Norfair 29, Kraid's area 74). But Bombs and the Long Beam sit on
+  different lineages. The next wall is Kraid's door: the ROM gives Kraid's room (29,8) a red 5-missile door. The
+  main run reached (29,9) in front of it, but holding 0-4 missiles; the archive (all holding 5) stopped at (29,11),
+  with energy at most about 10. Kraid's room is a dead end behind a red door, so under the floor rule a killer needs
+  about 15 missiles to leave. Health: main resume 7.9 GB / 161 s at 665K saves, archive 5.1 GB; anon memory grows
+  about 1.5-2 GB per cycle, so it binds in about 6-8 h; disk is fine (11 GB used). Acting on: a Kraid door probe, a
+  two-way join (the archive adopts main saves holding the haul), the floor resetting after acquisitions, and a
+  memory guard that stops at a step boundary. Track "most items on one save" as the progress measure.
