@@ -930,7 +930,11 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep_more = ",".join(hoard.learn(archive.tally, hoard.acquired(archive.tally, acquired)))
+    keep = hoard.acquired(archive.tally, acquired)
+    keep_more = ",".join(hoard.learn(archive.tally, keep))
+    if rescued := keep - {int(b) for b in hoard.learn(archive.tally)}:
+        print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
+              file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
     left = leaving(archive.hoarded, keep_more, archive.tally, acquired)
     if left:
