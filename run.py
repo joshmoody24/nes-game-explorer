@@ -19,12 +19,12 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chain_keep_saves the chain archive's saves keeping their states at each resume (go_explore --keep-saves; default 100000)
     chain_patience   chain steps finding no rooms new to its archive before the chain stops (default 2)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
-Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
-MEMORY_LIMIT_GB the run stops there (exit 0: tools/supervise doesn't restart it).
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     goal             a bench.py wall: when a chunk passes it, render the final video and stop
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
+Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
+MEMORY_LIMIT_GB the run stops there (exit 0: tools/supervise doesn't restart it).
 The run's own state (the stall generation, its facts run id) is kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN, fNN) only keeps small files (metrics, the furthest save, the goal's steps).

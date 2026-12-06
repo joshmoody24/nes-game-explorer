@@ -40,6 +40,8 @@ chain_steps   one per step of the run's chain (chain.py): the step's number, its
               (pickups). Before chain-v4 forks, heads and quiet held a step's forks, next heads and per-direction streaks.
 chain_reached chain-v3's: the places its forks' holders reached, with the haul bytes they held; no longer written.
 chunk_codes   the code (short git SHA) each of a run's chunks and chain steps ran (run.py).
+floors        a lineage floor set on a save of a chain's archive (go_explore --hold): what a seed held of the haul when it
+              joined, or what a save held of a new ammo byte when the haul changed; passed down to the saves below it.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -87,6 +89,7 @@ TABLES = {
                      "at_frames": "INTEGER", "counts": "INTEGER", "ammo": "INTEGER"},
     "chain_reached": {"run": "INTEGER", "haul": "TEXT", "place": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT"},
+    "floors": {"run": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "amount": "REAL"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
                     "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT", "pickups": "TEXT",
                     "new_rooms": "INTEGER"},

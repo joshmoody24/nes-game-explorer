@@ -28,6 +28,11 @@ def entries(keep_more):
     return [e for e in keep_more.split(",") if e and e != "none"]
 
 
+def scales(keep_more):
+    """{byte (int): scale} of a hoard list's entries, in list order: a supplies value times its scale is the byte's memory value."""
+    return {int(b): float(scale or 1) for b, _, scale in (e.partition(":") for e in entries(keep_more))}
+
+
 def listed(keep_more):
     """A hoard list's bytes, as the texts supplies are keyed by."""
     return [e.partition(":")[0] for e in entries(keep_more)]

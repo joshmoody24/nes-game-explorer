@@ -72,6 +72,7 @@ class Archive:
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     supplies: list = field(default_factory=list)  # see explorers.supplies
+    floors: dict = field(default_factory=dict)  # index -> floor of its lineage under --hold (lineage_floors), where it has one
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     deaths: Column = field(default_factory=Column)  # segments started from each visit that ended in game over
     productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
@@ -597,7 +598,7 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, fork=False
             archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
 
 
-def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, fork=None, keep_saves=KEEP_SAVES):
+def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, fork=None, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
     """
     A run's archive rebuilt from its facts (facts.py), as resumed_archive rebuilds one from a checkpoint: its live saves
     offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
@@ -607,104 +608,144 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     hold live saves (a focused chunk, run.py); the other live saves are known without a state, not retired (finding
     their places again isn't new).
     fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
+    hold (--hold): the archive's floors (archive.floors, lineage_floors) are rebuilt over every row's parent, so a
+    retired ancestor doesn't cut a live lineage off its floor.
+    keep_from: rows from this one on keep their state whatever the budget, as do (with hold) acquiring saves: a chain
+    step's fresh seeds and adopted saves are its archive's newest rows, and pruning them at the resume meant to explore
+    them would waste them.
+    Rows other than the live ones are only read as a few numbers each, in arrays by row: most rows are visits a later
+    one beat at the same place (gen16's archive: 5.93M rows, 446K places), and whole rows grew a resume ~0.8 GB a step.
     """
     query = lambda sql: connection.execute(sql, (run,)).fetchall()
     hoardings = dict(query("SELECT id, list FROM hoardings WHERE run = ?"))
     current = hoardings[max(hoardings)] if hoardings else settings.keep_more
-    cursor = connection.cursor()
-    cursor.row_factory = sqlite3.Row
-    # Every row but without its blobs (supplies, tail): most rows are visits a later one beat at the same place
-    # (gen16's archive: 5.93M rows, 446K places), and loading them all whole grew a resume ~0.8 GB per chain step.
-    saves = {s["row"]: s for s in cursor.execute(
-        "SELECT row, parent, replaces, generation, route_from, hoarding, look, style, found_at_frames, x, y, respawned, place, "
-        "length(tail) AS tail_length FROM saves WHERE run = ? ORDER BY row", (run,))}
+    size = connection.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run,)).fetchone()[0]
+    exists = np.zeros(size, bool)
+    parent, replaces, route_from = (np.full(size, -1, np.int64) for _ in range(3))
+    found_at = np.full(size, np.inf)
+    lengths = np.zeros(size, np.int64)
+    place_id = np.full(size, -1, np.int64)
+    places, place_index = [], {}
+    order, activity = {}, 0  # rooms by latest activity, as offer orders them: a room moves to the end at each new map place
+    for row, p, r, f, tail_length, found, text in connection.execute(
+            "SELECT row, parent, replaces, route_from, length(tail), found_at_frames, place FROM saves WHERE run = ? ORDER BY row", (run,)):
+        if text not in place_index:
+            place_index[text] = len(places)
+            places.append(ast.literal_eval(text))
+        exists[row], place_id[row] = True, place_index[text]
+        parent[row], replaces[row], route_from[row] = (-1 if v is None else v for v in (p, r, f))
+        found_at[row] = math.inf if found is None else found
+        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail_length is None else (lengths[f] if f is not None else 0) + tail_length)
+        p = places[place_index[text]]
+        if r is None and not is_record(p):
+            activity += 1
+            order.pop(room_of(p), None)
+            order[room_of(p)] = activity
+    place_of = lambda row: places[place_id[row]]
+    retired, with_state = np.zeros(size, bool), np.zeros(size, bool)
+    for (row,) in connection.execute("SELECT row FROM retirements WHERE run = ?", (run,)):
+        retired[row] = True
+    for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (run,)):
+        if row < size:
+            with_state[row] = True
     blob = lambda column, row: connection.execute(f"SELECT {column} FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
     supplies_of = lambda row: tuple(np.frombuffer(blob("supplies", row), "<f8").tolist())
-    parsed = {}
-
-    def parse(text):  # one tuple per place, not per row
-        if text not in parsed:
-            parsed[text] = ast.literal_eval(text)
-        return parsed[text]
-    place = {row: parse(s["place"]) for row, s in saves.items()}
-    retired = {row for row, in query("SELECT row FROM retirements WHERE run = ?")}
-    with_state = {row for row, in query("SELECT row FROM states WHERE run = ?")}
     if settings.inventory_bytes:
-        place = with_inventory(place, saves, supplies_of, with_state, hoardings, connection, run, settings, emulator)
-    candidates = [row for row in saves if row not in retired and row in with_state]
-
-    # Attention history: per save, its tries (how many; when each finished one ended, whether it found new places,
-    # whether it died) and its children by row.
-    chosen, ended, children = Counter(), {}, {}
-    for start, end, new_places, died in query("SELECT start, frames_at_end, new_places, died FROM tries WHERE run = ?"):
-        chosen[start] += 1
-        if end is not None:
-            ended.setdefault(start, []).append((end, new_places > 0, bool(died)))
-    for row, s in saves.items():
-        if s["parent"] is not None:
-            children.setdefault(s["parent"], []).append(row)
-
-    def counts(j, found_at=math.inf, row=math.inf):
-        """j's [times chosen, children, productive tries, deaths] before a save found at found_at (frames) and row.
-        A retired save is never chosen again, but tries already under way from it still end and find saves."""
-        ends = [e for e in ended.get(j, []) if e[0] < found_at]
-        return [chosen[j], bisect_left(children.get(j, []), row), sum(e[1] for e in ends), sum(e[2] for e in ends)]
-
-    inherited, history = {}, {}
-    for row, s in saves.items():
-        j, found_at = s["replaces"], s["found_at_frames"]
-        inherited[row] = [0] * 4 if j is None else [a + b for a, b in zip(counts(j, math.inf if found_at is None else found_at, row), inherited[j])]
-        history[row] = [a + b for a, b in zip(counts(row), inherited[row])]
-
-    # Rooms by latest activity, as offer orders them: a room moves to the end at each new map place found there.
-    order, activity = {}, 0
-    for row, s in saves.items():
-        if s["replaces"] is None and not is_record(place[row]):
-            activity += 1
-            order.pop(room_of(place[row]), None)
-            order[room_of(place[row])] = activity
+        hoarding_of = dict(query("SELECT row, hoarding FROM saves WHERE run = ?"))
+        extended = with_inventory({row: place_of(row) for row in np.flatnonzero(exists).tolist()}, hoarding_of, supplies_of,
+                                  set(np.flatnonzero(with_state).tolist()), hoardings, connection, run, settings, emulator)
+        index_of = {p: k for k, p in enumerate(places)}
+        for row, p in extended.items():
+            if p not in index_of:
+                index_of[p] = len(places)
+                places.append(p)
+            place_id[row] = index_of[p]
+    candidates = np.flatnonzero(exists & ~retired & with_state).tolist()
     if focus_share:
-        held = {room_of(place[row]) for row in candidates}
+        held = {room_of(place_of(row)) for row in candidates}
         rooms = [r for r in held if r not in order] + [r for r in order if r in held]  # rooms without a new place: oldest
         focused = set(rooms[int(len(rooms) * (1 - focus_share)):])
-        left_out = {row for row in candidates if room_of(place[row]) not in focused}
-        candidates = [row for row in candidates if row not in left_out]
+        candidates = [row for row in candidates if room_of(place_of(row)) in focused]
 
-    rows, candidate = list(saves), set(candidates)
-    position_of = {row: k for k, row in enumerate(rows)}
-    stateless = [place[row] for row in rows if row not in candidate]
-    kept = most_valuable([place[row] if row in candidate else None for row in rows], [saves[row]["generation"] for row in rows],
-                         [history[row][0] for row in rows], [history[row][1] for row in rows], keep_saves, stateless)
-    live = [row for row in candidates if position_of[row] in kept]
+    # Attention history, for the candidates and the saves they replaced: tries (how many; when each finished one ended,
+    # whether it found new places, whether it died) and children by row.
+    needed = set()
+    for row in candidates:
+        while row >= 0 and row not in needed:
+            needed.add(row)
+            row = int(replaces[row])
+    chosen, ended = Counter(), {}
+    for start, end, new_places, died in connection.execute("SELECT start, frames_at_end, new_places, died FROM tries WHERE run = ?", (run,)):
+        if start in needed:
+            chosen[start] += 1
+            if end is not None:
+                ended.setdefault(start, []).append((end, new_places > 0, bool(died)))
+    has_parent = np.flatnonzero(exists & (parent >= 0))
+    child_keys = np.sort(parent[has_parent] * size + has_parent)
+
+    def counts(j, found=math.inf, row=size):
+        """j's [times chosen, children, productive tries, deaths] before a save found at found (frames) and row.
+        A retired save is never chosen again, but tries already under way from it still end and find saves."""
+        ends = [e for e in ended.get(j, []) if e[0] < found]
+        children = int(np.searchsorted(child_keys, j * size + row) - np.searchsorted(child_keys, j * size))
+        return [chosen[j], children, sum(e[1] for e in ends), sum(e[2] for e in ends)]
+
+    inherited = {}
+
+    def inherited_of(row):
+        chain = []
+        while row not in inherited:
+            chain.append(row)
+            if replaces[row] < 0:
+                break
+            row = int(replaces[row])
+        for row in reversed(chain):
+            j = int(replaces[row])
+            inherited[row] = [0] * 4 if j < 0 else [a + b for a, b in zip(counts(j, found_at[row], row), inherited[j])]
+        return inherited[chain[0]] if chain else inherited[row]
+    history = {row: [a + b for a, b in zip(counts(row), inherited_of(row))] for row in candidates}
+
+    generation = {row: g for row, g in connection.execute("SELECT row, generation FROM saves WHERE run = ?", (run,)) if row in history}
+    candidate = set(candidates)
+    stateless = [place_of(row) for row in np.flatnonzero(exists).tolist() if row not in candidate]
+    kept = most_valuable([place_of(row) for row in candidates], [generation[row] for row in candidates],
+                         [history[row][0] for row in candidates], [history[row][1] for row in candidates], keep_saves, stateless)
+    always = set(np.flatnonzero(exists).tolist()[np.searchsorted(np.flatnonzero(exists), keep_from):] if keep_from is not None else [])
+    if hold:
+        always |= {row for (row,) in connection.execute("SELECT row FROM acquisitions WHERE run = ? AND row IS NOT NULL", (run,))}
+    kept |= {k for k, row in enumerate(candidates) if row in always}
+    live = [row for k, row in enumerate(candidates) if k in kept]
     live_set = set(live)
 
-    archive = Archive(states=Store(connection), run=fork or run, next_row=max(saves, default=-1) + 1)  # a fork's own saves after all of run's
+    archive = Archive(states=Store(connection), run=fork or run, next_row=size)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = facts.tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
     for look, origin in facts.anchors(connection, run):
         adopt_anchor(archive, look, origin)
     # A save's route is its route_from's plus its tail: the live saves' routes and their beginnings.
-    needed = set()
+    routed = set()
     for row in live:
-        while row is not None and row not in needed:
-            needed.add(row)
-            row = saves[row]["route_from"]
+        while row >= 0 and row not in routed:
+            routed.add(row)
+            row = int(route_from[row])
     route_of = {}
-    for row in sorted(needed):
-        route_from, tail = saves[row]["route_from"], blob("tail", row)
+    for row in sorted(routed):
+        tail = blob("tail", row)
         if tail is not None:
-            route_of[row] = archive.routes.add(route_of[route_from] if route_from is not None else ROOT, tail)
+            route_of[row] = archive.routes.add(route_of[int(route_from[row])] if route_from[row] >= 0 else ROOT, tail)
     settings = dataclasses.replace(settings, keep_more=current)
     archive.retired_rows += [row for row in candidates if row not in live_set]
     new_index = {}
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
     for row in live:
-        s = saves[row]
+        s = cursor.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
         state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        held = held_under(supplies_of(row), hoard.entries(hoardings.get(s["hoarding"], current)), hoard.entries(current),
-                          lambda: supplies(emulator.memory(state()), settings))
+        held = held_under(tuple(np.frombuffer(s["supplies"], "<f8").tolist()), hoard.entries(hoardings.get(s["hoarding"], current)),
+                          hoard.entries(current), lambda: supplies(emulator.memory(state()), settings))
         archive.generation = s["generation"]
         look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
-        if not archive.offer(place[row], None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
+        if not archive.offer(place_of(row), None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
                              style=s["style"], stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"])):
             archive.retired_rows.append(row)  # beaten by a save offered before it
             continue
@@ -715,24 +756,50 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
 
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
     archive.activity = max(archive.activity, activity)
-    lengths = {}
-    for row, s in saves.items():
-        route_from, tail_length = s["route_from"], s["tail_length"]
-        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail_length is None else (lengths[route_from] if route_from is not None else 0) + tail_length)
     for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
         if row not in live_set:  # streamed: one row's supplies at a time
             held = carried(tuple(np.frombuffer(supplies_blob, "<f8").tolist()), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
-            archive.remember(place[row], (held, lengths[row]))
+            archive.remember(place_of(row), (held, int(lengths[row])))
+    if hold:
+        floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings)
+        archive.floors = {i: floor_list[floor_id[row]] for row, i in new_index.items() if floor_id[row] >= 0}
     return archive
 
 
-def with_inventory(place, saves, supplies_of, with_state, hoardings, connection, run, settings, emulator):
+def rebuilt_floors(connection, run, hold, parent, exists, hoardings):
+    """The floors (lineage_floors) of the run's rows below an acquisition or a floor row (facts' floors: a chain seed,
+    a haul change), over every row's parent, so a retired ancestor doesn't cut a live lineage off: the acquiring save's
+    holding of hold (its supplies, in memory units) or the floor row's amounts, passed down. (floor id by row, -1 for
+    none; floors): an array, since nearly every row of a seeded archive has one."""
+    scales = {}
+    marked = {}
+    for row, hoarding, blob in connection.execute(
+            "SELECT s.row, s.hoarding, s.supplies FROM saves s WHERE s.run = ? AND s.row IN (SELECT row FROM acquisitions WHERE run = ? AND row IS NOT NULL)",
+            (run, run)):
+        if hoarding not in scales:
+            scales[hoarding] = {b: (k, scale) for k, (b, scale) in enumerate(hoard.scales(hoardings.get(hoarding, "")).items())}
+        values = np.frombuffer(blob, "<f8")
+        marked[row] = {b: float(values[scales[hoarding][b][0]] * scales[hoarding][b][1]) for b in hold if b in scales[hoarding]}
+    for row, byte, amount in connection.execute("SELECT row, byte, amount FROM floors WHERE run = ?", (run,)):
+        marked.setdefault(row, {})[byte] = float(amount)
+    floor_id, floors = np.full(len(exists), -1, np.int64), []
+    for row in np.flatnonzero(exists).tolist():
+        above = floor_id[parent[row]] if parent[row] >= 0 else -1
+        if row in marked:
+            floors.append(floored(hold, {**(floors[above] if above >= 0 else {}), **marked[row]}))
+            floor_id[row] = len(floors) - 1
+        else:
+            floor_id[row] = above
+    return floor_id, floors
+
+
+def with_inventory(place, hoarding_of, supplies_of, with_state, hoardings, connection, run, settings, emulator):
     """Saved scroll places extended by the inventory bytes' values (Settings.inventory_bytes) when they were saved without
     them (a run without inventory places, resumed with them): from the save's state, else its supplies when it hoarded
     those bytes, else -1 (no value is -1, so the place is never found again). Without this every place found after
     resuming was "new" (audit, Dec 4 ~23:30)."""
     state_of = lambda row: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-    any_live = next((row for row in saves if row in with_state and place[row][0] == "scroll"), None)
+    any_live = next((row for row in place if row in with_state and place[row][0] == "scroll"), None)
     if any_live is None:
         return place
     width = place_width(emulator, state_of(any_live), settings)
@@ -741,7 +808,7 @@ def with_inventory(place, saves, supplies_of, with_state, hoardings, connection,
     def values(row):
         if row in with_state:
             return inventory_part(emulator.memory(state_of(row)), settings)
-        listed = hoard.listed(hoardings.get(saves[row]["hoarding"], ""))
+        listed = hoard.listed(hoardings.get(hoarding_of[row], ""))
         held = supplies_of(row)
         return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
     return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
@@ -764,25 +831,10 @@ def kept_holding(memory, hold, parent_memory, known_room, parent_room):
 
 
 def floored(hold, floor):
-    """The hold a lineage is held to: hold, lowered to its floor (lineage_floors) where it has one."""
+    """The hold a lineage is held to: hold, lowered to its floor where it has one. A lineage's floor is what it held
+    when it acquired something (a Kraid kill with 3 missiles left mustn't need 5 to get out), when it was seeded into a
+    chain's archive, or when the haul changed (rebuilt_floors; passed down to new saves as found)."""
     return hold if floor is None else {b: min(amount, floor.get(b, amount)) for b, amount in hold.items()}
-
-
-def lineage_floors(parents, acquiring, hold):
-    """{archive index: floor ({byte: amount})} of the saves below an acquisition: the acquiring save's holding of hold
-    (acquiring: {index: {byte: amount}}) becomes its lineage's floor, so a lineage that spent its haul on what it
-    acquired (Kraid, with 3 missiles left) isn't held to the full hold for good. parents: each save's parent index."""
-    floors = {}
-    for i, parent in enumerate(parents):
-        if i in acquiring:
-            floors[i] = floored(hold, acquiring[i])
-        elif parent in floors:
-            floors[i] = floors[parent]
-    return floors
-
-
-def stored_supplies(save):
-    return tuple(np.frombuffer(save["supplies"], "<f8").tolist())
 
 
 def held_under(held, old, new, read):
@@ -871,6 +923,7 @@ def parse_arguments():
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
+    parser.add_argument("--keep-from", type=int, help="on resume from the facts, saves from this row on keep their states whatever --keep-saves says (a chain step's fresh seeds)")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
     parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
                         "parent did (in its parent's room) or than amount (elsewhere) isn't kept unless its room is new (kept_holding): the run explores where it "
@@ -1048,7 +1101,7 @@ def main():
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share, keep_saves=args.keep_saves,
+        archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share, keep_saves=args.keep_saves, hold=hold, keep_from=args.keep_from,
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
                                    fork=args.fork))
@@ -1128,14 +1181,7 @@ def main():
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
     sources = list(dict.fromkeys(r for r in (resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
-    floors = {}
-    if hold:
-        index_of = {row: i for i, row in enumerate(archive.rows)}
-        column = {int(e.partition(":")[0]): (k, float(e.partition(":")[2] or 1)) for k, e in enumerate(hoard.entries(archive.hoarded))}
-        acquiring = {index_of[row]: {b: archive.supplies[index_of[row]][column[b][0]] * column[b][1] for b in hold if b in column}
-                     for run_id in sources for (row,) in connection.execute("SELECT DISTINCT row FROM acquisitions WHERE run = ?", (run_id,))
-                     if row in index_of and archive.supplies[index_of[row]] is not None}
-        floors = lineage_floors(archive.parents, acquiring, hold)
+    floors = archive.floors  # lineage floors (--hold): rebuilt at resume, passed down to new saves, set by acquisitions
     pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a

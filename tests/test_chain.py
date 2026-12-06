@@ -38,7 +38,7 @@ def test_a_haul_is_the_ammo_pickups_gave():
 def test_a_step_joins_the_first_save_in_each_room_new_to_the_archive():
     places = {0: "('scroll', 1, -2, 17, -30)", 1: "('scroll', 1, -2, 18, -31)", 2: "('scroll', 2, -2, 40, -30)",
               3: "('record', ('room', 3, 0), 14, 112)", 4: "('scroll', 2, -2, 41, -30)"}
-    assert chain.first_in_new_rooms(places, [0]) == {("room", 2, -2): 2, ("room", 3, 0): 3}
+    assert chain.first_in_new_rooms([places[0]], {row: p for row, p in places.items() if row}) == {("room", 2, -2): 2, ("room", 3, 0): 3}
 
 
 def tally_with_gained(gained, size=4096):
@@ -395,7 +395,7 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
     step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", f"identity-{os.getpid()}/s00", 0)
     assert step(chain.ChainState(3, archive, "4217=5", 2, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
     resumed = []
-    monkeypatch.setattr(chain.Step, "explore", lambda self, a, hold: resumed.append((a, hold)) or False)
+    monkeypatch.setattr(chain.Step, "explore", lambda self, a, hold, keep_from: resumed.append((a, hold)) or False)
     with pytest.raises(RuntimeError):
         step(chain.ChainState(3, archive, "4217=5", 0, []), {"4217": 5.0, "4219": 1.0})
     assert resumed == [(archive, "4217=5,4219=1")]
@@ -423,13 +423,10 @@ def test_run_py_stops_at_a_boundary_once_the_scope_used_too_much_memory(tmp_path
     assert watch.highest == 5_000_000_000 and not run_py.over_memory("abc1234", watch)  # the peak starts again from now
 
 
-def test_a_lineage_that_acquired_something_is_held_to_what_it_held_then():
+def test_a_lineage_is_held_to_its_floor_never_above_the_hold():
     """Kraid takes missiles: a kill with 3 left mustn't need 5 to get back out."""
-    parents = [-1, 0, 1, 2, 1, 4]
-    floors = go_explore.lineage_floors(parents, {2: {4217: 3}}, {4217: 5})
-    assert floors == {2: {4217: 3}, 3: {4217: 3}}
-    assert go_explore.floored({4217: 5}, floors.get(3)) == {4217: 3} and go_explore.floored({4217: 5}, floors.get(4)) == {4217: 5}
-    assert go_explore.floored({4217: 5}, {4217: 9}) == {4217: 5}  # never above the hold
+    assert go_explore.floored({4217: 5}, {4217: 3}) == {4217: 3} and go_explore.floored({4217: 5}, None) == {4217: 5}
+    assert go_explore.floored({4217: 5}, {4217: 9}) == {4217: 5}
 
 
 def test_the_archive_adopts_the_runs_saves_holding_the_haul_in_rooms_new_to_it(tmp_path):
@@ -448,3 +445,39 @@ def test_the_archive_adopts_the_runs_saves_holding_the_haul_in_rooms_new_to_it(t
     adopted, last = chain.adoptable(c, run, archive, {"4217": 5.0}, -1)
     assert adopted == {("room", 2, 0): 2, ("room", 3, 0): 4} and last == 4  # 1: the archive's room; 3: too few; 5: no state
     assert chain.adoptable(c, run, archive, {"4217": 5.0}, 4) == ({}, 4)
+
+
+def test_floors_are_rebuilt_over_every_rows_parent_and_floor_rows_set_them():
+    """93 of gen16's archive's 97 acquiring rows were retired: walking only live parents cut 4,510 live saves off."""
+    import sqlite3
+    c = facts.connect(":memory:")
+    blob = lambda missiles: np.array([missiles], "<f8").tobytes()
+    with c:
+        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, 0, 0, '4217')")
+        facts.append(c, "saves", {"run": [1] * 6, "row": list(range(6)), "parent": [None, 0, 1, 2, 0, 4], "hoarding": [0] * 6,
+                                  "supplies": [blob(m) for m in (5, 5, 3, 3, 5, 9)]})
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (1, 0, 2, 4216, 17, 0)")  # Kraid, 3 missiles left
+        c.execute("INSERT INTO floors (run, row, byte, amount) VALUES (1, 4, 4217, 2)")  # a seed holding 2
+    parent = np.array([-1, 0, 1, 2, 0, 4])
+    floor_id, floors = go_explore.rebuilt_floors(c, 1, {4217: 5}, parent, np.ones(6, bool), {0: "4217"})
+    of = lambda row: floors[floor_id[row]] if floor_id[row] >= 0 else None
+    assert [of(r) for r in range(6)] == [None, None, {4217: 3}, {4217: 3}, {4217: 2}, {4217: 2}]
+
+
+def test_a_haul_change_gives_the_archives_saves_floors_of_the_new_byte(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "haul change test")
+    archive = facts.new_run(c, "its archive", parent_run=run)
+    blob = lambda *held: np.array(held, "<f8").tobytes()
+    with c:
+        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217,4219')", (archive,))
+        facts.append(c, "saves", {"run": [archive] * 2, "row": [0, 1], "hoarding": [0, 0], "supplies": [blob(5, 0), blob(5, 2)]})
+        c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(archive, 0, b""), (archive, 1, b"")])
+    step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0)
+    with c:
+        step.haul_changed(archive, "4217=5", "4217=5,4219=1")
+    assert c.execute("SELECT row, byte, amount FROM floors WHERE run = ? ORDER BY row", (archive,)).fetchall() == [(0, 4219, 0.0), (1, 4219, 2.0)]
+
+
+def test_hoard_scales_are_read_once():
+    assert hoard.scales("4217,263:5,none") == {4217: 1.0, 263: 5.0}

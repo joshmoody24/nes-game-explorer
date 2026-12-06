@@ -87,8 +87,13 @@ def carried(connection, run):
 
 def hold_of(haul, listed):
     """go_explore --hold for a haul ({byte: least}): memory values, so each byte's amount times its hoard-list scale."""
-    scale = {byte: float(s or 1) for byte, _, s in (e.partition(":") for e in hoard.entries(listed))}
-    return ",".join(f"{b}={haul[b] * scale.get(b, 1):g}" for b in sorted(haul, key=int))
+    scale = hoard.scales(listed)
+    return ",".join(f"{b}={haul[b] * scale.get(int(b), 1):g}" for b in sorted(haul, key=int))
+
+
+def hauled(hold):
+    """{byte (int): amount} of a --hold text."""
+    return {int(b): float(amount) for b, _, amount in (item.partition("=") for item in hold.split(",") if item)}
 
 
 def armed(held, haul):
@@ -131,7 +136,7 @@ def adoptable(connection, run, archive, haul, after_row):
     """The run's live saves (row > after_row) holding the whole haul in rooms the archive has no save in: ({room: its
     first such row}, the last row looked at). The run's own chunks find rooms too (gen16's reached (29,9) in front of
     Kraid's door; its archive, (29,11)), and with the haul they're the archive's to go on from."""
-    known = rooms(p for (p,) in connection.execute("SELECT place FROM saves WHERE run = ?", (archive,)))
+    known = rooms(p for (p,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,)))
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     first, last = {}, after_row
     for row, place, hoarding, blob in connection.execute(
@@ -161,13 +166,12 @@ def archive_pickups(rows, gained, seen):
             for byte, value in raised.items() if noted(seen, byte, value)]
 
 
-def first_in_new_rooms(places, known_rows):
-    """{room: the first row found in it} of the rooms (places.room_of) of places ({row: place text}) that no row in
-    known_rows is in."""
-    known = {room_of(ast.literal_eval(places[row])) for row in known_rows}
-    first = {}
-    for row in sorted(set(places) - set(known_rows)):
-        if (room := room_of(ast.literal_eval(places[row]))) not in known:
+def first_in_new_rooms(known_places, new_places):
+    """{room: the first row found in it} of the rooms (places.room_of) of new_places ({row: place text}) that none of
+    known_places is in."""
+    known, first = rooms(known_places), {}
+    for row in sorted(new_places):
+        if (room := room_of(ast.literal_eval(new_places[row]))) not in known:
             first.setdefault(room, row)
     return first
 
@@ -232,7 +236,8 @@ class Step:
         return hoard.held(self.listed, np.array(supplies(emulator().memory(state), Settings(keep_more=self.listed)), "<f8").tobytes())
 
     def new_archive(self, hold):
-        """The chain's archive: a run of its own with the run's hoard list, tally, anchors and acquisitions, no saves."""
+        """The chain's archive: a run of its own with the run's hoard list, tally, anchors and acquisitions (rows left out:
+        those are the run's rows, and an archive row of the same number would take an acquisition's floor), no saves."""
         c = self.connection
         archive = facts.new_run(c, f"chain archive of run {self.run}, holding {hold}", name=f"{self.folder.split('/')[0]}/chain",
                                 start_kind="run", start_detail=f"run {self.run}", parent_run=self.run)
@@ -241,12 +246,14 @@ class Step:
                 cursor = c.execute(f"SELECT * FROM {table} WHERE run = ?", (self.run,))
                 names = [d[0] for d in cursor.description]
                 c.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({','.join('?' * len(names))})",
-                              [tuple(archive if n == "run" else v for n, v in zip(names, values)) for values in cursor])
+                              [tuple(archive if n == "run" else None if (table, n) == ("acquisitions", "row") else v for n, v in zip(names, values))
+                               for values in cursor])
             c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (archive, self.listed))
         return archive
 
-    def seed(self, archive, rows, first_row):
-        """The run's saves rows into the archive as its rows from first_row on (the caller commits)."""
+    def seed(self, archive, rows, first_row, hold):
+        """The run's saves rows into the archive as its rows from first_row on, each with a floor row: its holding of
+        hold, so a seed holding less (a Kraid kill with 3 missiles) isn't held to more (the caller commits)."""
         from explorers import sprite_look
         c = self.connection
         hoarding, listed = facts.latest_hoarding(c, archive)
@@ -256,14 +263,33 @@ class Step:
                                hoarding=hoarding, look=sprite_look(emulator().view(state)))
             facts.append(c, "saves", {key: [v] for key, v in save.items()})
             c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (archive, first_row + k, zlib.compress(state)))
+            memory = emulator().memory(state)
+            c.executemany("INSERT INTO floors (run, row, byte, amount) VALUES (?, ?, ?, ?)",
+                          [(archive, first_row + k, b, float(memory[b])) for b in hauled(hold)])
 
-    def explore(self, archive, hold):
-        """The archive resumed for the step's frames, holding hold, into the step's folder: whether it finished."""
+    def haul_changed(self, archive, old, new):
+        """Floor rows for the archive's saves with a state at a haul change: what each holds of the new bytes (a new ammo
+        byte: mostly none). Held to the full new haul, its old saves couldn't move through rooms they know (the caller
+        commits)."""
+        added = set(hauled(new)) - set(hauled(old))
+        if not added:
+            return
+        lists = dict(self.connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (archive,)))
+        rows = self.connection.execute("SELECT s.row, s.hoarding, s.supplies FROM saves s JOIN states t USING (run, row) WHERE s.run = ?", (archive,))
+        floors = []
+        for row, hoarding, blob in rows:
+            held, scale = hoard.held(lists.get(hoarding, ""), blob), hoard.scales(lists.get(hoarding, ""))
+            floors += [(archive, row, b, float((held.get(str(b)) or 0) * scale.get(b, 1))) for b in added]
+        self.connection.executemany("INSERT INTO floors (run, row, byte, amount) VALUES (?, ?, ?, ?)", floors)
+
+    def explore(self, archive, hold, keep_from):
+        """The archive resumed for the step's frames, holding hold, into the step's folder: whether it finished. Rows
+        from keep_from on (the step's seeds) keep their states whatever --keep-saves says."""
         from run import go_explore_command
         minutes = max(5, math.ceil(3 * self.frames / (ARCHIVE_FRAMES_PER_SECOND * self.workers) / 60))
         command = go_explore_command(self.settings, self.folder, self.chunk, archive, self.generation, "--resume", str(archive),
                                      "--chunk", str(self.chunk), "--workers", str(self.workers), "--max-frames", str(int(self.frames)),
-                                     "--minutes", str(minutes), "--keep-saves", str(self.keep_saves), "--hold", hold)
+                                     "--minutes", str(minutes), "--keep-saves", str(self.keep_saves), "--keep-from", str(keep_from), "--hold", hold)
         log = self.code / "runs" / f"{self.folder}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "w") as out:
@@ -298,9 +324,12 @@ class Step:
         waiting = [row for row in state.pickups if row not in seeds]
         if not seeds and (state.archive is None or state.quiet >= self.patience):
             return None
-        # One archive for good: a changed haul only changes what new saves must hold. Its old saves hold none of a new
-        # ammo byte, so their children are held to none of it (kept_holding); a new byte's seeds hold it.
+        # One archive for good: a changed haul changes what new saves must hold, and its old saves get floors of what
+        # they hold of a new byte (haul_changed), so they can still move through rooms they know.
         archive = state.archive or self.new_archive(hold)
+        if state.archive is not None and state.hold != hold:
+            with c:
+                self.haul_changed(archive, state.hold, hold)
         last = c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone()
         scanned_before = json.loads(last[0]).get("scanned", -1) if last else -1
         adopted, scanned = adoptable(c, self.run, archive, haul, scanned_before)
@@ -308,18 +337,19 @@ class Step:
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
         seed_rows = list(dict.fromkeys([*seeds.values(), *adopted.values()]))
         with c:
-            self.seed(archive, seed_rows, first_new)
-        if not self.explore(archive, hold):
+            self.seed(archive, seed_rows, first_new, hold)
+        if not self.explore(archive, hold, first_new):
             with c:  # the seeds go in again with the retry
-                for table in ("saves", "states", "labels"):
+                for table in ("saves", "states", "labels", "floors"):
                     c.execute(f"DELETE FROM {table} WHERE run = ? AND row >= ?", (archive, first_new))
             return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         frames = json.loads(facts.run_row(c, archive)["outcome"])["chunk frames"]
         frames_at_end = facts.frames_so_far(c, self.run) + frames
-        places = dict(c.execute("SELECT row, place FROM saves WHERE run = ?", (archive,)))
-        known_rows = [row for row in places if row < first_new + len(seed_rows)]
-        new_rooms = first_in_new_rooms(places, known_rows)
+        found_from = first_new + len(seed_rows)
+        new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ?", (archive, found_from)))
+        new_rooms = first_in_new_rooms((p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ? AND row < ?", (archive, found_from))), new_places)
+        archive_saves = found_from + len(new_places)
         next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
         joined, as_row = [], {}
 
@@ -350,9 +380,9 @@ class Step:
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", packed)
                 c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", label)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
-            self.record(state, archive, hold, len(places) - len(known_rows), len(new_rooms), frames_at_end, quiet, list(seeds), scanned)
+            self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeds), scanned)
         return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "pickups waiting": waiting,
-                "archive saves": len(places), "new saves": len(places) - len(known_rows), "rooms new to the archive": len(new_rooms),
+                "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames}
 
