@@ -228,10 +228,10 @@ def run(name):
             print(f"  generation {state['generation']}", flush=True)
         previous_found = None if stalled else found
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
-                (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
-                if (old / "metrics.jsonl").exists():
-                    shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
-                shutil.rmtree(old, ignore_errors=True)
+            (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
+            if (old / "metrics.jsonl").exists():
+                shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
+            shutil.rmtree(old, ignore_errors=True)
 
 
 def finish(code, name, settings, run):

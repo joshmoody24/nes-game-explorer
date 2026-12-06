@@ -11,8 +11,7 @@ import hoard
 
 c = facts.connect()
 run = facts.run_named(c, sys.argv[1])
-tally = facts.tally(c, run)
-carried = sorted(chain.carried_bytes(c, run, tally), key=int)
+carried = chain.carried(c, run)
 lists = dict(c.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
 print(f"run {run}: carried bytes {carried}")
 for step, chunk, heads, rooms, quiet, frames in c.execute(
@@ -22,7 +21,7 @@ for step, chunk, heads, rooms, quiet, frames in c.execute(
         x, y, hoarding, blob = c.execute("SELECT x, y, hoarding, supplies FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
         label = c.execute("SELECT area, map_y, map_x, energy FROM labels WHERE run = ? AND row = ?", (run, row)).fetchone()
         held = hoard.held(lists.get(hoarding, ""), blob)
-        print(f"   {role}: row {row}, x {x} y {y}, (area, map y, map x, energy) {label}, holds {({b: held.get(b) for b in carried})}")
-top = min((y for place, y, hoarding, blob, respawned in c.execute("SELECT place, y, hoarding, supplies, respawned FROM saves WHERE run = ?", (run,))
-           if y is not None and not respawned and all(hoard.held(lists.get(hoarding, ""), blob).get(b, -1) >= 1 for b in carried)), default=None)
+        print(f"   {role}: row {row}, x {x} y {y}, (area, map y, map x, energy) {label}, holds {({b: held.get(b) for b in sorted(carried, key=int)})}")
+top = min((y for y, hoarding, blob in c.execute("SELECT y, hoarding, supplies FROM saves WHERE run = ?", (run,))
+           if y is not None and chain.armed(hoard.held(lists.get(hoarding, ""), blob), carried)), default=None)
 print(f"highest (least dead-reckoned y) save of the run holding the haul: {top}")

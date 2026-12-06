@@ -437,11 +437,8 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
 
 def acquisition_freezes(connection, *runs):
     """[{byte: value}] the runs' acquisitions raised together: at one save, at one time (one freeze)."""
-    freezes = {}
-    for run in runs:
-        for row, at, b, v in connection.execute("SELECT row, at_frames, byte, value FROM acquisitions WHERE run = ?", (run,)):
-            freezes.setdefault((run, row, at), {})[b] = v
-    return list(freezes.values())
+    return [f for run in runs for f in hoard.freezes_by_save(
+        connection.execute("SELECT row, at_frames, byte, value FROM acquisitions WHERE run = ?", (run,))).values()]
 
 
 def acquired_so_far(connection, *runs):
@@ -1131,7 +1128,7 @@ def main():
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
-                freezes += [{b: v for r, b, v in confirmed if r == row} for row in dict.fromkeys(r for r, _, _ in confirmed)]
+                freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],

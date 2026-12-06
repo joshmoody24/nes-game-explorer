@@ -72,8 +72,10 @@ def test_a_haul_is_the_ammo_pickups_gave():
     freezes = [{4217: 5, 4218: 5, 4230: 4}, {25: 3}, {30: 3, 4218: 5, **{b: 255 for b in range(500, 510)}}]
     assert hoard.ammo(tally, freezes) == {4217}
     assert hoard.acquired(tally, freezes) == {4217, 4218, 4230}
-    need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217"})
+    need = chain.haul({"4217": 5, "4218": 5, "4230": 4}, {"4217": 5})
     assert need == {"4217": 5}
+    assert chain.haul({"4217": 12}, {"4217": 5}) == {"4217": 5}  # its holders may fire the missiles above a tank's worth
+    assert chain.haul({"4217": 3}, {"4217": 5}) == {"4217": 3}
     assert heads.has({"4217": 5}, need) and not heads.has({"4217": 4}, need)
     assert hoard.ammo(tally, [{4215: 1, 4218: 5}]) == set()  # an energy tank's pickup: no ammo, an empty haul
 
@@ -127,7 +129,7 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     run = facts.run_named(c, "test-chain-run")
     start = c.execute("SELECT max(row) FROM states WHERE run = ?", (run,)).fetchone()[0]
     with c:  # the run acquired missiles: its forks start knowing it; the head's lineage had respawned
-        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, 4217, 5, 0)", (run, start))
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, ammo) VALUES (?, 0, ?, 4217, 5, 0, 1)", (run, start))
         c.execute("UPDATE saves SET respawned = 1 WHERE run = ? AND row = ?", (run, start))
     settings = {"flags": [], "start_state": "cache/power-on.state", "chain_forks": 3, "chain_frames": 300000}
     step = chain.Step(c, run, 1, settings, ".", "test-chain-run/s00", 3)
@@ -148,7 +150,8 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
     (forks,) = c.execute("SELECT forks FROM chain_steps WHERE run = ?", (run,)).fetchone()
     spent = json.loads(forks) + summary["crashed forks"]
     assert c.execute(f"SELECT count(*) FROM saves WHERE run IN ({','.join(map(str, spent))})").fetchone() == (0,)  # discarded
-    assert c.execute("SELECT count(*) FROM chain_reached WHERE run = ?", (run,)).fetchone()[0] == summary["chain-new places"] > 0, summary
+    assert summary["chain-new places"] > 0, summary
+    assert c.execute("SELECT count(*) FROM chain_reached WHERE run = ? AND haul = ''", (run,)).fetchone() == (0,)  # its head held no missiles
     (heads,) = c.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,)).fetchone()
     heads = json.loads(heads)
     assert heads, f"no direction moved: {summary}"
@@ -161,11 +164,11 @@ def test_a_step_forks_from_the_heads_and_merges_the_next_heads_back():
         assert np.array_equal(emulator.memory(), emulator.memory(stored)), f"head {row} doesn't replay: {summary}"
     crashing = chain.Step(c, run, 3, settings, ".", "test-chain-run/s01", 3)
     crashing.explore = lambda *_: False
-    following = chain.ChainState(1, heads, {}, [])
+    following = chain.ChainState(1, heads, {}, [start])
     with pytest.raises(RuntimeError):
         crashing(following)  # every fork crashed: run.py stops, and the retry runs the step again
-    assert crashing(following)["every fork crashed twice"]  # ... and then it counts as a step that found nothing
-    assert c.execute("SELECT new_rooms FROM chain_steps WHERE run = ? AND chunk = 3", (run,)).fetchone() == (0,)
+    assert crashing(following)["every fork crashed twice"]  # ... and then it counts as a step that found nothing, its pickup raced
+    assert c.execute("SELECT new_rooms, pickups FROM chain_steps WHERE run = ? AND chunk = 3", (run,)).fetchone() == (0, json.dumps({str(start): -1}))
     shutil.rmtree("runs/test-chain-run", ignore_errors=True)
     chain.emulator.cache_clear()
 
@@ -237,10 +240,10 @@ def test_rooms_the_run_walked_unarmed_are_new_to_a_chain_carrying_a_haul(tmp_pat
                                   "place": ["('scroll', 5, 0, 80, 0)", "('scroll', 9, 0, 144, 0)", "('scroll', 7, 0, 112, 0)"],
                                   "supplies": [blob(0, 0), blob(3, 5), blob(5, 5)]})
         c.executemany("INSERT INTO chain_reached (run, haul, place) VALUES (?, ?, ?)",
-                      [(run, "4217", "('scroll', 6, 0, 96, 0)"), (run, "", "('scroll', 3, 0, 48, 0)")])
-    need = {"4217": 1, "4218": 5}
-    known = chain.held_covered(c, run, [need], {"4217"})
-    # Not the run's unarmed room 5, nor room 3 the chain's holders reached before it carried anything (gen14's Morph Ball steps)
+                      [(run, "4217", "('scroll', 6, 0, 96, 0)"), (run, "4233", "('scroll', 3, 0, 48, 0)")])
+    need = {"4217": 1}
+    known = chain.held_covered(c, run, [need])
+    # Not the run's unarmed room 5, nor room 3 the chain's holders reached carrying something else
     assert known == {"('scroll', 9, 0, 144, 0)", "('scroll', 6, 0, 96, 0)", "('scroll', 7, 0, 112, 0)"}
     assert ("room", 5, 0) not in chain.rooms(known)
 
@@ -318,9 +321,28 @@ def test_the_haul_is_the_runs_ammo_whichever_pickup_came_last(tmp_path):
     run = facts.new_run(c, "haul history test")
     tally = tally_with_gained([4218, 4230, 4233], size=4300)
     tally["down"][4217], tally["small"][4217] = 30, 30
-    rows = [(run, 9, 4217, 5, 100), (run, 9, 4218, 5, 100), (run, 9, 4233, 78, 100), (run, 12, 4233, 75, 200)]
+    rows = [(run, 9, 4217, 5, 100), (run, 9, 4218, 5, 100), (run, 9, 4233, 78, 100), (run, 12, 4233, 75, 200), (run, 14, 4217, 10, 300)]
     c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, ?, ?, ?, ?)", rows)
-    assert chain.carried_bytes(c, run, tally) == {"4217"}
+    c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217,4218,4233')", (run,))
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
+    chain.judge(c, run)
+    assert chain.carried(c, run) == {"4217": 5}  # the least a pickup gave
+
+
+def test_ammo_is_judged_for_good(tmp_path):
+    """A later tally finding 4217 rising and dropping no more mustn't take the missiles out of the haul mid-chain."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "sticky ammo test")
+    tally = tally_with_gained([4218], size=4300)
+    tally["down"][4217], tally["small"][4217] = 30, 30
+    c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 9, ?, 5, 100)", [(run, 4217), (run, 4218)])
+    c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217,4218')", (run,))
+    c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
+    chain.judge(c, run)
+    with c:
+        c.execute("UPDATE tallies SET tally = ? WHERE run = ?", (zlib.compress(pickle.dumps(tally_with_gained([4218], size=4300))), run))
+    chain.judge(c, run)
+    assert chain.carried(c, run) == {"4217": 5}
 
 
 def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
@@ -358,6 +380,10 @@ def test_one_chain_per_run_where_a_new_pickup_joins_the_heads(tmp_path):
     add(45, 22, 700)
     step(6, {}, 0, [45])  # a bare list (before Dec 6) has no holders: raced again
     assert chain.next_state(c, run).start == 45
+    step(7, {}, 0, {45: None})  # waiting for a save holding its item and the haul: the chain doesn't race on for it
+    assert chain.next_state(c, run) is None
+    step(8, {"up": 46}, 0, {45: None})
+    assert chain.next_state(c, run) == chain.ChainState(9, {"up": 46}, {}, [45])  # it waits on along a live chain
 
 
 def test_a_forks_pickup_joins_with_its_whole_freeze():
@@ -382,11 +408,26 @@ def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
 
 def test_heads_without_the_haul_retire_when_a_pickup_brings_ammo():
     """gen14: old heads with an empty haul took the directions while the missile pickups' forks were judged by another."""
-    starts = {1: ({"4217": 0}, (0, 0)), 2: ({"4217": 0}, (0, 0)), 3: ({"4217": 5}, (0, 0)), 4: ({"4217": 5}, (0, 0))}
-    heads_now = {"up": 1, "left": 3, "s0": 2, "p3": 3, "p4": 4}
-    kept, quiet = chain.retire_unarmed(heads_now, starts, {"4217"}, {"up": 1, "left": 1}, [None, 3, 4])
-    assert kept == {"left": 3, "p3": 3, "p4": 4, "up": 3} and quiet == {"left": 1}
-    assert chain.retire_unarmed(heads_now, starts, set(), {}, []) == (heads_now, {})  # no haul: nothing retires
+    held = {1: {"4217": 0}, 2: {"4217": 0}, 3: {"4217": 5}, 4: {"4217": 5}, 5: {"4217": 0}, 6: {"4217": 0}, 9: {"4217": 2}}
+    heads_now = {"up": 1, "left": 3, "s0": 2, "p3": 3, "p4": 4, "p5": 5, "p6": 6}
+    kept, quiet, raced_from = chain.retire_unarmed(heads_now, held, {"4217": 5}, {"up": 1, "left": 1}, [3, 4, 5, 6], {5: 9})
+    # 5 (gen15's energy tank, found with the missiles spent) is raced from a save holding it and some missiles; 6 waits
+    assert kept == {"left": 3, "p3": 3, "p4": 4, "p5": 9, "up": 3} and quiet == {"left": 1}
+    assert raced_from == {3: 3, 4: 4, 5: 9, 6: None}
+    assert chain.retire_unarmed(heads_now, held, {}, {}, [3], {}) == (heads_now, {}, {3: 3})  # no haul: nothing retires
+
+
+def test_a_pickup_without_the_haul_stands_in_with_the_first_save_holding_its_item_and_the_haul(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "stand-in test")
+    blob = lambda *held: np.array(held, "<f8").tobytes()
+    with c:
+        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217,4214')", (run,))
+        facts.append(c, "saves", {"run": [run] * 4, "row": [0, 1, 2, 3], "hoarding": [0] * 4,
+                                  "supplies": [blob(0, 0), blob(0, 1), blob(5, 0), blob(2, 3)]})
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts) VALUES (?, 0, 1, 4214, 1, 0, 1)", (run,))
+    assert chain.stand_ins(c, run, [1], {"4217": 5}) == {1: 3}  # the tank's bit, and missiles
+    assert chain.stand_ins(c, run, [1], {"4218": 5}) == {}
 
 
 def test_no_chain_step_until_a_pickup_gave_ammo(tmp_path):

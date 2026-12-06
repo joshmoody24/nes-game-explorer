@@ -129,6 +129,14 @@ def seen_dropping(tally):
     return (tally["down"] >= MIN_CHANGES) & (small >= SMALL_SHARE)
 
 
+def freezes_by_save(rows):
+    """{(row, at frames): {byte: value}} of acquisitions [(row, at frames, byte, value)]: what one freeze raised at one save."""
+    grouped = {}
+    for row, at, byte, value in rows:
+        grouped.setdefault((row, at), {})[byte] = value
+    return grouped
+
+
 def ammo(tally, freezes):
     """
     What the run can spend that pickups gave: bytes seen dropping in small steps, raised in a freeze (freezes: {byte:

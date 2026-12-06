@@ -32,7 +32,8 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               explorers.LONG_FREEZE), and held when the game listened again by itself, with the first kept save holding
               exactly that value (row) and the run's frames then; a chain step adds its forks' the same way. counts:
-              whether it counts for a chain (chain.counted judges it once, with the tally of then; NULL until judged).
+              whether it counts for a chain (chain.judge: once gained, for good); ammo: whether its byte is ammo
+              (hoard.ammo, judged by chain.judge, for good).
 chain_steps   one per step of the run's split chain (chain.py): the step's number, its forks (runs ids) and next heads ({direction: row of this run}), the places
               and rooms its haul holders reached that no save holding the haul had (chain.held_covered), the run's frames after it, and
               per direction the steps running its head's forks found no such room (quiet), and the pickup rows it
@@ -83,7 +84,7 @@ TABLES = {
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
-                     "at_frames": "INTEGER", "counts": "INTEGER"},
+                     "at_frames": "INTEGER", "counts": "INTEGER", "ammo": "INTEGER"},
     "chain_reached": {"run": "INTEGER", "haul": "TEXT", "place": "TEXT"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
                     "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT", "pickups": "TEXT",
