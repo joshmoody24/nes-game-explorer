@@ -3148,3 +3148,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   ammo bytes at the head's amount (offline from gen14's heads: 3.2K-3.6K holders, heads keep 5-9 missiles, the up
   head reaches the same spot). Not wired: an energy tie-break ("energy-like" bytes were mostly junk; needs a real
   energy signal first).
+- **Audit (Dec 6 early; health signal, offline on gen13/gen14).** "Low values predict that a try dies" (per-byte
+  AUC) ranks the energy byte 263 first on both runs (0.87-0.88 vs 0.68-0.71 for the runner-up); "drops on damage,
+  resets at respawn" also ranks it first on both runs, but with a thin margin on gen13; "near its minimum before
+  death" fails. But the death label is Metroid's GAME_MODE == game over (explorers.py), which is Metroid-specific; a
+  generic stand-in (a save far from its parent) catches 1% of deaths. And health isn't the climb wall: among armed
+  saves at column 13 rows 9-12, the high-health third dies 0.3% of tries (low third 46%) yet none climbs above
+  row 9. Energy tie-break stays parked. Open (de-Metroid): store a generic death per try (respawned_at) and
+  re-score.
