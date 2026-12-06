@@ -392,7 +392,9 @@ def probe_input(emulator, state, steps=FROZEN_STEPS):
 
 
 DOOR_PROBE_AFTER = 64  # pixels of one unbroken camera move before it's probed for a door (play scrolls too)
-DOOR_PROBE_STEPS = 1  # a door probe plays this many steps each way (DOOR_PROBE_FRAMES): 4 cost the archive 11% of its frames
+DOOR_PROBE_STEPS = 2  # a door probe plays this many steps each way (DOOR_PROBE_FRAMES): 4 cost the archive 11% of its frames;
+# 1 missed doors (gen16's red door from 2,000 frontier saves: first saves past it at 15.2M frames, and none in 28M on a
+# second seed), 2: first past it at 2.0M, 972 saves by 28M, 279 frames per try
 DOOR_PROBE_FRAMES = 2 * DOOR_PROBE_STEPS * FRAMES_PER_STEP
 
 
