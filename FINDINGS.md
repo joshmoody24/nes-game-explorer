@@ -3203,3 +3203,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Judge the energy probe on the (5,10) -> door leg. Freed 8.4 GB of Dec 4 bench snapshots (runs/ 66 -> 58 GB,
   under the 80 GB cap). Open: weight the archive's tries toward its newest cells (offline replay test first); a
   disk-headroom line in the step log.
+- **Code review (Dec 6; chain-v4 6335b2a, which gen16 runs).** Nothing in the code blocks spending 5 missiles in (5,8)
+  and walking into (5,7): the room past the door is new to the archive, so spend-to-open keeps that save, and it
+  joins the run. But: (1) saves after 1-4 hits are dropped (same room, fewer missiles), so the whole door job must fit
+  in one try; (2) spend-to-open lowers a lineage's floor for good: 324K of 1.38M archive saves hold < 5, and 749 of
+  the 1,947 at the door hold 4; (3) the chain ends after 2 quiet steps, and no new pickup can come (119 rooms = all
+  reachable unarmed), so I raised gen16's chain_patience 2 -> 6 in its settings; (4) a changed --hold text
+  discards the archive and then returns None, which would kill the chain and its door frontier. Disk: about 10 h of
+  headroom (facts 63 GB, cap 80). Archive resume grows (5 GB, 98 s at 1.38M saves). Sent for fixing: disk (discard
+  old runs' facts in batches), never discard-then-None, archive identity by byte set, a door-rate probe, the floor rule.
