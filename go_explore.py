@@ -613,12 +613,24 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     current = hoardings[max(hoardings)] if hoardings else settings.keep_more
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
-    saves = {s["row"]: s for s in cursor.execute("SELECT * FROM saves WHERE run = ? ORDER BY row", (run,))}
-    place = {row: ast.literal_eval(s["place"]) for row, s in saves.items()}
+    # Every row but without its blobs (supplies, tail): most rows are visits a later one beat at the same place
+    # (gen16's archive: 5.93M rows, 446K places), and loading them all whole grew a resume ~0.8 GB per chain step.
+    saves = {s["row"]: s for s in cursor.execute(
+        "SELECT row, parent, replaces, generation, route_from, hoarding, look, style, found_at_frames, x, y, respawned, place, "
+        "length(tail) AS tail_length FROM saves WHERE run = ? ORDER BY row", (run,))}
+    blob = lambda column, row: connection.execute(f"SELECT {column} FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
+    supplies_of = lambda row: tuple(np.frombuffer(blob("supplies", row), "<f8").tolist())
+    parsed = {}
+
+    def parse(text):  # one tuple per place, not per row
+        if text not in parsed:
+            parsed[text] = ast.literal_eval(text)
+        return parsed[text]
+    place = {row: parse(s["place"]) for row, s in saves.items()}
     retired = {row for row, in query("SELECT row FROM retirements WHERE run = ?")}
     with_state = {row for row, in query("SELECT row FROM states WHERE run = ?")}
     if settings.inventory_bytes:
-        place = with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator)
+        place = with_inventory(place, saves, supplies_of, with_state, hoardings, connection, run, settings, emulator)
     candidates = [row for row in saves if row not in retired and row in with_state]
 
     # Attention history: per save, its tries (how many; when each finished one ended, whether it found new places,
@@ -679,7 +691,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
             row = saves[row]["route_from"]
     route_of = {}
     for row in sorted(needed):
-        route_from, tail = saves[row]["route_from"], saves[row]["tail"]
+        route_from, tail = saves[row]["route_from"], blob("tail", row)
         if tail is not None:
             route_of[row] = archive.routes.add(route_of[route_from] if route_from is not None else ROOT, tail)
     settings = dataclasses.replace(settings, keep_more=current)
@@ -688,7 +700,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     for row in live:
         s = saves[row]
         state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        held = held_under(stored_supplies(s), hoard.entries(hoardings.get(s["hoarding"], current)), hoard.entries(current),
+        held = held_under(supplies_of(row), hoard.entries(hoardings.get(s["hoarding"], current)), hoard.entries(current),
                           lambda: supplies(emulator.memory(state()), settings))
         archive.generation = s["generation"]
         look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
@@ -705,16 +717,16 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     archive.activity = max(archive.activity, activity)
     lengths = {}
     for row, s in saves.items():
-        route_from, tail = s["route_from"], s["tail"]
-        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail is None else (lengths[route_from] if route_from is not None else 0) + len(tail))
-    for row in saves:
-        if row not in live_set:
-            held = carried(stored_supplies(saves[row]), hoard.entries(hoardings.get(saves[row]["hoarding"], current)), hoard.entries(current))
+        route_from, tail_length = s["route_from"], s["tail_length"]
+        lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail_length is None else (lengths[route_from] if route_from is not None else 0) + tail_length)
+    for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
+        if row not in live_set:  # streamed: one row's supplies at a time
+            held = carried(tuple(np.frombuffer(supplies_blob, "<f8").tolist()), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
             archive.remember(place[row], (held, lengths[row]))
     return archive
 
 
-def with_inventory(place, saves, with_state, hoardings, connection, run, settings, emulator):
+def with_inventory(place, saves, supplies_of, with_state, hoardings, connection, run, settings, emulator):
     """Saved scroll places extended by the inventory bytes' values (Settings.inventory_bytes) when they were saved without
     them (a run without inventory places, resumed with them): from the save's state, else its supplies when it hoarded
     those bytes, else -1 (no value is -1, so the place is never found again). Without this every place found after
@@ -730,7 +742,7 @@ def with_inventory(place, saves, with_state, hoardings, connection, run, setting
         if row in with_state:
             return inventory_part(emulator.memory(state_of(row)), settings)
         listed = hoard.listed(hoardings.get(saves[row]["hoarding"], ""))
-        held = stored_supplies(saves[row])
+        held = supplies_of(row)
         return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
     return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
 
