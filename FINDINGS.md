@@ -3311,3 +3311,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   rooms, seeds don't reset it, patience 3, replayed offline first. Kill lines: missiles by 2 h, armed at the red
   door by 3.5 h, past it by 5 h, Kraid's room by 9 h, Kraid HP below 71 within 4 h after that. Honest read: without
   a Kraid-fight fix, gen17 is a 9-13 h reproduction of the red door on final code, not a 24 h run.
+- **gen17 ready (Dec 6 late afternoon; chain-v4 0db80a7).** Door probe at 2 steps each way: the 1-step probe missed
+  the red door (first pass at 15.2M on seed 1, never on seed 2); 2 steps pass at 2.0M (972 saves by 28M), for about
+  6% more frames per try. Patience that fires (quiet = fewer than 3 rooms new to the archive; seeds don't reset it;
+  patience 3; only a new item bit or ammo byte revives the chain): on gen16's replay it never stops near the red
+  door and ends at step 16. Near-missile smoke test: two chain steps on one archive, holding 5 missiles, with seeds,
+  adoption and new rooms. The export of gen16's Kraid and near-door saves is scripted for after its 03:40 stop.
+  Narrow record chains didn't move Kraid either (HP 85/86; the lowest-HP save got 0 tries); Kraid stops here for now.
