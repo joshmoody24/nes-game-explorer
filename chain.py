@@ -430,6 +430,12 @@ class Step:
                        "x": [min((v["x"] for v in moved), default=None), max((v["x"] for v in moved), default=None)],
                        "y": [min((v["y"] for v in moved), default=None), max((v["y"] for v in moved), default=None)],
                        "starts": [starts[row][1] for row in rows]}
+        every = [v for saves in found_by_fork.values() for v in saves.values() if v["found"] >= head_choice.MOVED_FRAMES]
+        holder_span["every fork save"] = {"count": len(every), "x": [min((v["x"] for v in every), default=None), max((v["x"] for v in every), default=None)],
+                                          "y": [min((v["y"] for v in every), default=None), max((v["y"] for v in every), default=None)]}
+        far = [v for v in every if abs(v["x"] - starts[rows[0]][1][0]) > head_choice.SCREEN[0] or abs(v["y"] - starts[rows[0]][1][1]) > head_choice.SCREEN[1]]
+        lost = {b: sum(v["held"].get(b, -np.inf) < amount for v in far) for b, amount in needs[rows[0]].items()}
+        holder_span["fork saves beyond a screen"] = {"count": len(far), "respawned": sum(v["respawned"] for v in far), "short of each haul byte": lost}
         picked = {}
         for role, (key, _, merged) in picks.items():
             picked[role] = picked[merged] if merged else key
