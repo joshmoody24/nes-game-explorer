@@ -26,10 +26,10 @@ SCREEN = (256, 240)
 CANDIDATES = 200  # per direction, the furthest holders checked for usability
 
 
-def holds(save, need):
+def holds(save, need, respawned_ok=False):
     """Whether a save ({"held": {byte: amount}, "respawned"}) is a holder: it holds at least need's amount of every byte,
-    on a lineage that never respawned (a game over's continue isn't where the haul was carried)."""
-    return not save["respawned"] and all(save["held"].get(b, -np.inf) >= amount for b, amount in need.items())
+    on a lineage that never respawned (a game over's continue isn't where the haul was carried) unless respawned_ok."""
+    return (respawned_ok or not save["respawned"]) and all(save["held"].get(b, -np.inf) >= amount for b, amount in need.items())
 
 
 def graph(edges):

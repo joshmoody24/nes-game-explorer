@@ -369,6 +369,16 @@ class Step:
         pickup = {str(b) for b in pickup_bytes(c, chain.acquisition)}
         spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | ((ammo | pickup) & set(listed))
                  for row, (_, state) in bases.items()}
+        # Race settings (Dec 6, until one rule wins): chain_haul_bytes, the haul's bytes alone; chain_haul_rule
+        # "autochain", the split chain's (its rare spendables and every gained-kind listed byte, at the head's amount);
+        # chain_respawned_holders, respawned lineages hold.
+        if self.settings.get("chain_haul_bytes"):
+            spent = {row: set(map(str, self.settings["chain_haul_bytes"])) & set(listed) for row in bases}
+        elif self.settings.get("chain_haul_rule") == "autochain":
+            gained_listed = {b for b in listed if hoard.kinds(tally)[1][int(b)]}
+            spent = {row: set(rare_spendables(state, tally, listed, np.random.default_rng(self.chunk))) | gained_listed
+                     for row, (_, state) in bases.items()}
+        respawned_ok = bool(self.settings.get("chain_respawned_holders")) or self.settings.get("chain_haul_rule") == "autochain"
         starts, head_places = {}, {}
         for row, (base, _) in bases.items():
             blob, head_places[row], x, y = c.execute("SELECT supplies, place, x, y FROM saves WHERE run = ? AND row = 0", (base,)).fetchone()
@@ -399,7 +409,7 @@ class Step:
                 print(f"WARNING: chain step {self.folder}: head {row} holds listed spendables its haul leaves out: "
                       f"{ {b: float(starts[row][0][b]) for b in missing} }", file=sys.stderr, flush=True)
         for head, run, _ in forks:
-            pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head])}
+            pool |= {key: v for key, v in found_by_fork[run].items() if head_choice.holds(v, needs[head], respawned_ok)}
         # New to the chain: where no save holding the haul had been (the run walking a room unarmed doesn't count).
         known, armed_top = held_covered(c, self.run, chain.acquisition, list(needs.values()))
         known_rooms = rooms(known)
