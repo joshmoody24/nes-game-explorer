@@ -1156,6 +1156,7 @@ def main():
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
+    kraid = {"low": 97, "killed": False}  # grading only: see kraid.jsonl
     doors_crossed = kept_past_doors = 0  # --hold: door crossings tries made, and saves below their floor kept past one
 
     chains = Chains(explorers.count, args.patience)
@@ -1191,7 +1192,7 @@ def main():
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "pools (tries, new places)": dict(pool_results),
+                "pools (tries, new places)": dict(pool_results), "kraid lowest hp": kraid["low"], "kraid killed": kraid["killed"],
                 **({"doors crossed": doors_crossed, "saves kept past a door": kept_past_doors} if hold else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
@@ -1220,6 +1221,13 @@ def main():
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []
                 doors_crossed += len(segment.door_steps or ())
+                # Grading only, per try: the lowest real Kraid HP any try saw, and any kill. Kept saves lose damaged Kraids
+                # (a save that also spent missiles or energy is dominated), so a table read from them undercounts.
+                if (segment.kraid_low is not None and segment.kraid_low < kraid["low"]) or (segment.kraid_killed and not kraid["killed"]):
+                    kraid["low"] = min(kraid["low"], segment.kraid_low if segment.kraid_low is not None else kraid["low"])
+                    kraid["killed"] = kraid["killed"] or segment.kraid_killed
+                    with open(run_dir / "kraid.jsonl", "a") as side:
+                        side.write(json.dumps({"frames": journal.frames(frames), "low": kraid["low"], "killed": kraid["killed"]}) + "\n")
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept

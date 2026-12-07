@@ -47,12 +47,28 @@ KRAID_TYPES = (0x0C, 0x0D)
 KRAID_LOWEST_Y = 140  # a type-0C enemy at a fixed y=104 (x=140) with 16 HP is a fake Kraid in his room
 
 
+KRAID_ROOM = (2, 29, 8)  # (area, map y, map x)
+
+
+def in_kraid_room(memory):
+    return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X])) == KRAID_ROOM
+
+
+def kraid_slot(memory):
+    """(slot, hit points) of the real Kraid, or None; kraid_hp's reading with the slot."""
+    if not in_kraid_room(memory):
+        return None
+    found = [(k, int(memory[ENEMY_HP + 16 * k])) for k in range(ENEMY_SLOTS)
+             if memory[ENEMY_TYPE + 16 * k] in KRAID_TYPES and memory[ENEMY_Y + 16 * k] > KRAID_LOWEST_Y]
+    return min(found, key=lambda s: s[1]) if found else None
+
+
 def kraid_hp(memory):
-    """Grading only: the real Kraid's hit points (96 full), or None when no slot holds him (type 0C/0D below y 140).
-    Slot 0's HP read alone counts other enemies ("HP 16/4")."""
-    hp = [int(memory[ENEMY_HP + 16 * k]) for k in range(ENEMY_SLOTS)
-          if memory[ENEMY_TYPE + 16 * k] in KRAID_TYPES and memory[ENEMY_Y + 16 * k] > KRAID_LOWEST_Y]
-    return min(hp) if hp else None
+    """Grading only: the real Kraid's hit points (96 full), or None outside his room or when no slot holds him (type
+    0C/0D below y 140). Slot 0's HP read alone counts other enemies ("HP 16/4"); other rooms' type-0C/0D enemies read as
+    Kraid ("HP 190")."""
+    slot = kraid_slot(memory)
+    return None if slot is None else slot[1]
 
 
 def permanent_progress(memory):

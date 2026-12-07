@@ -547,7 +547,21 @@ def test_real_kraid_hp_skips_the_fake_kraid():
     """Grading only. A type-0C enemy at y=104 with 16 HP is a fake Kraid; the real one has 96 HP, lower on screen."""
     from metroid import kraid_hp
     memory = np.zeros(0x500, np.uint8)
+    memory[0x74], memory[0x4F], memory[0x50] = 0x12, 29, 8  # Kraid's room
     memory[0x400], memory[0x408], memory[0x40B] = 104, 0x0C, 16  # slot 0: the fake
     assert kraid_hp(memory) is None
     memory[0x410], memory[0x418], memory[0x41B] = 180, 0x0D, 96  # slot 1: the real one
     assert kraid_hp(memory) == 96
+    memory[0x50] = 7  # the corridor next door: type 0C/0D enemies there aren't Kraid
+    assert kraid_hp(memory) is None
+
+
+def test_a_short_run_writes_kraids_per_try_measurement_keys(tmp_path):
+    """Grading only: the metrics line carries the lowest real Kraid HP any try saw (97: none) and whether any kill."""
+    name = f"kraid-key-test-{os.getpid()}"
+    shutil.rmtree(f"runs/{name}", ignore_errors=True)
+    subprocess.run(["python", "-u", "go_explore.py", name, "--minutes", "1", "--max-frames", "100000", "--workers", "2", "--start-state",
+                    "cache/power-on.state", "--seed", "1", "--purpose", "kraid key test"], check=True, capture_output=True)
+    last = json.loads(open(f"runs/{name}/metrics.jsonl").read().splitlines()[-1])
+    assert last["kraid lowest hp"] == 97 and last["kraid killed"] is False
+    shutil.rmtree(f"runs/{name}", ignore_errors=True)

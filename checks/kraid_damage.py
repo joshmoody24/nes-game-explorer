@@ -22,7 +22,7 @@ def tries(job):
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
     from explorers import ROM
-    from metroid import ITEMS, at, kraid_hp
+    from metroid import ITEMS, at, kraid_slot
     state, variant, seeds = job
     e = Emulator(os.environ["QUICKNES_CORE"], ROM)
     offset = e.state_offsets(np.array([at(ITEMS)]))[0]
@@ -34,17 +34,20 @@ def tries(job):
         rng = np.random.default_rng(seed)
         e.load(bytes(poked))
         m = e.memory()
-        hp, missiles, fired = kraid_hp(m), int(m[4217]), []
+        slot, missiles, fired = kraid_slot(m), int(m[4217]), []
+        hp = slot[1] if slot else None
         action = rng.integers(len(buttons))
         for step in range(STEPS):
             if rng.random() > 0.9:
                 action = rng.integers(len(buttons))
             e.run(buttons[action], FRAMES_PER_STEP)
             m = e.memory()
-            now, left = kraid_hp(m), int(m[4217])
+            now_slot, left = kraid_slot(m), int(m[4217])
+            now = now_slot[1] if now_slot and slot and now_slot[0] == slot[0] else None  # the same slot between steps
             if left < missiles:
-                fired += [step] * (missiles - left)
+                fired += [step] * (missiles - left)  # gross: refills don't hide shots
             missiles = left
+            slot = now_slot or slot
             if hp is not None and now is not None and now < hp:
                 recent = [s for s in fired if step - s <= MISSILE_STEPS]
                 if recent:
