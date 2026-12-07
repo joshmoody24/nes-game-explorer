@@ -42,12 +42,13 @@ from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
-from metroid import progress_key, start_game
+import game
 from places import is_record, measure, room_of, value
 import states
 from states import Store, pack, unpack
 from progress import Progress
 
+GAME = game.current()
 RUNS = Path("runs")
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a resumed place, whose path is unknown, below any place with one
 MAX_RUNS_GIGABYTES = 80
@@ -906,14 +907,14 @@ FRONTIER_ROOMS = 10  # rooms with the latest finds (room_order) the candidates c
 def save_furthest(run_dir, archive, emulator):
     """
     The save furthest along, for run_progress.py's line and best-so-far video: candidates from the rooms with the
-    latest finds (where the frontier is), judged by metroid.progress_key, a grading lens that steers nothing. Also the
+    latest finds (where the frontier is), judged by the game's progress_key, a grading lens that steers nothing. Also the
     rooms live saves hold, so a stall shows where it is. Small files, since loading a big checkpoint starved readers.
     """
     frontier = set(list(archive.room_order)[-FRONTIER_ROOMS:])
     live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
-    scored = [(progress_key(emulator.memory(archive.state(i))), i) for i in candidates]
+    scored = [(GAME.progress_key(emulator.memory(archive.state(i))), i) for i in candidates]
     if not scored:
         return
     key, index = max(scored)
@@ -1087,7 +1088,7 @@ def main():
         raise SystemExit("--hold needs a scroll place scheme: its door crossings are camera moves")
     settings = dataclasses.replace(settings, hold_bytes=",".join(map(str, hold)))
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    game_start = start_game(emulator)
+    game_start = GAME.start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
@@ -1197,7 +1198,7 @@ def main():
     watch = None
     if args.stop_when or args.mark:
         from bench import Watch
-        watch = Watch(args.stop_when, args.mark, args.mark_floor)
+        watch = Watch(args.stop_when, args.mark, args.mark_floor, walls=GAME.walls())
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),

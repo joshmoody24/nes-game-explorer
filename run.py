@@ -264,6 +264,7 @@ def run(name):
     watch.start()
     while True:
         settings = settings_of(name)
+        os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
         if over_memory(sha, watch):

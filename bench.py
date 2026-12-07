@@ -71,9 +71,10 @@ class Watch:
     wall, and the mark's score as a gapless ladder above floor, the best rung the start already held (rungs at or below it
     were reached before: audit, Dec 4 ~23:30), so one misfiled save, e.g. a map row read a row off, can't score a climb."""
 
-    def __init__(self, stop_when=None, mark=None, floor=-1):
-        self.stop = WALLS[stop_when][1] if stop_when else None
-        self.mark = WALLS[mark][1] if mark else None
+    def __init__(self, stop_when=None, mark=None, floor=-1, walls=None):
+        walls = WALLS if walls is None else walls
+        self.stop = walls[stop_when][1] if stop_when else None
+        self.mark = walls[mark][1] if mark else None
         self.score = SCORES.get(mark)
         self.passed_at = self.marked_at = None
         self.rungs = {}  # rung -> frames when first reached

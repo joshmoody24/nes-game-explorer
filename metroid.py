@@ -1,6 +1,7 @@
 """Metroid-specific knowledge: getting into the game, and RAM addresses (Data Crystal / nmikstas disassembly)."""
 
 from emulator import button_mask
+from game import GameProfile
 
 PLAYING = 3  # values of the main routine index $001E; picking up an item briefly switches to 9 (wait timer)
 GAME_OVER = 4
@@ -92,3 +93,21 @@ def map_place(memory):
     return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), int(memory[ROOM_X]) // MAP_BLOCK,
             int(memory[ROOM_Y]) // MAP_BLOCK, int(memory[at(ITEMS)]), int(memory[at(ENERGY_TANKS)]),
             int(memory[at(MAX_MISSILES)]) // 5)
+
+
+def game_over(ram):
+    return ram[GAME_MODE] == GAME_OVER
+
+
+def _walls():
+    import bench  # bench's walls are Metroid's and import this module
+    return bench.WALLS
+
+
+PROFILE = GameProfile(
+    rom="roms/metroid.nes",
+    start_game=start_game,
+    game_over=game_over,
+    progress_key=progress_key,
+    walls=_walls,
+)

@@ -26,14 +26,16 @@ from emulator import Emulator, button_mask
 import hoard
 import learned_places
 
-from metroid import GAME_MODE, GAME_OVER, KRAID_STATUE, at, kraid_hp
+import game
+from metroid import KRAID_STATUE, at, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
 from looks import screen_look
 from places import SCREEN, room_of
 from progress import Progress
 
 KRAID_STATUE_INDEX = at(KRAID_STATUE)  # explore has a local called at
 
-ROM = "roms/metroid.nes"
+GAME = game.current()
+ROM = GAME.rom
 PROGRESS_SAMPLE_EVERY = 25
 
 
@@ -562,7 +564,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             kraid_low = hp if kraid_low is None else min(kraid_low, hp)
         kraid_killed = kraid_killed or (bool(full_memory[KRAID_STATUE_INDEX] & 3) and not statue_at_start)
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
-        died = died or memory[GAME_MODE] == GAME_OVER
+        died = died or GAME.game_over(memory)
         if scrolling:
             scroll = emulator.scroll(state)
             if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, DOOR_PROBE_STEPS),
