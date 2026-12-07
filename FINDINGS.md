@@ -3427,3 +3427,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   After Kraid, the ranked walls: the Kraid-shaft climb back to Brinstar (the hand route needed --familiar); the Brinstar
   column-11 shaft then Norfair; the lava corridor and Ridley's door; Ridley's fight (needed turbo fire, still an env
   flag); the lair exit; Tourian and Mother Brain (missiles, and the hand --stay cell lists). Saves for each are in cache/.
+- **Code review (Dec 7 morning; branch kraid-measure 4307361).** The per-try measurement is correct and doesn't change
+  behaviour (no extra RNG draws, emulator calls or ordering; a few byte reads per step, plus a 6-slot scan in Kraid's
+  room); frame stamps use one main-process counter, so the "by M frames" columns are consistent across 22 workers (they
+  lag by the tries in flight, equally for every arm). Bugs in checks/kraid_race.py: the log glob matches seed 1 against
+  seeds 10-19 and crashes on a folder with no kraid.jsonl; "final" takes the last line of the last folder in string
+  order (-c10 before -c2) instead of the minimum; a kill at frame 0 is lost to "x or inf"; a kill already set in the
+  start state counts as a kill; the kill-route writer assumes the replay start state equals the oracle run's start
+  (seeds exported with a tail vs None differ), and an empty .steps file isn't flagged. Possible: a stale corridor
+  0C/0D enemy with y > 140 right after a room change could read as Kraid. No new chain-v4 commits. Queued for the fix agent.
