@@ -1,0 +1,64 @@
+"""
+A served explorer (go_explore --serve) keeps its archive in memory between chunks: compacted, it must be the archive a
+resume would rebuild from the facts, chunk after chunk, with saves another process added and with a budget that trims.
+"""
+import shutil
+
+import pytest
+
+import facts
+import go_explore
+import states
+from test_facts import same_saves
+
+FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1", "--workers", "2", "--keep-saves", "150"]
+ORDERS = [["test-serve-c0", "--max-frames", "1500000", "--seed", "1", "--chunk", "0"],
+          ["test-serve-c1", "--max-frames", "400000", "--seed", "3", "--chunk", "2", "--resume", "1"],
+          ["test-serve-c2", "--max-frames", "400000", "--seed", "5", "--chunk", "4", "--resume", "1"]]
+
+
+def compare(explorer, connection):
+    """The served archive compacted (as before its next chunk) against the run rebuilt from the facts."""
+    served = go_explore.compacted(explorer.archive, connection, explorer.emulator, 150)
+    rebuilt = go_explore.archive_from_facts(connection, 1, explorer.settings, explorer.emulator, keep_saves=150)
+    for archive in (served, rebuilt):
+        archive.raw = [archive.state(i) for i in range(len(archive.places))]
+    assert list(served.rows) == list(rebuilt.rows)
+    same_saves(served, rebuilt, list(served.rows))
+    assert list(served.room_order) == list(rebuilt.room_order)
+    assert set(served.known) == set(rebuilt.known)
+    assert served.record_rows == rebuilt.record_rows
+    assert served.hoarded == rebuilt.hoarded and served.anchors == rebuilt.anchors
+    assert sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
+    return served
+
+
+@pytest.fixture(scope="module")
+def explorer(tmp_path_factory):
+    database = tmp_path_factory.mktemp("facts") / "explorer.sqlite"
+    connection = facts.connect(database)
+    facts.new_run(connection, "test serve")
+    args, settings = go_explore.parse_arguments([*ORDERS[0], *FLAGS, "--facts", str(database)])
+    explorer, _ = go_explore.started(args, settings)
+    yield explorer, connection, database
+    states.use(None)
+    for order in ORDERS:
+        shutil.rmtree(f"runs/{order[0]}", ignore_errors=True)
+
+
+def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explorer):
+    explorer, connection, database = explorer
+    for k, order in enumerate(ORDERS):
+        go_explore.take_order(explorer, [*order, *FLAGS, "--facts", str(database)])
+        served = compare(explorer, connection)
+        if k == 0:
+            assert len(explorer.archive.places) > 150 > len(served.places)  # trimmed
+            # Another process adds a save at a new place (a chain step's find joining the run): the next chunk takes it.
+            source = served.rows[-1]
+            row = connection.execute("SELECT max(row) + 1 FROM saves WHERE run = 1").fetchone()[0]
+            with connection:
+                connection.execute("INSERT INTO saves SELECT run, ?, chunk, ?, x, y, NULL, NULL, generation, NULL, ?, supplies, hoarding, look, style, "
+                                   "found_at_frames, found_by, player_x, player_y, respawned FROM saves WHERE run = 1 AND row = ?",
+                                   (row, repr(("scroll", 77, 77, 0, 0)), facts.buttons(connection, 1, source), source))
+                connection.execute("INSERT INTO states SELECT run, ?, state FROM states WHERE run = 1 AND row = ?", (row, source))
+    assert ("scroll", 77, 77, 0, 0) in explorer.archive.index or ("scroll", 77, 77, 0, 0) in explorer.archive.known

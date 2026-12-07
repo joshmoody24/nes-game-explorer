@@ -21,6 +21,7 @@ import dataclasses
 
 import checkpoints
 import facts
+import served
 from chains import Chains
 from journal import Journal
 from routes import ROOT, Routes, from_paths as routes_from_paths
@@ -117,6 +118,7 @@ class Archive:
     next_row: int = 0
     replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
+    record_rows: Counter = field(default_factory=Counter)  # record place -> rows ever kept there (trimmed)
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
@@ -157,6 +159,8 @@ class Archive:
         index = len(self.places)
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         self.place_of.append(number)
+        if is_record(place):
+            self.record_rows[place] += 1
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
@@ -405,6 +409,16 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     rest = sorted((i for i in alive if i not in keep),
                   key=lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
+
+
+def trimmed(rows, places, generations, times_chosen, children, record_rows, budget, always):
+    """The positions in rows (live saves with a state) that keep their state at a resume: the most_valuable within the
+    budget, and those always kept (a row for which always(row) is true). record_rows: {record place: rows the run ever
+    kept there}; the rows not among these count toward which records move."""
+    stateless = Counter(record_rows)
+    stateless.subtract(p for p in places if is_record(p))
+    kept = most_valuable(places, generations, times_chosen, children, budget, [p for p, n in stateless.items() for _ in range(n)])
+    return kept | {k for k, row in enumerate(rows) if always(row)}
 
 
 def acquisition_freezes(connection, *runs):
@@ -679,12 +693,11 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     is_candidate = np.zeros(size, bool)
     is_candidate[candidates] = True
     # Pruned and retired saves count only toward which records move (record_frontier): their record places, each once per row.
-    per_place = np.bincount(place_id[exists & ~is_candidate], minlength=len(places))
-    stateless = [places[i] for i in np.flatnonzero(per_place).tolist() if is_record(places[i]) for _ in range(int(per_place[i]))]
-    kept = most_valuable([place_of(row) for row in candidates], [generation[row] for row in candidates],
-                         [history[row][0] for row in candidates], [history[row][1] for row in candidates], keep_saves, stateless)
+    per_place = np.bincount(place_id[exists], minlength=len(places))
+    record_rows = Counter({places[i]: int(per_place[i]) for i in np.flatnonzero(per_place).tolist() if is_record(places[i])})
     acquiring = own_acquiring_rows(connection, run) if hold else set()
-    kept |= {k for k, row in enumerate(candidates) if (keep_from is not None and row >= keep_from) or row in acquiring}
+    kept = trimmed(candidates, [place_of(row) for row in candidates], [generation[row] for row in candidates], [history[row][0] for row in candidates],
+                   [history[row][1] for row in candidates], record_rows, keep_saves, lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
     live = [row for k, row in enumerate(candidates) if k in kept]
     live_set = set(live)
 
@@ -704,21 +717,13 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
         tail = blob("tail", row)
         if tail is not None:
             route_of[row] = archive.routes.add(route_of[int(route_from[row])] if route_from[row] >= 0 else ROOT, tail)
-    settings = dataclasses.replace(settings, keep_more=current)
     archive.retired_rows += [row for row in candidates if row not in live_set]
     new_index = {}
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
     for row in live:
         s = cursor.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
-        state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-        held = held_under(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoard.entries(hoardings.get(s["hoarding"], current)),
-                          hoard.entries(current), lambda: supplies(emulator.memory(state()), settings))
-        archive.generation = s["generation"]
-        look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
-        if not archive.offer(place_of(row), None, held, path=route_of.get(row), position=None if s["x"] is None else (s["x"], s["y"]),
-                             style=s["style"], stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"])):
-            archive.retired_rows.append(row)  # beaten by a save offered before it
+        if not offer_saved(archive, connection, s, place_of(row), route_of.get(row), hoardings, settings, emulator):
             continue
         new_index[row] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(s["parent"], -1)
@@ -727,6 +732,7 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
 
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
     archive.activity = max(archive.activity, activity)
+    archive.record_rows = record_rows
     for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
         if row not in live_set:  # streamed: one row's supplies at a time
             held = carried(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
@@ -734,6 +740,88 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     if hold:
         floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings, acquiring)
         archive.floors = {i: floor_list[floor_id[row]] for row, i in new_index.items() if floor_id[row] >= 0}
+    return archive
+
+
+def offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):
+    """Offers the archive a save as its run's facts hold it (s: its saves row, place parsed, path its route in
+    archive.routes), its supplies under the archive's hoard list. Whether it was kept (if not, it's retired: a save
+    offered before it beats it)."""
+    run, row, current = s["run"], s["row"], archive.hoarded
+    state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
+    held = held_under(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoard.entries(hoardings.get(s["hoarding"], current)),
+                      hoard.entries(current), lambda: supplies(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
+    archive.generation = s["generation"]
+    look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
+    if archive.offer(place, None, held, path=path, position=None if s["x"] is None else (s["x"], s["y"]), style=s["style"],
+                     stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"])):
+        return True
+    archive.retired_rows.append(row)
+    return False
+
+
+def joined(archive, connection, settings, emulator, hold=None):
+    """The saves other processes added to the archive's run since it last wrote (a chain step's seeds, the chain's
+    finds joining the run), offered as a resume would, each with its floor rows under hold."""
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    hoardings = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (archive.run,)))
+    index_of = {row: i for i, row in enumerate(archive.rows)}
+    for s in cursor.execute("SELECT * FROM saves WHERE run = ? AND row >= ? ORDER BY row", (archive.run, archive.next_row)).fetchall():
+        start = archive.paths[index_of[s["route_from"]]] if s["route_from"] in index_of else None
+        path = None if s["tail"] is None else archive.routes.add(ROOT, facts.buttons(connection, archive.run, s["row"])) if start is None else archive.routes.add(start, s["tail"])
+        if not offer_saved(archive, connection, s, ast.literal_eval(s["place"]), path, hoardings, settings, emulator):
+            continue
+        index_of[s["row"]] = len(archive.places) - 1
+        archive.parents[-1] = index_of.get(s["parent"], -1)
+        marks = dict(connection.execute("SELECT byte, amount FROM floors WHERE run = ? AND row = ?", (archive.run, s["row"])))
+        above = archive.floors.get(archive.parents[-1])
+        if hold and (marks or above):
+            archive.floors[len(archive.places) - 1] = floored(hold, {**(above or {}), **marks})
+
+
+def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
+    """
+    The archive a resume from the facts would rebuild (archive_from_facts), made from the one in memory: its live saves
+    trimmed the same way and offered again in row order with their attention history, every other save known. A
+    long-lived explorer (go_explore --serve) does this between chunks instead of resuming, which read every row the run
+    ever wrote (half of gen16's time). tests/test_serve.py holds the two equal.
+    """
+    candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
+    rows = [old.rows[i] for i in candidates]
+    acquiring = own_acquiring_rows(connection, old.run) if hold else set()
+    kept = trimmed(rows, [old.places[i] for i in candidates], [old.generations[i] for i in candidates], [old.times_chosen[i] for i in candidates],
+                   [old.children[i] for i in candidates], old.record_rows, keep_saves,
+                   lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
+    live = [i for k, i in enumerate(candidates) if k in kept]
+    archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
+    archive.hoarded = old.hoarded
+    archive.tally = facts.tally(connection, old.run) or old.tally
+    for look, origin in facts.anchors(connection, old.run):
+        adopt_anchor(archive, look, origin)
+    archive.routes, renumbered = old.routes.subtree(old.paths[i] for i in live if old.paths[i] is not None)
+    archive.retired_rows += [row for k, row in enumerate(rows) if k not in kept]
+    new_index = {}
+    for i in live:
+        archive.generation = old.generations[i]
+        look = old.look_list[old.look_of[i]] if old.look_of[i] >= 0 else sprite_look(emulator.view(old.state(i)))
+        if not archive.offer(old.places[i], None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
+                             stored=old.states.keys[i], look=look, supersede=False, row=old.rows[i], respawned=old.respawned[i]):
+            archive.retired_rows.append(old.rows[i])
+            continue
+        new_index[i] = len(archive.places) - 1
+        archive.parents[-1] = new_index.get(old.parents[i], -1)
+        for name in ("times_chosen", "children", "productive", "deaths"):
+            getattr(archive, name)[-1] = getattr(old, name)[i]
+    archive.room_order = old.room_order | {room: found for room, found in archive.room_order.items() if room not in old.room_order}
+    archive.activity = max(archive.activity, old.activity)
+    archive.record_rows = old.record_rows
+    for place, visit in old.known.items():
+        archive.remember(place, visit)
+    for i in range(len(old.places)):
+        if i not in new_index:
+            archive.remember(old.places[i], (old.supplies[i], old.path_length(i)))
+    archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
     return archive
 
 
@@ -892,7 +980,7 @@ def configure_archive(archive, args):
     archive.fade_power, archive.generation = args.fade_power, args.generation
 
 
-def parse_arguments():
+def parse_arguments(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--minutes", type=float, default=4)
@@ -931,7 +1019,8 @@ def parse_arguments():
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
         else:
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
-    args = parser.parse_args()
+    parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
+    args = parser.parse_args(argv)
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
 
@@ -991,8 +1080,8 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     else:
         recompute = lambda i: supplies(emulator.memory(archive.state(i)), settings)
     for i in range(len(archive.places)):
-        if archive.active[i] and archive.states.live(i):
-            archive.supplies[i] = recompute(i)
+        # Retired saves too, as pruned history: compacted remembers them under the list of the day.
+        archive.supplies[i] = recompute(i) if archive.active[i] and archive.states.live(i) else carried(archive.supplies[i], old, new)
     archive.known = {place: (carried(held, old, new), length) for place, (held, length) in archive.known.items()}
     return settings
 
@@ -1046,6 +1135,8 @@ class Explorer:
     start: bytes
     hold: dict
     archive: Archive
+    conventions: str = None
+    chunks: int = 0  # chunks explored
 
 
 def started(args, settings):
@@ -1110,16 +1201,15 @@ def started(args, settings):
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
-        resident_gb = int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e9
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.alive))} with states) in "
-              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gb:.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
+              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive(states=Store(connection), run=run)
         archive.hoarded = settings.keep_more
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
-    return Explorer(connection, emulator, settings, run, resumed_run, start, hold, archive), run_dir
+    return Explorer(connection, emulator, settings, run, resumed_run, start, hold, archive, getattr(args, "conventions", None)), run_dir
 
 
 def explore_chunk(explorer, args, run_dir):
@@ -1127,6 +1217,7 @@ def explore_chunk(explorer, args, run_dir):
     connection, emulator, run, resumed_run, start, hold, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                      explorer.start, explorer.hold, explorer.archive)
     settings = dataclasses.replace(explorer.settings, keep_more=archive.hoarded)
+    explorer.chunks += 1
     configure_archive(archive, args)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     progress = Progress()
@@ -1328,10 +1419,36 @@ def explore_chunk(explorer, args, run_dir):
     print(json.dumps(final), flush=True)
 
 
+def take_order(explorer, argv):
+    """A served chunk (go_explore --serve): argv is its command line. Before it, as a resume would, the archive takes
+    the saves others added to its run and is trimmed and compacted (the first chunk's archive was just made)."""
+    args, _ = parse_arguments(argv)
+    assert int(args.run_id or args.resume or explorer.run) == explorer.run, f"an order for run {args.run_id or args.resume}, served run {explorer.run}"
+    args.fork, args.conventions = False, explorer.conventions
+    if explorer.chunks:
+        started_at = time.perf_counter()
+        joined(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, explorer.hold)
+        explorer.archive = compacted(explorer.archive, explorer.connection, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB",
+              file=sys.stderr, flush=True)
+    run_dir, _ = prepare_run_dir(args, explorer.settings, explorer.connection)
+    explore_chunk(explorer, args, run_dir)
+
+
+def resident_gigabytes():
+    return int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e9
+
+
 def main():
     args, settings = parse_arguments()
+    if args.serve and (args.fork or args.stop_new_rooms or not args.run_id and not args.resume):
+        raise SystemExit("--serve is for a run's chunks (--run-id or --resume), not forks")
     explorer, run_dir = started(args, settings)
-    explore_chunk(explorer, args, run_dir)
+    if args.serve:
+        served.serve(args.serve, lambda argv: take_order(explorer, argv))
+    else:
+        explore_chunk(explorer, args, run_dir)
 
 
 if __name__ == "__main__":
