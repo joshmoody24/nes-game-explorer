@@ -68,6 +68,14 @@ for row, blob in c.execute("SELECT row, state FROM states WHERE run = ?", (run,)
             most_inside = max(most_inside or 0, strength(m))
     if m[at(0x687B)] & 3:
         kept_kill = min(kept_kill or float("inf"), found.get(row) or 0)
+if kept_kill is not None:  # the kill's lineage: the buttons from the seed's state, and the state it ends at (for a video: playthrough.py --steps)
+    kill_row = min((row for row, blob in c.execute("SELECT row, state FROM states WHERE run = ?", (run,)) if emulator.memory(states.unpack(blob))[at(0x687B)] & 3),
+                   key=lambda row: (found.get(row) or 0, row))
+    out = Path("runs/exports")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"kraid-kill-{arm}-{seed}.steps").write_bytes(bytes(facts.buttons(c, run, kill_row)))
+    (out / f"kraid-kill-{arm}-{seed}.state").write_bytes(states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, kill_row)).fetchone()[0]))
+    print(f"kill lineage: row {kill_row} of run {run}, {len(facts.buttons(c, run, kill_row))} steps from the seed's state -> runs/exports/kraid-kill-{arm}-{seed}.steps/.state", flush=True)
 lists = dict(c.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
 inside = c.execute("SELECT s.row, s.found_at_frames, s.hoarding, s.supplies FROM saves s JOIN labels l USING (run, row) "
                    "WHERE s.run = ? AND l.area = 2 AND l.map_y = 29 AND l.map_x = 8 ORDER BY s.found_at_frames, s.row LIMIT 1", (run,)).fetchone()
