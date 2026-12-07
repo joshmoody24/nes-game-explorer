@@ -140,3 +140,8 @@ move to the bottom with the date.
   gave 25/26/40/55 rooms from Norfair vs plain 11.5 (death-traps-off control: 11 on all 8 seeds), but at Kraid it
   was far worse (0 kills, mean final HP 72 vs 29; 84% of tries in his room take a hit). Death traps stay (removing
   them lost rooms on every start). Branches no-damage, no-damage-kraid, no-death-trap kept for reference.
+- **Lapse found Dec 7: recontextualization ("a new upgrade makes the whole map new") quietly weakened.** It was
+  built Nov 25 as layers (climb.py: each acquisition starts a fresh exploration layer; layer 2 got Bombs and Kraid).
+  When depth chains replaced layers, all pickups fed ONE shared chain archive as seeds, so a stronger save reaching a
+  known room wasn't new there; this was never flagged. Being restored now (strength as part of the place, on the
+  item-rooms branch).
