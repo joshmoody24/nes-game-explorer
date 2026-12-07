@@ -597,3 +597,17 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     assert beaten(emulator, open("cache/ending-honest.state", "rb").read())[0]
     assert not beaten(emulator, open("cache/chain-first-missiles.state", "rb").read())[0]
+
+
+def test_an_emulator_on_a_stale_shim_says_to_restart_nix_develop(tmp_path):
+    """A run whose shell was entered before the shim gained a function loads the old library: say so, not AttributeError."""
+    import os
+    import subprocess
+    import pytest
+    from emulator import Emulator
+    from explorers import ROM
+    old = tmp_path / "old.c"
+    old.write_text("void shim_run(void) {}\n")
+    subprocess.run(["cc", "-shared", "-fPIC", str(old), "-o", str(tmp_path / "libold.so")], check=True)
+    with pytest.raises(RuntimeError, match="Restart nix develop"):
+        Emulator(os.environ["QUICKNES_CORE"], ROM, shim_path=str(tmp_path / "libold.so"))

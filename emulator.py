@@ -23,6 +23,7 @@ SHIM_CALLBACKS = {
     "retro_set_input_state": "shim_input_state",
 }
 
+SHIM_FUNCTIONS = [*SHIM_CALLBACKS.values(), "shim_run", "shim_environment", "shim_set_directory", "shim_video_enabled", "shim_pixel_format"]
 
 class GameInfo(ctypes.Structure):
     _fields_ = [("path", ctypes.c_char_p), ("data", ctypes.c_void_p), ("size", ctypes.c_size_t),
@@ -81,6 +82,9 @@ class Emulator:
         self._capturing_video = False
         self._core = ctypes.CDLL(core_path)
         self._shim = ctypes.CDLL(shim_path or os.environ["SHIM"])
+        if missing := [name for name in SHIM_FUNCTIONS if not hasattr(self._shim, name)]:
+            raise RuntimeError(f"{self._shim._name} has no {', '.join(missing)}: it was built from an older shim/shim.c. "
+                               "Restart nix develop: the shell builds SHIM from the code it was entered in.")
         # Kept as attributes so they aren't garbage collected while the core holds them.
         self._capture_callback = VideoCallback(self._capture)
         self._shim.shim_set_directory(self._scratch_dir)
