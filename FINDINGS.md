@@ -3343,3 +3343,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Kraid so far: holds (missiles, energy), record chains (broad and narrow) and an open record gate all land within
   noise of the plain explorer; the wall is landing about 36 beam hits in one life. Not tried: a generic "survive
   longer" drive, route cleanup (shorter ancestry), or a different class of idea.
+- **Audit (Dec 6 night; is Kraid winnable).** gen16's Kraid-room saves (4,557 stored states read) are much poorer than
+  the honest kill's start: 1 energy tank (max 199) vs 2 (299); missile capacity 5 vs 15; items byte 0x6878 = 17
+  (Bombs + Morph, no Long Beam) vs 21; highest energy 99, missiles at most 5. The Bombs and Long Beam sit on different
+  lineages, so no save holds everything (the lineages that did hold capacity 15 and 2 tanks never entered Kraid's
+  room). HP lost in the room doesn't track energy at arrival (the saves aren't independent lives). The honest kill
+  came from search chaining many lives: random play from the honest 2-tank save takes only about 2.4 HP per life (95%
+  die, median 1,245 steps). Cache still holds the honest saves (cache/kraid-honest*.state) and the seg1-4 videos.
+  The 10-minute hook misreads a try count of 840 as seconds. Next: edited-resource probes from a gen16 Kraid save
+  (+Long Beam, +299 energy, +15 missiles) and the explorer race from the exported saves with those edits, to see
+  whether arrival resources are the whole wall. If so, the generic fix is a progress measure that values the most
+  items on one save, so lineages merge their pickups.
