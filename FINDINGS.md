@@ -3398,3 +3398,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (arms with 2 seeds differ by 7-17 HP). The edited-resource arms apply the right bytes and keep them. All Kraid
   race numbers above this entry should be read with this caveat. Fix: log the lowest real Kraid HP and the statue byte
   per try, then rerun the controls.
+- **Audit (Dec 7 early; the explorer's own retention of "lowest Kraid HP").** What protects it: only the record place copy
+  (key ("record", room, byte, value), so an unspent save at another HP can't dominate it; records_to_keep keeps each
+  measure's min and max and the 2 newest, and on resume most_valuable protects them only for "moving" measures). The map
+  place copy (position only) is NOT protected: beats drops it for an unspent save with more missiles or energy, or on a
+  shorter path alone (with an empty hoard the shorter path wins, and the damaged save came later). The bigger leak is
+  upstream: a record is offered only if the byte is rare in the room, leads 2:1, this worker has 3 records there, and
+  this worker's own low is beaten; _records is per worker and never resets, and slot 0's HP sits at 0-2 for corridor
+  enemies, so a Kraid hit rarely becomes a record (0-6%). The honest kill is Nov 26 (bbdd118), not Dec 3-4: its code
+  kept every record forever (RECORDS_KEPT, records_to_keep, moving_measures and record_frontier came Dec 1-2; fed10f4
+  "retired Kraid at 13 HP within minutes"), used a strictly one-way gate (went_down != went_up), a hand-made room, and
+  a hand --keep-more 4217,263. Smallest changes ranked: measure the leak per try first; global record extremes
+  shared through the updates log; add a signed extreme of moving measures to the map compare; skip dominance for a save
+  that is a record for its room. Meanwhile a per-try rerun (/tmp/m-honest-1.out, Dec 7 01:37) from the honest save
+  with today's explorer killed Kraid at 6.9M frames (HP 70, 70, 11, 0 at 1, 2, 5, 10M). The earlier "34 flat" read
+  kept saves only; the fix agent is explaining the difference and running the other arms.
