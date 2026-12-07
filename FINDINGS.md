@@ -3448,3 +3448,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   measurement fixes are on branch kraid-measure c3e9a89; a stale corridor enemy does not read as Kraid at the door
   (13 crossings, 12 steps each). Next: protect the extreme save of each measure per room from dominance, tested on
   the honest save, 3 seeds per arm, and 3 more baseline seeds now running.
+- **Audit (Dec 7 ~06:00; why the Kraid fight stalls).** Read from the finished honest-2, honest-3 and bis-0-2 databases:
+  an energy wall, not a search or retention failure. Every live low-Kraid-HP save has 0 energy and no reserve tank
+  (honest-3 HP 11: 0 missiles; honest-2 HP 28: 3 missiles; bis-0-2 HP 13: 13 missiles); no live save has HP <= 30 and
+  energy above 59; saves with resources have Kraid at 71-96. The lowest saves are all still live at 90M frames, so
+  retention (--keep-extremes) can't be the cause; tries from them die 98-100% with no gain, and they are 63 tries out of
+  304k (the room holds 38k-68k saves, mostly at HP 96-71). Energy refills do happen in the room (orbs: +5 on about 2%
+  of in-room edges) but never end up in a low-HP save. About 78% of tries after 10M start from now-retired saves
+  (HP unknown). Unknown: whether Kraid's HP resets when you leave the room (leaving costs 5 missiles, as does entering);
+  40 and 10 cases of HP rising along an ancestor chain all stayed in the room (respawn or a slot reload?). Next: an
+  offline Pareto front of (Kraid HP low, energy high); a leave-and-return probe from the HP-13 save with 13
+  missiles; if HP resets, the lever is avoiding damage while landing hits, i.e. a compare/selection that values the
+  front. The keep-extremes race is stopped.
