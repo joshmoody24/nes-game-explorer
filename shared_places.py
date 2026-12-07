@@ -77,6 +77,9 @@ def remove_orphans(prefix):
             remove(folder)
 
 
+_NUMBERS = {}
+
+
 class Known:
     """A snapshot (None: empty) plus the visits this worker added since, read like a dict of place -> kept visits."""
 
@@ -101,6 +104,10 @@ class Known:
         return self._last[1]
 
     def add(self, place, visit):
+        held, length = visit
+        # One float object per distinct value: unpickled, each supplies entry is its own 24-byte float, and a worker
+        # adds every visit the chunk keeps (~3 KB each with 96 hoarded bytes).
+        visit = (tuple([_NUMBERS.setdefault(x, x) for x in held]), length)
         k = key(place)
         self._added[k] = kept(self._visits(k) or [], visit)
         self._last = (None, None)
