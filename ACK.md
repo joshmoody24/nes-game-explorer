@@ -125,3 +125,8 @@ move to the bottom with the date.
   (object/block tables at $0500-$05C8, cartridge RAM) outrank missiles (186th), Kraid HP (260th) and energy, so
   bounding squeezes the resources to one bin; places explain only 0.33-0.56 of them. Code kept on branch slow-state
   (2a89d9c, 17682fa untested). Next: picture places (offline check), since the status bar shows the resources.
+- **Dec 7: picture places dropped at the offline check.** A general rule finds the status bar exactly (pixels that
+  stay put while the camera scrolls), but Kraid's HP is never drawn, so pictures explain only 0.03-0.10 of it once
+  places are bounded per room; missiles survive only at 200 places per room and flip between runs (0.02 vs 0.55)
+  at 100. Code: branch picture-places 4ccee8c. Leftover idea: read the status strip's tiles by identity (helps
+  missiles, not Kraid).
