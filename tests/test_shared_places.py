@@ -25,6 +25,11 @@ def test_a_place_is_keyed_by_value_whatever_its_number_types():
     assert shared_places.key(("scroll", np.int64(5), 2)) == shared_places.key(("scroll", 5, 2)) != shared_places.key(("scroll", 6, 2))
 
 
+def test_long_places_with_item_sets_keep_distinct_keys():
+    places = [("scroll", x, y, 3, 4, frozenset(items)) for x in range(40) for y in range(40) for items in ((), (1,), (1, 2), (2, 7, 9))]
+    assert len({shared_places.key(p) for p in places}) == len(places)
+
+
 def test_orphaned_snapshots_go(tmp_path, monkeypatch):
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     shared_places.write([], "explorer-known-999999999-1")
