@@ -118,6 +118,7 @@ class Archive:
     next_row: int = 0
     replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
+    held_out: np.ndarray = None  # saves not chosen this chunk (focus): by index, those added since are chosen
     record_rows: Counter = field(default_factory=Counter)  # record place -> rows ever kept there (trimmed)
 
     def path_length(self, i):
@@ -294,6 +295,8 @@ class Archive:
         merit = np.zeros(len(self.places))
         merit[live] = self.merit(live)
         alive = merit > 0
+        if self.held_out is not None:
+            alive[:len(self.held_out)] &= ~self.held_out
         pools = []
         record = (self.measure_of.view() >= 0) & alive  # a record has a measure
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
@@ -304,6 +307,17 @@ class Archive:
         pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
         total = sum(share for _, share, _, _ in pools)
         return [(name, share / total, members, within) for name, share, members, within in pools]
+
+    def focus(self, share):
+        """This chunk chooses only from the live saves in this share of rooms by latest find (room_order; a focused
+        chunk, run.py), counting rooms that hold live saves, and from the saves it finds. 0: from all."""
+        self.cached_pools, self.held_out = None, None
+        if not share:
+            return
+        held = {room_of(self.places[i]) for i in range(len(self.places)) if self.active[i] and self.states.live(i)}
+        rooms = [r for r in held if r not in self.room_order] + [r for r in self.room_order if r in held]  # rooms without a new place: oldest
+        focused = set(rooms[int(len(rooms) * (1 - share)):])
+        self.held_out = np.array([room_of(p) not in focused for p in self.places])
 
     def credit(self, pool, new_places):
         """A try from pool found new_places: what learned shares follow. Older results fade (SHARE_MEMORY tries), so
@@ -582,15 +596,12 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, fork=False
             archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
 
 
-def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, fork=None, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
+def archive_from_facts(connection, run, settings, emulator, fork=None, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
     """
     A run's archive rebuilt from its facts (facts.py), as resumed_archive rebuilds one from a checkpoint: its live saves
     offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
     that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
     States stay where they are in the facts, read when explored from.
-    focus_share: only the live saves in this share of rooms by latest find (Archive.room_order), counting rooms that
-    hold live saves (a focused chunk, run.py); the other live saves are known without a state, not retired (finding
-    their places again isn't new).
     fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
     hold (--hold): the archive's floors (archive.floors, lineage_floors) are rebuilt over every row's parent, so a
     retired ancestor doesn't cut a live lineage off its floor.
@@ -645,11 +656,6 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
                 places.append(p)
             place_id[row] = index_of[p]
     candidates = np.flatnonzero(exists & ~retired & with_state).tolist()
-    if focus_share:
-        held = {room_of(place_of(row)) for row in candidates}
-        rooms = [r for r in held if r not in order] + [r for r in order if r in held]  # rooms without a new place: oldest
-        focused = set(rooms[int(len(rooms) * (1 - focus_share)):])
-        candidates = [row for row in candidates if room_of(place_of(row)) in focused]
 
     # Attention history, for the candidates and the saves they replaced: tries (how many; when each finished one ended,
     # whether it found new places, whether it died) and children by row.
@@ -978,6 +984,7 @@ def save_furthest(run_dir, archive, emulator):
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
+    archive.focus(args.focus_share)
 
 
 def parse_arguments(argv=None):
@@ -1011,7 +1018,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
     parser.add_argument("--checkpoint", action="store_true", help="also write the archive as checkpoint.pkl.z (tests compare it with what the facts rebuild)")
-    parser.add_argument("--focus-share", type=float, default=0.0, help="with --resume <run id>: only the saves in this share of rooms by latest find (a focused chunk, run.py)")
+    parser.add_argument("--focus-share", type=float, default=0.0, help="choose only from the saves in this share of rooms by latest find, and what the chunk finds (a focused chunk, run.py; Archive.focus)")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
         flag = "--" + setting.name.replace("_", "-")
@@ -1187,7 +1194,7 @@ def started(args, settings):
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = (archive_from_facts(connection, resumed_run, settings, emulator, args.focus_share, keep_saves=args.keep_saves, hold=hold, keep_from=args.keep_from,
+        archive = (archive_from_facts(connection, resumed_run, settings, emulator, keep_saves=args.keep_saves, hold=hold, keep_from=args.keep_from,
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
                                    fork=args.fork))

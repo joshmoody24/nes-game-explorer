@@ -14,6 +14,7 @@ import go_explore
 import states
 from emulator import Emulator
 from explorers import ROM, Settings
+from places import room_of
 
 FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1", "--checkpoint"]
 CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn
@@ -73,15 +74,17 @@ def test_a_chunk_is_rebuilt_exactly(chain):
     assert rebuilt.tally["steps"] == ended.tally["steps"] and np.array_equal(rebuilt.tally["up"], ended.tally["up"])
 
 
-def test_a_focused_chunks_saves_are_the_runs(chain):
-    """A focused chunk explores a share of the run's rooms; what it ends with is part of the run, as the facts say. (Not
-    all of it stays: a find outside those rooms may be beaten by a save the focused chunk left out, once the whole run
-    is resumed.)"""
-    archives, _ = chain
-    (whole, _, _), (focused, rebuilt, live) = archives[0], archives[1]
-    assert 0 < len(focused.places) < len(whole.places)
-    assert set(focused.rows) <= live
-    same_saves(focused, rebuilt, [row for row in focused.rows if row in set(rebuilt.rows)], skip=("parent",))  # left out there
+def test_a_focused_chunk_chooses_from_a_share_of_the_rooms(chain):
+    """A focused chunk keeps the whole run, as the facts say, and tries only saves in the share of rooms with the latest
+    finds (or saves it found)."""
+    archives, connection = chain
+    (whole, _, _), (focused, rebuilt, _) = archives[0], archives[1]
+    assert list(rebuilt.rows) == list(focused.rows)
+    same_saves(focused, rebuilt, list(focused.rows))
+    row_of = {row: i for i, row in enumerate(whole.rows)}
+    starts = {room_of(whole.places[row_of[start]]) for start, in connection.execute("SELECT start FROM tries WHERE chunk = 1") if start in row_of}
+    held = {room_of(p) for i, p in enumerate(whole.places) if whole.active[i] and whole.states.live(i)}
+    assert 0 < len(starts) <= len(held) - int(len(held) * 0.7) < len(held)
 
 
 def test_a_chunk_after_a_focused_one_resumes_the_whole_run(chain):

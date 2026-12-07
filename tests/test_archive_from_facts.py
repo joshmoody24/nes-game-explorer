@@ -32,13 +32,16 @@ def rebuilt(connection, run, **options):
     return go_explore.archive_from_facts(connection, run, Settings(), Emulator(os.environ["QUICKNES_CORE"], ROM), **options)
 
 
-def test_a_focused_chunk_knows_the_places_it_left_out(tmp_path):
+def test_a_focused_chunk_chooses_from_its_rooms_and_its_finds(tmp_path):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
-    archive = rebuilt(connection, run, focus_share=0.5)
-    assert archive.places == [NEW_ROOM]
-    order = dict(archive.room_order)
-    assert archive.offer(OLD_ROOM, bytes(100), (), parent=0, look=7) is None
-    assert archive.room_order == order
+    archive = rebuilt(connection, run)
+    archive.focus(0.5)
+    rng = np.random.default_rng(0)
+    assert {archive.choose(rng) for _ in range(20)} == {1}
+    archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=1, look=7)
+    assert {archive.choose(rng) for _ in range(50)} == {1, 2}
+    archive.focus(0)
+    assert 0 in {archive.choose(rng) for _ in range(50)}
     states.use(None)
 
 
