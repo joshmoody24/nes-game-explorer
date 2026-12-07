@@ -63,7 +63,22 @@ WALLS = {
 SCORES = {"red-door": lambda v: (12 * 240 - int(v[MAP_Y]) * 240 - int(v[ROOM_Y])) // 16 if armed(v) else None}
 
 
-LADDER_GAP = 3  # as forkbench's fork ladder
+LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole Metroid screen (15 rungs) mustn't score as a climb
+
+
+def ladder(rungs, floor=-1):
+    """A climb scored from {rung: frames when first reached} (keys may be JSON strings), counting rungs above floor (the
+    best the start held): rungs reached, the highest, and gapless: how high it climbed skipping at most LADDER_GAP rungs
+    at a time, so one misfiled save can't score a climb (audit, Dec 4 ~23:50)."""
+    above = sorted(k for k in map(int, rungs) if k > floor)
+    top = floor + 1
+    for k in above:
+        if k - top > LADDER_GAP:
+            break
+        top = k + 1
+    frames = {int(k): v for k, v in rungs.items()}
+    return {"rungs": len(above), "highest": above[-1] - floor if above else 0, "gapless": top - floor - 1,
+            "frames at each rung": {k: frames[k] for k in above}}
 
 
 class Watch:
@@ -93,18 +108,8 @@ class Watch:
         return passed
 
     def summary(self):
-        above = sorted(k for k in self.rungs if k > self.floor)
-        return {"passed at frames": self.passed_at, "marked at frames": self.marked_at, "floor": self.floor, "gapless": self.gapless(above),
-                "highest": above[-1] - self.floor if above else 0, "frames at each rung": [self.rungs[k] for k in above]}
+        return {"passed at frames": self.passed_at, "marked at frames": self.marked_at, "floor": self.floor} | ladder(self.rungs, self.floor)
 
-    def gapless(self, above):
-        """Rungs climbed above the floor, skipping at most LADDER_GAP rungs at a time."""
-        top = self.floor + 1
-        for k in above:
-            if k - top > LADDER_GAP:
-                break
-            top = k + 1
-        return top - self.floor - 1
 BOSS_HP, BOSS_FLAG = 0x040B, 0x040F  # enemy slot 0's health and mini-boss flag (bit 6): diagnostic only
 
 

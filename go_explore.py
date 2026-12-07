@@ -1291,7 +1291,7 @@ def main():
             journal.tried(number, start, pool, chosen_at, None)
     ladder = None
     if ladder_top is not None:
-        ladder = {"frames at each rung": {k: rungs[k] for k in sorted(rungs)}}  # forkbench.ladder scores it
+        ladder = {"frames at each rung": {k: rungs[k] for k in sorted(rungs)}}  # bench.ladder scores it (forkbench)
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.fork:  # a fork is thrown away
         save_furthest(run_dir, archive, emulator)

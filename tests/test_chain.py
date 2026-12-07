@@ -620,3 +620,10 @@ def test_a_run_that_beat_the_game_is_over(tmp_path, monkeypatch):
     assert run.beaten_in("gen") is None
     (tmp_path / "gen" / "c03" / "goal.steps").write_bytes(b"\x01")
     assert run.beaten_in("gen") == tmp_path / "gen" / "c03"
+
+
+def test_a_ladder_counts_rungs_above_the_floor_and_stops_at_a_gap():
+    from bench import ladder
+    assert ladder({0: 5, 1: 9, 2: 12, 9: 20}) == {"rungs": 4, "highest": 10, "gapless": 3, "frames at each rung": {0: 5, 1: 9, 2: 12, 9: 20}}
+    assert ladder({"3": 5, "5": 7}, floor=2) == {"rungs": 2, "highest": 3, "gapless": 3, "frames at each rung": {3: 5, 5: 7}}  # JSON keys
+    assert ladder({}) == {"rungs": 0, "highest": 0, "gapless": 0, "frames at each rung": {}}

@@ -32,11 +32,11 @@ from pathlib import Path
 
 import numpy as np
 
+from bench import ladder as scored_ladder  # bench: also a local name here (a snapshot's folder)
 import facts
 
 RUNS = Path("runs")
 LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (Metroid's tiles)
-LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole Metroid screen (15 rungs) mustn't score as a climb
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
 
@@ -134,24 +134,11 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     if wall:
         # The ladder: how high saves holding what the mark needs got (bench.SCORES), and when the mark was first passed.
         watch = outcome["watch"]
-        ladder = {"rungs": len(watch["frames at each rung"]), "highest": watch["highest"], "gapless": watch["gapless"],
-                  "marked at frames": watch["marked at frames"]}
+        ladder = {k: watch[k] for k in ("rungs", "highest", "gapless", "marked at frames")}
         through = watch["passed at frames"] is not None
         return watch["passed at frames"] if through else outcome["chunk frames"], through, [], ladder, run_id
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
-    return took, outcome["through"], outcome["new rooms"], ladder_of(outcome["ladder"]), run_id
-
-
-def ladder_of(found):
-    """A fork's ladder from go_explore's {"frames at each rung": {rung: frames}} (None: no save above its start): rungs
-    reached, the highest, and gapless: how high it climbed skipping at most LADDER_GAP rungs (audit, Dec 4 ~23:50)."""
-    rungs = sorted(int(k) for k in (found or {}).get("frames at each rung", {}))
-    top = 0
-    for k in rungs:
-        if k - top > LADDER_GAP:
-            break
-        top = k + 1
-    return {"rungs": len(rungs), "highest": rungs[-1] + 1 if rungs else 0, "gapless": top}
+    return took, outcome["through"], outcome["new rooms"], scored_ladder((outcome["ladder"] or {}).get("frames at each rung", {})), run_id
 
 
 def rate_ratio(a, b):
