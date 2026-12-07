@@ -309,6 +309,9 @@ _last_values = {}  # per worker process: (room, byte) -> its value the last time
 _room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
 _seen = None  # per worker process: each memory byte's values this worker has seen (see brings)
+# Per worker process: rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten
+# isn't checked there again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
+_waits_end = set()
 # A step changing more bytes than this is play, not a frozen game: only quieter steps are probed (see frozen).
 QUIET_CHANGES = GAME.quiet_changes
 FROZEN_DIFF, FROZEN_STEPS = GAME.frozen_diff, GAME.frozen_steps  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
@@ -456,11 +459,13 @@ def beaten(emulator, state):
     over's continue) listens sooner."""
     frames = 0
     emulator.load(state)
-    for _ in range(0, BEATEN_STEPS, START_EVERY):
+    for k in range(0, BEATEN_STEPS + 1, START_EVERY):
         apart, _ = probe_input(emulator, emulator.save())
         frames += PROBE_FRAMES
         if apart > FROZEN_DIFF:
             return False, frames
+        if k == BEATEN_STEPS:
+            break
         emulator.run(button_mask("START"), FRAMES_PER_STEP)
         for _ in range(START_EVERY - 1):
             emulator.run(0, FRAMES_PER_STEP)
@@ -681,9 +686,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         probe_frames += frames
         long = idled is not None and step + idled - frozen_since >= LONG_FREEZE
         acquired += [(b, v) for b, v in waiting if long and emulator.memory()[b] == v]
-    if changed is not None and len(changed) <= QUIET_CHANGES:  # a quiet last step: the game may be ignoring input for good
+    end_room = (room if scrolling else room_of(place)) if changed is not None else None
+    if changed is not None and len(changed) <= QUIET_CHANGES and end_room not in _waits_end:  # a quiet last step: maybe ignoring input for good
         won, frames = beaten(emulator, state)
         probe_frames += frames
+        if not won and frames > PROBE_FRAMES:
+            _waits_end.add(end_room)
         if won:
             found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position) if scrolling else None)
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
