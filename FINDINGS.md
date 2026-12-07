@@ -3460,3 +3460,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   offline Pareto front of (Kraid HP low, energy high); a leave-and-return probe from the HP-13 save with 13
   missiles; if HP resets, the lever is avoiding damage while landing hits, i.e. a compare/selection that values the
   front. The keep-extremes race is stopped.
+- **Pareto front and leave-and-return probe (Dec 7 morning, on the finished race DBs).** Pareto front of (Kraid HP low,
+  energy high) over the live saves in Kraid's room: 4-10 points per DB; no save has HP <= 50 and energy >= 100 in
+  honest-1, honest-2 or e-base-1; a few exist elsewhere (honest-3 HP 28 / energy 119 / 1-3 missiles; bis-0-1 HP 39 /
+  159 / 0; bis-0-2 HP 45 / 139 / 15 missiles). Tries from front points lowered HP no better than random room saves (0
+  vs 0-6 HP-lowering children) and died 70-84% in the honest DBs vs 5-17% for random room saves; front points got only
+  about 60 tries. New fact: the "energy 0" low-HP saves are death frames, not live low-energy saves. The four bis-0-2
+  saves with HP 13 / 13 missiles have Samus's status byte $0300 = 8 (dying); two are in game mode 4 (game over), two
+  go there within 240 idle frames. So the explorer's lowest-HP records are the moments a life ends: they cannot be
+  continued from, and Kraid's HP can't be carried between lives. A win needs about 96 HP of hits in ONE life with the
+  energy it starts with; that is the fight itself (dodging while landing hits), not retention or resources. The
+  leave-and-return probe could not run (no live save with enough energy and a route to the door); whether Kraid's HP
+  survives leaving and re-entering is still unknown (the HP-45 / 139 / 15-missile save in bis-0-2 is the one to use).
+  The keep-extremes race was dropped; its baseline seed 1 reached Kraid HP 6 at 90M (no kill).
