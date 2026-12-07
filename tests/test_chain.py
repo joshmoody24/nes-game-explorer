@@ -581,6 +581,8 @@ def test_a_kills_route_runs_from_the_seeds_state_and_a_run_finds_exactly_its_own
     with c:
         facts.append(c, "saves", {"run": [race2], "row": [100], "route_from": [1], "tail": [b"\x07"]})
     assert route_from_seed(c, race2, 100) == (b"\x07", seeds, 1, 0)
+    lone = facts.new_run(c, "no parent", name="lone")
+    assert route_from_seed(c, lone, 5) == (b"", lone, 5, None)  # no such row and no parent run: ends there, no crash
     monkeypatch.chdir(tmp_path)
     for folder in ("kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10", "kraid-race-a-10", "kraid-race-a-10-c1"):
         (tmp_path / "runs" / folder).mkdir(parents=True)

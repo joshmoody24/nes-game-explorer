@@ -9,18 +9,23 @@ TANKS = 0x6877
 
 
 def route_from_seed(connection, run, row):
-    """(buttons, seed run, seed row, seed tail length): the kill's route from the seed's state, found by following route_from
-    to the row with no parent route (its own tail, None or empty, counts as nothing: facts.buttons without it)."""
-    pieces, last = [], (run, row, None)
-    while row is not None:
+    """(buttons, seed run, seed row, seed tail length): the kill's route from the seed's state. Follows route_from to the row
+    with none (the seed, whose own tail is how its state was reached, not part of this route); a row a run only copied is
+    looked up in its parent run, and a run with no parent ends the walk where it is."""
+    pieces = []
+    while True:
         found = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
         if found is None:
-            run = facts.run_row(connection, run)["parent_run"]
+            parent = facts.run_row(connection, run)["parent_run"]
+            if parent is None:
+                return b"".join(reversed(pieces)), run, row, None
+            run = parent
             continue
-        last = (run, row, None if found[1] is None else len(found[1]))
-        row, tail = found
+        route_from, tail = found
+        if route_from is None:
+            return b"".join(reversed(pieces)), run, row, None if tail is None else len(tail)
         pieces.append(tail or b"")
-    return b"".join(reversed(pieces)), *last
+        row = route_from
 
 
 def log_folders(name):
