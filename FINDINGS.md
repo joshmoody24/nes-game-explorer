@@ -3648,3 +3648,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     within 34M frames (1 tank in 16 runs), so coming back rarely triggers. The idea needs a start where upgrades come
     often, or far longer runs. One stall: item-5's first try hit 7.6 GB (8 GB cap) with a 90-byte hoard list (many
     incomparable saves per place); rerun under 12 GB finished at 6-8 GB.
+- **Audit (Dec 7 late).** (1) The Long Beam -> Bombs race couldn't test recontextualization: both arms start a fresh
+  archive (so plain already is the layers design), --item-rooms only reset the map at mid-run pickups, and the flag
+  bundled give-up, newest-kit and the junk filter; stopped. Fairer: frames from Morph Ball to the rooms past the ball
+  passage in the existing power-on runs (offline), then plain vs --item-rooms alone vs "a pickup that changes the item
+  set starts a NEW chain archive" (the few-lines fix where the lapse happened; restores layers inside today's
+  machinery). One flag per idea. Bench bug: bombs-and-long-beam's `& 0x05 == 0x05` parses as `& 1`. (2) Don't revive
+  climb.py. (3) Pushable and item-rooms live only on branches; decide what goes on mainline before side-by-side lands.
+  Test whether give-up's `changed_while_idle` filter removes pushable's junk counters (offline probe started).
+  Periodic review is half-built (nothing re-checks given-up places or counters). (4) Side-by-side guards: WAL size,
+  /dev/shm orphans per chunk, joint memory caps, memory-vs-rebuild test after a concurrent chain step, shared_places
+  key with longer places (sent to the speed agent). Acting on 1, 3 (junk probe), 4; mainline decision goes to Josh.
