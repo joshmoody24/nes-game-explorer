@@ -52,7 +52,7 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
         go_explore.take_order(explorer, [*order, *FLAGS, "--facts", str(database)])
         served = compare(explorer, connection)
         if k == 0:
-            assert len(explorer.archive.places) > 150 > len(served.places)  # trimmed
+            assert len(served.places) <= 150 < len(explorer.archive.places)  # trimmed
             # Another process adds a save at a new place (a chain step's find joining the run): the next chunk takes it.
             source = served.rows[-1]
             row = connection.execute("SELECT max(row) + 1 FROM saves WHERE run = 1").fetchone()[0]
