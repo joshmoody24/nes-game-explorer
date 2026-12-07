@@ -446,6 +446,28 @@ def listens_again(emulator, state):
     return None, LISTEN_STEPS * FRAMES_PER_STEP + LISTEN_STEPS // LISTEN_EVERY * PROBE_FRAMES
 
 
+BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten (beaten): the run's goal
+BEATEN_STEPS, START_EVERY = GAME.beaten_steps, GAME.start_every
+
+
+def beaten(emulator, state):
+    """(whether the game is beaten at state, the frames that took): it ignores input, and pressing START every START_EVERY
+    steps doesn't get it to listen within BEATEN_STEPS steps. Every other wait (a door, an elevator, a jingle, a game
+    over's continue) listens sooner."""
+    frames = 0
+    emulator.load(state)
+    for _ in range(0, BEATEN_STEPS, START_EVERY):
+        apart, _ = probe_input(emulator, emulator.save())
+        frames += PROBE_FRAMES
+        if apart > FROZEN_DIFF:
+            return False, frames
+        emulator.run(button_mask("START"), FRAMES_PER_STEP)
+        for _ in range(START_EVERY - 1):
+            emulator.run(0, FRAMES_PER_STEP)
+        frames += START_EVERY * FRAMES_PER_STEP
+    return True, frames
+
+
 def style_values(style):
     """A style as floats. Stored as float16 bytes: a tuple of ~70 Python floats per save was 1.4 GB of a 1M-save archive
     (every try mutates its style, so none are shared); older checkpoints hold tuples."""
@@ -659,6 +681,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         probe_frames += frames
         long = idled is not None and step + idled - frozen_since >= LONG_FREEZE
         acquired += [(b, v) for b, v in waiting if long and emulator.memory()[b] == v]
+    if changed is not None and len(changed) <= QUIET_CHANGES:  # a quiet last step: the game may be ignoring input for good
+        won, frames = beaten(emulator, state)
+        probe_frames += frames
+        if won:
+            found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position) if scrolling else None)
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors

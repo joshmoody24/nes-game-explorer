@@ -56,6 +56,8 @@ class GameProfile:
     frontier_rooms: int  # rooms with the latest finds the furthest save is picked from
     quiet_rooms: int  # a chain step finding fewer rooms new to the archive is quiet
     patience: int  # quiet chain steps in a row that end the chain
+    beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
+    start_every: int  # ... pressed once every this many steps
 
     # Records, attention and depth chains (explorers.py, go_explore.py, chains.py), and the contingency test's presses
     room_rare_rate: float  # a byte changing on fewer of a room's steps than this is rare there (records)

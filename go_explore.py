@@ -41,7 +41,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
+from explorers import BEATEN, DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 import game
 from places import is_record, measure, room_of, value
 import states
@@ -1236,13 +1236,14 @@ def main():
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         if start_path is not None:
                             kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
-                        if watch and watch.see(emulator.view(state), frames):
+                        if place == BEATEN or (watch and watch.see(emulator.view(state), frames)):
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
                             (run_dir / "goal.state").write_bytes(state)
                             (run_dir / "goal.row").write_text(f"{archive.rows[passed]}\n")  # a chain fork's pass joins its run
-                            print(f"stopping: --stop-when {args.stop_when} passed after {time.perf_counter() - started:.0f}s", flush=True)
+                            why = "the game is beaten" if place == BEATEN else f"--stop-when {args.stop_when} passed"
+                            print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
                 if hold:

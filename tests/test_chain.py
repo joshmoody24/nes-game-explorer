@@ -587,3 +587,13 @@ def test_a_kills_route_runs_from_the_seeds_state_and_a_run_finds_exactly_its_own
     for folder in ("kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10", "kraid-race-a-10", "kraid-race-a-10-c1"):
         (tmp_path / "runs" / folder).mkdir(parents=True)
     assert sorted(f.name for f in log_folders("kraid-race-a-1")) == ["kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10"]
+
+
+def test_the_game_is_beaten_when_start_never_gets_it_listening():
+    """The run's goal (explorers.beaten): Metroid's ending ignores input however long START is pressed; play doesn't."""
+    import os
+    from emulator import Emulator
+    from explorers import ROM, beaten
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    assert beaten(emulator, open("cache/ending-honest.state", "rb").read())[0]
+    assert not beaten(emulator, open("cache/chain-first-missiles.state", "rb").read())[0]

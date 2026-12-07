@@ -149,6 +149,9 @@ PROFILE = GameProfile(
     frontier_rooms=10,
     quiet_rooms=3,  # gen16's steps 14-22 found 0-2 each for 9 steps
     patience=3,
+    # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
+    beaten_steps=1000,
+    start_every=8,
     room_rare_rate=0.05,  # FINDINGS "Fight-aware records"
     room_warmup_steps=500,
     dominance=2,  # a boss that heals still counts

@@ -21,7 +21,6 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
-    goal             a bench.py wall: when a chunk passes it, render the final video and stop
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
 Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
 MEMORY_LIMIT_GB the run stops there (exit 0: tools/supervise doesn't restart it).
@@ -82,7 +81,7 @@ def pin_code(name, ref):
 
 def go_explore_command(settings, folder, seed, run_id, generation, *extra):
     """go_explore for a chunk, a chain fork (chain.py) or a bench fork (forkbench.py): the flags, start state, fading
-    and goal of settings (a pass stops it and leaves goal.steps in its folder), then extra (a flag given again there
+    of settings (beating the game stops it and leaves goal.steps in its folder), then extra (a flag given again there
     wins)."""
     command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + settings["flags"]
     if settings.get("start_state"):
@@ -91,8 +90,6 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
         command += ["--fade-power", str(settings["fade_power"])]
     if generation is not None:
         command += ["--generation", str(generation)]
-    if settings.get("goal"):
-        command += ["--stop-when", settings["goal"]]
     return command + list(extra)
 
 
@@ -321,8 +318,8 @@ def run(name):
 
 
 def finish(code, name, settings, run):
-    """The final video: from the start state to the save that passed the goal (go_explore writes it as goal.steps)."""
-    print(f"goal {settings['goal']} passed in {run}: rendering videos/{name}-final.mp4", flush=True)
+    """The final video: from the start state to the save that beat the game (go_explore writes it as goal.steps)."""
+    print(f"the game is beaten in {run}: rendering videos/{name}-final.mp4", flush=True)
     report(code, name)
     subprocess.run(["python", "playthrough.py", f"{name}-final", "--steps", str(RUNS / run / "goal.steps"), "--speed", "8",
                     "--start-state", settings["start_state"]], cwd=code, check=True)
