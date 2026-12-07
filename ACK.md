@@ -120,3 +120,8 @@ move to the bottom with the date.
 - **(Dec 5) Parked: "room x ammo" places.** Audit idea: count a room as new when a save holding a listed spendable at
   its run-best amount first reaches it, so the main explorer itself chases armed climbs (no chain). Parked behind the
   chain-v3 relaunch; first cheap check = how many (room, >=5 missiles) cells gen13 chunk 0 + forks would have found.
+- **Dec 7: slow-state places dropped at the offline check (not built into a run).** Room + slow-changing,
+  player-caused bytes, bounded per room: about 760 bytes count as slow, and about 200 irrelevant persistent ones
+  (object/block tables at $0500-$05C8, cartridge RAM) outrank missiles (186th), Kraid HP (260th) and energy, so
+  bounding squeezes the resources to one bin; places explain only 0.33-0.56 of them. Code kept on branch slow-state
+  (2a89d9c, 17682fa untested). Next: picture places (offline check), since the status bar shows the resources.
