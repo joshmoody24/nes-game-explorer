@@ -19,7 +19,6 @@ import game
 GAME = game.current()
 RARE = GAME.rare  # changes on at most this share of parent -> child steps
 ONE_WAY = GAME.one_way  # at least this share of its changes go the same way
-MIN_CHANGES = GAME.min_changes
 SPENT_RATIO = GAME.spent_ratio  # a spendable drops at least this many times as often as it is refilled
 SMALL = GAME.small  # a change this size or less is a small step
 SMALL_SHARE = GAME.small_share  # a spendable's changes are nearly all small steps
@@ -166,10 +165,10 @@ def listing(tally, freezes, pinned=()):
 
 
 def seen_dropping(tally):
-    """Bytes the run has seen drop in small steps (MIN_CHANGES drops, nearly all changes small), like ammo; kinds()'s
+    """Bytes the run has seen drop in small steps (nearly all changes small), like ammo; kinds()'s
     spent kind also wants them dropping far more often than rising. An existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
     small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
-    return (tally["down"] >= MIN_CHANGES) & (small >= SMALL_SHARE)
+    return (tally["down"] > 0) & (small >= SMALL_SHARE)
 
 
 def freezes_by_save(rows):
@@ -217,7 +216,7 @@ def kinds(tally):
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
     rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(up))
-    seen = (up + down >= MIN_CHANGES) & (rooms >= MIN_ROOMS)
+    seen = rooms >= MIN_ROOMS
     gained = seen & (rate <= RARE) & (up > down) & (one_way >= ONE_WAY)  # items, tanks, capacity: go up and stay
     # Spendables (missiles, energy): spent in many small drops, refilled now and then. More is better, as with
     # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held

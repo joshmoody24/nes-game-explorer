@@ -35,6 +35,8 @@ import numpy as np
 import facts
 
 RUNS = Path("runs")
+LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (Metroid's tiles)
+LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole Metroid screen (15 rungs) mustn't score as a climb
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
 
@@ -119,7 +121,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     from run import go_explore_command
     command = go_explore_command({"flags": []}, run, seed, run_id, bench["generation"], *start, "--workers", str(workers),
                                  "--max-frames", str(int(frames)), "--minutes", "600", "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
-                                 "--stop-new-rooms", str(10 ** 9 if wall else new_rooms), *wall, *bench["flags"].split(), *options)
+                                 "--stop-new-rooms", str(10 ** 9 if wall else new_rooms), "--ladder-px", str(LADDER_PX), *wall, *bench["flags"].split(), *options)
     with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
         exit_code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
     if exit_code:  # a crash isn't a fork that didn't get through (code review, Dec 4 afternoon)
@@ -137,7 +139,19 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
         through = watch["passed at frames"] is not None
         return watch["passed at frames"] if through else outcome["chunk frames"], through, [], ladder, run_id
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
-    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or {"rungs": 0, "highest": 0, "gapless": 0}, run_id
+    return took, outcome["through"], outcome["new rooms"], ladder_of(outcome["ladder"]), run_id
+
+
+def ladder_of(found):
+    """A fork's ladder from go_explore's {"frames at each rung": {rung: frames}} (None: no save above its start): rungs
+    reached, the highest, and gapless: how high it climbed skipping at most LADDER_GAP rungs (audit, Dec 4 ~23:50)."""
+    rungs = sorted(int(k) for k in (found or {}).get("frames at each rung", {}))
+    top = 0
+    for k in rungs:
+        if k - top > LADDER_GAP:
+            break
+        top = k + 1
+    return {"rungs": len(rungs), "highest": rungs[-1] + 1 if rungs else 0, "gapless": top}
 
 
 def rate_ratio(a, b):

@@ -94,7 +94,6 @@ class Archive:
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    kit_pool: bool = False  # experiment: a pool of the best-equipped saves (see pools)
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -294,19 +293,6 @@ class Archive:
         pools = []
         record = (self.measure_of.view() >= 0) & alive  # a record has a measure
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
-        if self.kit_pool and self.hoarded:
-            # What a person does with a new item: go try it everywhere. The best-equipped saves (top KIT_SHARE by how
-            # high they stand among all saves on the hoarded bytes) get a pool of their own.
-            rows = np.flatnonzero(alive)
-            widths = {len(self.supplies[i]) for i in rows}
-            if len(widths) == 1 and widths != {0}:
-                values = np.array([self.supplies[i] for i in rows], float)
-                standing = np.mean([average_ranks(column) for column in values.T], axis=0)  # ties share a rank
-                top = rows[standing >= np.quantile(standing, 1 - KIT_SHARE)] if np.ptp(standing) else rows[:0]  # all alike: no pool
-                if len(top):  # an empty pool still got a share, and choosing from it crashed (code review, Dec 4)
-                    kit = np.zeros(len(self.places), bool)
-                    kit[top] = True
-                    kinds.append(("kit", kit & alive))
         for name, mask in kinds:
             members = np.flatnonzero(mask)
             pools.append((name, members, merit[members] / merit[members].sum()))
@@ -330,31 +316,10 @@ class Archive:
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
-LADDER_GAP = GAME.ladder_gap  # rungs a climb may skip
-
-
-def gapless(rungs):
-    """How high a fork climbed without skipping more than LADDER_GAP rungs (audit, Dec 4 ~23:50)."""
-    top = 0
-    for k in sorted(rungs):
-        if k - top > LADDER_GAP:
-            break
-        top = k + 1
-    return top
-
-LADDER_PX = GAME.ladder_px  # a fork's ladder rung: this much higher than it began (forkbench.py)
 CHOICE_POWER = GAME.choice_power  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore
 MEASURE_MOMENTUM = GAME.measure_momentum  # record saves weigh (records their measure has set) ** this
 NOVELTY = GAME.novelty  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
 PRODUCTIVITY = GAME.productivity  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this
-def average_ranks(column):
-    """Ranks with ties sharing their average rank (a plain argsort ranked equal values by row order)."""
-    values, inverse, counts = np.unique(column, return_inverse=True, return_counts=True)
-    below = np.cumsum(counts) - counts
-    return (below + (counts - 1) / 2)[inverse]
-
-
-KIT_SHARE = GAME.kit_share  # the best-equipped share of saves in the kit pool
 SHARE_FLOOR = GAME.share_floor  # each pool's least share of attention
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
@@ -932,7 +897,6 @@ def save_furthest(run_dir, archive, emulator):
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
-    archive.kit_pool = args.kit_pool
 
 
 def parse_arguments():
@@ -942,7 +906,6 @@ def parse_arguments():
     parser.add_argument("--workers", type=int, default=18)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
-    parser.add_argument("--kit-pool", action="store_true", help="experiment: a pool of the best-equipped saves")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
@@ -953,6 +916,7 @@ def parse_arguments():
                         "parent did (in its parent's room) or than amount (elsewhere) isn't kept unless its room is new (kept_holding): the run explores where it "
                         "still holds them (a chain fork carrying a haul)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (chain.py, forkbench.py): small facts, no checkpoints or furthest save")
+    parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
@@ -1214,10 +1178,10 @@ def main():
     floors = archive.floors  # lineage floors (--hold): rebuilt at resume, passed down to new saves, set by acquisitions
     pending = set()  # see confirm_acquisitions
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
-    # A fork's ladder (forkbench.py): each new LADDER_PX step higher than any save the fork began with is one rung, so a
+    # A fork's ladder (forkbench.py): each new --ladder-px step higher than any save the fork began with is one rung, so a
     # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
     heights = [p[1] for i, p in enumerate(archive.positions) if p is not None and archive.active[i]]
-    ladder_top, rungs = (min(heights) if heights and args.stop_new_rooms else None), {}
+    ladder_top, rungs = (min(heights) if heights and args.stop_new_rooms and args.ladder_px else None), {}
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
@@ -1258,7 +1222,7 @@ def main():
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
                                                   position=position, respawned=respawned))
                     if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
-                        rungs.setdefault((ladder_top - position[1]) // LADDER_PX, frames)
+                        rungs.setdefault((ladder_top - position[1]) // args.ladder_px, frames)
                     if outcomes[-1]:
                         if spent_floor is not None:
                             floors[len(archive.places) - 1] = spent_floor
@@ -1326,8 +1290,7 @@ def main():
             journal.tried(number, start, pool, chosen_at, None)
     ladder = None
     if ladder_top is not None:
-        ladder = {"rungs": len(rungs), "highest": max(rungs, default=-1) + 1, "gapless": gapless(rungs),
-                  "frames at each rung": [rungs[k] for k in sorted(rungs)]}
+        ladder = {"frames at each rung": {k: rungs[k] for k in sorted(rungs)}}  # forkbench.ladder scores it
         (run_dir / "ladder.json").write_text(json.dumps(ladder))
     if not args.fork:  # a fork is thrown away
         save_furthest(run_dir, archive, emulator)

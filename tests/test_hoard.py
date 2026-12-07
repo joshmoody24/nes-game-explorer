@@ -92,9 +92,9 @@ def test_ammo_is_dropped_however_often_refilled():
     import numpy as np
     tally = hoard.new_tally(np.zeros(3, np.uint8))
     tally["up"][0], tally["down"][0], tally["small"][0] = 300, 249, 549
-    tally["down"][1], tally["small"][1] = 1, 1  # dropped once only
+    tally["down"][1], tally["small"][1] = 1, 1  # dropped once, in a small step: enough (no minimum count; de-Metroid probe)
     tally["up"][2], tally["down"][2] = 3, 5  # drops in jumps
-    assert hoard.seen_dropping(tally).tolist() == [True, False, False]
+    assert hoard.seen_dropping(tally).tolist() == [True, True, False]
 
 
 def test_supplies_are_stored_one_byte_each_and_old_rows_still_read():

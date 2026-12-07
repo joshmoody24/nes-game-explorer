@@ -46,7 +46,6 @@ class GameProfile:
     # Hoarding: which bytes are supplies (hoard.py)
     rare: float  # a gained byte changes on at most this share of parent -> child steps
     one_way: float  # ... with at least this share of its changes the same way
-    min_changes: int  # changes a byte needs before it is judged
     spent_ratio: float  # a spendable drops at least this many times as often as it is refilled
     small: int  # a change this size or less is a small step
     small_share: float  # a spendable's changes are nearly all small steps
@@ -54,9 +53,6 @@ class GameProfile:
     ammo_companion: Callable  # (freeze {byte: value}, byte, gained-and-never-dropping mask) -> whether the pickup gave byte as ammo
 
     # Search and chains (go_explore.py, chain.py)
-    ladder_gap: int  # rungs a fork's climb may skip
-    ladder_px: int  # pixels of one ladder rung
-    kit_share: float  # the best-equipped share of saves in the kit pool
     frontier_rooms: int  # rooms with the latest finds the furthest save is picked from
     quiet_rooms: int  # a chain step finding fewer rooms new to the archive is quiet
     patience: int  # quiet chain steps in a row that end the chain
