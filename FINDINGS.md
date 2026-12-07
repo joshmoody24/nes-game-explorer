@@ -3520,3 +3520,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   "never go down": an item byte is one that changes at pickup freezes and isn't ammo; the item set is the bytes'
   current values, so a swap is a different set. Test first: from a Bombs-only save with the Long Beam room reachable,
   frames until a save holds both, with and without, 3 seeds x 10 minutes.
+- **Rethink (Dec 7, Josh): stop patching walls with oddly specific rules.** Josh: "the run gets stuck and you analyze it
+  and your solution is some oddly specific rule. That's going backwards in usefulness... rethink the red door and bosses
+  from first principles to find the 10x idea." First-principles view: both walls fail because a place is only WHERE you
+  are: "at the door with 5 missiles" and "at the door with none" look the same, and so do "Kraid at 90 HP" and "Kraid at
+  30, Samus healthy". Holds, floors, door escapes, records gates and item rooms each bolt that missing state back on for
+  one wall. Josh chose to test "slow-state places" first: a place = room + the values of the game's slowest-changing
+  bytes, coarsened automatically so each room keeps a bounded number of places; no bytes named; with every special rule
+  OFF. item-rooms is paused (branch item-rooms 2fbea24, built, not raced). The item-rooms audit gives the risks to
+  design around: "slow" alone admits the play clock ($687D/$687E = 4221/4222: 4222 was even counted as a pickup in
+  gen16, a live chain-v4 bug) and the game's pickup-history list (4230 count, 4231+ entries in pickup order, which also
+  records doors); so slow bytes must also be player-caused (they don't change while the player idles).
