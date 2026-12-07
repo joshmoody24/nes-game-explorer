@@ -3334,3 +3334,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   is the only Kraid-room measure that passes, and 23 measures pass map-wide at 20 steps. Fails: "few rooms" (slot
   HP is shared), "drops follow a fire press" (beam hits don't line up), ammo correlation. Plan: key records by
   (room, byte, value at entry); filter record chains to measures passing the boss signal; probe and race first.
+- **Kraid records race (Dec 6 night, unit).** Real cause of "Kraid's damage makes no record": the per-worker record gate
+  (a measure needs several records, all one way, inside one worker), not the corridor sharing screens (3 of 155 drops).
+  Only 0-6% of real HP drops were byte-1035 records. Race from 2,005 exported gen16 saves (1,705 in Kraid's room), 28M
+  frames, 2 seeds per arm: base (b871e0c) lowest real Kraid HP 71 and 73; open gate plus boss filter 65 and 69. That is
+  within noise, and the open gate floods the archive: 730K record places per run against 46K (16x, flat over time,
+  3,122 distinct bytes), with 5x the saves and more time. No kill in any arm. Conclusion: stop on Kraid records.
+  Kraid so far: holds (missiles, energy), record chains (broad and narrow) and an open record gate all land within
+  noise of the plain explorer; the wall is landing about 36 beam hits in one life. Not tried: a generic "survive
+  longer" drive, route cleanup (shorter ancestry), or a different class of idea.
