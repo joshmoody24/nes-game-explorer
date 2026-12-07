@@ -41,7 +41,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, DOMINANCE, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 import game
 from places import is_record, measure, room_of, value
 import states
@@ -202,7 +202,7 @@ class Archive:
             records[:] = [index if i == inherited else i for i in records]
             if inherited is None:
                 records.append(index)
-            if len(records) > RECORDS_KEPT:
+            if len(records) > GAME.records_kept:
                 kept = records_to_keep(records, lambda i: value(self.places[i]))
                 for old in records:
                     if old not in kept:
@@ -264,18 +264,18 @@ class Archive:
         computing every row ever kept made pools() grow with the run's whole history (a retired save's merit is zero)."""
         times_chosen = self.times_chosen.view()[rows]
         place_of = self.place_of.view()[rows]
-        merit = 1 / (1 + times_chosen) ** CHOICE_POWER / np.maximum(np.bincount(place_of)[place_of], 1)
+        merit = 1 / (1 + times_chosen) ** GAME.choice_power / np.maximum(np.bincount(place_of)[place_of], 1)
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-        merit = merit * records_set[self.measure_of.view()[rows]] ** MEASURE_MOMENTUM
+        merit = merit * records_set[self.measure_of.view()[rows]] ** GAME.measure_momentum
         counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
-        merit = merit * counts[self.look_of.view()[rows]] ** -NOVELTY
+        merit = merit * counts[self.look_of.view()[rows]] ** -GAME.novelty
         if self.fade_power:
             merit = merit / (1 + self.generation - self.generations.view()[rows]) ** self.fade_power
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
-        merit = merit * ((1 + self.children.view()[rows]) / (1 + times_chosen)) ** PRODUCTIVITY
+        merit = merit * ((1 + self.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
         return merit
 
     def pools(self):
@@ -311,19 +311,13 @@ class Archive:
         self.pool_results[pool] = [tries + 1, found + new_places]
 
     def learned_share(self, name, names):
-        """Each pool gets SHARE_FLOOR, and the rest in proportion to its recent new places per try. The floor keeps every
+        """Each pool gets GAME.share_floor, and the rest in proportion to its recent new places per try. The floor keeps every
         pool alive: what pays rarely (a boss fight, in the records) may matter most."""
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
-        return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
+        return GAME.share_floor + (1 - GAME.share_floor * len(names)) * rate[name] / sum(rate.values())
 
-CHOICE_POWER = GAME.choice_power  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore
-MEASURE_MOMENTUM = GAME.measure_momentum  # record saves weigh (records their measure has set) ** this
-NOVELTY = GAME.novelty  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
-PRODUCTIVITY = GAME.productivity  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this
-SHARE_FLOOR = GAME.share_floor  # each pool's least share of attention
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
-RECORDS_KEPT = GAME.records_kept  # newest records kept per measure (room, byte), besides its lowest and highest
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
@@ -364,10 +358,10 @@ def kraid_progress(kraid, low, killed, frames):
 
 
 def moving_measures(places):
-    """Record measures (room, byte) that are clearly moving: over DOMINANCE times the average measure's records."""
+    """Record measures (room, byte) that are clearly moving: over GAME.dominance times the average measure's records."""
     counts = Counter(measure(p) for p in places if p is not None and is_record(p))
     average = sum(counts.values()) / max(len(counts), 1)
-    return {m for m, count in counts.items() if count > DOMINANCE * average}
+    return {m for m, count in counts.items() if count > GAME.dominance * average}
 
 
 def record_frontier(places, newest_first, also_known=()):
@@ -387,11 +381,11 @@ def record_frontier(places, newest_first, also_known=()):
 def records_to_keep(records, value_of):
     """
     The one rule for which of a measure's records (oldest first) keep their state, during a chunk and at resume: its
-    lowest and highest (the progress so far, whichever way it runs) and its RECORDS_KEPT newest (the newest work).
+    lowest and highest (the progress so far, whichever way it runs) and its GAME.records_kept newest (the newest work).
     By age alone, Kraid's best fight was thrown away four times: a chunk's workers judge records only against what
     they have seen, so newer records can be worse ones.
     """
-    return set(records[-RECORDS_KEPT:]) | {min(records, key=value_of), max(records, key=value_of)}
+    return set(records[-GAME.records_kept:]) | {min(records, key=value_of), max(records, key=value_of)}
 
 
 def most_valuable(places, generations, times_chosen, children, budget, also_known=()):
@@ -866,7 +860,6 @@ def checkpoint(run_dir, archive):
 
 
 FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
-FRONTIER_ROOMS = GAME.frontier_rooms  # rooms with the latest finds (room_order) the candidates come from
 
 
 def save_furthest(run_dir, archive, emulator):
@@ -875,7 +868,7 @@ def save_furthest(run_dir, archive, emulator):
     latest finds (where the frontier is), judged by the game's progress_key, a grading lens that steers nothing. Also the
     rooms live saves hold, so a stall shows where it is. Small files, since loading a big checkpoint starved readers.
     """
-    frontier = set(list(archive.room_order)[-FRONTIER_ROOMS:])
+    frontier = set(list(archive.room_order)[-GAME.frontier_rooms:])
     live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
@@ -977,12 +970,9 @@ def prepare_run_dir(args, settings, connection):
     return run_dir, config
 
 
-
-
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
-LEARN_KEEP_FRAMES_PER_SAVE = GAME.learn_keep_frames_per_save
 
 
 def adopt_hoarded(archive, keep_more, settings, emulator):
@@ -1274,7 +1264,7 @@ def main():
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, LEARN_KEEP_FRAMES_PER_SAVE * len(archive.index)):
+            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, pinned=hold)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames

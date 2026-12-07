@@ -25,7 +25,7 @@ def test_superseding_during_a_chunk_keeps_the_best_fight(tmp_path):
 
 
 def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
-    # Protection covers measures that clearly move (over DOMINANCE x the average records per measure); real archives
+    # Protection covers measures that clearly move (over the game's dominance x the average records per measure); real archives
     # have thousands of quiet measures, so a fight is one of those.
     fight = [record(v) for v in [96, 90, 80, 70, 60, 50, 13, 40, 45, 55, 65, 75]]
     quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]  # one record each

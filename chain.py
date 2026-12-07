@@ -43,6 +43,8 @@ from controls import FRAMES_PER_STEP, actions
 from explorers import noted
 from places import room_of
 
+GAME = game.current()
+
 
 @dataclass
 class ChainState:
@@ -96,10 +98,6 @@ def hold_of(haul, listed):
 def armed(held, haul):
     """Whether held ({byte: amount}) holds some of the haul."""
     return any((held.get(b) or 0) >= 1 for b in haul)
-
-
-QUIET_ROOMS = game.current().quiet_rooms  # a step finding fewer rooms new to the archive is quiet
-PATIENCE = game.current().patience  # quiet steps in a row that end the chain (run.py's chain_patience overrides)
 
 
 def next_state(connection, run, patience):
@@ -266,7 +264,7 @@ class Step:
         self.frames = float(settings.get("chain_step_frames", 96e6))
         self.workers = int(settings.get("chain_workers", 16))
         self.keep_saves = int(settings.get("chain_keep_saves", 100_000))
-        self.patience = int(settings.get("chain_patience", PATIENCE))
+        self.patience = int(settings.get("chain_patience", GAME.patience))
         self.crashed_before = self.code / "runs" / f"{folder}.crashed"  # beside the step's folder, which run.py clears
 
     def state_of(self, run, row):
@@ -441,7 +439,7 @@ class Step:
         if goal_row.exists():
             join(int(goal_row.read_text()))
         anchors = adopt_anchors(c, self.run, [archive], frames_at_end)
-        quiet = 0 if len(new_rooms) >= QUIET_ROOMS else state.quiet + 1
+        quiet = 0 if len(new_rooms) >= GAME.quiet_rooms else state.quiet + 1
         with c:
             c.execute("UPDATE tallies SET tally = ?, at_frames = ? WHERE run = ?",
                       (zlib.compress(pickle.dumps(tally, pickle.HIGHEST_PROTOCOL), 1), frames_at_end, self.run))
@@ -457,7 +455,7 @@ class Step:
                 "pickups waiting": waiting,
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
-                "quiet because": None if len(new_rooms) >= QUIET_ROOMS else f"{len(new_rooms)} rooms new to the archive, under {QUIET_ROOMS}",
+                "quiet because": None if len(new_rooms) >= GAME.quiet_rooms else f"{len(new_rooms)} rooms new to the archive, under {GAME.quiet_rooms}",
                 "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames,
                 "grading only": misfiled}
 
@@ -478,7 +476,7 @@ def step(connection, run, chunk, settings, code, folder, generation):
     """A chain step if the chain is live and some pickup gave ammo: its summary, or None (a focused chunk instead).
     Without ammo a step is plain exploration at a chain's price: gen14's step 0 cost 96M frames for 0 rooms."""
     judge(connection, run)
-    state = next_state(connection, run, int(settings.get("chain_patience", PATIENCE)))
+    state = next_state(connection, run, int(settings.get("chain_patience", GAME.patience)))
     haul = carried(connection, run)
     if state is None or not haul:
         return None

@@ -17,12 +17,6 @@ import numpy as np
 import game
 
 GAME = game.current()
-RARE = GAME.rare  # changes on at most this share of parent -> child steps
-ONE_WAY = GAME.one_way  # at least this share of its changes go the same way
-SPENT_RATIO = GAME.spent_ratio  # a spendable drops at least this many times as often as it is refilled
-SMALL = GAME.small  # a change this size or less is a small step
-SMALL_SHARE = GAME.small_share  # a spendable's changes are nearly all small steps
-MIN_ROOMS = GAME.min_rooms  # rooms whose saves hold the byte away from its start value
 
 
 def entries(keep_more):
@@ -64,7 +58,7 @@ def count(tally, parent, child, room):
         parent = np.asarray(parent)
         tally["up"] += child > parent
         tally["down"] += child < parent
-        tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= SMALL)
+        tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= GAME.small)
         tally["steps"] += 1
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
@@ -102,7 +96,7 @@ def merged(run, forks, base):
     The run's tally after forks that each started from a copy of base (a chain step's): run plus what each fork
     counted beyond base, for every count; rooms joined. Taking each count's larger across forks on its own (joined)
     mixed counts of different forks: 16 forks whose byte 4217 (missiles) had a small share of 1.000 each merged to 0.983,
-    under SMALL_SHARE, and gen13's current missiles left the hoard list for good after its first chain step.
+    under GAME.small_share, and gen13's current missiles left the hoard list for good after its first chain step.
     """
     run, base = with_small(run), with_small(base)
     forks = [with_small(f) for f in forks if f is not None]
@@ -168,7 +162,7 @@ def seen_dropping(tally):
     """Bytes the run has seen drop in small steps (nearly all changes small), like ammo; kinds()'s
     spent kind also wants them dropping far more often than rising. An existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
     small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
-    return (tally["down"] > 0) & (small >= SMALL_SHARE)
+    return (tally["down"] > 0) & (small >= GAME.small_share)
 
 
 def freezes_by_save(rows):
@@ -216,13 +210,13 @@ def kinds(tally):
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
     rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(up))
-    seen = rooms >= MIN_ROOMS
-    gained = seen & (rate <= RARE) & (up > down) & (one_way >= ONE_WAY)  # items, tanks, capacity: go up and stay
+    seen = rooms >= GAME.min_rooms
+    gained = seen & (rate <= GAME.rare) & (up > down) & (one_way >= GAME.one_way)  # items, tanks, capacity: go up and stay
     # Spendables (missiles, energy): spent in many small drops, refilled now and then. More is better, as with
     # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held
     # none (the Nov 24 wall, again in gen5 and gen6; audit, Dec 4 ~11:00).
     small = tally["small"] / np.maximum(up + down, 1)
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
-    spent = seen & (down >= SPENT_RATIO * up) & (up >= 1) & (small >= SMALL_SHARE)
+    spent = seen & (down >= GAME.spent_ratio * up) & (up >= 1) & (small >= GAME.small_share)
     return rate, gained, spent

@@ -12,7 +12,7 @@ import numpy as np
 import checkpoints
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import CUT, ROM, SCROLL_RANGE, Settings, moved, world_position
+from explorers import GAME, ROM, SCROLL_RANGE, Settings, moved, world_position
 from metroid import map_place
 from scoring import report
 
@@ -146,7 +146,7 @@ def stitch(frames, agree, merging=True):
             piece = None
             raw[t] = raw[t - 1] if t and not first else (-1, 0, 0)
             continue
-        if piece is not None and np.abs(delta).max() > CUT:
+        if piece is not None and np.abs(delta).max() > GAME.cut:
             piece = None
             events["jump"] += 1
         if piece is not None:

@@ -18,7 +18,7 @@ MISSILES = 4217
 def flags(item):
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
-    from explorers import DOOR_PROBE_STEPS, ROM, DoorWatch, camera_move, probe_input
+    from explorers import GAME, ROM, DoorWatch, camera_move, probe_input
     from go_explore import door_after_drop
     global E, B, START
     if "E" not in globals():
@@ -33,7 +33,7 @@ def flags(item):
         if missiles < previous_missiles:
             drops.append(step)
         scroll = E.scroll(state)
-        doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(E, state, DOOR_PROBE_STEPS), scroll == previous_scroll)
+        doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(E, state, GAME.door_probe_steps), scroll == previous_scroll)
         previous_scroll, previous_missiles = scroll, missiles
     end = len(item["route"]) - 1
     own_try = door_after_drop([d for d in doors.steps if d >= first], [d for d in drops if d >= first], end)

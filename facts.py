@@ -30,7 +30,7 @@ hoardings     each list of hoarded bytes the run used (explorers.supplies), from
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
-              explorers.LONG_FREEZE), and held when the game listened again by itself, with the first kept save holding
+              the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
               exactly that value (row) and the run's frames then; a chain step adds its forks' the same way. counts:
               whether it counts for a chain (chain.judge: once gained, for good); ammo: whether its byte is ammo
               (hoard.ammo, judged by chain.judge, for good).

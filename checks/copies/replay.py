@@ -8,7 +8,7 @@ look -> camera minus scroll (an anchor, as loop closure keeps them), and when a 
 landing look was seen before and where that would put the camera: the check for "place a respawn by its look".
 --loads keeps looks the way explorers' loop closure does (only as the camera settles after a room load; a look seen
 again more than a screen away is ambiguous for good) instead of at every settled step.
---still keeps looks the proposed way: once per stop, when the camera has not moved for SETTLE_STEPS steps.
+--still keeps looks the proposed way: once per stop, when the camera has not moved for GAME.settle_steps steps.
 --fix tries the first proposed fix (superseded: see teleport_sim.py's lost rule, now explorers.recognise): a respawn whose landing look was seen before puts the camera there, and each try starts
 from the previous try's replayed camera (not the stored one), so the fix carries down the chain.
 Usage: python checks/copies/replay.py <run id> <row> [child row of a link to trace ...] [--loads|--still] [--fix] [--database file]
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import ROM, SETTLE_STEPS, moved, room_load, scroll_block, Settings
+from explorers import GAME, ROM, moved, room_load, scroll_block, Settings
 
 RESPAWN_STEPS = 200  # gen9's respawn window (12de7a7): this replays gen9's tracking
 from looks import screen_look
@@ -96,20 +96,20 @@ if __name__ == "__main__":
             if loads_only:
                 # explorers' loop-closure rule: a look counts once the camera settles after a room load; seen again
                 # more than a screen away, it is ambiguous (None) for good
-                if settled == SETTLE_STEPS and not respawning:
+                if settled == GAME.settle_steps and not respawning:
                     if look not in anchors:
                         anchors[look] = (here, child_row, step)
                     elif anchors[look] and any(abs(o - h) > SCREEN for o, h in zip(anchors[look][0], here)):
                         anchors[look] = None
             elif still_only:
-                # the proposed explorers rule: a look is noted once per stop, as the camera has been still SETTLE_STEPS
-                if still == SETTLE_STEPS and not respawning:
+                # the proposed explorers rule: a look is noted once per stop, as the camera has been still GAME.settle_steps
+                if still == GAME.settle_steps and not respawning:
                     stops += 1
                     if look not in anchors:
                         anchors[look] = (here, child_row, step)
                     elif anchors[look] and any(abs(o - h) > SCREEN for o, h in zip(anchors[look][0], here)):
                         anchors[look] = None
-            elif settled >= SETTLE_STEPS and not respawning and look not in anchors:
+            elif settled >= GAME.settle_steps and not respawning and look not in anchors:
                 anchors[look] = (here, child_row, step)
             now = (label(memory), jump, respawning > 0)
             if trace and (now != last or step == len(tail) - 1):

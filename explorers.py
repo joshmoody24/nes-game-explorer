@@ -151,9 +151,6 @@ def travelled(start_place, scroll, settings):
     return tuple(b * block + s % block for b, s in zip(start_place[3:5], scroll))
 
 
-CUT = GAME.cut  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
-
-
 def camera_move(previous_scroll, scroll):
     """The camera's move between two scroll readings, each axis the short way round; a flip of exactly one name table
     (half the scroll range) is no move."""
@@ -163,19 +160,16 @@ def camera_move(previous_scroll, scroll):
 
 def room_load(previous_scroll, scroll):
     """Whether the camera jumped (a room load) rather than moved."""
-    return any(abs(m) > CUT for m in camera_move(previous_scroll, scroll))
-
-
-SETTLE_STEPS = GAME.settle_steps  # steps without a camera jump before a room load counts as over; also steps still that make a stop
+    return any(abs(m) > GAME.cut for m in camera_move(previous_scroll, scroll))
 
 
 def moved(position, previous_scroll, scroll, block):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
-    (see CUT) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
+    (see GAME.cut) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
     in step modulo block (travelled relies on that) and keeps position continuous across a room change."""
     def step(p, q, s, r):
         move = (s - q + r // 2) % r - r // 2
-        return p + (move if abs(move) <= CUT else (move + block // 2) % block - block // 2)
+        return p + (move if abs(move) <= GAME.cut else (move + block // 2) % block - block // 2)
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
 
 
@@ -184,8 +178,8 @@ def within_a_screen(a, b):
 
 
 def recognise(anchors, noted, look, position, scroll, settled, lost):
-    """Dead reckoning checked against looks, at a settle (SETTLE_STEPS after a camera jump: a door, an elevator, a
-    respawn, any teleport) or a stop (the camera still SETTLE_STEPS steps): (position, lost) after seeing look.
+    """Dead reckoning checked against looks, at a settle (GAME.settle_steps after a camera jump: a door, an elevator, a
+    respawn, any teleport) or a stop (the camera still GAME.settle_steps steps): (position, lost) after seeing look.
     anchors maps each look to its first sighting's origin (position minus scroll), or None once seen more than a screen
     from it (a look many rooms share: Brinstar's row 7 repeats every 4 screens); new entries also go into noted.
     A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
@@ -290,21 +284,13 @@ def beats(a, b):
 
 
 # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full
-# jump, a run across a room) instead of jittering in place. Each try lowers it by a random amount up to REPEAT_SPREAD, so
+# jump, a run across a room) instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so
 # some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
-REPEAT_PROBABILITY, REPEAT_SPREAD = GAME.repeat_probability, GAME.repeat_spread
-STYLE_MUTATION = GAME.style_mutation  # log-scale noise on each try's inherited button odds
-# A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
+# A share of tries runs GAME.long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
-LONG_TRY_SHARE, LONG_TRY_FACTOR = GAME.long_try_share, GAME.long_try_factor
-IDLE_STEPS = GAME.idle_steps  # steps of the same bytes changing before START is pressed
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
 # room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
-ROOM_RARE_RATE = GAME.room_rare_rate  # a byte changing on fewer of a room's steps than this counts as rarely changing there
-ROOM_WARMUP_STEPS = GAME.room_warmup_steps  # steps watched in a room before its change rates are trusted
-DOMINANCE = GAME.dominance  # progress's direction must lead the other at least this many times over
-PROGRESS_RECORDS = GAME.progress_records  # one-way records a byte must set in a room before its records count (junk bytes stop sooner)
 _last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
 _room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
@@ -313,12 +299,7 @@ _seen = None  # per worker process: each memory byte's values this worker has se
 # isn't checked there again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
 _waits_end = set()
 # A step changing more bytes than this is play, not a frozen game: only quieter steps are probed (see frozen).
-QUIET_CHANGES = GAME.quiet_changes
-FROZEN_DIFF, FROZEN_STEPS = GAME.frozen_diff, GAME.frozen_steps  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
-PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
-LISTEN_EVERY, LISTEN_STEPS = GAME.listen_every, GAME.listen_steps
-LONG_FREEZE = GAME.long_freeze  # steps: a freeze this long that ends by itself is the game stopping for a pickup
-RISE_STEPS = GAME.rise_steps  # a byte that rose on any of the last this many steps is a candidate at a quiet step
+PROBE_FRAMES = 2 * GAME.frozen_steps * FRAMES_PER_STEP  # what one probe_input costs
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
 
@@ -362,11 +343,11 @@ def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidate
     for the freeze to end, from its start (frozen_since). Not frozen: the game listens, so what waited is decided now,
     by how long the freeze lasted. Before, such a probe decided nothing, so a short junk freeze (gen13's 1382 = 7) could
     stay waiting into the next pickup's freeze and pass as long, keying a chain on the junk save. (The listen probe in
-    explore, every LISTEN_EVERY steps of a freeze, also keeps frozen_at current.)
+    explore, every GAME.listen_every steps of a freeze, also keeps frozen_at current.)
     """
     acquired = []
     if waiting and not frozen_now:
-        acquired = [(b, v) for b, v in waiting if memory[b] == v and step - frozen_since >= LONG_FREEZE]
+        acquired = [(b, v) for b, v in waiting if memory[b] == v and step - frozen_since >= GAME.long_freeze]
         waiting = []
     if frozen_now:
         frozen_since = frozen_since if waiting else step
@@ -376,13 +357,13 @@ def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidate
 
 
 def presses_start(idle_steps, waiting, frozen_for):
-    """Whether a try presses START: after IDLE_STEPS of the game waiting, but not during a freeze that may be a pickup's
-    jingle (waiting: bytes that rose in it) until it has lasted LISTEN_STEPS: a jingle freezes 54-56 steps, past IDLE_STEPS
-    (30) and LONG_FREEZE (32), and START there cut it short. A game over waits for START however long, so it still comes."""
-    return idle_steps >= IDLE_STEPS and (not waiting or frozen_for >= LISTEN_STEPS)
+    """Whether a try presses START: after GAME.idle_steps of the game waiting, but not during a freeze that may be a pickup's
+    jingle (waiting: bytes that rose in it) until it has lasted GAME.listen_steps: a jingle freezes 54-56 steps, past GAME.idle_steps
+    (30) and GAME.long_freeze (32), and START there cut it short. A game over waits for START however long, so it still comes."""
+    return idle_steps >= GAME.idle_steps and (not waiting or frozen_for >= GAME.listen_steps)
 
 
-def probe_input(emulator, state, steps=FROZEN_STEPS):
+def probe_input(emulator, state, steps=GAME.frozen_steps):
     """(how many memory bytes two different steps-step inputs leave apart, whether the picture moved) from state;
     puts the emulator back."""
     ends, scrolls = [], []
@@ -396,14 +377,12 @@ def probe_input(emulator, state, steps=FROZEN_STEPS):
     return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
 
 
-DOOR_PROBE_AFTER = GAME.door_probe_after  # pixels of one unbroken camera move before it's probed for a door (play scrolls too)
-DOOR_PROBE_STEPS = GAME.door_probe_steps  # a door probe plays this many steps each way (DOOR_PROBE_FRAMES)
-DOOR_PROBE_FRAMES = 2 * DOOR_PROBE_STEPS * FRAMES_PER_STEP
+DOOR_PROBE_FRAMES = 2 * GAME.door_probe_steps * FRAMES_PER_STEP
 
 
 class DoorWatch:
     """Door crossings: a camera move the game makes while it ignores input (probe_input: a door's scroll, an elevator)
-    that adds up to more than half a screen. One unbroken camera move is probed once, after DOOR_PROBE_AFTER pixels.
+    that adds up to more than half a screen. One unbroken camera move is probed once, after GAME.door_probe_after pixels.
     The room key a chain's hold used for "spent to open something" (a room new to the archive) was dead-reckoned screens:
     too fine in the red door's corridor, too coarse at Kraid's door, where the archive kept no save inside."""
 
@@ -421,9 +400,9 @@ class DoorWatch:
             return False
         self.moved = [m + abs(d) for m, d in zip(self.moved, delta)]
         probed = False
-        if not self.probed and max(self.moved) >= DOOR_PROBE_AFTER:
+        if not self.probed and max(self.moved) >= GAME.door_probe_after:
             apart, moved = probe()
-            self.probed, self.door, probed = True, apart <= FROZEN_DIFF and moved, True
+            self.probed, self.door, probed = True, apart <= GAME.frozen_diff and moved, True
         if self.door and not self.counted and (self.moved[0] > SCREEN_SIZE[0] // 2 or self.moved[1] > SCREEN_SIZE[1] // 2):
             self.steps.append(step)
             self.counted = True
@@ -434,42 +413,41 @@ def frozen(emulator, state):
     """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
     44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
     apart, moved = probe_input(emulator, state)
-    return apart <= FROZEN_DIFF and not moved
+    return apart <= GAME.frozen_diff and not moved
 
 
 def listens_again(emulator, state):
-    """The steps the game, left alone from state, takes to listen to input again (None: not within LISTEN_STEPS); and
+    """The steps the game, left alone from state, takes to listen to input again (None: not within GAME.listen_steps); and
     the frames that took."""
     emulator.load(state)
-    for k in range(LISTEN_EVERY, LISTEN_STEPS + 1, LISTEN_EVERY):
-        for _ in range(LISTEN_EVERY):
+    for k in range(GAME.listen_every, GAME.listen_steps + 1, GAME.listen_every):
+        for _ in range(GAME.listen_every):
             emulator.run(0, FRAMES_PER_STEP)
         if not frozen(emulator, emulator.save()):
-            return k, k * FRAMES_PER_STEP + k // LISTEN_EVERY * PROBE_FRAMES
-    return None, LISTEN_STEPS * FRAMES_PER_STEP + LISTEN_STEPS // LISTEN_EVERY * PROBE_FRAMES
+            return k, k * FRAMES_PER_STEP + k // GAME.listen_every * PROBE_FRAMES
+    return None, GAME.listen_steps * FRAMES_PER_STEP + GAME.listen_steps // GAME.listen_every * PROBE_FRAMES
 
 
 BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten (beaten): the run's goal
-BEATEN_STEPS, START_EVERY = GAME.beaten_steps, GAME.start_every
 
 
 def beaten(emulator, state):
-    """(whether the game is beaten at state, the frames that took): it ignores input, and pressing START every START_EVERY
-    steps doesn't get it to listen within BEATEN_STEPS steps. Every other wait (a door, an elevator, a jingle, a game
+    """(whether the game is beaten at state, the frames that took): it ignores input, and pressing START every GAME.start_every
+    steps doesn't get it to listen within GAME.beaten_steps steps. Every other wait (a door, an elevator, a jingle, a game
     over's continue) listens sooner."""
     frames = 0
     emulator.load(state)
-    for k in range(0, BEATEN_STEPS + 1, START_EVERY):
+    for k in range(0, GAME.beaten_steps + 1, GAME.start_every):
         apart, _ = probe_input(emulator, emulator.save())
         frames += PROBE_FRAMES
-        if apart > FROZEN_DIFF:
+        if apart > GAME.frozen_diff:
             return False, frames
-        if k == BEATEN_STEPS:
+        if k == GAME.beaten_steps:
             break
         emulator.run(button_mask("START"), FRAMES_PER_STEP)
-        for _ in range(START_EVERY - 1):
+        for _ in range(GAME.start_every - 1):
             emulator.run(0, FRAMES_PER_STEP)
-        frames += START_EVERY * FRAMES_PER_STEP
+        frames += GAME.start_every * FRAMES_PER_STEP
     return True, frames
 
 
@@ -487,7 +465,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     memory = emulator.memory(start_state)
     _seen = (memory.copy(), memory.copy()) if _seen is None else seeing(_seen, memory)
     # An acquisition (an item, a tank): a byte new beside anything seen (brings) while the game ignores input (its jingle) for
-    # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
+    # GAME.long_freeze steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     kraid_low, kraid_killed = None, False
@@ -505,7 +483,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     macros = _macros(settings)
     choices = pickable(buttons) + len(macros)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-    style = inherited + rng.normal(0, STYLE_MUTATION, choices)
+    style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = np.exp(style - style.max())
     odds /= odds.sum()
     queued = []
@@ -536,8 +514,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_scroll = emulator.scroll(start_state)
         position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
     pressed = bytearray()
-    repeat_probability = REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD
-    length = settings.steps_per_segment * (LONG_TRY_FACTOR if rng.random() < LONG_TRY_SHARE else 1)
+    repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
+    length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     for step in range(length):
         if queued:
             action = queued.pop(0)
@@ -565,20 +543,20 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             now = full_memory[fresh]
-            rose = rose[1 - RISE_STEPS:] + [fresh[brings(now, (_seen[0][fresh], _seen[1][fresh]))]]
+            rose = rose[1 - GAME.rise_steps:] + [fresh[brings(now, (_seen[0][fresh], _seen[1][fresh]))]]
             candidates = np.unique(np.concatenate(rose))
-            if len(candidates) and len(changed) <= QUIET_CHANGES:
+            if len(candidates) and len(changed) <= GAME.quiet_changes:
                 probe_frames += PROBE_FRAMES
                 waiting, frozen_since, frozen_at, heard = watched_freeze(waiting, frozen_since, frozen_at, step, frozen(emulator, state),
                                                                          candidates, full_memory)
                 acquired += heard
                 rose = []
-            elif waiting and step - frozen_at >= LISTEN_EVERY:
+            elif waiting and step - frozen_at >= GAME.listen_every:
                 probe_frames += PROBE_FRAMES
                 if frozen(emulator, state):
                     frozen_at = step  # still watched (see watched_freeze)
                 else:
-                    acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= LONG_FREEZE]
+                    acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= GAME.long_freeze]
                     waiting = []
             _seen[0][fresh] |= now
             _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
@@ -592,18 +570,18 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or GAME.game_over(memory)
         if scrolling:
             scroll = emulator.scroll(state)
-            if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, DOOR_PROBE_STEPS),
+            if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, GAME.door_probe_steps),
                                         scroll == previous_scroll):
                 probe_frames += DOOR_PROBE_FRAMES
             position = moved(position, previous_scroll, scroll, scroll_block(settings))
             still = still + 1 if scroll == previous_scroll else 0
             settled = False
             if room_load(previous_scroll, scroll):
-                settling = SETTLE_STEPS
+                settling = GAME.settle_steps
             elif settling:
                 settling -= 1
                 settled = not settling
-            if settled or (still == SETTLE_STEPS and not settling):
+            if settled or (still == GAME.settle_steps and not settling):
                 was_lost = lost
                 position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
                                            position, scroll, settled, lost)
@@ -644,7 +622,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
         if changed is not None and not (scrolling and lost):  # a lost try's room is a guess: its records would land in the wrong room
-            # Records need a room-sized grouping to pile up (PROGRESS_RECORDS per room): a scrolling place's screen, not
+            # Records need a room-sized grouping to pile up (GAME.progress_records per room): a scrolling place's screen, not
             # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
             room = room if scrolling else room_of(place)
             counts, seen = _room_changes.get(room, (np.zeros(len(full_memory), np.int64), 0))
@@ -658,7 +636,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 was = np.zeros(len(full_memory), bool)
                 was[changed_before] = True
                 isolated = changed[~was[changed]]
-            rare = isolated[counts[isolated] < ROOM_RARE_RATE * seen] if seen > ROOM_WARMUP_STEPS else []
+            rare = isolated[counts[isolated] < GAME.room_rare_rate * seen] if seen > GAME.room_warmup_steps else []
             for b in rare:
                 b, value = int(b), int(full_memory[b])
                 low, high, went_down, went_up, count = _records.get((room, b), (value, value, 0, 0, 0))
@@ -668,12 +646,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 went_down, went_up = went_down + (value < last), went_up + (value > last)
                 _last_values[(room, b)] = value
                 down = went_down > went_up
-                one_way = max(went_down, went_up) >= DOMINANCE * min(went_down, went_up) + 1  # a clear lead, not a coin flip
+                one_way = max(went_down, went_up) >= GAME.dominance * min(went_down, went_up) + 1  # a clear lead, not a coin flip
                 count += value < low or value > high
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
-                if at_record and one_way and count >= PROGRESS_RECORDS and not (scrolling and unsure):
+                if at_record and one_way and count >= GAME.progress_records and not (scrolling and unsure):
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
@@ -684,10 +662,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if waiting:  # the try ended frozen
         idled, frames = listens_again(emulator, state)
         probe_frames += frames
-        long = idled is not None and step + idled - frozen_since >= LONG_FREEZE
+        long = idled is not None and step + idled - frozen_since >= GAME.long_freeze
         acquired += [(b, v) for b, v in waiting if long and emulator.memory()[b] == v]
     end_room = (room if scrolling else room_of(place)) if changed is not None else None
-    if changed is not None and len(changed) <= QUIET_CHANGES and end_room not in _waits_end:  # a quiet last step: maybe ignoring input for good
+    if changed is not None and len(changed) <= GAME.quiet_changes and end_room not in _waits_end:  # a quiet last step: maybe ignoring input for good
         won, frames = beaten(emulator, state)
         probe_frames += frames
         if not won and frames > PROBE_FRAMES:

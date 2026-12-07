@@ -1,7 +1,7 @@
 """
 Depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground keeps
 exploring there, like a weirdly persistent person at a hard part, instead of going back to choosing from the whole
-archive. Each worker has at most one chain: its front, the last FRONT map places its tries found (records aren't
+archive. Each worker has at most one chain: its front, the last GAME.chain_front map places its tries found (records aren't
 ground), tried least-tried first so it never commits to one wrong save. Keeping every find instead grew each chain into
 a second breadth search of 6,500-8,300 places (FINDINGS "Depth chains vs fake novelty"). A chain try that finds nothing costs one of its misses;
 finding new ground refills them. Only new places start or refill a chain: better visits (a shorter route, a
@@ -13,8 +13,7 @@ from dataclasses import dataclass, field
 import game
 from places import is_record
 
-FRONT = game.current().chain_front  # the places a chain tries from: its newest finds
-DEATH_TRAP = game.current().death_trap  # a place a chain's tries died at this many times without finding anything leaves the front
+GAME = game.current()
 
 
 @dataclass
@@ -52,19 +51,19 @@ class Chains:
         chain = self.of[worker]
         if chain is None:
             if ground:
-                self.of[worker] = Chain(list(dict.fromkeys(ground))[-FRONT:], self.patience)
+                self.of[worker] = Chain(list(dict.fromkeys(ground))[-GAME.chain_front:], self.patience)
             return
         if not from_chain:
             return
         chain.tries += 1
         if ground:
-            chain.places = (chain.places + [p for p in dict.fromkeys(ground) if p not in chain.places])[-FRONT:]
+            chain.places = (chain.places + [p for p in dict.fromkeys(ground) if p not in chain.places])[-GAME.chain_front:]
             chain.misses_left = self.patience
         else:
             chain.misses_left -= 1
             if died and start in chain.places:
                 chain.deaths[start] = chain.deaths.get(start, 0) + 1
-                if chain.deaths[start] >= DEATH_TRAP:
+                if chain.deaths[start] >= GAME.death_trap:
                     chain.places = [p for p in chain.places if p != start]
             if chain.misses_left <= 0 or not chain.places:
                 self._end(worker, "patience" if chain.misses_left <= 0 else "death traps")

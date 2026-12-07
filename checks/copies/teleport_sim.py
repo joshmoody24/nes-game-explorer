@@ -3,9 +3,9 @@ Position tracking rules side by side, offline, on routes replayed from the run's
 table of looks per rule shared across routes (in the order found, as an archive fills):
 - today: gen9's rule, moved() plus the respawn window (START out of an idle screen: position = scroll until the
   camera's first smooth move); no looks.
-- teleport: no respawn window. Any camera jump (room_load) is a teleport; once the camera settles (SETTLE_STEPS
+- teleport: no respawn window. Any camera jump (room_load) is a teleport; once the camera settles (GAME.settle_steps
   without a jump), a known, trusted look puts the camera at its first sighting, at any distance; an unknown look is
-  noted where dead reckoning says. Looks are also noted at stops (camera still SETTLE_STEPS) away from teleports, where
+  noted where dead reckoning says. Looks are also noted at stops (camera still GAME.settle_steps) away from teleports, where
   the position is trusted: seen there more than a screen from its first sighting, a look is never trusted again.
 - near: the same, but a settle snaps only within a screen of the first sighting (loop closure's old gate); farther
   marks the look untrusted.
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import ROM, SETTLE_STEPS, moved, room_load
+from explorers import GAME, ROM, moved, room_load
 from looks import screen_look
 from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
 from places import SCREEN
@@ -86,11 +86,11 @@ if __name__ == "__main__":
                 camera[rule] = moved(camera[rule], previous, scroll, BLOCK)
                 settled = False
                 if jump:
-                    settling[rule] = SETTLE_STEPS
+                    settling[rule] = GAME.settle_steps
                 elif settling[rule]:
                     settling[rule] -= 1
                     settled = not settling[rule]
-                if settled or (still == SETTLE_STEPS and not settling[rule]):
+                if settled or (still == GAME.settle_steps and not settling[rule]):
                     look = screen_look(emulator.nametable(state), scroll) if look is None else look
                     here = tuple(c - s for c, s in zip(camera[rule], scroll))
                     known = table.get(look, "new")

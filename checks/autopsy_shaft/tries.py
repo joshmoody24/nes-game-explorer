@@ -22,7 +22,7 @@ import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
-from explorers import CUT, ROM, SCROLL_RANGE, moved
+from explorers import GAME, ROM, SCROLL_RANGE, moved
 from metroid import GAME_MODE, PLAYING, energy_of
 
 STEPS, SETTLE, KEEP, SPREAD = 50, 60, 0.99, 0.09

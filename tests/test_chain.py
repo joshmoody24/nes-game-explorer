@@ -89,10 +89,10 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
 
 def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
     import explorers
-    assert explorers.presses_start(explorers.IDLE_STEPS, [], 0)
-    assert not explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
-    assert explorers.presses_start(explorers.IDLE_STEPS, [(4216, 17)], explorers.LISTEN_STEPS)  # a game over still gets START
-    assert not explorers.presses_start(explorers.IDLE_STEPS - 1, [], 0)
+    assert explorers.presses_start(explorers.GAME.idle_steps, [], 0)
+    assert not explorers.presses_start(explorers.GAME.idle_steps, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
+    assert explorers.presses_start(explorers.GAME.idle_steps, [(4216, 17)], explorers.GAME.listen_steps)  # a game over still gets START
+    assert not explorers.presses_start(explorers.GAME.idle_steps - 1, [], 0)
 
 
 def test_forks_anchors_join_the_run_by_first_sighting(tmp_path):
@@ -434,7 +434,7 @@ def test_a_changed_haul_keeps_the_archive(tmp_path, monkeypatch):
     with c:
         facts.append(c, "saves", {"run": [archive], "row": [0], "place": ["('scroll', 1, 0, 16, 0)"]})
     step = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", f"identity-{os.getpid()}/s00", 0)
-    assert step(chain.ChainState(3, archive, "4217=5", chain.PATIENCE, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
+    assert step(chain.ChainState(3, archive, "4217=5", chain.GAME.patience, []), {"4217": 5.0, "4219": 1.0}) is None  # nothing to seed, quiet: nothing runs
     resumed = []
     monkeypatch.setattr(chain.Step, "explore", lambda self, a, hold, keep_from: resumed.append((a, hold)) or False)
     with pytest.raises(RuntimeError):

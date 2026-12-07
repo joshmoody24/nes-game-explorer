@@ -9,8 +9,7 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions
 import game
 
-SHORT, LONG = game.current().press_short, game.current().press_long  # steps of pressing
-AXES = game.current().player_axes
+GAME = game.current()
 
 
 def _after(emulator, state, buttons, steps):
@@ -35,8 +34,8 @@ def scores(emulator, saves, press, opposite):
     """Per byte: the share of saves where pressing moved it the same way and further with a longer press."""
     agree, grew = 0, 0
     for state in saves:
-        short = _after(emulator, state, press, SHORT) - _after(emulator, state, opposite, SHORT)
-        long = _after(emulator, state, press, LONG) - _after(emulator, state, opposite, LONG)
+        short = _after(emulator, state, press, GAME.press_short) - _after(emulator, state, opposite, GAME.press_short)
+        long = _after(emulator, state, press, GAME.press_long) - _after(emulator, state, opposite, GAME.press_long)
         agree, grew = agree + np.sign(long), grew + (np.abs(long) > np.abs(short))
     return np.minimum(np.abs(agree), grew) / len(saves)
 
@@ -48,7 +47,7 @@ def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
     sprite wins."""
     saves = varied_saves(emulator, start_state, rng, count, turbo)
     chosen = []
-    for axis, (press, opposite) in AXES.items():
+    for axis, (press, opposite) in GAME.player_axes.items():
         score = scores(emulator, saves, press, opposite)
         ranked = [int(b) for b in np.argsort(-score, kind="stable") if int(b) not in chosen]
         close = [b for b in ranked if score[b] >= 0.9 * score[ranked[0]]]

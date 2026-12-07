@@ -16,7 +16,7 @@ import numpy as np
 from checks.climb_tries import tracked_height
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
-from explorers import REPEAT_PROBABILITY, REPEAT_SPREAD, ROM
+from explorers import GAME, ROM
 from metroid import GAME_MODE, MAP_X, PLAYING
 
 STEPS, SETTLE, GAIN, EXIT_COLUMN, WORKERS = 50, 60, 16, 12, 8
@@ -100,7 +100,7 @@ def tries(task):
     out = []
     for seed in seeds:
         rng = np.random.default_rng(seed)
-        keep = REPEAT_PROBABILITY - rng.random() * REPEAT_SPREAD
+        keep = GAME.repeat_probability - rng.random() * GAME.repeat_spread
         emulator.load(state)
         camera = scroll = emulator.scroll(state)
         h0, camera, scroll = tracked_height(emulator, camera, scroll)
