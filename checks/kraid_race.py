@@ -76,7 +76,10 @@ if kill_row is not None:  # the kill's lineage: buttons from the seed's state, t
     stem = out / f"kraid-kill-{arm}-{seed}"
     stem.with_suffix(".steps").write_bytes(kill_steps)
     stem.with_suffix(".state").write_bytes(states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, kill_row)).fetchone()[0]))
-    start = c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (seed_run, seed_row)).fetchone()
+    start = None
+    while seed_run is not None and start is None:  # the race run holds a copy of a resumed seed's row, without its state: the seeds' run has it
+        start = c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (seed_run, seed_row)).fetchone()
+        seed_run = None if start else facts.run_row(c, seed_run)["parent_run"]
     if start:
         stem.with_suffix(".start.state").write_bytes(states.unpack(start[0]))
     print(f"kill lineage: row {kill_row} of run {run}, {len(kill_steps)} steps from seed row {seed_row} of run {seed_run} (its own tail: {seed_tail}) -> {stem}.steps, "
