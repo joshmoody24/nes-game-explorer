@@ -3604,3 +3604,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (199, like every gen16 Kraid save). Missiles do little (8-28 of 96 HP, with 14-15 fired); the beam does the
   rest at ~3 energy per HP. So in a full run Kraid is mostly an arrival wall (tanks), not only a fight wall: with one
   tank the explorer needs a deep-14-style fight, which happened once in 32 runs.
+- **Long-lived explorers (Dec 7; chain-v4 e3e8694..93d7568, Josh approved, incl. the focus change).** Each chunk and
+  chain step used to start a new go_explore that rebuilt its archive from the facts, a cost that grows with every row
+  ever written (gen16: 223 -> 561 s per main resume, ~half of each cycle). Now the main run and the chain each keep
+  one `go_explore --serve` process (served.py) holding the archive in memory; an order is the chunk's usual command
+  line. Between chunks it takes saves others added (`joined`: chain seeds, chain finds joining the run) and trims and
+  compacts as a resume would (`compacted`, through the resume's own functions); tests/test_serve.py holds it equal to
+  a facts rebuild chunk after chunk (trim and a foreign save included). A rebuild happens only at a real restart: crash
+  or failed order, a new code commit (orders carry it), changed fixed flags (e.g. a new --hold), or the owner run.py gone.
+  A focused chunk is now a choice mask on the whole archive (Archive.focus) instead of a partial resume.
+  Timing (unit, 440K-row snapshot, 0.75-min chunks; another agent loaded the unit, so frames/s isn't comparable):
+  time outside exploring per main chunk 43.6/42.0 s -> 15.6/18.0 s (resume 27-28 s -> compaction 5.4-6.3 s); chain
+  steps' archive load 4-8 s growing -> 2.5-3.1 s. kill -9 of run.py, then restart: rebuilt 136,746 saves, the same
+  count the in-memory compaction had just made, and went on. Memory: about the same, plus the idle archive's process
+  (~1-2 GB here); workers dominate (each holds its own copy of every live place, ~0.65 GB at 440K rows). Caveat: after
+  compaction the known places match a rebuild as a set; the visit kept for one can differ after a hoard byte is dropped
+  and re-added. Next: one shared copy of known places for workers, then main and chain side by side.
