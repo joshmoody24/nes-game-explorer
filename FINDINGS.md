@@ -3354,3 +3354,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (+Long Beam, +299 energy, +15 missiles) and the explorer race from the exported saves with those edits, to see
   whether arrival resources are the whole wall. If so, the generic fix is a progress measure that values the most
   items on one save, so lineages merge their pickups.
+- **Code review (Dec 6 night; chain-v4 0db80a7..b871e0c).** Nothing crashes or stalls; no probe-branch code (record-depth)
+  leaked into chain-v4. One real gap: checks/export_saves.py drops floors that come from acquiring rows (it writes
+  acquisitions with row NULL, which own_acquiring_rows ignores), so exported saves below a pickup lose that floor and a
+  --hold resume from the export holds them to the full amount. Smaller: the revive-once rule fires more often on item
+  bytes picked up in a different order (bounded, about 3 steps each); acquisitions has no (run, byte) index, so an
+  unseedable revivable pickup rescans every chunk; export_saves isn't idempotent into an existing file; kraid_race and
+  export_saves disagree on run names; a mutable default on ChainState.revived. Queued behind the Kraid experiments.
