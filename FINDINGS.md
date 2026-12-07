@@ -3372,3 +3372,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Kraid HP 62, flat from 10M frames, no kill: arrival resources are not the whole wall. Next: run the current explorer
   from the honest kill's own save (the control); diff it against the exported saves, and against the code of the
   Dec 3-4 honest run if it fails.
+- **Generality ledger (Dec 7, audit of chain-v4 b871e0c).** No Metroid RAM addresses outside metroid.py (and the grading
+  files progress.py, journal.py labels): the coupling is in assumptions, not addresses. Ranked by how likely each is to
+  break a Zelda run silently: (1) contingency.py AXES finds the player's height byte by pressing A ("jump"); in Zelda A is
+  the sword, so the y byte is wrong and every place key is off; (2) DoorWatch / kept_holding: every Zelda screen edge is
+  a locked-input full-screen scroll, so the spend-floor escape opens after any spend plus a screen change and stops
+  constraining anything; (3) dead reckoning (CUT, SETTLE_STEPS, SCROLL_RANGE, recognise) assumes cumulative scroll and
+  room = position // 256, but Zelda resets scroll per screen and swaps nametables; (4) hoard.ammo needs a pickup freeze that
+  raises a spendable to the value of a never-dropping companion byte: Zelda keys, rupees and bombs have none, so the
+  chain would silently never start; (5) hoard.kinds' SPENT_RATIO = 2 and SMALL_SHARE tuned on Metroid miss keys and
+  rupees; (6) ROM path and start_game; (7) explorers.died is memory[0x1E] == 4, Metroid's game over, a different
+  variable in Zelda; (8) LONG_FREEZE, IDLE_STEPS, LISTEN_STEPS tuned on Metroid's 56-step jingle, and START opens
+  Zelda's subscreen; (9) REPEAT_PROBABILITY and long holds suit runs and jumps, not taps (slower, not wrong);
+  (10) shaft ladder, QUIET_ROOMS and PATIENCE numbers suit long corridors. Fix ideas are one line each in the audit.
+  The proposed "Zelda smoke probe" is parked: Zelda stays held out until Metroid is beaten.
