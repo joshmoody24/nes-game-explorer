@@ -3325,3 +3325,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   resume of the export would hold everything to the full amount) and doesn't fail on an empty export. The handover
   script already writes gen17's settings without chain_patience, so the default 3 applies. Fixes going in before
   03:40; the handover script will be restarted on the new commit.
+- **Audit (Dec 6 evening; a boss-health signal, offline on gen16).** Likely root cause of "the lowest-Kraid-HP save
+  gets no tries": records are keyed by (dead-reckoned screen, byte), and Kraid's room shares screens with the corridor
+  (28,7-9), where enemy slot 0's HP (byte 1035) holds corridor enemies at 0-2. Only 54 of 409 byte-1035 records on
+  screen (5,14) are Kraid. Each worker keeps one low per key, so after a corridor enemy at 0, a Kraid hit (e.g. 92)
+  never counts as a record (from code and counts; to confirm by probe). Generic boss signal: the byte is set to the
+  same value on room entry and falls at least 10-20 distinct steps below it, rarely rising. With true rooms, 1035
+  is the only Kraid-room measure that passes, and 23 measures pass map-wide at 20 steps. Fails: "few rooms" (slot
+  HP is shared), "drops follow a fire press" (beam hits don't line up), ammo correlation. Plan: key records by
+  (room, byte, value at entry); filter record chains to measures passing the boss signal; probe and race first.
