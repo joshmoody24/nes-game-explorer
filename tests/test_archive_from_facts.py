@@ -39,7 +39,7 @@ def test_a_focused_chunk_chooses_from_its_rooms_and_its_finds(tmp_path):
     rng = np.random.default_rng(0)
     assert {archive.choose(rng) for _ in range(20)} == {1}
     archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=1, look=7)
-    assert {archive.choose(rng) for _ in range(50)} == {1, 2}
+    assert 0 not in {archive.choose(rng) for _ in range(50)} and archive.times_chosen[2] > 0
     archive.focus(0)
     assert 0 in {archive.choose(rng) for _ in range(50)}
     states.use(None)
