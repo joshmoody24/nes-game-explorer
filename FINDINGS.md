@@ -3499,3 +3499,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   persisted) and can grow without bound; its race never ran with it. Worth keeping for chain-v4: the per-try Kraid
   measurement, kraid_lib (after fixing route_from_seed, which appends the seed row's own tail and crashes at a root
   run), and the kill-route writer with the start-state fallback.
+- **Life-credit, fixed and boss-filtered (Dec 7 midday; honest save, 22 workers, 30M frames, per-try, branch life-credit).**
+  Fixed reward (non-hoarded measures only, energy from metroid.total_energy, drop from the byte's value in the room):
+  lambda 1 lowest Kraid HP at 30M 24, 20, 48; lambda 0 45, 30, 37; no kill; the credit log shows junk counters lead
+  (bytes 1572, 44, 1954, 1463, 1099: counters that fall through the whole game), Kraid's byte 1035 tenth. Boss-filtered
+  (credit only measures whose value at room entry is the same in at least half the entries, with at least 20 distinct
+  values below it and rises <= 1/4 of falls): junk gone (1-2 measures per run), but 1035 leads in only 2 of 6 runs
+  (per worker, 20 distinct values below entry is rarely reached); HP at 30M: lambda 1: 25, 0 (KILL at 22.0M, 588
+  steps, 1035 credited), 50; lambda 0: 29, 47, 52; mean at 10M 44 (plain baselines 28). One kill in six, in an arm where
+  1035 was credited, among noisy baselines: not an improvement. Decision: stop life-credit for good. Kills from the
+  honest save so far: 3 in about 20 runs across arms (plain 1 in 8). chain-v4 cd4a156 now has the per-try Kraid
+  measurement, kraid_lib (route_from_seed fixed) and the kill-route writer; the life-credit and keep-extremes flags
+  stay out. Kill routes: videos/kraid-kill-lam0-3.mp4 (on the Tapes page); lam1-2's lineage is exported on the unit.
