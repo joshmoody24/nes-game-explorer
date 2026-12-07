@@ -3386,3 +3386,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Zelda's subscreen; (9) REPEAT_PROBABILITY and long holds suit runs and jumps, not taps (slower, not wrong);
   (10) shaft ladder, QUIET_ROOMS and PATIENCE numbers suit long corridors. Fix ideas are one line each in the audit.
   The proposed "Zelda smoke probe" is parked: Zelda stays held out until Metroid is beaten.
+- **Code review (Dec 7; the Kraid measurement code).** No new chain-v4 commits (still b871e0c). The measurement behind
+  every Kraid conclusion is biased: checks/kraid_race.py reads "lowest real Kraid HP" and the statue (kill) byte only
+  from saves the archive KEPT. offer() drops a visit that a kept save beats on the hoarded bytes, and a damaged-Kraid save
+  that also spent missiles or energy is beaten by an unspent one at the same place, so it is retired and its state
+  deleted. Arms with a hoard list (honest, edit, gen16 seeds) lose damaged saves; the empty-list arm keeps more, so
+  honest 34 vs empty 19 may be measurement, and a real kill might leave no kept save with the statue byte. The same
+  blind spot is in the explorer itself (Kraid's HP isn't hoarded). Also: printed frames are the requested cap, not the
+  frames reached (kedit's "400M frames, 560 s" was time-capped); the table stops at 40M; "most energy inside" read junk
+  (9 tanks); the run's 22 workers / 9 minutes settings aren't what's committed (16 / 30); one seed per arm is too few
+  (arms with 2 seeds differ by 7-17 HP). The edited-resource arms apply the right bytes and keep them. All Kraid
+  race numbers above this entry should be read with this caveat. Fix: log the lowest real Kraid HP and the statue byte
+  per try, then rerun the controls.
