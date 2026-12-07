@@ -3620,3 +3620,31 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (~1-2 GB here); workers dominate (each holds its own copy of every live place, ~0.65 GB at 440K rows). Caveat: after
   compaction the known places match a rebuild as a set; the visit kept for one can differ after a hoard byte is dropped
   and re-added. Next: one shared copy of known places for workers, then main and chain side by side.
+- **Give up, come back stronger (Dec 7; branch give-up 0ea6020 = item-rooms rebased on chain-v4 e3e8694, flag
+  --item-rooms).** Josh: "I've died at Kraid too many times, I give up", then return once stronger, and "re-exploring
+  the whole map after every upgrade is a good idea". Built on item-rooms (a save's item set is part of its place, so
+  after a pickup the whole map is new for that lineage and death memory splits by item set). Added: (1) give up: a
+  choice place where tries died 3 times (GAME.death_trap) finding nothing gets no attention from the archive (chains
+  already dropped such places; before, the main archive ignored deaths); (2) the newest item set is its own pool, its
+  share learned from what it finds; (3) item bytes leave out bytes that change outside a pickup: the play clock (an
+  80K-frame idle probe of the start state) and item bytes a worker saw change with no picture-still freeze within 3
+  steps (the pickup-history list, which also records doors); item bytes relearn at each confirmed acquisition,
+  separately from the hoard list (forcing the hoard relearn there churned the list and stalled a run); (4) resuming a
+  run saved without the flag keys its places as holding the start's items (no width assert). Tests: 3 new, full suite
+  96 passed.
+  - Which bytes defined strength: 4247/4248 (a history entry) and the play clock left the list as designed; 4230 (the
+    history count) stays until the run opens a door. Final lists: 4218 (max missiles) +- 4230, 4215 (tanks) + 4230 once,
+    or nothing. Junk from the first relearn on a tiny tally (31, 231, 726-767, 1114, 1581, 1651) and once later (1842,
+    item-4) made 1-16 item sets per run, mostly junk; real ones were 2-3.
+  - Kraid (cache/kraid-honest-full.state: in Kraid's room, 1 tank, 199 energy, 10 missiles; the room's own tank is
+    ~143 steps away per the deep-10 kill route), 8 seeds per arm, 6-7 workers, compared at 34M frames: second tank
+    plain 0/8 (seed 2 got it at 34.9M), give-up 1/8 (seed 2 at 6.3M); Kraid fought holding 2 tanks only in that run
+    (kept saves, lowest HP 72); kills 0/8 vs 0/8; lowest Kraid HP (per try) plain 44, 54, 47, 61, 52, 42, 44, 47 (mean 49)
+    vs 44, 55, 63, 64, 68, 62, 72, 66 (mean 62, worse in 7 of 8 pairs); rooms plain 13, 13, 21, 23, 12, 23, 14, 23
+    (mean 18) vs 23, 12, 14, 59, 23, 10, 19, 12 (mean 22). Given-up places 700-4,300 per run.
+  - Power-on, 8 seeds, 10M frames, thinkpad: rooms plain 14, 16, 9, 9, 15, 14, 14, 9 (mean 12.5) vs 15, 19, 10, 16, 15,
+    10, 13, 15 (14.1); Morph Ball at 0.16-0.50M vs 0.13-0.57M (medians 0.25 vs 0.31). No regression.
+  - Verdict: not adopted. Giving up pulls tries off Kraid (fight progress worse), and "stronger" almost never happens
+    within 34M frames (1 tank in 16 runs), so coming back rarely triggers. The idea needs a start where upgrades come
+    often, or far longer runs. One stall: item-5's first try hit 7.6 GB (8 GB cap) with a 90-byte hoard list (many
+    incomparable saves per place); rerun under 12 GB finished at 6-8 GB.

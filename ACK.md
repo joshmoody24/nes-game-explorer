@@ -6,6 +6,10 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 7: give-up + item-rooms not adopted** (branch give-up 0ea6020): with 8 seeds per arm from a 1-tank Kraid save,
+  Kraid's lowest HP got worse (mean 62 vs 49), one extra early tank (1/8 vs 0/8 by 34M frames), no kills either arm;
+  no power-on regression. Kept on the branch; FINDINGS "Give up, come back stronger".
+
 - **(Dec 6-7) Dropped or parked on the Kraid wall and its tooling.** Missile `--hold` arm (hurt Kraid sooner, no better by 20M),
   energy-hold arm (no kill), the open record gate plus boss filter (16x record flood, within noise), narrow record
   chains (the lowest-HP save got 0 tries), the edited-resource races read from kept saves (the '62 flat' was a
