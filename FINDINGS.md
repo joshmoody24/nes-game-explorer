@@ -3531,3 +3531,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   design around: "slow" alone admits the play clock ($687D/$687E = 4221/4222: 4222 was even counted as a pickup in
   gen16, a live chain-v4 bug) and the game's pickup-history list (4230 count, 4231+ entries in pickup order, which also
   records doors); so slow bytes must also be player-caused (they don't change while the player idles).
+- **Audit (Dec 7 afternoon; unusual + pushable).** Top points: (1) key a pushable counter by (room, byte): Kraid's HP
+  $040B is enemy slot 0 HP everywhere, so crediting the byte run-wide rewards every enemy kill (life-credit's junk);
+  (2) set the success bar before the race (kills out of 8 seeds vs plain ~1/8) and charge probe frames to the budget;
+  (3) exclude saves where the game ignores input (dying) from counter records, reusing the generic beaten/listen
+  check; (4) replace ">= 20 hits = boss" by "the probe can't finish it" (no number), maybe dropping the look-rarity
+  half; (5) the probe costs ~384K frames per save; measure, subsample seeds, keep only arms that find counters;
+  (6) run the leave-and-return probe (does Kraid's HP reset?); (7) at the red door pushable names the target but not
+  the requirement (carry >= 5 missiles): check offline whether "a depth-N counter drained by one unit of your ammo per
+  push" implies "carry N". Challenge: the Kraid wall may be survival, not detection; compare against no-damage plus
+  the dying-save filter. Acting on: 1, 2, 3, 5 (folded into the pushable race), 4 and 6 (offline check started);
+  7 after the race; leaks noted (scene_load=400, QuickNES palette offset in checks/unusual_looks.py).
