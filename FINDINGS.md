@@ -3361,3 +3361,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   bytes picked up in a different order (bounded, about 3 steps each); acquisitions has no (run, byte) index, so an
   unseedable revivable pickup rescans every chunk; export_saves isn't idempotent into an existing file; kraid_race and
   export_saves disagree on run names; a mutable default on ChainState.revived. Queued behind the Kraid experiments.
+- **Audit (Dec 6 night; item fragmentation).** Every one of the 85,581 exported Kraid-cell saves holds 1 tank and Bombs +
+  Morph (4216 = 17); none has the Long Beam, a 2nd tank or Ice, and capacity is 5 (98.5%), 10 (1.0%) or 15 (0.4%). The
+  run's acquisitions show 3 incomparable item bytes (17 Bombs, 20 Long Beam, 145 Bombs + Ice line) and none ever shows
+  21 or 149: no try ever merged two of them. The run's "items" metric reports the union across lineages, which hides
+  this. Real bug (generic): explorers.beats compares item bytes numerically (145 > 21 > 20 > 17), so a save with only
+  the Long Beam "beats" one with Bombs, and bit-flag bytes behave as counters. Proposed: one 0/1 column per bit for
+  flag bytes (decided from the tally: flags only ever add bits), so lineages with different items stay incomparable.
+  But the edited-resource race (Long Beam + 299 energy + 15 missiles applied to the exported saves) plateaued at
+  Kraid HP 62, flat from 10M frames, no kill: arrival resources are not the whole wall. Next: run the current explorer
+  from the honest kill's own save (the control); diff it against the exported saves, and against the code of the
+  Dec 3-4 honest run if it fails.
