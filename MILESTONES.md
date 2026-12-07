@@ -10,14 +10,14 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   carries missiles to the door".
 - **Record places** (late Nov). A new record value of a rarely-changing byte in a room counts as a new place. It
   replaced every hand-made progress hint: Kraid beaten, Ridley beaten in 3 minutes, Mother Brain to the time bomb,
-  from their rooms, with no byte named by hand. FINDINGS "Record places replace every hand-made progress hint".
+  from their rooms (the Kraid kill of Nov 26 named its hoard bytes by hand: --keep-more 4217,263). FINDINGS "Record places replace every hand-made progress hint".
 - **Generic places from the scroll hardware** (late Nov). Dead reckoning on the PPU scroll plus controller-driven bytes,
   every grid size at once: the first generic places to out-explore hand-made ones on the wall benchmark (64 paired
   seeds: +0.25 walls/seed, 95% +0.02 to +0.47; +2.0 map cells/run), carried by the lava corridor and Ridley's door.
   Narrower than it sounds: worse on both shaft walls (first shaft 9 vs 13, Ridley exit 46 vs 60), helped by two learned
   inventory bytes from an unstable learner, its player byte was an arbitrary pick among ties, and its scroll convention
-  a coin flip per seed (Dec 3; stale until rerun). From power-on
-  it stalls at the first vertical shaft. FINDINGS "Generic places beat hand places".
+  a coin flip per seed (Dec 3; stale until rerun). On Dec 3 from power-on
+  it stalled at the first vertical shaft; depth-first chaining and the armed chains have since carried it past it. FINDINGS "Generic places beat hand places".
 - **Outheld saves get a tenth of the attention** (Dec 1). A save whose spot another save reached holding at least as
   much: +55-68% new map places (2 seeds x 40M frames). FINDINGS "Copies of the map".
 - **Focused chunks** (Dec 1). Explore only the rooms with the latest finds, merge back: 1.4-3x the speed, 3-5x the
@@ -39,10 +39,19 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   up as many places: deaths". Also changed between the two runs: room order moves only on new map places, and the furthest save
   comes from the newest saves (audit, Dec 4). gen5 then stalled at 87-89 rooms through ~710M frames.
 
-## Game progress (no hand steps)
+## Game progress
 
-- **Ridley beaten** by the full run (Dec 1), at 482 rooms with 7 items.
-- **Kraid beaten** by the full run (Dec 2).
+Hand-made setup (hand places, mined macros, named hoard bytes):
+- **Nov 26:** Metroid beaten to the credits by a hand-assisted chain of explorations (hand-picked layer starts, hand
+  `--stay` lists, TURBO env flag), no edited RAM. Kraid was killed from an honest arrival (299 energy, 15 missiles,
+  2 tanks) in about 12 minutes by record places.
+- **Dec 1-2:** the old hand-made full run beat Ridley (482 rooms, 7 items) and then Kraid (HP 59 -> 69 -> 0, three
+  chunks after records kept their extremes). It was stopped and deleted on Dec 2 night so the Metroid-specific parts
+  could be removed.
+
+Generic explorer, no hand picks (gen16, Dec 6): power-on to the red door, then the Bombs, Long Beam and Ice Beam, 241
+rooms, into Kraid's room; no boss killed. From the honest Kraid save the current explorer kills Kraid in about 1 of
+8 runs (per-try measurement); see FINDINGS.
 
 ## Engineering
 

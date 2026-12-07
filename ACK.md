@@ -6,6 +6,17 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **(Dec 6-7) Dropped or parked on the Kraid wall and its tooling.** Missile `--hold` arm (hurt Kraid sooner, no better by 20M),
+  energy-hold arm (no kill), the open record gate plus boss filter (16x record flood, within noise), narrow record
+  chains (the lowest-HP save got 0 tries), the edited-resource races read from kept saves (the '62 flat' was a
+  measurement artifact), the keep-extremes retention race (dropped: the lowest saves were still live; they are death
+  frames), the per-bit item column for explorers.beats (a real bug: item bytes compare as numbers, 145 > 21 > 20 > 17;
+  proposed, not built), the Zelda smoke probe (parked: Zelda stays held out), gen16 stopped early and gen17 cancelled
+  (Josh chose small experiments), the try-directions probe branch (d0229c7), and the generic fixes from the Dec 7
+  generality ledger (player-height axis, door rule, ammo test, died byte, room estimate: none acted on). The
+  leave-and-return probe for Kraid's HP never ran.
+- **(Dec 5, misfiled) Parked: room x ammo places** sits under Acknowledged but is dated after Josh's last "Ok to all": treat it as unseen.
+
 - **Dec 5 morning: single-head chain rules dropped** (branch autochain, checks/head_rules.py): 11 grading-free
   rules scored offline against the hand chain (newest-to-chain 2/6 best; furthest, furthest-from-starts, random,
   nearest a gen9 wall, base latest/deepest/rarest place 0-1/6) and ac5's live newest-carry-record chain (wandered
