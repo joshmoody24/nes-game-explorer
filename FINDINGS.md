@@ -3479,3 +3479,11 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   36, 47, 56. One kill in 8 runs. The records audit (Dec 7 ~07:00) corrected stale claims in README, MILESTONES and ACK
   (the Dec 1-2 'Kraid beaten' was the old hand-made run; the generic explorer has not killed a boss in a full run).
   Next: a try-level net reward (HP gained minus energy lost per try) as a flagged branch, offline check first.
+- **Life-credit race (Dec 7 09:00; honest save, 22 workers, 30M frames, per-try, branch life-credit ab488aa).** A try-level
+  reward (HP gained on moving measures minus lambda x energy lost): lambda 1, seeds 1-3: lowest Kraid HP 10, 34, 42,
+  no kill; lambda 0 control, seeds 1-3: 38, 45, 0 with a KILL at 7.1M frames. At 10M: lambda 1 mean 30, lambda 0 mean
+  28, the 8 plain baselines mean 28. No measurable gain or loss: not worth building on. The offline signal was weak
+  (mean reward under 1 HP per try) and the live results agree. Kills so far from the honest save: 2 in 14 runs. First
+  renderable kill: its route is 490 steps from the honest save (about 33 seconds of game time), replays exactly
+  ("replay ends at the save: True"), videos/kraid-kill-lam0-3.mp4, on the Tapes page. A win takes about 96 HP of hits in
+  one life; the explorer finds one in roughly 1 run in 7-9.
