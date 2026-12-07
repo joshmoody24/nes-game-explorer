@@ -3511,3 +3511,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   honest save so far: 3 in about 20 runs across arms (plain 1 in 8). chain-v4 cd4a156 now has the per-try Kraid
   measurement, kraid_lib (route_from_seed fixed) and the kill-route writer; the life-credit and keep-extremes flags
   stay out. Kill routes: videos/kraid-kill-lam0-3.mp4 (on the Tapes page); lam1-2's lineage is exported on the unit.
+- **Item-rooms design (Dec 7, Josh's choice).** The explorer has no reason to fetch an item another lineage holds:
+  once one lineage visits the Long Beam room, it is "explored" for every save, so a Bombs-only save gets no credit for
+  going there (gen16 ended with three separate item lineages, never one with all items). Design: a room counts as
+  unexplored for a save unless a save with the same ITEM SET has stood in it ("a new item makes the old map new
+  again"); saves with different item sets are never compared, which also removes the number-compare bug in beats.
+  Josh's correction: items can be lost (the Ice Beam and Wave Beam replace each other), so item bytes are not
+  "never go down": an item byte is one that changes at pickup freezes and isn't ammo; the item set is the bytes'
+  current values, so a swap is a different set. Test first: from a Bombs-only save with the Long Beam room reachable,
+  frames until a save holds both, with and without, 3 seeds x 10 minutes.
