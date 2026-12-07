@@ -27,7 +27,6 @@ import json
 import math
 import os
 import pickle
-import subprocess
 import sys
 import zlib
 from collections import Counter
@@ -336,8 +335,10 @@ class Step:
         self.connection.executemany("INSERT INTO floors (run, row, byte, amount) VALUES (?, ?, ?, ?)", floors)
 
     def explore(self, archive, hold, keep_from):
-        """The archive resumed for the step's frames, holding hold, into the step's folder: whether it finished. Rows
-        from keep_from on (the step's seeds) keep their states whatever --keep-saves says."""
+        """The archive explored for the step's frames, holding hold, into the step's folder: whether it finished. Its
+        explorer stays up between steps (served.py), so only a restart resumes it from the facts. Rows from keep_from
+        on (the step's seeds) keep their states whatever --keep-saves says."""
+        import served
         from run import go_explore_command
         minutes = max(5, math.ceil(3 * self.frames / (ARCHIVE_FRAMES_PER_SECOND * self.workers) / 60))
         command = go_explore_command(self.settings, self.folder, self.chunk, archive, self.generation, "--resume", str(archive),
@@ -345,8 +346,7 @@ class Step:
                                      "--minutes", str(minutes), "--keep-saves", str(self.keep_saves), "--keep-from", str(keep_from), "--hold", hold)
         log = self.code / "runs" / f"{self.folder}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
-        with open(log, "w") as out:
-            return subprocess.run(command, cwd=self.code, stdout=out, stderr=subprocess.STDOUT).returncode == 0
+        return served.run(f"{self.folder.split('/')[0]}/chain", command, self.code, str(log))
 
     def joined(self, source, frames, row):
         """An archive save as the run's save row, with its whole route and its state: (saves row, states row, labels row)."""

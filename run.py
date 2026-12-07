@@ -40,13 +40,21 @@ import threading
 import time
 from pathlib import Path
 
+import served
+
 RUNS = Path("runs").resolve()
 MEMORY_LIMIT_GB = 40  # the run's scope's anonymous memory (chunks and chain steps included): stop at a boundary past it
 MEMORY_SAMPLE_SECONDS = 10
+LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
-SOURCE = Path(__file__).read_bytes()  # this program as started: the file itself may be the pinned copy, moved since
+def client(folder):
+    """This program and the client side of its long-lived explorers (served.py), as in folder (None: not there)."""
+    return [(folder / f).read_bytes() if (folder / f).exists() else None for f in ("run.py", "served.py")]
+
+
+SOURCE = client(Path(__file__).parent)  # as started: the files may be the pinned copies, moved since
 
 
 def settings_of(name):
@@ -95,8 +103,8 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
 
 
 def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
-    """One chunk of the run: go_explore from the pinned code, resuming the run from its facts (the first chunk: from the
-    start state). Its folder (runs/<folder>) keeps its small files. Returns its last metrics line. The chunk's number is
+    """One chunk of the run: go_explore from the pinned code, on the run's long-lived explorer (served.py), which
+    resumes the run from its facts when it starts (the first chunk: from the start state). Its folder (runs/<folder>) keeps its small files. Returns its last metrics line. The chunk's number is
     also its seed: 2 per chunk number, the focused one odd."""
     extra = ["--minutes", str(settings["chunk_minutes"]), "--chunk", str(chunk)]
     if chunk > 0:
@@ -104,7 +112,7 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
     if focus_share:
         extra += ["--focus-share", str(focus_share)]
     command = go_explore_command(settings, folder, chunk, run_id, generation, *extra)
-    subprocess.run(command, cwd=code, stdout=subprocess.DEVNULL, check=False)  # stderr passes through
+    served.run(f"{folder.split('/')[0]}/main", command, code)  # the run's explorer stays up between chunks; stderr passes through
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
     return json.loads((RUNS / folder / "metrics.jsonl").read_text().splitlines()[-1])
@@ -179,12 +187,21 @@ def kill_leftovers(name):
                 processes[int(entry.name)] = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
             except OSError:
                 continue
-    for pid in leftovers(name, processes):
+    stopping = leftovers(name, processes)
+    for pid in stopping:
         print(f"stopping leftover process {pid}: {' '.join(processes[pid])[:200]}", flush=True)
         try:
             os.kill(pid, signal.SIGTERM)
         except OSError:
             pass
+    # Gone before the run goes on: a leftover explorer still up would take the run's next chunk.
+    for pid in stopping:
+        for _ in range(LEFTOVER_WAIT_SECONDS * 10):
+            if not Path(f"/proc/{pid}").exists():
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(pid, signal.SIGKILL)
 
 
 def anon_bytes(cgroup):
@@ -279,9 +296,9 @@ def run(name):
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
             print(f"STOPPED: the scope's memory went over {MEMORY_LIMIT_GB} GB in the last chunk or step; restart when there's room", flush=True)
             return
-        if (code / "run.py").read_bytes() != SOURCE:
+        if client(code) != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
-            print(f"run.py changed: continuing as {code / 'run.py'}", flush=True)
+            print(f"run.py or served.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
@@ -350,4 +367,5 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         shutil.copy(sys.argv[2], RUNS / name / "settings.json")
     kill_leftovers(name)  # holding the lock: no live run.py owns them
+    os.environ["EXPLORER_OWNER"] = str(os.getpid())  # the run's long-lived explorers (served.py) end with it
     run(name)

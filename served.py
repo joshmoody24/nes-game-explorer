@@ -23,12 +23,13 @@ OWNER_POLL_SECONDS = 5
 
 def identity(command, cwd):
     """What a server must share with an order: the command without its folder and ORDER_FLAGS, the code's commit (a
-    server never runs an order for other code: run.py moves a run's code between chunks) and the game."""
+    server never runs an order for other code: run.py moves a run's code between chunks), the game and the owner (a
+    server left by a killed run.py never takes a restarted one's chunk)."""
     rest = _arguments(command)[1:]
     dropped = (*ORDER_FLAGS, "--serve")
     fixed = [a for k, a in enumerate(rest) if a not in dropped and (k == 0 or rest[k - 1] not in dropped)]
     code = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=cwd, capture_output=True, text=True).stdout.strip()
-    return json.dumps([fixed, code, os.environ.get("EXPLORER_GAME")])
+    return json.dumps([fixed, code, os.environ.get("EXPLORER_GAME"), os.environ.get("EXPLORER_OWNER")])
 
 
 def _arguments(command):
@@ -44,13 +45,13 @@ def address(name):
 def run(name, command, cwd, log=None):
     """Runs a chunk's go_explore command on the server called name, starting one first if none takes it. log: a file
     for what the chunk prints (default: this process's stderr). Whether the chunk finished."""
+    os.environ.setdefault("EXPLORER_OWNER", str(os.getpid()))
     if log:
         open(log, "w").close()
     reply = _order(name, command, cwd, log)
     if reply is None:
         with open(log or os.devnull, "a") as out:
-            server = subprocess.Popen([*command, "--serve", name], cwd=cwd, stdout=out if log else subprocess.DEVNULL, stderr=out if log else None,
-                                      env={**os.environ, "EXPLORER_OWNER": os.environ.get("EXPLORER_OWNER") or str(os.getpid())})
+            server = subprocess.Popen([*command, "--serve", name], cwd=cwd, stdout=out if log else subprocess.DEVNULL, stderr=out if log else None)
         reply = _order(name, command, cwd, log, server)
     return bool(reply and reply["ok"])
 
@@ -91,6 +92,7 @@ def serve(name, take):
                 connection.settimeout(None)
                 order = json.loads(connection.makefile().readline())
                 if order["identity"] != mine:
+                    listener.close()  # free the name first: the client starts the right server as soon as it hears
                     connection.sendall(b'{"refused": true}\n')
                     return
                 with _printing_to(order["log"]):
