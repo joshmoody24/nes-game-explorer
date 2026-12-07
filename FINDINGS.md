@@ -3487,3 +3487,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   renderable kill: its route is 490 steps from the honest save (about 33 seconds of game time), replays exactly
   ("replay ends at the save: True"), videos/kraid-kill-lam0-3.mp4, on the Tapes page. A win takes about 96 HP of hits in
   one life; the explorer finds one in roughly 1 run in 7-9.
+- **Code review (Dec 7 midday; the Kraid probe branches kraid-measure c3e9a89, keep-extremes, life-credit).** The kill in
+  videos/kraid-kill-lam0-3.mp4 is real: replayed independently from cache/kraid-honest-2tanks.state with the plain 490
+  steps, no other code: Kraid HP 96, 89, 72, 70, 67, 47, 39, 19, 15, 10, 9, 3, then the statue byte $687B first sets at step
+  489 with HP 0, final memory equal to the saved state; the race's seed row is byte-identical to the cache file and no
+  RAM poke exists in the explore path. Confirmed bugs in life-credit: the reward counts supply spending (energy,
+  missiles) as boss-HP progress (so lambda 0 rewards spending); the energy charge reads the raw 0x107 byte (a death with
+  2 tanks costs 11%, hits under 10 energy are invisible); the drop is measured from the start save's byte, not the try's
+  first value. So the 'no gain from life-credit' result is void until it is fixed and rerun. keep-extremes doesn't
+  survive resume (archive_from_facts re-offers saves while the flag is still False, and the extremes dict isn't
+  persisted) and can grow without bound; its race never ran with it. Worth keeping for chain-v4: the per-try Kraid
+  measurement, kraid_lib (after fixing route_from_seed, which appends the seed row's own tail and crashes at a root
+  run), and the kill-route writer with the start-state fallback.
