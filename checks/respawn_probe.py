@@ -8,7 +8,8 @@ import sys
 import numpy as np
 
 from emulator import Emulator
-from explorers import ROM, KnownPlaces, Settings, explore, place_of_state
+from explorers import ROM, Settings, explore, place_of_state
+from shared_places import Known
 
 
 def tries(emulator, state, position, anchors, count, seed):
@@ -16,7 +17,7 @@ def tries(emulator, state, position, anchors, count, seed):
     place = place_of_state(emulator, state, settings)
     fired, ys = 0, []
     for k in range(count):
-        segment = explore(emulator, np.random.default_rng(seed + k), settings, KnownPlaces(), 0, state, 0, place, position, None, anchors)
+        segment = explore(emulator, np.random.default_rng(seed + k), settings, Known(), 0, state, 0, place, position, None, anchors)
         fired += segment.respawned_at is not None
         ys += [p[1] for *_, p in segment.found.values() if p is not None]
     return fired, ys

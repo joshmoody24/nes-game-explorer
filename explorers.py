@@ -1,9 +1,9 @@
 """
 Worker processes that press random buttons from saved states, one emulator each.
 
-Each worker keeps its own copy of the known places and the path length of the state kept for each, so
-it can send back only states that are new or reached by a shorter path. The main process keeps an append-only log of (place, path length) updates,
-so keeping a worker in sync just means sending the updates logged since its last task.
+Each worker knows the archive's places and the visits kept at each, so it can send back only states that are new or
+better. The main process keeps an append-only log of (place, visit) updates: workers share a snapshot of it
+(shared_places) and are sent what follows.
 """
 
 import dataclasses
@@ -25,6 +25,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 import learned_places
+import shared_places
 
 import game
 from metroid import KRAID_STATUE, at, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
@@ -458,7 +459,7 @@ def style_values(style):
 
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
-    """known: the archive's kept visits per place (KnownPlaces)."""
+    """known: the archive's kept visits per place (shared_places.Known)."""
     global _seen
     died = False
     emulator.load(start_state)
@@ -693,33 +694,6 @@ def _macros(settings):
     return _worker_macros
 
 
-_NUMBERS = {}  # supplies values (a byte's 256 values per scale), each kept once
-
-
-class KnownPlaces:
-    """
-    The archive's kept visits per place, as a worker needs them. Places are keyed by hash (every worker holds a copy, and
-    a 1.4M-place archive's tuples took ~0.8 GB each), and a visit a later one beats is dropped, as the archive drops it.
-    """
-
-    def __init__(self):
-        self._visits = {}
-
-    def add(self, place, visit):
-        held, length = visit
-        # One float object per distinct value: unpickled, every supplies entry was its own 24-byte float. With gen6's 67
-        # hoarded bytes a visit took ~2.4 KB, ~0.8 KB shared; each worker holds every live save's (757K in gen6/c07).
-        visit = (tuple([_NUMBERS.setdefault(x, x) for x in held]), length)
-        key = hash(place)
-        self._visits[key] = [kept for kept in self._visits.get(key, []) if not beats(visit, kept)] + [visit]
-
-    def __contains__(self, place):
-        return hash(place) in self._visits
-
-    def get(self, place, default):
-        return self._visits.get(hash(place), default)
-
-
 SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
 
 
@@ -737,7 +711,7 @@ def worker(connection, settings, seed, index):
     """
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
-    known = KnownPlaces()
+    known = shared_places.Known()
     anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
     # A reader thread takes tasks off the pipe as they arrive: with go_explore's PREFETCH the main process sends the next task
     # while this worker sends back a result, and two big messages crossing on a pipe deadlocked them.
@@ -760,9 +734,10 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, updates, keep_more, anchor_updates = task
-        if keep_more != settings.keep_more:  # relearned (see hoard.py): the main process resends the whole log
-            settings, known = dataclasses.replace(settings, keep_more=keep_more), KnownPlaces()
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, keep_more, anchor_updates = task
+        settings = dataclasses.replace(settings, keep_more=keep_more)
+        if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
+            known = shared_places.Known(snapshot)
         for place, visit in updates:
             known.add(place, visit)
         for look, origin in anchor_updates:
@@ -779,6 +754,7 @@ def worker(connection, settings, seed, index):
 
 
 UPDATES_PER_TASK = 50_000
+SNAPSHOTS = "explorer-known"  # shared_places folders: <this>-<main process pid>-...
 
 
 class Explorers:
@@ -794,22 +770,37 @@ class Explorers:
         self._anchors_sent = [0] * count
         self.count = count
         self.keep_more = settings.keep_more
+        shared_places.remove_orphans(SNAPSHOTS)
+        self._snapshot, self._snapshots_written, self._unshared = None, 0, [False] * count
 
     def relearned(self, keep_more):
-        """Workers hoard keep_more from their next task on, catching up on the main process's rebuilt log from its start."""
+        """Workers hoard keep_more from their next task on, with a snapshot of the main process's rebuilt log."""
         self.keep_more = keep_more
-        self._updates_sent = [0] * self.count
+        self._snapshot = None
+
+    def _share(self, updates):
+        """The log so far as the workers' shared snapshot: each takes it with its next task, then only what follows."""
+        if self._snapshot:
+            shared_places.remove(self._snapshot)
+        self._snapshots_written += 1
+        self._snapshot = shared_places.write(updates, f"{SNAPSHOTS}-{os.getpid()}-{id(self)}-{self._snapshots_written}")
+        self._updates_sent = [len(updates)] * self.count
+        self._unshared = [True] * self.count
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
         """
-        updates is the main process's full, append-only log of (place, (supplies, path length)) updates. A worker catches up
-        UPDATES_PER_TASK at a time: the whole 1.4M-entry log in one message left every worker ~0.85 GB at its peak. Until it
-        has caught up it only sends back some finds the archive already holds, which the archive then turns away.
+        updates is the main process's full, append-only log of (place, (supplies, path length)) updates: shared with the
+        workers as a snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time.
         """
+        if self._snapshot is None:
+            self._share(updates)
+        snapshot = self._snapshot if self._unshared[worker_index] else None
+        self._unshared[worker_index] = False
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, batch, self.keep_more, anchors))
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
+                                              self.keep_more, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
@@ -825,3 +816,5 @@ class Explorers:
             process.terminate()
         for process in self._processes:
             process.join()
+        if self._snapshot:
+            shared_places.remove(self._snapshot)

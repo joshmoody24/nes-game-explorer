@@ -16,7 +16,8 @@ import numpy as np
 
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import ROM, KnownPlaces, Settings, explore, place_of_state
+from explorers import ROM, Settings, explore, place_of_state
+from shared_places import Known
 
 KEEP_MORE = ("35,40,60,64,76,263,265,764,770,811,864,866,870,876,1221,1229,1237,1240,1246,1247,1285,1286,1288,1289,1290,1301,"
              "1304,1305,1306,1322,1338,1344,1354,1370,1386,1402,1418,1434,1482,1567,1574,1670,1867,1920,4215,4216,4217,4218,4222,"
@@ -48,7 +49,7 @@ saving = steps * FRAMES_PER_STEP / (time.perf_counter() - began)
 print(f"state size {len(start)} B; bare emulation {bare:,.0f} frames/s; plus save+memory each step {saving:,.0f} frames/s")
 
 rng = np.random.default_rng(1)
-known = KnownPlaces()
+known = Known()
 pool = [(start, 0, place_of_state(emulator, start, settings), None)]
 profile = cProfile.Profile() if profiling else None
 frames = 0

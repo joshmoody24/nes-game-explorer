@@ -1,0 +1,28 @@
+"""Workers' shared known places (shared_places): a snapshot of the log plus later entries knows what the whole log says."""
+import numpy as np
+
+import shared_places
+from explorers import beats
+
+
+def test_a_snapshot_and_what_follows_know_what_the_whole_log_says(tmp_path, monkeypatch):
+    monkeypatch.setattr(shared_places, "ROOT", tmp_path)
+    rng = np.random.default_rng(0)
+    places = [("scroll", int(x), 0, int(y), 1) for x, y in rng.integers(0, 6, (40, 2))] + [("record", ("room", 1, 2), 4217, 3)]
+    log = [(places[rng.integers(len(places))], (tuple(float(v) for v in rng.integers(0, 3, 4)), int(rng.integers(1, 50)))) for _ in range(400)]
+    whole = {}
+    for place, visit in log:
+        whole[place] = [old for old in whole.get(place, []) if not beats(visit, old)] + [visit]
+    known = shared_places.Known(shared_places.write(log[:250], "test"))
+    for place, visit in log[250:]:
+        known.add(place, visit)
+    for place in places + [("scroll", 99, 0, 0, 0)]:
+        assert (place in known) == (place in whole)
+        assert known.get(place, []) == whole.get(place, [])
+
+
+def test_orphaned_snapshots_go(tmp_path, monkeypatch):
+    monkeypatch.setattr(shared_places, "ROOT", tmp_path)
+    shared_places.write([], "explorer-known-999999999-1")
+    shared_places.remove_orphans("explorer-known")
+    assert not list(tmp_path.iterdir())
