@@ -407,10 +407,14 @@ class DoorWatch:
     def __init__(self):
         self.steps, self.moved, self.probed, self.door, self.counted = [], [0, 0], False, False, False
 
-    def see(self, step, delta, probe):
-        """delta: the camera's move this step (pixels, x and y); probe(): (apart, moved) as probe_input. Whether it probed."""
-        if not any(delta):
+    def see(self, step, delta, probe, still):
+        """delta: the camera's move this step (pixels, x and y: camera_move); still: the scroll didn't change at all (a
+        name-table flip is no move but no stop either, mid-scroll); probe(): (apart, moved) as probe_input. Whether it
+        probed."""
+        if still:
             self.moved, self.probed, self.door, self.counted = [0, 0], False, False, False
+            return False
+        if not any(delta):
             return False
         self.moved = [m + abs(d) for m, d in zip(self.moved, delta)]
         probed = False
@@ -552,7 +556,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
             scroll = emulator.scroll(state)
-            if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, DOOR_PROBE_STEPS)):
+            if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, DOOR_PROBE_STEPS),
+                                        scroll == previous_scroll):
                 probe_frames += DOOR_PROBE_FRAMES
             position = moved(position, previous_scroll, scroll, scroll_block(settings))
             still = still + 1 if scroll == previous_scroll else 0

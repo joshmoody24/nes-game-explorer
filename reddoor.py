@@ -185,7 +185,6 @@ def attention(snapshot_name, forks):
             "SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, hoarding)).fetchone() or [""])[0])
         return (hoard.held(keep_more, supplies).get("4217") or 0) >= 5
 
-    import numpy as np
     base = {row: (y, armed(snapshot["run"], h, sup), place) for row, y, h, sup, place in connection.execute(
         "SELECT row, y, hoarding, supplies, place FROM saves WHERE run = ?", (snapshot["run"],))}
     live = {row for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (snapshot["run"],))}

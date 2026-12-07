@@ -318,11 +318,11 @@ def test_a_door_is_a_camera_move_the_game_makes_ignoring_input_for_over_half_a_s
     probe = lambda answer: lambda: probes.append(answer) or answer
     door = explorers.DoorWatch()
     for step in range(20):  # 8 px a step: probed once at 64 px, counted past 128
-        door.see(step, (8, 0), probe((2, True)))
-    assert door.steps == [16] and len(probes) == 1
+        door.see(step, (8, 0) if step != 10 else (0, 0), probe((2, True)), False)  # step 10: a name-table flip, mid-scroll
+    assert door.steps == [17] and len(probes) == 1  # the flip neither moved the camera nor stopped it
     walk = explorers.DoorWatch()
     for step in range(40):
-        walk.see(step, (2, 0) if step % 10 else (0, 0), probe((150, True)))  # play: input matters; stops break the move
+        walk.see(step, (2, 0) if step % 10 else (0, 0), probe((150, True)), step % 10 == 0)  # play: input matters; stops break the move
     assert walk.steps == []
 
 
@@ -330,11 +330,16 @@ def test_a_door_is_a_camera_move_the_game_makes_ignoring_input_for_over_half_a_s
 def test_one_chain_per_run_quiet_after_patience_and_revived_only_by_something_new(tmp_path):
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "next state test")
+    blob = lambda missiles: np.array([missiles], "<f8").tobytes()
+    with c:
+        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217')", (run,))
+        facts.append(c, "saves", {"run": [run] * 6, "row": [10, 15, 20, 25, 30, 35], "hoarding": [0] * 6,
+                                  "supplies": [blob(5), blob(10), blob(5), blob(5), blob(0), blob(5)]})
     add = lambda row, byte, value, ammo=None: c.execute(
         "INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts, ammo) VALUES (?, 0, ?, ?, ?, 0, 1, ?)", (run, row, byte, value, ammo))
-    step = lambda k, quiet, seeded: facts.append(c, "chain_steps", {
-        "run": [run], "chunk": [k], "step": [k], "forks": ["[77]"], "heads": ['{"hold": "4217=5"}'], "new_rooms": [0],
-        "frames_at_end": [100 * k], "pickups": [json.dumps(seeded)], "quiet": [json.dumps(quiet)]})
+    step = lambda k, quiet, seeded, revived=None: facts.append(c, "chain_steps", {
+        "run": [run], "chunk": [k], "step": [k], "forks": ["[77]"], "heads": [json.dumps({"hold": "4217=5"} | ({"revived by": revived} if revived else {}))],
+        "new_rooms": [0], "frames_at_end": [100 * k], "pickups": [json.dumps(seeded)], "quiet": [json.dumps(quiet)]})
     assert chain.next_state(c, run, 2) is None
     add(10, 4216, 16)
     add(10, 4217, 5, 1)  # one pickup, two bytes
@@ -346,11 +351,17 @@ def test_one_chain_per_run_quiet_after_patience_and_revived_only_by_something_ne
     assert chain.next_state(c, run, 2) == chain.ChainState(2, 77, "4217=5", 1, [15])
     step(2, 2, [15])
     assert chain.next_state(c, run, 2) is None  # quiet for patience steps
-    add(20, 4215, 1)  # an energy tank's first bit
-    assert chain.next_state(c, run, 2) == chain.ChainState(3, 77, "4217=5", 0, [20])  # something new revives it
-    step(3, 2, [20])
-    add(25, 4216, 16)  # the same item bit again
+    add(30, 4214, 1)  # new, but its save holds none of the haul and nothing stands in: it could never be seeded
     assert chain.next_state(c, run, 2) is None
+    add(20, 4215, 1)  # an energy tank
+    assert chain.next_state(c, run, 2) == chain.ChainState(3, 77, "4217=5", 0, [30, 20], [20])  # something new revives it
+    step(3, 2, [20], revived=[20])
+    assert chain.next_state(c, run, 2) is None  # 20 revived it once; 30 still can't be seeded
+    add(25, 4216, 16)  # the same item again
+    assert chain.next_state(c, run, 2) is None
+    c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts) VALUES (?, 0, 99, 4215, 2, 0, 0)", (run,))
+    add(35, 4215, 3)  # a third tank after 1 and 2 (no new bit, a new value)
+    assert chain.next_state(c, run, 2).revived == [35]
 
 
 def test_a_step_resumes_one_archive_holding_the_haul_and_merges_new_rooms_back(monkeypatch):

@@ -709,8 +709,8 @@ def archive_from_facts(connection, run, settings, emulator, focus_share=0.0, for
     is_candidate = np.zeros(size, bool)
     is_candidate[candidates] = True
     # Pruned and retired saves count only toward which records move (record_frontier): their record places, each once per row.
-    counts = np.bincount(place_id[exists & ~is_candidate], minlength=len(places))
-    stateless = [places[i] for i in np.flatnonzero(counts).tolist() if is_record(places[i]) for _ in range(int(counts[i]))]
+    per_place = np.bincount(place_id[exists & ~is_candidate], minlength=len(places))
+    stateless = [places[i] for i in np.flatnonzero(per_place).tolist() if is_record(places[i]) for _ in range(int(per_place[i]))]
     kept = most_valuable([place_of(row) for row in candidates], [generation[row] for row in candidates],
                          [history[row][0] for row in candidates], [history[row][1] for row in candidates], keep_saves, stateless)
     acquiring = own_acquiring_rows(connection, run) if hold else set()

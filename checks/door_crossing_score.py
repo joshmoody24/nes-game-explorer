@@ -33,7 +33,7 @@ def flags(item):
         if missiles < previous_missiles:
             drops.append(step)
         scroll = E.scroll(state)
-        doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(E, state, DOOR_PROBE_STEPS))
+        doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(E, state, DOOR_PROBE_STEPS), scroll == previous_scroll)
         previous_scroll, previous_missiles = scroll, missiles
     end = len(item["route"]) - 1
     own_try = door_after_drop([d for d in doors.steps if d >= first], [d for d in drops if d >= first], end)

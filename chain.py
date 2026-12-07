@@ -51,6 +51,7 @@ class ChainState:
     hold: str  # the haul the archive holds (go_explore --hold)
     quiet: int  # steps running without rooms new to the archive
     pickups: list  # counted pickup rows not yet seeded
+    revived: list = None  # the pickup rows that revived an ended chain for this step (each may do it once)
 
 
 @cache
@@ -112,25 +113,37 @@ def next_state(connection, run, patience):
         return ChainState(0, None, "", 0, pickups) if pickups else None
     step, archive, hold, quiet = steps[-1][0] + 1, (json.loads(steps[-1][1]) or [None])[0], json.loads(steps[-1][2]).get("hold", ""), int(steps[-1][3] or 0)
     if quiet >= patience:
-        if not revives(connection, run, pickups, hold):
+        revived_before = {row for s in steps for row in json.loads(s[2] or "{}").get("revived by", [])}
+        reviving = [row for row in revivers(connection, run, pickups, hold) if row not in revived_before]
+        reviving = seedable(connection, run, reviving, carried(connection, run)) if reviving else []
+        if not reviving:
             return None
-        quiet = 0
+        return ChainState(step, archive, hold, 0, pickups, reviving)
     return ChainState(step, archive, hold, quiet, pickups)
 
 
-def revives(connection, run, pickups, hold):
-    """Whether some pickup brings a value with a bit none of the run's earlier acquisitions of its byte had (an item) or
-    an ammo byte the haul doesn't hold: what reopens an ended chain. Other pickups wait as seeds."""
-    held = set(hoard.parse_hold(hold))
+def revivers(connection, run, pickups, hold):
+    """The pickups that bring something new: a value their byte never had in the run's earlier acquisitions (an item,
+    a 3rd tank: bits misjudged counters, 3 = 1|2) or an ammo byte the haul doesn't hold. They reopen an ended chain,
+    each once (next_state); other pickups wait as seeds."""
+    held, found = set(hoard.parse_hold(hold)), []
     for rowid, row, byte, value, ammo in connection.execute(
             "SELECT rowid, row, byte, value, ammo FROM acquisitions WHERE run = ? AND counts = 1 ORDER BY rowid", (run,)):
-        if row in pickups:
-            earlier = 0
-            for (v,) in connection.execute("SELECT value FROM acquisitions WHERE run = ? AND byte = ? AND rowid < ?", (run, byte, rowid)):
-                earlier |= v
-            if value & ~earlier or (ammo and byte not in held):
-                return True
-    return False
+        if row in pickups and row not in found:
+            earlier = {v for (v,) in connection.execute("SELECT value FROM acquisitions WHERE run = ? AND byte = ? AND rowid < ?", (run, byte, rowid))}
+            if value not in earlier or (ammo and byte not in held):
+                found.append(row)
+    return found
+
+
+def seedable(connection, run, rows, haul):
+    """The rows a step could seed: holding some of the haul (their stored supplies), or with a stand-in (stand_ins).
+    One that can't be seeded (its bytes off the hoard list) revived the chain at every patience, for ever."""
+    lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
+    armed_rows = [row for row in rows if (save := connection.execute("SELECT hoarding, supplies FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone())
+                  and armed(hoard.held(lists.get(save[0], ""), save[1]), haul)]
+    standing = stand_ins(connection, run, [row for row in rows if row not in armed_rows], haul)
+    return [row for row in rows if row in armed_rows or row in standing]
 
 
 def stand_ins(connection, run, pickups, haul):
@@ -352,7 +365,8 @@ class Step:
         rooms_so_far, cells_so_far = known or (None, None)
         facts.append(self.connection, "chain_steps", {
             "run": [self.run], "chunk": [self.chunk], "step": [state.step], "forks": [json.dumps([archive])],
-            "heads": [json.dumps({"hold": hold, "scanned places": scanned} | ({"rooms": sorted(map(list, rooms_so_far)), "cells": sorted(map(list, cells_so_far))} if known else {}))],
+            "heads": [json.dumps({"hold": hold, "scanned places": scanned} | ({"rooms": sorted(map(list, rooms_so_far)), "cells": sorted(map(list, cells_so_far))} if known else {})
+                                 | ({"revived by": state.revived} if state.revived else {}))],
             "new_places": [new_places], "new_rooms": [new_rooms], "frames_at_end": [frames_at_end], "quiet": [json.dumps(quiet)],
             "pickups": [json.dumps(seeded)]})
 
@@ -402,6 +416,7 @@ class Step:
         rooms_known |= rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ? AND row >= ? AND row < ?", (archive, first_new, found_from)))
         new_rooms = first_in_new_rooms(rooms_known, new_places)
         archive_saves = found_from + len(new_places)
+        cells_known |= set(c.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ? AND row >= ? AND row < ?", (archive, first_new, found_from)))
         misfiled, cells_known = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()), cells_known)
         rooms_known |= rooms(new_places.values())
         next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
