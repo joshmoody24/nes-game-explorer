@@ -3413,3 +3413,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   that is a record for its room. Meanwhile a per-try rerun (/tmp/m-honest-1.out, Dec 7 01:37) from the honest save
   with today's explorer killed Kraid at 6.9M frames (HP 70, 70, 11, 0 at 1, 2, 5, 10M). The earlier "34 flat" read
   kept saves only; the fix agent is explaining the difference and running the other arms.
+- **Audit (Dec 7 ~04:50; Kraid kill rate, idle time, next walls).** The honest save (cache/kraid-honest-2tanks.state, 299
+  energy, 15 missiles, Long Beam) with today's explorer: per-try measure, 22 workers, 90M frames: seed 1 killed Kraid at
+  6.85M frames (HP 70, 70, 11, 0 at 1, 2, 5, 10M), seed 2 reached HP 28 and stayed (no kill). Kept-save arms: honest seed 1
+  with 16 workers stalled at 34 over 190M; fresh archive 19; gen16 row 36946 with resource edits 62 over 400M; gen16 as
+  saved 65-73. So about 1 kill in 3 from the honest save so far (n = 3), and no gen16-derived save has come near one.
+  The first result doesn't replicate cleanly: ctl-honest-1 (16 workers, kept saves) and m-honest-1 (22 workers, per-try)
+  are different random streams. No kill route exists yet (kraid-kill-honest-1.steps is 0 bytes: it predates the commit
+  that writes it). Unit idle: about 8.8 of the 9.7 hours since gen16 stopped (19:07 to 04:50); the fix agent went idle
+  twice after saying a queue was "running"; busy bursts total about 55 minutes. A watchdog script is written, not
+  installed (/tmp/unit-idle-watchdog.sh: an agent writes /tmp/expect-running; cron alerts if load is under 1 for 10
+  minutes). Fix: the race queue now runs from a plain shell script on the unit (/tmp/kqueue.sh), not through an agent.
+  After Kraid, the ranked walls: the Kraid-shaft climb back to Brinstar (the hand route needed --familiar); the Brinstar
+  column-11 shaft then Norfair; the lava corridor and Ridley's door; Ridley's fight (needed turbo fire, still an env
+  flag); the lair exit; Tourian and Mother Brain (missiles, and the hand --stay cell lists). Saves for each are in cache/.
