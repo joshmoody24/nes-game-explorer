@@ -10,10 +10,11 @@ own tries change it: an archive try that finds something elsewhere doesn't take 
 """
 from dataclasses import dataclass, field
 
+import game
 from places import is_record
 
-FRONT = 8  # the places a chain tries from: its newest finds
-DEATH_TRAP = 3  # a place a chain's tries died at this many times without finding anything leaves the front
+FRONT = game.current().chain_front  # the places a chain tries from: its newest finds
+DEATH_TRAP = game.current().death_trap  # a place a chain's tries died at this many times without finding anything leaves the front
 
 
 @dataclass

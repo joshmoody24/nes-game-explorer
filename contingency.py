@@ -9,7 +9,7 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions
 import game
 
-SHORT, LONG = 3, 6  # steps of pressing
+SHORT, LONG = game.current().press_short, game.current().press_long  # steps of pressing
 AXES = game.current().player_axes
 
 

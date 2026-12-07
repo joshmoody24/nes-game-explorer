@@ -301,10 +301,10 @@ IDLE_STEPS = GAME.idle_steps  # steps of the same bytes changing before START is
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
 # room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
-ROOM_RARE_RATE = 0.05  # a byte changing on fewer of a room's steps than this counts as rarely changing there
-ROOM_WARMUP_STEPS = 500  # steps watched in a room before its change rates are trusted
-DOMINANCE = 2  # progress's direction must lead the other at least this many times over
-PROGRESS_RECORDS = 3  # one-way records a byte must set in a room before its records count (junk bytes stop sooner)
+ROOM_RARE_RATE = GAME.room_rare_rate  # a byte changing on fewer of a room's steps than this counts as rarely changing there
+ROOM_WARMUP_STEPS = GAME.room_warmup_steps  # steps watched in a room before its change rates are trusted
+DOMINANCE = GAME.dominance  # progress's direction must lead the other at least this many times over
+PROGRESS_RECORDS = GAME.progress_records  # one-way records a byte must set in a room before its records count (junk bytes stop sooner)
 _last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
 _room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
@@ -313,11 +313,9 @@ _seen = None  # per worker process: each memory byte's values this worker has se
 QUIET_CHANGES = GAME.quiet_changes
 FROZEN_DIFF, FROZEN_STEPS = GAME.frozen_diff, GAME.frozen_steps  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
 PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
-# An item's jingle freezes the game ~56 steps and ends by itself; a game over (which also raises bytes: Metroid writes its
-# password) waits for START however long; other freezes that raise bytes (a door's, a map's state) last 6-12 steps.
 LISTEN_EVERY, LISTEN_STEPS = GAME.listen_every, GAME.listen_steps
 LONG_FREEZE = GAME.long_freeze  # steps: a freeze this long that ends by itself is the game stopping for a pickup
-RISE_STEPS = 3  # a byte that rose on any of the last this many steps is a candidate at a quiet step
+RISE_STEPS = GAME.rise_steps  # a byte that rose on any of the last this many steps is a candidate at a quiet step
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
 

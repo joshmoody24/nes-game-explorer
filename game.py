@@ -61,6 +61,24 @@ class GameProfile:
     quiet_rooms: int  # a chain step finding fewer rooms new to the archive is quiet
     patience: int  # quiet chain steps in a row that end the chain
 
+    # Records, attention and depth chains (explorers.py, go_explore.py, chains.py), and the contingency test's presses
+    room_rare_rate: float  # a byte changing on fewer of a room's steps than this is rare there (records)
+    room_warmup_steps: int  # steps watched in a room before its change rates are trusted
+    dominance: int  # a record byte's direction must lead the other this many times over
+    progress_records: int  # one-way records a byte must set in a room before its records count
+    rise_steps: int  # a byte that rose on any of the last this many steps is a pickup candidate at a quiet step
+    choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
+    measure_momentum: float  # record saves weigh (records their measure has set) ** this
+    novelty: float  # saves weigh 1 / (saves sharing their look) ** this
+    productivity: float  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this
+    share_floor: float  # each pool's least share of attention
+    records_kept: int  # newest records kept per measure, besides its lowest and highest
+    learn_keep_frames_per_save: int  # frames per live save between hoard relearns
+    chain_front: int  # the places a depth chain tries from: its newest finds
+    death_trap: int  # a place a chain's tries died at this many times without finding anything leaves the front
+    press_short: int  # contingency test: steps of a short press
+    press_long: int  # ... and of a long one
+
 
 
 @functools.lru_cache(maxsize=None)

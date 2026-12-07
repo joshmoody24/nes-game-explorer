@@ -343,10 +343,10 @@ def gapless(rungs):
     return top
 
 LADDER_PX = GAME.ladder_px  # a fork's ladder rung: this much higher than it began (forkbench.py)
-CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
-MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
-NOVELTY = 1  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
-PRODUCTIVITY = 1  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this (FINDINGS "Death as a strategy")
+CHOICE_POWER = GAME.choice_power  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore
+MEASURE_MOMENTUM = GAME.measure_momentum  # record saves weigh (records their measure has set) ** this
+NOVELTY = GAME.novelty  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
+PRODUCTIVITY = GAME.productivity  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this
 def average_ranks(column):
     """Ranks with ties sharing their average rank (a plain argsort ranked equal values by row order)."""
     values, inverse, counts = np.unique(column, return_inverse=True, return_counts=True)
@@ -355,10 +355,10 @@ def average_ranks(column):
 
 
 KIT_SHARE = GAME.kit_share  # the best-equipped share of saves in the kit pool
-SHARE_FLOOR = 0.05  # each pool's least share of attention (FINDINGS "Learned pool shares")
+SHARE_FLOOR = GAME.share_floor  # each pool's least share of attention
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
-RECORDS_KEPT = 2  # newest records kept per measure (room, byte), besides its lowest and highest
+RECORDS_KEPT = GAME.records_kept  # newest records kept per measure (room, byte), besides its lowest and highest
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
@@ -1018,7 +1018,7 @@ def prepare_run_dir(args, settings, connection):
 LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was once per 20M-frame run on the unit
 # A list change recomputes every live save (~28 s at 450K saves; half of gen4's and gen5's chunks), so the wait grows
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
-LEARN_KEEP_FRAMES_PER_SAVE = 250  # 50 let the list flip-flop (the same ~12 bytes left and rejoined chunk after chunk), each change freezing a big run 35-45 s: 25-30% of gen6's chunks (FINDINGS "Speed late in a run")
+LEARN_KEEP_FRAMES_PER_SAVE = GAME.learn_keep_frames_per_save
 
 
 def adopt_hoarded(archive, keep_more, settings, emulator):
