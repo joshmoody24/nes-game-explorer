@@ -130,3 +130,8 @@ move to the bottom with the date.
   places are bounded per room; missiles survive only at 200 places per room and flip between runs (0.02 vs 0.55)
   at 100. Code: branch picture-places 4ccee8c. Leftover idea: read the status strip's tiles by identity (helps
   missiles, not Kraid).
+- **Dec 7: "learn what matters" dropped at the offline check.** Per-room shallow trees predicting "descendants reach
+  a new room" from RAM picked position/enemy-slot bytes (sometimes the clock), never Kraid HP; lost to the per-room
+  base rate on the honest half-split test. Room progress can't reward beating Kraid (no new room), and at a red door
+  it can only learn after something passes. The red door (5,7) wasn't testable (no DB with a tree on both sides).
+  Branch learn-matters c3b66aa.
