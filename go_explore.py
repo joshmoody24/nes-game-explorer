@@ -1034,8 +1034,22 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
         explorers.relearned(keep_more)
     return settings, {"relearned": keep_more, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}
 
-def main():
-    args, settings = parse_arguments()
+@dataclass
+class Explorer:
+    """One archive's explorer, set up once (the emulator, the game's player bytes, the facts run, the archive); then
+    explore_chunk explores it chunk after chunk."""
+    connection: sqlite3.Connection
+    emulator: Emulator
+    settings: Settings
+    run: int
+    resumed_run: int
+    start: bytes
+    hold: dict
+    archive: Archive
+
+
+def started(args, settings):
+    """The explorer for args, its archive resumed or started, and the first chunk's folder."""
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     hold = hoard.parse_hold(args.hold)
     if hold and not settings.place_scheme.startswith("scroll:"):
@@ -1093,7 +1107,6 @@ def main():
             width = place_width(emulator, start, settings)
             widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
             assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
-        settings = dataclasses.replace(settings, keep_more=archive.hoarded)
         # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
@@ -1106,6 +1119,14 @@ def main():
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
+    return Explorer(connection, emulator, settings, run, resumed_run, start, hold, archive), run_dir
+
+
+def explore_chunk(explorer, args, run_dir):
+    """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
+    connection, emulator, run, resumed_run, start, hold, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
+                                                                     explorer.start, explorer.hold, explorer.archive)
+    settings = dataclasses.replace(explorer.settings, keep_more=archive.hoarded)
     configure_archive(archive, args)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     progress = Progress()
@@ -1305,6 +1326,12 @@ def main():
                     "new rooms": event["new rooms"] if event else [], "ladder": ladder}
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
+
+
+def main():
+    args, settings = parse_arguments()
+    explorer, run_dir = started(args, settings)
+    explore_chunk(explorer, args, run_dir)
 
 
 if __name__ == "__main__":
