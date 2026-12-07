@@ -3436,3 +3436,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   start state counts as a kill; the kill-route writer assumes the replay start state equals the oracle run's start
   (seeds exported with a tail vs None differ), and an empty .steps file isn't flagged. Possible: a stale corridor
   0C/0D enemy with y > 140 right after a room change could read as Kraid. No new chain-v4 commits. Queued for the fix agent.
+- **Kraid race queue (Dec 7 05:00-05:35, per-try measurement, 22 workers, 90M frames, current explorer b871e0c).**
+  Lowest real Kraid HP at 1 / 5 / 10 / 90M; kill:
+  honest save (cache/kraid-honest-2tanks.state, with gen16's tally): seed 1 70 / 11 / 0 / 0, KILL at 6.85M frames;
+  seed 2 72 / 44 / 28 / 28; seed 1 repeated 72 / 56 / 47 / 36; seed 3 71 / 12 / 12 / 11. Honest save, fresh archive
+  (no tally): seed 1 62 / 45 / 45 / 45; seed 2 50 / 47 / 47 / 31. gen16 save row 36946 with the three resource edits
+  (Long Beam, 299 energy, 15 missiles): seed 1 72 / 52 / 52 / 39; seed 2 53 / 24 / 13 / 13. So the earlier 'gen16 saves
+  edited plateau at 62' was a kept-save and time-cap artifact: arrival resources were the whole gap between gen16's
+  Kraid-room saves and the honest save. The remaining wall is a stall: HP falls fast over the first 5-10M frames to
+  somewhere between 0 and 47, then nothing improves for the remaining 80M; 1 kill in 8 runs. The per-try
+  measurement fixes are on branch kraid-measure c3e9a89; a stale corridor enemy does not read as Kraid at the door
+  (13 crossings, 12 steps each). Next: protect the extreme save of each measure per room from dominance, tested on
+  the honest save, 3 seeds per arm, and 3 more baseline seeds now running.
