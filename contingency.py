@@ -7,10 +7,10 @@ Facing flags and the controller byte itself respond too, but don't grow with a l
 import numpy as np
 
 from controls import FRAMES_PER_STEP, actions
-from emulator import button_mask
+import game
 
 SHORT, LONG = 3, 6  # steps of pressing
-AXES = {"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)}
+AXES = game.current().player_axes
 
 
 def _after(emulator, state, buttons, steps):

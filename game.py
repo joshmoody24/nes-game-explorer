@@ -20,6 +20,29 @@ class GameProfile:
     progress_key: Callable  # memory -> how far along a save is (higher is further): picks the "furthest" save and video
     walls: Callable  # () -> {name: (start state file, memory view -> passed)}: --stop-when and --mark tests
 
+    # Dead reckoning (explorers.py)
+    cut: int  # pixels: a camera move bigger than this in one step is a jump (a room loading), not travel
+    settle_steps: int  # steps without a camera jump before a room load counts as over; also steps still that make a stop
+    door_probe_after: int  # pixels of one unbroken camera move before it's probed for a door
+    door_probe_steps: int  # steps a door probe plays each way
+
+    # Freezes and idling (explorers.py)
+    idle_steps: int  # steps of the same bytes changing before START is pressed
+    quiet_changes: int  # a step changing more bytes than this is play, not a frozen game
+    frozen_diff: int  # frozen: two different frozen_steps-step inputs leave at most this many bytes apart
+    frozen_steps: int
+    listen_every: int  # steps between checks whether a frozen game listens again
+    listen_steps: int  # steps a frozen game is waited on before START
+    long_freeze: int  # steps: a freeze this long that ends by itself is the game stopping for a pickup
+
+    # Buttons (explorers.py, contingency.py)
+    repeat_probability: float  # a try's chance to hold its last buttons another step
+    repeat_spread: float  # spread of that chance across tries
+    style_mutation: float  # log-scale noise on each try's inherited button odds
+    long_try_share: float  # share of tries that run long_try_factor times longer
+    long_try_factor: int
+    player_axes: dict  # contingency test: {axis name: (button mask one way, the other way)}
+
 
 
 @functools.lru_cache(maxsize=None)

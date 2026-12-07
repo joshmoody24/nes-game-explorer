@@ -110,4 +110,25 @@ PROFILE = GameProfile(
     game_over=game_over,
     progress_key=progress_key,
     walls=_walls,
+    # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
+    cut=32,
+    settle_steps=3,  # Metroid's room loads
+    door_probe_after=64,  # Metroid's door scrolls; play scrolls too
+    # 4 cost the archive 11% of its frames; 1 missed gen16's red door (first past it at 15.2M frames, none in 28M on a second seed); 2: first past at 2.0M
+    door_probe_steps=2,
+    idle_steps=30,  # a Metroid game over idled at once
+    quiet_changes=24,  # Metroid's freezes vs play
+    frozen_diff=4,  # Metroid's freezes
+    frozen_steps=4,
+    # An item's jingle freezes Metroid ~56 steps and ends by itself; a game over waits for START however long; other freezes
+    # that raise bytes (a door's, a map's state) last 6-12 steps
+    listen_every=8,
+    listen_steps=128,
+    long_freeze=32,
+    repeat_probability=0.99,  # FINDINGS "Long holds" (Metroid's shafts and long jumps)
+    repeat_spread=0.09,
+    style_mutation=0.3,  # FINDINGS "Evolving button styles"
+    long_try_share=0.1,  # pauses (an item jingle, a door) can outlast a normal try
+    long_try_factor=4,
+    player_axes={"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)},  # A jumps: Metroid's up
 )

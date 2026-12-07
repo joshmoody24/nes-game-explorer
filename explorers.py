@@ -151,9 +151,7 @@ def travelled(start_place, scroll, settings):
     return tuple(b * block + s % block for b, s in zip(start_place[3:5], scroll))
 
 
-CUT = 32  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel. At 16, falls
-# (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS
-# "Two tracking bugs")
+CUT = GAME.cut  # pixels: a camera move bigger than this in one step is a jump (a new room loading), not travel
 
 
 def camera_move(previous_scroll, scroll):
@@ -168,7 +166,7 @@ def room_load(previous_scroll, scroll):
     return any(abs(m) > CUT for m in camera_move(previous_scroll, scroll))
 
 
-SETTLE_STEPS = 3  # steps without a camera jump before a room load counts as over; also steps still that make a stop
+SETTLE_STEPS = GAME.settle_steps  # steps without a camera jump before a room load counts as over; also steps still that make a stop
 
 
 def moved(position, previous_scroll, scroll, block):
@@ -294,12 +292,12 @@ def beats(a, b):
 # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full
 # jump, a run across a room) instead of jittering in place. Each try lowers it by a random amount up to REPEAT_SPREAD, so
 # some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
-REPEAT_PROBABILITY, REPEAT_SPREAD = 0.99, 0.09  # FINDINGS "Long holds"
-STYLE_MUTATION = 0.3  # log-scale noise on each try's inherited button odds (FINDINGS "Evolving button styles")
+REPEAT_PROBABILITY, REPEAT_SPREAD = GAME.repeat_probability, GAME.repeat_spread
+STYLE_MUTATION = GAME.style_mutation  # log-scale noise on each try's inherited button odds
 # A share of tries runs LONG_TRY_FACTOR times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
-LONG_TRY_SHARE, LONG_TRY_FACTOR = 0.1, 4
-IDLE_STEPS = 30  # steps of the same bytes changing before START is pressed (a game over idled at once)
+LONG_TRY_SHARE, LONG_TRY_FACTOR = GAME.long_try_share, GAME.long_try_factor
+IDLE_STEPS = GAME.idle_steps  # steps of the same bytes changing before START is pressed
 # Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
 # boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
 # room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
@@ -312,13 +310,13 @@ _room_changes = {}  # per worker process: room -> (how often each byte changed t
 _records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
 _seen = None  # per worker process: each memory byte's values this worker has seen (see brings)
 # A step changing more bytes than this is play, not a frozen game: only quieter steps are probed (see frozen).
-QUIET_CHANGES = 24
-FROZEN_DIFF, FROZEN_STEPS = 4, 4  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
+QUIET_CHANGES = GAME.quiet_changes
+FROZEN_DIFF, FROZEN_STEPS = GAME.frozen_diff, GAME.frozen_steps  # frozen: two different FROZEN_STEPS-step inputs leave at most this many bytes apart
 PROBE_FRAMES = 2 * FROZEN_STEPS * FRAMES_PER_STEP  # what one probe_input costs
 # An item's jingle freezes the game ~56 steps and ends by itself; a game over (which also raises bytes: Metroid writes its
 # password) waits for START however long; other freezes that raise bytes (a door's, a map's state) last 6-12 steps.
-LISTEN_EVERY, LISTEN_STEPS = 8, 128
-LONG_FREEZE = 32  # steps: a freeze this long that ends by itself is the game stopping for a pickup
+LISTEN_EVERY, LISTEN_STEPS = GAME.listen_every, GAME.listen_steps
+LONG_FREEZE = GAME.long_freeze  # steps: a freeze this long that ends by itself is the game stopping for a pickup
 RISE_STEPS = 3  # a byte that rose on any of the last this many steps is a candidate at a quiet step
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
@@ -397,10 +395,8 @@ def probe_input(emulator, state, steps=FROZEN_STEPS):
     return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
 
 
-DOOR_PROBE_AFTER = 64  # pixels of one unbroken camera move before it's probed for a door (play scrolls too)
-DOOR_PROBE_STEPS = 2  # a door probe plays this many steps each way (DOOR_PROBE_FRAMES): 4 cost the archive 11% of its frames;
-# 1 missed doors (gen16's red door from 2,000 frontier saves: first saves past it at 15.2M frames, and none in 28M on a
-# second seed), 2: first past it at 2.0M, 972 saves by 28M, 279 frames per try
+DOOR_PROBE_AFTER = GAME.door_probe_after  # pixels of one unbroken camera move before it's probed for a door (play scrolls too)
+DOOR_PROBE_STEPS = GAME.door_probe_steps  # a door probe plays this many steps each way (DOOR_PROBE_FRAMES)
 DOOR_PROBE_FRAMES = 2 * DOOR_PROBE_STEPS * FRAMES_PER_STEP
 
 
