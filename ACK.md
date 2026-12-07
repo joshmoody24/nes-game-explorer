@@ -135,3 +135,8 @@ move to the bottom with the date.
   base rate on the honest half-split test. Room progress can't reward beating Kraid (no new room), and at a red door
   it can only learn after something passes. The red door (5,7) wasn't testable (no DB with a tree on both sides).
   Branch learn-matters c3b66aa.
+- **Dec 7: "no wasted damage" dropped before building (Josh: too specific, and it needs the hard-coded energy
+  bytes).** It was: a hit ends the try unless the try pushed a deep counter. Results it was based on: hit-ends-try
+  gave 25/26/40/55 rooms from Norfair vs plain 11.5 (death-traps-off control: 11 on all 8 seeds), but at Kraid it
+  was far worse (0 kills, mean final HP 72 vs 29; 84% of tries in his room take a hit). Death traps stay (removing
+  them lost rooms on every start). Branches no-damage, no-damage-kraid, no-death-trap kept for reference.
