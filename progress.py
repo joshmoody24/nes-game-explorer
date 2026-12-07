@@ -34,13 +34,16 @@ class Progress:
     max_missiles: int = 0
     statues: int = 0  # bit 0 Kraid, bit 1 Ridley: statue raised, i.e. boss defeated
 
-    def see_change(self, before, after):
-        # Bitwise on bytes, not unpacked bits: cheap enough to run on every step.
+    def see_change(self, before, after, changed=None):
+        """changed: the indices where before and after differ, when known (the rest add nothing)."""
         if self.ever_up is None:
             self.ever_up = np.zeros(len(before), dtype=np.uint8)
             self.ever_down = np.zeros(len(before), dtype=np.uint8)
-        self.ever_up |= after & ~before
-        self.ever_down |= before & ~after
+        if changed is None:
+            changed = np.flatnonzero(before != after)
+        b, a = before[changed], after[changed]
+        self.ever_up[changed] |= a & ~b
+        self.ever_down[changed] |= b & ~a
 
     def see(self, memory, nametable):
         self.layouts.add(zlib.crc32(nametable))  # not hash(): bytes hash differently in each worker process

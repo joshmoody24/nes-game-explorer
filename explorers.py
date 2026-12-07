@@ -458,7 +458,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     died = False
     emulator.load(start_state)
     memory = emulator.memory(start_state)
-    _seen = (memory, memory) if _seen is None else seeing(_seen, memory)
+    _seen = (memory.copy(), memory.copy()) if _seen is None else seeing(_seen, memory)
     # An acquisition (an item, a tank): a byte new beside anything seen (brings) while the game ignores input (its jingle) for
     # LONG_FREEZE steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
@@ -528,16 +528,19 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         memory = emulator.view(state)
         full_memory = emulator.memory(state)
         if previous_memory is not None:
-            changed_before, changed = changed, full_memory != previous_memory
+            # Only changed bytes: an unchanged byte holds a value already seen, and most steps change a few dozen of ~10K.
+            changed_before, changed = changed, np.flatnonzero(full_memory != previous_memory)
             # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
             # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
-            idle_steps = idle_steps + 1 if changed_before is not None and np.array_equal(changed, changed_before) else 0
-            progress.see_change(previous_memory, full_memory)
+            idle_steps = idle_steps + 1 if changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all() else 0
+            progress.see_change(previous_memory, full_memory, changed)
             # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
-            rose = rose[1 - RISE_STEPS:] + [np.flatnonzero(brings(full_memory, _seen))]
+            fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
+            now = full_memory[fresh]
+            rose = rose[1 - RISE_STEPS:] + [fresh[brings(now, (_seen[0][fresh], _seen[1][fresh]))]]
             candidates = np.unique(np.concatenate(rose))
-            if len(candidates) and np.count_nonzero(changed) <= QUIET_CHANGES:
+            if len(candidates) and len(changed) <= QUIET_CHANGES:
                 probe_frames += PROBE_FRAMES
                 waiting, frozen_since, frozen_at, heard = watched_freeze(waiting, frozen_since, frozen_at, step, frozen(emulator, state),
                                                                          candidates, full_memory)
@@ -550,7 +553,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 else:
                     acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= LONG_FREEZE]
                     waiting = []
-            _seen = seeing(_seen, full_memory)
+            _seen[0][fresh] |= now
+            _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
             if any(full_memory[b] < previous_memory[b] for b in hold_bytes):
                 drops.append(step)
         previous_memory = full_memory
@@ -616,12 +620,18 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # Records need a room-sized grouping to pile up (PROGRESS_RECORDS per room): a scrolling place's screen, not
             # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
             room = room if scrolling else room_of(place)
-            counts, seen = _room_changes.get(room, (np.zeros(len(changed), np.int64), 0))
-            counts, seen = counts + changed, seen + 1
+            counts, seen = _room_changes.get(room, (np.zeros(len(full_memory), np.int64), 0))
+            counts[changed] += 1
+            seen += 1
             _room_changes[room] = (counts, seen)
             # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
-            isolated = changed if changed_before is None else changed & ~changed_before
-            rare = np.flatnonzero(isolated & (counts < ROOM_RARE_RATE * seen)) if seen > ROOM_WARMUP_STEPS else []
+            if changed_before is None:
+                isolated = changed
+            else:
+                was = np.zeros(len(full_memory), bool)
+                was[changed_before] = True
+                isolated = changed[~was[changed]]
+            rare = isolated[counts[isolated] < ROOM_RARE_RATE * seen] if seen > ROOM_WARMUP_STEPS else []
             for b in rare:
                 b, value = int(b), int(full_memory[b])
                 low, high, went_down, went_up, count = _records.get((room, b), (value, value, 0, 0, 0))
