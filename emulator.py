@@ -10,15 +10,9 @@ import numpy as np
 
 BUTTONS = {"B": 0, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8}
 SYSTEM_RAM = 2
-ENVIRONMENT_GET_CAN_DUPE = 3
-ENVIRONMENT_GET_SYSTEM_DIRECTORY = 9
-ENVIRONMENT_SET_PIXEL_FORMAT = 10
-ENVIRONMENT_GET_SAVE_DIRECTORY = 31
-ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE = 47 | 0x10000
 PIXEL_FORMAT_XRGB8888 = 1
 PIXEL_FORMAT_RGB565 = 2
 
-EnvironmentCallback = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint, ctypes.c_void_p)
 VideoCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_size_t)
 # The per-frame callbacks are answered in C (shim/shim.c) so emulation never calls back into Python.
 SHIM_CALLBACKS = {
@@ -83,15 +77,14 @@ class Emulator:
         os.makedirs(scratch_dir, exist_ok=True)
         self._scratch_dir = ctypes.c_char_p(scratch_dir.encode())
         self._buttons = 0
-        self._pixel_format = 0
         self._last_frame = None
         self._capturing_video = False
         self._core = ctypes.CDLL(core_path)
         self._shim = ctypes.CDLL(shim_path or os.environ["SHIM"])
         # Kept as attributes so they aren't garbage collected while the core holds them.
-        self._environment_callback = EnvironmentCallback(self._environment)
         self._capture_callback = VideoCallback(self._capture)
-        self._core.retro_set_environment(self._environment_callback)
+        self._shim.shim_set_directory(self._scratch_dir)
+        self._core.retro_set_environment(ctypes.cast(self._shim.shim_environment, ctypes.c_void_p))
         for setter, shim_function in SHIM_CALLBACKS.items():
             getattr(self._core, setter)(ctypes.cast(getattr(self._shim, shim_function), ctypes.c_void_p))
         self._retro_run = ctypes.cast(self._core.retro_run, ctypes.c_void_p)
@@ -123,21 +116,9 @@ class Emulator:
         self._ppu_start = blocks["PPUR"][0]
         self._blocks = blocks
 
-    def _environment(self, command, data):
-        if command == ENVIRONMENT_GET_CAN_DUPE:
-            ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = True
-            return True
-        if command in (ENVIRONMENT_GET_SYSTEM_DIRECTORY, ENVIRONMENT_GET_SAVE_DIRECTORY):
-            ctypes.cast(data, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.cast(self._scratch_dir, ctypes.c_void_p).value
-            return True
-        if command == ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
-            # Bit 0 enables video, bit 1 audio. Cores that honor this skip producing frames we'd discard.
-            ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0] = int(self._capturing_video)
-            return True
-        if command == ENVIRONMENT_SET_PIXEL_FORMAT:
-            self._pixel_format = ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0]
-            return True
-        return False
+    @property
+    def _pixel_format(self):
+        return ctypes.c_int.in_dll(self._shim, "shim_pixel_format").value
 
     def _capture(self, data, width, height, pitch):
         if data:
@@ -221,6 +202,7 @@ class Emulator:
         """With video on, every frame is drawn and picture() shows the latest. Off skips drawing (faster)."""
         self._core.retro_set_video_refresh(self._capture_callback if on else ctypes.cast(self._shim.shim_video, ctypes.c_void_p))
         self._capturing_video = on
+        ctypes.c_int.in_dll(self._shim, "shim_video_enabled").value = int(on)
 
     def gray(self, stride=4):
         """The last drawn frame as brightness 0-1, every stride-th pixel each way: cheap enough to run every step."""
