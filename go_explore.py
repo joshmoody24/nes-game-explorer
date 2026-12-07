@@ -387,6 +387,16 @@ def directory_gigabytes(path, skip=()):
     return sum(sizes.values()) / 1e9
 
 
+def kraid_progress(kraid, low, killed, frames):
+    """Grading only: updates the run's {"low", "killed"} with a try's lowest real Kraid HP (None: none seen) and kill, and
+    returns the line kraid.jsonl gets when either moved (else None)."""
+    if (low is None or low >= kraid["low"]) and not (killed and not kraid["killed"]):
+        return None
+    kraid["low"] = kraid["low"] if low is None else min(kraid["low"], low)
+    kraid["killed"] = kraid["killed"] or killed
+    return {"frames": frames, "low": kraid["low"], "killed": kraid["killed"]}
+
+
 def moving_measures(places):
     """Record measures (room, byte) that are clearly moving: over DOMINANCE times the average measure's records."""
     counts = Counter(measure(p) for p in places if p is not None and is_record(p))
@@ -1223,11 +1233,9 @@ def main():
                 doors_crossed += len(segment.door_steps or ())
                 # Grading only, per try: the lowest real Kraid HP any try saw, and any kill. Kept saves lose damaged Kraids
                 # (a save that also spent missiles or energy is dominated), so a table read from them undercounts.
-                if (segment.kraid_low is not None and segment.kraid_low < kraid["low"]) or (segment.kraid_killed and not kraid["killed"]):
-                    kraid["low"] = min(kraid["low"], segment.kraid_low if segment.kraid_low is not None else kraid["low"])
-                    kraid["killed"] = kraid["killed"] or segment.kraid_killed
+                if (line := kraid_progress(kraid, segment.kraid_low, segment.kraid_killed, journal.frames(frames))):
                     with open(run_dir / "kraid.jsonl", "a") as side:
-                        side.write(json.dumps({"frames": journal.frames(frames), "low": kraid["low"], "killed": kraid["killed"]}) + "\n")
+                        side.write(json.dumps(line) + "\n")
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept

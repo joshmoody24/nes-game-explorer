@@ -556,12 +556,32 @@ def test_real_kraid_hp_skips_the_fake_kraid():
     assert kraid_hp(memory) is None
 
 
-def test_a_short_run_writes_kraids_per_try_measurement_keys(tmp_path):
-    """Grading only: the metrics line carries the lowest real Kraid HP any try saw (97: none) and whether any kill."""
-    name = f"kraid-key-test-{os.getpid()}"
-    shutil.rmtree(f"runs/{name}", ignore_errors=True)
-    subprocess.run(["python", "-u", "go_explore.py", name, "--minutes", "1", "--max-frames", "100000", "--workers", "2", "--start-state",
-                    "cache/power-on.state", "--seed", "1", "--purpose", "kraid key test"], check=True, capture_output=True)
-    last = json.loads(open(f"runs/{name}/metrics.jsonl").read().splitlines()[-1])
-    assert last["kraid lowest hp"] == 97 and last["kraid killed"] is False
-    shutil.rmtree(f"runs/{name}", ignore_errors=True)
+def test_the_run_keeps_kraids_lowest_hp_and_a_kill_from_its_tries():
+    from go_explore import kraid_progress
+    kraid = {"low": 97, "killed": False}
+    assert kraid_progress(kraid, None, False, 10) is None  # no Kraid seen
+    assert kraid_progress(kraid, 70, False, 20) == {"frames": 20, "low": 70, "killed": False}
+    assert kraid_progress(kraid, 80, False, 30) is None and kraid_progress(kraid, 70, False, 31) is None  # not lower
+    assert kraid_progress(kraid, 0, True, 40) == {"frames": 40, "low": 0, "killed": True}
+    assert kraid_progress(kraid, None, True, 41) is None  # already killed
+    at_zero = {"low": 97, "killed": False}
+    assert kraid_progress(at_zero, None, True, 0) == {"frames": 0, "low": 97, "killed": True}  # a kill at frame 0 counts
+
+
+def test_a_kills_route_runs_from_the_seeds_state_and_a_run_finds_exactly_its_own_folders(tmp_path, monkeypatch):
+    from checks.kraid_lib import log_folders, route_from_seed
+    c = facts.connect(tmp_path / "facts.sqlite")
+    seeds = facts.new_run(c, "the seeds", name="oracle")
+    race = facts.new_run(c, "a race", name="kraid-race-a-1", parent_run=seeds)
+    with c:
+        facts.append(c, "saves", {"run": [seeds, seeds], "row": [0, 1], "route_from": [None, None], "tail": [None, b""]})  # no route / an empty one
+        facts.append(c, "saves", {"run": [race, race], "row": [100, 101], "route_from": [0, 0], "tail": [b"\x01\x02", b"\x03"]})  # a race's rows come after its seeds'
+    assert route_from_seed(c, race, 100) == (b"\x01\x02", seeds, 0, None)  # the seed has no route of its own: found, its tail None
+    race2 = facts.new_run(c, "a race from the empty-tail seed", name="r2", parent_run=seeds)
+    with c:
+        facts.append(c, "saves", {"run": [race2], "row": [100], "route_from": [1], "tail": [b"\x07"]})
+    assert route_from_seed(c, race2, 100) == (b"\x07", seeds, 1, 0)
+    monkeypatch.chdir(tmp_path)
+    for folder in ("kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10", "kraid-race-a-10", "kraid-race-a-10-c1"):
+        (tmp_path / "runs" / folder).mkdir(parents=True)
+    assert sorted(f.name for f in log_folders("kraid-race-a-1")) == ["kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10"]

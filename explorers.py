@@ -468,6 +468,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     kraid_low, kraid_killed = None, False
+    statue_at_start = bool(emulator.memory(start_state)[KRAID_STATUE_INDEX] & 3)  # a try that starts with Kraid dead killed nothing
     doors, drops = DoorWatch(), []  # door crossings; steps a held byte dropped (go_explore.kept_holding)
     hold_bytes = [int(b) for b in settings.hold_bytes.split(",") if b]
     changed = None
@@ -559,7 +560,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_memory = full_memory
         if (hp := kraid_hp(full_memory)) is not None:  # grading only
             kraid_low = hp if kraid_low is None else min(kraid_low, hp)
-        kraid_killed = kraid_killed or bool(full_memory[KRAID_STATUE_INDEX] & 3)
+        kraid_killed = kraid_killed or (bool(full_memory[KRAID_STATUE_INDEX] & 3) and not statue_at_start)
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or memory[GAME_MODE] == GAME_OVER
         if scrolling:
