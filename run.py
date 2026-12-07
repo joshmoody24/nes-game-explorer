@@ -22,6 +22,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
+    game             the game module whose profile the run uses (game.py; default "metroid")
 Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
 MEMORY_LIMIT_GB the run stops there (exit 0: tools/supervise doesn't restart it).
 The run's own state (the stall generation, its facts run id) is kept in runs/<name>/state.json. All its chunks
@@ -130,6 +131,11 @@ def discoveries(run_id, count_records, chunks):
 
 def passed_goal(run):
     return (RUNS / run / "goal.steps").exists()
+
+
+def beaten_in(name):
+    """The run's chunk or step folder that beat the game, if one did (a restarted run mustn't go on past it)."""
+    return next((path.parent for path in sorted((RUNS / name).glob("*/goal.steps"))), None)
 
 
 def report(code, name):
@@ -257,6 +263,11 @@ def run(name):
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
+    if "goal" in settings:
+        print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (explorers.beaten)", flush=True)
+    if done := beaten_in(name):
+        print(f"the game was already beaten in {done.relative_to(RUNS)}: the run is over", flush=True)
+        return
     watch = MemoryWatch(own_cgroup())
     watch.start()
     while True:

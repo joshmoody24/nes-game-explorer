@@ -611,3 +611,12 @@ def test_an_emulator_on_a_stale_shim_says_to_restart_nix_develop(tmp_path):
     subprocess.run(["cc", "-shared", "-fPIC", str(old), "-o", str(tmp_path / "libold.so")], check=True)
     with pytest.raises(RuntimeError, match="Restart nix develop"):
         Emulator(os.environ["QUICKNES_CORE"], ROM, shim_path=str(tmp_path / "libold.so"))
+
+
+def test_a_run_that_beat_the_game_is_over(tmp_path, monkeypatch):
+    import run
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+    (tmp_path / "gen" / "c03").mkdir(parents=True)
+    assert run.beaten_in("gen") is None
+    (tmp_path / "gen" / "c03" / "goal.steps").write_bytes(b"\x01")
+    assert run.beaten_in("gen") == tmp_path / "gen" / "c03"
