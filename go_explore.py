@@ -330,7 +330,7 @@ class Archive:
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return SHARE_FLOOR + (1 - SHARE_FLOOR * len(names)) * rate[name] / sum(rate.values())
 
-LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole screen (15 rungs) mustn't score as a climb
+LADDER_GAP = GAME.ladder_gap  # rungs a climb may skip
 
 
 def gapless(rungs):
@@ -342,7 +342,7 @@ def gapless(rungs):
         top = k + 1
     return top
 
-LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (forkbench.py)
+LADDER_PX = GAME.ladder_px  # a fork's ladder rung: this much higher than it began (forkbench.py)
 CHOICE_POWER = 0.5  # a save weighs 1 / (1 + times chosen) ** this, as in Go-Explore; 0 and 1 were worse (FINDINGS "Search knob screen")
 MEASURE_MOMENTUM = 2  # record saves weigh (records their measure has set) ** this (FINDINGS "--line-momentum P")
 NOVELTY = 1  # saves weigh 1 / (saves sharing their look) ** this; a look is the set of sprite tiles on screen
@@ -354,7 +354,7 @@ def average_ranks(column):
     return (below + (counts - 1) / 2)[inverse]
 
 
-KIT_SHARE = 0.1  # the best-equipped share of saves in the kit pool
+KIT_SHARE = GAME.kit_share  # the best-equipped share of saves in the kit pool
 SHARE_FLOOR = 0.05  # each pool's least share of attention (FINDINGS "Learned pool shares")
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
@@ -901,7 +901,7 @@ def checkpoint(run_dir, archive):
 
 
 FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
-FRONTIER_ROOMS = 10  # rooms with the latest finds (room_order) the candidates come from
+FRONTIER_ROOMS = GAME.frontier_rooms  # rooms with the latest finds (room_order) the candidates come from
 
 
 def save_furthest(run_dir, archive, emulator):

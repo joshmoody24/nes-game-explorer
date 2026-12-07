@@ -7,7 +7,7 @@ from pathlib import Path
 
 from emulator import Emulator
 from explorers import ROM
-from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, ROOM_Y, at
+from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, PROFILE, ROOM_Y, at
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
@@ -63,7 +63,7 @@ WALLS = {
 SCORES = {"red-door": lambda v: (12 * 240 - int(v[MAP_Y]) * 240 - int(v[ROOM_Y])) // 16 if armed(v) else None}
 
 
-LADDER_GAP = 3  # as go_explore's fork ladder
+LADDER_GAP = PROFILE.ladder_gap  # as go_explore's fork ladder
 
 
 class Watch:

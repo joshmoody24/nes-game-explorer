@@ -37,6 +37,7 @@ from pathlib import Path
 
 
 import facts
+import game
 import hoard
 from controls import FRAMES_PER_STEP, actions
 from explorers import noted
@@ -97,8 +98,8 @@ def armed(held, haul):
     return any((held.get(b) or 0) >= 1 for b in haul)
 
 
-QUIET_ROOMS = 3  # a step finding fewer rooms new to the archive is quiet: gen16's steps 14-22 found 0-2 each for 9 steps
-PATIENCE = 3  # quiet steps in a row that end the chain (run.py's chain_patience overrides)
+QUIET_ROOMS = game.current().quiet_rooms  # a step finding fewer rooms new to the archive is quiet
+PATIENCE = game.current().patience  # quiet steps in a row that end the chain (run.py's chain_patience overrides)
 
 
 def next_state(connection, run, patience):
