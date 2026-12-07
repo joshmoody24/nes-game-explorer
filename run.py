@@ -49,6 +49,8 @@ LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
+
+
 def client(folder):
     """This program and the client side of its long-lived explorers (served.py), as in folder (None: not there)."""
     return [(folder / f).read_bytes() if (folder / f).exists() else None for f in ("run.py", "served.py")]
@@ -104,8 +106,9 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
 
 def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
     """One chunk of the run: go_explore from the pinned code, on the run's long-lived explorer (served.py), which
-    resumes the run from its facts when it starts (the first chunk: from the start state). Its folder (runs/<folder>) keeps its small files. Returns its last metrics line. The chunk's number is
-    also its seed: 2 per chunk number, the focused one odd."""
+    resumes the run from its facts when it starts (the first chunk: from the start state). Its folder (runs/<folder>)
+    keeps its small files. Returns its last metrics line. The chunk's number is also its seed: 2 per chunk number, the
+    focused one odd."""
     extra = ["--minutes", str(settings["chunk_minutes"]), "--chunk", str(chunk)]
     if chunk > 0:
         extra += ["--resume", str(run_id)]
@@ -201,7 +204,10 @@ def kill_leftovers(name):
                 break
             time.sleep(0.1)
         else:
-            os.kill(pid, signal.SIGKILL)
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
 
 
 def anon_bytes(cgroup):
