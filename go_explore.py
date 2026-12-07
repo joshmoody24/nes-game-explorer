@@ -1208,7 +1208,7 @@ def main():
                     step_of_save = None if start_path is None else length - archive.routes.length[start_path] - 1
                     crossed = step_of_save is not None and door_after_drop(segment.door_steps, segment.drop_steps, step_of_save)
                     need = floored(hold, floors.get(segment.start)) if hold else None
-                    if hold and not kept_holding(emulator.memory(state), need, crossed):
+                    if hold and place != BEATEN and not kept_holding(emulator.memory(state), need, crossed):  # beating the game ends the run whatever it holds
                         continue
                     # Spent below its lineage's floor and crossed a door: the lineage goes on from what it holds now.
                     spent_floor = floored(hold, {b: int(emulator.memory(state)[b]) for b in hold}) if hold and not holds(emulator.memory(state), need) else None
