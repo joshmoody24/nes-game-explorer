@@ -7,6 +7,7 @@ The main process writes the log so far as a snapshot (write), in /dev/shm, which
 log's later entries to it itself (Known), by the same keep rule. Places are keyed by a hash that is the same in every
 process (Python's own hash of a string isn't).
 """
+import functools
 import hashlib
 import os
 import shutil
@@ -18,7 +19,22 @@ ROOT = Path("/dev/shm")
 
 
 def key(place):
-    return int.from_bytes(hashlib.blake2b(repr(place).encode(), digest_size=8).digest(), "little") >> 1
+    """hash(place), the same in every process: only a string's hash is seeded per process, so strings become numbers.
+    Not repr: an np.int64 equals the int it holds, but spells differently."""
+    return hash(_steady(place))
+
+
+def _steady(part):
+    if isinstance(part, (str, bytes)):
+        return _string_number(part)
+    if isinstance(part, (tuple, frozenset)):
+        return type(part)(map(_steady, part))
+    return part
+
+
+@functools.cache
+def _string_number(text):
+    return int.from_bytes(hashlib.blake2b(text.encode() if isinstance(text, str) else text, digest_size=8).digest(), "little")
 
 
 def kept(visits, visit):

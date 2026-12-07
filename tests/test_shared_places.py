@@ -21,6 +21,10 @@ def test_a_snapshot_and_what_follows_know_what_the_whole_log_says(tmp_path, monk
         assert known.get(place, []) == whole.get(place, [])
 
 
+def test_a_place_is_keyed_by_value_whatever_its_number_types():
+    assert shared_places.key(("scroll", np.int64(5), 2)) == shared_places.key(("scroll", 5, 2)) != shared_places.key(("scroll", 6, 2))
+
+
 def test_orphaned_snapshots_go(tmp_path, monkeypatch):
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     shared_places.write([], "explorer-known-999999999-1")
