@@ -99,6 +99,14 @@ def game_over(ram):
     return ram[GAME_MODE] == GAME_OVER
 
 
+def ammo_companion(freeze, byte, permanent):
+    """A pickup that gives room for 5 fills it: the ammo byte is raised to the same value as a gained byte of the same
+    freeze (missiles: 4217 = 5 with capacity 4218 = 5). On gen13's acquisitions and a near-missile test run only 4217
+    passes. Seen dropping alone kept 44 bytes (timers, screen bytes); with a gained byte in any freeze 4 (junk riding the
+    Morph Ball's 18-byte freeze); a freeze-size cap failed when the missile freeze itself had 22 bytes; no change-rate cap
+    kept 4217 without 24 junk bytes."""
+    return any(permanent[int(x)] and w == freeze[byte] for x, w in freeze.items() if x != byte)
+
 def _walls():
     import bench  # bench's walls are Metroid's and import this module
     return bench.WALLS
@@ -131,4 +139,12 @@ PROFILE = GameProfile(
     long_try_share=0.1,  # pauses (an item jingle, a door) can outlast a normal try
     long_try_factor=4,
     player_axes={"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)},  # A jumps: Metroid's up
+    rare=0.01,  # Metroid's items, tanks, capacity
+    one_way=0.9,
+    min_changes=2,
+    spent_ratio=2,  # missiles and energy
+    small=16,  # Metroid's energy and missile steps
+    small_share=0.99,  # of gen6's 442 bytes passing the rest, 20 pass this
+    min_rooms=2,  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
+    ammo_companion=ammo_companion,
 )

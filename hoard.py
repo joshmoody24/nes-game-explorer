@@ -14,13 +14,16 @@ change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (D
 """
 import numpy as np
 
-RARE = 0.01  # changes on at most this share of parent -> child steps
-ONE_WAY = 0.9  # at least this share of its changes go the same way
-MIN_CHANGES = 2
-SPENT_RATIO = 2  # a spendable drops at least this many times as often as it is refilled
-SMALL = 16  # a change this size or less is a small step
-SMALL_SHARE = 0.99  # a spendable's changes are nearly all small steps: of gen6's 442 bytes passing the rest, 20 pass this
-MIN_ROOMS = 2  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
+import game
+
+GAME = game.current()
+RARE = GAME.rare  # changes on at most this share of parent -> child steps
+ONE_WAY = GAME.one_way  # at least this share of its changes go the same way
+MIN_CHANGES = GAME.min_changes
+SPENT_RATIO = GAME.spent_ratio  # a spendable drops at least this many times as often as it is refilled
+SMALL = GAME.small  # a change this size or less is a small step
+SMALL_SHARE = GAME.small_share  # a spendable's changes are nearly all small steps
+MIN_ROOMS = GAME.min_rooms  # rooms whose saves hold the byte away from its start value
 
 
 def entries(keep_more):
@@ -180,16 +183,13 @@ def freezes_by_save(rows):
 def ammo(tally, freezes):
     """
     What the run can spend that pickups gave: bytes seen dropping in small steps, raised in a freeze (freezes: {byte:
-    value} of the bytes acquisitions raised together, explorers.watched_freeze) to the same value as a byte there that is
-    gained and never drops: a pickup that gives room for 5 fills it (missiles: 4217 = 5 with capacity 4218 = 5).
-    On gen13's acquisitions and a near-missile test run only 4217 passes. Seen dropping alone kept 44 bytes (timers,
-    screen bytes); with a gained byte in any freeze 4 (junk riding the Morph Ball's 18-byte freeze); a freeze-size cap
-    failed when the missile freeze itself had 22 bytes; no change-rate cap kept 4217 without 24 junk bytes.
+    value} of the bytes acquisitions raised together, explorers.watched_freeze) that the game's ammo_companion rule
+    accepts beside the freeze's bytes that are gained and never drop.
     """
     _, gained, _ = kinds(tally)
     drops = seen_dropping(tally)
     permanent = gained & ~drops
-    return {int(b) for f in freezes for b, v in f.items() if drops[int(b)] and any(permanent[int(x)] and w == v for x, w in f.items() if x != b)}
+    return {int(b) for f in freezes for b in f if drops[int(b)] and GAME.ammo_companion(f, b, permanent)}
 
 
 def acquired(tally, freezes):
