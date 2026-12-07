@@ -3542,3 +3542,12 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   push" implies "carry N". Challenge: the Kraid wall may be survival, not detection; compare against no-damage plus
   the dying-save filter. Acting on: 1, 2, 3, 5 (folded into the pushable race), 4 and 6 (offline check started);
   7 after the race; leaks noted (scene_load=400, QuickNES palette offset in checks/unusual_looks.py).
+- **Code review (Dec 7 afternoon; chain-v4 cd4a156..8e10060, probe branches skimmed).** The game-profile move and
+  changed-bytes step check out as behaviour-identical (every constant compared; beaten() true only for the two ending
+  saves among 222 cache states). Findings, being verified then fixed on chain-v4: the beaten check likely runs at
+  nearly every try end (~16% of frames, may cancel the +13%); a run whose nix shell predates d4d9709 loads a stale
+  shim and every chunk crashes; BEATEN saves dropped by the hold filter in hold forks; a restarted run after the goal
+  keeps going; MIN_CHANGES removal is a small behaviour change (diff being measured); each profile value is aliased
+  twice and the ladder gap rule exists twice. Probe branches: no-damage counts every hit as a death (feeds death
+  traps; confounds that race); pushable-run's split places would crash on resume and its review isn't
+  seed-reproducible.
