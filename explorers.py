@@ -771,12 +771,12 @@ class Explorers:
         self.count = count
         self.keep_more = settings.keep_more
         shared_places.remove_orphans(SNAPSHOTS)
-        self._snapshot, self._snapshots_written, self._unshared = None, 0, [False] * count
+        self._snapshot, self._stale, self._snapshots_written, self._unshared = None, True, 0, [False] * count
 
     def relearned(self, keep_more):
         """Workers hoard keep_more from their next task on, with a snapshot of the main process's rebuilt log."""
         self.keep_more = keep_more
-        self._snapshot = None
+        self._stale = True
 
     def _share(self, updates):
         """The log so far as the workers' shared snapshot: each takes it with its next task, then only what follows."""
@@ -785,14 +785,14 @@ class Explorers:
         self._snapshots_written += 1
         self._snapshot = shared_places.write(updates, f"{SNAPSHOTS}-{os.getpid()}-{id(self)}-{self._snapshots_written}")
         self._updates_sent = [len(updates)] * self.count
-        self._unshared = [True] * self.count
+        self._unshared, self._stale = [True] * self.count, False
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
         """
         updates is the main process's full, append-only log of (place, (supplies, path length)) updates: shared with the
         workers as a snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time.
         """
-        if self._snapshot is None:
+        if self._stale:
             self._share(updates)
         snapshot = self._snapshot if self._unshared[worker_index] else None
         self._unshared[worker_index] = False
