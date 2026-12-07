@@ -3473,3 +3473,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   leave-and-return probe could not run (no live save with enough energy and a route to the door); whether Kraid's HP
   survives leaving and re-entering is still unknown (the HP-45 / 139 / 15-missile save in bis-0-2 is the one to use).
   The keep-extremes race was dropped; its baseline seed 1 reached Kraid HP 6 at 90M (no kill).
+- **Honest-save baseline, completed (Dec 7 07:20; per-try measure, 22 workers, 90M frames, b871e0c + kraid-measure).** Final
+  lowest real Kraid HP over 8 runs from the honest save: kill (seed 1 at 6.85M), 6 (e-base-1), 11 (seed 3), 25
+  (seed 6), 28 (seed 2), 32 (seed 4: 83M frames), 36 (seed 1 repeated), 43 (seed 5); at 10M frames: 0, 12, 12, 30, 28,
+  36, 47, 56. One kill in 8 runs. The records audit (Dec 7 ~07:00) corrected stale claims in README, MILESTONES and ACK
+  (the Dec 1-2 'Kraid beaten' was the old hand-made run; the generic explorer has not killed a boss in a full run).
+  Next: a try-level net reward (HP gained minus energy lost per try) as a flagged branch, offline check first.
