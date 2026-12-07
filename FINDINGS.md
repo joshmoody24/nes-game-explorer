@@ -3562,3 +3562,45 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   stale-code guard; explicit chain-to-main adoption. Rework found: no-damage was dropped on Nov 25 and redone today
   (grep FINDINGS/ACK before building); the leave-and-return result was only in a commit message. Acting on 1, 2 and
   the records gap (offline agent), 5 (sent to the speed-fix agent); 3 and 4 wait on 1-2.
+- **Leave-and-return (Dec 7, branch pushable-checks ca45825; checks.exit_search, checks.probe_trace,
+  checks.damaged_kraid_saves).** Kraid's HP resets to 96 when Samus leaves his room and comes back. The red door's hit
+  count resets once the door scrolls off screen. So damage to a boss or a door can't be banked by leaving: it only
+  counts within one visit (and, for Kraid, one life). Answers the open question in "Pareto front and leave-and-return
+  probe" (Dec 7 morning).
+- **Unusual + pushable race, rounds 1-2 (Dec 7; branch pushable-run 46e703a, full detail in that branch's FINDINGS).**
+  Honest Kraid save, 22 workers, 30M frames, per-try measure, 16 seeds per arm, plain = same branch without
+  --deep-counters. Kills 4 vs 2; HP <= 1 by 30M 5 vs 2; HP <= 20 at 30M 10 vs 5; HP < 20 at 10M 0 vs 4; mean final
+  HP 21 vs 29. Round 2 (death check once per new place, B-only probe) cut overhead from 15.6% to 7.1% of frames.
+  Kraid's HP ($040B) picked in all 16 deep runs; junk counters (other bytes, mostly other screens) in 11/16.
+- **Pushable mechanism, offline (Dec 7 evening; the 32 race DBs above).** Per run, the Pareto front of (lowest Kraid
+  HP, most energy = 100 x tanks + energy) over kept saves in Kraid's room (2,29,8), in play, statue set counted as HP
+  0, with death frames removed from the front (Samus dying, the game ignoring input, or a game over within 24 idle
+  steps). Paired by seed, deep minus plain, exact sign-flip p over 16 pairs:
+  | measure | plain mean | deep mean | deep wins/losses | p |
+  | lowest live HP | 36.5 | 24.2 | 10/6 | 0.12 |
+  | area under front (best energy at HP <= h, mean over h = 0..96) | 102 | 120 | 11/5 | 0.05 |
+  | runs with a live save at HP <= 20 (best energy there) | 2 | 8 | 7/2 | 0.04 |
+  | best energy at HP <= 40 | | | 11/4 | 0.37 |
+  | best energy at HP <= 60 | | | 8/8 | 0.43 |
+  The deep arm reaches lower HP more often, but at a fixed HP it doesn't hold more energy: HP <= 40 with >= 100
+  energy is 2 runs each arm. Tries started in Kraid's room: plain 13%, deep 55% (8-92%); 64-93% of deep tries start
+  in a split room. Junk counters cost: in the 11 deep runs with them, 11-83% of tries (mean 41%) start in a room
+  split only by junk; those runs end worse than the 5 clean ones: lowest live HP 33 vs 5 (permutation p=0.013), area
+  104 vs 153 (p=0.001), kills 1/11 vs 3/5. Deep seeds 3 and 5 (83% and 78% of tries in junk rooms) are the worst
+  deep runs (HP 66, 63). Not randomized, so junk may be a symptom, but the direction is clear. Plain's fronts are full
+  of death frames (seed 7: 16 of 22 front saves), which explains part of its weaker live front. Verdict: the mechanism
+  is real but small (more tries at Kraid, lower live HP), and junk counters eat a large share of it; the clean-run
+  numbers (3 kills of 5) are what a junk-free filter could aim for.
+- **Kraid kill energy (Dec 7 evening; the 6 race kills replayed from the honest save, all replays match their end
+  save).** Energy = 100 x tanks + energy; the honest save arrives with 299 (2 tanks) and 15 missiles.
+  | kill | energy at first hit | lowest in fight | at kill | damage taken | missiles fired | Kraid HP from missiles / beam |
+  | plain 7 | 299 | 0 | 0, trade (Samus dying, game over) | 299 | 15 | 21 / 75 |
+  | plain 15 | 239 | 18 | 18 | 281 | 15 | 24 / 72 |
+  | deep 1 | 259 | 19 | 19 | 280 | 15 | 20 / 76 |
+  | deep 6 | 279 | 0 | 0, trade (Samus dying) | 299 | 14 | 28 / 68 |
+  | deep 10 | 132 (after taking the room's energy tank, peak 399) | 12 | 12 | 467 (refills 180) | 15 | 8 / 88 |
+  | deep 14 | 259 | 179 | 179 | 120 | 1 | 0 / 96 (beam only) |
+  Five of six kills spent ~280-300 energy, two of them as trades; only deep 14 (120) would survive a 1-tank arrival
+  (199, like every gen16 Kraid save). Missiles do little (8-28 of 96 HP, with 14-15 fired); the beam does the
+  rest at ~3 energy per HP. So in a full run Kraid is mostly an arrival wall (tanks), not only a fight wall: with one
+  tank the explorer needs a deep-14-style fight, which happened once in 32 runs.
