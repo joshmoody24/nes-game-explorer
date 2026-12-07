@@ -3551,3 +3551,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   twice and the ladder gap rule exists twice. Probe branches: no-damage counts every hit as a death (feeds death
   traps; confounds that race); pushable-run's split places would crash on resume and its review isn't
   seed-reproducible.
+- **Audit (Dec 7 evening).** Pushable's evidence is weak (kills 4/16 vs 2/16, p=0.65; HP<=20 at 30M 10 vs 5,
+  p=0.16); proving it by kills needs 50+ seeds. Recommendations: (1) check the mechanism offline on the 32 race DBs
+  (Pareto front of live Kraid HP vs energy per arm, share of tries spent in junk-counter rooms); (2) replay the kill
+  routes for energy used: if every kill needs >150 energy, Kraid in a full run is an arrival wall (tanks), not a
+  fight wall, and item-rooms comes back ahead of pushable; (3) only then race deep vs plain at Ridley; (4) junk
+  counters: maybe harmless; otherwise power-of-two value buckets instead of DEPTH=20; pushable carries ~9 tuned
+  constants (debt); (5) long-lived risks: archive_from_facts also trims, fades, re-keys and re-adopts, so the
+  in-memory path must reuse it and a test must check memory archive == facts rebuild at each boundary; memory growth;
+  stale-code guard; explicit chain-to-main adoption. Rework found: no-damage was dropped on Nov 25 and redone today
+  (grep FINDINGS/ACK before building); the leave-and-return result was only in a commit message. Acting on 1, 2 and
+  the records gap (offline agent), 5 (sent to the speed-fix agent); 3 and 4 wait on 1-2.
