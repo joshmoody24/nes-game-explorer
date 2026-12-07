@@ -3318,3 +3318,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   door and ends at step 16. Near-missile smoke test: two chain steps on one archive, holding 5 missiles, with seeds,
   adoption and new rooms. The export of gen16's Kraid and near-door saves is scripted for after its 03:40 stop.
   Narrow record chains didn't move Kraid either (HP 85/86; the lowest-HP save got 0 tries); Kraid stops here for now.
+- **Code review (Dec 6 evening; chain-v4 124b41a..0db80a7, what gen17 would run).** Nothing crashes. Two ways to waste
+  gen17: a pickup that can never be seeded makes revives() fire every time quiet reaches patience, an endless
+  revive loop (confirmed by probe); and the "new bit" revive test misses counter bytes (a 3rd energy tank, 3 = 1|2,
+  doesn't revive). Also: a name-table flip mid-scroll resets DoorWatch; export_saves doesn't copy floors (a --hold
+  resume of the export would hold everything to the full amount) and doesn't fail on an empty export. The handover
+  script already writes gen17's settings without chain_patience, so the default 3 applies. Fixes going in before
+  03:40; the handover script will be restarted on the new commit.
