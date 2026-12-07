@@ -31,6 +31,19 @@ TANKS = 0x6877
 PLAYING = 3
 
 
+def route_from_seed(connection, run, row):
+    """The buttons from the seed's state (its own tail, None, counts as nothing): facts.buttons without the start state's route."""
+    pieces = []
+    while row is not None:
+        found = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        if found is None:
+            run = facts.run_row(connection, run)["parent_run"]
+            continue
+        row, tail = found
+        pieces.append(tail or b"")
+    return b"".join(reversed(pieces))
+
+
 def strength(m):
     """What a save holds of energy: its full tanks (capped by the tank count) and the energy byte."""
     return 100 * min(int(m[0x107]) >> 4, int(m[at(TANKS)])) + energy_of(m)
@@ -73,9 +86,10 @@ if kept_kill is not None:  # the kill's lineage: the buttons from the seed's sta
                    key=lambda row: (found.get(row) or 0, row))
     out = Path("runs/exports")
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"kraid-kill-{arm}-{seed}.steps").write_bytes(bytes(facts.buttons(c, run, kill_row)))
+    kill_steps = route_from_seed(c, run, kill_row)
+    (out / f"kraid-kill-{arm}-{seed}.steps").write_bytes(kill_steps)
     (out / f"kraid-kill-{arm}-{seed}.state").write_bytes(states.unpack(c.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, kill_row)).fetchone()[0]))
-    print(f"kill lineage: row {kill_row} of run {run}, {len(facts.buttons(c, run, kill_row))} steps from the seed's state -> runs/exports/kraid-kill-{arm}-{seed}.steps/.state", flush=True)
+    print(f"kill lineage: row {kill_row} of run {run}, {len(kill_steps)} steps from the seed's state -> runs/exports/kraid-kill-{arm}-{seed}.steps/.state", flush=True)
 lists = dict(c.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
 inside = c.execute("SELECT s.row, s.found_at_frames, s.hoarding, s.supplies FROM saves s JOIN labels l USING (run, row) "
                    "WHERE s.run = ? AND l.area = 2 AND l.map_y = 29 AND l.map_x = 8 ORDER BY s.found_at_frames, s.row LIMIT 1", (run,)).fetchone()
