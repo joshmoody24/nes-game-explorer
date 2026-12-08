@@ -28,6 +28,7 @@ import json
 import math
 import os
 import pickle
+import shutil
 import sys
 import zlib
 from collections import Counter
@@ -292,7 +293,7 @@ class Step:
         self.workers = int(settings.get("chain_workers", 16))
         self.keep_saves = int(settings.get("chain_keep_saves", 100_000))
         self.patience = int(settings.get("chain_patience", GAME.patience))
-        self.crashed_before = self.code / "runs" / f"{folder}.crashed"  # beside the step's folder, which run.py clears
+        self.crashed_before = self.code / "runs" / f"{folder}.crashed"  # beside the step's folder, which a new try clears
 
     def state_of(self, run, row):
         """A save's state: stored, or its route replayed from the run's start state."""
@@ -446,6 +447,7 @@ class Step:
         seeded = {} if resumed else seeds
         adopted, scanned = ([], scanned_before) if resumed else adoptable(c, self.run, archive, haul, scanned_before)
         if not resumed:
+            shutil.rmtree(self.code / "runs" / self.folder, ignore_errors=True)  # a try killed before its chunk was written: its goal's save is in no facts
             with c:
                 self.seed(archive, list(dict.fromkeys([*seeds.values(), *adopted])), first_new, hold)
             if not self.explore(archive, hold, first_new) and not self.explored(archive):

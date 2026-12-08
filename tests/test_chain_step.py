@@ -4,6 +4,7 @@ writes what a chunk's journal would (journal.py), so a step takes milliseconds a
 """
 import pickle
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -171,3 +172,50 @@ def test_a_try_killed_while_exploring_leaves_the_archives_older_rows_and_anchors
     assert world.explored == [1, 3, 3]
     assert (restarted["adopted"], restarted["new saves"], restarted["archive saves"]) == (1, 1, 6), restarted  # the seed went in once
     assert facts.anchors(world.c, archive) == anchors
+
+
+def beats_the_game(world, monkeypatch, chunk):
+    """The archive's explorer beats the game with its chunk's last find, as go_explore notes it in the step's folder."""
+    def explore(step, archive, hold, keep_from):
+        folder = Path("runs") / step.folder
+        folder.mkdir(parents=True, exist_ok=True)
+        if step.chunk == chunk:
+            rows = world.c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone()[0]
+            (folder / "goal.row").write_text(f"{rows + len(world.finds[chunk]) - 1}\n")
+        return world.explore(step, archive, hold, keep_from)
+    monkeypatch.setattr(chain.Step, "explore", explore)
+
+
+@pytest.fixture
+def code(tmp_path, monkeypatch):
+    """A folder of its own for the code the steps run from (the world's "."): they read and write their folders in its runs."""
+    (tmp_path / "cache").mkdir()
+    (tmp_path / SETTINGS["start_state"]).write_bytes(state())
+    monkeypatch.chdir(tmp_path)
+
+
+def test_a_step_killed_before_its_merge_joins_the_save_that_beat_the_game(world, code, monkeypatch):
+    world.finds[1] = [(place(2, 32, (JUNK, 1)), 0, None)]
+    world.step(1)
+    beats_the_game(world, monkeypatch, 3)
+    world.finds[3] = [(place(2, 48, (JUNK, 1)), 0, None)]  # a known room: only the goal makes it join
+    with pytest.raises(Killed):
+        world.step(3, merge_when=killed)
+    restarted = world.step(3)
+    assert world.explored == [1, 3] and (restarted["goal"], restarted["joined the run"]) == (True, 1), restarted
+    assert world.c.execute("SELECT count(*) FROM saves WHERE run = ? AND place = ?", (world.run, place(2, 48, (JUNK, 1)))).fetchone() == (1,)
+
+
+def test_a_step_explored_again_forgets_the_goal_of_the_try_killed_before(world, code, monkeypatch):
+    """Its finds were never written: the save that beat the game isn't in the archive."""
+    world.finds[1] = [(place(2, 32, (JUNK, 1)), 0, None)]
+    world.step(1)
+    beats_the_game(world, monkeypatch, 3)
+    world.finds[3] = [(place(2, 48, (JUNK, 1)), 0, None)]
+    world.kill_before_writing.add(3)
+    with pytest.raises(Killed):
+        world.step(3)
+    world.kill_before_writing.clear()
+    beats_the_game(world, monkeypatch, None)
+    restarted = world.step(3)
+    assert world.explored == [1, 3, 3] and (restarted["goal"], restarted["joined the run"]) == (False, 0), restarted

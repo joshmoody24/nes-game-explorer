@@ -159,3 +159,34 @@ def test_a_crash_between_two_stops_for_memory_is_no_second_stop(started, tmp_pat
     state_path = tmp_path / "test-run" / "state.json"
     run.noted(json.loads(state_path.read_text()), state_path, stopped_for_memory=False)  # what a start that crashes in its first cycle leaves
     assert started()[0] == run.MEMORY_STOP
+
+
+def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkeypatch):
+    """The step's folder was deleted before every try: one killed while it waited to merge had beaten the game, and the
+    try that only merges found no goal.row to join."""
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+    monkeypatch.setattr(run.subprocess, "Popen", lambda *_, **__: None)
+    folder = tmp_path / "test-run" / "s03"
+    folder.mkdir(parents=True)
+    for left in ("goal.row", "goal.steps", "step.json"):
+        (folder / left).write_text("7\n")
+    run.chain_step_started(tmp_path, "test-run", 1, 7, "test-run/s03", 0)
+    assert sorted(p.name for p in folder.iterdir()) == ["goal.row", "goal.steps"]  # no summary of an earlier try
+
+
+def test_a_steps_goal_counts_once_it_merged(tmp_path, monkeypatch):
+    """Killed before its merge, a step that beat the game left goal.steps: the restart took the run for over, the winning
+    save not in it."""
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+    step, chunk = tmp_path / "test-run" / "s03", tmp_path / "test-run" / "c04"
+    step.mkdir(parents=True)
+    (step / "goal.steps").write_bytes(b"\x01")
+    assert not run.passed_goal("test-run/s03") and run.beaten_in("test-run") is None
+    (step / "step.json").write_text(json.dumps({"crashed twice": True}))
+    assert not run.passed_goal("test-run/s03")
+    (step / "step.json").write_text(json.dumps({"goal": True}))
+    assert run.passed_goal("test-run/s03") and run.beaten_in("test-run") == step
+    chunk.mkdir()
+    assert not run.passed_goal("test-run/c04")
+    (chunk / "goal.steps").write_bytes(b"\x01")
+    assert run.passed_goal("test-run/c04") and run.beaten_in("test-run") == chunk

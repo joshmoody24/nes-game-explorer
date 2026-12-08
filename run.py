@@ -139,7 +139,8 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
 def chain_step_started(code, name, run_id, chunk, folder, generation, beside=False):
     """A chain step (chain.py) from the pinned code, started. beside: it runs beside the run's chunk, and merges into
     the run only once chain_step_finished says the chunk's facts are written (rows a step joins are numbered after them)."""
-    shutil.rmtree(RUNS / folder, ignore_errors=True)  # a crashed try's goal.steps would end the run with a false goal
+    # Its folder stays: a try killed while it waited to merge left there the save that beat the game, for this one to join.
+    (RUNS / folder / "step.json").unlink(missing_ok=True)
     return subprocess.Popen([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation), *(["--beside"] if beside else [])],
                             cwd=code, stdin=subprocess.PIPE if beside else None, text=True)
 
@@ -197,12 +198,18 @@ def discoveries(run_id, count_records, chunks):
 
 
 def passed_goal(run):
-    return (RUNS / run / "goal.steps").exists()
+    """Whether the chunk or chain step in the folder run beat the game. A step's goal counts once it merged (its summary
+    says so): killed before, its winning save isn't in the run yet, and the run's next start merges it (chain.py)."""
+    folder = RUNS / run
+    if not (folder / "goal.steps").exists():
+        return False
+    summary = folder / "step.json"
+    return folder.name[0] != "s" or (summary.exists() and bool((json.loads(summary.read_text()) or {}).get("goal")))
 
 
 def beaten_in(name):
     """The run's chunk or step folder that beat the game, if one did (a restarted run mustn't go on past it)."""
-    return next((path.parent for path in sorted((RUNS / name).glob("*/goal.steps"))), None)
+    return next((path.parent for path in sorted((RUNS / name).glob("*/goal.steps")) if passed_goal(path.parent)), None)
 
 
 def report(code, name):
