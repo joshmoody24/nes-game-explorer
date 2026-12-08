@@ -350,6 +350,7 @@ def fold(folded, place, visit):
 
 
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
+WORKERS = 18  # worker processes when --workers isn't given
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
 # Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
 # weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
@@ -1051,7 +1052,7 @@ def parse_arguments(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--minutes", type=float, default=4)
-    parser.add_argument("--workers", type=int, default=18)
+    parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")

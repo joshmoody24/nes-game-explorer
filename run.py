@@ -153,14 +153,26 @@ def chain_step(code, name, run_id, chunk, folder, generation):
     return chain_step_finished(chain_step_started(code, name, run_id, chunk, folder, generation), folder)
 
 
-def check_workers(settings):
-    """The chunk's and the chain step's workers run at once: together they must fit the machine's cores."""
+def check_workers(settings, cgroup):
+    """The chunk's and the chain step's workers run at once: together they must fit the cores this run may use."""
+    from go_explore import WORKERS
     flags = settings["flags"]
-    main = int(flags[flags.index("--workers") + 1]) if "--workers" in flags else 18  # go_explore's default
+    main = int(flags[flags.index("--workers") + 1]) if "--workers" in flags else WORKERS
     chain = int(settings.get("chain_workers", 16))
-    if main + chain > os.cpu_count():
-        sys.exit(f"the chunk's {main} workers and the chain's {chain} run side by side: over this machine's {os.cpu_count()} cores; "
+    if main + chain > (cores := usable_cores(cgroup)):
+        sys.exit(f"the chunk's {main} workers and the chain's {chain} run side by side: over the {cores} cores this run may use; "
                  f"lower --workers or chain_workers in the settings")
+
+
+def usable_cores(cgroup):
+    """Cores this process may run on (its CPU affinity), fewer if its cgroup or a parent's cpu.max caps the time."""
+    cores = len(os.sched_getaffinity(0))
+    while cgroup != cgroup.parent:
+        limit = cgroup / "cpu.max"
+        if limit.exists() and (quota := limit.read_text().split())[0] != "max":
+            cores = min(cores, int(quota[0]) // int(quota[1]))
+        cgroup = cgroup.parent
+    return cores
 
 
 def discoveries(run_id, count_records, chunks):
@@ -400,7 +412,7 @@ def run(name):
         shutil.rmtree(RUNS / folder, ignore_errors=True)  # what a crash left of this chunk
         beside = None
         if not focused and not watch.tight:  # the chain's step runs beside the chunk (each its own long-lived explorer)
-            check_workers(settings)
+            check_workers(settings, watch.cgroup)
             noted_code(run_id, chunk + 1, sha)
             beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)

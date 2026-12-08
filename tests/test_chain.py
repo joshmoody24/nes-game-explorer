@@ -727,3 +727,15 @@ def test_run_py_starts_only_in_a_memory_capped_scope(tmp_path):
     (scope.parent / "memory.max").write_text(f"{44 * 2**30}\n")
     assert run_py.memory_cap(scope) == 44 * 2**30 and run_py.unsafe_scope(scope, ram=64e9) is None
     assert run_py.unsafe_scope(scope, ram=32e9)  # a cap above the machine's memory caps nothing
+
+
+def test_side_by_side_workers_fit_the_cores_the_run_may_use(tmp_path):
+    import run as run_py
+    scope = tmp_path / "run-1.scope"
+    scope.mkdir()
+    assert run_py.usable_cores(scope) == len(os.sched_getaffinity(0))
+    (scope / "cpu.max").write_text("400000 100000\n")  # 4 cores' time
+    assert run_py.usable_cores(scope) == min(4, len(os.sched_getaffinity(0)))
+    with pytest.raises(SystemExit):
+        run_py.check_workers({"flags": ["--workers", "3"], "chain_workers": 2}, scope)
+    run_py.check_workers({"flags": ["--workers", "1"], "chain_workers": 1}, scope)
