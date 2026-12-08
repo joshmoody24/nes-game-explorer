@@ -3813,3 +3813,42 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   added visits cost under 400 bytes each (was 816); peak of all processes 11.6 GB on a 440K-row archive; with no depth
   filter, missiles split Kraid's screen into many counter places (4a5c87c); `test_a_chunk_is_rebuilt_exactly` fails
   about 2 runs in 4 at 18aa052 (compaction 3,032 saves vs rebuild 3,033), fix in progress on `fix-rebuild`.
+||||||| parent of 7dacab1 (Findings: unusual-room filter for pushable counters, offline (and why it was partly circular) + first 4 race seeds)
+- **Unusual-room filter for pushable counters, offline + first 4 race seeds (Dec 7 night; branch unusual-rooms
+  4a5c87c on chain-v4 02ff1d2, flag --unusual-rooms with --deep-counters; interim, 8 seeds planned).** Josh's idea:
+  keep a deep counter only in a room whose looks are rare in the run's own archive, and drop DEPTH = 20.
+  - Offline on the 16 deep race DBs (unit, /tmp/upf/rarity.py): a screen's score = its sprite looks (graphic +
+    palette) that no other screen shows, from the run's own saves up to each counter's pick (200 saves per screen).
+    Kraid's screen (0,0) was the top screen in 16/16 runs, at the pick and at the end. Junk in other screens: 17 of
+    19 dropped at the pick, 19/19 at the end (the 2 early ones flip once more screens are seen). Not dropped: junk in
+    Kraid's own screen ($02E3 = 739 in 7 runs, 675/687 in seed 5, 727 in seed 10), and Kraid's HP seen from the next
+    screen (1,0) is dropped too. With 40 saves per screen Kraid's screen was top only about half the time.
+  - **That offline result was partly circular.** In the 16 PLAIN race DBs (no split; /tmp/upf/plainrooms.py) Kraid's
+    screen is top at 1M frames in 15/16 runs, at 2M 13/16, at 5M 6/16, at 10M 2/16, at 30M 6/16: its unique looks
+    fade (82 -> 4 in seed 1) as the next screen, which also shows Kraid, and the others fill in. In the deep runs it
+    stayed on top because the HP split packed it with saves. So the filter holds only if Kraid's counter is picked
+    early; then it feeds itself. Three other scores were tried offline and were worse on the deep DBs: mean unique
+    looks per save (Kraid top 0/16 at the pick), share-weighted looks (13/16, near ties), ignoring neighbouring
+    screens (9/16; on plain DBs 1/16 at 10M). The archive here is tiny (5-10 screens of one area), a harsh test: in
+    the 45 Brinstar + Kraid cache rooms Kraid's room is #1 by unique looks (20).
+  - Red door: fails the room filter. Among those 45 cache rooms its room (0,5,8) is #27 with 0 unique looks; an
+    odd-colour score (rooms showing the graphic / rooms showing that colouring) puts it #21, but no cache save there
+    has the door on screen, so odd colour is untested. gen16's saves could not be read from the unit's facts file
+    (0 rows for runs 483/484), so there was no full-run archive to check either on.
+  - Build: the review gathers every kept save's sprite looks per screen; counters count only in the top screen
+    (re-decided at every probe), no depth filter; hoarded bytes are never counters (without DEPTH, missiles 15 -> 13
+    split Kraid's screen 16 ways in the first seed-1 run, which is set aside); while the probe queue is empty the
+    top screen is probed again until it shows a counter. 105 tests pass, refcheck unchanged (404 saves).
+  - Race, thinkpad, honest Kraid save, 12 workers, 30M frames (~4.5 min), every run on 4a5c87c, seeds 1-4, scored
+    as the mechanism check (live = death frames removed). Lowest live Kraid HP: unusual 0, 69, 0, 33 (mean 25.5);
+    plain 56, 57, 44, 33 (47.5); deep 0, 43, 5, 36 (21). Per-try lowest HP at 5 / 10 / 30M: unusual 50/17/0,
+    70/70/69, 56/9/0, 76/57/33; plain 55/7/7, 57/57/49, 27/19/19, 30/12/12; deep 25/3/0, 61/61/43, 15/14/0,
+    55/45/31. Kills: unusual 2 (24.0M, 12.2M), plain 0, deep 2 (10.3M, 29.8M). Front area (mean best energy at
+    HP <= h): 114 / 103 / 107. Nothing here is significant at 4 seeds.
+  - The unusual arm is two-faced, as the plain-DB check predicts. Seeds 1 and 3: Kraid's HP picked in his screen by
+    ~2M, 86-89% of tries start in his room, kill, and the best fronts of the race (area 166 and 160; 59 energy at
+    HP <= 20). Seed 2: the first probe of Kraid's screen found no counter, by 2M the screen had 1 unique look and
+    screen (2,0) took over with two junk counters (an enemy's HP 16 -> 7, which DEPTH would have dropped, and 1021);
+    88% of tries started there, 4% in Kraid's room, HP stuck at 69: worse than plain. Seed 4: no counter at the
+    end, 9% of tries in Kraid's room, HP 33. The deep arm on chain-v4 has junk counters in 4/4 runs (missiles 4217
+    among them in seed 1), 4-90% of tries in junk-split rooms.
