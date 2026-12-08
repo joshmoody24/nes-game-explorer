@@ -7,6 +7,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 """
 
 import dataclasses
+from collections import deque
 import json
 import cProfile
 import functools
@@ -771,7 +772,10 @@ class Explorers:
         self.count = count
         self.keep_more = settings.keep_more
         shared_places.remove_orphans(SNAPSHOTS)
-        self._snapshot, self._stale, self._snapshots_written, self._unshared = None, True, 0, [False] * count
+        self._snapshots, self._stale, self._unshared = {}, True, [False] * count  # snapshot number -> path
+        # Per worker: the snapshot it holds, and the one it will hold after each task it was sent. A snapshot goes once
+        # every worker holds a newer one: a worker still starting up may not have opened the one before.
+        self._holding, self._after_task = [0] * count, [deque() for _ in range(count)]
 
     def relearned(self, keep_more):
         """Workers hoard keep_more from their next task on, with a snapshot of the main process's rebuilt log."""
@@ -780,10 +784,8 @@ class Explorers:
 
     def _share(self, updates):
         """The log so far as the workers' shared snapshot: each takes it with its next task, then only what follows."""
-        if self._snapshot:
-            shared_places.remove(self._snapshot)
-        self._snapshots_written += 1
-        self._snapshot = shared_places.write(updates, f"{SNAPSHOTS}-{os.getpid()}-{id(self)}-{self._snapshots_written}")
+        number = max(self._snapshots, default=0) + 1
+        self._snapshots[number] = shared_places.write(updates, f"{SNAPSHOTS}-{os.getpid()}-{id(self)}-{number}")
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._stale = [True] * self.count, False
 
@@ -794,8 +796,11 @@ class Explorers:
         """
         if self._stale:
             self._share(updates)
-        snapshot = self._snapshot if self._unshared[worker_index] else None
+        newest = max(self._snapshots)
+        snapshot = self._snapshots[newest] if self._unshared[worker_index] else None
         self._unshared[worker_index] = False
+        queued = self._after_task[worker_index]
+        queued.append(newest if snapshot else queued[-1] if queued else self._holding[worker_index])
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
@@ -804,10 +809,18 @@ class Explorers:
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
+    def _done(self, worker_index):
+        self._holding[worker_index] = self._after_task[worker_index].popleft()
+        for number in [n for n in self._snapshots if n < min(self._holding)]:
+            shared_places.remove(self._snapshots.pop(number))
+
     def finished(self):
         """Blocks until at least one worker is done. Returns [(worker index, Segment)]."""
         ready = wait(self._connections)
-        return [(self._connections.index(connection), connection.recv()) for connection in ready]
+        results = [(self._connections.index(connection), connection.recv()) for connection in ready]
+        for worker_index, _ in results:
+            self._done(worker_index)
+        return results
 
     def close(self):
         """Ends the workers at once: their unfinished tries are thrown away, and waiting for each to finish cost
@@ -816,5 +829,5 @@ class Explorers:
             process.terminate()
         for process in self._processes:
             process.join()
-        if self._snapshot:
-            shared_places.remove(self._snapshot)
+        for path in self._snapshots.values():
+            shared_places.remove(path)
