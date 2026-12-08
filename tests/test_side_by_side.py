@@ -130,7 +130,9 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
                 places = [p for p, in c.execute(f"SELECT place FROM saves WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (archive, *adopted))]
                 assert not held & set(places) and len(set(places)) == len(places), "adopted a place the archive held"
                 assert all("'items'" in p for p in places)  # places carry item sets
-        assert set(Path("/dev/shm").glob("explorer-known-*")) <= snapshots_before
+        # Another run on this machine may own a live snapshot: a leftover is a new one whose process is gone.
+        left = {s for s in set(Path("/dev/shm").glob("explorer-known-*")) - snapshots_before if not Path("/proc", s.name.split("-")[2]).exists()}
+        assert not left
         unchecked = [what for missed, what in ((not quiet, "a write landed between the last compaction and the kill: the restart's rebuild wasn't held to it"),
                                                (not adoptions, f"none of the {len(steps)} chain steps adopted a save: adoption wasn't checked")) if missed]
         if unchecked:
