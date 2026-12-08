@@ -3933,3 +3933,27 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the rooms" with 4 rooms probed); the re-probe check skips hoarded bytes; restart with split places untested; more
   Metroid-tuned numbers remain in pushable.py (`SEEDS, STEPS`, `SAVES_PER_ROOM`, `REVIEW_EVERY`, `BUDGET`,
   `YOURS_ROOMS`, `STICKY`, thresholds). Not merged.
+
+- **gen17 first leg, chain fixes, memory fix (Dec 8, ~03:00 MST; chain-v4 015a602).** gen17 on 9417ef7 stopped itself
+  on memory after ~2 h 45 min (peaks 11.0, 15.2, 22.1, 28.3, 28.9, 29.7, 33.4, 32.7, 35.3, 36.3, 38.8 GB; projected
+  41.3) and `tools/supervise` read the stop as finished. Rooms per chunk 68, 111, 114, 116, 116, 118, then 153 with
+  bombs in chunk 6 (gen16: bombs in its 6th chunk, 206 rooms after): no clear gain or loss from item sets up to bombs;
+  no boss reached. Live saves reached 831K against `--keep-saves 600000` (the cap bounds saves keeping states, not
+  live saves). **Memory cause found** (branch main-memory): each packed state held the zstd compressor's worst-case
+  buffer, 21 KB where the state is 0.6 KB (`sys.getsizeof` reports 0.6; tracemalloc by line showed 21,226 bytes), and
+  each row kept its own supplies tuple (2.1 KB at 68 hoarded bytes; 12% of rows had supplies no other row had). Fix:
+  copy the packed state out of the buffer (states.py); `hoard.shared` gives one tuple per distinct supply values, used
+  by main process and workers. Real chunk at the Kraid save: main-process growth 9.4 -> 2.0-3.0 KB per row; stub test
+  5,521 -> 2,098 bytes per row (new `tests/test_main_memory.py`). Estimate for a gen17-size run, not yet measured:
+  peak ~15 GB (was 29). Guard: growth compared between cycles of one kind; tight is sticky per process; limits are
+  0.9 and 0.68 of the scope's cap; a memory stop exits 4 and the supervisor restarts it. **Chain fixes** (branch
+  chain-fixes, each with a test that failed first): a run's item list is its own plus its parent run's
+  (`go_explore.items_with`); one place reader `places.read` projects for rebuild, compaction and chain bookkeeping; a
+  redo after a kill merges the already-written chunk instead of exploring it again; `discard` runs only when the chunk
+  was never written; a served chunk asserts nothing was added past `next_row`; a record-only room no longer takes a map
+  room's slot after a byte leaves the item list (found by the tightened random test). Random test: join kinds take
+  turns and must occur in >=10 of 20 seeds; the visits test expects failure only for the known causes. Merged suite 148
+  passed, crash test 4 of 4 (it failed 1 of 6 on main-memory alone, cause not captured), refcheck unchanged. gen17
+  resumed on 015a602 from its last complete chunk with gen16's save caps. Seen while stopping: killing run.py leaves
+  its long-lived explorers running (orphans), to fix. Open: a kill in a chain's first step orphans its archive; the
+  chain's "seen outside pickups" bytes don't reach the main run; gen17's existing chain archive keeps old spellings.
