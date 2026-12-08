@@ -3659,3 +3659,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Periodic review is half-built (nothing re-checks given-up places or counters). (4) Side-by-side guards: WAL size,
   /dev/shm orphans per chunk, joint memory caps, memory-vs-rebuild test after a concurrent chain step, shared_places
   key with longer places (sent to the speed agent). Acting on 1, 3 (junk probe), 4; mainline decision goes to Josh.
+- **Does "changes while idle" clean pushable's junk counters? Mostly no (Dec 7, offline).** From the 16 deep
+  races' own saves (3 per counter room, /tmp/pr-deep-*.sqlite) and from start saves, no buttons for 80K frames,
+  every byte checked per frame and at give-up's 1000-frame sampling (2K / 10K / 80K gave the same sets: whatever moves
+  idle moves in the first few hundred frames). Kept as wanted: Kraid HP $040B and the red door counter $039F never
+  change idle from kraid-honest.state, carried-to-door.state or the race start. But 1035 did change idle in 8 of 90
+  live saves in Kraid's two screens (frames 3-476, likely shots in flight), so an "any save moved it" rule per room
+  would drop Kraid's HP. Junk caught while Samus is alive: 105, 148 (start only), 528, 573, 617, 747; not caught:
+  739 and 727 on Kraid's screen (picked in 8 of 16 races), 675, 677, 683, 687, 695, 709, 715, 731, 741, 1217. Idling in
+  Kraid's room kills Samus in ~100 frames (46 of 48 saves), and the game-over clears object slots 675-747, so a probe
+  that runs through death (changed_while_idle as written) does flag those, from kraid-honest.state: all of 675-747
+  plus 105, 528, 573, 617, not 148 or 1217, not 1035 or $039F. That's a death side effect, not "a clock": the
+  remaining junk sits still while nobody plays. Verdict: one idle filter doesn't clean pushable's junk (honest version
+  removes about a quarter; the through-death version cleans 7 of 14 junk races and only by accident). Script:
+  unit /tmp/idlejunk/probe.py.
