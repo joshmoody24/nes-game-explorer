@@ -359,6 +359,16 @@ class Step:
         log.parent.mkdir(parents=True, exist_ok=True)
         return served.run(f"{self.folder.split('/')[0]}/chain", command, self.code, str(log))
 
+    def discard(self, archive, first_row, frames_before):
+        """What a failed or killed try of this step wrote to the archive: its saves from first_row on (seeds, adopted,
+        found) with what refers to them, its tries, and the anchors it adopted after frames_before."""
+        c = self.connection
+        with c:
+            for table in ("saves", "states", "labels", "floors", "retirements", "acquisitions"):
+                c.execute(f"DELETE FROM {table} WHERE run = ? AND row >= ?", (archive, first_row))
+            c.execute("DELETE FROM tries WHERE run = ? AND chunk = ?", (archive, self.chunk))
+            c.execute("DELETE FROM anchors WHERE run = ? AND at_frames > ?", (archive, frames_before))
+
     def joined(self, source, frames, row):
         """An archive save as the run's save row, with its whole route and its state: (saves row, states row, labels row)."""
         from explorers import sprite_look
@@ -397,6 +407,11 @@ class Step:
         if state.archive is not None and state.hold != hold:
             with c:
                 self.haul_changed(archive, state.hold, hold)
+        # A killed try of this step (run.py killed before it merged) left its seeds and maybe its archive's chunk.
+        if (left := c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, self.chunk)).fetchone()[0]) is not None:
+            before = c.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ? AND chunk < ?",
+                               (archive, self.chunk)).fetchone()[0]
+            self.discard(archive, left, before)
         last = json.loads((c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone() or ["{}"])[0])
         scanned_before = last.get("scanned places", -1)
         adopted, scanned = adoptable(c, self.run, archive, haul, scanned_before)
@@ -413,11 +428,7 @@ class Step:
         with c:
             self.seed(archive, seed_rows, first_new, hold)
         if not self.explore(archive, hold, first_new):
-            with c:  # the seeds go in again with the retry, and whatever the crashed resume wrote goes
-                for table in ("saves", "states", "labels", "floors", "retirements", "acquisitions"):
-                    c.execute(f"DELETE FROM {table} WHERE run = ? AND row >= ?", (archive, first_new))
-                c.execute("DELETE FROM tries WHERE run = ? AND chunk = ?", (archive, self.chunk))
-                c.execute("DELETE FROM anchors WHERE run = ? AND at_frames > ?", (archive, frames_before))
+            self.discard(archive, first_new, frames_before)  # the seeds go in again with the retry
             return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         self.merge_when()
