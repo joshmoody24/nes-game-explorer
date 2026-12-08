@@ -4444,3 +4444,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a route the full run never carried it on (same lesson as the "fresh short layer from the frontier" results of
   November); health and missiles still travel in separate lineages; nine minutes is not enough to reach the door
   healthy. The agent's hand ladders and its row-21 route list misled twice and are not evidence.
+
+- **Continuing the small archive walks health to Kraid's door; fresh layers do worse; missiles still don't join
+  health (Dec 8, 14:11 MST unit clock; arrival-wall 6bfa5fd; from seed 2's archive at 167M frames, 10 workers per
+  arm).** (A) the same archive resumed for three more legs; (B) a new archive each leg seeded from every save at a
+  map place new in the previous leg (a random 2,000 when more; a "richest by spendables" rule was dropped because it
+  picked 39 of 40 seeds inside the acid branch). A, after legs 1-3 (254M, 336M, 430M frames in total): furthest cells
+  with 100+ energy (26,8)-(26,9) at 119; then (27,8), (27,9), (28,9) at 119-124; then (27,9) 139 and (28,9) 124; best
+  energy at the door 18, 28, 53; Kraid's room entered at 236M frames (first with 9 energy), best energy inside 9, 28,
+  33; lowest Kraid HP 91, 88, 87; 2,485 saves in his room by the end with at most 2 missiles; no kill. B (93-99M
+  frames per layer): furthest 100+ cells (26,7)/(24,7), (27,7)/(24,5), (27,7) 104; door best 18, 13, 11; never
+  entered Kraid's room. A ends at 705K live saves with 13-19% of tries from the newest tenth of places; B about 220K
+  per layer with 5-6%. Missiles at A's end: healthy saves outside the tank branch hold 0-4 (10 hold 5, all at
+  (24,7)); at the door 1,472 saves hold 5+ missiles and none is healthy; the 4,094 saves with both are almost all
+  still inside the acid branch. Reading: from these seeds health needed about 340M frames (about half an hour of the
+  unit) to stand beside the door, something gen17 did not do in 11 hours inside its 1M-save archive; restarting
+  layers throws away what the archive learned; the missing piece is 5 missiles on a healthy save. A's third leg hit
+  the 10-minute cap while resuming 1.2M saves and was rerun shorter.
