@@ -190,3 +190,20 @@ def test_a_steps_goal_counts_once_it_merged(tmp_path, monkeypatch):
     assert not run.passed_goal("test-run/c04")
     (chunk / "goal.steps").write_bytes(b"\x01")
     assert run.passed_goal("test-run/c04") and run.beaten_in("test-run") == chunk
+
+
+def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_path, monkeypatch):
+    """discoveries read places as the facts spell them: after a junk byte left the item list, every room found again
+    counted as new, and the stall flag and the generation follow that count."""
+    import facts
+    from test_chain_step import JUNK, World, place
+    world = World(facts.connect(tmp_path / "facts.sqlite"))  # row 1: room 1, spelled holding the junk byte
+    monkeypatch.setattr(run, "connect", lambda: world.c)
+    world.junk_leaves_the_item_list()
+    world.found(world.run, 2, [(place(1, 32), 0, None), (place(7, 0), 0, None)])  # room 1 again, spelled without it; a new room
+    found = run.discoveries(world.run, False, [2]) - run.discoveries(world.run, False, range(2))
+    assert found == {("room", 7, 0, ("items",))}
+    record = repr(("record", ("room", 1, 0, ("items", (JUNK, 1))), 1035, 7))
+    world.found(world.run, 4, [(record, 0, None)])
+    world.found(world.run, 6, [(repr(("record", ("room", 1, 0, ("items",)), 1035, 7)), 0, None)])  # the same record
+    assert run.discoveries(world.run, True, [6]) == run.discoveries(world.run, True, [4]) == {("record", ("room", 1, 0, ("items",)), 1035, 7)}

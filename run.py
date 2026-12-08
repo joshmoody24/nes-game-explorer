@@ -189,12 +189,15 @@ def usable_cores(cgroup):
 
 
 def discoveries(run_id, count_records, chunks):
-    """What chunks found: rooms, and with count_records each record too."""
-    import ast
-    from places import is_record, room_of, with_items
+    """What chunks found: rooms, and with count_records each record too, as the run holds them now (places.read: spelled
+    as found, a room found again after a byte left the item list counted as new)."""
+    from go_explore import item_list
+    from places import is_record, read, room_of
+    connection = connect()
+    items = item_list(connection, run_id)
     marks = ",".join("?" * len(chunks))
-    places = (with_items(ast.literal_eval(p)) for p, in connect().execute(f"SELECT place FROM saves WHERE run = ? AND chunk IN ({marks})", (run_id, *chunks)))
-    return {tuple(p[:4]) if count_records and is_record(p) else room_of(p) for p in places if p is not None}
+    places = (read(p, items) for p, in connection.execute(f"SELECT DISTINCT place FROM saves WHERE run = ? AND chunk IN ({marks})", (run_id, *chunks)))
+    return {tuple(p[:4]) if count_records and is_record(p) else room_of(p) for p in places}
 
 
 def passed_goal(run):
