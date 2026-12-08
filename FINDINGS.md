@@ -4255,3 +4255,21 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   per try at 0-10 energy against 0.16 at 100+), so survival weighting loses more finds than it frees tries: not worth
   building. Reading: the lever is one lineage holding bombs and health at (14,6), i.e. carrying health across a long
   walk.
+
+- **Crash-test failure explained; chain-v4 moved to 8a321ed (Dec 8, 07:31 MST unit clock).** The intermittent failure
+  of tests/test_side_by_side.py (rebuild 1,999 saves vs compaction 1,995; 1 fail in 7 natural runs on review-merge)
+  was the test's "quiet" check, not the invariant: it looked for writes up to the kill, not up to the rebuild. When the
+  haul byte (263) drops off the hoard list for a while, the chain steps beside two chunks have nothing to do and write
+  no row; after the kill run.py restarts at that empty step slot and runs it before the main explorer resumes, the
+  byte is back, the step merges its saves, and the rebuild includes them (caught run: 2,459 vs 2,465, the extra rows
+  4280-4285 all chain-joined). A debug rebuild at every compaction matched 70 of 71 times. Possible since 3139172 (side
+  by side, Dec 7), not from the memory work; a forced trigger fails on c6675d3 too. The one mismatch was a real bug in
+  chain.py (since 963fc76): a later slot's redo deleted "its killed seeds and every row after", wiping an earlier
+  step's finds while the chain explorer still held them, so its next chunk crashed on a missing state and run.py
+  exited. Fixed: whichever step runs first discards a killed try's seeds, with an assert if stale rows sit under other
+  rows; new deterministic test in tests/test_chain_step.py that fails before the fix. The crash test's quiet now runs
+  up to the rebuild, a failed comparison names the differing saves, and it fails if the restarted run.py died. Not
+  verified: that the first 1,995 vs 1,999 failure was this mechanism (it fits: four joined rows); one passing run
+  logged "the archive's resume crashed" (likely stopping run.py while the chain explorer starts; unconfirmed). Merged
+  with the six review fixes: suite 162 passed (crash test included, no skips), refcheck unchanged. Branch possessions
+  (a473c57: `--possessions` = log rule only; `--doubling` separate, off) is next to rebase and merge.
