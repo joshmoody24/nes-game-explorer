@@ -4399,3 +4399,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   carries 10 or more, and Kraid's door needs 5 again. One lineage traced: walks in from a respawn with 30 energy,
   picks up the second tank at (22,9) (299), falls to 199 within 1M frames, then gains missiles 0 -> 2 -> 4 -> 6 from
   enemy drops; the refill is the tank pickup itself.
+
+- **chain-v4 moved to af8d105 (Dec 8, 11:59 MST unit clock): second round of review fixes.** Each confirmed with a test
+  that failed first. A win is read from the facts (`facts.beaten_rows`, a save at the BEATEN place) for chunks and
+  steps alike, and `chain.step` merges an explored, unmerged chunk before any "nothing to run" (a step that beat the
+  game and was killed could be lost two ways); the later merge no longer counts an earlier slot's rows as its own.
+  The memory-stop loop: state.json keeps the chunk of the last memory stop and "stuck" means at most one main chunk
+  since then (exit 5, not restarted); a tight start prints how to clear it; a larger cap clears it; tight also ends
+  by itself when the last chunk-alone peak plus the last step-alone peak stays under 0.5 of the cap for 4 cycles
+  (entry stays at 0.68), one log line each way. `kill_leftovers` only touches processes whose working directory is
+  this repo's runs/<name>/code (it killed a same-named run's explorers in another checkout). The stall flag fires on
+  a chunk that finds nothing or on two declines in a row. gen17's facts checked: the new chain assert would not have
+  fired. Full suite on the unit 238 passed, 17 xfailed; refcheck unchanged. Unverified: the extra scan of a run's
+  saves per boundary was not timed at gen17 size; `tools/stop` has still never stopped a live run (its first real
+  use, on gen17's pinned older code, failed).
