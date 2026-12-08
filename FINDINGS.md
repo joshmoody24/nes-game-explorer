@@ -4158,3 +4158,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   `places.read`. Refcheck unchanged; 160 tests passed on 2 cores; the crash test is being run on the thinkpad before
   the merge. Not changed: the "stall" flag (fires when a chunk finds fewer than the previous one; with counts of
   60-120K that is mostly noise; options: need two declines in a row, a real drop, or a running average).
+
+- **Possessions: gate passed, near-missiles race shows no difference, review findings fixed (Dec 8, ~09:00 MST; branch
+  possessions 9602d84).** Gate (chunked run.py from near-missiles, chain beside chunks, kill -9 after a compaction,
+  restart; 2 seeds per arm): main run and chain agree on the item list (`4218 step 5`) where flag-off disagrees (the
+  chain keeps junk 2029-2031); item sets as spelled 20 and 23, after projection 3 and 3; rebuild equals compaction in
+  all 4 runs; no assert. Its "rooms lower with the flag" (29, 29 vs 34, 35) was noise: the 8-seed race from the same
+  save (7 minutes each) gives map cells 29.5 vs 29.5 (median), map places 3,327 vs 3,327, second missile pack 6/8 vs
+  5/8, new places per try 0.60 vs 0.59, chain rooms joined 57.5 vs 54, tries from dominated sets 50% vs 46%. No run
+  reached a third pack, so doubling never fired and the race tests the log rule only. "Fewer new places = less credit"
+  is not seen; one real, untested mechanism: a chain step's "new rooms" count includes item sets, so duplicate
+  spellings pad it, and with patience 3 one flag-on chain would have ended at step 4. The 6 gen17 map cells the
+  doubling rule puts at risk are all in Kraid's area, first reached by 15-missile saves: (x1,y20), (x1,y28), (x4,y27),
+  (x8,y21), (x9,y21), (x10,y21) (Kraid's room is (x8,y29)). Review fixes: a log entry must start where an earlier
+  entry ended or at the start value (the reviewer's "every value an entry" would un-detect gen17's real log, whose
+  pointer jumps 14 -> 18); the choice is stored in the run's settings in the facts, not an env var; a chain uses its
+  parent's counter step; the 1, 2, 3 flag limit is documented; `ItemList` is a tuple. Suite 189 passed; refcheck
+  unchanged. Seed 89's failure in `test_live_equals_rebuilt` was a test artifact (its join stored supplies its state
+  didn't hold), fixed; seeds 0-199 pass. Reading: the log rule is safe and removes duplicate sets; its gain is only
+  measured offline (18% of tries on gen17); the doubling half is unproven and its risk sits in Kraid's area.
