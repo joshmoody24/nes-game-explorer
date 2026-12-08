@@ -116,7 +116,7 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         assert not quiet or resumed and resumed.groups() == compacted, (compacted, resumed and resumed.groups())  # the rebuild is the served archive
         steps = [json.loads(m) for m in re.findall(r"chain step \d+: (\{.*)", log.read_text())]
         assert steps, "no chain step ran"  # adoption needs the run to keep hoarding the haul's byte: checked when it happens
-        for step in steps:
+        for step in (step for step in steps if not step["merged a killed try's chunk"]):  # that try's seeds aren't known any more
             chunk = c.execute("SELECT chunk FROM chain_steps WHERE run = ? AND step = ?", (run, step["step"])).fetchone()[0]
             rows = [row for row, in c.execute("SELECT row FROM saves WHERE run = ? AND chunk = ? AND parent IS NULL ORDER BY row", (archive, chunk))]
             seeds = len(set(step["seeded"].values()))

@@ -374,6 +374,10 @@ class Step:
         log.parent.mkdir(parents=True, exist_ok=True)
         return served.run(f"{self.folder.split('/')[0]}/chain", command, self.code, str(log))
 
+    def explored(self, archive):
+        """Whether the archive's chunk of this step is written: a chunk's facts go in at once, tries included (journal.py)."""
+        return self.connection.execute("SELECT 1 FROM tries WHERE run = ? AND chunk = ? LIMIT 1", (archive, self.chunk)).fetchone() is not None
+
     def discard(self, archive, first_row, frames_before):
         """What a failed or killed try of this step wrote to the archive: its saves from first_row on (seeds, adopted,
         found) with what refers to them, its tries, and the anchors it adopted after frames_before."""
@@ -422,29 +426,36 @@ class Step:
         if state.archive is not None and state.hold != hold:
             with c:
                 self.haul_changed(archive, state.hold, hold)
-        # A killed try of this step (run.py killed before it merged) left its seeds and maybe its archive's chunk.
-        if (left := c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, self.chunk)).fetchone()[0]) is not None:
-            before = c.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ? AND chunk < ?",
-                               (archive, self.chunk)).fetchone()[0]
-            self.discard(archive, left, before)
         last = json.loads((c.execute("SELECT heads FROM chain_steps WHERE run = ? ORDER BY rowid DESC LIMIT 1", (self.run,)).fetchone() or ["{}"])[0])
         scanned_before = last.get("scanned places", -1)
-        adopted, scanned = adoptable(c, self.run, archive, haul, scanned_before)
+        frames_before = c.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ? AND chunk < ?",
+                                  (archive, self.chunk)).fetchone()[0]
+        # A try of this step killed while it waited to merge (run.py gone) left its archive's chunk whole. That can't be
+        # undone: the saves its finds beat are retired and their states gone (undone by rows, their places had no live
+        # save and stayed known). So the chunk isn't explored again: it merges now. What only the killed try knew is
+        # lost: its seeds (its pickups go in again with the next step, the run's saves it looked at are looked at
+        # again) and the archive's tally from before the chunk (the chunk's counts don't join the run's).
+        resumed = self.explored(archive)
+        if not resumed and (left := c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, self.chunk)).fetchone()[0]) is not None:
+            self.discard(archive, left, frames_before)  # the seeds of a try killed before its chunk was written
+        first_new = c.execute("SELECT coalesce((SELECT min(row) FROM saves WHERE run = :run AND chunk = :chunk), "
+                              "(SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = :run))", {"run": archive, "chunk": self.chunk}).fetchone()[0]
         archive_tally = facts.tally(c, archive)
-        first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
-        frames_before = facts.frames_so_far(c, archive)
-        seed_rows = list(dict.fromkeys([*seeds.values(), *adopted]))
-        with c:
-            self.seed(archive, seed_rows, first_new, hold)
-        if not self.explore(archive, hold, first_new):
-            self.discard(archive, first_new, frames_before)  # the seeds go in again with the retry
-            return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
+        seeded = {} if resumed else seeds
+        adopted, scanned = ([], scanned_before) if resumed else adoptable(c, self.run, archive, haul, scanned_before)
+        if not resumed:
+            with c:
+                self.seed(archive, list(dict.fromkeys([*seeds.values(), *adopted])), first_new, hold)
+            if not self.explore(archive, hold, first_new) and not self.explored(archive):
+                self.discard(archive, first_new, frames_before)  # the seeds go in again with the retry
+                return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         self.merge_when()
         self.hoarding_id, self.listed = facts.latest_hoarding(c, self.run)  # beside a chunk, the run may have relearned since
-        frames = json.loads(facts.run_row(c, archive)["outcome"])["chunk frames"]
+        frames = facts.frames_so_far(c, archive) - frames_before
         frames_at_end = facts.frames_so_far(c, self.run) + frames
-        found_from = first_new + len(seed_rows)
+        seed_rows = c.execute("SELECT count(*) FROM saves WHERE run = ? AND chunk = ? AND found_by IS NULL", (archive, self.chunk)).fetchone()[0]
+        found_from = first_new + seed_rows  # the seeds are the chunk's saves no try found
         new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ?", (archive, found_from)))
         items = item_list(c, archive)
         noted_rooms, noted_cells, noted_to = (last["rooms"], last["cells"], first_new) if "rooms" in last else ([], [], 0)  # none noted, once: every row's
@@ -486,11 +497,11 @@ class Step:
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", packed)
                 c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", label)
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
-            self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeds), scanned, (rooms_known, cells_known))
+            self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeded), scanned, (rooms_known, cells_known))
         areas = Counter(area for (area,) in c.execute(
             f"SELECT area FROM labels WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (self.run, *adopted))) if adopted else {}
-        return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "adopted per area": dict(areas),
-                "pickups waiting": waiting,
+        return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeded, "adopted": len(adopted), "adopted per area": dict(areas),
+                "pickups waiting": waiting, "merged a killed try's chunk": resumed,
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
                 "quiet because": None if len(new_rooms) >= GAME.quiet_rooms else f"{len(new_rooms)} rooms new to the archive, under {GAME.quiet_rooms}",

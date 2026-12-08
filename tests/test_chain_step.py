@@ -56,7 +56,8 @@ class World:
                                    [(self.run, JUNK, 1, None), (self.run, MISSILES, 5, 1)])
             connection.executemany("INSERT INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, ?)",
                                    [(self.run, 7, "(0, 0)", 0), (self.run, 8, "(256, 0)", 5_000), (self.run, 9, "(512, 0)", 9_000)])
-        self.found(self.run, 0, [(place(0, 0), None, None), (place(1, 16, (JUNK, 1)), 0, None)], frames=10_000)
+        self.found(self.run, 0, [(place(0, 0), None, None)], frames=5_000, missiles=0)
+        self.found(self.run, 0, [(place(1, 16, (JUNK, 1)), 0, None)], frames=5_000)
 
     def found(self, run, chunk, finds, frames=1000, missiles=5):
         """What a chunk's journal writes in one transaction: its saves with their states and labels, the retirements of
@@ -127,3 +128,27 @@ def test_a_byte_leaving_the_item_list_makes_no_room_new_and_no_place_adoptable(w
     world.finds[3] = [(place(2, 33), 0, None)]  # a known room, spelled without it
     second = world.step(3)
     assert (second["adopted"], second["rooms new to the archive"], second["joined the run"], second["quiet"]) == (0, 0, 0, 1), second
+
+
+def killed():
+    raise Killed
+
+
+def test_a_step_killed_before_its_merge_merges_what_its_archive_found(world):
+    """Killed while it waited to merge, a step had written its archive's chunk: the saves its finds beat were retired,
+    their states deleted. The redo discarded the finds and kept the retirements: places without a live save, still known."""
+    world.finds[1] = [(place(room, 16 * room, (JUNK, 1)), 0, None) for room in (2, 3, 4)]
+    archive = world.step(1)["archive"]
+    world.found(world.run, 2, [(place(6, 96, (JUNK, 1)), 0, None)])  # the run's chunk: a save the step adopts
+    world.finds[3] = [(place(2, 32, (JUNK, 1)), 0, 1), (place(5, 80, (JUNK, 1)), 0, None)]  # a better visit of row 1's place; a new room
+    with pytest.raises(Killed):
+        world.step(3, merge_when=killed)
+    rows = world.c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone()
+    restarted = world.step(3)
+    assert world.explored == [1, 3]  # not explored again: the chunk's facts are whole
+    assert world.c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone() == rows
+    assert world.places_without_a_live_save(archive) == set()
+    assert (restarted["new saves"], restarted["rooms new to the archive"], restarted["joined the run"], restarted["frames"]) == (2, 1, 1, 1000), restarted
+    assert world.c.execute("SELECT step, new_rooms, pickups FROM chain_steps WHERE run = ? AND chunk = 3", (world.run,)).fetchall() == [(1, 1, "[]")]
+    following = world.step(5)
+    assert (following["adopted"], following["rooms new to the archive"]) == (0, 0), following  # the adopted save's place and room are the archive's
