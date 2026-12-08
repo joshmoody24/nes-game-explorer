@@ -38,7 +38,7 @@ def test_a_haul_is_the_ammo_pickups_gave():
 def test_a_step_joins_the_first_save_in_each_room_new_to_the_archive():
     places = {0: "('scroll', 1, -2, 17, -30)", 1: "('scroll', 1, -2, 18, -31)", 2: "('scroll', 2, -2, 40, -30)",
               3: "('record', ('room', 3, 0), 14, 112)", 4: "('scroll', 2, -2, 41, -30)"}
-    assert chain.first_in_new_rooms(chain.rooms([places[0]]), {row: p for row, p in places.items() if row}) == {("room", 2, -2): 2, ("room", 3, 0): 3}
+    assert chain.first_in_new_rooms(chain.rooms([places[0]]), {row: p for row, p in places.items() if row}) == {("room", 2, -2, ("items",)): 2, ("room", 3, 0, ("items",)): 3}  # old-style places hold the start's items
 
 
 def tally_with_gained(gained, size=4096):
