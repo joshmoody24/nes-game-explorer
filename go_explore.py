@@ -829,10 +829,14 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
     for place, count in old.record_rows.items():
         record_rows[projected(place, items)] += count
     record_rows.update(place for _, place in added if is_record(place))
+    # Rooms holding a map place keep their order. One holding only records has no place in it (a rebuild adds those
+    # last, as remembered); carried along, it took a map room's place once a byte leaving the item list merged the two.
+    mapped = {room_of(place) for place in old.folded if not is_record(place)}
     room_order, activity = {}, old.activity
     for room, found in old.room_order.items():
-        room_order.pop(projected_room(room, items), None)
-        room_order[projected_room(room, items)] = found
+        if room in mapped:
+            room_order.pop(projected_room(room, items), None)
+            room_order[projected_room(room, items)] = found
     for s, place in added:
         if s["replaces"] is None and not is_record(place):
             activity += 1
