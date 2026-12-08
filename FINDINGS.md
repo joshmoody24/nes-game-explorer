@@ -4332,3 +4332,25 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the full run never spends tries on its healthy bombs saves (0.035% of the chain's tries) and retires them; a hold on
   energy carries health about four times further but does not guarantee it on arrival. The auditor's one-line idea
   (fresh try count for a better arrival) would not help: those arrivals already have ~0 tries. Two seeds per arm.
+
+- **gen17 stopped (Dec 8, 11:37 MST unit clock) on Josh's word; audit of the energy-hold recommendation (11:39).**
+  gen17 final, ~11 h and 29 chunks from power-on (first leg 9417ef7, then 015a602): 252 real map rooms (gen16: 240),
+  Morph Ball, bombs, Long Beam, Ice Beam, 25 missile capacity and 1 tank on its furthest save, two tank spots found,
+  no boss; Kraid's room reached twice (10 and 15 energy), west Norfair found late by the chain. `tools/stop` failed
+  on its first real use (stopped nothing; `run.kill_leftovers` missing when run against the run's pinned 015a602
+  checkout); stopped by PID. Audit: (1) "the chain neglects and retires its healthy bombs saves" is the base rate: 87%
+  of all chain saves are never tried (healthy bombs 86%), 95.7% of a step's saves are retired (95.9%), ~60% at the
+  step boundary by the keep budget (~700K new saves for `chain_keep_saves` 150000) and 30-34% beaten by a better
+  arrival; healthy bombs saves are 2.7% of saves and get 2.8% of tries: attention is even, they are rare. (2) The
+  missile hold leaks: 49% of chain tries start from saves with under 5 missiles; ~74% of tries go to saves under 30
+  energy in chain and main. (3) Energy was left out of the haul on purpose (chain.py:7 limits it to ammo), and the
+  missile rule does not carry over: `chain.carried` takes the least a pickup gave, which for 263 would be 3; the
+  test's 16 was hand-picked; `kept_holding` passes any save that spent and then crossed a door. (4) My last test
+  used the wrong seeds: saves with bombs, >=5 missiles and >=100 energy exist (chain 46,176 since 06:49, 5,533 live,
+  3,330 inside Kraid's area at (22,9)-(22,11); main 2,586 there, 320 live); best energy with bombs and >=5 missiles
+  at (28,8) is 49-54, so the open stretch is (22,x) -> (28,8) -> the door. Acting: a 3-arm test from those seeds on
+  the unit, 4 seeds each: plain, `--hold 4217=5`, `--hold 263=16,4217=5`; refuted if hold-both doesn't beat plain
+  in 3 of 4 seeds or most kept saves sit below the hold. (5) The auditor's general reading: a "restock trip": a small
+  fresh archive seeded from the richest live saves near a poor frontier, keeping saves not much poorer than their
+  parent in whatever pickups give; the hold is only its keep-rule half with a hand-set number; the trip (where from,
+  where to, fresh attention) is the general part and covers missiles, Kraid health and Norfair alike.
