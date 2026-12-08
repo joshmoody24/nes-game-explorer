@@ -125,6 +125,7 @@ PROFILE = GameProfile(
     # 4 cost the archive 11% of its frames; 1 missed gen16's red door (first past it at 15.2M frames, none in 28M on a second seed); 2: first past at 2.0M
     door_probe_steps=2,
     idle_steps=30,  # a Metroid game over idled at once
+    clock_frames=80_000,  # the play clock's low byte ($687D) ticks every 256 frames: this long, it wraps and the byte above it changes
     quiet_changes=24,  # Metroid's freezes vs play
     frozen_diff=4,  # Metroid's freezes
     frozen_steps=4,

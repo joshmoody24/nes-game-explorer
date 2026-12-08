@@ -486,9 +486,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # An acquisition (an item, a tank): a byte new beside anything seen (brings) while the game ignores input (its jingle) for
     # GAME.long_freeze steps or more, holding once the game listens again by itself (waiting: until then).
     acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
-    # An item byte changes only when something is picked up, and a pickup freezes the game within
-    # GAME.rise_steps. A clock ticks, and Metroid's pickup-history list also records doors opened (item-rooms audit):
-    # an item byte that changes with no freeze after is reported (in_play) and leaves the list (hoard.item_bytes).
+    # An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an
+    # item byte that changes with no freeze after (a clock, a list that also records other events) is reported (in_play)
+    # and leaves the list (hoard.item_bytes).
     item_indices = np.array([b for b, _ in _item_list(settings.item_bytes)], np.int64)
     unexplained, in_play = {}, set()  # item byte -> step it changed with no freeze seen since; the reported ones
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
@@ -583,7 +583,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= GAME.long_freeze]
                     waiting = []
             if len(item_indices):
-                unexplained |= {int(b): step for b in np.intersect1d(changed, item_indices)}
+                unexplained |= {int(b): step for b in np.intersect1d(changed, item_indices) if int(b) not in in_play}
                 if unexplained:
                     probe_frames += PROBE_FRAMES
                     if frozen(emulator, state):

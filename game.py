@@ -28,6 +28,7 @@ class GameProfile:
 
     # Freezes and idling (explorers.py)
     idle_steps: int  # steps of the same bytes changing before START is pressed
+    clock_frames: int  # frames the start state is left alone to find the game's clocks (go_explore.changed_while_idle): never item bytes
     quiet_changes: int  # a step changing more bytes than this is play, not a frozen game
     frozen_diff: int  # frozen: two different frozen_steps-step inputs leave at most this many bytes apart
     frozen_steps: int

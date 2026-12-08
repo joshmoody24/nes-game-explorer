@@ -1137,9 +1137,6 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-CLOCK_FRAMES = 80_000  # left alone this long, a byte ticking every 256 frames wraps once and the byte above it changes (Metroid's play clock)
-
-
 def newly_seen(logged, progress, frames):
     """Grading only: what the run's tries saw for the first time since logged (updated), as a seen.jsonl line, or None."""
     now = {"items": int(progress.items), "max missiles": int(progress.max_missiles), "energy tanks": int(progress.max_tanks)}
@@ -1156,7 +1153,7 @@ def changed_while_idle(emulator, state):
     """The bytes that change while nobody plays from state (clocks): never item bytes (hoard.item_bytes)."""
     emulator.load(state)
     before, changed = emulator.memory().copy(), set()
-    for _ in range(CLOCK_FRAMES // 1000):
+    for _ in range(GAME.clock_frames // 1000):
         emulator.run(0, 1000)
         now = emulator.memory().copy()
         changed |= set(np.flatnonzero(now != before).tolist())
