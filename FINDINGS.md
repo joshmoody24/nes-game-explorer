@@ -4100,3 +4100,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   its low, so farming becomes a ladder of finds and a healthier arrival counts as new. Best-case hand ladders from
   door saves: one reached 105 energy and 15 missiles in 2.8M frames (then 108 of 600 tries entered Kraid's room); one
   50 and 12; two stuck at 10-20; far from the ~280 a kill costs.
+
+- **Code review (Dec 8, ~06:30 MST; chain-v4 9417ef7..ac4ceb9, plus branch possessions 846fb28 unmerged; by reading
+  only).** Earlier fixes hold: item list own plus parent's; `places.read` in rebuild, compaction and chain; `discard`
+  no longer deletes by frames; the `next_row` guard fails safe; a chunk's facts go in one transaction; `chain.parsed`'s
+  cache cannot go stale; `hoard.shared` is safe (nothing compares supplies by identity). Being fixed on branch
+  `review-fixes`, failing test first: (1) a restart forgets `tight` and the growth baselines, so a run stopped for
+  memory restarts side by side and, if growth comes from the facts, can stop again every cycle without tripping
+  MAX_RESTARTS; (2) `next_peak` reads a stale "beside" baseline as one cycle's growth after a quiet chain spell (a
+  false stop); (3) `items_with` only adds: a byte the main run drops stays in the chain's list (latent: the lists
+  match in gen17 today, checked); (4) `tools/stop` prints nothing and leaves the supervisor alive if its patterns
+  match nothing (checked: they do match gen17's live processes) and matches by name across checkouts; (5) the
+  merge-only redo deletes the step folder first, losing `goal.row` if a step beat the game and was killed in the merge
+  wait; (6) `run.py discoveries` parses places without `places.read`, so after a byte leaves the item list rooms
+  found again count as new. On branch possessions, sent to its agent: the gear byte can still be named a log pointer
+  through a coincidence of pickup orders (taking missile capacity off the list); an env var decides how facts are
+  read; the chain can learn a counter step before its parent; a 1, 2, 3 flag byte reads as a counter. Tests: the
+  visits test stops a seed at its first known-cause xfail; no test covers a restart while tight.
