@@ -77,7 +77,16 @@ def remove_orphans(prefix):
             remove(folder)
 
 
-_NUMBERS = {}
+_NUMBERS, _HELD = {}, {}
+
+
+def _shared(visit):
+    """visit with one object per distinct supplies tuple and per value: a worker adds every visit the chunk keeps, and
+    keeps the snapshot's visits at those places beside them, each read out as its own tuple of 24-byte floats (~3 KB
+    with 96 hoarded bytes; 175 of a worker's 410 MB over 2,000 tries)."""
+    held, length = visit
+    held = tuple([_NUMBERS.setdefault(x, x) for x in held])
+    return _HELD.setdefault(held, held), length
 
 
 class Known:
@@ -104,12 +113,8 @@ class Known:
         return self._last[1]
 
     def add(self, place, visit):
-        held, length = visit
-        # One float object per distinct value: unpickled, each supplies entry is its own 24-byte float, and a worker
-        # adds every visit the chunk keeps (~3 KB each with 96 hoarded bytes).
-        visit = (tuple([_NUMBERS.setdefault(x, x) for x in held]), length)
         k = key(place)
-        self._added[k] = kept(self._visits(k) or [], visit)
+        self._added[k] = [_shared(visit) for visit in kept(self._visits(k) or [], visit)]
         self._last = (None, None)
 
     def __contains__(self, place):
