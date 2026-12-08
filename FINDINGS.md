@@ -3975,3 +3975,21 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   of gen17's facts comparing the rules. (5) Merge 015a602: no mistakes found. A stop by hand orphans the long-lived
   explorers (needs a `tools/stop`); the old explorer prints no fingerprint at idle, so a restart's rebuild can't be
   compared (one line). Two `git remote-https` processes hung for hours on the unit were killed.
+
+- **Item-set rules, offline replay of gen17 (Dec 8, ~04:00 MST; branch item-set-rules 21c62b4,
+  `checks/item_set_rules.py`, ~2 min on one core; 9.1M saves, 5.3M tries, chunks 0-17).** Now: 28,215 map places held
+  as 198,164 copies, 24 item sets for 12 real possessions; 63% of tries start from a set a stronger set already beats.
+  Rules (sets / map copies / tries freed / new map cells at risk of 194, an upper bound): as now 24 / 198,164 / 0 / 0;
+  doubling on equal-step counters 20 / 179,786 / 3.8% / 5; doubling on any two-valued byte 15 / 151,750 / 12.5% / 37
+  (it merges bombs into morph ball); possessions only (drop the pickup log) 12 / 127,159 / 18.0% / 0; possessions +
+  doubling 10 / 114,645 / 20.7% / 6; possessions + trial by places, 10K or 50K tries: nothing folds; trial by places
+  2K 10 / 111,273 / 21.9% / 18; trial by rooms 10K 9 / 99,920 / 31.7% / 55. The pickup log: byte 4230 rises by 2 per
+  pickup and each pickup writes a 2-byte id into the next free pair after it, so the same possessions are spelled by
+  slot order; some logged events change no possession byte (guess: opened red doors). Generic fix proposed: detect "a
+  pointer byte plus slots filled in address order" and drop both from the item list (here leaves 4215, 4216, 4218).
+  Ability vs capacity separates in the data: rooms only that level reached (not owed to a later pickup) / entries
+  missed by saves without it at the same gate rooms: morph ball 122 / 342, bombs 86 / 239, missiles 5-15 5-10 / 2-4,
+  tank 3 / 8. A tries-based trial is a bad idea: bombs+tank needed 60,908 of its own tries before its first new room
+  and 10 missiles 54,570, so any N up to 50K folds sets that later found 18 and 37 cells. Decision: build "possessions
+  only" plus strict doubling for equal-step counters as a temporary flag and test it in chunked runs; the gate
+  statistic (entries missed without the item) is a candidate "surprise" signal for priority, untested.
