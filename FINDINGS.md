@@ -4194,3 +4194,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   night's three probes: saves reach Kraid's door at ~10 energy with 0 missiles; the lineages in that area are ones
   that died and respawned at 30; hand ladders show farming can reach ~50-90 energy and entry needs missiles too;
   neither room-record highs nor per-lineage gain ground made the explorer do it at the door.
+
+- **Where gen17's tries go, by area and health (Dec 8, ~08:30 MST unit clock; arrival-wall ae4be83,
+  `checks/arrival/attention.py`; run 1 at 3.87B frames, latest 300K tries; the chain looks the same).** My guess that
+  attention is pulled to Kraid's area while healthy saves elsewhere go unused is mostly contradicted. Tries by area:
+  Brinstar 51.6% (111 cells, 0 new cells in the latest 300K tries, 12 since chunk 10), Kraid's area 33.3% (85 cells,
+  3 and 51), Norfair 15.1% (39 cells, 0 and 10); Kraid's share matches its size. By start save: Kraid <30 energy with
+  bombs 27.9% of tries (35% die), Brinstar <30 with bombs 15.8%, Brinstar <30 without 14.8%, Norfair <30 without
+  11.2% (39% die). 68% of live saves hold under 30 energy; saves with >=100 are 7.35% of live saves and get 7.43% of
+  tries. Healthy saves with bombs: 20,142 live, all in Brinstar beside the first tank; they get 2.8% of tries, almost
+  never die and found 0 of 73 new map cells since chunk 10 (Brinstar is spent for them). Live saves with >=100 energy:
+  Brinstar 72,315, Kraid's area 2,213, Norfair 0. Norfair is entered only at respawn-level energy and mostly without
+  bombs (best energy with bombs 30), yet bombs saves there had the best new-cell rate on 2% of tries. Tanks: two spots
+  ever (Brinstar (7,25), Kraid's area (22,9-10)); no save holds 3. Only 4 live saves hold both bombs and the Long
+  Beam. Kraid's room was reached once (3,624M frames, 1 save, 10 energy). Reading: health never leaves the room it
+  was gained in; every frontier (Kraid's door, Norfair) is worked by saves at respawn-level energy. Related earlier
+  result: the "never take damage" arm (Dec 7) reached a median 33 rooms in Norfair against 11.5, and was dropped
+  because it hurt the Kraid fight itself.
