@@ -33,7 +33,7 @@ import shutil
 import sys
 import zlib
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
@@ -102,25 +102,29 @@ def armed(held, haul):
     return any((held.get(b) or 0) >= 1 for b in haul)
 
 
-def next_state(connection, run, patience):
-    """The run's one chain, to step next, or None: no pickup yet, or it ended (patience quiet steps in a row) and no
-    pickup brings something new (revives). Other pickups wait as seeds for a live chain: gen16's archive took a seed
-    nearly every step, and seeds resetting the streak kept it running 9 steps past its last room."""
+def written_state(connection, run):
+    """The run's one chain as its written steps leave it, ended or not, or None: no pickup yet."""
     steps = connection.execute("SELECT step, forks, heads, quiet, pickups FROM chain_steps WHERE run = ? ORDER BY rowid", (run,)).fetchall()
     seeded = {row for s in steps for row in json.loads(s[4] or "[]")}
     pickups = [row for row in dict.fromkeys(row for (row,) in connection.execute(
         "SELECT row FROM acquisitions WHERE run = ? AND counts = 1 ORDER BY rowid", (run,))) if row not in seeded]
     if not steps:
         return ChainState(0, None, "", 0, pickups) if pickups else None
-    step, archive, hold, quiet = steps[-1][0] + 1, (json.loads(steps[-1][1]) or [None])[0], json.loads(steps[-1][2]).get("hold", ""), int(steps[-1][3] or 0)
-    if quiet >= patience:
-        revived_before = {row for s in steps for row in json.loads(s[2] or "{}").get("revived by", [])}
-        reviving = [row for row in revivers(connection, run, pickups, hold) if row not in revived_before]
-        reviving = seedable(connection, run, reviving, carried(connection, run)) if reviving else []
-        if not reviving:
-            return None
-        return ChainState(step, archive, hold, 0, pickups, reviving)
-    return ChainState(step, archive, hold, quiet, pickups)
+    return ChainState(steps[-1][0] + 1, (json.loads(steps[-1][1]) or [None])[0], json.loads(steps[-1][2]).get("hold", ""), int(steps[-1][3] or 0), pickups)
+
+
+def next_state(connection, run, patience):
+    """The run's one chain, to step next, or None: no pickup yet, or it ended (patience quiet steps in a row) and no
+    pickup brings something new (revives). Other pickups wait as seeds for a live chain: gen16's archive took a seed
+    nearly every step, and seeds resetting the streak kept it running 9 steps past its last room."""
+    state = written_state(connection, run)
+    if state is None or state.step == 0 or state.quiet < patience:
+        return state
+    revived_before = {row for (heads,) in connection.execute("SELECT heads FROM chain_steps WHERE run = ?", (run,))
+                      for row in json.loads(heads or "{}").get("revived by", [])}
+    reviving = [row for row in revivers(connection, run, state.pickups, state.hold) if row not in revived_before]
+    reviving = seedable(connection, run, reviving, carried(connection, run)) if reviving else []
+    return replace(state, quiet=0, revived=reviving) if reviving else None
 
 
 def revivers(connection, run, pickups, hold):
@@ -277,6 +281,11 @@ def adopt_anchors(connection, run, sources, frames):
     return len(entries)
 
 
+def explored(connection, archive, chunk):
+    """Whether the archive's chunk is written: a chunk's facts go in at once, tries included (journal.py)."""
+    return connection.execute("SELECT 1 FROM tries WHERE run = ? AND chunk = ? LIMIT 1", (archive, chunk)).fetchone() is not None
+
+
 ARCHIVE_FRAMES_PER_SECOND = 10_000  # per worker on a busy machine: the archive's time limit is a few times its frames'
 WORKERS = 16  # the archive's, unless the settings' chain_workers says
 
@@ -379,17 +388,13 @@ class Step:
         log.parent.mkdir(parents=True, exist_ok=True)
         return served.run(f"{self.folder.split('/')[0]}/chain", command, self.code, str(log))
 
-    def explored(self, archive, chunk):
-        """Whether the archive's chunk is written: a chunk's facts go in at once, tries included (journal.py)."""
-        return self.connection.execute("SELECT 1 FROM tries WHERE run = ? AND chunk = ? LIMIT 1", (archive, chunk)).fetchone() is not None
-
     def left_by_a_killed_try(self, archive):
         """The first row of the seeds a try killed before its chunk was written left in the archive, or None. They are
         the archive's last rows, because every step discards them before it adds any: also a step of another slot (a
         restart runs an earlier slot on its own when its step beside a chunk had nothing to do; run.py)."""
         c = self.connection
         last = c.execute("SELECT chunk FROM saves WHERE run = ? ORDER BY row DESC LIMIT 1", (archive,)).fetchone()
-        if last is None or self.explored(archive, last[0]):
+        if last is None or explored(c, archive, last[0]):
             return None
         return c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, last[0])).fetchone()[0]
 
@@ -428,12 +433,20 @@ class Step:
         """Runs the step (None: nothing to run); returns a summary for the log."""
         from go_explore import acquired_so_far, acquisition_freezes, leaving
         c = self.connection
-        hold = hold_of(haul, self.listed)
+        # A try of this step killed while it waited to merge (run.py gone) left its archive's chunk whole. That can't be
+        # undone: the saves its finds beat are retired and their states gone (undone by rows, their places had no live
+        # save and stayed known). So the chunk isn't explored again: it merges now, whatever a new step would do (no
+        # haul, the chain ended: run.py doesn't run the slot again, and the chunk may hold the save that beat the game),
+        # holding what the last step held. What only the killed try knew is lost: its seeds (its pickups go in again
+        # with the next step, the run's saves it looked at are looked at again) and the archive's tally from before
+        # the chunk (the chunk's counts don't join the run's).
+        resumed = explored(c, state.archive, self.chunk)
+        hold = state.hold if resumed else hold_of(haul, self.listed)
         unarmed = [row for row in state.pickups if not armed(self.holding(self.state_of(self.run, row)), haul)]
         standing = stand_ins(c, self.run, unarmed, haul) if unarmed else {}
         seeds = {row: standing[row] if row in unarmed else row for row in state.pickups if row not in unarmed or row in standing}
         waiting = [row for row in state.pickups if row not in seeds]
-        if not seeds and (state.archive is None or state.quiet >= self.patience):
+        if not resumed and not seeds and (state.archive is None or state.quiet >= self.patience):
             return None
         # One archive for good: a changed haul changes what new saves must hold, and its old saves get floors of what
         # they hold of a new byte (haul_changed), so they can still move through rooms they know.
@@ -445,12 +458,6 @@ class Step:
         scanned_before = last.get("scanned places", -1)
         frames_before = c.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ? AND chunk < ?",
                                   (archive, self.chunk)).fetchone()[0]
-        # A try of this step killed while it waited to merge (run.py gone) left its archive's chunk whole. That can't be
-        # undone: the saves its finds beat are retired and their states gone (undone by rows, their places had no live
-        # save and stayed known). So the chunk isn't explored again: it merges now. What only the killed try knew is
-        # lost: its seeds (its pickups go in again with the next step, the run's saves it looked at are looked at
-        # again) and the archive's tally from before the chunk (the chunk's counts don't join the run's).
-        resumed = self.explored(archive, self.chunk)
         if (left := self.left_by_a_killed_try(archive)) is not None:
             self.discard(archive, left)
         # Rows of this step's chunk that the discard didn't reach were left before every step discarded a killed try's
@@ -463,10 +470,10 @@ class Step:
         seeded = {} if resumed else seeds
         adopted, scanned = ([], scanned_before) if resumed else adoptable(c, self.run, archive, haul, scanned_before)
         if not resumed:
-            shutil.rmtree(self.code / "runs" / self.folder, ignore_errors=True)  # a try killed before its chunk was written: its goal's save is in no facts
+            shutil.rmtree(self.code / "runs" / self.folder, ignore_errors=True)  # what a try killed before its chunk was written left
             with c:
                 self.seed(archive, list(dict.fromkeys([*seeds.values(), *adopted])), first_new, hold)
-            if not self.explore(archive, hold, first_new) and not self.explored(archive, self.chunk):
+            if not self.explore(archive, hold, first_new) and not explored(c, archive, self.chunk):
                 self.discard(archive, first_new)  # the seeds go in again with the retry
                 return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
@@ -476,7 +483,8 @@ class Step:
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         seed_rows = c.execute("SELECT count(*) FROM saves WHERE run = ? AND chunk = ? AND found_by IS NULL", (archive, self.chunk)).fetchone()[0]
         found_from = first_new + seed_rows  # the seeds are the chunk's saves no try found
-        new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ?", (archive, found_from)))
+        # Of this chunk only: an earlier slot's step run after this chunk was explored (a restart) numbered its rows after.
+        new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ? AND chunk = ?", (archive, found_from, self.chunk)))
         items = item_list(c, archive)
         noted_rooms, noted_cells, noted_to = (last["rooms"], last["cells"], first_new) if "rooms" in last else ([], [], 0)  # none noted, once: every row's
         rooms_known = rooms_noted(noted_rooms, items) | rooms((p for (p,) in c.execute(
@@ -484,7 +492,7 @@ class Step:
         cells_known = {tuple(x) for x in noted_cells} | set(c.execute(
             "SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ? AND row >= ? AND row < ?", (archive, noted_to, found_from)))
         new_rooms = first_in_new_rooms(rooms_known, new_places, items)
-        archive_saves = found_from + len(new_places)
+        archive_saves = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
         misfiled, cells_known = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()), cells_known, items)
         rooms_known |= rooms(new_places.values(), items)
         next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
@@ -504,9 +512,9 @@ class Step:
         rows = c.execute("SELECT row, at_frames, byte, value FROM acquisitions WHERE run = ? AND chunk = ? ORDER BY rowid", (archive, self.chunk)).fetchall()
         acquisitions = [(self.run, self.chunk, join(row), byte, value, frames_at_end)
                         for row, byte, value in archive_pickups(rows, hoard.kinds(tally)[1], dict(run_acquired))]
-        goal_row = self.code / "runs" / self.folder / "goal.row"
-        if goal_row.exists():
-            join(int(goal_row.read_text()))
+        won = facts.beaten_rows(c, archive, first_new)
+        for row in won:
+            join(row)
         anchors = adopt_anchors(c, self.run, [archive], frames_at_end)
         quiet = 0 if len(new_rooms) >= GAME.quiet_rooms else state.quiet + 1
         with c:
@@ -525,7 +533,7 @@ class Step:
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),
                 "joined the run": len(joined), "quiet": quiet, "ended": quiet >= self.patience,
                 "quiet because": None if len(new_rooms) >= GAME.quiet_rooms else f"{len(new_rooms)} rooms new to the archive, under {GAME.quiet_rooms}",
-                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": goal_row.exists(), "frames": frames,
+                "acquisitions": [a[3:5] for a in acquisitions], "anchors adopted": anchors, "goal": bool(won), "frames": frames,
                 "grading only": misfiled}
 
     def crashed(self, state, archive, hold, seeds, scanned):
@@ -545,9 +553,10 @@ def step(connection, run, chunk, settings, code, folder, generation, merge_when=
     """A chain step if the chain is live and some pickup gave ammo: its summary, or None (a focused chunk instead).
     Without ammo a step is plain exploration at a chain's price: gen14's step 0 cost 96M frames for 0 rooms."""
     judge(connection, run)
-    state = next_state(connection, run, int(settings.get("chain_patience", GAME.patience)))
-    haul = carried(connection, run)
-    if state is None or not haul:
+    written, haul = written_state(connection, run), carried(connection, run)
+    left_to_merge = written is not None and explored(connection, written.archive, chunk)
+    state = written if left_to_merge else next_state(connection, run, int(settings.get("chain_patience", GAME.patience)))
+    if state is None or not (haul or left_to_merge):
         return None
     return Step(connection, run, chunk, settings, code, folder, generation, merge_when)(state, haul)
 

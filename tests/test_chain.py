@@ -176,7 +176,6 @@ def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
             (tmp_path / "r" / "s01" / "step.json").write_text("null")
     monkeypatch.setattr(run_py.subprocess, "Popen", FakeStep)
     assert run_py.chain_step(tmp_path, "r", 1, 3, "r/s01", 0) is None
-    assert not run_py.passed_goal("r/s01")
 
 
 
@@ -615,15 +614,6 @@ def test_an_emulator_on_a_stale_shim_says_to_restart_nix_develop(tmp_path):
     subprocess.run(["cc", "-shared", "-fPIC", str(old), "-o", str(tmp_path / "libold.so")], check=True)
     with pytest.raises(RuntimeError, match="Restart nix develop"):
         Emulator(os.environ["QUICKNES_CORE"], ROM, shim_path=str(tmp_path / "libold.so"))
-
-
-def test_a_run_that_beat_the_game_is_over(tmp_path, monkeypatch):
-    import run
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    (tmp_path / "gen" / "c03").mkdir(parents=True)
-    assert run.beaten_in("gen") is None
-    (tmp_path / "gen" / "c03" / "goal.steps").write_bytes(b"\x01")
-    assert run.beaten_in("gen") == tmp_path / "gen" / "c03"
 
 
 def test_a_ladder_counts_rungs_above_the_floor_and_stops_at_a_gap():

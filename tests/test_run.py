@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import facts
 import run
 from run import CHUNK, CHUNK_BESIDE_STEP, STEP
 
@@ -115,7 +116,8 @@ def started(tmp_path, monkeypatch):
     monkeypatch.setenv("EXPLORER_GAME", "metroid")
     monkeypatch.setattr(run, "RUNS", tmp_path)
     tight = []
-    for name, value in {"facts_run": 1, "settings_of": {}, "beaten_in": None, "own_cgroup": scope(tmp_path), "pin_code": tmp_path, "pinned": "abc1234",
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    for name, value in {"facts_run": 1, "settings_of": {}, "connect": lambda: connection, "own_cgroup": scope(tmp_path), "pin_code": tmp_path, "pinned": "abc1234",
                         "over_memory": lambda sha, watch, cycle: tight.append(watch.tight) or True}.items():
         monkeypatch.setattr(run, name, value if callable(value) else lambda *_, value=value: value)
     (tmp_path / "test-run").mkdir()
@@ -166,7 +168,7 @@ def test_a_crash_between_two_stops_for_memory_is_no_second_stop(started, tmp_pat
 
 def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkeypatch):
     """The step's folder was deleted before every try: one killed while it waited to merge had beaten the game, and the
-    try that only merges found no goal.row to join."""
+    try that only merges found none of its files (now: goal.steps, for the final video)."""
     monkeypatch.setattr(run, "RUNS", tmp_path)
     monkeypatch.setattr(run.subprocess, "Popen", lambda *_, **__: None)
     folder = tmp_path / "test-run" / "s03"
@@ -177,22 +179,19 @@ def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkey
     assert sorted(p.name for p in folder.iterdir()) == ["goal.row", "goal.steps"]  # no summary of an earlier try
 
 
-def test_a_steps_goal_counts_once_it_merged(tmp_path, monkeypatch):
-    """Killed before its merge, a step that beat the game left goal.steps: the restart took the run for over, the winning
-    save not in it."""
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    step, chunk = tmp_path / "test-run" / "s03", tmp_path / "test-run" / "c04"
-    step.mkdir(parents=True)
+def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, tmp_path, capsys):
+    """Read from files: a step killed before its merge had left goal.steps (the restart took the run for over, the
+    winning save not in it); one killed after its merge and before its summary was written had left no step.json (the
+    restart went on past the win, and its folder was tidied away)."""
+    from explorers import BEATEN
+    step = tmp_path / "test-run" / "s03"
+    step.mkdir()
     (step / "goal.steps").write_bytes(b"\x01")
-    assert not run.passed_goal("test-run/s03") and run.beaten_in("test-run") is None
-    (step / "step.json").write_text(json.dumps({"crashed twice": True}))
-    assert not run.passed_goal("test-run/s03")
-    (step / "step.json").write_text(json.dumps({"goal": True}))
-    assert run.passed_goal("test-run/s03") and run.beaten_in("test-run") == step
-    chunk.mkdir()
-    assert not run.passed_goal("test-run/c04")
-    (chunk / "goal.steps").write_bytes(b"\x01")
-    assert run.passed_goal("test-run/c04") and run.beaten_in("test-run") == chunk
+    assert not run.game_beaten(1) and started()[0] == run.MEMORY_STOP  # explored, not merged: the run goes on
+    with run.connect() as connection:
+        facts.append(connection, "saves", {"run": [1], "row": [0], "chunk": [7], "place": [repr(BEATEN)]})
+    assert run.game_beaten(1) and not run.game_beaten(2)
+    assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out  # merged, no summary: over
 
 
 def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_path, monkeypatch):

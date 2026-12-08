@@ -139,7 +139,7 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
 def chain_step_started(code, name, run_id, chunk, folder, generation, beside=False):
     """A chain step (chain.py) from the pinned code, started. beside: it runs beside the run's chunk, and merges into
     the run only once chain_step_finished says the chunk's facts are written (rows a step joins are numbered after them)."""
-    # Its folder stays: a try killed while it waited to merge left there the save that beat the game, for this one to join.
+    # Its folder stays: a try killed while it waited to merge left there the winning save's steps, for the final video.
     (RUNS / folder / "step.json").unlink(missing_ok=True)
     return subprocess.Popen([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation), *(["--beside"] if beside else [])],
                             cwd=code, stdin=subprocess.PIPE if beside else None, text=True)
@@ -201,19 +201,12 @@ def discoveries(run_id, count_records, chunks):
     return {tuple(p[:4]) if count_records and is_record(p) else room_of(p) for p in places}
 
 
-def passed_goal(run):
-    """Whether the chunk or chain step in the folder run beat the game. A step's goal counts once it merged (its summary
-    says so): killed before, its winning save isn't in the run yet, and the run's next start merges it (chain.py)."""
-    folder = RUNS / run
-    if not (folder / "goal.steps").exists():
-        return False
-    summary = folder / "step.json"
-    return folder.name[0] != "s" or (summary.exists() and bool((json.loads(summary.read_text()) or {}).get("goal")))
-
-
-def beaten_in(name):
-    """The run's chunk or step folder that beat the game, if one did (a restarted run mustn't go on past it)."""
-    return next((path.parent for path in sorted((RUNS / name).glob("*/goal.steps")) if passed_goal(path.parent)), None)
+def game_beaten(run_id):
+    """Whether the run holds the save that beat the game (a restarted run mustn't go on past it). The facts say, not a
+    chunk's or step's files: a step's winning save is the run's once it merged, however the step's process ended;
+    killed before, the run's next start merges it (chain.py)."""
+    import facts
+    return bool(facts.beaten_rows(connect(), run_id))
 
 
 def report(code, name):
@@ -439,8 +432,8 @@ def run(name):
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
     if "goal" in settings:
         print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (explorers.beaten)", flush=True)
-    if done := beaten_in(name):
-        print(f"the game was already beaten in {done.relative_to(RUNS)}: the run is over", flush=True)
+    if game_beaten(run_id):
+        print("the game was already beaten: the run is over", flush=True)
         return
     watch = MemoryWatch(own_cgroup(), state.get("tight", False))
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
@@ -480,7 +473,7 @@ def run(name):
             summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if passed_goal(folder):
+                if game_beaten(run_id):
                     return finish(code, name, settings, folder)
                 cycle = STEP
                 continue
@@ -496,7 +489,7 @@ def run(name):
             beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
         cycle = FOCUSED_CHUNK if focused else CHUNK
-        if passed_goal(folder):
+        if game_beaten(run_id):
             if beside:
                 beside.stdin.close()  # no merge: the run is over
             return finish(code, name, settings, folder)
@@ -524,7 +517,7 @@ def run(name):
             if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
                 cycle = CHUNK_BESIDE_STEP
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if passed_goal(f"{name}/s{number:02d}"):
+                if game_beaten(run_id):
                     return finish(code, name, settings, f"{name}/s{number:02d}")
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks

@@ -1558,7 +1558,6 @@ def explore_chunk(explorer, args, run_dir):
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
                             (run_dir / "goal.state").write_bytes(state)
-                            (run_dir / "goal.row").write_text(f"{archive.rows[passed]}\n")  # a chain fork's pass joins its run
                             why = "the game is beaten" if place == BEATEN else f"--stop-when {args.stop_when} passed"
                             print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()

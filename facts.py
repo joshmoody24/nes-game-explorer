@@ -220,6 +220,12 @@ def buttons(connection, run, row):
     return b"".join(reversed(pieces))
 
 
+def beaten_rows(connection, run, from_row=0):
+    """The run's saves rows (from from_row on) that beat the game: their place says so (explorers.BEATEN)."""
+    from explorers import BEATEN
+    return [row for (row,) in connection.execute("SELECT row FROM saves WHERE run = ? AND row >= ? AND place = ? ORDER BY row", (run, from_row, repr(BEATEN)))]
+
+
 def frames_so_far(connection, run):
     """The run's frame count at its last written chunk or chain step."""
     return max(connection.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (run,)).fetchone()[0],

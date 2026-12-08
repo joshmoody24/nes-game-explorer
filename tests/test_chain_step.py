@@ -4,7 +4,6 @@ writes what a chunk's journal would (journal.py), so a step takes milliseconds a
 """
 import pickle
 import zlib
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,6 +12,7 @@ import chain
 import facts
 import go_explore
 import hoard
+from explorers import BEATEN
 from test_chain import tally_with_gained
 
 MEMORY, MISSILES, JUNK = 0x2800, 100, 31
@@ -89,8 +89,8 @@ class World:
         self.found(archive, step.chunk, self.finds.pop(step.chunk, []))
         return True
 
-    def step(self, chunk, merge_when=lambda: None):
-        return chain.step(self.c, self.run, chunk, SETTINGS, ".", f"chain-step-test/s{chunk:02d}", 0, merge_when)
+    def step(self, chunk, merge_when=lambda: None, settings=SETTINGS):
+        return chain.step(self.c, self.run, chunk, settings, ".", f"chain-step-test/s{chunk:02d}", 0, merge_when)
 
     def junk_leaves_the_item_list(self):
         """Both explorers see the junk byte change outside a pickup: it's no item byte."""
@@ -197,16 +197,23 @@ def test_a_step_of_an_earlier_slot_keeps_its_rows_when_a_later_slots_killed_try_
     assert (later["adopted"], later["new saves"], later["archive saves"]) == (0, 1, 7), later
 
 
-def beats_the_game(world, monkeypatch, chunk):
-    """The archive's explorer beats the game with its chunk's last find, as go_explore notes it in the step's folder."""
-    def explore(step, archive, hold, keep_from):
-        folder = Path("runs") / step.folder
-        folder.mkdir(parents=True, exist_ok=True)
-        if step.chunk == chunk:
-            rows = world.c.execute("SELECT count(*) FROM saves WHERE run = ?", (archive,)).fetchone()[0]
-            (folder / "goal.row").write_text(f"{rows + len(world.finds[chunk]) - 1}\n")
-        return world.explore(step, archive, hold, keep_from)
-    monkeypatch.setattr(chain.Step, "explore", explore)
+def test_a_later_slots_merge_counts_only_its_own_chunk(world):
+    """A later slot's try was killed while it waited to merge; the restart ran an earlier slot first, its rows numbered
+    after the later chunk's: the later merge counted them as its own new saves."""
+    world.finds[1] = [(place(room, 16 * room, (JUNK, 1)), 0, None) for room in (2, 3, 4)]
+    world.step(1)
+    world.finds[5] = [(place(7, 112, (JUNK, 1)), 0, None)]
+    with pytest.raises(Killed):
+        world.step(5, merge_when=killed)
+    world.finds[3] = [(place(5, 80, (JUNK, 1)), 0, None), (place(6, 96, (JUNK, 1)), 0, None)]
+    earlier = world.step(3)
+    later = world.step(5)
+    assert world.explored == [1, 5, 3]
+    assert (earlier["new saves"], earlier["rooms new to the archive"], earlier["joined the run"]) == (2, 2, 2), earlier
+    assert (later["new saves"], later["rooms new to the archive"], later["joined the run"]) == (1, 1, 1), later
+
+
+WON = repr(BEATEN)  # the place of the save that beat the game, as the facts spell it
 
 
 @pytest.fixture
@@ -217,29 +224,46 @@ def code(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
 
-def test_a_step_killed_before_its_merge_joins_the_save_that_beat_the_game(world, code, monkeypatch):
+def test_a_step_killed_before_its_merge_joins_the_save_that_beat_the_game(world, code):
     world.finds[1] = [(place(2, 32, (JUNK, 1)), 0, None)]
     world.step(1)
-    beats_the_game(world, monkeypatch, 3)
-    world.finds[3] = [(place(2, 48, (JUNK, 1)), 0, None)]  # a known room: only the goal makes it join
+    world.finds[3] = [(WON, 0, None)]
     with pytest.raises(Killed):
         world.step(3, merge_when=killed)
+    assert facts.beaten_rows(world.c, world.run) == []  # not the run's before the merge
     restarted = world.step(3)
     assert world.explored == [1, 3] and (restarted["goal"], restarted["joined the run"]) == (True, 1), restarted
-    assert world.c.execute("SELECT count(*) FROM saves WHERE run = ? AND place = ?", (world.run, place(2, 48, (JUNK, 1)))).fetchone() == (1,)
+    assert len(facts.beaten_rows(world.c, world.run)) == 1
 
 
-def test_a_step_explored_again_forgets_the_goal_of_the_try_killed_before(world, code, monkeypatch):
+@pytest.mark.parametrize("meanwhile", ["the haul is empty", "the chain ended"])
+def test_a_step_killed_before_its_merge_merges_even_when_no_new_step_would_run(world, code, meanwhile):
+    """The restart's step returned "nothing to run" before it looked for a chunk left to merge (the haul's byte off the
+    hoard list for a while, or the chain quiet), and run.py doesn't run a slot twice: a win that never joined the run."""
+    world.finds[1] = [(place(2, 32, (JUNK, 1)), 0, None)]
+    world.step(1)
+    world.finds[3] = [(WON, 0, None)]
+    with pytest.raises(Killed):
+        world.step(3, merge_when=killed)
+    if meanwhile == "the haul is empty":
+        with world.c:
+            world.c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 1, 20, '')", (world.run,))
+    restarted = world.step(3, settings=SETTINGS | ({"chain_patience": 0} if meanwhile == "the chain ended" else {}))
+    assert restarted and restarted["goal"] and world.explored == [1, 3], restarted
+    assert len(facts.beaten_rows(world.c, world.run)) == 1
+    assert world.c.execute("SELECT heads FROM chain_steps WHERE run = ? AND chunk = 3", (world.run,)).fetchone()[0].startswith('{"hold": "100=5"')
+
+
+def test_a_step_explored_again_forgets_the_goal_of_the_try_killed_before(world, code):
     """Its finds were never written: the save that beat the game isn't in the archive."""
     world.finds[1] = [(place(2, 32, (JUNK, 1)), 0, None)]
     world.step(1)
-    beats_the_game(world, monkeypatch, 3)
-    world.finds[3] = [(place(2, 48, (JUNK, 1)), 0, None)]
+    world.finds[3] = [(WON, 0, None)]
     world.kill_before_writing.add(3)
     with pytest.raises(Killed):
         world.step(3)
     world.kill_before_writing.clear()
-    beats_the_game(world, monkeypatch, None)
+    world.finds[3] = [(place(2, 48, (JUNK, 1)), 0, None)]
     restarted = world.step(3)
     assert world.explored == [1, 3, 3] and (restarted["goal"], restarted["joined the run"]) == (False, 0), restarted
 
