@@ -4461,3 +4461,29 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   unit) to stand beside the door, something gen17 did not do in 11 hours inside its 1M-save archive; restarting
   layers throws away what the archive learned; the missing piece is 5 missiles on a healthy save. A's third leg hit
   the 10-minute cap while resuming 1.2M saves and was rerun shorter.
+
+- **Audit (Dec 8, 14:57 MST unit clock; written 14:59): the "new item set gets its own archive" reading does not
+  hold.** Corrections to the last two entries. (1) "A handful of saves among a million" is wrong. After the tank
+  pickup (2,065M frames, row 5666301) gen17's main run held 607,804 two-tank saves (4.5% of saves found) and gave them
+  258,487 of 5,145,694 tries (5.0%): the item set got its share. 81% of those tries started below 100 energy outside
+  the acid cells, because a death keeps the tanks (30-energy two-tank saves sit in 10 Kraid cells in the pickup chunk
+  itself). What was starved is HEALTHY two-tank starts: 0.43% of tries (0.14% outside the acid cells), against 3.1%
+  in the small archive. An item-set trigger does not pick out the healthy saves. (2) "No cell past (22,7) on that
+  route ever held more than 47 in gen17" was measured on the agent's row-21 route list, not the column 7-9 path the
+  small archive took: it is wrong. gen17's main run got healthy saves (119-139) to (22,7) 45M frames after the pickup
+  and to (26,7) and (27,7) by 2,538-2,564M; 15,491 healthy two-tank saves stood outside the acid cells. The small
+  archive's seeds were at (26,7) within 1M frames; its real gain is one step, (26,7) -> (26,8), at 216M frames, after
+  664 tries from healthy saves at (26,7)/(27,7); gen17 gave those two cells 439 such tries in 3,350M frames (23x
+  thinner per frame, 1.5x fewer in count). One crossing, in one archive. (3) "Health to Kraid's door" overstates it:
+  the door cell's best is 53 and (28,8) 75; healthy saves reach (28,9) (124 energy, 104 saves); best inside Kraid's
+  room 33. "Fresh layers do worse" is one run per arm with one seeding rule. (4) What a "new item set" rule would
+  have seeded with: three saves at (22,10) with 299 energy and 0 missiles and one at (22,9) with 133, inside the acid
+  room; they got 12 tries in main; only row 5666303 still has a state. (5) It is the old idea: `chain_per_item`
+  (Dec 7) helped "less and later" than item sets alone; freeze-gated layers pulled 42-82% of tries and did not beat
+  main; the Nov 25 portfolio spent 75% of compute on junk branches. And it does not fit: gen17 has 94 item-set
+  spellings (12 with `--possessions`), a chain explorer is 5.7-6.8 GB at 150K saves, so 12 archives is 70-80 GB
+  against a 48 GB cap. (6) Missiles: entering the tank branch costs them, so tank lineages start at 0; none of main's
+  15,491 healthy outside saves holds 5+; the chain's missile hold likely drops healthy leavers for holding 0 (guess).
+  Lead: 37% of the small archive's saves have missile capacity 20 (a pack picked up in-run). Deciding test, no build,
+  after the live run: a plain small archive seeded from row 5666303 alone, 2 seeds, pass = a healthy save at (26,7)
+  by 150M frames; and continue seed 1's archive to see whether the (26,8) crossing repeats.
