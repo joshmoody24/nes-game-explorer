@@ -18,6 +18,7 @@ import argparse
 import ast
 import ctypes
 import dataclasses
+import hashlib
 
 import checkpoints
 import facts
@@ -1006,6 +1007,14 @@ class Recordings:
                  actions=np.frombuffer(bytes(self.actions), np.uint8), offsets=np.array(self.offsets))
 
 
+def fingerprint(archive):
+    """A short hash of the archive's saves (rows, which are live, places), logged where one is put together: a
+    compaction and a rebuild from the same facts print the same (tests/test_side_by_side.py)."""
+    digest = hashlib.sha256(archive.rows.view().tobytes() + archive.active.view().tobytes())
+    digest.update("\n".join(map(repr, archive.places)).encode())
+    return digest.hexdigest()[:16]
+
+
 def checkpoint(run_dir, archive):
     """The archive as plain data (checkpoints.py), for --checkpoint."""
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
@@ -1338,7 +1347,8 @@ def started(args, settings):
         # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
         ctypes.CDLL("libc.so.6").malloc_trim(0)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.alive))} with states) in "
-              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB", file=sys.stderr, flush=True)  # stderr: run.py keeps it
+              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {fingerprint(archive)}",
+              file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive(states=Store(connection), run=run)
         archive.hoarded = settings.keep_more
@@ -1589,8 +1599,8 @@ def take_order(explorer, argv):
         started_at = time.perf_counter()
         explorer.archive = compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
         ctypes.CDLL("libc.so.6").malloc_trim(0)
-        print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB",
-              file=sys.stderr, flush=True)
+        print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB; "
+              f"archive {fingerprint(explorer.archive)}", file=sys.stderr, flush=True)
     run_dir, _ = prepare_run_dir(args, explorer.settings, explorer.connection)
     explore_chunk(explorer, args, run_dir)
 

@@ -1,8 +1,8 @@
 """
 A full run (run.py) with its chain step beside each chunk survives kill -9 mid-chunk: after a restart its rows are
 numbered once and in order (a step's joined saves after the chunk beside it), the restart rebuilds from the facts the
-archive the served one had compacted to (places carry item sets), the steps adopt only saves at places new to their
-archive, and no worker snapshot is left in /dev/shm.
+archive the served one had compacted to (the same rows and places: go_explore.fingerprint; places carry item sets), the
+steps adopt only saves at places new to their archive, and no worker snapshot is left in /dev/shm.
 """
 import json
 import os
@@ -12,6 +12,8 @@ import signal
 import subprocess
 import time
 from pathlib import Path
+
+import pytest
 
 import facts
 import hoard
@@ -79,7 +81,7 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         with open(log, "a") as out:
             out.write("RESTARTED\n")
         run_py = started(log)
-        compactions = lambda: re.findall(r"compacted to (\d+) saves", log.read_text().split("RESTARTED")[-1])
+        compactions = lambda: re.findall(r"compacted to (\d+ saves) .* archive (\w+)", log.read_text().split("RESTARTED")[-1])
         waiting(lambda: compactions() and any("--beside" in _argv(p) for p in explorers_of_run()), 180, "a cycle of a chunk and its step")
         seen = len(compactions())
         waiting(lambda: len(compactions()) > seen, 120, "the next chunk under way")  # its compaction done, its exploring begun
@@ -109,9 +111,9 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
             joined = c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (run, chunk)).fetchone()[0]
             beside = c.execute("SELECT max(row) FROM saves WHERE run = ? AND chunk = ?", (run, chunk - 1)).fetchone()[0]
             assert joined is None or beside is None or joined > beside, f"step {chunk}'s joined saves numbered before its chunk's"
-        resumed = re.search(r"resumed (\d+) saves", after)
-        if rows_at_kill == rows_then and compacted_at_kill == seen + 1:  # nothing written between the compaction and the kill
-            assert resumed and resumed[1] == compacted, (compacted, resumed and resumed[0])  # the rebuild is the served archive
+        resumed = re.search(r"resumed (\d+ saves) .* archive (\w+)", after)
+        quiet = rows_at_kill == rows_then and compacted_at_kill == seen + 1  # nothing written between the compaction and the kill
+        assert not quiet or resumed and resumed.groups() == compacted, (compacted, resumed and resumed.groups())  # the rebuild is the served archive
         steps = [json.loads(m) for m in re.findall(r"chain step \d+: (\{.*)", log.read_text())]
         assert steps, "no chain step ran"  # adoption needs the run to keep hoarding the haul's byte: checked when it happens
         for step in steps:
@@ -125,6 +127,8 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
                 assert not held & set(places) and len(set(places)) == len(places), "adopted a place the archive held"
                 assert all("'items'" in p for p in places)  # places carry item sets
         assert set(Path("/dev/shm").glob("explorer-known-*")) <= snapshots_before
+        if not quiet:
+            pytest.skip("a write landed between the last compaction and the kill: the restart's rebuild wasn't held to it")
     finally:
         for p in explorers_of_run():
             os.kill(int(p.name), signal.SIGKILL)
