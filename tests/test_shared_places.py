@@ -23,10 +23,12 @@ def test_a_snapshot_and_what_follows_know_what_the_whole_log_says(tmp_path, monk
 
 def test_a_place_is_keyed_by_value_whatever_its_number_types():
     assert shared_places.key(("scroll", np.int64(5), 2)) == shared_places.key(("scroll", 5, 2)) != shared_places.key(("scroll", 6, 2))
+    assert shared_places.key(("scroll", -1, 0, -1, 5)) != shared_places.key(("scroll", -1, 0, -2, 5))  # hash(-1) == hash(-2)
+    assert shared_places.key(("x", frozenset({3, 1, 2}))) == shared_places.key(("x", frozenset({2, 3, 1})))
 
 
 def test_long_places_with_item_sets_keep_distinct_keys():
-    places = [("scroll", x, y, 3, 4, frozenset(items)) for x in range(40) for y in range(40) for items in ((), (1,), (1, 2), (2, 7, 9))]
+    places = [("scroll", x, y, 3, 4, frozenset(items)) for x in range(-20, 20) for y in range(-20, 20) for items in ((), (1,), (1, 2), (2, 7, 9))]
     assert len({shared_places.key(p) for p in places}) == len(places)
 
 

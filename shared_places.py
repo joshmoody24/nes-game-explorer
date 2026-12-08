@@ -7,7 +7,6 @@ The main process writes the log so far as a snapshot (write), in /dev/shm, which
 log's later entries to it itself (Known), by the same keep rule. Places are keyed by a hash that is the same in every
 process (Python's own hash of a string isn't).
 """
-import functools
 import hashlib
 import os
 import shutil
@@ -19,22 +18,23 @@ ROOT = Path("/dev/shm")
 
 
 def key(place):
-    """hash(place), the same in every process: only a string's hash is seeded per process, so strings become numbers.
-    Not repr: an np.int64 equals the int it holds, but spells differently."""
-    return hash(_steady(place))
+    """A place's number, the same in every process and for equal places whatever their number types: a hash of its
+    canonical spelling. Not hash(): hash(-1) == hash(-2), so cells at x -1 and -2 collided, and a string's hash is
+    seeded per process."""
+    return int.from_bytes(hashlib.blake2b(repr(_canonical(place)).encode(), digest_size=8).digest(), "little") >> 1
 
 
-def _steady(part):
-    if isinstance(part, (str, bytes)):
-        return _string_number(part)
-    if isinstance(part, (tuple, frozenset)):
-        return type(part)(map(_steady, part))
+def _canonical(part):
+    """np.int64(5), 5 and 5.0 all as 5; a set's members in a fixed order."""
+    if isinstance(part, np.generic):
+        part = part.item()
+    if isinstance(part, float) and part.is_integer():
+        return int(part)
+    if isinstance(part, tuple):
+        return tuple(map(_canonical, part))
+    if isinstance(part, frozenset):
+        return ("frozenset", tuple(sorted(map(_canonical, part), key=repr)))
     return part
-
-
-@functools.cache
-def _string_number(text):
-    return int.from_bytes(hashlib.blake2b(text.encode() if isinstance(text, str) else text, digest_size=8).digest(), "little")
 
 
 def kept(visits, visit):
