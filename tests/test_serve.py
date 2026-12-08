@@ -31,6 +31,7 @@ def compare(explorer, connection):
     assert list(served.room_order) == list(rebuilt.room_order)
     assert served.known == rebuilt.known
     assert served.record_rows == rebuilt.record_rows
+    assert served.in_play == rebuilt.in_play == explorer.archive.in_play is not None  # bytes outside pickups: never probed again
     assert served.hoarded == rebuilt.hoarded and served.anchors == rebuilt.anchors
     assert served.tally["steps"] == rebuilt.tally["steps"]
     assert sorted(served.retired_rows) == sorted(rebuilt.retired_rows)

@@ -721,6 +721,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     archive = Archive(states=Store(connection), run=fork or run, next_row=size)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = facts.tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
+    archive.in_play = facts.outside_pickups(connection, run)
     for look, origin in facts.anchors(connection, run):
         adopt_anchor(archive, look, origin)
     # A save's route is its route_from's plus its tail: the live saves' routes and their beginnings.
@@ -842,7 +843,7 @@ def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_
             getattr(archive, name)[-1] = getattr(old, name)[i]
     archive.room_order = old.room_order | {room: found for room, found in archive.room_order.items() if room not in old.room_order}
     archive.activity = max(archive.activity, old.activity)
-    archive.record_rows, archive.folded = old.record_rows, old.folded
+    archive.record_rows, archive.folded, archive.in_play = old.record_rows, old.folded, old.in_play
     for place, visit in old.folded.items():  # first kept first, as the rebuild's rows come
         archive.remember(place, visit)
     archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
@@ -1290,13 +1291,16 @@ def explore_chunk(explorer, args, run_dir):
     connection, emulator, run, resumed_run, start, hold, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                      explorer.start, explorer.hold, explorer.archive)
     settings = dataclasses.replace(explorer.settings, keep_more=archive.hoarded)
-    if archive.in_play is None:  # a long-lived explorer keeps what its workers reported between chunks
+    probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
+    if probed:
         archive.in_play = changed_while_idle(emulator, start)
     # The item bytes before the first task: a task without them keys finds as holding what the run started with.
     settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play)
     explorer.chunks += 1
     configure_archive(archive, args)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
+    if probed:
+        journal.outside(archive.in_play, 0)
     progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0
@@ -1438,8 +1442,11 @@ def explore_chunk(explorer, args, run_dir):
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
                 freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())
-                if confirmed or set(segment.in_play or ()) - in_play:
-                    in_play |= set(segment.in_play or ())
+                outside = set(segment.in_play or ()) - in_play
+                if outside:
+                    journal.outside(outside, frames)
+                    in_play |= outside
+                if confirmed or outside:
                     settings = relearn_items(archive, settings, explorers, freezes, in_play)  # a new item counts at once
                 new_places = outcomes.count("new")
                 if args.depth:

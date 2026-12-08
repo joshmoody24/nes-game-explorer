@@ -88,6 +88,7 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER", "counts": "INTEGER", "ammo": "INTEGER"},
     "chain_reached": {"run": "INTEGER", "haul": "TEXT", "place": "TEXT"},
+    "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT"},
     "floors": {"run": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "amount": "REAL"},
     "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
@@ -95,7 +96,7 @@ TABLES = {
                     "new_rooms": "INTEGER"},
 }
 KEYS = {"chain_reached": "run, haul, place", "chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
-        "hoardings": "run, id", "anchors": "run, look, origin"}
+        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte"}
 INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
 
 
@@ -211,6 +212,12 @@ def tally(connection, run):
     import zlib
     found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
     return found and pickle.loads(zlib.decompress(found[0]))
+
+
+def outside_pickups(connection, run):
+    """The bytes the run saw change outside a pickup (journal.outside), or None before its first chunk wrote any."""
+    found = {b for (b,) in connection.execute("SELECT byte FROM outside_pickups WHERE run = ?", (run,))}
+    return found or None
 
 
 def anchors(connection, run):

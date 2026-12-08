@@ -301,7 +301,7 @@ class Step:
         archive = facts.new_run(c, f"chain archive of run {self.run}, holding {hold}", name=f"{self.folder.split('/')[0]}/chain",
                                 start_kind="run", start_detail=f"run {self.run}", parent_run=self.run)
         with c:
-            for table in ("anchors", "tallies", "acquisitions"):
+            for table in ("anchors", "tallies", "acquisitions", "outside_pickups"):
                 cursor = c.execute(f"SELECT * FROM {table} WHERE run = ?", (self.run,))
                 names = [d[0] for d in cursor.description]
                 c.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({','.join('?' * len(names))})",
