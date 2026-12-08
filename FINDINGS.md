@@ -4380,3 +4380,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   flying enemies: random play falls in and dies. So the open stretch is (22,9)-(22,11) -> (22,8) -> (22,7), before the
   route to the door even starts; no hold addresses it. What refills saves to 199 there was not found (121 of the 151
   such saves hold one tank). Both holds dropped (ACK).
+
+- **The tank branch's exit: chains work there, places are fine, the cells count as new; the stop is at two spots,
+  probably a missile door (Dec 8, 11:57 MST unit clock; arrival-wall d7ec858).** Corrections to the last entry: "88% of
+  tries die" was for 800-step tries; in the explorer's 50-step tries healthy starts there die 0-1% (the acid kills
+  slowly), so death traps are not the cause; and a place is a 16-pixel cell of dead-reckoned position, not a screen
+  (healthy saves cover 211-310 distinct places per map cell). In gen17, tries started in (22,9)-(22,11): chain depth
+  7,642 / map 5,587 / records 3,683, main 9,456 / 8,931 / 6,624; from saves with 100+ energy 3,148 and 7,495. Runs of
+  depth tries by one worker from a 100+ start (a stand-in for chains, which are not in the facts): 8 in the chain, 23
+  in main, median length 201 (patience is 200), max 583 and 707, furthest west start (22,8). Recontextualization
+  works: 1,240 of 2,315 two-tank saves at (22,8) in the chain (1,309 of 2,417 in main) were new places when found.
+  Healthy saves ever at (22,7): chain 0, main 222, all holding 0 missiles. Probe from the 16 seeds: 824 of 845 deaths
+  are in the acid (screen y >= 192); height is not the limit (28% of tries reach the top third); a greedy westward
+  ladder (2.5M frames each, at most 10 energy lost per step) gets 0 of 16 to (22,7): 13 stall at one spot (screen x 68
+  of (22,9), holding 139-184) and 2 reach the far west edge of (22,8) holding 179 energy and 6 missiles and get no
+  further. Guess, unverified: that edge is a missile door that costs 5 from the inside too, which fits main's 222
+  healthy saves at (22,7) all holding 0 missiles; then no save leaves healthy still holding 5 missiles unless it
+  carries 10 or more, and Kraid's door needs 5 again. One lineage traced: walks in from a respawn with 30 energy,
+  picks up the second tank at (22,9) (299), falls to 199 within 1M frames, then gains missiles 0 -> 2 -> 4 -> 6 from
+  enemy drops; the refill is the tank pickup itself.
