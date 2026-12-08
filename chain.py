@@ -20,7 +20,8 @@ chain steps instead of focused chunks, until the chain goes quiet; a later picku
   resuming the same archive. A changed haul (a new ammo byte, a new least amount) keeps the archive: it only changes
   what new saves must hold.
 - A step killed part-way runs again at the run's restart: its seeds are discarded and go in again, unless its
-  archive's chunk was already written (killed while it waited to merge): then it only merges.
+  archive's chunk was already written (killed while it waited to merge): then it only merges. Whichever step runs
+  first after the kill discards them (the restart can run an earlier slot first), so they are never under other rows.
 run.py runs each step as `python chain.py <run name> <run id> <chunk> <folder> <generation>` from the run's pinned
 code, like a chunk. No grading picks anything.
 """
@@ -378,13 +379,23 @@ class Step:
         log.parent.mkdir(parents=True, exist_ok=True)
         return served.run(f"{self.folder.split('/')[0]}/chain", command, self.code, str(log))
 
-    def explored(self, archive):
-        """Whether the archive's chunk of this step is written: a chunk's facts go in at once, tries included (journal.py)."""
-        return self.connection.execute("SELECT 1 FROM tries WHERE run = ? AND chunk = ? LIMIT 1", (archive, self.chunk)).fetchone() is not None
+    def explored(self, archive, chunk):
+        """Whether the archive's chunk is written: a chunk's facts go in at once, tries included (journal.py)."""
+        return self.connection.execute("SELECT 1 FROM tries WHERE run = ? AND chunk = ? LIMIT 1", (archive, chunk)).fetchone() is not None
+
+    def left_by_a_killed_try(self, archive):
+        """The first row of the seeds a try killed before its chunk was written left in the archive, or None. They are
+        the archive's last rows, because every step discards them before it adds any: also a step of another slot (a
+        restart runs an earlier slot on its own when its step beside a chunk had nothing to do; run.py)."""
+        c = self.connection
+        last = c.execute("SELECT chunk FROM saves WHERE run = ? ORDER BY row DESC LIMIT 1", (archive,)).fetchone()
+        if last is None or self.explored(archive, last[0]):
+            return None
+        return c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, last[0])).fetchone()[0]
 
     def discard(self, archive, first_row):
-        """What a try of this step that failed or was killed before its chunk was written (explored) left in the archive:
-        its seeds, from first_row on, with what refers to them. Nothing else: the chunk's anchors would have come with
+        """What a try that failed or was killed before its chunk was written (explored) left in the archive: its seeds,
+        from first_row on, with what refers to them. Nothing else: the chunk's anchors would have come with
         its tries, and anchors can't be told apart by frames (those copied from the run keep the run's frame count,
         far past the archive's own: deleting "the try's" took most of them)."""
         c = self.connection
@@ -439,9 +450,13 @@ class Step:
         # save and stayed known). So the chunk isn't explored again: it merges now. What only the killed try knew is
         # lost: its seeds (its pickups go in again with the next step, the run's saves it looked at are looked at
         # again) and the archive's tally from before the chunk (the chunk's counts don't join the run's).
-        resumed = self.explored(archive)
-        if not resumed and (left := c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, self.chunk)).fetchone()[0]) is not None:
-            self.discard(archive, left)  # the seeds of a try killed before its chunk was written
+        resumed = self.explored(archive, self.chunk)
+        if (left := self.left_by_a_killed_try(archive)) is not None:
+            self.discard(archive, left)
+        # Rows of this step's chunk that the discard didn't reach were left before every step discarded a killed try's
+        # seeds: an earlier slot's rows may come after them, so nothing here can number or count this step's rows.
+        assert resumed or not c.execute("SELECT 1 FROM saves WHERE run = ? AND chunk = ? LIMIT 1", (archive, self.chunk)).fetchone(), \
+            f"chain step {self.folder}: archive {archive} holds rows of chunk {self.chunk}, never explored, that aren't its last rows"
         first_new = c.execute("SELECT coalesce((SELECT min(row) FROM saves WHERE run = :run AND chunk = :chunk), "
                               "(SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = :run))", {"run": archive, "chunk": self.chunk}).fetchone()[0]
         archive_tally = facts.tally(c, archive)
@@ -451,7 +466,7 @@ class Step:
             shutil.rmtree(self.code / "runs" / self.folder, ignore_errors=True)  # a try killed before its chunk was written: its goal's save is in no facts
             with c:
                 self.seed(archive, list(dict.fromkeys([*seeds.values(), *adopted])), first_new, hold)
-            if not self.explore(archive, hold, first_new) and not self.explored(archive):
+            if not self.explore(archive, hold, first_new) and not self.explored(archive, self.chunk):
                 self.discard(archive, first_new)  # the seeds go in again with the retry
                 return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)

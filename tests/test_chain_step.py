@@ -174,6 +174,29 @@ def test_a_try_killed_while_exploring_leaves_the_archives_older_rows_and_anchors
     assert facts.anchors(world.c, archive) == anchors
 
 
+def test_a_step_of_an_earlier_slot_keeps_its_rows_when_a_later_slots_killed_try_is_run_again(world):
+    """A step beside its chunk had nothing to do (the haul's byte off the hoard list) and wrote no row; the next slot's
+    try was killed while exploring, leaving its seeds. The restart ran the earlier slot on its own, numbering its rows
+    after those seeds, and the later slot's redo discarded "its seeds and everything after": the earlier step's finds,
+    under an explorer still holding them (a state not in the facts, its next chunk crashed)."""
+    world.finds[1] = [(place(room, 16 * room, (JUNK, 1)), 0, None) for room in (2, 3, 4)]
+    archive = world.step(1)["archive"]
+    world.found(world.run, 2, [(place(6, 96, (JUNK, 1)), 0, None)])  # the run's chunk: a save a step adopts, so the killed try leaves a seed
+    world.kill_before_writing.add(5)
+    with pytest.raises(Killed):
+        world.step(5)
+    world.kill_before_writing.clear()
+    world.finds[3] = [(place(5, 80, (JUNK, 1)), 0, None)]
+    earlier = world.step(3)
+    rows = world.c.execute("SELECT row, chunk FROM saves WHERE run = ? ORDER BY row", (archive,)).fetchall()
+    world.finds[5] = [(place(7, 112, (JUNK, 1)), 0, None)]
+    later = world.step(5)
+    assert world.explored == [1, 5, 3, 5]
+    assert world.c.execute("SELECT row, chunk FROM saves WHERE run = ? ORDER BY row", (archive,)).fetchall() == rows + [(6, 5)]
+    assert (earlier["adopted"], earlier["new saves"], earlier["archive saves"]) == (1, 1, 6), earlier  # the seed went in once, with the step run first
+    assert (later["adopted"], later["new saves"], later["archive saves"]) == (0, 1, 7), later
+
+
 def beats_the_game(world, monkeypatch, chunk):
     """The archive's explorer beats the game with its chunk's last find, as go_explore notes it in the step's folder."""
     def explore(step, archive, hold, keep_from):
