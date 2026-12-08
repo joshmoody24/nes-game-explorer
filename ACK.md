@@ -169,3 +169,9 @@ move to the bottom with the date.
   while it fits in several spots. Replaces the jump threshold, settle wait, trusted looks and lost flag with one
   question. Not now: dead reckoning already tracks rooms well (48 for 45 real) and bosses/tanks are the bottleneck.
   Raise it at a second game or when a long run shows real drift; start with an offline test.
+
+- **Dec 8: dropped as built: "record highs for spendables" (`--record-highs`, branch arrival-wall).** It never fired on
+  energy: records are judged per room against the highest value seen there, so a weak save refilling is never a room
+  high. The need behind it stands (nothing makes the explorer stock up where its tries mostly die); see FINDINGS
+  "Kraid door wall, diagnosed" and "Record highs for spendables". Also parked the same night: the Kraid detector
+  designs (unusual rooms v2, depth outlier), until a run reaches Kraid's room again.

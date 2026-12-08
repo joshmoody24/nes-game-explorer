@@ -4117,3 +4117,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   through a coincidence of pickup orders (taking missile capacity off the list); an env var decides how facts are
   read; the chain can learn a counter step before its parent; a 1, 2, 3 flag byte reads as a counter. Tests: the
   visits test stops a seed at its first known-cause xfail; no test covers a restart while tight.
+
+- **Record highs for spendables: built, no effect (Dec 8, ~07:15 MST; branch arrival-wall 78041cd, temporary
+  `--record-highs`, off by default).** Today a byte's record direction in a room is whichever way it jumps more there
+  (meant for boss HP); energy and missiles mostly fall, so their records are lows by accident, nothing chose it.
+  `hoard.given_spendables` (seen dropping in small steps and raised in a pickup freeze beside a gained byte) finds
+  {263, 4217} from the run's own facts. Test, 1 seed per arm per start (not the 3 asked), 3 minutes, ~10M frames:
+  from the door (10 energy, 0 missiles) best at the door 10 energy / 2 missiles both arms, Kraid's room not entered,
+  energy record saves 0 with the flag on; from the hub, door not reached in either arm, best at (21,6) 30 energy both,
+  missiles 11 vs 2 (one seed, may be noise), map places 9,232 vs 9,815. Why it cannot work as built: a record is
+  judged against the highest value a worker saw in the room, so one healthy passer-by sets the bar and a 10-energy save
+  farming to 50 is never a room high. Farming needs a per-lineage measure, not a per-room one. Energy's ones byte 262
+  is correctly off the hoard list as a lone byte (its high nibble is the ones digit; it jumps by 16 and rises when
+  energy falls across a ten), but it and 263 are one number (263 steps by one exactly when 262 wraps); pairing them
+  generically needs co-change counts the tally doesn't keep; every ladder step in the probe was +5, and half of those
+  are invisible today. Dropped as built (logged in ACK); a ladder probe on what the objective can see is running.
