@@ -43,7 +43,7 @@ from pathlib import Path
 import served
 
 RUNS = Path("runs").resolve()
-MEMORY_LIMIT_GB = 40  # the run's scope's anonymous memory (chunks and chain steps included): stop at a boundary past it
+MEMORY_LIMIT_GB = 40  # the run's scope's own memory (anon + shmem) (chunks and chain steps included): stop at a boundary past it
 MEMORY_SAMPLE_SECONDS = 10
 WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file (facts.py)
 LEFTOVER_WAIT_SECONDS = 30
@@ -212,10 +212,12 @@ def kill_leftovers(name):
 
 
 def anon_bytes(cgroup):
-    """The cgroup's anonymous memory (memory.stat's anon: its processes' own memory, not the page cache), or None."""
+    """The cgroup's own memory, or None: memory.stat's anon (its processes' own memory, not the page cache) plus shmem
+    (its explorers' worker snapshots in /dev/shm: shared_places, memory charged to the scope that wrote them)."""
     try:
-        return next(int(line.split()[1]) for line in (cgroup / "memory.stat").read_text().splitlines() if line.startswith("anon "))
-    except (OSError, StopIteration):
+        stat = dict(line.split() for line in (cgroup / "memory.stat").read_text().splitlines())
+        return int(stat["anon"]) + int(stat["shmem"])
+    except (OSError, KeyError):
         return None
 
 
@@ -244,23 +246,21 @@ class MemoryWatch(threading.Thread):
 
 
 def over_memory(sha, watch):
-    """Logs the last cycle's peak anon memory, the workers' shared snapshots (memory too: shared_places), the facts'
-    write-ahead log (a long-lived explorer's open reads can hold its checkpoints back) and the disk use; whether the
-    memory went over MEMORY_LIMIT_GB."""
+    """Logs the last cycle's peak memory (anon and the workers' snapshots), the facts' write-ahead log (a long-lived
+    explorer's open reads can hold its checkpoints back) and the disk use; whether the memory went over
+    MEMORY_LIMIT_GB."""
     import facts
     import shared_places
     from explorers import SNAPSHOTS
     shared_places.remove_orphans(SNAPSHOTS)  # a killed explorer's
     peak = watch.peak() / 1e9
-    snapshots = sum(f.stat().st_size for f in shared_places.ROOT.glob(f"{SNAPSHOTS}-*/*")) / 1e9
     used = facts.used_bytes(connect()) / 1e9
     wal = facts.DATABASE.with_name(facts.DATABASE.name + "-wal")
     wal_gb = wal.stat().st_size / 1e9 if wal.exists() else 0.0
     free = shutil.disk_usage(RUNS).free / 1e9
-    print(f"[{sha}] memory: scope anon peak {peak:.1f} GB since the last boundary (limit {MEMORY_LIMIT_GB}), worker snapshots "
-          f"{snapshots:.1f} GB | facts {used:.1f} GB used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, "
-          f"disk {free:.0f} GB free", flush=True)
-    return peak + snapshots > MEMORY_LIMIT_GB
+    print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {MEMORY_LIMIT_GB}) | facts {used:.1f} GB "
+          f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
+    return peak > MEMORY_LIMIT_GB
 
 
 def short_sha(path, ref="HEAD"):
