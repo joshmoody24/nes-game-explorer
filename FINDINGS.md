@@ -4427,3 +4427,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   explained. State of the diagnosis: several confident readings of this route have now been refuted in turn
   (respawn lineages, the elevator, the Brinstar walk, neglect, holds, the pit, the door); what stands is that every
   save past (22,7) toward the door holds little, and no mechanism tried has changed that.
+
+- **A fresh archive from the healthy saves carries health most of the way to Kraid's door; missiles don't come
+  along (Dec 8, 13:29 MST unit clock; arrival-wall 9e30b00; chain-v4 af8d105, flags off, 20 workers, ~9 minutes).**
+  Josh watched the tank-room video (Tapes): every death is the bot stuck in acid, hard for a person to get out of
+  too, and the weak lineage's run looked solid apart from its energy. gen17 has no save outside the acid room with
+  bombs, >=5 missiles and >=100 energy: at (22,7) 34 live saves, all 139 energy and 0 missiles; in (22,8) 6 armed
+  (179 energy, 6 missiles) at its east end and about 600 healthy with 0 missiles. Plain explorer from those 40 saves,
+  2 seeds (144M and 167M frames), best energy (saves with 100+): (22,7) 139 (706) and 139 (758); hub (21,7) 139 (556)
+  and 139 (487); (22,6) 139 (1,012) and 144 (1,588); (22,4) 119 (639) and 124 (1,040); (22,2) 94 (0) and 124 (234);
+  column 1 (22,1) 73 and 64, (26,1) 73 and 55; (27,3) 32 and 35; (28,8) not reached and 55; the door (29,9) not
+  reached and 14; Kraid's room not entered. In gen17's full run no cell past (22,7) on that route ever held more
+  than 47 (row 21, the weak lineages' path). Missiles: healthy saves gained at most 4; no route save held 100+ energy
+  with 5+ missiles; the armed seeds' descendants reach (22,7) only at 30-35 energy with up to 7 missiles. Tries: 3-5%
+  started in the acid cells, 19-24% died. Reading: given a small fresh archive, the plain explorer walks health along
+  a route the full run never carried it on (same lesson as the "fresh short layer from the frontier" results of
+  November); health and missiles still travel in separate lineages; nine minutes is not enough to reach the door
+  healthy. The agent's hand ladders and its row-21 route list misled twice and are not evidence.
