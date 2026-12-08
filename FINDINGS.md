@@ -4077,3 +4077,26 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   is (bombs, 15 missiles): check the "6 cells at risk" are not door cells. (7) Drift: three entries designed a Kraid
   detector while no gen17 save is in his room, with thresholds picked knowing Kraid is 96 HP; nothing recent works on
   arriving healthy, which is the wall. Accepted: the detector work is parked until the arrival wall moves.
+
+- **Kraid door wall, diagnosed offline on gen17 (Dec 8, ~06:00 MST; branch arrival-wall 3500b83, `checks/arrival/`).**
+  Not a retention bug: energy byte 263 is on the hoard list for 62 of 63 lists (tanks 4215 and missiles 4217 93-97% of
+  frames) and the healthiest save at each place is kept. Nothing healthy ever arrives. Route, all saves ever kept in
+  run 1 (energy median / max ever; saves ever >=100; missiles max; share of tries that die): entrance (19,7) 30 / 30;
+  0; 15; hub (21,7) 30 / 139; 24; 11; 4%; (21,6) 10 / 35; 0; 9; 24%; (21,4) 5 / 47; 0; 15; 60%; (26,1) 7 / 47; 0; 9;
+  14%; (28,5) 7 / 39; 0; 6; 42%; (28,8) 7 / 24; 0; 7; 57%; door (29,9) 5 / 10; 0; 0 missiles; 14%. The entrance has
+  only ever held 30 energy, the respawn amount: the lineages exploring the area are ones that died and respawned.
+  Losses outweigh refills 19 to 1 on kept parent-to-child pairs; drain is at particular rooms ((21,6)->(21,5) loses
+  43% on average, (22,8)->(22,7) 31%, (28,4)->(28,5) 29%). Healthy saves exist only on the second tank's side branch
+  (2,064 live with >=100); at the hub 155 healthy saves got 72 tries in 700M frames; only 27 saves in the area ever
+  held >=100 energy and >=5 missiles together. All 594 door saves in both runs hold 0 missiles, and the door needs
+  them. Door probe (4 chain door saves, 600 tries of 400 steps): as is 0 enter, 99% die; +5 missiles 1; 299 energy
+  alone 0; both 13; 299 energy + 15 missiles 35. Refills: of random 50-step tries from 80 live area saves 0.2% end
+  with more energy, 24% with less, 28% die; nothing rewards a refill, and records on spent bytes point the wrong way:
+  13,987 record saves on energy, 5,424 of them at value 0; 6,801 on missiles, 3,403 at 0. Energy's ones byte (262) is
+  never on the hoard list, so about a third of refills are invisible. Counterfactual "keep the most of each spendable
+  per place" is what the code already does: route cells ever holding >=100 energy: 1 of 23 (chain 0); >=200: 0; >=5
+  missiles at the door: 0. Proposal being tested: for a spendable that pickups raise ("spent, and raised in a pickup
+  freeze beside a gained byte" gives exactly {263, 4217} from the run's facts), a room's record is its new high, not
+  its low, so farming becomes a ladder of finds and a healthier arrival counts as new. Best-case hand ladders from
+  door saves: one reached 105 energy and 15 missiles in 2.8M frames (then 108 of 600 tries entered Kraid's room); one
+  50 and 12; two stuck at 10-20; far from the ~280 a kill costs.
