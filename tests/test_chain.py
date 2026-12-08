@@ -271,7 +271,9 @@ def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
 
 def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_in_its_room_or_past_a_door(tmp_path):
     """A chain's archive runs with --hold set to the haul. Energy's tens byte here: hits spend it. A save below its floor
-    is kept only past a door, and then sets its lineage's floor (a floors row)."""
+    is kept only past a door, and then sets its lineage's floor (a floors row): the floor of every save found from it,
+    however many tries on and in whatever room. (Held to the run's start value outside its parent's room, a floored
+    save's grandchild one room on failed this test, in some runs.)"""
     import ast
     from places import room_of
     byte = 0x107
@@ -285,12 +287,18 @@ def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_
     states.use(c)
     run = facts.run_named(c, name)
     memory = {row: emulator.memory(states.unpack(s)) for row, s in c.execute("SELECT row, state FROM states WHERE run = ?", (run,))}
-    floored = {row for (row,) in c.execute("SELECT row FROM floors WHERE run = ?", (run,))}
+    floors = dict(c.execute("SELECT row, amount FROM floors WHERE run = ? AND byte = ?", (run, byte)))
     saves = {row: (parent, room_of(ast.literal_eval(place))) for row, parent, place in c.execute("SELECT row, parent, place FROM saves WHERE run = ? ORDER BY row", (run,))}
+
+    def lineage_floor(row):
+        while row is not None and row not in floors:
+            row = saves[row][0]
+        return start if row is None else floors[row]
+
     checked = 0
     for row, (parent, room) in saves.items():
-        if row in memory and parent in memory and parent not in floored and row not in floored:
-            floor = min(start, memory[parent][byte]) if saves[parent][1] == room else start
+        if row in memory and parent in memory and row not in floors:
+            floor = min(lineage_floor(parent), memory[parent][byte]) if saves[parent][1] == room else lineage_floor(parent)
             assert memory[row][byte] >= floor, (row, parent)
             checked += 1
     assert checked > 10
