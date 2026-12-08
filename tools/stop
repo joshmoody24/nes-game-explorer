@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Stops a run for good: its supervisor (so nothing restarts it), its run.py, then the long-lived explorers and chain
+# steps they leave (run.kill_leftovers). The run continues from its last complete chunk when started again.
+# Usage: tools/stop <name>   (inside nix develop, from the repo the run was started in)
+name=$1
+for pattern in "tools/supervise $name" "run.py $name"; do
+  for pid in $(pgrep -f "^[^ ]*(bash|python[0-9.]*) (-u )?[^ ]*${pattern}( |\$)"); do
+    echo "stopping $pid: $pattern"
+    kill "$pid"
+    tail --pid="$pid" -f /dev/null
+  done
+done
+python -c "import run, sys; run.kill_leftovers(sys.argv[1])" "$name"
