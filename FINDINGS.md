@@ -4022,3 +4022,25 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   separates bosses from ordinary enemies once there are hundreds of rooms; it needs an answer for the 254 class (e.g.
   rank by the share of the counter one try can push, so "too deep for now" waits until the player is stronger: give
   up, come back stronger). Not built.
+
+- **Possessions flag built and measured (Dec 8, ~06:00 MST; branch possessions 21b0b3a on chain-v4 ac4ceb9; temporary
+  `--possessions`, off by default).** Rules. Pickup log (`hoard.pickup_log`): from the run's pickup freezes only, a
+  byte P is a log pointer once two pickups each raised P to v, raised every byte from P+u+1 to P+v and not P+v+1 (u =
+  P's earlier value); P and its slots leave the item list for good (`log_entries = 2` in metroid.py; the looser rule
+  mistook gear byte 4216 for a pointer). Counters (`hoard.counter_step`, spelled by `places.owned`, the one place for
+  live, compaction, rebuild and chain): a byte whose pickup values are all multiples of the smallest s, with 2s seen,
+  is spelled s x 2^floor(log2(value/s)): 5/10/15/20/40 missiles spell 5/10/10/20/40; bit flags and single-valued bytes
+  split as now (bombs never merge into morph ball). On gen17's facts the online rule finds the log 4230..4248 at 63.7M
+  frames (second pickup) and gives item list {4215, 4216, 4218 step 5}: 24 -> 10 item sets, 198,164 -> 114,645 map
+  copies, 20.7% of tries freed, 6 of 194 new map cells at risk (15-missile sets merged into 10); log rule alone 12
+  sets, 127,159 copies, 18.0%, 0 at risk. Live check from near-missiles (25M frames): flag on 3 sets and 7,809 copies
+  of 4,508 map places; flag off 5 sets and 11,087 copies of 3,974. 8-seed early-game test (power-on, 30 s chunks,
+  9.45M frames): first room past the passage 8/8 both (median 4.05M vs 6.17M, p = 0.13), rooms 13-15 vs 10-14 (p =
+  0.27): no harm, and not a gain, since no run reached a second pickup so the rule never fired (the nominal p = 0.048
+  on "3 rooms past" is seed noise between identical programs: this 8-seed test is noisy). Suite 182 passed; refcheck
+  unchanged with the flag off. Unverified: a chunked run with live chain steps and the flag through two pickups and a
+  restart (being run); whether freed tries become faster progress after bombs; switching it on mid-run at gen17 size.
+  Also seen: `test_live_equals_rebuilt` fails at seed 89 without the flag ("supplies differs at 1 rows" after a join
+  at a known place), outside the 20 seeds mainline runs; cause being checked. Decision: gen17 keeps running (20% of
+  tries is not worth losing its progress, and its plateau is the informative result); the flag goes on for the next
+  fresh full run once the chain test passes.
