@@ -39,6 +39,12 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   up as many places: deaths". Also changed between the two runs: room order moves only on new map places, and the furthest save
   comes from the newest saves (audit, Dec 4). gen5 then stalled at 87-89 rooms through ~710M frames.
 
+- **Dec 7: recontextualization restored, the item set is part of the place (`--item-rooms`, branch give-up
+  8f39d13).** From power-on, 8 seeds per arm, 10M frames: first room past the Morph Ball passage 8/8 (median 2.8M)
+  vs plain 4/8 (p < 0.001); rooms by 10M median 14 vs 11 (p = 0.011). The per-pickup chain layer version also helps
+  (7/8, p = 0.019) but later. Josh's day-one idea ("a new upgrade makes the whole map new"), which had quietly lapsed
+  when one shared chain archive replaced layers. FINDINGS "Recontextualization race, power-on".
+
 ## Game progress
 
 Hand-made setup (hand places, mined macros, named hoard bytes):
