@@ -3719,3 +3719,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   4216 (items) with the pickup history 4230-4232 (and 4218, 4233-4234 after the missiles; the history leaves only once a
   door is opened); 2-5 item sets per run, one of them junk from the first relearn (31). Distinguishing missiles needs
   far more seeds or frames (1 in 4 either way at 50M).
+- **Audit (Dec 7, after the item-sets merge decision).** (1) A full run now would mostly re-reach Kraid faster
+  (~2.7x frames/s, no rebuilds); nothing on mainline attacks the arrival wall except, maybe, item sets bringing more
+  tanks. Pre-flight first: refcheck of the item-sets rebase must reproduce the raced commit's fingerprint (the raced
+  arm predates 282b46a); memory at gen16 size with item sets and a live chain; a hard MemoryMax ~44G scope; a
+  side-by-side mini run with a kill -9 mid-chunk. (2) The 8/8 vs 4/8 corridor result ran on pre-long-lived run.py
+  (per-chunk rebuild + focus as partial resume); recheck on current run.py, 30 s chunks, 8 seeds. (3) Item sets'
+  gain is unproven in single runs; costs: 1.2-1.6x places, a junk set from the first relearn, and "whole map new"
+  when the item-byte list (not the items) changes. (4) Cheaper than a full run: from a post-Long-Beam gen16 save,
+  item sets vs plain, tanks held at first Kraid entry. Core ideas on mainline: recontextualization (item sets,
+  gain unproven); periodic review not built; pushable branch-only (junk unsolved); give-up only as chain death
+  traps. github/main's code is 143 commits behind chain-v4. Acting on 1 (pre-flight, after the merge) and 2; 4 next.
