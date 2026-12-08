@@ -3702,3 +3702,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     working the start corridor (four plain runs stayed at 9 rooms). Per-pickup layers help too, but less and later
     (a layer only starts at the next chain step, after a 30 s chunk). Next: a longer budget to the first missiles, and
     --item-rooms in combination with --give-up / --newest-kit (each alone, then all on).
+- **Item sets by default (Dec 7; item-rooms alone, made the normal behaviour as Josh approved; branch item-sets-v3 on
+  chain-v4 a4cbb29).** A save's item set is part of its place and room; give-up, newest-kit and chain_per_item stay on
+  branch give-up. Tests pass on the thinkpad; refcheck changes to 404 saves 8c716ba6: the same 404 saves as d358cedb
+  (fingerprinted with the item sets stripped), only the places now spelled with ("items",). Missiles race from
+  power-on, 4 seeds per arm, one go_explore run each, 10 workers, 50M frames (~5 min), plain = chain-v4 6445940 plus
+  the grading-only seen.jsonl (plain-seen2), new = item sets (dd3042c):
+  | measure | plain | item sets |
+  | first room past the ball passage | 4/4, 0.48-1.13M (median 0.79) | 4/4, 0.62-0.92M (0.81), p = 0.69 |
+  | 3 rooms past it | 4/4, median 10.0M | 4/4, median 6.0M, p = 0.34 |
+  | first missiles | 1/4 (seed 3 at 44.4M) | 1/4 (seed 3 at 41.0M) |
+  | rooms by 50M | 17, 17, 19, 69 | 16, 19, 19, 47 |
+  | places at the end | 7.8K-23K | 10.8K-27K (1.2-1.6x) |
+  No measurable difference at this budget; the earlier 8/8 vs 4/8 at the passage came from 30 s run.py chunks, where
+  plain kept restarting in the start corridor; as single runs, plain passes in under 1.2M frames too. Item bytes found:
+  4216 (items) with the pickup history 4230-4232 (and 4218, 4233-4234 after the missiles; the history leaves only once a
+  door is opened); 2-5 item sets per run, one of them junk from the first relearn (31). Distinguishing missiles needs
+  far more seeds or frames (1 in 4 either way at 50M).
