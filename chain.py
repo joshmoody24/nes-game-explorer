@@ -19,6 +19,8 @@ chain steps instead of focused chunks, until the chain goes quiet; a later picku
 - Stop: `patience` steps (run.py's chain_patience) running without rooms new to the archive; a new pickup revives it,
   resuming the same archive. A changed haul (a new ammo byte, a new least amount) keeps the archive: it only changes
   what new saves must hold.
+- A step killed part-way runs again at the run's restart: its seeds are discarded and go in again, unless its
+  archive's chunk was already written (killed while it waited to merge): then it only merges.
 run.py runs each step as `python chain.py <run name> <run id> <chunk> <folder> <generation>` from the run's pinned
 code, like a chunk. No grading picks anything.
 """
