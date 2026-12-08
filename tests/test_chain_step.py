@@ -247,12 +247,12 @@ def test_a_step_explored_again_forgets_the_goal_of_the_try_killed_before(world, 
 ROOM_FOR, POINTER = 150, 200  # a counter (5 per pickup), and a pickup log's pointer: its slots follow it
 
 
-def test_a_pickup_log_leaving_the_item_list_makes_no_room_new_and_no_place_adoptable(world, monkeypatch):
+def test_a_pickup_log_leaving_the_item_list_makes_no_room_new_and_no_place_adoptable(world):
     """--possessions: the run's second pickup shows its log (hoard.pickup_log) after the archive was made. The archive
     drops the log's bytes with its run (it reads the run's pickups too), so rooms and places both spelled with them stay
     the rooms and places they were, through a step killed before its merge as well."""
-    monkeypatch.setenv(go_explore.POSSESSIONS, "1")
     c, run = world.c, world.run
+    facts.update_run(c, run, settings={"flags": ["--possessions"]})
     logged = ((ROOM_FOR, 5), (POINTER, 1), (POINTER + 1, 7))
     tally = tally_with_gained([ROOM_FOR, POINTER, POINTER + 1, POINTER + 2], size=MEMORY)
     with c:

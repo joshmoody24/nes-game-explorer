@@ -175,6 +175,17 @@ def update_run(connection, run, **fields):
         connection.execute(f"UPDATE runs SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run])
 
 
+def possessions(connection, run):
+    """Temporary (go_explore --possessions): whether the run's item sets hold possessions only (hoard.possessions). Said
+    by the settings of the run, or of the run its chain archive explores for: run.py's list of go_explore flags, or
+    go_explore's own arguments. Everything that reads the run's places asks here, so none can read them another way."""
+    row = run_row(connection, run)
+    if row["parent_run"] is not None:
+        return possessions(connection, row["parent_run"])
+    settings = json.loads(row["settings"] or "{}")
+    return "--possessions" in settings.get("flags", ()) or bool(settings.get("possessions"))
+
+
 def run_row(connection, run):
     cursor = connection.execute("SELECT * FROM runs WHERE id = ?", (run,))
     found = cursor.fetchone()

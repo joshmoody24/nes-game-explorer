@@ -226,11 +226,12 @@ def pickup_log(freezes, origin):
     """
     The bytes of the game's own lists of what was picked up, among what pickups raised (freezes): a pointer byte and
     the slots after it, filled in address order. A pickup appends an entry when it raises the pointer to a value v and
-    every byte from where the log ended before (pointer + u, for a value u the pointer was raised to before or held at
-    the run's start, origin) up to pointer + v, and not the byte after. A pointer is a byte with GAME.log_entries such
-    entries; its log is every byte up to where it has pointed. Such a list spells the same possessions once per pickup
-    order, so its bytes are no item bytes (possessions). Judged from the freezes alone, which are only added to: a byte
-    that left stays out.
+    every byte from where the log ended before (pointer + u) up to pointer + v, and not the byte after; u is where an
+    earlier entry ended, or the pointer's value at the run's start (origin): a log grows from where it stood. (With u
+    any value the byte was raised to, Metroid's items byte passed: tests/test_possessions.py.) A pointer is a byte with
+    GAME.log_entries such entries; its log is every byte up to where it has pointed. Such a list spells the same
+    possessions once per pickup order, so its bytes are no item bytes (possessions). Judged from the freezes alone,
+    which are only added to, and entries only add up: a byte that left stays out.
     """
     raised = {}
     for freeze in freezes:
@@ -244,9 +245,12 @@ def pickup_log(freezes, origin):
         return next((k for k in range(value) if pointer + value - k not in freeze), value)
 
     def entries(pointer):
-        ends = raised[pointer]
-        return [v for v, among in ends.items()
-                if any(v - max(filled(pointer, v, f) for f in among) <= u < v for u in (int(origin[pointer]), *ends))]
+        start = int(origin[pointer])
+        ends = [start]
+        for v, among in sorted(raised[pointer].items()):
+            if any(v - max(filled(pointer, v, f) for f in among) <= u < v for u in ends):
+                ends.append(v)
+        return ends[1:]
 
     return {b for pointer, ends in raised.items() if len(entries(pointer)) >= GAME.log_entries
             for b in range(pointer, pointer + max(ends) + 1)}
@@ -255,7 +259,10 @@ def pickup_log(freezes, origin):
 def counter_step(values):
     """What one pickup adds to a byte that counts (room for missiles: 5, 10, 15; tanks: 1, 2, 3), from the values pickups
     raised it to: the smallest, when twice the smallest was raised too and every value is a multiple of it. Else 0: one
-    value so far, or bits of one byte (16, then 17: the Morph Ball, then the Bombs with it)."""
+    value so far, or bits of one byte (16, then 17: the Morph Ball, then the Bombs with it). A flag byte whose values so
+    far are 1, 2 and 3 (two items, bits 1 and 2) passes for a counter until a value that isn't a multiple shows: the
+    values alone can't tell them apart. What could: a counter is raised again and again along one route, a flag once;
+    that needs each pickup's earlier pickups (the saves' parents), which the freezes don't hold."""
     step = min(values, default=0)
     return step if 2 * step in values and not any(v % step for v in values) else 0
 

@@ -188,17 +188,10 @@ def adoptable(connection, run, archive, haul, after_row, cap=ADOPT_PER_STEP):
     return list(first.values()), last
 
 
-class ItemList(dict):
-    """An item list (go_explore.item_list) a cache can be keyed by: never changed once made."""
-
-    def __hash__(self):
-        return hash(frozenset(self.items()))
-
-
 def item_list(connection, archive):
-    """The archive's item list (go_explore.item_list), to key a cache by."""
+    """The archive's item list (go_explore.item_list) as ((byte, counter step), ...), to key a cache by."""
     import go_explore
-    return ItemList(go_explore.item_list(connection, archive))
+    return tuple(go_explore.item_list(connection, archive).items())
 
 
 @cache
@@ -206,7 +199,7 @@ def parsed(text, items):
     """A place from the facts as an archive whose item list is items holds it now (places.read): the one spelling a
     step compares places and rooms in. As the facts spell them, a byte that left the item list made every room found
     again new, and the run's saves adoptable at places the archive held."""
-    return read(text, items)
+    return read(text, dict(items))
 
 
 def as_tuple(value):
@@ -222,7 +215,7 @@ def rooms(places, items):
 def rooms_noted(rooms, items):
     """The rooms a step's heads noted (JSON), as an archive whose item list is items holds them now. Heads written before
     rooms carried item sets name rooms holding the start's items."""
-    return {projected_room(room_with_items(as_tuple(r)), items) for r in rooms}
+    return {projected_room(room_with_items(as_tuple(r)), dict(items)) for r in rooms}
 
 
 def holds_value(amount, value):

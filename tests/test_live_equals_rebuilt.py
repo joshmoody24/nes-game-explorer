@@ -189,14 +189,11 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = {*ITEM_BYTES, *LOG_BYTES} if script.possessions else set(ITEM_BYTES)
-    monkeypatch.delenv(go_explore.POSSESSIONS, raising=False)
-    if script.possessions:
-        monkeypatch.setenv(go_explore.POSSESSIONS, "1")
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(hoard, "listing", lambda tally, freezes, pinned=(): script.hoard_list)
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
-    facts.new_run(connection, "live equals rebuilt")
+    facts.new_run(connection, "live equals rebuilt", settings={"flags": ["--possessions"] if script.possessions else []})
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", str(segments), "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
                            "--keep-saves", keep, "--facts", str(database), *(["--possessions"] if script.possessions else [])]

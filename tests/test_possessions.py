@@ -113,6 +113,17 @@ def test_a_byte_that_happens_to_point_at_a_slot_is_no_pointer(pickups):
     assert hoard.pickup_log(play.freezes, START) == set(range(POINTER, POINTER + 2 * len(pickups) + 1))
 
 
+def test_gear_values_that_point_at_slot_ends_across_lineages_are_no_pointer():
+    """Bombs and High Jump leave the gear byte at 19; another lineage's Long Beam leaves it at 20 = where the log's third
+    entry ends, and its High Jump at 22 = where the fourth ends. Entries counted from any earlier value made the gear byte
+    a pointer, and 4216 to 4238 left the item list, room for missiles with them. A log grows from where it stood."""
+    play = Play()
+    play.lineage(MORPH_BALL, THE_BOMBS, (gear(HIGH_JUMP), 41))
+    play.lineage(MORPH_BALL, FIRST_MISSILES, (gear(LONG_BEAM), 40), (gear(HIGH_JUMP), 41))
+    assert hoard.pickup_log(play.freezes, START) == set(range(POINTER, POINTER + 9))
+    assert play.item_list() == {GEAR: 0, ROOM: 0}
+
+
 def test_a_byte_that_left_with_the_log_stays_out():
     play = Play()
     orders = [(MORPH_BALL, FIRST_MISSILES, A_TANK), (MORPH_BALL, A_TANK, THE_BOMBS, FIRST_MISSILES), (MORPH_BALL, SECOND_MISSILES, FIRST_MISSILES, THIRD_MISSILES)]
@@ -176,3 +187,51 @@ def test_places_spelled_with_the_log_or_a_raw_count_join_the_ones_spelled_withou
     assert projected(place, now) == read(repr(place), now) == ("scroll", 1, 2, 3, 4, new) == projected(projected(place, now), now)
     assert projected_room(room, now) == ("room", 1, 2, new)
     assert projected(record, now) == ("record", ("room", 1, 2, new), 1035, 7)
+
+
+def chain_world(tmp_path, settings):
+    """A run that picked up room for 5 missiles, and its chain archive: (facts, run, archive)."""
+    import pickle
+    import zlib
+    import chain
+    import facts
+    from test_chain import tally_with_gained
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "possessions test", settings=settings)
+    with c:
+        c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([ROOM], size=4300)))))
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, ?, 5, 0)", (run, ROOM))
+    return c, run, chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0).new_archive("4217=5")
+
+
+def pickup(c, run, value, at):
+    with c:
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 1, 9, ?, ?, ?)", (run, ROOM, value, at))
+
+
+@pytest.mark.parametrize("settings", [{"flags": ["--workers", "2", "--possessions"]}, {"possessions": True, "workers": 2}])
+def test_the_runs_facts_say_whether_its_places_are_spelled_by_possessions(tmp_path, settings):
+    """As run.py's settings (its go_explore flags) or go_explore's own arguments: whoever reads the run's places, a chain
+    step and a tool run by hand included, reads the choice there and not in its own environment."""
+    import go_explore
+    c, run, archive = chain_world(tmp_path, settings)
+    pickup(c, run, 10, 100)
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 5}
+
+
+def test_a_run_started_without_possessions_spells_as_before(tmp_path):
+    import go_explore
+    c, run, archive = chain_world(tmp_path, {"flags": ["--workers", "2"]})
+    pickup(c, run, 10, 100)
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 0}
+
+
+def test_a_chain_archive_counts_a_byte_as_its_run_does(tmp_path):
+    """The archive saw the second pickup first. Were the byte a counter there and not yet in its run, a save with room for
+    15 would join the run filed under 10."""
+    import go_explore
+    c, run, archive = chain_world(tmp_path, {"flags": ["--possessions"]})
+    pickup(c, archive, 10, 100)
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 0}
+    pickup(c, run, 10, 200)
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 5}

@@ -1111,8 +1111,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--possessions", action="store_true", help="temporary: item sets hold possessions only (hoard.possessions): no pickup log, counters split the map at each doubling")
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
-    if args.possessions:
-        os.environ[POSSESSIONS] = "1"
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
 
@@ -1218,30 +1216,33 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
-POSSESSIONS = "EXPLORER_POSSESSIONS"  # temporary (--possessions; run.py sets it for a run's chain steps)
-Inherited = namedtuple("Inherited", "items freezes", defaults=((), ()))  # a parent run's item list, and its and its parents' pickup freezes
+# What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list, its
+# parents' pickup freezes, and whether it was started with --possessions (facts.possessions).
+Inherited = namedtuple("Inherited", "items freezes possessions", defaults=({}, (), False))
 
 
 def items_with(inherited, tally, freezes, in_play):
     """A run's item list, {byte: counter step or 0}, ascending: its own item bytes (hoard.item_bytes) and those inherited
     from its parent run (inherited_items); with --possessions, of those only what says what a save owns
-    (hoard.possessions)."""
+    (hoard.possessions). A byte of the parent's list counts as it does there: a chain archive that saw a counter's
+    second pickup first would file a save with room for 15 missiles under 10 in a run that still tells them apart."""
     own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
     listed = sorted(set(own) | set(inherited.items))
-    if tally is None or not os.environ.get(POSSESSIONS):
+    if tally is None or not inherited.possessions:
         return dict.fromkeys(listed, 0)
-    return hoard.possessions(listed, [*freezes, *inherited.freezes], tally["origin"])
+    owned = hoard.possessions(listed, [*freezes, *inherited.freezes], tally["origin"])
+    return {b: inherited.items.get(b, step) for b, step in owned.items()}
 
 
 def inherited_items(connection, run):
-    """The item list of the run's parent run, and the pickups behind it. A chain archive's seeds are spelled by the run it
+    """What the run's item list takes from its facts besides its own evidence (Inherited). A chain archive's seeds are spelled by the run it
     explores for, and its finds join that run, so it spells places with that run's items as well as its own: gen17's
     archive never learned three bytes its run picked up after the archive was made (its own tally never saw two of them
     rise)."""
-    parent = facts.parent_run(connection, run)
+    parent, possessions = facts.parent_run(connection, run), facts.possessions(connection, run)
     if parent is None:
-        return Inherited()
-    return Inherited(item_list(connection, parent), acquisition_freezes(connection, parent) + list(inherited_items(connection, parent).freezes))
+        return Inherited(possessions=possessions)
+    return Inherited(item_list(connection, parent), acquisition_freezes(connection, parent) + list(inherited_items(connection, parent).freezes), possessions)
 
 
 def item_list(connection, run):

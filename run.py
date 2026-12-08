@@ -430,8 +430,6 @@ def run(name):
     for cycles in itertools.count():  # the cycles this process finished
         settings = settings_of(name)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
-        if "--possessions" in settings.get("flags", ()):  # temporary: chain.py reads item lists too (go_explore.items_with)
-            os.environ["EXPLORER_POSSESSIONS"] = "1"
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
         over = over_memory(sha, watch, cycle)
