@@ -50,15 +50,29 @@ def _argv(proc):
         return []
 
 
+def difference(dumps, compacted, resumed, connection, run):
+    """The saves two logged archives differ by (go_explore.logged_fingerprint's dumps), each with what the facts hold of its row."""
+    saves = lambda name: {tuple(line.split("\t", 2)) for line in (dumps / f"{name}.txt").read_text().splitlines()}
+    one, other = saves(compacted), saves(resumed)
+    fact = lambda row: connection.execute(
+        "SELECT chunk, parent, replaces, found_by, hoarding, found_at_frames, (SELECT count(*) FROM retirements r WHERE r.run = s.run AND r.row = s.row), "
+        "(SELECT count(*) FROM states t WHERE t.run = s.run AND t.row = s.row) FROM saves s WHERE run = ? AND row = ?", (run, int(row))).fetchone()
+    described = lambda side, save: (f"  only in the {side}: row {save[0]} live {save[1]} place {save[2]}\n"
+                                    f"    facts now (chunk, parent, replaces, found_by, hoarding, found_at_frames, retired, has state): {fact(save[0])}")
+    return "\n".join([described("compaction", s) for s in sorted(one - other, key=lambda s: int(s[0]))] +
+                     [described("rebuild", s) for s in sorted(other - one, key=lambda s: int(s[0]))])
+
+
 def boundaries(text):
     return re.findall(r"\] (?:chunk \d+|chain step \d+):", text)
 
 
-def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
+def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
     snapshots_before = set(Path("/dev/shm").glob("explorer-known-*"))
     Path("runs").mkdir(exist_ok=True)
     (Path("runs") / f"{NAME}.json").write_text(json.dumps(SETTINGS))
     log = tmp_path / "run.log"
+    monkeypatch.setenv("EXPLORER_ARCHIVE_DUMPS", str(tmp_path))
     c = facts.connect()
     try:
         # Chunk 0 from power-on, then a stop and a pickup giving ammo (energy's tens, as tests/test_chain.py does): a live chain.
@@ -100,7 +114,7 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         run_py = started(log)
         waiting(lambda: len(boundaries(log.read_text().split("KILLED")[-1])) >= 2, 240, "two boundaries after the restart")
         run_py.send_signal(signal.SIGTERM)
-        run_py.wait()
+        assert run_py.wait() == -signal.SIGTERM, "the restarted run.py ended by itself"
         waiting(lambda: not explorers_of_run(), 60, "explorers gone")
         after = log.read_text().split("KILLED")[-1]
 
@@ -113,8 +127,11 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
             beside = c.execute("SELECT max(row) FROM saves WHERE run = ? AND chunk = ?", (run, chunk - 1)).fetchone()[0]
             assert joined is None or beside is None or joined > beside, f"step {chunk}'s joined saves numbered before its chunk's"
         resumed = re.search(r"resumed (\d+ saves) .* archive (\w+)", after)
-        quiet = rows_at_kill == rows_then and compacted_at_kill == seen + 1  # nothing written between the compaction and the kill
-        assert not quiet or resumed and resumed.groups() == compacted, (compacted, resumed and resumed.groups())  # the rebuild is the served archive
+        # Nothing written between the compaction and the rebuild: no row before the kill, and no chain step run first by
+        # the restart (run.py runs the slot of a step that had nothing to do beside its chunk again on its own, and it merges).
+        quiet = rows_at_kill == rows_then and compacted_at_kill == seen + 1 and not boundaries(after[:resumed.start()] if resumed else after)
+        assert not quiet or resumed and resumed.groups() == compacted, (  # the rebuild is the served archive
+            f"compacted to {compacted}, resumed {resumed and resumed.groups()}\n{resumed and difference(tmp_path, compacted[1], resumed[2], c, run)}")
         steps = [json.loads(m) for m in re.findall(r"chain step \d+: (\{.*)", log.read_text())]
         assert steps, "no chain step ran"
         adoptions = 0  # adoption needs the run to keep hoarding the haul's byte
@@ -133,7 +150,8 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         # Another run on this machine may own a live snapshot: a leftover is a new one whose process is gone.
         left = {s for s in set(Path("/dev/shm").glob("explorer-known-*")) - snapshots_before if not Path("/proc", s.name.split("-")[2]).exists()}
         assert not left
-        unchecked = [what for missed, what in ((not quiet, "a write landed between the last compaction and the kill: the restart's rebuild wasn't held to it"),
+        unchecked = [what for missed, what in ((not quiet, "a write landed between the last compaction and the restart's rebuild (a chunk's before the kill, or a chain "
+                                                            "step's that the restart ran first): the rebuild wasn't held to the compaction"),
                                                (not adoptions, f"none of the {len(steps)} chain steps adopted a save: adoption wasn't checked")) if missed]
         if unchecked:
             pytest.skip("; ".join(unchecked))

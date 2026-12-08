@@ -1018,6 +1018,15 @@ def fingerprint(archive):
     return digest.hexdigest()[:16]
 
 
+def logged_fingerprint(archive):
+    """The archive's fingerprint, for the log. With EXPLORER_ARCHIVE_DUMPS (a folder) its saves are also written there
+    as <fingerprint>.txt, a line each (row, live, place): tests/test_side_by_side.py names the saves two archives differ by."""
+    name = fingerprint(archive)
+    if folder := os.environ.get("EXPLORER_ARCHIVE_DUMPS"):
+        Path(folder, f"{name}.txt").write_text("".join(f"{row}\t{int(live)}\t{place!r}\n" for row, live, place in zip(archive.rows, archive.active, archive.places)))
+    return name
+
+
 def checkpoint(run_dir, archive):
     """The archive as plain data (checkpoints.py), for --checkpoint."""
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
@@ -1360,7 +1369,7 @@ def started(args, settings):
             assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         release_freed_memory()  # the checkpoint's states (all of them, pruned or not) were freed above
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.alive))} with states) in "
-              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {fingerprint(archive)}",
+              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive(states=Store(connection), run=run)
@@ -1619,7 +1628,7 @@ def take_order(explorer, argv):
         explorer.archive = compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
         release_freed_memory()
         print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB; "
-              f"archive {fingerprint(explorer.archive)}", file=sys.stderr, flush=True)
+              f"archive {logged_fingerprint(explorer.archive)}", file=sys.stderr, flush=True)
     run_dir, _ = prepare_run_dir(args, explorer.settings, explorer.connection)
     explore_chunk(explorer, args, run_dir)
     # Idle until the next order, beside whatever runs meanwhile (the run's other explorer): without what the chunk freed
