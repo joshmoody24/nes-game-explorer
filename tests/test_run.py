@@ -1,5 +1,6 @@
 """run.py's memory guard: limits that follow the scope's cap, a next peak projected from cycles of one kind, tight
-memory that stays tight, and a stop tools/supervise restarts."""
+memory that stays tight (across restarts too), and a stop tools/supervise restarts unless restarts can't help."""
+import json
 from pathlib import Path
 
 import pytest
@@ -93,17 +94,57 @@ def test_tight_memory_stays_tight(boundary):
     assert boundary(21, CHUNK) == (False, True)
 
 
-def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(tmp_path, monkeypatch):
-    """As exit 0 the supervisor took a memory stop for the run's end and left it stopped for good."""
+@pytest.fixture
+def started(tmp_path, monkeypatch):
+    """run.run of a made-up run up to its first boundary, where its memory is over: (its exit status, whether it started
+    tight, its state.json after)."""
     monkeypatch.setenv("EXPLORER_GAME", "metroid")
     monkeypatch.setattr(run, "RUNS", tmp_path)
+    tight = []
     for name, value in {"facts_run": 1, "settings_of": {}, "beaten_in": None, "own_cgroup": scope(tmp_path), "pin_code": tmp_path, "pinned": "abc1234",
-                        "over_memory": True}.items():
-        monkeypatch.setattr(run, name, lambda *_, value=value: value)
+                        "over_memory": lambda sha, watch, cycle: tight.append(watch.tight) or True}.items():
+        monkeypatch.setattr(run, name, value if callable(value) else lambda *_, value=value: value)
     (tmp_path / "test-run").mkdir()
-    with pytest.raises(SystemExit) as stopped:
-        run.run("test-run")
-    assert stopped.value.code == run.MEMORY_STOP and run.MEMORY_STOP not in (0, run.ALREADY_RUNNING)
+
+    def start():
+        with pytest.raises(SystemExit) as stopped:
+            run.run("test-run")
+        return stopped.value.code, tight[-1], json.loads((tmp_path / "test-run" / "state.json").read_text())
+    return start
+
+
+def supervised(status):
+    """tools/supervise's line for an exit status of run.py."""
     supervise = Path(run.__file__).with_name("tools") / "supervise"
-    assert f"\n    {run.MEMORY_STOP}) " in supervise.read_text() and "restarting" in next(
-        line for line in supervise.read_text().splitlines() if line.startswith(f"    {run.MEMORY_STOP}) "))
+    return next(line for line in supervise.read_text().splitlines() if line.startswith(f"    {status}) "))
+
+
+def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):
+    """As exit 0 the supervisor took a memory stop for the run's end and left it stopped for good."""
+    assert started()[0] == run.MEMORY_STOP and run.MEMORY_STOP not in (0, run.ALREADY_RUNNING)
+    assert "restarting" in supervised(run.MEMORY_STOP)
+
+
+def test_a_restart_after_a_stop_for_memory_starts_tight(started):
+    """The restart forgot tight: its first chunk ran beside a chain step again, both rebuilt from the same facts, a
+    higher peak than the tight cycle that had just stopped the run."""
+    status, tight, state = started()
+    assert (status, tight) == (run.MEMORY_STOP, False) and state["tight"] and state["stopped_for_memory"]
+    assert started()[1]
+
+
+def test_a_second_stop_for_memory_within_a_cycle_of_the_restart_ends_the_run(started):
+    """Memory that grows with the facts is back after every rebuild: stop, restart, a cycle, stop, about three starts an
+    hour, under the supervisor's limit for ever."""
+    assert started()[0] == run.MEMORY_STOP
+    assert started()[0] == run.MEMORY_STUCK and run.MEMORY_STUCK not in (0, run.ALREADY_RUNNING, run.MEMORY_STOP)
+    assert "exit" in supervised(run.MEMORY_STUCK) and "restarting" not in supervised(run.MEMORY_STUCK)
+    assert run.memory_stop_status(True, 1) == run.MEMORY_STUCK
+    assert run.memory_stop_status(True, 2) == run.memory_stop_status(False, 0) == run.MEMORY_STOP
+
+
+def test_a_crash_between_two_stops_for_memory_is_no_second_stop(started, tmp_path):
+    assert started()[0] == run.MEMORY_STOP
+    state_path = tmp_path / "test-run" / "state.json"
+    run.noted(json.loads(state_path.read_text()), state_path, stopped_for_memory=False)  # what a start that crashes in its first cycle leaves
+    assert started()[0] == run.MEMORY_STOP

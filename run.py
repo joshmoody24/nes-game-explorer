@@ -26,12 +26,14 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     game             the game module whose profile the run uses (game.py; default "metroid")
 Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
 STOP_SHARE of the scope's memory cap the run stops there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
-rebuilt from the facts).
-The run's own state (the stall generation, its facts run id) is kept in runs/<name>/state.json. All its chunks
+rebuilt from the facts). Stopped so again within a cycle of that restart, it ends for good (exit MEMORY_STUCK).
+The run's own state (the stall generation, its facts run id, tight memory, a stop for memory) is kept in
+runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN, fNN) only keeps small files (metrics, the furthest save, the goal's steps).
 """
 import fcntl
+import itertools
 import json
 import os
 import shutil
@@ -57,6 +59,7 @@ WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it: as 0, a stop on a projection ended the run for good)
+MEMORY_STUCK = 5  # exit status of a stop for memory right after a restart from one (tools/supervise gives up: restarts would stop the same way for ever)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 
@@ -215,9 +218,8 @@ def facts_run(name, state, state_path):
         purpose = settings.get("purpose") or (f"chain run {name}: {settings['chunk_minutes']}-minute chunks from "
                                               f"{settings['start_state']}, flags {' '.join(settings['flags']) or 'none'}")
         with connect() as connection:
-            state["run_id"] = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file",
-                                            start_detail=settings["start_state"])
-        state_path.write_text(json.dumps(state) + "\n")
+            run_id = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file", start_detail=settings["start_state"])
+        noted(state, state_path, run_id=run_id)
     return state["run_id"]
 
 
@@ -303,10 +305,10 @@ class MemoryWatch(threading.Thread):
     """Samples the scope's anon memory every MEMORY_SAMPLE_SECONDS; peak() is the highest since the last call. At a
     boundary the chunk's processes are gone, so the scope's memory then says nothing about what a chunk takes."""
 
-    def __init__(self, cgroup):
+    def __init__(self, cgroup, tight=False):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
-        self.last_peaks, self.tight = {}, False  # kind of cycle -> its last peak
+        self.last_peaks, self.tight = {}, tight  # kind of cycle -> its last peak
         cap = memory_cap(cgroup)  # run.py only starts in a capped scope (unsafe_scope)
         self.stop_gb, self.beside_gb = ((share * cap / 1e9 if cap else float("inf")) for share in (STOP_SHARE, BESIDE_SHARE))
 
@@ -356,6 +358,19 @@ def over_memory(sha, watch, cycle=None):
     return coming > watch.stop_gb
 
 
+def memory_stop_status(after_memory_stop, cycles):
+    """The exit status of a stop for memory after this process finished so many cycles. Restarted from a stop for memory
+    (after_memory_stop) and stopped again within a cycle, the run is stuck: memory that grows with the facts comes back
+    with every rebuild, and three restarts an hour never reach tools/supervise's limit."""
+    return MEMORY_STUCK if after_memory_stop and cycles <= 1 else MEMORY_STOP
+
+
+def noted(state, state_path, **changes):
+    """state with changes, written to state.json."""
+    state.update(changes)
+    state_path.write_text(json.dumps(state) + "\n")
+
+
 def short_sha(path, ref="HEAD"):
     return subprocess.run(["git", "-C", str(path), "rev-parse", "--short", ref], capture_output=True, text=True).stdout.strip()
 
@@ -370,8 +385,7 @@ def pinned(code, settings, state, state_path):
             sys.exit(f"settings code {settings.get('code')} is {sha}, older than {last}, the code the run last ran: "
                      f"set \"code_rollback\": true in its settings to go back")
         print(f"code {last} -> {sha}", flush=True)
-        state["code"] = sha
-        state_path.write_text(json.dumps(state) + "\n")
+        noted(state, state_path, code=sha)
     return sha
 
 
@@ -384,6 +398,7 @@ def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
     run_id = facts_run(name, state, state_path)
+    after_memory_stop = state.get("stopped_for_memory", False)
     previous_found = None
     settings = settings_of(name)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
@@ -394,23 +409,33 @@ def run(name):
     if done := beaten_in(name):
         print(f"the game was already beaten in {done.relative_to(RUNS)}: the run is over", flush=True)
         return
-    watch = MemoryWatch(own_cgroup())
+    watch = MemoryWatch(own_cgroup(), state.get("tight", False))
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
     cycle = None  # what ran since the last boundary
     watch.start()
-    while True:
+    for cycles in itertools.count():  # the cycles this process finished
         settings = settings_of(name)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
-        if over_memory(sha, watch, cycle):
+        over = over_memory(sha, watch, cycle)
+        if over or watch.tight != state.get("tight", False):
+            # A restart starts tight: its first chunk beside a step, rebuilt from the same facts, would peak above the
+            # tight cycle that stopped the run.
+            noted(state, state_path, tight=True, stopped_for_memory=over)
+        if over:
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
             print(f"STOPPED: the scope's memory went or would go over {watch.stop_gb:.1f} GB in a chunk or step; a restart rebuilds its explorers from the facts", flush=True)
-            sys.exit(MEMORY_STOP)
+            if (status := memory_stop_status(after_memory_stop, cycles)) == MEMORY_STUCK:
+                print(f"STUCK: stopped for memory again {cycles} cycle(s) after the restart from the last stop for memory, so a restart "
+                      f"would stop the same way: not restarting. Raise the scope's memory cap or lower the saves the run keeps.", flush=True)
+            sys.exit(status)
         if client(code) != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py or served.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
+        if state.get("stopped_for_memory"):
+            noted(state, state_path, stopped_for_memory=False)  # a crash from here on is no stop for memory
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
         number, focused = divmod(chunk, 2)
@@ -455,8 +480,7 @@ def run(name):
         # Age is counted in discoveries: a chunk that found nothing gives nothing new to turn to (ageing anyway narrowed
         # attention to the last few saves); one that found less than the one before turns attention to what's newest.
         if stalled and found and settings.get("fade_power"):
-            state["generation"] += 1
-            state_path.write_text(json.dumps(state) + "\n")
+            noted(state, state_path, generation=state["generation"] + 1)
             print(f"  generation {state['generation']}", flush=True)
         previous_found = None if stalled else found
         if beside:
