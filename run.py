@@ -299,7 +299,7 @@ class MemoryWatch(threading.Thread):
     def __init__(self, cgroup):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
-        self.last_peak, self.tight = None, False
+        self.last_peak, self.cycled, self.tight = None, False, False
 
     def run(self):
         while True:
@@ -311,8 +311,9 @@ class MemoryWatch(threading.Thread):
         return highest
 
     def next_peak(self, peak):
-        """The next cycle's peak if memory grows as it did over the last one: a stop before it goes over, not after."""
-        last, self.last_peak = self.last_peak, peak
+        """The next cycle's peak if memory grows as it did over the last one: a stop before it goes over, not after.
+        The first reading is start-up's, before any cycle (the scope holds only run.py): not a peak to grow from."""
+        last, self.last_peak, self.cycled = self.last_peak, peak if self.cycled else None, True
         return peak + max(0.0, peak - last) if last is not None else peak
 
 
