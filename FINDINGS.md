@@ -4514,3 +4514,27 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   healthy saves hold up to 12 missiles. Reading, limited to what was tested: a small archive seeded from the first
   save of the new item set carries health out of the acid room and four rooms on in 12-50M frames, with more energy
   than gen17 ever held there; it does not by that alone reach the door healthy and armed.
+
+- **Audit (Dec 8, 16:55 MST unit clock): the small archive's gain is more tries, not better tries; the bottleneck is
+  energy on arrival.** (1) Tries from two-tank saves until the first healthy save at (26,7): gen17 main 57,211 (6,565
+  from healthy saves) over 473M frames; single-1 34,176 (5,684) over 12.2M; single-2 139,963 (9,819) over 50.2M. The
+  same order of tries: the gain is "the whole machine on one corner" (gen17 gave two-tank saves 8% of its tries). At
+  the chain's 12 of 22 workers a side archive would get there in 1-5 minutes against gen17's ~4 chunks: about half an
+  hour saved in an 11-hour run. The pass mark could not tell "own archive" from "more tries". (2) gen17's chain at the
+  tank pickup: step 10 seeded stand-ins (main rows 5694953 / 5699245 / 5697084, all 6 energy, 2 missiles, in
+  Brinstar); the chain archive then held 502,612 two-tank saves, 8,040 healthy (7,481 with 0 missiles), all in
+  (22,8)-(22,11), which got 3,938 of 4.18M tries (0.09%); best two-tank energy at (22,7)-(27,7) 92, at the door 25. A
+  side archive for the newest item set would need no missile hold, no adoption of 6-10K main saves per step, and a
+  seed of only the pickup save; the hold cannot go (it passed the red door on Dec 6 and Kraid's door is red too), so
+  it would be a third explorer, and gen17 was already memory-tight. (3) (26,7) -> (26,8) is two steps: the exit is
+  the cell's bottom-right corner (dead-reckoned x >= 1200, y >= 2944). From the corner about 1 try in 5-22 crosses
+  (A healthy 10 of 223, A weak 81 of 947, plain-1 weak 29 of 153); from elsewhere about 1 in 600-1,100, the same for
+  weak and healthy; plain-1 has no healthy save at the corner (0 of 3,453 tries crossed). A's crossing: rows 739356
+  -> 739419 (the corner) -> 739467, 34 + 46 steps, 119 energy throughout, no cost. Why healthy arrivals at the corner
+  are not kept is not found (guess: weak saves already hold those places). (4) Likely bottleneck: a kill costs about
+  280-300 energy and two tanks cap at 299; best seen today 239 at (26,7), 149 at (27,8), 53 at the door, 58 in
+  Kraid's room after an hour. "Healthy = 100+" is too low a bar for the kill. (5) Corrections: in the hour-long
+  entry "health and missiles did join in one lineage" is wrong: the first such save descends from a seed that
+  already had 179 energy and 6 missiles; it walked out. "A had crossed by 254M" was 215.9M. Next, as 10-minute
+  probes: a small archive from single-1's 200+ energy saves at (26,7)/(27,7), pass = 200+ at (28,9) or the door, 2
+  seeds; and an offline query on why healthy arrivals at the corner are not kept.
