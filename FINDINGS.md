@@ -4498,3 +4498,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   820K places, with 6% of the chunk's tries from the newest tenth of places: it is no longer small. Reading: health
   and missiles did join in one lineage and reached four rooms out, but in an hour nothing healthy and armed reached
   the door, and Kraid lost 5 HP. One archive, one seed.
+
+- **Deciding test passed: a small archive from the one in-acid save reaches (26,7) healthy, twice; the next step
+  east does not repeat (Dec 8, 16:10 MST unit clock; arrival-wall 90bccbe; chain-v4 af8d105, flags off, 20 workers,
+  one 8.5-minute chunk each).** Seed: gen17 main row 5666303 alone ((22,10), inside the acid room, 299 energy, 0
+  missiles): what a "new item set gets its own archive" rule would have had. Pass mark fixed beforehand: a save with
+  100+ energy at (26,7) by 150M frames. Seed 1 (157M frames) / seed 2 (155M): first healthy save at (22,8) 0.2M /
+  0.4M; at (22,7) 6.4M / 22.7M; at (26,7) 12.2M / 50.2M; at (26,8) never / never. Best energy at (26,7) 239 / 236, at
+  (27,7) 204 / 196; cells holding 100+ energy 37 / 20; tries started in the acid cells 4.6% / 4.2%, died 20.0% /
+  24.3%; healthy saves with 5+ missiles 60 (all exactly 5) / 877 (up to 10), most healthy saves 0-2; best at the door
+  18 / 35; best at (26,8) 10 / 30. For scale, gen17's main run first had healthy saves (119-139) at (26,7)/(27,7)
+  about 475-500M frames after the pickup. Second part: plain-1 (the other 40-seed archive) continued two legs to
+  275M and 397M frames holds 149 at (26,7) but never put a healthy save in (26,8), (27,8), (27,9), (28,9) or the door
+  (best 27-42), while arm A had crossed by 254M: the (26,7) -> (26,8) step is not reliable at these frame counts. Its
+  healthy saves hold up to 12 missiles. Reading, limited to what was tested: a small archive seeded from the first
+  save of the new item set carries health out of the acid room and four rooms on in 12-50M frames, with more energy
+  than gen17 ever held there; it does not by that alone reach the door healthy and armed.
