@@ -251,6 +251,28 @@ def anon_bytes(cgroup):
         return None
 
 
+def memory_cap(cgroup):
+    """The tightest memory.max on cgroup and its parents (bytes), or None: unbounded."""
+    caps = []
+    while cgroup != cgroup.parent:
+        limit = cgroup / "memory.max"
+        if limit.exists() and limit.read_text().strip() != "max":
+            caps.append(int(limit.read_text()))
+        cgroup = cgroup.parent
+    return min(caps, default=None)
+
+
+def unsafe_scope(cgroup, ram=None):
+    """Why a run mustn't start in cgroup (None: it may). Uncapped, a run that outgrows the machine takes it down (the unit
+    went offline once); capped (tools/capped), the kernel kills only the run's scope."""
+    ram = ram or os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    cap = memory_cap(cgroup)
+    if cap is None or cap >= ram:
+        return (f"run.py runs only inside a memory-capped scope below the machine's {ram / 1e9:.0f} GB "
+                f"(e.g. tools/capped 44G python run.py ...); this one's cap: {'none' if cap is None else f'{cap / 1e9:.0f} GB'}")
+    return None
+
+
 def own_cgroup():
     """This process's cgroup (v2) directory: the run's scope, which its chunks' and chain steps' processes share."""
     path = next(line.split("::", 1)[1] for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::"))
@@ -427,6 +449,8 @@ if __name__ == "__main__":
         sys.exit(ALREADY_RUNNING)
     if len(sys.argv) > 2:
         shutil.copy(sys.argv[2], RUNS / name / "settings.json")
+    if refused := unsafe_scope(own_cgroup()):
+        sys.exit(refused)
     kill_leftovers(name)  # holding the lock: no live run.py owns them
     os.environ["EXPLORER_OWNER"] = str(os.getpid())  # the run's long-lived explorers (served.py) end with it
     run(name)

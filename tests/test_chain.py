@@ -713,3 +713,14 @@ def test_a_byte_leaving_the_item_list_no_longer_splits_places():
     assert projected(("scroll", 1, 2, 3, 4, ("items", (31, 25))), set()) == ("scroll", 1, 2, 3, 4, ("items",))
     assert projected(("record", ("room", 77), 1035, 7), set()) == ("record", ("room", 77), 1035, 7)  # no item set: as is
     assert projected_room(("room", 1, 2, junk), {4216}) == ("room", 1, 2, ("items", (4216, 16)))
+
+def test_run_py_starts_only_in_a_memory_capped_scope(tmp_path):
+    """An uncapped run that outgrows the machine takes it down; capped, only its scope goes."""
+    import run as run_py
+    scope = tmp_path / "user.slice" / "run-1.scope"
+    scope.mkdir(parents=True)
+    (scope / "memory.max").write_text("max\n")
+    assert run_py.unsafe_scope(scope, ram=64e9)
+    (scope.parent / "memory.max").write_text(f"{44 * 2**30}\n")
+    assert run_py.memory_cap(scope) == 44 * 2**30 and run_py.unsafe_scope(scope, ram=64e9) is None
+    assert run_py.unsafe_scope(scope, ram=32e9)  # a cap above the machine's memory caps nothing
