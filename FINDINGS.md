@@ -4132,3 +4132,29 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   energy falls across a ten), but it and 263 are one number (263 steps by one exactly when 262 wraps); pairing them
   generically needs co-change counts the tally doesn't keep; every ladder step in the probe was +5, and half of those
   are invisible today. Dropped as built (logged in ACK); a ladder probe on what the objective can see is running.
+
+- **Ladder probe at Kraid's door: what the climb can see decides it; attention is the blocker (Dec 8, ~08:00 MST;
+  arrival-wall e863332, `checks/arrival/ladders.py`).** Greedy hand ladders (keep a step when the objective rises) from
+  6 chain route starts with 2-12 energy, 2 seeds, 1.5M frames each, 12 ladders per arm. Objective byte 263 alone
+  (what the archive sees): 0 past 50 energy, best 33, 7 steps, 0 of 7 probed entered Kraid's room. Energy as one
+  number (262 + 263): 3 past 50, best 87, 62 steps, 0 of 5 entered. That plus missiles (keep a step if either rises
+  and neither falls): 2 past 50, best 67, 8 ladders with >=8 missiles (up to 15), 71 steps, 2 of 10 entered Kraid's
+  room (96 of 600 tries arriving with 47 energy and 6 missiles; 18 of 600 with 67 and 7). None passed 100 energy.
+  Gains are enemy drops: about 105 of 120 energy steps were +5, missile steps +2, mostly at (29,10), (28,9), (29,9).
+  Retention is not the blocker: 3,154 of 9,310 kept energy rises were invisible to byte 263 and were kept anyway by
+  landing on another place. Attention is: 445 of 1.28M tries since the door was reached (0.035%) started at the door
+  cell, 381 of its 496 saves were never tried, and a ladder step costs about 500 tries from one save. Correction: the
+  earlier pairing rule ("263 steps exactly when 262 wraps") was wrong; 263 usually steps with 262 unchanged (hits of
+  10 or 20). Being built behind a temporary flag: depth chains may take "this try ended holding more of a given
+  spendable than its own start" as ground (per lineage, so a healthy passer-by sets no bar), only where tries mostly
+  die, never trading one spendable for another. Cautions: "richer chain ground" locked chains on Dec 4 (ACK), and
+  chain patience (200 tries) is below a step's ~500.
+- **Review fixes (Dec 8, ~08:00 MST; branch review-fixes efa95c4 on ac4ceb9).** All six confirmed with a test that
+  failed first: state.json keeps `tight` and `stopped_for_memory`, and a second memory stop within one cycle of a
+  restart exits 5, which the supervisor does not restart; a same-kind peak is a growth baseline only within the last
+  2 cycles; `facts.outside_pickups` includes a run's parents and a served archive re-reads them each chunk;
+  `tools/stop` filters by working directory and fails if the run's lock is still held; a restarted run.py no longer
+  ends the run on an unmerged step's goal (the real bug behind the reviewer's "goal.row lost"); `discoveries` uses
+  `places.read`. Refcheck unchanged; 160 tests passed on 2 cores; the crash test is being run on the thinkpad before
+  the merge. Not changed: the "stall" flag (fires when a chunk finds fewer than the previous one; with counts of
+  60-120K that is mostly noise; options: need two declines in a row, a real drop, or a running average).
