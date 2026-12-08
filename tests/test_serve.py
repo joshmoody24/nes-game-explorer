@@ -91,7 +91,7 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
         if k == 1:
             # A chain step that read the hoard list before the chunk beside it relearned joins a save under the old list,
             # numbered after the chunk's: a rebuild carries it up to the newer list, as the served archive folds it.
-            older = connection.execute("SELECT max(row) FROM saves WHERE run = 1 AND hoarding = ?", (old_list,)).fetchone()[0]
+            older = connection.execute("SELECT max(row) FROM saves WHERE run = 1 AND hoarding <= ?", (old_list,)).fetchone()[0]
             # Another process adds a save at a place the archive only knows, by a visit that beats it: a rebuild holds
             # it (its live saves come before what it knows), so the served archive does.
             hoarding, listed = facts.latest_hoarding(connection, 1)
