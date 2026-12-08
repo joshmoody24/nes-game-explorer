@@ -78,14 +78,10 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
             with connection:
                 join(connection, served.rows[-1], ("scroll", 77, 77, 0, 0))
                 join(connection, served.rows[-1])
-                # ... and one under an older hoard list than the run's latest (a step that read the list before the
-                # chunk beside it relearned, here dropping a byte): numbered after, carried up to the latest like the rest.
-                latest, listed = facts.latest_hoarding(connection, 1)
-                dropped = listed.rsplit(",", 1)[0]
-                go_explore.adopt_hoarded(explorer.archive, dropped, explorer.settings, explorer.emulator)  # the served archive relearned
-                connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, ?, 0, ?)", (latest + 1, dropped))
-                older = connection.execute("SELECT max(row) FROM saves WHERE run = 1 AND hoarding = ?", (latest,)).fetchone()[0]
-                join(connection, older, ("scroll", 78, 78, 0, 0))
+                # The served archive relearns (dropping a byte), so its next chunk's saves follow a newer hoard list.
+                old_list, listed = facts.latest_hoarding(connection, 1)
+                go_explore.adopt_hoarded(explorer.archive, listed.rsplit(",", 1)[0], explorer.settings, explorer.emulator)
+                connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, ?, 0, ?)", (old_list + 1, listed.rsplit(",", 1)[0]))
                 # ... and, as a chain step beside the chunk merges, the run's tally and an anchor.
                 tally = facts.tally(connection, 1)
                 tally["steps"] += 7
@@ -93,6 +89,9 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
                 connection.execute("INSERT INTO anchors (run, look, origin, at_frames) VALUES (1, 424242, '(3, 4)', 0)")
             compare(explorer, connection)
         if k == 1:
+            # A chain step that read the hoard list before the chunk beside it relearned joins a save under the old list,
+            # numbered after the chunk's: a rebuild carries it up to the newer list, as the served archive folds it.
+            older = connection.execute("SELECT max(row) FROM saves WHERE run = 1 AND hoarding = ?", (old_list,)).fetchone()[0]
             # Another process adds a save at a place the archive only knows, by a visit that beats it: a rebuild holds
             # it (its live saves come before what it knows), so the served archive does.
             hoarding, listed = facts.latest_hoarding(connection, 1)
@@ -101,6 +100,7 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
             visit = (nothing, len(facts.buttons(connection, 1, source)))
             place = next(place for place, known in explorer.archive.known.items() if beats(known, visit))
             with connection:
+                join(connection, older, ("scroll", 78, 78, 0, 0))
                 row = join(connection, source, place, (hoard.supplies_blob(nothing, listed), hoarding))
             assert row in compare(explorer, connection, keep_from=row).rows
     added = ("scroll", 77, 77, 0, 0, ("items",))  # written without an item set: it holds what the run started with
