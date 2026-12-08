@@ -46,7 +46,9 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   when one shared chain archive replaced layers. FINDINGS "Recontextualization race, power-on". **Caveat (same night):** that race used run.py with 30 s
   chunks, where 4 plain runs stayed stuck in the start corridor; as single 50M-frame go_explore runs (4 seeds) plain
   passes the ball passage as fast (median 0.8M both) and missiles came 1/4 vs 1/4. So the gain is real in the chunked
-  setup but not yet shown in single runs (FINDINGS "Item sets by default").
+  setup but not yet shown in single runs (FINDINGS "Item sets by default"). Rechecked on the current long-lived run.py (30 s
+  chunks, 8 seeds): 8/8 past the passage vs plain 2/8, rooms 13-14 vs 9 (p < 0.001); plain spends only 0-18% of its
+  tries on Morph Ball saves there. Merged as the default (chain-v4 02ff1d2). FINDINGS "Item sets on the current run.py".
 
 ## Game progress
 
