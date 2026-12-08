@@ -4236,3 +4236,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   GB of 42.5, 691 GB disk free, facts 18.7 GB; gen17 gained 5 rooms in chunk 19 but will not pass Kraid as is.
   Decisions for Josh: the direction (survival-weighted starts, end-at-death, or race both), and whether gen17 may be
   stopped for a plateau.
+
+- **Why nothing healthy reaches Kraid's elevator; survival-weighted starts replayed (Dec 8, 07:02 MST unit clock;
+  arrival-wall 07c20b3).** Correction to the last audit: the "98 energy" beside the elevator is 2-5 saves per cell
+  with byte 263 = 0x99, a mid-change reading; the real maximum at (18,6)/(19,6) is 35. The cliff is at the top of the
+  shaft, (14,6) -> (15,6). Row 14, cells (14,4)-(14,8): best energy ever 94-102 (184 further east), 1,491-4,883 saves
+  with >=60 per cell, and every one of them holds Morph Ball only, no bombs. The shaft (15,6)-(18,6): best 32-37, no
+  save with >=60, and every shaft save holds bombs. The elevator cells: 30. So health and bombs are in separate
+  lineages. Bombs saves hold 199 beside the tank at (7,25) and fade walking west: 103 at (7,13), 48-58 down column
+  11, 40 at (14,6); no bombs save with >=100 sits anywhere on row 14. Probe, 600-step tries: row 14 healthy without
+  bombs 0 of 900 go down; the same saves given bombs by an edit 1 of 900; shaft top as is (14 energy) 2% enter Kraid's
+  area holding 6 and 81% die; shaft top with energy set to 199: 7.4% enter holding 183. The ride down costs about 16
+  energy; the poverty is all upstream, on the walk from the tank. From the code: a healthier arrival at a known place
+  is kept as "better", inherits the beaten save's try count, and earns no find. Replay of "pick starts by survival"
+  on 3.9M tries since chunk 10 (tries freed / new places lost / new map cells lost of 68): weight = survival so far
+  35.5% / 41.1% / 31.9; drop a save after 3 deaths in its last 5 tries 2.5% / 1.8% / 1; the same by map cell 13.9% /
+  19.2% / 16. Survival is a poor stand-in for energy (correlation -0.18) and weak starts find more (0.36 new places
+  per try at 0-10 energy against 0.16 at 100+), so survival weighting loses more finds than it frees tries: not worth
+  building. Reading: the lever is one lineage holding bombs and health at (14,6), i.e. carrying health across a long
+  walk.
