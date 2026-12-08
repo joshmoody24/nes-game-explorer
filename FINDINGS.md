@@ -4487,3 +4487,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   Lead: 37% of the small archive's saves have missile capacity 20 (a pack picked up in-run). Deciding test, no build,
   after the live run: a plain small archive seeded from row 5666303 alone, 2 seeds, pass = a healthy save at (26,7)
   by 150M frames; and continue seed 1's archive to see whether the (26,8) crossing repeats.
+
+- **The hour-long continuation of the small archive (Dec 8, 15:33 MST unit clock; Josh approved the run; arm A, 20
+  workers, 50 minutes, 430M -> 923M frames).** No kill: lowest Kraid HP 82 of 96, unchanged after ~520M frames.
+  Kraid's room: 7,368 saves, best energy 58, most missiles 8. Door (29,9) best energy 53; (28,8) 85. Cells holding
+  100+ energy: 37, the furthest (26,8), (26,9), (25,9) at 144, (27,8) 149, (24,11) 121, (27,6) 115. Saves with 100+
+  energy and 5+ missiles: 10,257, now also outside the acid room: (25,7) 1,051 and (26,7) 833 (the rest at
+  (22,8)-(22,11)); the first of them descends from an armed seed at (22,8) (179 energy, 6 missiles). New ground late
+  in the leg: (23-27,12), (25,10), (25,11) at 60-95 energy. The archive ended at 3.7M saves (1.4M with a state),
+  820K places, with 6% of the chunk's tries from the newest tenth of places: it is no longer small. Reading: health
+  and missiles did join in one lineage and reached four rooms out, but in an hour nothing healthy and armed reached
+  the door, and Kraid lost 5 HP. One archive, one seed.
