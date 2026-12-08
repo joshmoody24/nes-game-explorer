@@ -149,3 +149,11 @@ move to the bottom with the date.
   When depth chains replaced layers, all pickups fed ONE shared chain archive as seeds, so a stronger save reaching a
   known room wasn't new there; this was never flagged. Being restored now (strength as part of the place, on the
   item-rooms branch).
+- **Dec 7: forgotten ideas, surfaced for Josh (none built or decided).** (1) Graph-refinement places (WL /
+  bisimulation over the archive graph), Josh's chosen direction on Dec 4 ("don't pivot unless exhaustively
+  disproven"): only short offline probes ran, then it lapsed without being flagged. (2) Periodic review: relearns
+  exist, but nothing re-checks given-up places, counters or item bytes. (3) Unusual + pushable: branch pushable-run,
+  blocked on junk counters; the unusual-room filter was never tried against them. (4) The listen branch (game stops
+  listening = dying), flagged since Dec 5, never raced. (5) Pure pixels / stitched world map places. (6) The
+  milestone benchmark (frames from power-on to each milestone). (7) Sequential stopping for races; dissecting
+  learned parts into rules.
