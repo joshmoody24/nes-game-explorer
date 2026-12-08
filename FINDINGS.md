@@ -3680,3 +3680,25 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   workers are about to open (chunk crash); (3) deaths mark rooms as "waits end", so a room where tries die stops
   being checked for "beaten"; (4) the memory stop counts other runs' snapshots; (5) the in-memory archive can keep a
   different visit per place than a rebuild (test compared only the set); (6) refused orders aren't logged.
+- **Recontextualization race, power-on (Dec 7; branch give-up 8f39d13).** The Long Beam -> Bombs race was stopped (a
+  fresh archive is already a new map for both arms, so it couldn't test the idea): no Bombs in 8 runs at ~30M frames
+  (rooms plain 42, 46, 18, 39; give-up bundle 19, 47, 19, 46). Bench fix: 'bombs-and-long-beam' read
+  `& (0x05 == 0x05)`, now `(items & 0x05) == 0x05`. Flags split: --item-rooms (item set in places, junk filter),
+  --give-up, --newest-kit; run.py setting chain_per_item: a pickup that changes the item set starts a NEW chain
+  archive seeded from its save (no ammo needed, no adoption; the Nov 25 layers inside chain.py). seen.jsonl (grading
+  only) logs when tries first saw each room and item.
+  - Offline on the earlier 16 power-on runs (go_explore alone, 10M frames; rooms are counts there, not names): a room
+    beyond the Morph Ball's count plain 6/8, give-up bundle 8/8; five more rooms 5/8 (4.7-8.0M) vs 6/8 (1.5-5.4M).
+  - Three-way race: all arms through run.py (30 s chunks, 6 workers on the unit / 5 on the thinkpad, all arms of a
+    seed on one machine), 8 seeds, scored at 10M run-total frames (chain steps count). Rooms past the ball passage:
+    rooms no run saw before holding the Morph Ball ((0,10..15,11), (0,14,10)). Gehan scores, exact permutation p vs plain:
+    | measure | plain | --item-rooms alone | chain_per_item layers |
+    | first room past the passage | 4/8 (3.5, 8.0, 9.5, 9.6M) | 8/8, median 2.8M (1.4-4.1), p < 0.001 | 7/8, median 3.8M (1.6-8.3), p = 0.019 |
+    | 3 rooms past it | 4/8 | 7/8, median 4.0M, p = 0.014 | 7/8, median 8.0M, p = 0.035 |
+    | rooms by 10M | 9, 9, 9, 9, 13, 13, 13, 14 | 10, 13, 14, 14, 14, 14, 14, 16, p = 0.011 | 9, 13, 13, 14, 14, 14, 14, 15, p = 0.063 |
+    | Morph Ball | 8/8, median 0.23M | 8/8, 0.14M, p = 0.57 | 8/8, 0.24M, p = 0.44 |
+    | first missiles | 0/8 | 0/8 | 0/8 (10M is too short: full runs got them at ~45M) |
+    Making the item set part of the place gets the run through the ball passage clearly sooner: plain keeps
+    working the start corridor (four plain runs stayed at 9 rooms). Per-pickup layers help too, but less and later
+    (a layer only starts at the next chain step, after a 30 s chunk). Next: a longer budget to the first missiles, and
+    --item-rooms in combination with --give-up / --newest-kit (each alone, then all on).
