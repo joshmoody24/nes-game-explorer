@@ -140,7 +140,7 @@ class Archive:
         return number
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None,
-              respawned=False):
+              respawned=False, folded_as=None):
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
         save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
         save's row in the run's facts (a new save gets the next one). respawned: its lineage passed through a respawn."""
@@ -217,7 +217,7 @@ class Archive:
                         self.retire(old)
                 records[:] = [i for i in records if i in kept]
         self.updates.append((place, visit))
-        self.fold(place, visit)
+        self.fold(place, folded_as or visit)
         return "better" if visits or seen_before else "new"
 
     def state(self, i):
@@ -767,7 +767,9 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
         while hoarding is not None and listed is not None and listed < hoarding:
             archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
             listed += 1
-        archive.fold(place_of(row), (hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), int(lengths[row])))
+        # A row under an older list than the fold's (a chain step's join numbered after a relearn) is carried up to it.
+        held = carried_along(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoardings, hoarding, listed)
+        archive.fold(place_of(row), (held, int(lengths[row])))
     while listed is not None and listed < max(hoardings):
         archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
         listed += 1
@@ -789,8 +791,11 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
                       hoard.entries(current), lambda: supplies(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
     archive.generation = s["generation"]
     look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
+    # Folded as a rebuild folds it: its stored supplies carried list by list from its own to the latest.
+    folded_as = (carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
+                 UNKNOWN_PATH_LENGTH if path is None else archive.routes.length[path])
     if archive.offer(place, None, held, path=path, position=None if s["x"] is None else (s["x"], s["y"]), style=s["style"],
-                     stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"])):
+                     stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"]), folded_as=folded_as):
         return True
     archive.retired_rows.append(row)
     return False
@@ -865,7 +870,8 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
     for k, (s, place) in enumerate(added, len(candidates)):
         start = archive.paths[index_of[s["route_from"]]] if s["route_from"] in index_of else None
         path = None if s["tail"] is None else archive.routes.add(ROOT, facts.buttons(connection, old.run, s["row"])) if start is None else archive.routes.add(start, s["tail"])
-        fold(folded, place, (hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], old.hoarded)), archive.routes.length[path] if path is not None else UNKNOWN_PATH_LENGTH))
+        fold(folded, place, (carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], old.hoarded)), hoardings, s["hoarding"]),
+                             archive.routes.length[path] if path is not None else UNKNOWN_PATH_LENGTH))
         if k not in kept or not offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):
             continue
         index_of[s["row"]] = len(archive.places) - 1
@@ -1146,6 +1152,16 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
             archive.supplies[i] = recompute(i)
     archive.known, archive.folded = (carried_visits(visits, archive_list, keep_more) for visits in (archive.known, archive.folded))
     return settings
+
+
+def carried_along(held, hoardings, first, last=None):
+    """Supplies held under hoard list id first, carried list by list (as the archive relearned) up to id last (default:
+    the latest). No id: held as is."""
+    if first is None or not hoardings:
+        return held
+    for k in range(first, max(hoardings) if last is None else last):
+        held = carried(held, hoard.entries(hoardings.get(k, "")), hoard.entries(hoardings.get(k + 1, hoardings.get(k, ""))))
+    return held
 
 
 def carried_visits(visits, old, new):

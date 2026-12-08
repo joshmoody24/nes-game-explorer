@@ -432,6 +432,7 @@ class Step:
             return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         self.merge_when()
+        self.hoarding_id, self.listed = facts.latest_hoarding(c, self.run)  # beside a chunk, the run may have relearned since
         frames = json.loads(facts.run_row(c, archive)["outcome"])["chunk frames"]
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         found_from = first_new + len(seed_rows)

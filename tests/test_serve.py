@@ -78,6 +78,10 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
             with connection:
                 join(connection, served.rows[-1], ("scroll", 77, 77, 0, 0))
                 join(connection, served.rows[-1])
+                # ... and one under an older hoard list than the run's latest (a step that read the list before the
+                # chunk beside it relearned): numbered after, carried up to the latest list like the rest.
+                older = connection.execute("SELECT max(row) FROM saves WHERE run = 1 AND hoarding < (SELECT max(id) FROM hoardings WHERE run = 1)").fetchone()[0]
+                join(connection, older, ("scroll", 78, 78, 0, 0))
                 # ... and, as a chain step beside the chunk merges, the run's tally and an anchor.
                 tally = facts.tally(connection, 1)
                 tally["steps"] += 7
