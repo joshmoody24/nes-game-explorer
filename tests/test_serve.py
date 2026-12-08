@@ -105,3 +105,14 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
             assert row in compare(explorer, connection, keep_from=row).rows
     added = ("scroll", 77, 77, 0, 0, ("items",))  # written without an item set: it holds what the run started with
     assert added in explorer.archive.index or added in explorer.archive.known
+
+
+def test_a_chunk_refuses_rows_added_after_its_compaction(explorer):
+    """Rows another process adds to a served run are taken in by the compaction before a chunk. One added after it
+    would never reach the archive: the chunk's journal numbers on from the facts."""
+    explorer, connection, database = explorer
+    args, _ = go_explore.parse_arguments([*ORDERS[-1], *FLAGS, "--facts", str(database)])
+    with connection:
+        row = join(connection, connection.execute("SELECT max(row) FROM states WHERE run = 1").fetchone()[0])
+    with pytest.raises(AssertionError, match=f"row {row} .* after its archive was compacted"):
+        go_explore.explore_chunk(explorer, args, None)

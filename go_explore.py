@@ -1381,6 +1381,10 @@ def explore_chunk(explorer, args, run_dir):
     settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play, inherited)
     explorer.chunks += 1
     configure_archive(archive, args)
+    # A served archive was compacted to the facts just before this chunk. The journal numbers on from the facts, so a
+    # row added in between would never reach the archive.
+    late = added_saves(connection, archive) if explorer.chunks > 1 else []
+    assert not late, f"run {run}: row {late[0]['row']} (and {len(late) - 1} more) was added after its archive was compacted, before its chunk {args.chunk} began"
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
