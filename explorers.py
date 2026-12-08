@@ -32,7 +32,7 @@ import shared_places
 import game
 from metroid import KRAID_STATUE, at, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
 from looks import screen_look
-from places import SCREEN, room_of
+from places import SCREEN, owned, room_of
 from progress import Progress
 
 KRAID_STATUE_INDEX = at(KRAID_STATUE)  # explore has a local called at
@@ -70,7 +70,7 @@ class Settings:
     # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
     # every place. Comma-separated memory() indices; empty is off.
     inventory_bytes: str = ""
-    item_bytes: str = ""  # "byte=value at the run's start,..." (hoard.item_bytes), relearned as the run goes: see item_part
+    item_bytes: str = ""  # "byte=value at the run's start[/counter step],..." (go_explore.items_with), relearned as the run goes: see item_part
 
 
 def screen_cell(gray, width, height, levels):
@@ -218,7 +218,9 @@ def inventory_part(memory, settings):
 
 @functools.lru_cache(maxsize=8)
 def _item_list(item_bytes):
-    return tuple((int(b), int(v)) for b, _, v in (e.partition("=") for e in item_bytes.split(",") if e))
+    """((byte, start value, counter step), ...) of an item list's text (go_explore.relearn_items)."""
+    fields = ((b, *rest.partition("/")[::2]) for b, _, rest in (e.partition("=") for e in item_bytes.split(",") if e))
+    return tuple((int(b), int(start), int(step or 0)) for b, start, step in fields)
 
 
 def item_part(memory, settings):
@@ -226,7 +228,7 @@ def item_part(memory, settings):
     joining the list doesn't rename every save without it). Part of every scroll place and its room: a new item makes the
     old map new again for the lineage holding it (Josh: re-exploring the whole map after an upgrade is a good idea; the
     item-rooms race, FINDINGS "Recontextualization race, power-on"), and saves with different items are never compared."""
-    return (("items",) + tuple((b, int(memory[b])) for b, start in _item_list(settings.item_bytes) if int(memory[b]) != start),)
+    return (("items",) + tuple((b, owned(int(memory[b]), step)) for b, start, step in _item_list(settings.item_bytes) if int(memory[b]) != start),)
 
 
 def place_width(emulator, state, settings):
@@ -490,7 +492,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an
     # item byte that changes with no freeze after (a clock, a list that also records other events) is reported (in_play)
     # and leaves the list (hoard.item_bytes).
-    item_indices = np.array([b for b, _ in _item_list(settings.item_bytes)], np.int64)
+    item_indices = np.array([b for b, _, _ in _item_list(settings.item_bytes)], np.int64)
     unexplained, in_play = {}, set()  # item byte -> step it changed with no freeze seen since; the reported ones
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     kraid_low, kraid_killed = None, False

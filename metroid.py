@@ -147,6 +147,9 @@ PROFILE = GameProfile(
     small_share=0.99,  # of gen6's 442 bytes passing the rest, 20 pass this
     min_rooms=2,  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
     ammo_companion=ammo_companion,
+    # One entry isn't enough: the items byte 4216 sits 14 bytes before the log's pointer 4230, so a pickup that leaves it
+    # at 14 + the pointer looks like an entry behind it (16 -> 18 would, were the High Jump Boots the second pickup).
+    log_entries=2,
     frontier_rooms=10,
     quiet_rooms=3,  # gen16's steps 14-22 found 0-2 each for 9 steps
     patience=3,

@@ -122,9 +122,9 @@ def test_a_byte_leaving_the_item_list_makes_no_room_new_and_no_place_adoptable(w
     first = world.step(1)
     assert (first["rooms new to the archive"], first["joined the run"], first["quiet"]) == (3, 3, 0), first
     archive = first["archive"]
-    assert go_explore.item_list(world.c, archive) == {JUNK}
+    assert go_explore.item_list(world.c, archive) == {JUNK: 0}
     world.junk_leaves_the_item_list()
-    assert go_explore.item_list(world.c, archive) == set()
+    assert go_explore.item_list(world.c, archive) == {}
     world.found(world.run, 2, [(place(1, 16), 0, None)])  # the run's chunk: the pickup's place again, spelled without the junk byte
     world.finds[3] = [(place(2, 33), 0, None)]  # a known room, spelled without it
     second = world.step(3)

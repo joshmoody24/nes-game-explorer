@@ -188,10 +188,17 @@ def adoptable(connection, run, archive, haul, after_row, cap=ADOPT_PER_STEP):
     return list(first.values()), last
 
 
+class ItemList(dict):
+    """An item list (go_explore.item_list) a cache can be keyed by: never changed once made."""
+
+    def __hash__(self):
+        return hash(frozenset(self.items()))
+
+
 def item_list(connection, archive):
     """The archive's item list (go_explore.item_list), to key a cache by."""
     import go_explore
-    return frozenset(go_explore.item_list(connection, archive))
+    return ItemList(go_explore.item_list(connection, archive))
 
 
 @cache

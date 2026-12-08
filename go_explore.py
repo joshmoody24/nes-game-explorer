@@ -32,7 +32,7 @@ import sqlite3
 import sys
 import time
 
-from collections import Counter, deque
+from collections import Counter, deque, namedtuple
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1108,8 +1108,11 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
         else:
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
+    parser.add_argument("--possessions", action="store_true", help="temporary: item sets hold possessions only (hoard.possessions): no pickup log, counters split the map at each doubling")
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.possessions:
+        os.environ[POSSESSIONS] = "1"
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
 
@@ -1215,24 +1218,36 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
+POSSESSIONS = "EXPLORER_POSSESSIONS"  # temporary (--possessions; run.py sets it for a run's chain steps)
+Inherited = namedtuple("Inherited", "items freezes", defaults=((), ()))  # a parent run's item list, and its and its parents' pickup freezes
+
+
 def items_with(inherited, tally, freezes, in_play):
-    """A run's item bytes: its own (hoard.item_bytes) and those inherited from its parent run (inherited_items)."""
+    """A run's item list, {byte: counter step or 0}, ascending: its own item bytes (hoard.item_bytes) and those inherited
+    from its parent run (inherited_items); with --possessions, of those only what says what a save owns
+    (hoard.possessions)."""
     own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
-    return sorted(set(own) | set(inherited))
+    listed = sorted(set(own) | set(inherited.items))
+    if tally is None or not os.environ.get(POSSESSIONS):
+        return dict.fromkeys(listed, 0)
+    return hoard.possessions(listed, [*freezes, *inherited.freezes], tally["origin"])
 
 
 def inherited_items(connection, run):
-    """The item list of the run's parent run. A chain archive's seeds are spelled by the run it explores for, and its
-    finds join that run, so it spells places with that run's items as well as its own: gen17's archive never learned
-    three bytes its run picked up after the archive was made (its own tally never saw two of them rise)."""
+    """The item list of the run's parent run, and the pickups behind it. A chain archive's seeds are spelled by the run it
+    explores for, and its finds join that run, so it spells places with that run's items as well as its own: gen17's
+    archive never learned three bytes its run picked up after the archive was made (its own tally never saw two of them
+    rise)."""
     parent = facts.parent_run(connection, run)
-    return set() if parent is None else item_list(connection, parent)
+    if parent is None:
+        return Inherited()
+    return Inherited(item_list(connection, parent), acquisition_freezes(connection, parent) + list(inherited_items(connection, parent).freezes))
 
 
 def item_list(connection, run):
-    """The item bytes a run's facts give: what a rebuild and a compaction project places onto."""
-    return set(items_with(inherited_items(connection, run), facts.tally(connection, run), acquisition_freezes(connection, run),
-                          facts.outside_pickups(connection, run) or ()))
+    """The item list a run's facts give (items_with): what a rebuild and a compaction project places onto."""
+    return items_with(inherited_items(connection, run), facts.tally(connection, run), acquisition_freezes(connection, run),
+                      facts.outside_pickups(connection, run) or ())
 
 
 def newly_seen(logged, progress, frames):
@@ -1264,15 +1279,16 @@ def relearn_items(archive, settings, explorers, freezes, in_play, inherited):
     if archive.tally is None:
         return settings
     origin = archive.tally["origin"]
-    item_bytes = ",".join(f"{b}={int(origin[b])}" for b in items_with(inherited, archive.tally, freezes, in_play))
+    item_bytes = ",".join(f"{b}={int(origin[b])}" + (f"/{step}" if step else "")
+                          for b, step in items_with(inherited, archive.tally, freezes, in_play).items())
     if item_bytes != settings.item_bytes:
-        print(f"item bytes (byte=start value): {item_bytes or 'none'}", file=sys.stderr, flush=True)
+        print(f"item bytes (byte=start value[/counter step]): {item_bytes or 'none'}", file=sys.stderr, flush=True)
     if explorers is not None:
         explorers.item_bytes = item_bytes
     return dataclasses.replace(settings, item_bytes=item_bytes)
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=(), inherited=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=(), inherited=Inherited()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()

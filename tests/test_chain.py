@@ -698,11 +698,11 @@ def test_a_byte_leaving_the_item_list_no_longer_splits_places():
     left the list (31) merges its places back into the map of the item set without it."""
     from places import projected, projected_room
     junk = ("items", (31, 25), (4216, 16))
-    assert projected(("scroll", 1, 2, 3, 4, junk), {4216}) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
-    assert projected(("record", ("room", 1, 2, junk), 1035, 7), {4216}) == ("record", ("room", 1, 2, ("items", (4216, 16))), 1035, 7)
-    assert projected(("scroll", 1, 2, 3, 4, ("items", (31, 25))), set()) == ("scroll", 1, 2, 3, 4, ("items",))
-    assert projected(("record", ("room", 77), 1035, 7), set()) == ("record", ("room", 77), 1035, 7)  # no item set: as is
-    assert projected_room(("room", 1, 2, junk), {4216}) == ("room", 1, 2, ("items", (4216, 16)))
+    assert projected(("scroll", 1, 2, 3, 4, junk), {4216: 0}) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
+    assert projected(("record", ("room", 1, 2, junk), 1035, 7), {4216: 0}) == ("record", ("room", 1, 2, ("items", (4216, 16))), 1035, 7)
+    assert projected(("scroll", 1, 2, 3, 4, ("items", (31, 25))), {}) == ("scroll", 1, 2, 3, 4, ("items",))
+    assert projected(("record", ("room", 77), 1035, 7), {}) == ("record", ("room", 77), 1035, 7)  # no item set: as is
+    assert projected_room(("room", 1, 2, junk), {4216: 0}) == ("room", 1, 2, ("items", (4216, 16)))
 
 def test_run_py_starts_only_in_a_memory_capped_scope(tmp_path):
     """An uncapped run that outgrows the machine takes it down; capped, only its scope goes."""
@@ -740,11 +740,11 @@ def test_a_chain_archive_spells_places_with_the_items_its_run_picks_up_later(tmp
         c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, 4215, 1, 0)", (run,))
     archive = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0).new_archive("4217=5")
-    assert go_explore.item_list(c, archive) == go_explore.item_list(c, run) == {4215}
+    assert go_explore.item_list(c, archive) == go_explore.item_list(c, run) == {4215: 0}
     with c:
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 2, 9, 4230, 2, 100)", (run,))
-    assert go_explore.item_list(c, run) == {4215, 4230}
-    assert go_explore.item_list(c, archive) == {4215, 4230}  # what a rebuild and a compaction project its places onto
+    assert go_explore.item_list(c, run) == {4215: 0, 4230: 0}
+    assert go_explore.item_list(c, archive) == {4215: 0, 4230: 0}  # what a rebuild and a compaction project its places onto
     # ... and what its explorer spells new places with: the same list, from the same function.
     live = SimpleNamespace(tally=facts.tally(c, archive))
     spelled = go_explore.relearn_items(live, Settings(), None, go_explore.acquisition_freezes(c, archive), set(), go_explore.inherited_items(c, archive))

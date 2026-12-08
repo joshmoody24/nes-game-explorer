@@ -222,6 +222,51 @@ def item_bytes(tally, freezes, in_play=()):
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
 
+def pickup_log(freezes, origin):
+    """
+    The bytes of the game's own lists of what was picked up, among what pickups raised (freezes): a pointer byte and
+    the slots after it, filled in address order. A pickup appends an entry when it raises the pointer to a value v and
+    every byte from where the log ended before (pointer + u, for a value u the pointer was raised to before or held at
+    the run's start, origin) up to pointer + v, and not the byte after. A pointer is a byte with GAME.log_entries such
+    entries; its log is every byte up to where it has pointed. Such a list spells the same possessions once per pickup
+    order, so its bytes are no item bytes (possessions). Judged from the freezes alone, which are only added to: a byte
+    that left stays out.
+    """
+    raised = {}
+    for freeze in freezes:
+        for byte, value in freeze.items():
+            raised.setdefault(byte, {}).setdefault(value, []).append(freeze)
+
+    def filled(pointer, value, freeze):
+        """How many bytes in a row the freeze raised, ending where the pointer now points (none: also the byte after)."""
+        if pointer + value + 1 in freeze:
+            return 0
+        return next((k for k in range(value) if pointer + value - k not in freeze), value)
+
+    def entries(pointer):
+        ends = raised[pointer]
+        return [v for v, among in ends.items()
+                if any(v - max(filled(pointer, v, f) for f in among) <= u < v for u in (int(origin[pointer]), *ends))]
+
+    return {b for pointer, ends in raised.items() if len(entries(pointer)) >= GAME.log_entries
+            for b in range(pointer, pointer + max(ends) + 1)}
+
+
+def counter_step(values):
+    """What one pickup adds to a byte that counts (room for missiles: 5, 10, 15; tanks: 1, 2, 3), from the values pickups
+    raised it to: the smallest, when twice the smallest was raised too and every value is a multiple of it. Else 0: one
+    value so far, or bits of one byte (16, then 17: the Morph Ball, then the Bombs with it)."""
+    step = min(values, default=0)
+    return step if 2 * step in values and not any(v % step for v in values) else 0
+
+
+def possessions(items, freezes, origin):
+    """{byte: its counter step, or 0} of the item bytes items that say what a save owns: not a pickup log's (pickup_log),
+    and a counter splits the map only when it doubles (places.owned). freezes: the run's and its parent runs'."""
+    logged = pickup_log(freezes, origin)
+    return {b: counter_step({f[b] for f in freezes if f.get(b)}) for b in items if b not in logged}
+
+
 def why_not_listed(tally, byte):
     """Why learn leaves byte out, for the log: its counts against each test, and the bytes it moved together with."""
     up, down, small = int(tally["up"][byte]), int(tally["down"][byte]), int(tally["small"][byte])

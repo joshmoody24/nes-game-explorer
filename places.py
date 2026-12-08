@@ -50,12 +50,24 @@ def with_item_set(place, items):
     return place[:-1] + (items,)
 
 
+def owned(value, step):
+    """An item byte's value as places spell it. A counter (step: what one pickup adds, hoard.counter_step; 0: not one)
+    splits the map only when it doubles: room for 5, 10, 20 and 40 missiles are four maps, and 15 is 10's."""
+    return value if not step or value < step else step << (value // step).bit_length() - 1
+
+
+def item_set(held, item_bytes):
+    """("items", (byte, value), ...) of held [(byte, value)] under the item list item_bytes ({byte: counter step})."""
+    return ("items",) + tuple((b, owned(v, item_bytes[b])) for b, v in held if b in item_bytes)
+
+
 def projected(place, item_bytes):
-    """place with its item set cut to item_bytes: a byte that left the item list (a junk pickup, a byte seen changing
-    outside pickups) no longer splits the map. A byte that joined the list keeps its start value in places spelled
-    before (finds are spelled by the main process from their state, with the list of the moment: go_explore.spelled)."""
+    """place with its item set as the item list item_bytes spells it now (item_set): a byte that left the list (a junk
+    pickup, a byte seen changing outside pickups) no longer splits the map. A byte that joined the list keeps its start
+    value in places spelled before (finds are spelled by the main process from their state, with the list of the moment:
+    go_explore.spelled)."""
     items = items_of(place)
-    return place if items is None else with_item_set(place, ("items",) + tuple((b, v) for b, v in items[1:] if b in item_bytes))
+    return place if items is None else with_item_set(place, item_set(items[1:], item_bytes))
 
 
 def read(text, item_bytes):
@@ -65,10 +77,10 @@ def read(text, item_bytes):
 
 
 def projected_room(room, item_bytes):
-    """A room's item set cut to item_bytes (projected)."""
+    """A room's item set as the item list item_bytes spells it now (projected)."""
     if not room or not is_items(room[-1]):
         return room
-    return room[:-1] + (("items",) + tuple((b, v) for b, v in room[-1][1:] if b in item_bytes),)
+    return room[:-1] + (item_set(room[-1][1:], item_bytes),)
 
 
 def room_with_items(room):
