@@ -3957,3 +3957,21 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   resumed on 015a602 from its last complete chunk with gen16's save caps. Seen while stopping: killing run.py leaves
   its long-lived explorers running (orphans), to fix. Open: a kill in a chain's first step orphans its archive; the
   chain's "seen outside pickups" bytes don't reach the main run; gen17's existing chain archive keeps old spellings.
+
+- **Audit (Dec 8, ~03:15 MST; gen17 resumed on 015a602).** (1) The memory fix holds at real size so far: main process
+  1.96 GB after rebuilding 578,939 saves (first leg: 8.3 GB at 512K), scope peak 15.4 GB for chunk 7 beside its step
+  (first leg's last cycles 36-39 GB). To watch: `compacted ... main process` was 4.00 GB one chunk after a 1.96 GB
+  rebuild; if it keeps climbing a slower leak remains. (2) Game progress at chunk 7: gen17 183 rooms, bombs, 1 tank, 15
+  missiles, no Long Beam; gen16 had 206 rooms, Long Beam, 2 tanks. Slightly behind; gen16 then sat at ~290 rooms from
+  chunk 10 to 30, so chunks 10+ decide. Bombs came from the chain. The chain's item list now matches the main run's.
+  (3) Item sets copy the map about 4x: 21,928 map places held as 96,316 place-and-set pairs (gear only would give
+  33,508). Before bombs 67% of tries started from sets holding less than the best one; after bombs, non-bomb sets took
+  45% of tries, 24% of new places and 0 of 16 new map cells, while bomb saves found 47 new map cells. The same
+  possessions are spelled several ways: pickup-log bytes (4235-4242) join and leave the item list, and pickup order
+  makes separate sets (`(4237,39),(4238,35)` 589K saves vs `(4237,78),(4238,38)` 174K with identical tanks, gear and
+  missiles): 20-28 item sets for about 10 real levels. (4) Capacity pickups: the doubling rule would remove nothing so
+  far (0/5/10 missiles and 0/1 tank are all doublings); a trial rule (a set that reaches no new place within N tries
+  folds back) would fold 17,796 pairs that took 16-22% of tries for 48 first-reached map places. Acting: offline replay
+  of gen17's facts comparing the rules. (5) Merge 015a602: no mistakes found. A stop by hand orphans the long-lived
+  explorers (needs a `tools/stop`); the old explorer prints no fingerprint at idle, so a restart's rebuild can't be
+  compared (one line). Two `git remote-https` processes hung for hours on the unit were killed.
