@@ -454,13 +454,13 @@ def test_a_chain_archive_keeps_its_haul_hoarded_whatever_its_tally_says():
 def test_run_py_stops_at_a_boundary_once_the_scope_used_too_much_memory(tmp_path, capsys):
     """gen16's chunks and steps grew 1.5-2 GB a cycle: a stop at a boundary leaves the facts whole."""
     import run as run_py
-    (tmp_path / "memory.stat").write_text("anon 5000000000\nfile 90000000000\n")
+    (tmp_path / "memory.stat").write_text("anon 4000000000\nfile 90000000000\nshmem 1000000000\n")  # shmem: workers' snapshots
     assert run_py.anon_bytes(tmp_path) == 5_000_000_000 and run_py.anon_bytes(tmp_path / "missing") is None
     watch = run_py.MemoryWatch(tmp_path)
     assert watch.highest == 5_000_000_000  # what the scope holds already, before the first sample
     watch.highest = 41_000_000_000
     assert run_py.over_memory("abc1234", watch)
-    assert "scope anon peak 41.0 GB" in capsys.readouterr().out
+    assert "scope anon+shmem peak 41.0 GB" in capsys.readouterr().out
     assert watch.highest == 5_000_000_000 and not run_py.over_memory("abc1234", watch)  # the peak starts again from now
 
 
