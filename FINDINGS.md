@@ -4273,3 +4273,27 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   logged "the archive's resume crashed" (likely stopping run.py while the chain explorer starts; unconfirmed). Merged
   with the six review fixes: suite 162 passed (crash test included, no skips), refcheck unchanged. Branch possessions
   (a473c57: `--possessions` = log rule only; `--doubling` separate, off) is next to rebase and merge.
+
+- **Audit (Dec 8, 08:58 MST unit clock; gen17 at chunk 23, 250 rooms).** (1) "Health and bombs are in separate
+  lineages" holds for the main run only. Main: bombs saves hold 199 at (7,25), 103-108 at (7,12)-(7,15), 40 at
+  (14,6); column 11's best ever is 79-95 (not 48-58); no bombs save with >=100 past (8,11). Chain (run 2): bombs saves
+  carry 164 down column 11 and along row 14 to (14,9): 3,316 saves there with >=100 (366 live). The cliff is one cell,
+  (14,9) -> (14,8), where the best bombs save drops to 42: healthy bombs parents at (14,9) got 553 tries, 0 died, 0
+  kept children in (14,8), while healthy no-bombs parents kept 555 children there from 1,958 tries and bombs parents
+  at 30-99 energy kept 305 from 1,403 (unexplained). "The walk costs ~150 energy" is refuted: the best lineage lost
+  about 35 over 25 cells. (2) Simpler reading: too few tries. The chain's 11,000 healthy bombs saves at
+  (14,9)-(14,11) got 1,960 of 5.63M tries (0.035%; 0.18 per save against 0.38 for all bombs saves in those cells); in
+  main, healthy bombs saves got 39 tries at (7,11) and 7 at (8,11). (3) Code (go_explore.py at 015a602): a dominating
+  arrival inherits the beaten save's tries, children, deaths and productive counts (:161, :196-206); only "new" counts
+  as a find (:1544, :1554); merit falls with tries (:281). Caveats: the parent still gets a child (:200); an arrival
+  holding more of one thing and less of another, and a chain-joined save (:884), start at 0 tries. (4) My proposed
+  direction ("a clearly healthier arrival counts as a find") is Dec 4's "richer chain ground" again, which fired
+  54,613 times against 2,834 new places and locked chains; cheaper first: give a clearly better arrival a fresh try
+  count (:196, one line). (5) Acting: the decisive test, no build: from live chain saves at (14,9) with bombs and
+  >=140 energy, plain against `--hold 263=16`, and a probe of what happens to their tries at the (14,8) boundary.
+  (6) Chunk 21's jump (235 -> 249 rooms) is a new frontier, west Norfair, ten cells (13-16, 13-18), plus two cells in
+  Kraid's area, found first by the chain with a lineage holding bombs, 5-10 energy and 0-2 missiles. Kraid's room was
+  reached again (15 energy). (7) Memory: `folded` and `known` are the only history-sized structures carried over
+  compaction (run 1 has 2.36M places ever, +75K per chunk: about half of the 0.2 GB per chunk); the chain explorer
+  grows the same (3.59 -> 6.81 GB at 155K saves); a memory stop lands around 15:00-18:00 today at this rate. To do:
+  log their lengths at compaction. Stale in earlier entries: possessions is now possessions-v2 0e607c4.
