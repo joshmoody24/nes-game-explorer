@@ -4009,3 +4009,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   bytes still need excluding. Passive collection (entry value, lowest value, down and up moves per room visit and byte)
   would give depth and "resets when you leave" for free; probes then only for outlier rooms. Next: the depth probe on
   gen17's facts (hundreds of rooms) to see whether baselines fill in.
+
+- **Depth probe over gen17's rooms: baselines fill in; a "254 class" of false alarms appears (Dec 8, ~05:30 MST;
+  branch depth-outlier 2c70db0, `checks/depth_sample.py`, `depth_probe_samples.py`; 267 rooms, 3 saves each, ~4 min on
+  2 cores, facts read-only).** Each enemy-slot HP byte is a depleting counter in 16-34 rooms with median depth 4
+  (1099: 7.5): 1035 in 34 rooms, 1051 in 25, 1067 in 25, 1083 in 27, 1099 in 32, 1115 in 16. Mid-HP enemies (depth
+  10-16, all in Kraid's hideout) score at most 4.6, so a threshold between 5 and 15 flags none of them (13 at
+  threshold 4). gen17 has no save in Kraid's room; depth 96 would score 24 and a damaged 60 would score 15. New
+  problem: seven rooms (2.6%) hold a counter of depth 248-254 scoring 36-73, above Kraid: (3,10) byte 1067, (10,-11)
+  1083, (27,6) 1051, (15,-4) and (15,-5) 1035, (8,13) 1035, (2,4) 1099. Guess, unverified: enemies whose HP starts at
+  255 and loses 1 per shot (near-unkillable with the current weapon). Reading: depth against the same byte elsewhere
+  separates bosses from ordinary enemies once there are hundreds of rooms; it needs an answer for the 254 class (e.g.
+  rank by the share of the counter one try can push, so "too deep for now" waits until the player is stronger: give
+  up, come back stronger). Not built.
