@@ -221,9 +221,13 @@ def tally(connection, run):
 
 
 def outside_pickups(connection, run):
-    """The bytes the run saw change outside a pickup (journal.outside), or None before its first chunk wrote any."""
+    """The bytes the run, or a run it comes from (parent_run), saw change outside a pickup (journal.outside), or None
+    before its first chunk wrote any. A parent's count too: a chain's archive lists its run's item bytes (go_explore.
+    inherited_items), so a byte the run drops later must leave the archive's own list as well."""
     found = {b for (b,) in connection.execute("SELECT byte FROM outside_pickups WHERE run = ?", (run,))}
-    return found or None
+    parent = parent_run(connection, run)
+    inherited = outside_pickups(connection, parent) if parent is not None else None
+    return (found | (inherited or set())) or None
 
 
 def anchors(connection, run):

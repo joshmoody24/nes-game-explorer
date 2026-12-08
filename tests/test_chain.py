@@ -749,3 +749,23 @@ def test_a_chain_archive_spells_places_with_the_items_its_run_picks_up_later(tmp
     live = SimpleNamespace(tally=facts.tally(c, archive))
     spelled = go_explore.relearn_items(live, Settings(), None, go_explore.acquisition_freezes(c, archive), set(), go_explore.inherited_items(c, archive))
     assert spelled.item_bytes == "4215=0,4230=0"
+
+
+def test_a_chain_archive_drops_an_item_byte_its_run_drops(tmp_path):
+    """The archive's item list only grew: a byte its run saw changing outside a pickup after the archive was made stayed
+    in the archive's own list, so the archive split its map by it and took the run's saves for places it didn't know."""
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "item list test")
+    tally = tally_with_gained([4215, 4230], size=4300)
+    with c:
+        c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
+        c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, ?, 1, 0)", [(run, 4215), (run, 4230)])
+        c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, 7, 0)", (run,))
+    archive = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0).new_archive("4217=5")
+    assert set(go_explore.item_list(c, archive)) == set(go_explore.item_list(c, run)) == {4215, 4230}
+    with c:
+        c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, 4230, 100)", (run,))
+    assert set(go_explore.item_list(c, run)) == {4215}
+    assert set(go_explore.item_list(c, archive)) == {4215}
+    assert facts.outside_pickups(c, archive) == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
+    assert facts.outside_pickups(c, facts.new_run(c, "a run before its first chunk")) is None

@@ -1379,6 +1379,7 @@ def explore_chunk(explorer, args, run_dir):
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = changed_while_idle(emulator, start)
+    archive.in_play |= facts.outside_pickups(connection, run) or set()  # what a chain archive's run has seen since its last chunk
     # The item bytes before the first task: a task without them keys finds as holding what the run started with.
     inherited = inherited_items(connection, run)
     settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play, inherited)
