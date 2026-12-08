@@ -34,6 +34,36 @@ def with_items(place):
     return place
 
 
+def items_of(place):
+    """A place's item set (("items", (byte, value), ...)), or None."""
+    room = tuple(place[1]) if is_record(place) else place
+    return room[-1] if room and is_items(room[-1]) else None
+
+
+def with_item_set(place, items):
+    """place with its item set replaced by items (a place without one is returned as is)."""
+    if items_of(place) is None:
+        return place
+    if is_record(place):
+        return (place[0], tuple(place[1])[:-1] + (items,)) + tuple(place[2:])
+    return place[:-1] + (items,)
+
+
+def projected(place, item_bytes):
+    """place with its item set cut to item_bytes: a byte that left the item list (a junk pickup, a byte seen changing
+    outside pickups) no longer splits the map. A byte that joined the list keeps its start value in places spelled
+    before (finds are spelled by the main process from their state, with the list of the moment: go_explore.spelled)."""
+    items = items_of(place)
+    return place if items is None else with_item_set(place, ("items",) + tuple((b, v) for b, v in items[1:] if b in item_bytes))
+
+
+def projected_room(room, item_bytes):
+    """A room's item set cut to item_bytes (projected)."""
+    if not room or not is_items(room[-1]):
+        return room
+    return room[:-1] + (("items",) + tuple((b, v) for b, v in room[-1][1:] if b in item_bytes),)
+
+
 def room_with_items(room):
     """A scroll place's room ("room", x, y) saved before rooms carried item sets: holding what the run started with.
     Other rooms (a screen place's ("room", cell)) never carry one."""

@@ -271,6 +271,7 @@ class Segment:
     door_steps: list = None  # the steps at which a door crossing ended (DoorWatch)
     drop_steps: list = None  # the steps at which a held byte (Settings.hold_bytes) dropped
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
+    item_bytes: str = ""  # the item bytes its places are spelled with (Settings.item_bytes when it was sent)
 
 
 def supplies(memory, settings):
@@ -713,6 +714,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.door_steps, segment.drop_steps = doors.steps, drops
     segment.kraid_low, segment.kraid_killed = kraid_low, kraid_killed
     segment.in_play = sorted(in_play)
+    segment.item_bytes = settings.item_bytes
     return segment
 
 

@@ -43,9 +43,9 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, item_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 import game
-from places import is_items, is_record, measure, room_of, value, with_items
+from places import is_items, is_record, measure, projected, projected_room, room_of, value, with_item_set, with_items
 import states
 from states import Store, pack, unpack
 from progress import Progress
@@ -629,12 +629,14 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     found_at = np.full(size, np.inf)
     lengths = np.zeros(size, np.int64)
     place_id = np.full(size, -1, np.int64)
+    items = item_list(connection, run, facts.tally(connection, run), facts.outside_pickups(connection, run))
     places, place_index, number_of = [], {}, {}  # place text -> number; place -> number (two texts can be one place)
     order, activity = {}, 0  # rooms by latest activity, as offer orders them: a room moves to the end at each new map place
     for row, p, r, f, tail_length, found, text in connection.execute(
             "SELECT row, parent, replaces, route_from, length(tail), found_at_frames, place FROM saves WHERE run = ? ORDER BY row", (run,)):
         if text not in place_index:
-            place = with_items(ast.literal_eval(text))  # saved before places carried item sets: holding the start's items
+            # Saved before places carried item sets: holding the start's items; spelled with an older item list: projected.
+            place = projected(with_items(ast.literal_eval(text)), items)
             place_index[text] = number_of.setdefault(place, len(places))
             if place_index[text] == len(places):
                 places.append(place)
@@ -815,16 +817,31 @@ def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_
     long-lived explorer (go_explore --serve) does this between chunks instead of resuming, which read every row the run
     ever wrote (half of gen16's time). tests/test_serve.py holds the two equal.
     """
+    tally = facts.tally(connection, old.run) or old.tally
+    # Places spelled with an older item list are projected onto the current one, as a rebuild projects them.
+    items = item_list(connection, old.run, tally, old.in_play)
+    folded = {}
+    for place, visit in old.folded.items():
+        place = projected(place, items)
+        if place not in folded or beats(visit, folded[place]):
+            folded[place] = visit
+    record_rows = Counter()
+    for place, count in old.record_rows.items():
+        record_rows[projected(place, items)] += count
+    room_order = {}
+    for room, found in old.room_order.items():
+        room_order.pop(projected_room(room, items), None)
+        room_order[projected_room(room, items)] = found
     candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
     rows = [old.rows[i] for i in candidates]
     acquiring = own_acquiring_rows(connection, old.run) if hold else set()
-    kept = trimmed(rows, [old.places[i] for i in candidates], [old.generations[i] for i in candidates], [old.times_chosen[i] for i in candidates],
-                   [old.children[i] for i in candidates], old.record_rows, keep_saves,
+    kept = trimmed(rows, [projected(old.places[i], items) for i in candidates], [old.generations[i] for i in candidates],
+                   [old.times_chosen[i] for i in candidates], [old.children[i] for i in candidates], record_rows, keep_saves,
                    lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
     live = [i for k, i in enumerate(candidates) if k in kept]
     archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
     archive.hoarded = old.hoarded
-    archive.tally = facts.tally(connection, old.run) or old.tally
+    archive.tally = tally
     for look, origin in facts.anchors(connection, old.run):
         adopt_anchor(archive, look, origin)
     archive.routes, renumbered = old.routes.subtree(old.paths[i] for i in live if old.paths[i] is not None)
@@ -833,7 +850,7 @@ def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_
     for i in live:
         archive.generation = old.generations[i]
         look = old.look_list[old.look_of[i]] if old.look_of[i] >= 0 else sprite_look(emulator.view(old.state(i)))
-        if not archive.offer(old.places[i], None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
+        if not archive.offer(projected(old.places[i], items), None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
                              stored=old.states.keys[i], look=look, supersede=False, row=old.rows[i], respawned=old.respawned[i]):
             archive.retired_rows.append(old.rows[i])
             continue
@@ -841,10 +858,10 @@ def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_
         archive.parents[-1] = new_index.get(old.parents[i], -1)
         for name in ("times_chosen", "children", "productive", "deaths"):
             getattr(archive, name)[-1] = getattr(old, name)[i]
-    archive.room_order = old.room_order | {room: found for room, found in archive.room_order.items() if room not in old.room_order}
+    archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
     archive.activity = max(archive.activity, old.activity)
-    archive.record_rows, archive.folded, archive.in_play = old.record_rows, old.folded, old.in_play
-    for place, visit in old.folded.items():  # first kept first, as the rebuild's rows come
+    archive.record_rows, archive.folded, archive.in_play = record_rows, folded, old.in_play
+    for place, visit in folded.items():  # first kept first, as the rebuild's rows come
         archive.remember(place, visit)
     archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
     return archive
@@ -1138,6 +1155,18 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
+def spelled(place, memory, settings):
+    """place with the item set memory holds of settings' item bytes (explorers.item_part)."""
+    return with_item_set(place, item_part(memory, settings)[0])
+
+
+def item_list(connection, run, tally, in_play):
+    """The item bytes (hoard.item_bytes) a run's facts give: what a rebuild and a compaction project places onto."""
+    if tally is None or not tally["steps"]:
+        return set()
+    return set(hoard.item_bytes(tally, acquisition_freezes(connection, run), in_play or ()))
+
+
 def newly_seen(logged, progress, frames):
     """Grading only: what the run's tries saw for the first time since logged (updated), as a seen.jsonl line, or None."""
     now = {"items": int(progress.items), "max missiles": int(progress.max_missiles), "energy tanks": int(progress.max_tanks)}
@@ -1381,7 +1410,7 @@ def explore_chunk(explorer, args, run_dir):
                     deadline = time.perf_counter()
                 gaps.extend(segment.gaps)
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
-                outcomes = []
+                outcomes, offered = [], []  # each offered find's place (as the archive keys it) and what offer made of it
                 doors_crossed += len(segment.door_steps or ())
                 # Grading only, per try: the lowest real Kraid HP any try saw, and any kill. Kept saves lose damaged Kraids
                 # (a save that also spent missiles or energy is dominated), so a table read from them undercounts.
@@ -1401,6 +1430,9 @@ def explore_chunk(explorer, args, run_dir):
                     spent_floor = floored(hold, {b: int(emulator.memory(state)[b]) for b in hold}) if hold and not holds(emulator.memory(state), need) else None
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
+                    if segment.item_bytes != settings.item_bytes:  # explored before the item bytes changed (a pickup)
+                        place = spelled(place, emulator.memory(state), settings)
+                    offered.append(place)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
                         segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
@@ -1448,7 +1480,7 @@ def explore_chunk(explorer, args, run_dir):
                     settings = relearn_items(archive, settings, explorers, freezes, in_play)  # a new item counts at once
                 new_places = outcomes.count("new")
                 if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
+                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(offered, outcomes) if outcome == "new"],
                                   archive.places[segment.start], segment.died)
                 pool_results.setdefault(pool, [0, 0])
                 pool_results[pool][0] += 1

@@ -701,3 +701,15 @@ def test_old_places_and_rooms_hold_the_starts_items_only_where_rooms_carry_item_
     assert with_items(("record", ("room", 77), 1035, 7)) == ("record", ("room", 77), 1035, 7)  # a screen place's room: no item set
     assert with_items(("scroll", 1, 2, 3, 4, ("items", (4216, 16)))) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
     assert room_with_items(("room", 1, 2)) == ("room", 1, 2, start) and room_with_items(("room", 1, 2, start)) == ("room", 1, 2, start)
+
+
+def test_a_byte_leaving_the_item_list_no_longer_splits_places():
+    """A rebuild and a compaction project places spelled with an older item list onto the current one: a junk byte that
+    left the list (31) merges its places back into the map of the item set without it."""
+    from places import projected, projected_room
+    junk = ("items", (31, 25), (4216, 16))
+    assert projected(("scroll", 1, 2, 3, 4, junk), {4216}) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
+    assert projected(("record", ("room", 1, 2, junk), 1035, 7), {4216}) == ("record", ("room", 1, 2, ("items", (4216, 16))), 1035, 7)
+    assert projected(("scroll", 1, 2, 3, 4, ("items", (31, 25))), set()) == ("scroll", 1, 2, 3, 4, ("items",))
+    assert projected(("record", ("room", 77), 1035, 7), set()) == ("record", ("room", 77), 1035, 7)  # no item set: as is
+    assert projected_room(("room", 1, 2, junk), {4216}) == ("room", 1, 2, ("items", (4216, 16)))
