@@ -101,12 +101,48 @@ def test_growth_since_a_cycle_of_the_kind_long_ago_projects_no_false_stop(bounda
     assert boundary(37, CHUNK_BESIDE_STEP) == (True, True)  # 41 next
 
 
-def test_tight_memory_stays_tight(boundary):
+def test_tight_memory_stays_tight_while_chunk_and_step_together_are_near_the_limit(boundary):
     assert boundary(22, CHUNK_BESIDE_STEP) == (False, False)
     assert boundary(28, CHUNK_BESIDE_STEP) == (False, True)  # 34 next: too much for side by side
-    assert boundary(20, CHUNK) == (False, True)  # lower alone, and no way back to side by side
-    assert boundary(14, STEP) == (False, True)
-    assert boundary(21, CHUNK) == (False, True)
+    for _ in range(4):
+        assert boundary(20, CHUNK) == (False, True)  # lower alone: says nothing about side by side (going back on it flip-flopped)
+        assert boundary(14, STEP) == (False, True)
+
+
+def test_tight_memory_ends_once_chunk_and_step_fit_side_by_side_with_room_to_spare(boundary, capsys):
+    """Tight was for good: a run stayed in it long after its memory fell (a restart's rebuild, fewer saves kept). Back
+    when a chunk alone plus a step alone, more than the two take side by side, stay under 22 GB (half of 44) for 4
+    cycles running: well under the 29.9 GB that makes it tight, so it can't switch every cycle."""
+    assert boundary(31, CHUNK_BESIDE_STEP) == (False, True)
+    assert "memory tight" in capsys.readouterr().out
+    assert boundary(12, CHUNK) == (False, True)  # no step alone yet to add
+    for cycle, peak in ((STEP, 9), (CHUNK, 14), (STEP, 9), (CHUNK, 12), (STEP, 9), (CHUNK, 12)):  # 14 + 9: the count starts again
+        assert boundary(peak, cycle) == (False, True)
+        assert "no longer tight" not in capsys.readouterr().out
+    assert boundary(9, STEP) == (False, False)
+    assert "memory no longer tight" in capsys.readouterr().out
+    assert boundary(20, CHUNK_BESIDE_STEP) == (False, False) and boundary(21, CHUNK_BESIDE_STEP) == (False, False)
+    assert boundary(27, CHUNK_BESIDE_STEP) == (False, True)  # 33 next: tight again, and the count starts from nothing
+    assert boundary(12, CHUNK) == boundary(9, STEP) == boundary(12, CHUNK) == boundary(9, STEP) == (False, True)
+
+
+def test_a_run_no_longer_tight_notes_it_in_its_state(started, tmp_path, monkeypatch):
+    """Else its next start would be tight again, from state.json."""
+    class Done(Exception):
+        pass
+
+    def no_longer_tight(sha, watch, cycle):
+        watch.tight = False
+        return False
+
+    def done(code):
+        raise Done
+    assert started()[2]["tight"]
+    monkeypatch.setattr(run, "over_memory", no_longer_tight)
+    monkeypatch.setattr(run, "client", done)  # the first thing after the boundary
+    with pytest.raises(Done):
+        run.run("test-run")
+    assert not json.loads((tmp_path / "test-run" / "state.json").read_text())["tight"]
 
 
 @pytest.fixture
