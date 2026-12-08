@@ -866,6 +866,9 @@ class Explorers:
         for process in self._processes:
             process.join()
         self._remove_snapshots()
+        atexit.unregister(self._remove_snapshots)  # registered, a closed Explorers stayed alive with its workers' pipes
+        for connection in self._connections:
+            connection.close()
 
     def _remove_snapshots(self):
         for path in self._snapshots.values():

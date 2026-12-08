@@ -106,3 +106,17 @@ def test_a_workers_added_visits_stay_small(tmp_path, monkeypatch):
     tracemalloc.stop()
     stored = sum(len(visits) for visits in known._added.values())
     assert grown / stored < 400, f"{grown / stored:.0f} bytes per kept visit"
+
+
+def test_closed_explorers_leave_no_open_files():
+    """A long-lived explorer makes Explorers per chunk: each closed one kept its pipes open (an exit handler held it)."""
+    import gc
+    from explorers import Explorers, Settings
+    count = lambda: len(os.listdir("/proc/self/fd"))
+    Explorers(2, Settings(), seed=1).close()  # first: whatever a first use opens for good
+    gc.collect()
+    before = count()
+    for _ in range(3):
+        Explorers(2, Settings(), seed=1).close()
+    gc.collect()
+    assert count() <= before
