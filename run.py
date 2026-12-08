@@ -46,7 +46,7 @@ import served
 RUNS = Path("runs").resolve()
 MEMORY_LIMIT_GB = 40  # the run's scope's own memory (anon + shmem) (chunks and chain steps included): stop at a boundary past it
 MEMORY_SAMPLE_SECONDS = 10
-CHAIN_DROP_GB = 32  # past this the chain's idle explorer goes between steps: its memory before the run's stop
+BESIDE_LIMIT_GB = 30  # past this (the next cycle's peak) a chain step runs after its chunk instead of beside it
 WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file (facts.py)
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
@@ -148,7 +148,8 @@ def chain_step_finished(step, folder):
 
 
 def chain_step(code, name, run_id, chunk, folder, generation):
-    """A chain step on its own (a restart between a chunk and its step): its summary, or None."""
+    """A chain step on its own, after its chunk (a restart between the two, or memory too tight to run them side by
+    side): its summary, or None."""
     return chain_step_finished(chain_step_started(code, name, run_id, chunk, folder, generation), folder)
 
 
@@ -286,7 +287,7 @@ class MemoryWatch(threading.Thread):
     def __init__(self, cgroup):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
-        self.last_peak = None
+        self.last_peak, self.tight = None, False
 
     def run(self):
         while True:
@@ -303,7 +304,7 @@ class MemoryWatch(threading.Thread):
         return peak + max(0.0, peak - last) if last is not None else peak
 
 
-def over_memory(sha, watch, name=None):
+def over_memory(sha, watch):
     """Logs the last cycle's peak memory (anon and the workers' snapshots), the facts' write-ahead log (a long-lived
     explorer's open reads can hold its checkpoints back) and the disk use; whether the memory went over
     MEMORY_LIMIT_GB."""
@@ -318,10 +319,12 @@ def over_memory(sha, watch, name=None):
     free = shutil.disk_usage(RUNS).free / 1e9
     print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {MEMORY_LIMIT_GB}) | facts {used:.1f} GB "
           f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
-    if name and CHAIN_DROP_GB < peak <= MEMORY_LIMIT_GB and served.stop(f"{name}/chain"):
-        print("memory tight: the chain's explorer stopped (its next step resumes its archive from the facts)", flush=True)
     if (coming := watch.next_peak(peak)) > MEMORY_LIMIT_GB >= peak:
         print(f"memory: at this cycle's growth the next one would peak near {coming:.1f} GB, over the limit", flush=True)
+    # Tight: the next chain step runs after its chunk, not beside it, so the two explorers' peaks don't add up.
+    watch.tight = coming > BESIDE_LIMIT_GB
+    if watch.tight:
+        print(f"memory tight (next peak near {coming:.1f} GB, over {BESIDE_LIMIT_GB}): the next chain step runs after its chunk", flush=True)
     return coming > MEMORY_LIMIT_GB
 
 
@@ -364,13 +367,14 @@ def run(name):
         print(f"the game was already beaten in {done.relative_to(RUNS)}: the run is over", flush=True)
         return
     watch = MemoryWatch(own_cgroup())
+    stepped_beside = None  # the chain step slot this process last ran beside a chunk
     watch.start()
     while True:
         settings = settings_of(name)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
-        if over_memory(sha, watch, name):
+        if over_memory(sha, watch):
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
             print(f"STOPPED: the scope's memory went or would go over {MEMORY_LIMIT_GB} GB in a chunk or step; restart when there's room", flush=True)
             return
@@ -381,7 +385,7 @@ def run(name):
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
         number, focused = divmod(chunk, 2)
-        if focused:
+        if focused and chunk != stepped_beside:  # a step on its own: after a restart, or beside chunks while memory is tight
             folder = f"{name}/s{number:02d}"
             summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
@@ -395,7 +399,7 @@ def run(name):
         folder = f"{name}/{'f' if focused else 'c'}{number:02d}"
         shutil.rmtree(RUNS / folder, ignore_errors=True)  # what a crash left of this chunk
         beside = None
-        if not focused:  # the chain's step runs beside the chunk (each its own long-lived explorer)
+        if not focused and not watch.tight:  # the chain's step runs beside the chunk (each its own long-lived explorer)
             check_workers(settings)
             noted_code(run_id, chunk + 1, sha)
             beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
@@ -424,10 +428,12 @@ def run(name):
             state_path.write_text(json.dumps(state) + "\n")
             print(f"  generation {state['generation']}", flush=True)
         previous_found = None if stalled else found
-        if beside and (summary := chain_step_finished(beside, f"{name}/s{number:02d}")):
-            print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-            if passed_goal(f"{name}/s{number:02d}"):
-                return finish(code, name, settings, f"{name}/s{number:02d}")
+        if beside:
+            stepped_beside = chunk + 1  # with nothing to step it wrote no row: its slot isn't run again on its own
+            if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
+                print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
+                if passed_goal(f"{name}/s{number:02d}"):
+                    return finish(code, name, settings, f"{name}/s{number:02d}")
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
             if (old / "metrics.jsonl").exists():
