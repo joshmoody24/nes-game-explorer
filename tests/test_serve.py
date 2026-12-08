@@ -31,7 +31,7 @@ def compare(explorer, connection, keep_from=None):
     same_rows(served.rows, rebuilt.rows)
     same_saves(served, rebuilt, list(served.rows))
     assert list(served.room_order) == list(rebuilt.room_order)
-    assert served.known == rebuilt.known
+    assert served.known == rebuilt.known and served.folded == rebuilt.folded
     assert served.record_rows == rebuilt.record_rows
     assert served.in_play == rebuilt.in_play == explorer.archive.in_play is not None  # bytes outside pickups: never probed again
     assert served.hoarded == rebuilt.hoarded and served.anchors == rebuilt.anchors
