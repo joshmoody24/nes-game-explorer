@@ -40,7 +40,7 @@ import game
 import hoard
 from controls import FRAMES_PER_STEP, actions
 from explorers import noted
-from places import room_of, with_items
+from places import room_of, room_with_items, with_items
 
 GAME = game.current()
 
@@ -404,7 +404,8 @@ class Step:
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
         frames_before = facts.frames_so_far(c, archive)
         if "rooms" in last:
-            rooms_known, cells_known = {as_tuple(r) for r in last["rooms"]}, {tuple(x) for x in last["cells"]}
+            # Heads written before rooms carried item sets name rooms holding the start's items.
+            rooms_known, cells_known = {room_with_items(as_tuple(r)) for r in last["rooms"]}, {tuple(x) for x in last["cells"]}
         else:  # once: every row's
             rooms_known = rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,)))
             cells_known = set(c.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ?", (archive,)))

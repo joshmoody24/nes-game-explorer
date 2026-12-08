@@ -27,11 +27,17 @@ def is_items(part):
 def with_items(place):
     """A scroll place, or a record in a scroll room, saved before places carried item sets: holding what the run started
     with."""
-    if is_record(place) and place[1][0] == "room" and not is_items(place[1][-1]):
-        return (place[0], tuple(place[1]) + (("items",),)) + tuple(place[2:])
+    if is_record(place):
+        return (place[0], room_with_items(tuple(place[1]))) + tuple(place[2:])
     if place[0] == "scroll" and not is_items(place[-1]):
         return place + (("items",),)
     return place
+
+
+def room_with_items(room):
+    """A scroll place's room ("room", x, y) saved before rooms carried item sets: holding what the run started with.
+    Other rooms (a screen place's ("room", cell)) never carry one."""
+    return room + (("items",),) if room[0] == "room" and len(room) == 3 else room
 
 
 def room_of(place):

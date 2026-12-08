@@ -902,7 +902,8 @@ def with_inventory(place, hoarding_of, supplies_of, with_state, hoardings, conne
         listed = hoard.listed(hoardings.get(hoarding_of[row], ""))
         held = supplies_of(row)
         return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
-    return {row: p + values(row) if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
+    # Before the item set, as a new place spells it (scroll part, player part, inventory, item set).
+    return {row: p[:-1] + values(row) + p[-1:] if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
 
 
 def holds(memory, hold):

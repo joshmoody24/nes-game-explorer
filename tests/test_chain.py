@@ -691,3 +691,13 @@ def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
     assert hoard.item_bytes(tally, freezes) == [1, 3]
     assert hoard.item_bytes(tally, freezes, in_play={3}) == [1]
 
+
+
+def test_old_places_and_rooms_hold_the_starts_items_only_where_rooms_carry_item_sets():
+    from places import room_with_items, with_items
+    start = ("items",)
+    assert with_items(("scroll", 1, 2, 3, 4)) == ("scroll", 1, 2, 3, 4, start)
+    assert with_items(("record", ("room", 1, 2), 1035, 7)) == ("record", ("room", 1, 2, start), 1035, 7)
+    assert with_items(("record", ("room", 77), 1035, 7)) == ("record", ("room", 77), 1035, 7)  # a screen place's room: no item set
+    assert with_items(("scroll", 1, 2, 3, 4, ("items", (4216, 16)))) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
+    assert room_with_items(("room", 1, 2)) == ("room", 1, 2, start) and room_with_items(("room", 1, 2, start)) == ("room", 1, 2, start)
