@@ -3884,3 +3884,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   room so far" is an ordinary room; the red door (the offline check failed there); the branch sits on 02ff1d2 without
   the item-set fixes; `DEPTH = 20`, `FIRST_ARMS = ("B",)` and the palette offset in `sprite_looks` are Metroid-tuned
   literals in generic pushable.py. Next: rebase on chain-v4, move the literals, short power-on probe.
+
+- **Audit (Dec 8, ~01:00 MST; gen17 one hour in).** (1) gen17's memory is the two main explorer processes, not the
+  workers (0.37 GB each) or the shared snapshot (0.46 GB): main after each compaction 3.7, 6.1, 6.6, 8.3 GB, growing to
+  15.3 GB inside a chunk; about 12 KB per row written (2.17M rows in four chunks). Suspect, unproven: a ~3.2 KB tuple of
+  floats (`supplies`) kept per row in the main process, a fix the workers already have. The pre-run figure (11.6 GB at
+  440K rows) missed by about 2.5x. Acting: agent on branch `main-memory` measures bytes per row by structure, then
+  fixes. (2) "Tight" mode saves nothing: a chunk alone peaked 28.9 GB, the chunk beside its step 28.3 GB, because an
+  idle explorer keeps its end-of-chunk size (compaction only at the start of an order); it costs speed (204K frames/s
+  alone vs 137K + 168K beside). Acting: same agent. (3) The memory stop's projection mixes "beside" and "alone" cycles
+  and may print a false STOPPED (exit 0, no restart). Acting: same agent; meanwhile gen17 is watched and restarted by
+  hand. (4) Item bytes in gen17 are real pickups, but count-type pickups copy the map: five sets hold 99% of saves
+  (nothing, morph, +5 missiles, +10 missiles, +energy tank); 141 rooms held as 451 room-and-set pairs; 239K places vs
+  gen16's 100K at the same chunk; ~38% of live saves sit in sets with strictly fewer items. With ~30 capacity pickups
+  this grows in a line. Open question for Josh: should capacity counters split places? (5) Progress is normal: gen16
+  rooms per chunk 19, 114, 112, 119, 119, 121, 123, then 206 after bombs (6th chunk); gen17 68, 111, 114, 116, 116. If
+  no bombs by chunk 7-8, dilution from item sets is real.
