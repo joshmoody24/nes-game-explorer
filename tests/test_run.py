@@ -86,6 +86,17 @@ def test_a_chunk_beside_a_step_after_a_chunk_alone_projects_no_false_stop(bounda
     assert boundary(26, CHUNK_BESIDE_STEP) == (False, False)  # 26 + (26 - 10) was 42: a stop at 26 GB
 
 
+def test_growth_since_a_cycle_of_the_kind_long_ago_projects_no_false_stop(boundary):
+    """While the chain is quiet chunks run alone: the next chunk beside a step read every cycle's growth since the last
+    one, many cycles back, as one cycle's."""
+    assert boundary(22, CHUNK_BESIDE_STEP) == (False, False)
+    for peak in (15, 16, 17, 18):
+        assert boundary(peak, CHUNK) == (False, False)
+    assert boundary(31, CHUNK_BESIDE_STEP) == (False, True)  # 31 + (31 - 22) was 40: a stop at 31 GB of 39.6
+    assert boundary(33, CHUNK_BESIDE_STEP) == (False, True)  # the cycle before is a baseline: 35 next
+    assert boundary(37, CHUNK_BESIDE_STEP) == (True, True)  # 41 next
+
+
 def test_tight_memory_stays_tight(boundary):
     assert boundary(22, CHUNK_BESIDE_STEP) == (False, False)
     assert boundary(28, CHUNK_BESIDE_STEP) == (False, True)  # 34 next: too much for side by side

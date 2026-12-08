@@ -42,6 +42,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import served
@@ -55,6 +56,7 @@ MEMORY_SAMPLE_SECONDS = 10
 # What ran between two boundaries. Their peaks differ by kind (two explorers working at once, or one beside the other
 # idle), so memory's growth is read between two cycles of one kind.
 CHUNK, FOCUSED_CHUNK, CHUNK_BESIDE_STEP, STEP = "chunk", "focused chunk", "chunk beside a chain step", "chain step"
+SAME_KIND_WITHIN = 2  # cycles: a kind in step follows itself or alternates with another; its peak from longer ago is no baseline
 WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file (facts.py)
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
@@ -308,7 +310,7 @@ class MemoryWatch(threading.Thread):
     def __init__(self, cgroup, tight=False):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
-        self.last_peaks, self.tight = {}, tight  # kind of cycle -> its last peak
+        self.recent, self.tight = deque(maxlen=SAME_KIND_WITHIN), tight  # the last cycles' (kind, peak)
         cap = memory_cap(cgroup)  # run.py only starts in a capped scope (unsafe_scope)
         self.stop_gb, self.beside_gb = ((share * cap / 1e9 if cap else float("inf")) for share in (STOP_SHARE, BESIDE_SHARE))
 
@@ -325,10 +327,11 @@ class MemoryWatch(threading.Thread):
         """The peak of the next cycle of this kind if memory grows as it did since the last one of this kind: a stop
         before it goes over, not after. Growth from a cycle of another kind is no growth: a chunk alone after a chunk
         beside a step peaks lower, and the chunk beside a step after it projected a stop the run was nowhere near.
+        Nor is growth since a cycle of this kind long ago (the chain quiet in between): many cycles' growth, read as one's.
         cycle None: start-up's reading, before any cycle (the scope holds only run.py), not a peak to grow from."""
-        last = self.last_peaks.get(cycle)
+        last = next((p for kind, p in reversed(self.recent) if kind == cycle), None)
         if cycle is not None:
-            self.last_peaks[cycle] = peak
+            self.recent.append((cycle, peak))
         return peak + max(0.0, peak - last) if last is not None else peak
 
 
