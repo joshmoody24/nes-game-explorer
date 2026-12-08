@@ -22,7 +22,6 @@ chain steps instead of focused chunks, until the chain goes quiet; a later picku
 run.py runs each step as `python chain.py <run name> <run id> <chunk> <folder> <generation>` from the run's pinned
 code, like a chunk. No grading picks anything.
 """
-import ast
 import json
 import math
 import os
@@ -40,7 +39,7 @@ import game
 import hoard
 from controls import FRAMES_PER_STEP, actions
 from explorers import noted
-from places import room_of, room_with_items, with_items
+from places import projected_room, read, room_of, room_with_items
 
 GAME = game.current()
 
@@ -164,29 +163,39 @@ ADOPT_PER_STEP = 10_000  # a first scan of a long run mustn't flood the archive'
 
 
 def adoptable(connection, run, archive, haul, after_row, cap=ADOPT_PER_STEP):
-    """The run's live saves (row > after_row) holding the whole haul at places the archive has no save at: ({place:
-    its first such row}, the last row looked at), at most cap of them. The run's own chunks go places too, and with
+    """The run's live saves (row > after_row) holding the whole haul at places the archive has no save at: (the first
+    such row at each place, the last row looked at), at most cap of them. The run's own chunks go places too, and with
     the haul they're the archive's to go on from: gen16's main run had 147 saves holding 5 missiles inside Kraid's room,
     where its archive had none. By room (the dead-reckoned room key) none were adopted: the archive knew that room's
     screens from next door, and its own saves there stood away from the door."""
-    known = {p for (p,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,))}
+    items = item_list(connection, archive)
+    known = {parsed(p, items) for (p,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,))}
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     first, last = {}, after_row
-    for row, place, hoarding, blob in connection.execute(
+    for row, text, hoarding, blob in connection.execute(
             "SELECT s.row, s.place, s.hoarding, s.supplies FROM saves s JOIN states t USING (run, row) WHERE s.run = ? AND s.row > ? ORDER BY s.row",
             (run, after_row)):
         held = hoard.held(lists.get(hoarding, ""), blob)
-        if all((held.get(b) or 0) >= amount for b, amount in haul.items()) and place not in known and place not in first:
+        if all((held.get(b) or 0) >= amount for b, amount in haul.items()) and (place := parsed(text, items)) not in known and place not in first:
             if len(first) == cap:
                 break
             first[place] = row
         last = row
-    return first, last
+    return list(first.values()), last
 
 
-def parsed(text):
-    """A place from the facts: one saved before places carried item sets holds the run's start items (places.with_items)."""
-    return with_items(ast.literal_eval(text))
+def item_list(connection, archive):
+    """The archive's item list (go_explore.item_list), to key a cache by."""
+    import go_explore
+    return frozenset(go_explore.item_list(connection, archive))
+
+
+@cache
+def parsed(text, items):
+    """A place from the facts as an archive whose item list is items holds it now (places.read): the one spelling a
+    step compares places and rooms in. As the facts spell them, a byte that left the item list made every room found
+    again new, and the run's saves adoptable at places the archive held."""
+    return read(text, items)
 
 
 def as_tuple(value):
@@ -194,9 +203,15 @@ def as_tuple(value):
     return tuple(map(as_tuple, value)) if isinstance(value, list) else value
 
 
-def rooms(places):
-    """The rooms (places.room_of) of place texts as the facts hold them."""
-    return {room_of(parsed(p)) for p in places}
+def rooms(places, items):
+    """The rooms (places.room_of) of place texts from the facts, as an archive whose item list is items holds them (parsed)."""
+    return {room_of(parsed(p, items)) for p in places}
+
+
+def rooms_noted(rooms, items):
+    """The rooms a step's heads noted (JSON), as an archive whose item list is items holds them now. Heads written before
+    rooms carried item sets name rooms holding the start's items."""
+    return {projected_room(room_with_items(as_tuple(r)), items) for r in rooms}
 
 
 def holds_value(amount, value):
@@ -211,24 +226,24 @@ def archive_pickups(rows, gained, seen):
             for byte, value in raised.items() if noted(seen, byte, value)]
 
 
-def first_in_new_rooms(known, new_places):
-    """{room: the first row found in it} of the rooms (places.room_of) of new_places ({row: place text}) not in known."""
+def first_in_new_rooms(known, new_places, items):
+    """{room: the first row found in it} of the rooms (rooms) of new_places ({row: place text}) not in known."""
     first = {}
     for row in sorted(new_places):
-        if (room := room_of(parsed(new_places[row]))) not in known:
+        if (room := room_of(parsed(new_places[row], items))) not in known:
             first.setdefault(room, row)
     return first
 
 
-def room_mismatches(connection, archive, found_from, new_places, firsts, known):
+def room_mismatches(connection, archive, found_from, new_places, firsts, known, items):
     """Grading only (the map cells of the facts' labels), for the step log: the step's map cells new to the archive
     (known: the cells it had) where its room key found no new room, and its new rooms (first rows: firsts) in map cells
     it already had. The room key was wrong both ways: too fine at the red door's corridor, too coarse at Kraid's room.
     Returns (that, the cells it has now)."""
     cell = {row: tuple(rest) for row, *rest in connection.execute("SELECT row, area, map_y, map_x FROM labels WHERE run = ? AND row >= ?", (archive, found_from))}
-    new_room_of = {room_of(parsed(new_places[row])) for row in firsts}
+    new_room_of = {room_of(parsed(new_places[row], items)) for row in firsts}
     cells_unannounced = {cell[row] for row in new_places if row in cell and cell[row] not in known
-                         and room_of(parsed(new_places[row])) not in new_room_of}
+                         and room_of(parsed(new_places[row], items)) not in new_room_of}
     rooms_in_known_cells = [row for row in firsts if cell.get(row) in known]
     return ({"new map cells under known rooms": sorted(cells_unannounced), "new rooms in known map cells": len(rooms_in_known_cells)},
             known | set(cell.values()))
@@ -418,13 +433,7 @@ class Step:
         archive_tally = facts.tally(c, archive)
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
         frames_before = facts.frames_so_far(c, archive)
-        if "rooms" in last:
-            # Heads written before rooms carried item sets name rooms holding the start's items.
-            rooms_known, cells_known = {room_with_items(as_tuple(r)) for r in last["rooms"]}, {tuple(x) for x in last["cells"]}
-        else:  # once: every row's
-            rooms_known = rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,)))
-            cells_known = set(c.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ?", (archive,)))
-        seed_rows = list(dict.fromkeys([*seeds.values(), *adopted.values()]))
+        seed_rows = list(dict.fromkeys([*seeds.values(), *adopted]))
         with c:
             self.seed(archive, seed_rows, first_new, hold)
         if not self.explore(archive, hold, first_new):
@@ -437,12 +446,16 @@ class Step:
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         found_from = first_new + len(seed_rows)
         new_places = dict(c.execute("SELECT row, place FROM saves WHERE run = ? AND row >= ?", (archive, found_from)))
-        rooms_known |= rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ? AND row >= ? AND row < ?", (archive, first_new, found_from)))
-        new_rooms = first_in_new_rooms(rooms_known, new_places)
+        items = item_list(c, archive)
+        noted_rooms, noted_cells, noted_to = (last["rooms"], last["cells"], first_new) if "rooms" in last else ([], [], 0)  # none noted, once: every row's
+        rooms_known = rooms_noted(noted_rooms, items) | rooms((p for (p,) in c.execute(
+            "SELECT DISTINCT place FROM saves WHERE run = ? AND row >= ? AND row < ?", (archive, noted_to, found_from))), items)
+        cells_known = {tuple(x) for x in noted_cells} | set(c.execute(
+            "SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ? AND row >= ? AND row < ?", (archive, noted_to, found_from)))
+        new_rooms = first_in_new_rooms(rooms_known, new_places, items)
         archive_saves = found_from + len(new_places)
-        cells_known |= set(c.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ? AND row >= ? AND row < ?", (archive, first_new, found_from)))
-        misfiled, cells_known = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()), cells_known)
-        rooms_known |= rooms(new_places.values())
+        misfiled, cells_known = room_mismatches(c, archive, found_from, new_places, set(new_rooms.values()), cells_known, items)
+        rooms_known |= rooms(new_places.values(), items)
         next_row = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (self.run,)).fetchone()[0]
         joined, as_row = [], {}
 
@@ -475,7 +488,7 @@ class Step:
             c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, ?, ?, ?, ?, ?)", acquisitions)
             self.record(state, archive, hold, len(new_places), len(new_rooms), frames_at_end, quiet, list(seeds), scanned, (rooms_known, cells_known))
         areas = Counter(area for (area,) in c.execute(
-            f"SELECT area FROM labels WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (self.run, *adopted.values()))) if adopted else {}
+            f"SELECT area FROM labels WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (self.run, *adopted))) if adopted else {}
         return {"step": state.step, "archive": archive, "hold": hold, "seeded": seeds, "adopted": len(adopted), "adopted per area": dict(areas),
                 "pickups waiting": waiting,
                 "archive saves": archive_saves, "new saves": len(new_places), "rooms new to the archive": len(new_rooms),

@@ -10,6 +10,7 @@ supplies  what a save holds of spendable things (missiles, energy; see explorers
 measure   a memory byte watched in one room: (room, byte)
 record    the place of a new value of a measure: ("record", room, byte, value)
 """
+import ast
 
 
 def is_record(place):
@@ -55,6 +56,12 @@ def projected(place, item_bytes):
     before (finds are spelled by the main process from their state, with the list of the moment: go_explore.spelled)."""
     items = items_of(place)
     return place if items is None else with_item_set(place, ("items",) + tuple((b, v) for b, v in items[1:] if b in item_bytes))
+
+
+def read(text, item_bytes):
+    """A place from its text in the facts, as a run whose item list is item_bytes holds it now: saved before places
+    carried item sets, it holds the start's items (with_items); spelled with an older item list, it is projected."""
+    return projected(with_items(ast.literal_eval(text)), item_bytes)
 
 
 def projected_room(room, item_bytes):

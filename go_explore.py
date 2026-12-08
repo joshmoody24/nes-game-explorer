@@ -15,7 +15,6 @@ for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_variable, "1")
 
 import argparse
-import ast
 import ctypes
 import dataclasses
 import hashlib
@@ -46,7 +45,7 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, item_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 import game
-from places import is_items, is_record, measure, projected, projected_room, room_of, value, with_item_set, with_items
+from places import is_items, is_record, measure, projected, projected_room, read, room_of, value, with_item_set
 import states
 from states import Store, pack, unpack
 from progress import Progress
@@ -643,8 +642,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     for row, p, r, f, tail_length, found, text in connection.execute(
             "SELECT row, parent, replaces, route_from, length(tail), found_at_frames, place FROM saves WHERE run = ? ORDER BY row", (run,)):
         if text not in place_index:
-            # Saved before places carried item sets: holding the start's items; spelled with an older item list: projected.
-            place = projected(with_items(ast.literal_eval(text)), items)
+            place = read(text, items)
             place_index[text] = number_of.setdefault(place, len(places))
             if place_index[text] == len(places):
                 places.append(place)
@@ -823,7 +821,7 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
     # Places spelled with an older item list are projected onto the current one, as a rebuild projects them.
     items = item_list(connection, old.run)
     hoardings = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (old.run,)))
-    added = [(s, projected(with_items(ast.literal_eval(s["place"])), items)) for s in added_saves(connection, old)]
+    added = [(s, read(s["place"], items)) for s in added_saves(connection, old)]
     folded = {}
     for place, visit in old.folded.items():
         fold(folded, projected(place, items), visit)

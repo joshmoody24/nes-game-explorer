@@ -38,7 +38,9 @@ def test_a_haul_is_the_ammo_pickups_gave():
 def test_a_step_joins_the_first_save_in_each_room_new_to_the_archive():
     places = {0: "('scroll', 1, -2, 17, -30)", 1: "('scroll', 1, -2, 18, -31)", 2: "('scroll', 2, -2, 40, -30)",
               3: "('record', ('room', 3, 0), 14, 112)", 4: "('scroll', 2, -2, 41, -30)"}
-    assert chain.first_in_new_rooms(chain.rooms([places[0]]), {row: p for row, p in places.items() if row}) == {("room", 2, -2, ("items",)): 2, ("room", 3, 0, ("items",)): 3}  # old-style places hold the start's items
+    none = frozenset()
+    assert chain.first_in_new_rooms(chain.rooms([places[0]], none), {row: p for row, p in places.items() if row}, none) == {
+        ("room", 2, -2, ("items",)): 2, ("room", 3, 0, ("items",)): 3}  # old-style places hold the start's items
 
 
 def tally_with_gained(gained, size=4096):
@@ -506,10 +508,10 @@ def test_the_archive_adopts_the_runs_saves_holding_the_haul_at_places_new_to_it(
         c.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(run, row, b"") for row in (1, 2, 3, 4, 6, 7)])
     adopted, last = chain.adoptable(c, run, archive, {"4217": 5.0}, -1)
     # 1: the archive's place; 3: too few; 5: no state
-    assert adopted == {place(17): 2, place(18): 4, place(20): 6, place(21): 7} and last == 7
+    assert adopted == [2, 4, 6, 7] and last == 7
     capped, stopped = chain.adoptable(c, run, archive, {"4217": 5.0}, -1, cap=2)
-    assert capped == {place(17): 2, place(18): 4} and stopped == 4  # the rest at the next step
-    assert chain.adoptable(c, run, archive, {"4217": 5.0}, stopped) == ({place(20): 6, place(21): 7}, 7)
+    assert capped == [2, 4] and stopped == 4  # the rest at the next step
+    assert chain.adoptable(c, run, archive, {"4217": 5.0}, stopped) == ([6, 7], 7)
 
 
 def test_floors_are_rebuilt_over_every_rows_parent_and_floor_rows_set_them():
@@ -558,8 +560,9 @@ def test_the_step_log_compares_the_room_key_with_the_map_cells(tmp_path):
     with c:
         c.executemany("INSERT INTO labels (run, row, area, map_y, map_x) VALUES (?, ?, 2, ?, ?)", [(archive, 0, 29, 9), (archive, 1, 29, 8), (archive, 2, 29, 9), (archive, 3, 29, 10)])
     new = {row: p for row, p in places.items() if row}
-    firsts = set(chain.first_in_new_rooms(chain.rooms([places[0]]), new).values())
-    assert chain.room_mismatches(c, archive, 1, new, firsts, {(2, 29, 9)}) == (
+    none = frozenset()
+    firsts = set(chain.first_in_new_rooms(chain.rooms([places[0]], none), new, none).values())
+    assert chain.room_mismatches(c, archive, 1, new, firsts, {(2, 29, 9)}, none) == (
         {"new map cells under known rooms": [(2, 29, 8)], "new rooms in known map cells": 1}, {(2, 29, 9), (2, 29, 8), (2, 29, 10)})
 
 

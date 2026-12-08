@@ -1,0 +1,129 @@
+"""
+A chain step's bookkeeping (chain.Step) over made-up saves on a made-up game. The archive's explorer is a script that
+writes what a chunk's journal would (journal.py), so a step takes milliseconds and a kill can land at any point of it.
+"""
+import pickle
+import zlib
+
+import numpy as np
+import pytest
+
+import chain
+import facts
+import go_explore
+import hoard
+from test_chain import tally_with_gained
+
+MEMORY, MISSILES, JUNK = 0x2800, 100, 31
+SETTINGS = {"start_state": "cache/power-on.state"}
+
+
+class Killed(Exception):
+    pass
+
+
+class Game:
+    """A made-up game: a state is its memory."""
+
+    def memory(self, state):
+        return np.frombuffer(state, np.uint8)
+
+    view = memory
+
+
+def state(missiles=5):
+    memory = np.zeros(MEMORY, np.uint8)
+    memory[MISSILES] = missiles
+    return memory.tobytes()
+
+
+def place(room, x, *items):
+    return repr(("scroll", room, 0, x, 0, ("items", *items)))
+
+
+class World:
+    """A run holding a missile pickup (row 1, also holding a junk item byte), and the script of its archive's chunks:
+    {chunk: [(place, the row it is found from, the row it beats or None)]}."""
+
+    def __init__(self, connection):
+        self.c, self.finds, self.explored, self.kill_before_writing = connection, {}, [], set()
+        self.run = facts.new_run(connection, "chain step test", name="chain-step-test")
+        tally = tally_with_gained([JUNK], size=MEMORY)
+        with connection:
+            connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (self.run, zlib.compress(pickle.dumps(tally))))
+            connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (self.run, str(MISSILES)))
+            connection.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts, ammo) VALUES (?, 0, 1, ?, ?, 10, 1, ?)",
+                                   [(self.run, JUNK, 1, None), (self.run, MISSILES, 5, 1)])
+            connection.executemany("INSERT INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, ?)",
+                                   [(self.run, 7, "(0, 0)", 0), (self.run, 8, "(256, 0)", 5_000), (self.run, 9, "(512, 0)", 9_000)])
+        self.found(self.run, 0, [(place(0, 0), None, None), (place(1, 16, (JUNK, 1)), 0, None)], frames=10_000)
+
+    def found(self, run, chunk, finds, frames=1000, missiles=5):
+        """What a chunk's journal writes in one transaction: its saves with their states and labels, the retirements of
+        the saves they beat (their states deleted) and its tries."""
+        c = self.c
+        first = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run,)).fetchone()[0]
+        at, number = facts.frames_so_far(c, run) + frames, c.execute("SELECT coalesce(max(try), -1) + 1 FROM tries WHERE run = ?", (run,)).fetchone()[0]
+        hoarding, listed = facts.latest_hoarding(c, run)
+        with c:
+            for row, (text, parent, beaten) in enumerate(finds, first):
+                facts.append(c, "saves", {"run": [run], "row": [row], "chunk": [chunk], "place": [text], "parent": [parent], "replaces": [beaten],
+                                          "route_from": [parent], "tail": [b"\x01"], "hoarding": [hoarding], "generation": [0], "look": [0],
+                                          "supplies": [hoard.supplies_blob((float(missiles),), listed)], "found_at_frames": [at], "found_by": [number],
+                                          "respawned": [0]})
+                c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, zlib.compress(state(missiles))))
+                c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, 0, 0, ?, 0, 0)", (run, row, row))
+                if beaten is not None:
+                    c.execute("INSERT INTO retirements (run, row, at_frames) VALUES (?, ?, ?)", (run, beaten, at))
+                    c.execute("DELETE FROM states WHERE run = ? AND row = ?", (run, beaten))
+            facts.append(c, "tries", {"run": [run], "try": [number], "chunk": [chunk], "start": [0], "pool": ["all"], "chosen_at_frames": [at - frames],
+                                      "frames_at_end": [at], "new_places": [len(finds)], "died": [0], "worker": [0]})
+        facts.update_run(c, run, outcome={"chunk frames": frames, "chunk": chunk})
+
+    def explore(self, step, archive, hold, keep_from):
+        self.explored.append(step.chunk)
+        if step.chunk in self.kill_before_writing:
+            raise Killed
+        self.found(archive, step.chunk, self.finds.pop(step.chunk, []))
+        return True
+
+    def step(self, chunk, merge_when=lambda: None):
+        return chain.step(self.c, self.run, chunk, SETTINGS, ".", f"chain-step-test/s{chunk:02d}", 0, merge_when)
+
+    def junk_leaves_the_item_list(self):
+        """Both explorers see the junk byte change outside a pickup: it's no item byte."""
+        with self.c:
+            self.c.executemany("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, ?, 0)", [(run, JUNK) for run in self.runs()])
+
+    def runs(self):
+        return [self.run] + [run for run, in self.c.execute("SELECT id FROM runs WHERE parent_run = ?", (self.run,))]
+
+    def places_without_a_live_save(self, run):
+        live = {p for p, in self.c.execute("SELECT s.place FROM saves s JOIN states t USING (run, row) WHERE s.run = ? AND s.row NOT IN "
+                                           "(SELECT row FROM retirements WHERE run = ?)", (run, run))}
+        return {p for p, in self.c.execute("SELECT place FROM saves WHERE run = ?", (run,))} - live
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    world = World(facts.connect(tmp_path / "facts.sqlite"))
+    monkeypatch.setattr(chain, "emulator", Game)
+    monkeypatch.setattr(chain.Step, "explore", lambda step, archive, hold, keep_from: world.explore(step, archive, hold, keep_from))
+    return world
+
+
+def test_a_byte_leaving_the_item_list_makes_no_room_new_and_no_place_adoptable(world):
+    """The step's rooms and the places it adopts were compared as spelled: after a junk byte left the item list, every
+    room found again counted as new (a burst of joins, the quiet streak reset) and the archive took the run's saves at
+    places it already held."""
+    world.finds[1] = [(place(room, 16 * room, (JUNK, 1)), 0, None) for room in (2, 3, 4)]
+    first = world.step(1)
+    assert (first["rooms new to the archive"], first["joined the run"], first["quiet"]) == (3, 3, 0), first
+    archive = first["archive"]
+    assert go_explore.item_list(world.c, archive) == {JUNK}
+    world.junk_leaves_the_item_list()
+    assert go_explore.item_list(world.c, archive) == set()
+    world.found(world.run, 2, [(place(1, 16), 0, None)])  # the run's chunk: the pickup's place again, spelled without the junk byte
+    world.finds[3] = [(place(2, 33), 0, None)]  # a known room, spelled without it
+    second = world.step(3)
+    assert (second["adopted"], second["rooms new to the archive"], second["joined the run"], second["quiet"]) == (0, 0, 0, 1), second
