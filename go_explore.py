@@ -746,13 +746,20 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
     archive.activity = max(archive.activity, activity)
     archive.record_rows = record_rows
-    archive.folded = {}
+    # Every row folded as the run kept it, under its own hoard list, carried to each later list in turn as the run
+    # relearned (adopt_hoarded): the same visits a long-lived explorer's archive folds (compacted). Streamed: one
+    # row's supplies at a time.
+    archive.folded, listed = {}, min(hoardings, default=None)
     for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
-        # Streamed: one row's supplies at a time.
-        held = carried(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
-        archive.fold(place_of(row), (held, int(lengths[row])))
-        if row not in live_set:
-            archive.remember(place_of(row), (held, int(lengths[row])))
+        while hoarding is not None and listed is not None and listed < hoarding:
+            archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
+            listed += 1
+        archive.fold(place_of(row), (hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), int(lengths[row])))
+    while listed is not None and listed < max(hoardings):
+        archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
+        listed += 1
+    for place, visit in archive.folded.items():  # the known places: those without a live save, first kept first
+        archive.remember(place, visit)
     if hold:
         floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings, acquiring)
         archive.floors = {i: floor_list[floor_id[row]] for row, i in new_index.items() if floor_id[row] >= 0}
@@ -1084,6 +1091,7 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     settings = dataclasses.replace(settings, keep_more=keep_more)
     if keep_more == archive.hoarded:
         return settings
+    archive_list = archive.hoarded
     old, new = hoard.entries(archive.hoarded), hoard.entries(keep_more)
     archive.hoarded = keep_more
     position = {e: k for k, e in enumerate(old)}
@@ -1096,9 +1104,14 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             archive.supplies[i] = recompute(i)
-    archive.known, archive.folded = ({place: (carried(held, old, new), length) for place, (held, length) in visits.items()}
-                                     for visits in (archive.known, archive.folded))
+    archive.known, archive.folded = (carried_visits(visits, archive_list, keep_more) for visits in (archive.known, archive.folded))
     return settings
+
+
+def carried_visits(visits, old, new):
+    """{place: (supplies, path length)} under hoarded list old, under list new (carried)."""
+    old, new = hoard.entries(old), hoard.entries(new)
+    return visits if old == new else {place: (carried(held, old, new), length) for place, (held, length) in visits.items()}
 
 
 def carried(held, old, new):
