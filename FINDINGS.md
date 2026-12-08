@@ -3914,3 +3914,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   without checking (silent no-op joins in the random test, non-strict xfail, conditional asserts in the crash test) are
   being tightened. Cleanups noted, not yet done: `compacted` re-implements the rebuild's room order, record counts and
   floors; `chain_workers` default written twice.
+
+- **Unusual rooms, rebased and probed: not ready, and the Kraid result did not repeat (Dec 8, ~02:30 MST; branch
+  unusual-rooms-v2 f3e70b5 on chain-v4 9417ef7; thinkpad).** Rebase: a counter's room is the room without its item set
+  (`places.counter_room`); `DEPTH`, probe buttons and the sprite-look palette offsets moved to the game profile and the
+  emulator. Flags off: suite 135 passed, refcheck unchanged. (1) Power-on probe, 30M frames, 2 seeds, flags on vs off:
+  probes took 10.0-10.2% of frames (first entry ~2%, periodic review 5-6%, re-probe of the top room 2-3%), accepted 0
+  counters, made 0 extra places; rooms at 30M 15 vs 16 and 17 vs 19, places 4-8% fewer. Every re-probe hit the same
+  ordinary screen. So from power-on it is a 10% tax with nothing back, and the re-probe rule needs a cap. (2) Kraid
+  smoke check on the rebased branch, 30M frames: unusual final HP 36, 53, 29, 48, 8 (0 kills in 5); plain 34, 37, 23
+  (0 in 3). Kraid's screen held the counter in 0 of 5 seeds (in the old race, 6 of 8); the counter landed on a
+  neighbouring screen's junk byte and its split took 46-87% of the archive's places. No rebase bug found, not ruled
+  out: in short runs v2 picked Kraid's screen 2 of 3 times and the old code 0 of 2; pooled, old 6 of 10, v2 2 of 8.
+  The "most unusual room" is settled in the first ~0.5M frames by whichever screen has the most unique looks when the
+  first probes land, then feeds itself: a coin flip. Reading: the old race's 4/8 kills came from the seeds where the
+  counter was Kraid's HP; the pushable half of the idea still looks right, the "top-1 most unusual room" detector is
+  the weak half. Other holes: the "player's own" rule can drop Kraid's HP (seen from the next screen, counted as "half
+  the rooms" with 4 rooms probed); the re-probe check skips hoarded bytes; restart with split places untested; more
+  Metroid-tuned numbers remain in pushable.py (`SEEDS, STEPS`, `SAVES_PER_ROOM`, `REVIEW_EVERY`, `BUDGET`,
+  `YOURS_ROOMS`, `STICKY`, thresholds). Not merged.
