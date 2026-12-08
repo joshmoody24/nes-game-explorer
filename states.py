@@ -73,7 +73,9 @@ class _Packer:
         if self.compressor is None:
             newest = _database().execute("SELECT data FROM dictionaries ORDER BY rowid DESC LIMIT 1").fetchone()
             self._adopt(zstd.ZstdCompressionDict(newest[0]) if newest else None)
-        packed = self.compressor.compress(raw)
+        # Copied: the compressor's result keeps its whole worst-case buffer (the raw state's ~21 KB for ~0.6 KB packed),
+        # so a chunk's unwritten states took most of the main process's memory per row.
+        packed = bytes(memoryview(self.compressor.compress(raw)))
         self.recent.append(packed)
         self.sizes.append(len(packed))
         if len(self.sizes) == JUDGE_OVER:

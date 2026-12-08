@@ -67,15 +67,20 @@ class Game:
 
 class Script:
     """One seed's random choices, and the hoard list its run learns (hoard.listing, made up)."""
+    width, height, supply_bytes, listed_at_start, pickup_chance = 12, 3, SUPPLY_BYTES, 2, 0.1
 
     def __init__(self, seed):
-        self.rng = np.random.default_rng(seed)
-        self.hoard_list = ",".join(map(str, SUPPLY_BYTES[:2]))
+        self.seed, self.rng = seed, np.random.default_rng(seed)
+        self.hoard_list = ",".join(map(str, self.supply_bytes[:self.listed_at_start]))
         self.tries_until_kill = None
 
     def relearn(self):
-        listed = set(hoard.listed(self.hoard_list)) ^ {str(self.rng.choice(SUPPLY_BYTES))}  # one byte joins or leaves
+        listed = set(hoard.listed(self.hoard_list)) ^ {str(self.rng.choice(self.supply_bytes))}  # one byte joins or leaves
         self.hoard_list = ",".join(sorted(listed, key=int))
+
+    def spend(self, memory):
+        for b in self.supply_bytes:
+            memory[b] = np.clip(int(memory[b]) + self.rng.integers(-1, 2), 0, 9)
 
     def tried(self, task):
         """What a try from task found: saves a few steps on, some holding a new item or other supplies, some records."""
@@ -85,10 +90,9 @@ class Script:
         steps = int(rng.integers(0, 4))
         for step in range(steps):
             memory = memory.copy()
-            x, y = memory[X], memory[Y] = rng.integers(0, 12), rng.integers(0, 3)
-            for b in SUPPLY_BYTES:
-                memory[b] = np.clip(int(memory[b]) + rng.integers(-1, 2), 0, 9)
-            if rng.random() < 0.1:
+            x, y = memory[X], memory[Y] = rng.integers(0, self.width), rng.integers(0, self.height)
+            self.spend(memory)
+            if rng.random() < self.pickup_chance:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
@@ -172,25 +176,37 @@ def restarted(connection, settings, game, start):
     return go_explore.Explorer(connection, game, settings, 1, 1, start, {}, archive)
 
 
-def played(seed, database, monkeypatch, visits):
-    """One seed's sequence; after each chunk, and each join beside a live explorer, the served archive must be the one the
-    facts rebuild. Returns its steps."""
-    script, game = Script(seed), Game()
+def begun(script, database, monkeypatch, segments=40, keep=KEEP):
+    """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
+    game = Game()
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(hoard, "listing", lambda tally, freezes, pinned=(): script.hoard_list)
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in ITEM_BYTES} - set(in_play)))
     connection = facts.connect(database)
     facts.new_run(connection, "live equals rebuilt")
     states.use(connection)
-    order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)]
+    order = lambda chunk: [NAME, "--segments", str(segments), "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
+                           "--keep-saves", keep, "--facts", str(database)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = go_explore.Archive(states=states.Store(connection), run=1)
     archive.hoarded = settings.keep_more
     archive.tally = hoard.new_tally(game.memory(start))
     archive.offer(("scroll", 0, 0, 0, 0) + item_part(game.memory(start), settings), start, supplies(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
-    explorer = go_explore.Explorer(connection, game, settings, 1, None, start, {}, archive)
+    return go_explore.Explorer(connection, game, settings, 1, None, start, {}, archive), connection, order
+
+
+def ended(connection):
+    states.use(None)
+    connection.close()
+    shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
+
+
+def played(seed, database, monkeypatch, visits):
+    """One seed's sequence; after each chunk, and each join beside a live explorer, the served archive must be the one the facts rebuild. Returns its steps."""
+    script = Script(seed)
+    explorer, connection, order = begun(script, database, monkeypatch)
+    game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
@@ -234,9 +250,7 @@ def played(seed, database, monkeypatch, visits):
     else:
         return steps
     finally:
-        states.use(None)
-        connection.close()
-        shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
+        ended(connection)
 
 
 played_steps = {}

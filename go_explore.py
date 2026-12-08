@@ -144,6 +144,7 @@ class Archive:
         """Keeps the visit unless one already kept there beats it. Returns "new" (new place), "better" or None. A resumed
         save doesn't supersede older records (supersede=False): resume prunes by most_valuable instead. row: a resumed
         save's row in the run's facts (a new save gets the next one). respawned: its lineage passed through a respawn."""
+        held = hoard.shared(held)
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
         seen_before = place in self.known
         if seen_before:
@@ -346,7 +347,7 @@ class Archive:
 def fold(folded, place, visit):
     """Another row at place: folded ({place: visit}) keeps the visit Archive.remember would."""
     if place not in folded or beats(visit, folded[place]):
-        folded[place] = visit
+        folded[place] = (hoard.shared(visit[0]), visit[1])
 
 
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
@@ -1161,7 +1162,7 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
         recompute = lambda i: supplies(emulator.memory(archive.state(i)), settings)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
-            archive.supplies[i] = recompute(i)
+            archive.supplies[i] = hoard.shared(recompute(i))
     archive.known, archive.folded = (carried_visits(visits, archive_list, keep_more) for visits in (archive.known, archive.folded))
     return settings
 
@@ -1179,7 +1180,7 @@ def carried_along(held, hoardings, first, last=None):
 def carried_visits(visits, old, new):
     """{place: (supplies, path length)} under hoarded list old, under list new (carried)."""
     old, new = hoard.entries(old), hoard.entries(new)
-    return visits if old == new else {place: (carried(held, old, new), length) for place, (held, length) in visits.items()}
+    return visits if old == new else {place: (hoard.shared(carried(held, old, new)), length) for place, (held, length) in visits.items()}
 
 
 def carried(held, old, new):
@@ -1357,9 +1358,7 @@ def started(args, settings):
             width = place_width(emulator, start, settings)
             widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
             assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
-        # The checkpoint's states (all of them, pruned or not) were freed above, but glibc keeps freed memory mapped:
-        # the main process stayed at its ~24 GB load peak. malloc_trim hands it back.
-        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        release_freed_memory()  # the checkpoint's states (all of them, pruned or not) were freed above
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.alive))} with states) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
@@ -1617,11 +1616,21 @@ def take_order(explorer, argv):
     if explorer.chunks:
         started_at = time.perf_counter()
         explorer.archive = compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
-        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        release_freed_memory()
         print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB; "
               f"archive {fingerprint(explorer.archive)}", file=sys.stderr, flush=True)
     run_dir, _ = prepare_run_dir(args, explorer.settings, explorer.connection)
     explore_chunk(explorer, args, run_dir)
+    # Idle until the next order, beside whatever runs meanwhile (the run's other explorer): without what the chunk freed
+    # (its journal, the states it wrote). Not compacted here: the next order's compaction trims the saves once, with
+    # the saves others add meanwhile, as a rebuild from the facts would; trimming here too could keep other saves.
+    release_freed_memory()
+    print(f"idle: main process {resident_gigabytes():.2f} GB", file=sys.stderr, flush=True)
+
+
+def release_freed_memory():
+    """glibc keeps freed memory mapped (a resumed main process stayed at its ~24 GB load peak): malloc_trim hands it back."""
+    ctypes.CDLL("libc.so.6").malloc_trim(0)
 
 
 def resident_gigabytes():

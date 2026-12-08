@@ -147,6 +147,26 @@ def stored_supplies(blob, keep_more):
     return tuple(np.frombuffer(blob, "<f8").tolist())
 
 
+SHARED_AT_MOST = 200_000
+_numbers, _shared = {}, {}
+
+
+def shared(held):
+    """
+    held (a save's supplies) as the one tuple kept for its values, made of the one float kept for each value. Saves
+    mostly hold what another holds (12% of a chunk's 13K rows held supplies no other row did), and a tuple of its own
+    floats is ~3 KB at 100 hoarded bytes: most of what a row cost the main process, and a worker a visit. Forgetting
+    them all when there are too many only costs sharing with the ones forgotten.
+    """
+    try:
+        return _shared[held]
+    except KeyError:
+        if len(_shared) >= SHARED_AT_MOST:
+            _shared.clear()
+        own = tuple([_numbers.setdefault(x, x) for x in held])
+        return _shared.setdefault(own, own)
+
+
 def held(keep_more, blob):
     """{byte: amount} of a save's stored supplies (explorers.supplies) under the hoard list keep_more."""
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))

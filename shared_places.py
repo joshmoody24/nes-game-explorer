@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+import hoard
+
 ROOT = Path("/dev/shm")
 
 
@@ -77,18 +79,6 @@ def remove_orphans(prefix):
             remove(folder)
 
 
-_NUMBERS, _HELD = {}, {}
-
-
-def _shared(visit):
-    """visit with one object per distinct supplies tuple and per value: a worker adds every visit the chunk keeps, and
-    keeps the snapshot's visits at those places beside them, each read out as its own tuple of 24-byte floats (~3 KB
-    with 96 hoarded bytes; 175 of a worker's 410 MB over 2,000 tries)."""
-    held, length = visit
-    held = tuple([_NUMBERS.setdefault(x, x) for x in held])
-    return _HELD.setdefault(held, held), length
-
-
 class Known:
     """A snapshot (None: empty) plus the visits this worker added since, read like a dict of place -> kept visits."""
 
@@ -114,7 +104,9 @@ class Known:
 
     def add(self, place, visit):
         k = key(place)
-        self._added[k] = [_shared(visit) for visit in kept(self._visits(k) or [], visit)]
+        # A worker adds every visit the chunk keeps, and keeps the snapshot's visits at those places beside them, each
+        # read out as its own tuple of floats: shared, a visit costs its few pointers (175 of a worker's 410 MB over 2,000 tries).
+        self._added[k] = [(hoard.shared(held), length) for held, length in kept(self._visits(k) or [], visit)]
         self._last = (None, None)
 
     def __contains__(self, place):
