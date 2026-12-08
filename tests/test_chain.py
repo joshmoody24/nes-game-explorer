@@ -468,6 +468,9 @@ def test_run_py_stops_at_a_boundary_once_the_scope_used_too_much_memory(tmp_path
     assert run_py.over_memory("abc1234", watch)
     assert "scope anon+shmem peak 41.0 GB" in capsys.readouterr().out
     assert watch.highest == 5_000_000_000 and not run_py.over_memory("abc1234", watch)  # the peak starts again from now
+    for peak, stop in ((20, False), (30, False), (36, True)):  # 30 -> 36 GB: the next cycle would reach ~42, so stop now
+        watch.highest = peak * 1_000_000_000
+        assert run_py.over_memory("abc1234", watch) == stop, peak
 
 
 def test_a_lineage_is_held_to_its_floor_never_above_the_hold():

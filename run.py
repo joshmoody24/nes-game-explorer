@@ -286,6 +286,7 @@ class MemoryWatch(threading.Thread):
     def __init__(self, cgroup):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
+        self.last_peak = None
 
     def run(self):
         while True:
@@ -295,6 +296,11 @@ class MemoryWatch(threading.Thread):
     def peak(self):
         highest, self.highest = self.highest, anon_bytes(self.cgroup) or 0
         return highest
+
+    def next_peak(self, peak):
+        """The next cycle's peak if memory grows as it did over the last one: a stop before it goes over, not after."""
+        last, self.last_peak = self.last_peak, peak
+        return peak + max(0.0, peak - last) if last is not None else peak
 
 
 def over_memory(sha, watch, name=None):
@@ -314,7 +320,9 @@ def over_memory(sha, watch, name=None):
           f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
     if name and CHAIN_DROP_GB < peak <= MEMORY_LIMIT_GB and served.stop(f"{name}/chain"):
         print("memory tight: the chain's explorer stopped (its next step resumes its archive from the facts)", flush=True)
-    return peak > MEMORY_LIMIT_GB
+    if (coming := watch.next_peak(peak)) > MEMORY_LIMIT_GB >= peak:
+        print(f"memory: at this cycle's growth the next one would peak near {coming:.1f} GB, over the limit", flush=True)
+    return coming > MEMORY_LIMIT_GB
 
 
 def short_sha(path, ref="HEAD"):
@@ -364,7 +372,7 @@ def run(name):
         sha = pinned(code, settings, state, state_path)
         if over_memory(sha, watch, name):
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
-            print(f"STOPPED: the scope's memory went over {MEMORY_LIMIT_GB} GB in the last chunk or step; restart when there's room", flush=True)
+            print(f"STOPPED: the scope's memory went or would go over {MEMORY_LIMIT_GB} GB in a chunk or step; restart when there's room", flush=True)
             return
         if client(code) != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
