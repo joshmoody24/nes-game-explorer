@@ -3813,7 +3813,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   added visits cost under 400 bytes each (was 816); peak of all processes 11.6 GB on a 440K-row archive; with no depth
   filter, missiles split Kraid's screen into many counter places (4a5c87c); `test_a_chunk_is_rebuilt_exactly` fails
   about 2 runs in 4 at 18aa052 (compaction 3,032 saves vs rebuild 3,033), fix in progress on `fix-rebuild`.
-||||||| parent of 7dacab1 (Findings: unusual-room filter for pushable counters, offline (and why it was partly circular) + first 4 race seeds)
 - **Unusual-room filter for pushable counters, offline + first 4 race seeds (Dec 7 night; branch unusual-rooms
   4a5c87c on chain-v4 02ff1d2, flag --unusual-rooms with --deep-counters; interim, 8 seeds planned).** Josh's idea:
   keep a deep counter only in a room whose looks are rare in the run's own archive, and drop DEPTH = 20.
@@ -3849,6 +3848,6 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     ~2M, 86-89% of tries start in his room, kill, and the best fronts of the race (area 166 and 160; 59 energy at
     HP <= 20). Seed 2: the first probe of Kraid's screen found no counter, by 2M the screen had 1 unique look and
     screen (2,0) took over with two junk counters (an enemy's HP 16 -> 7, which DEPTH would have dropped, and 1021);
-    88% of tries started there, 4% in Kraid's room, HP stuck at 69: worse than plain. Seed 4: no counter at the
-    end, 9% of tries in Kraid's room, HP 33. The deep arm on chain-v4 has junk counters in 4/4 runs (missiles 4217
+    88% of tries started there, 4% in Kraid's room, HP stuck at 69: worse than plain. Seed 4: screen (2,0) held
+    the counter (the same enemy HP, 16 -> 10) until ~17M; 9% of tries in Kraid's room, HP 33. The deep arm on chain-v4 has junk counters in 4/4 runs (missiles 4217
     among them in seed 1), 4-90% of tries in junk-split rooms.
