@@ -3747,3 +3747,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     1.2M frames (no difference there). So the gap is not the old rebuild (it holds on the long-lived run.py); it is
     plain in 30 s chunks keeping its tries on pre-ball saves, which item sets fix by making the ball lineage's places
     new. Why chunking holds plain back (fresh chains and workers each chunk, relearns at chunk start) is not measured.
+- **Code review (Dec 7 late night; chain-v4 f8e4ac7..02ff1d2).** Earlier fixes hold (blake2b keys, snapshot
+  removal, waits_end, shmem memory stop, refused-order logging; Archive.folded matches a rebuild except bug 3). New,
+  being verified then fixed before the full run: (1) compacted drops Archive.in_play, so worker-reported junk bytes
+  (pickup history) re-enter the item list every chunk -> a junk item set and duplicate map per chunk; (2) places
+  aren't re-spelled when the item-byte list changes (a dropped junk byte leaves a permanent separate item set);
+  (3) a beside chain step tags joined rows with a stale hoarding id (rebuild folds wrong lengths silently);
+  (4) killed after a beside step explores but before it merges -> its rooms are never joined; (5) with_items
+  re-spells screen-scheme records (other games); (6) pre-item-set chain heads make every room look new; (7) a beside
+  step that returns None triggers a full sequential chain step; (8) fd leak per chunk via atexit; (9) the chain-drop
+  memory guard can't lower the peak side by side; (11) check_workers duplicates the workers default and ignores CPU
+  quotas; CLOCK_FRAMES is Metroid-tuned in a generic file.
