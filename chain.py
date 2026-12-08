@@ -40,7 +40,7 @@ import game
 import hoard
 from controls import FRAMES_PER_STEP, actions
 from explorers import noted
-from places import room_of
+from places import room_of, with_items
 
 GAME = game.current()
 
@@ -184,6 +184,11 @@ def adoptable(connection, run, archive, haul, after_row, cap=ADOPT_PER_STEP):
     return first, last
 
 
+def parsed(text):
+    """A place from the facts: one saved before places carried item sets holds the run's start items (places.with_items)."""
+    return with_items(ast.literal_eval(text))
+
+
 def as_tuple(value):
     """A room back from JSON: lists to tuples all the way down (a room's item set is a tuple inside it)."""
     return tuple(map(as_tuple, value)) if isinstance(value, list) else value
@@ -191,7 +196,7 @@ def as_tuple(value):
 
 def rooms(places):
     """The rooms (places.room_of) of place texts as the facts hold them."""
-    return {room_of(ast.literal_eval(p)) for p in places}
+    return {room_of(parsed(p)) for p in places}
 
 
 def holds_value(amount, value):
@@ -210,7 +215,7 @@ def first_in_new_rooms(known, new_places):
     """{room: the first row found in it} of the rooms (places.room_of) of new_places ({row: place text}) not in known."""
     first = {}
     for row in sorted(new_places):
-        if (room := room_of(ast.literal_eval(new_places[row]))) not in known:
+        if (room := room_of(parsed(new_places[row]))) not in known:
             first.setdefault(room, row)
     return first
 
@@ -221,9 +226,9 @@ def room_mismatches(connection, archive, found_from, new_places, firsts, known):
     it already had. The room key was wrong both ways: too fine at the red door's corridor, too coarse at Kraid's room.
     Returns (that, the cells it has now)."""
     cell = {row: tuple(rest) for row, *rest in connection.execute("SELECT row, area, map_y, map_x FROM labels WHERE run = ? AND row >= ?", (archive, found_from))}
-    new_room_of = {room_of(ast.literal_eval(new_places[row])) for row in firsts}
+    new_room_of = {room_of(parsed(new_places[row])) for row in firsts}
     cells_unannounced = {cell[row] for row in new_places if row in cell and cell[row] not in known
-                         and room_of(ast.literal_eval(new_places[row])) not in new_room_of}
+                         and room_of(parsed(new_places[row])) not in new_room_of}
     rooms_in_known_cells = [row for row in firsts if cell.get(row) in known]
     return ({"new map cells under known rooms": sorted(cells_unannounced), "new rooms in known map cells": len(rooms_in_known_cells)},
             known | set(cell.values()))

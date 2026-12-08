@@ -165,9 +165,9 @@ def check_workers(settings):
 def discoveries(run_id, count_records, chunks):
     """What chunks found: rooms, and with count_records each record too."""
     import ast
-    from places import is_record, room_of
+    from places import is_record, room_of, with_items
     marks = ",".join("?" * len(chunks))
-    places = (ast.literal_eval(p) for p, in connect().execute(f"SELECT place FROM saves WHERE run = ? AND chunk IN ({marks})", (run_id, *chunks)))
+    places = (with_items(ast.literal_eval(p)) for p, in connect().execute(f"SELECT place FROM saves WHERE run = ? AND chunk IN ({marks})", (run_id, *chunks)))
     return {tuple(p[:4]) if count_records and is_record(p) else room_of(p) for p in places if p is not None}
 
 
