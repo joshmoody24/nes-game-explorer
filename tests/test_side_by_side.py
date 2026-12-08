@@ -119,8 +119,9 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         for step in steps:
             chunk = c.execute("SELECT chunk FROM chain_steps WHERE run = ? AND step = ?", (run, step["step"])).fetchone()[0]
             rows = [row for row, in c.execute("SELECT row FROM saves WHERE run = ? AND chunk = ? AND parent IS NULL ORDER BY row", (archive, chunk))]
-            adopted = rows[len(step["seeded"]):]
-            assert len(adopted) == step["adopted"]
+            seeds = len(set(step["seeded"].values()))
+            adopted = rows[seeds:]  # a seed that is also adoptable goes in once, with the seeds
+            assert step["adopted"] - seeds <= len(adopted) <= step["adopted"]
             if adopted:
                 held = {p for p, in c.execute("SELECT place FROM saves WHERE run = ? AND row < ?", (archive, rows[0]))}
                 places = [p for p, in c.execute(f"SELECT place FROM saves WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (archive, *adopted))]
