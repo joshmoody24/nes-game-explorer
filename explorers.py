@@ -670,7 +670,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if changed is not None and len(changed) <= GAME.quiet_changes and end_room not in _waits_end:  # a quiet last step: maybe ignoring input for good
         won, frames = beaten(emulator, state)
         probe_frames += frames
-        if not won and frames > PROBE_FRAMES:
+        if not won and frames > PROBE_FRAMES and not died:  # a death's freeze isn't the room's: the escape shaft kills often
             _waits_end.add(end_room)
         if won:
             found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position) if scrolling else None)
