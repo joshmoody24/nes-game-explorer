@@ -1,8 +1,11 @@
 """
 A served explorer (go_explore --serve) keeps its archive in memory between chunks: compacted, it must be the archive a
-resume would rebuild from the facts, chunk after chunk, with saves another process added and with a budget that trims.
+resume would rebuild from the facts, chunk after chunk, with a budget that trims and with what a chain step beside it
+merged between chunks (a save, the tally, an anchor).
 """
+import pickle
 import shutil
+import zlib
 
 import pytest
 
@@ -29,6 +32,7 @@ def compare(explorer, connection):
     assert served.known == rebuilt.known
     assert served.record_rows == rebuilt.record_rows
     assert served.hoarded == rebuilt.hoarded and served.anchors == rebuilt.anchors
+    assert served.tally["steps"] == rebuilt.tally["steps"]
     assert sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
     return served
 
@@ -62,4 +66,9 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
                                    "found_at_frames, found_by, player_x, player_y, respawned FROM saves WHERE run = 1 AND row = ?",
                                    (row, repr(("scroll", 77, 77, 0, 0)), facts.buttons(connection, 1, source), source))
                 connection.execute("INSERT INTO states SELECT run, ?, state FROM states WHERE run = 1 AND row = ?", (row, source))
+                # ... and, as a chain step beside the chunk merges, the run's tally and an anchor.
+                tally = facts.tally(connection, 1)
+                tally["steps"] += 7
+                connection.execute("UPDATE tallies SET tally = ? WHERE run = 1", (zlib.compress(pickle.dumps(tally)),))
+                connection.execute("INSERT INTO anchors (run, look, origin, at_frames) VALUES (1, 424242, '(3, 4)', 0)")
     assert ("scroll", 77, 77, 0, 0) in explorer.archive.index or ("scroll", 77, 77, 0, 0) in explorer.archive.known
