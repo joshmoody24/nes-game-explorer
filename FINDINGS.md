@@ -4413,3 +4413,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   fired. Full suite on the unit 238 passed, 17 xfailed; refcheck unchanged. Unverified: the extra scan of a run's
   saves per boundary was not timed at gen17 size; `tools/stop` has still never stopped a live run (its first real
   use, on gen17's pinned older code, failed).
+
+- **The missile-door guess was wrong: leaving the tank branch is free (Dec 8, 12:32 MST unit clock; arrival-wall
+  209c802).** Probe from 8 saves at the west edge of (22,8), 600 tries of 300 steps, with missiles set to 6, 3 and 0:
+  26.7% reach (22,7) in every group, median 12 steps; $039F stays at 1. In the facts, leaving (22,8) -> (22,7): main
+  986 pairs, 978 parents held under 5 missiles (528 held 0), missile change 0 in 907; chain 725 pairs, 720 unchanged.
+  Entering (22,7) -> (22,8): parents with missiles pay (9 -> 0-1 in main; 5 -> 0 in the chain), parents with under 5
+  pass free (471 of 500 pairs in main), so the door seems to stay open for a lineage once paid (guess). What stopped
+  the two greedy ladders at x 4-5 is unexplained (probably the ladder's acceptance rule). Missiles inside the branch:
+  saves ever with 5+ / 10+ / 15: main 3,091 / 1,037 / 135, chain 5,703 / 756 / 69; none with 10+ also held 100+
+  energy; per 1,000 tries started inside, 22-27 missiles gained and 43-95 lost on kept pairs. Still open: the probe
+  saves at the west edge die 48% within 300 steps, and where the energy goes between (22,8) and the hub is not
+  explained. State of the diagnosis: several confident readings of this route have now been refuted in turn
+  (respawn lineages, the elevator, the Brinstar walk, neglect, holds, the pit, the door); what stands is that every
+  save past (22,7) toward the door holds little, and no mechanism tried has changed that.
