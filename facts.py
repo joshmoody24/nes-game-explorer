@@ -181,6 +181,12 @@ def run_row(connection, run):
     return None if found is None else dict(zip((d[0] for d in cursor.description), found))
 
 
+def parent_run(connection, run):
+    """The run a run resumed, forked or (a chain's archive) explores for, or None."""
+    found = connection.execute("SELECT parent_run FROM runs WHERE id = ?", (run,)).fetchone()
+    return found and found[0]
+
+
 def run_named(connection, name):
     """A run id given as itself or as the name of the newest run so named (e.g. a chain's, gen9)."""
     return int(name) if str(name).isdigit() else connection.execute("SELECT max(id) FROM runs WHERE name = ?", (name,)).fetchone()[0]

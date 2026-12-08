@@ -750,3 +750,26 @@ def test_side_by_side_workers_fit_the_cores_the_run_may_use(tmp_path):
     with pytest.raises(SystemExit):
         run_py.check_workers({"flags": ["--workers", "3"], "chain_workers": 2}, scope)
     run_py.check_workers({"flags": ["--workers", "1"], "chain_workers": 1}, scope)
+
+
+def test_a_chain_archive_spells_places_with_the_items_its_run_picks_up_later(tmp_path):
+    """gen17's archive kept the item list of the day it was made: three bytes its run picked up later never joined it,
+    so seeds holding those items were filed at the places of saves without them."""
+    from types import SimpleNamespace
+    from explorers import Settings
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "item list test")
+    tally = tally_with_gained([4215, 4230], size=4300)
+    with c:
+        c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally))))
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, 4215, 1, 0)", (run,))
+    archive = chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0).new_archive("4217=5")
+    assert go_explore.item_list(c, archive) == go_explore.item_list(c, run) == {4215}
+    with c:
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 2, 9, 4230, 2, 100)", (run,))
+    assert go_explore.item_list(c, run) == {4215, 4230}
+    assert go_explore.item_list(c, archive) == {4215, 4230}  # what a rebuild and a compaction project its places onto
+    # ... and what its explorer spells new places with: the same list, from the same function.
+    live = SimpleNamespace(tally=facts.tally(c, archive))
+    spelled = go_explore.relearn_items(live, Settings(), None, go_explore.acquisition_freezes(c, archive), set(), go_explore.inherited_items(c, archive))
+    assert spelled.item_bytes == "4215=0,4230=0"

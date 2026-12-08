@@ -1203,12 +1203,24 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
+def items_with(inherited, tally, freezes, in_play):
+    """A run's item bytes: its own (hoard.item_bytes) and those inherited from its parent run (inherited_items)."""
+    own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
+    return sorted(set(own) | set(inherited))
+
+
+def inherited_items(connection, run):
+    """The item list of the run's parent run. A chain archive's seeds are spelled by the run it explores for, and its
+    finds join that run, so it spells places with that run's items as well as its own: gen17's archive never learned
+    three bytes its run picked up after the archive was made (its own tally never saw two of them rise)."""
+    parent = facts.parent_run(connection, run)
+    return set() if parent is None else item_list(connection, parent)
+
+
 def item_list(connection, run):
-    """The item bytes (hoard.item_bytes) a run's facts give: what a rebuild and a compaction project places onto."""
-    tally = facts.tally(connection, run)
-    if tally is None or not tally["steps"]:
-        return set()
-    return set(hoard.item_bytes(tally, acquisition_freezes(connection, run), facts.outside_pickups(connection, run) or ()))
+    """The item bytes a run's facts give: what a rebuild and a compaction project places onto."""
+    return set(items_with(inherited_items(connection, run), facts.tally(connection, run), acquisition_freezes(connection, run),
+                          facts.outside_pickups(connection, run) or ()))
 
 
 def newly_seen(logged, progress, frames):
@@ -1235,12 +1247,12 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_items(archive, settings, explorers, freezes, in_play):
-    """The item bytes (hoard.item_bytes) new places carry from now on (explorers.item_part)."""
-    if archive.tally is None or not archive.tally["steps"]:  # nothing kept yet: no kinds to judge bytes by
+def relearn_items(archive, settings, explorers, freezes, in_play, inherited):
+    """The item bytes (items_with) new places carry from now on (explorers.item_part)."""
+    if archive.tally is None:
         return settings
     origin = archive.tally["origin"]
-    item_bytes = ",".join(f"{b}={int(origin[b])}" for b in hoard.item_bytes(archive.tally, freezes, in_play))
+    item_bytes = ",".join(f"{b}={int(origin[b])}" for b in items_with(inherited, archive.tally, freezes, in_play))
     if item_bytes != settings.item_bytes:
         print(f"item bytes (byte=start value): {item_bytes or 'none'}", file=sys.stderr, flush=True)
     if explorers is not None:
@@ -1248,7 +1260,7 @@ def relearn_items(archive, settings, explorers, freezes, in_play):
     return dataclasses.replace(settings, item_bytes=item_bytes)
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=(), inherited=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
@@ -1257,7 +1269,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
-    settings = relearn_items(archive, settings, explorers, freezes, in_play)
+    settings = relearn_items(archive, settings, explorers, freezes, in_play, inherited)
     left = leaving(archive.hoarded, keep_more, archive.tally, acquired)
     if left:
         print(left, file=sys.stderr, flush=True)
@@ -1367,7 +1379,8 @@ def explore_chunk(explorer, args, run_dir):
     if probed:
         archive.in_play = changed_while_idle(emulator, start)
     # The item bytes before the first task: a task without them keys finds as holding what the run started with.
-    settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play)
+    inherited = inherited_items(connection, run)
+    settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play, inherited)
     explorer.chunks += 1
     configure_archive(archive, args)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
@@ -1522,7 +1535,7 @@ def explore_chunk(explorer, args, run_dir):
                     journal.outside(outside, frames)
                     in_play |= outside
                 if confirmed or outside:
-                    settings = relearn_items(archive, settings, explorers, freezes, in_play)  # a new item counts at once
+                    settings = relearn_items(archive, settings, explorers, freezes, in_play, inherited)  # a new item counts at once
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(offered, outcomes) if outcome == "new"],
@@ -1545,7 +1558,7 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
-                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, pinned=hold, in_play=in_play)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, pinned=hold, in_play=in_play, inherited=inherited)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:
