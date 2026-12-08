@@ -1,4 +1,6 @@
-"""tools/stop against made-up runs: a supervisor and a run.py that only hold the run's lock and sleep."""
+"""tools/stop against made-up runs: a supervisor and a run.py that only hold the run's lock and sleep; run.kill_leftovers
+against made-up explorers and chain steps that only sleep."""
+import os
 import shutil
 import signal
 import subprocess
@@ -97,3 +99,38 @@ def test_stop_of_a_run_that_is_not_up_only_clears_its_leftovers(checkout):
     assert stop() == (0, "") and (repo / "leftovers-killed").read_text() == "test-run"
     (repo / "runs" / "test-run" / "run.lock").touch()  # a lock file nobody holds
     assert stop() == (0, "")
+
+
+def test_leftovers_are_stopped_in_this_checkouts_run_only(tmp_path, monkeypatch):
+    """Explorers and chain steps were matched by the run's name alone: a run of the same name in another checkout lost
+    its own at this one's every stop and every start."""
+    import run
+    started = []
+
+    def start(repo, *command):
+        """A sleeping program started as the run's chunks are, from the run's code in repo: its pid. Not this test's
+        child: a killed child stays in /proc until its parent takes note of its end."""
+        code = (tmp_path / repo / "runs" / "test-run" / "code").resolve()
+        code.mkdir(parents=True, exist_ok=True)
+        (code / command[0]).write_text("import time\ntime.sleep(600)\n")
+        shell = subprocess.run(["bash", "-c", '"$@" > /dev/null 2>&1 & echo $!', "bash", sys.executable, "-u", *command],
+                               cwd=code, capture_output=True, text=True, check=True)
+        started.append(int(shell.stdout))
+        while Path(f"/proc/{started[-1]}/cmdline").read_bytes().split(b"\0")[1:2] != [b"-u"]:  # still the shell's fork
+            time.sleep(0.01)
+        return started[-1]
+
+    def up(pid):
+        return Path(f"/proc/{pid}").exists()
+    try:
+        programs = (("go_explore.py", "test-run/c01", "--seed", "1"), ("chain.py", "test-run", "1", "3", "test-run/s01", "0"))
+        mine, others = [start("repo", *p) for p in programs], [start("other", *p) for p in programs]
+        monkeypatch.setattr(run, "RUNS", (tmp_path / "repo" / "runs").resolve())
+        run.kill_leftovers("test-run")
+        assert [up(pid) for pid in mine] == [False, False] and [up(pid) for pid in others] == [True, True]
+    finally:
+        for pid in started:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass

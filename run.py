@@ -260,11 +260,15 @@ def leftovers(name, processes):
 
 
 def kill_leftovers(name):
+    """Stops the leftovers of this repo's run: those working in its pinned code (pin_code), where run.py starts every
+    chunk and chain step. By name alone, a run of the same name in another checkout lost its explorers too."""
+    code = str(RUNS / name / "code")
     processes = {}
     for entry in Path("/proc").iterdir():
         if entry.name.isdigit() and int(entry.name) != os.getpid():
             try:
-                processes[int(entry.name)] = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
+                if os.readlink(entry / "cwd") == code:
+                    processes[int(entry.name)] = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
             except OSError:
                 continue
     stopping = leftovers(name, processes)
