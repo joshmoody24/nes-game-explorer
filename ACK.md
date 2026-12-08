@@ -6,6 +6,12 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 7 night: graph places (WL / bisimulation over the whole archive) not raced live.** Offline on two archives
+  (14 and 46 real cells), refinement to the fixed point gives 12-62K places (one per few saves), every variant
+  (sparse/dense graph, directions, conflict-only splits, coarse looks); refinement can only split, and the look is
+  already 21-96 places per real cell. The hybrid (dead reckoning inside a stretch, look line-ups across jumps) is
+  stable but 7-19x more places than dead reckoning, which is already ~1.1 tracked screens per real cell. Not abandoned:
+  the next honest test is a long run where dead reckoning drifts. FINDINGS "Graph places over the whole archive".
 - **Dec 7: give-up + item-rooms not adopted** (branch give-up 0ea6020): with 8 seeds per arm from a 1-tank Kraid save,
   Kraid's lowest HP got worse (mean 62 vs 49), one extra early tank (1/8 vs 0/8 by 34M frames), no kills either arm;
   no power-on regression. Kept on the branch; FINDINGS "Give up, come back stronger".

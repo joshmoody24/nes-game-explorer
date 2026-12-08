@@ -3758,3 +3758,39 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   step that returns None triggers a full sequential chain step; (8) fd leak per chunk via atexit; (9) the chain-drop
   memory guard can't lower the peak side by side; (11) check_workers duplicates the workers default and ignores CPU
   quotas; CLOCK_FRAMES is Metroid-tuned in a generic file.
+- **Graph places over the whole archive (Dec 7 night; Josh's chosen direction; branch graph-places, checks/places/
+  graph_data.py, graph_dense.py, graph_hybrid.py, drift.py; thinkpad, each step under 4 min).** Data: every save of a
+  run replayed from its start state (a save = its parent's state + its tail; 37K saves in 42 s, 129K in 225 s), so
+  retired saves get looks too. Graph: nodes = saves (sparse) or saves plus a sample every 8 steps of each try (dense,
+  so every edge is a short move); edges = a try's path; each edge tagged with the camera's direction (scroll change).
+  Round-0 label = the sprite-free look (visible tiles in 2x2 blocks). Refined until the place count stops growing
+  (12-36 rounds). Graded on saves against the game's map cell. Archives: item-sets race seed 1 (power-on, 8.6M
+  frames, 14 cells) and cv4-test (from near-missiles, 37.5M frames, 46 cells).
+  | places (cv4, 46 cells) | places | purity | per real cell | V cell |
+  | dead reckoning: tracked screen | 48 | 57% | 3.9 | 0.73 |
+  | look alone | 2,880 | 67% | 96 | 0.56 |
+  | WL / bisimulation, dense, to the fixed point (15 rounds, 23 s) | 62,254 | 96% | 1,428 | 0.49 |
+  | conflict-only refinement (split only where neighbours contradict), 30 rounds, 42 s | 49,141 | 90% | 1,204 | 0.49 |
+  Same picture on the item-sets archive (14 cells): look 299 places; WL to the fixed point 15.7K (sparse 15.5K, per
+  save 36.7K of 37.4K saves); conflict-only 13.0K. Directions, coarse looks, stretches as units: all 11-16K.
+  - Why it can't work as stated: refinement only ever splits, and the starting split is already far finer than a
+    room (the picture changes every tile of scrolling: 21-96 looks per real cell). And the fixed point is close to one
+    place per save: the archive's neighbourhoods are samples (which tries happened to run near a save), not a
+    property of the place, so any difference, however small, spreads one hop per round. Purity rises only because
+    places shrink. "Stability" is then trivial (V 1.000 between halves, near-singletons); conflict-only: V 0.97-0.98.
+  - What the looks' impurity is: of 37K saves, 9.8K sit in a cell next to their look's main cell (the window
+    straddles two cells), 1.6K farther: true look-alikes, almost all in the start corridor (row 14, columns 3-10: one
+    look in 6 cells). Telling those apart needs counting how far you came, which is dead reckoning.
+  - Dead reckoning is already near the floor at room level: tracked screens vs real cells 12/13, 48/45, 86/79,
+    78/64, 108/92 (5 archives). The 3-4 "per cell" is straddling (a tracked screen is offset from the map grid), not
+    copies. So graph identity has at most ~10-20% excess rooms to fix in these runs.
+  - Hybrid (dead reckoning inside a stretch of continuous camera motion, graph identity across camera jumps:
+    stretches merge when many looks line up at one offset, strongest evidence first): stable (V 0.94-0.98 between
+    half / three-quarter archive and full) but far worse than plain dead reckoning: cv4 2,630 places at a screen grid
+    (65 per cell) vs 42 (3.5); item-sets 218 (21) vs 12 (3.0). Short stretches after a death or jump can't be placed by looks (in a repeating corridor
+    the votes tie), while dead reckoning just carries the position across the jump, which is right most of the time.
+  - Verdict on stage A: no stable, sensible places, so no live race (stage B not started). What would have to change
+    for graph places to win: start from a label coarser than a room (or merge, not split), and compare neighbourhoods
+    pooled per place rather than per save (the statistical bisimulation of Dec 4, which tied dead reckoning at room
+    level). Where graph identity could still pay: long runs where dead reckoning does drift (gen9's respawn copies) -
+    test there before building anything.
