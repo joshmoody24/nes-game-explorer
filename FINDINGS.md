@@ -3870,3 +3870,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a fresh facts file. Fail-fast: stop if memory nears 40 GB without the guard acting, if it crashes more than the
   supervisor allows, if rooms fall clearly behind gen16 at the same hour, or if it plateaus at Kraid with no more tanks
   than gen16 (1) after several chain generations.
+
+- **Unusual rooms + deep counters race, final (Dec 8, ~00:30 MST; branch unusual-rooms 4a5c87c; thinkpad).** 8 seeds x 3
+  arms, 30M frames each, all from the same Kraid save ("honest" save: 15 missiles, 99 energy, 2 tanks in play), 12
+  workers. Arms: plain; deep (`--deep-counters`); unusual (`--deep-counters --unusual-rooms`: a counter counts only in
+  the run's most unusual room, no depth filter). Kraid's final lowest HP per seed 1-8 (0 = kill):
+  unusual 0*, 69, 0, 33, 0, 0, 29, 0; deep 0, 43, 0, 31, 19, 34, 11, 0; plain 7, 49, 19, 12, 54, 20, 23, 34.
+  Kills: unusual 5/8, deep 3/8, plain 0/8. (*) Seed 1 of the unusual arm ran around the time of fix 4a5c87c, which was
+  designed from it; rerun at 4a5c87c it ended at 11 HP with no kill, so the fair count is unusual 4/8 (Fisher vs plain:
+  one-sided p = 0.04, two-sided 0.08). Median final HP with the rerun: unusual 5.5, deep 15, plain 21.5. Kill times
+  (M frames): unusual 12.2, 23.7, 16.1, 6.5; deep 10.3, 29.8, 21.0. Reading: a real lead for unusual + pushable, not
+  proof; deep alone vs plain is unclear (3/8 vs 0/8, p = 0.2). Not tested: a run from power-on, where the "most unusual
+  room so far" is an ordinary room; the red door (the offline check failed there); the branch sits on 02ff1d2 without
+  the item-set fixes; `DEPTH = 20`, `FIRST_ARMS = ("B",)` and the palette offset in `sprite_looks` are Metroid-tuned
+  literals in generic pushable.py. Next: rebase on chain-v4, move the literals, short power-on probe.
