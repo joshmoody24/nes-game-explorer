@@ -83,11 +83,13 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         waiting(lambda: compactions() and any("--beside" in _argv(p) for p in explorers_of_run()), 180, "a cycle of a chunk and its step")
         seen = len(compactions())
         waiting(lambda: len(compactions()) > seen, 120, "the next chunk under way")  # its compaction done, its exploring begun
+        rows_then = c.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]
         time.sleep(1)
         for p in [run_py.pid] + [int(p.name) for p in explorers_of_run()]:
             os.kill(p, signal.SIGKILL)
         run_py.wait()
-        compacted = compactions()[-1]
+        compacted, compacted_at_kill = compactions()[-1], len(compactions())
+        rows_at_kill = c.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]
         with open(log, "a") as out:
             out.write("KILLED\n")
 
@@ -108,7 +110,8 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
             beside = c.execute("SELECT max(row) FROM saves WHERE run = ? AND chunk = ?", (run, chunk - 1)).fetchone()[0]
             assert joined is None or beside is None or joined > beside, f"step {chunk}'s joined saves numbered before its chunk's"
         resumed = re.search(r"resumed (\d+) saves", after)
-        assert resumed and resumed[1] == compacted, (compacted, resumed and resumed[0])  # the rebuild is the served archive
+        if rows_at_kill == rows_then and compacted_at_kill == seen + 1:  # nothing written between the compaction and the kill
+            assert resumed and resumed[1] == compacted, (compacted, resumed and resumed[0])  # the rebuild is the served archive
         steps = [json.loads(m) for m in re.findall(r"chain step \d+: (\{.*)", log.read_text())]
         assert steps, "no chain step ran"  # adoption needs the run to keep hoarding the haul's byte: checked when it happens
         for step in steps:
