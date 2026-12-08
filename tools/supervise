@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keeps a run going: reruns `python run.py <name>` (it continues from its last complete chunk) after a crash, at most
 # MAX_RESTARTS times per hour, then gives up. Stops when the run ends on its own (its goal passed) or when another copy
-# of it is already running. Usage: tools/supervise <name> [settings.json]   (inside nix develop)
+# of it is already running. A stop for memory (run.py's MEMORY_STOP) is restarted like a crash. Usage: tools/supervise <name> [settings.json]   (inside nix develop)
 name=$1
 settings=$2
 MAX_RESTARTS=${MAX_RESTARTS:-3}
@@ -21,6 +21,7 @@ while true; do
   case $status in
     0) echo "supervise: $name finished"; exit 0 ;;
     3) echo "supervise: $name is already running elsewhere"; exit 3 ;;
+    4) echo "supervise: $name stopped before its memory ran out at $(date +%H:%M); restarting in 60 s" >&2; sleep 60 ;;
     *) echo "supervise: $name exited $status at $(date +%H:%M); restarting in 60 s" >&2; sleep 60 ;;
   esac
 done

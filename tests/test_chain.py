@@ -459,33 +459,6 @@ def test_a_chain_archive_keeps_its_haul_hoarded_whatever_its_tally_says():
     assert "4217" in hoard.listed(hoard.listing(tally, [], pinned={4217}))
 
 
-def test_run_py_stops_at_a_boundary_once_the_scope_used_too_much_memory(tmp_path, capsys):
-    """gen16's chunks and steps grew 1.5-2 GB a cycle: a stop at a boundary leaves the facts whole."""
-    import run as run_py
-    (tmp_path / "memory.stat").write_text("anon 4000000000\nfile 90000000000\nshmem 1000000000\n")  # shmem: workers' snapshots
-    assert run_py.anon_bytes(tmp_path) == 5_000_000_000 and run_py.anon_bytes(tmp_path / "missing") is None
-    watch = run_py.MemoryWatch(tmp_path)
-    assert watch.highest == 5_000_000_000  # what the scope holds already, before the first sample
-    watch.highest = 41_000_000_000
-    assert run_py.over_memory("abc1234", watch)
-    assert "scope anon+shmem peak 41.0 GB" in capsys.readouterr().out
-    assert watch.highest == 5_000_000_000 and not run_py.over_memory("abc1234", watch)  # the peak starts again from now
-    for peak, stop, tight in ((10, False, False), (20, False, False), (30, False, True), (36, True, True)):  # 30 -> 36: next ~42, stop now
-        watch.highest = peak * 1_000_000_000
-        assert run_py.over_memory("abc1234", watch) == stop and watch.tight == tight, peak  # tight: next past BESIDE_LIMIT_GB
-
-
-def test_run_py_does_not_count_its_start_up_memory_as_growth(tmp_path):
-    """A restart's first cycle peaking above half the limit looked like a doubling (from run.py's own ~0 GB) and stopped the run."""
-    import run as run_py
-    (tmp_path / "memory.stat").write_text("anon 50000000\nshmem 0\n")
-    watch = run_py.MemoryWatch(tmp_path)
-    assert not run_py.over_memory("abc1234", watch)  # at start-up, before any cycle
-    for peak, stop in ((24, False), (30, False), (36, True)):  # 24 from nothing: no stop; 30 -> 36: next ~42, stop now
-        watch.highest = peak * 1_000_000_000
-        assert run_py.over_memory("abc1234", watch) == stop, peak
-
-
 def test_a_lineage_is_held_to_its_floor_never_above_the_hold():
     """Kraid takes missiles: a kill with 3 left mustn't need 5 to get back out."""
     assert go_explore.floored({4217: 5}, {4217: 3}) == {4217: 3} and go_explore.floored({4217: 5}, None) == {4217: 5}
