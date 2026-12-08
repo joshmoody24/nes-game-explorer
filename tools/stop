@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 # Stops a run for good: its supervisor (so nothing restarts it), its run.py, then the long-lived explorers and chain
-# steps they leave (run.kill_leftovers). The run continues from its last complete chunk when started again.
-# Usage: tools/stop <name>   (inside nix develop, from the repo the run was started in)
+# steps they leave (run.kill_leftovers). The run continues from its last complete chunk when started again. Only
+# processes started in this repo: another checkout may have a run of the same name.
+# Usage: tools/stop <name>   (inside nix develop; the tools/stop of the repo the run was started in)
 name=$1
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$repo" || exit 1
 for pattern in "tools/supervise $name" "run.py $name"; do
   for pid in $(pgrep -f "^[^ ]*(bash|python[0-9.]*) (-u )?[^ ]*${pattern}( |\$)"); do
+    [ "$(readlink "/proc/$pid/cwd")" = "$repo" ] || continue
     echo "stopping $pid: $pattern"
     kill "$pid"
     tail --pid="$pid" -f /dev/null
   done
 done
+# Still locked: a run.py the patterns missed. Killing its explorers would only crash it, and its supervisor restart it.
+lock=runs/$name/run.lock
+if [ -e "$lock" ] && ! flock -n "$lock" true; then
+  echo "tools/stop: $name still runs in $repo (its $lock is held) as a process this didn't find: its explorers are left up; look with: pgrep -af $name" >&2
+  exit 1
+fi
 python -c "import run, sys; run.kill_leftovers(sys.argv[1])" "$name"
