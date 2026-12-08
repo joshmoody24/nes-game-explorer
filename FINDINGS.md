@@ -4316,3 +4316,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   fork takes it from its parent's snapshot (both arms of a fork race would be identical). Cleanups noted: chain.py
   asks "rows of this chunk" four ways with full scans; run.py re-parses every place of the run each chunk; two tests
   skip silently under xdist or -k.
+
+- **The health wall is attention: given tries, plain go_explore walks health into Kraid's area (Dec 8, 09:22 MST unit
+  clock; arrival-wall ae290f3; thinkpad, 6 workers).** Probe from 6 live chain saves at (14,9) with bombs and 164
+  energy, 600 tries of 600 steps: 20% cross into (14,8) holding a median 148 (min 84), 8% reach (14,7), 0.3% die; the
+  median crossing takes 270 steps, about five ordinary 50-step tries end to end. In the chain's archive, arrivals are
+  kept, not turned away: of 4,017 kept children of healthy bombs parents at (14,9)-(14,11), about half took a beaten
+  save's place and half were new places; 3,618 (90%) were never tried (mean 0.2 tries; the inherited try count is not
+  the cause, median 0) and they were retired after a median 24M frames (by what is not established; guess: the keep
+  budget, `trimmed`). Runs from those saves, 4 minutes, ~18-20M frames, 2 seeds per arm: plain reaches the elevator
+  with 79 and 95 energy, first arrival in Kraid's area at 1.6M and 2.1M frames holding 79 and 95, furthest (27,3) with
+  19-23 energy, no Kraid cell with >=100; `--hold 263=16` (the archive keeps only saves holding that much) arrives
+  with 102 and 73, best in the area 147 and 103, 83-106 energy at (26,1) against 19-23, furthest (28,5) and (28,8),
+  27 and 2 Kraid cells with >=100. Missiles 0-2 throughout; none reached the door. Reading: no keep rule is the wall;
+  the full run never spends tries on its healthy bombs saves (0.035% of the chain's tries) and retires them; a hold on
+  energy carries health about four times further but does not guarantee it on arrival. The auditor's one-line idea
+  (fresh try count for a better arrival) would not help: those arrivals already have ~0 tries. Two seeds per arm.
