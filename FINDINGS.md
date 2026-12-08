@@ -4297,3 +4297,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   compaction (run 1 has 2.36M places ever, +75K per chunk: about half of the 0.2 GB per chunk); the chain explorer
   grows the same (3.59 -> 6.81 GB at 155K saves); a memory stop lands around 15:00-18:00 today at this rate. To do:
   log their lengths at compaction. Stale in earlier entries: possessions is now possessions-v2 0e607c4.
+
+- **Code review (Dec 8, 09:21 MST unit clock; chain-v4 ac4ceb9..8a321ed and branch possessions-v2 0e607c4; by reading
+  only).** The six review fixes are present and read correct. No bug found in `facts.outside_pickups` with parents
+  (a keyed lookup, same set for live, compaction and rebuild), in `pickup_log` (only ever adds; the gear byte cannot
+  pass the new entry rule), or in place spelling (nothing bypasses `places.owned`). The new chain.py assert has no
+  healthy path that fires it; it would fire only on an archive already holding never-explored rows of the next step's
+  chunk under other rows, so gen17's facts get checked before any restart on new code. Being fixed on branch
+  `review-fixes-2`, failing test first: (1) a real win can be missed: a step killed after its merge commits but
+  before step.json is written never reruns and `passed_goal` stays False; and a step that beat the game and was
+  killed before its merge returns "nothing to do" if the haul is empty or the chain quiet at restart; (2) exit 5
+  ("memory stuck") never fires when the chain is live, because the restart's light step-alone cycle makes the stuck
+  check see two cycles, so a run can loop stop -> restart -> rebuild for ever under the supervisor's limit; and
+  `tight` in state.json is never cleared and the operator is never told; (3) `run.kill_leftovers` still matches
+  explorers by run name only, so a same-named run in another checkout loses its explorers on stop and on every run.py
+  start (the stop test stubs it). On possessions-v2, sent to its agent: `facts.started_with` reads settings written
+  once at first start, so adding the flag to a started run's settings.json does nothing with no warning, and a bench
+  fork takes it from its parent's snapshot (both arms of a fork race would be identical). Cleanups noted: chain.py
+  asks "rows of this chunk" four ways with full scans; run.py re-parses every place of the run each chunk; two tests
+  skip silently under xdist or -k.
