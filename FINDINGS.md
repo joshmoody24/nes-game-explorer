@@ -4211,3 +4211,28 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   was gained in; every frontier (Kraid's door, Norfair) is worked by saves at respawn-level energy. Related earlier
   result: the "never take damage" arm (Dec 7) reached a median 33 rooms in Norfair against 11.5, and was dropped
   because it hurt the Kraid fight itself.
+
+- **Audit (Dec 8, 06:54 MST by the unit's clock; gen17 at chunk 19-20, 230 rooms).** Timestamps first: the stamps on my
+  entries since the 05:00 audit drifted again and are wrong by up to three hours ("~06:00" was committed 05:13,
+  "~07:15" at 05:42, "~09:00" at 06:15, "~09:45" at 06:43, "~08:30" about 07:00); from here entries are stamped from
+  `ssh unit date`. (1) The Kraid diagnosis is half wrong: the wall starts upstream of the door. Entrance (19,7): 14,688
+  saves, max energy 30, true, but 30 is also the power-on energy and does not prove a respawn. All 3,796 saves that
+  entered Kraid's area walked in from Brinstar holding median 6 energy (max 30), none made in a try that died; none of
+  the 860 door saves has a death-teleport ancestor inside the area. The Brinstar cells beside the elevator, (18,6) and
+  (19,6), have held up to 98 energy while the elevator cells (18,7) and (19,7) max out at 30: healthy saves sit one
+  cell away and never step in. About 45% of the area's 243,800 live saves do descend from an in-area death-and-continue
+  (by proxy: parent more than 4 cells away and the try died), and those hold 30 energy, more than the walk-ins.
+  (2) Ending a try at death was never tried (tries play on by design, explorers.py:602 "dying can be a strategy", :565
+  a continue was the only way out of Ridley's lair); the data says it would free ~44% of area tries, leave the area
+  poorer, and not fix the door. (3) Untried general direction: pick starts by how often their tries die. Run-wide 54%
+  of tries start with <=10 energy and 15% above 30; in Kraid's area over the last 6 chunks 61% of tries start at 0-10
+  energy, die 30-49% and find 0.28-0.32 new places per try, while starts at 21-30 die 6% and find 0.35, so moving
+  tries to starts that survive costs no discovery, using only `tries.died`. Acting: offline replay of that, and a
+  probe of why no healthy save crosses into the elevator cell. (4) Solid from the night: door attention 0.032% (659 of
+  2.06M tries; 655 of 860 door saves never tried); the possessions race is a clean 8-seed null; six review fixes with
+  failing tests. Under-tested: record highs (1 seed, 3 minutes), gain ground (1 seed vs 2; "17% fewer places" is
+  noise-level), the ladder probe (2 seeds). Stale: "all door saves hold 0 missiles" is now 801 of 860. Activity, not
+  learning: two builds aimed at the door when the poverty comes in from Brinstar. (5) Nothing unsafe: unit peak 25.5
+  GB of 42.5, 691 GB disk free, facts 18.7 GB; gen17 gained 5 rooms in chunk 19 but will not pass Kraid as is.
+  Decisions for Josh: the direction (survival-weighted starts, end-at-death, or race both), and whether gen17 may be
+  stopped for a plateau.
