@@ -26,7 +26,7 @@ def compare(explorer, connection):
     assert list(served.rows) == list(rebuilt.rows)
     same_saves(served, rebuilt, list(served.rows))
     assert list(served.room_order) == list(rebuilt.room_order)
-    assert set(served.known) == set(rebuilt.known)
+    assert served.known == rebuilt.known
     assert served.record_rows == rebuilt.record_rows
     assert served.hoarded == rebuilt.hoarded and served.anchors == rebuilt.anchors
     assert sorted(served.retired_rows) == sorted(rebuilt.retired_rows)

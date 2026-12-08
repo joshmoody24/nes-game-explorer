@@ -120,6 +120,7 @@ class Archive:
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     held_out: np.ndarray = None  # saves not chosen this chunk (focus): by index, those added since are chosen
     record_rows: Counter = field(default_factory=Counter)  # record place -> rows ever kept there (trimmed)
+    folded: dict = field(default_factory=dict)  # place -> the visit remember keeps of every row ever kept there, in row order (compacted)
 
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
@@ -214,6 +215,7 @@ class Archive:
                         self.retire(old)
                 records[:] = [i for i in records if i in kept]
         self.updates.append((place, visit))
+        self.fold(place, visit)
         return "better" if visits or seen_before else "new"
 
     def state(self, i):
@@ -241,6 +243,11 @@ class Archive:
         if place not in self.known or beats(visit, self.known[place]):
             self.known[place] = visit
         self.room_order.setdefault(room_of(place), len(self.room_order))
+
+    def fold(self, place, visit):
+        """Another row kept at place: folded follows it by remember's rule."""
+        if place not in self.folded or beats(visit, self.folded[place]):
+            self.folded[place] = visit
 
     def choose(self, rng):
         """
@@ -739,9 +746,12 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
     archive.activity = max(archive.activity, activity)
     archive.record_rows = record_rows
+    archive.folded = {}
     for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
-        if row not in live_set:  # streamed: one row's supplies at a time
-            held = carried(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
+        # Streamed: one row's supplies at a time.
+        held = carried(hoard.stored_supplies(supplies_blob, hoardings.get(hoarding, current)), hoard.entries(hoardings.get(hoarding, current)), hoard.entries(current))
+        archive.fold(place_of(row), (held, int(lengths[row])))
+        if row not in live_set:
             archive.remember(place_of(row), (held, int(lengths[row])))
     if hold:
         floor_id, floor_list = rebuilt_floors(connection, run, hold, parent, exists, hoardings, acquiring)
@@ -821,12 +831,9 @@ def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_
             getattr(archive, name)[-1] = getattr(old, name)[i]
     archive.room_order = old.room_order | {room: found for room, found in archive.room_order.items() if room not in old.room_order}
     archive.activity = max(archive.activity, old.activity)
-    archive.record_rows = old.record_rows
-    for place, visit in old.known.items():
+    archive.record_rows, archive.folded = old.record_rows, old.folded
+    for place, visit in old.folded.items():  # first kept first, as the rebuild's rows come
         archive.remember(place, visit)
-    for i in range(len(old.places)):
-        if i not in new_index:
-            archive.remember(old.places[i], (old.supplies[i], old.path_length(i)))
     archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
     return archive
 
@@ -1087,9 +1094,10 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     else:
         recompute = lambda i: supplies(emulator.memory(archive.state(i)), settings)
     for i in range(len(archive.places)):
-        # Retired saves too, as pruned history: compacted remembers them under the list of the day.
-        archive.supplies[i] = recompute(i) if archive.active[i] and archive.states.live(i) else carried(archive.supplies[i], old, new)
-    archive.known = {place: (carried(held, old, new), length) for place, (held, length) in archive.known.items()}
+        if archive.active[i] and archive.states.live(i):
+            archive.supplies[i] = recompute(i)
+    archive.known, archive.folded = ({place: (carried(held, old, new), length) for place, (held, length) in visits.items()}
+                                     for visits in (archive.known, archive.folded))
     return settings
 
 
