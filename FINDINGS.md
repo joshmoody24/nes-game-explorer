@@ -3673,3 +3673,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   remaining junk sits still while nobody plays. Verdict: one idle filter doesn't clean pushable's junk (honest version
   removes about a quarter; the through-death version cleans 7 of 14 junk races and only by accident). Script:
   unit /tmp/idlejunk/probe.py.
+- **Code review (Dec 7 night; chain-v4 8e10060..f8e4ac7, the speed work).** Review fixes hold. Bugs, being fixed
+  now: (1, confirmed) shared_places keyed places with Python hash(), and hash(-1) == hash(-2), so cells left of or
+  above the start collide and workers drop real finds there; any chain-v4 race since 547ddec is partly confounded
+  (the recontextualization race on branch give-up predates it); (2) a relearn can delete the snapshot slow-starting
+  workers are about to open (chunk crash); (3) deaths mark rooms as "waits end", so a room where tries die stops
+  being checked for "beaten"; (4) the memory stop counts other runs' snapshots; (5) the in-memory archive can keep a
+  different visit per place than a rebuild (test compared only the set); (6) refused orders aren't logged.
