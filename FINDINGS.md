@@ -3851,3 +3851,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     88% of tries started there, 4% in Kraid's room, HP stuck at 69: worse than plain. Seed 4: screen (2,0) held
     the counter (the same enemy HP, 16 -> 10) until ~17M; 9% of tries in Kraid's room, HP 33. The deep arm on chain-v4 has junk counters in 4/4 runs (missiles 4217
     among them in seed 1), 4-90% of tries in junk-split rooms.
+
+- **Rebuild mismatch fixed; gen17 launched (Dec 7, ~23:55 MST; chain-v4 9417ef7).** Two bugs. (1) A served explorer
+  offered a chain step's joined saves to its old archive and then compacted; a rebuild offers them after the live saves
+  and before known places, so one could keep a save the other turned away, and a retirement made in the old archive was
+  lost by `compacted()`. Old bug, first seen by the new crash test (3,032 vs 3,033 saves). Fix: `compacted()` reads the
+  added rows itself and handles them as a rebuild does; `go_explore.joined` is gone; `item_list` reads only the facts.
+  (2) `test_a_chunk_is_rebuilt_exactly` compared an unprojected live archive with a projected rebuild (came in with
+  18aa052; a test bug). New `tests/test_live_equals_rebuilt.py`: 20 seeded random sequences (chunks, pickups, list
+  changes, joins, kills, restarts) on a stub game, ~6 s; fails 6/20 on 18aa052, passes on the fix. Still open (xfail
+  test, 14/20 seeds): the one kept "known visit" per place depends on fold order, and a record-only room's position in
+  the room order differs between a long-lived archive and a rebuild. Neither changes saves, places or counts; they can
+  change choices slightly after a restart. Also fixed: run.py's memory stop no longer counts the start-up reading as
+  growth; the crash test compares an archive hash and reports a skip. Suite 129 passed; refcheck unchanged
+  (`404 saves 8c716ba69c62eeab`).
+  gen17 runs on the unit from power-on with gen16's settings on the new code (10-minute chunks, 10 + 12 workers, chain
+  step beside each chunk, item sets in every place). gen16's facts moved to `runs/explorer-gen16.sqlite`; gen17 starts
+  a fresh facts file. Fail-fast: stop if memory nears 40 GB without the guard acting, if it crashes more than the
+  supervisor allows, if rooms fall clearly behind gen16 at the same hour, or if it plateaus at Kraid with no more tanks
+  than gen16 (1) after several chain generations.
