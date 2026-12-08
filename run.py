@@ -406,6 +406,7 @@ def run(name):
         stalled = found == 0 or (previous_found is not None and found < previous_found)
         print(f"[{sha}] chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''} | "
+              f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')} | "
               f"pools {metrics.get('pools (tries, new places)')}", flush=True)
         report(code, name)
         # Age is counted in discoveries: a chunk that found nothing gives nothing new to turn to (ageing anyway narrowed

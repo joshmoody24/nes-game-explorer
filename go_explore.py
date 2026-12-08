@@ -1548,6 +1548,8 @@ def explore_chunk(explorer, args, run_dir):
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
+    final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    final["item sets"] = len({part for place in archive.index for part in place if isinstance(part, tuple) and part[:1] == ("items",)})
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
     event = json.loads((run_dir / "event.json").read_text()) if (run_dir / "event.json").exists() else None
