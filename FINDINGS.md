@@ -3730,3 +3730,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   item sets vs plain, tanks held at first Kraid entry. Core ideas on mainline: recontextualization (item sets,
   gain unproven); periodic review not built; pushable branch-only (junk unsolved); give-up only as chain death
   traps. github/main's code is 143 commits behind chain-v4. Acting on 1 (pre-flight, after the merge) and 2; 4 next.
+- **Item sets on the current run.py (Dec 7 evening; item-sets-v4 3899fc1 on chain-v4 b7135f0 vs plain-seen3 ecf20df =
+  b7135f0 + the grading-only seen.jsonl).** item-sets-v4: tests pass (one flaky test_resume reran clean), refcheck 404
+  saves 8c716ba6 as on v3 (same saves as d358cedb, places spelled with their item set); chain.py and run.py now read
+  facts places through with_items too. The 50M missiles race above ran dd3042c, which predates 282b46a (rebuild
+  dedupe, no item bytes from an empty tally); neither touches a single go_explore run's choices.
+  - Race: power-on, long-lived run.py (no per-chunk rebuild), 30 s chunks, 7 workers, no focused chunks, 8 seeds, one
+    arm per command, 3 min wall (seeds 1-4 thinkpad, 5-8 unit, both arms of a seed on one machine), scored at 9.45M
+    frames (the fewest any run reached). First room past the ball passage: item sets 8/8 (median 4.4M, 2.3-6.8M) vs
+    plain 2/8 (7.0, 8.5M), Gehan p < 0.001; 3 rooms past it 8/8 vs 1/8, p < 0.001; rooms 13-14 vs 9 (one 10, one 13),
+    p = 0.001; Morph Ball 8/8 both (0.19 vs 0.25M, p = 0.07); missiles 0/8 both.
+  - Was the old 8/8 vs 4/8 the per-chunk rebuild plus focus? No focus: every arm ran focus_share 0 (only c chunks;
+    chain steps only in the layers arm). The share of tries started from saves holding the Morph Ball, per chunk: plain
+    0-25% in chunks 0-4, rising to 25-67% by chunk 5 (old race) and 0-18% throughout (this race); item sets 54-97% from
+    the first chunk after the pickup. In single 50M-frame go_explore runs plain's share is 55-85% and it passes in under
+    1.2M frames (no difference there). So the gap is not the old rebuild (it holds on the long-lived run.py); it is
+    plain in 30 s chunks keeping its tries on pre-ball saves, which item sets fix by making the ball lineage's places
+    new. Why chunking holds plain back (fresh chains and workers each chunk, relearns at chunk start) is not measured.
