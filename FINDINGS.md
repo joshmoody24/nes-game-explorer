@@ -3900,3 +3900,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   this grows in a line. Open question for Josh: should capacity counters split places? (5) Progress is normal: gen16
   rooms per chunk 19, 114, 112, 119, 119, 121, 123, then 206 after bombs (6th chunk); gen17 68, 111, 114, 116, 116. If
   no bombs by chunk 7-8, dilution from item sets is real.
+
+- **Code review (Dec 8, ~01:40 MST; chain-v4 02ff1d2..9417ef7).** Earlier fixes hold. `compacted()`: no way found for a
+  row to be offered twice or skipped; it relies on nothing merging rows between a compaction and that chunk's journal
+  start, which nothing enforces (guard being added). Bugs, being fixed on branch `chain-fixes` with a failing test
+  first: (A, confirmed on gen17) the chain archive never learns items the main run picks up after the archive exists:
+  item list of `gen17` = 4215, 4216, 4218, 4230, 4231, 4232, 4234, 4237, 4238; of `gen17/chain` = 4215, 4216, 4218,
+  4231, 4232, 4234, so chain seeds are projected onto a map without the new items; (B, likely) chain bookkeeping
+  compares unprojected room spellings after a byte leaves the item list; (C, by reading) a redo after a kill in the
+  merge wait leaves places in the chain archive known but with no live save; (D, possible) `discard` compares the main
+  run's clock with the archive's. On branch `main-memory`: a memory STOP exits 0, which `tools/supervise` reads as
+  finished (gets its own exit code); the 40/30 GB limits become fractions of the scope's cap. Tests that could pass
+  without checking (silent no-op joins in the random test, non-strict xfail, conditional asserts in the crash test) are
+  being tightened. Cleanups noted, not yet done: `compacted` re-implements the rebuild's room order, record counts and
+  floors; `chain_workers` default written twice.
