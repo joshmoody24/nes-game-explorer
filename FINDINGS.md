@@ -3993,3 +3993,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and 10 missiles 54,570, so any N up to 50K folds sets that later found 18 and 37 cells. Decision: build "possessions
   only" plus strict doubling for equal-step counters as a temporary flag and test it in chunked runs; the gate
   statistic (entries missed without the item) is a candidate "surprise" signal for priority, untested.
+
+- **"Unusual = takes far more pushing than its kind": offline check, not ready as stated (Dec 8, ~05:00 MST; branch
+  depth-outlier fa05d27, `checks/depth_probe.py`, `depth_outlier.py`).** Idea: score a pushable counter by its depth
+  against the same byte's depth in other rooms, so Kraid (96 HP in enemy slot 0) stands out from ordinary enemies and
+  nothing is flagged in ordinary rooms; no top-1 room, no sprites. Data: probe logs of 19 flags-on runs (941 rows) plus
+  one probe-only pass keeping every row. Depth must be "value at the save / step size" (inside a 150-step probe Kraid
+  shows only 2-12 pushes). Byte 1035 depth by room: Kraid's screen 60-96, the next screen 96 (it also sees Kraid),
+  (3,0) 4, (1,-1) 16, power-on rooms 2. Same-byte score: Kraid 15, 5.7, 16.6 and unscored in 2 of 5 runs (no baseline:
+  the byte is a counter in only 2 of ~10 rooms); worst junk 6-8 (byte 1099 on (2,0), depth 16 vs 2 elsewhere, a real
+  16-HP enemy). No threshold separates them (Kraid's lowest 5.7, junk's highest 8.0). Good parts: silent from power-on
+  (nothing above 1.0 in either seed), and it rejects the junk that was actually accepted on (2,0)/(3,0) except byte
+  1099. The all-counters score is worse (false alarm 15.6 at power-on). Missing: thin baselines (may fill in with
+  hundreds of rooms, unverified); the red door counts up to 5 and a blue door never passes the counter test; hoarded
+  bytes still need excluding. Passive collection (entry value, lowest value, down and up moves per room visit and byte)
+  would give depth and "resets when you leave" for free; probes then only for outlier rooms. Next: the depth probe on
+  gen17's facts (hundreds of rooms) to see whether baselines fill in.
