@@ -4177,3 +4177,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   unchanged. Seed 89's failure in `test_live_equals_rebuilt` was a test artifact (its join stored supplies its state
   didn't hold), fixed; seeds 0-199 pass. Reading: the log rule is safe and removes duplicate sets; its gain is only
   measured offline (18% of tries on gen17); the doubling half is unproven and its risk sits in Kraid's area.
+
+- **Gain ground for depth chains: built, does not lift the door (Dec 8, ~09:45 MST; branch arrival-wall 4c68314 on
+  efa95c4; temporary flag, off by default).** Chains may take "this try ended holding more of a given spendable than
+  its start" as ground (Pareto over given spendables, a death's continue never counts, each amount once per room),
+  only in rooms deadlier than the run's average; patience 3 x the run's own tries per gain (640-1,140). Runs of 4
+  minutes, 6 workers, ~21M frames, from the door-route starts: flag off (1 seed) door best 12 energy / 2 missiles, no
+  entry, 18,320 map places; flag on (2 seeds) door best 12 / 6 both, no entry, highest ladder 65 energy at (22,4) and
+  41 at (28,8), 63 and 47 gain grounds, 24% of tries from gains in seed 1, 15,198 and 14,916 map places (about 17%
+  fewer, against one seed). From the hub, flag on: door not reached, ladder 35. Fewer seeds than asked (3 each). The
+  ladders stack near the area entrance (30 -> 65), not at the door: deaths respawn tries at the entrance, so that is
+  where gains accumulate, and they reach the door no more often than before. A first version that exempted whole
+  chains from death traps locked (9 chains took 66% of tries, 47% deaths); it was also the only run to enter Kraid's
+  room (11 energy, 0 missiles, his HP untouched). No honest generic rule for reading energy as one number was found;
+  the pairing sits in metroid.py as a marked crutch (`number_low_bytes`). Dropped as a fix (ACK). What stands from the
+  night's three probes: saves reach Kraid's door at ~10 energy with 0 missiles; the lineages in that area are ones
+  that died and respawned at 30; hand ladders show farming can reach ~50-90 energy and entry needs missiles too;
+  neither room-record highs nor per-lineage gain ground made the explorer do it at the door.

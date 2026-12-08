@@ -175,3 +175,8 @@ move to the bottom with the date.
   high. The need behind it stands (nothing makes the explorer stock up where its tries mostly die); see FINDINGS
   "Kraid door wall, diagnosed" and "Record highs for spendables". Also parked the same night: the Kraid detector
   designs (unusual rooms v2, depth outlier), until a run reaches Kraid's room again.
+
+- **Dec 8: dropped as a fix: "gain ground" for depth chains (branch arrival-wall 4c68314).** It works mechanically
+  (chains ladder up on refills) but the ladders grow at the area entrance, where deaths respawn tries, and the door
+  is no better (12 energy; no entry). The arrival wall at Kraid's door is still open; next direction is Josh's call
+  (see the morning summary, Dec 8).
