@@ -28,7 +28,10 @@ def identity(command, cwd):
     rest = _arguments(command)[1:]
     dropped = (*ORDER_FLAGS, "--serve")
     fixed = [a for k, a in enumerate(rest) if a not in dropped and (k == 0 or rest[k - 1] not in dropped)]
-    code = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=cwd, capture_output=True, text=True).stdout.strip()
+    described = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=cwd, capture_output=True, text=True)
+    if described.returncode or not described.stdout.strip():
+        raise RuntimeError(f"no code version for a served explorer in {cwd}: {described.stderr.strip()}")
+    code = described.stdout.strip()
     return json.dumps([fixed, code, os.environ.get("EXPLORER_GAME"), os.environ.get("EXPLORER_OWNER")])
 
 
@@ -92,6 +95,8 @@ def serve(name, take):
                 connection.settimeout(None)
                 order = json.loads(connection.makefile().readline())
                 if order["identity"] != mine:
+                    print(f"served {name}: an order not mine, quitting so a new explorer takes it\n  order's: {order['identity']}\n  mine:    {mine}",
+                          file=sys.stderr, flush=True)
                     listener.close()  # free the name first: the client starts the right server as soon as it hears
                     connection.sendall(b'{"refused": true}\n')
                     return
