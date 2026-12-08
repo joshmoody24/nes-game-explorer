@@ -11,7 +11,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
               plus tail (from the start state when route_from is NULL); route_from is its parent, except for saves
               whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
-              children of (go_explore Archive.offer). supplies are float64s under hoarding (the list in hoardings).
+              children of (go_explore Archive.offer). supplies are one byte per entry of hoarding (the list in hoardings; hoard.supplies_blob).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
               whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a
               resumed try restarts from); player_x, player_y is the player's world position (explorers.world_position,
@@ -175,15 +175,16 @@ def update_run(connection, run, **fields):
         connection.execute(f"UPDATE runs SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run])
 
 
-def possessions(connection, run):
-    """Temporary (go_explore --possessions): whether the run's item sets hold possessions only (hoard.possessions). Said
-    by the settings of the run, or of the run its chain archive explores for: run.py's list of go_explore flags, or
-    go_explore's own arguments. Everything that reads the run's places asks here, so none can read them another way."""
+def started_with(connection, run, switch):
+    """Whether the run was started with a go_explore switch that says how its places are spelled (temporary ones:
+    "possessions", "doubling"; see go_explore.items_with). Said by the settings of the run, or of the run its chain
+    archive explores for: run.py's list of go_explore flags, or go_explore's own arguments. Everything that reads the
+    run's places asks here, so none can read them another way."""
     row = run_row(connection, run)
     if row["parent_run"] is not None:
-        return possessions(connection, row["parent_run"])
+        return started_with(connection, row["parent_run"], switch)
     settings = json.loads(row["settings"] or "{}")
-    return "--possessions" in settings.get("flags", ()) or bool(settings.get("possessions"))
+    return f"--{switch}" in settings.get("flags", ()) or bool(settings.get(switch))
 
 
 def run_row(connection, run):

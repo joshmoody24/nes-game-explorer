@@ -267,11 +267,12 @@ def counter_step(values):
     return step if 2 * step in values and not any(v % step for v in values) else 0
 
 
-def possessions(items, freezes, origin):
-    """{byte: its counter step, or 0} of the item bytes items that say what a save owns: not a pickup log's (pickup_log),
-    and a counter splits the map only when it doubles (places.owned). freezes: the run's and its parent runs'."""
+def possessions(items, freezes, origin, doubling):
+    """{byte: its counter step, or 0} of the item bytes items that say what a save owns: not a pickup log's (pickup_log).
+    doubling: a counter gets its step, so it splits the map only when it doubles (places.owned); without, no byte has
+    one. freezes: the run's and its parent runs'."""
     logged = pickup_log(freezes, origin)
-    return {b: counter_step({f[b] for f in freezes if f.get(b)}) for b in items if b not in logged}
+    return {b: counter_step({f[b] for f in freezes if f.get(b)}) if doubling else 0 for b in items if b not in logged}
 
 
 def why_not_listed(tally, byte):

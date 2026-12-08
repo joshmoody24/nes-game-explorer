@@ -252,7 +252,7 @@ def test_a_pickup_log_leaving_the_item_list_makes_no_room_new_and_no_place_adopt
     drops the log's bytes with its run (it reads the run's pickups too), so rooms and places both spelled with them stay
     the rooms and places they were, through a step killed before its merge as well."""
     c, run = world.c, world.run
-    facts.update_run(c, run, settings={"flags": ["--possessions"]})
+    facts.update_run(c, run, settings={"flags": ["--possessions", "--doubling"]})
     logged = ((ROOM_FOR, 5), (POINTER, 1), (POINTER + 1, 7))
     tally = tally_with_gained([ROOM_FOR, POINTER, POINTER + 1, POINTER + 2], size=MEMORY)
     with c:

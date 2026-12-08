@@ -33,8 +33,8 @@ class Play:
     """Lineages of one run picking things up: each pickup writes its bytes and logs its id in the next free slot pair,
     and the run notes a freeze of the values new to it (explorers.brings), as go_explore.confirm_acquisitions does."""
 
-    def __init__(self, logs=True, start=START):
-        self.logs, self.start, self.seen, self.freezes = logs, start, {}, []
+    def __init__(self, logs=True, start=START, doubling=True):
+        self.logs, self.start, self.doubling, self.seen, self.freezes = logs, start, doubling, {}, []
 
     def lineage(self, *pickups):
         """The memory of a save after pickups [(what it gives, its id)], in order, from the run's start."""
@@ -53,7 +53,7 @@ class Play:
 
     def item_list(self):
         """As hoard.possessions gives it, of the bytes hoard.item_bytes would list: raised in a pickup, and no ammo."""
-        return hoard.possessions([b for b in ITEMS if any(b in f for f in self.freezes)], self.freezes, self.start)
+        return hoard.possessions([b for b in ITEMS if any(b in f for f in self.freezes)], self.freezes, self.start, self.doubling)
 
     def item_set(self, memory):
         listed = self.item_list()
@@ -91,7 +91,7 @@ def test_the_log_metroid_wrote_in_gen17_is_found_and_nothing_else():
                {4216: 17, 4230: 10, 4239: 37, 4240: 3}, {4230: 12, 4241: 39, 4242: 35}, {4218: 15, 4241: 149},
                {4230: 14, 4243: 149, 4244: 36}, {4218: 20, 4230: 18, 4247: 53, 4248: 37}]
     assert hoard.pickup_log(freezes, START) == set(range(4230, 4249))
-    assert hoard.possessions([4215, 4216, 4218, 4230, 4231, 4232, 4234, 4237, 4238], freezes, START) == {4215: 0, 4216: 0, 4218: 5}
+    assert hoard.possessions([4215, 4216, 4218, 4230, 4231, 4232, 4234, 4237, 4238], freezes, START, True) == {4215: 0, 4216: 0, 4218: 5}
 
 
 def test_gear_bits_and_counters_are_no_pickup_log():
@@ -162,6 +162,16 @@ def test_missiles_bucket_by_doubling():
     assert [dict(play.item_set(memory)[0][1:])[ROOM] for memory in held] == [5, 10, 10, 20, 40]
 
 
+def test_without_doubling_the_log_still_leaves_and_every_count_is_its_own_map():
+    play = Play(doubling=False)
+    held = [play.lineage(MORPH_BALL, *[FIRST_MISSILES] * count) for count in (1, 2, 3, 4)]
+    assert play.item_list() == {GEAR: 0, ROOM: 0}
+    assert [play.item_set(memory) for memory in held] == [(("items", (GEAR, 16), (ROOM, room)),) for room in (5, 10, 15, 20)]
+    one = play.lineage(MORPH_BALL, FIRST_MISSILES, A_TANK)
+    other = play.lineage(MORPH_BALL, A_TANK, FIRST_MISSILES)
+    assert not np.array_equal(one, other) and play.item_set(one) == play.item_set(other)
+
+
 def test_the_same_possessions_picked_up_in_another_order_are_one_place():
     play = Play()
     one = play.lineage(MORPH_BALL, FIRST_MISSILES, A_TANK, THE_BOMBS, SECOND_MISSILES)
@@ -199,7 +209,7 @@ def chain_world(tmp_path, settings):
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "possessions test", settings=settings)
     with c:
-        c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([ROOM], size=4300)))))
+        c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(tally_with_gained([ROOM, *range(POINTER, POINTER + 5)], size=4300)))))
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 3, ?, 5, 0)", (run, ROOM))
     return c, run, chain.Step(c, run, 1, {"start_state": "cache/power-on.state"}, ".", "t/s00", 0).new_archive("4217=5")
 
@@ -209,14 +219,20 @@ def pickup(c, run, value, at):
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 1, 9, ?, ?, ?)", (run, ROOM, value, at))
 
 
-@pytest.mark.parametrize("settings", [{"flags": ["--workers", "2", "--possessions"]}, {"possessions": True, "workers": 2}])
-def test_the_runs_facts_say_whether_its_places_are_spelled_by_possessions(tmp_path, settings):
+@pytest.mark.parametrize("settings, step", [({"flags": ["--workers", "2", "--possessions", "--doubling"]}, 5), ({"possessions": True, "doubling": True}, 5),
+                                            ({"flags": ["--possessions"]}, 0), ({"possessions": True, "doubling": False}, 0)])
+def test_the_runs_facts_say_how_its_places_are_spelled(tmp_path, settings, step):
     """As run.py's settings (its go_explore flags) or go_explore's own arguments: whoever reads the run's places, a chain
-    step and a tool run by hand included, reads the choice there and not in its own environment."""
+    step and a tool run by hand included, reads the choices there and not in its own environment. --possessions drops
+    the pickup log; counters get a step only with --doubling as well."""
     import go_explore
     c, run, archive = chain_world(tmp_path, settings)
     pickup(c, run, 10, 100)
-    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 5}
+    with c:
+        c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 1, ?, ?, ?, ?)",
+                      [(run, row, b, v, at) for row, at, raised in ((3, 0, {POINTER: 2, POINTER + 1: 7, POINTER + 2: 8}), (9, 100, {POINTER: 4, POINTER + 3: 7, POINTER + 4: 9}))
+                       for b, v in raised.items()])
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: step}
 
 
 def test_a_run_started_without_possessions_spells_as_before(tmp_path):
@@ -230,7 +246,7 @@ def test_a_chain_archive_counts_a_byte_as_its_run_does(tmp_path):
     """The archive saw the second pickup first. Were the byte a counter there and not yet in its run, a save with room for
     15 would join the run filed under 10."""
     import go_explore
-    c, run, archive = chain_world(tmp_path, {"flags": ["--possessions"]})
+    c, run, archive = chain_world(tmp_path, {"flags": ["--possessions", "--doubling"]})
     pickup(c, archive, 10, 100)
     assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 0}
     pickup(c, run, 10, 200)

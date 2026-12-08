@@ -73,8 +73,9 @@ class Script:
     """One seed's random choices, and the hoard list its run learns (hoard.listing, made up)."""
     width, height, supply_bytes, listed_at_start, pickup_chance = 12, 3, SUPPLY_BYTES, 2, 0.1
 
-    def __init__(self, seed, possessions=False):
+    def __init__(self, seed, possessions=False, doubling=False):
         self.seed, self.rng, self.possessions = seed, np.random.default_rng(seed), possessions
+        self.flags = [*(["--possessions"] if possessions else []), *(["--doubling"] if doubling else [])]
         self.hoard_list = ",".join(map(str, self.supply_bytes[:self.listed_at_start]))
         self.tries_until_kill = None
 
@@ -193,10 +194,10 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     monkeypatch.setattr(hoard, "listing", lambda tally, freezes, pinned=(): script.hoard_list)
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
-    facts.new_run(connection, "live equals rebuilt", settings={"flags": ["--possessions"] if script.possessions else []})
+    facts.new_run(connection, "live equals rebuilt", settings={"flags": script.flags})
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", str(segments), "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", keep, "--facts", str(database), *(["--possessions"] if script.possessions else [])]
+                           "--keep-saves", keep, "--facts", str(database), *script.flags]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = go_explore.Archive(states=states.Store(connection), run=1)
@@ -212,9 +213,9 @@ def ended(connection):
     shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
 
 
-def played(seed, database, monkeypatch, visits, possessions=False):
+def played(seed, database, monkeypatch, visits, possessions=False, doubling=False):
     """One seed's sequence; after each chunk, and each join beside a live explorer, the served archive must be the one the facts rebuild. Returns its steps."""
-    script = Script(seed, possessions)
+    script = Script(seed, possessions, doubling)
     explorer, connection, order = begun(script, database, monkeypatch)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
@@ -262,7 +263,7 @@ def played(seed, database, monkeypatch, visits, possessions=False):
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
     else:
         if possessions:
-            left_and_counters[seed] = left_and_counted(connection)
+            left_and_counters[seed, doubling] = left_and_counted(connection)
         return steps
     finally:
         ended(connection)
@@ -291,16 +292,19 @@ def test_the_seeds_make_every_kind_of_join():
     assert min(seeds_making.values()) >= SEEDS_PER_JOIN, f"seeds making each join, of {len(SEEDS)}: {seeds_making}"
 
 
+@pytest.mark.parametrize("doubling", [False, True])
 @pytest.mark.parametrize("seed", SEEDS)
-def test_the_served_archive_is_the_one_the_facts_rebuild_with_possessions(seed, tmp_path, monkeypatch):
-    played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False, possessions=True)
+def test_the_served_archive_is_the_one_the_facts_rebuild_with_possessions(seed, doubling, tmp_path, monkeypatch):
+    played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False, possessions=True, doubling=doubling)
 
 
-def test_the_seeds_make_logs_that_leave_and_counters():
-    if set(left_and_counters) != set(SEEDS):
+def test_the_seeds_make_logs_that_leave_and_counters_only_with_doubling():
+    if set(left_and_counters) != {(seed, doubling) for seed in SEEDS for doubling in (False, True)}:
         pytest.skip("needs every seed of the test above")
-    left, counters = (sum(bool(found[k]) for found in left_and_counters.values()) for k in (0, 1))
-    assert min(left, counters) >= len(SEEDS) // 2, f"of {len(SEEDS)} seeds: a log left the item list after places were spelled with it in {left}, a counter in {counters}"
+    for doubling in (False, True):
+        left, counters = (sum(bool(found[k]) for (_, d), found in left_and_counters.items() if d == doubling) for k in (0, 1))
+        assert left >= len(SEEDS) // 2, f"doubling {doubling}: a log left the item list after places were spelled with it in {left} of {len(SEEDS)} seeds"
+        assert counters >= len(SEEDS) // 2 if doubling else not counters, f"doubling {doubling}: a counter in {counters} of {len(SEEDS)} seeds"
 
 
 @pytest.mark.parametrize("seed", SEEDS)
