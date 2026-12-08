@@ -7,6 +7,7 @@ import subprocess
 import checkpoints
 from emulator import Emulator
 from explorers import ROM
+from places import is_items
 from views import Facts, Grid
 
 FLAGS = "--start-state cache/power-on.state --seed 1 --workers 1".split()
@@ -29,7 +30,8 @@ def test_grid_view_matches_the_explorer(tmp_path):
             if place is None or place[0] != "scroll" or position is None:
                 continue
             state = saves.state(i)
-            assert tuple(place) in [tuple(p) for p in grid(Facts(emulator.view(state), emulator.scroll(state), tuple(position)))]
+            spot = tuple(part for part in place if not is_items(part))  # the item set is its own part, not the grid's
+            assert spot in [tuple(p) for p in grid(Facts(emulator.view(state), emulator.scroll(state), tuple(position)))]
             checked += 1
         assert checked > 100
     finally:

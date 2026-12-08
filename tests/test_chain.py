@@ -633,3 +633,61 @@ def test_a_ladder_counts_rungs_above_the_floor_and_stops_at_a_gap():
     assert ladder({0: 5, 1: 9, 2: 12, 9: 20}) == {"rungs": 4, "highest": 10, "gapless": 3, "frames at each rung": {0: 5, 1: 9, 2: 12, 9: 20}}
     assert ladder({"3": 5, "5": 7}, floor=2) == {"rungs": 2, "highest": 3, "gapless": 3, "frames at each rung": {3: 5, 5: 7}}  # JSON keys
     assert ladder({}) == {"rungs": 0, "highest": 0, "gapless": 0, "frames at each rung": {}}
+
+
+def test_item_rooms_item_set_is_the_current_values_so_a_beam_swap_is_a_new_set():
+    import numpy as np
+    from explorers import Settings, item_part
+    from places import room_of
+    settings = Settings(item_bytes="4216=0,4218=0")
+    memory = np.zeros(5000, np.uint8)
+    memory[4216] = 0x80 | 0x10  # Ice Beam and the Morph Ball
+    ice = item_part(memory, settings)
+    memory[4216] = 0x40 | 0x10  # the Wave Beam replaced it: the byte went down, still a new set
+    wave = item_part(memory, settings)
+    assert ice == (("items", (4216, 0x90)),) and wave == (("items", (4216, 0x50)),)
+    place = lambda items: ("scroll", 3, 4, 50, 60) + items
+    assert room_of(place(ice)) != room_of(place(wave)) and room_of(place(ice)) == ("room", 3, 4) + ice
+    assert room_of(("record", room_of(place(ice)), 1035, 7)) == room_of(place(ice))
+    assert item_part(np.zeros(5000, np.uint8), settings) == (("items",),)  # holding only what the run started with
+    assert item_part(memory, Settings()) == (("items",),)  # no item bytes learned yet: every place holds the start's items
+
+
+def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
+    import numpy as np
+    import hoard
+    tally = hoard.new_tally(np.zeros(8, np.uint8))
+    tally["steps"] = 1000
+    tally["up"][[1, 2]] = [3, 6]  # 1: an item byte, 2: missiles (refilled now and then)
+    tally["down"][2] = 40  # missiles drop in small steps
+    tally["small"][2] = 46
+    tally["away"] = {"a": np.array([0, 1, 1, 0, 0, 0, 0, 0], bool), "b": np.array([0, 1, 1, 0, 0, 0, 0, 0], bool)}
+    freezes = [{1: 16, 2: 5}]  # one pickup's freeze raised both
+    assert hoard.item_bytes(tally, freezes) == [1]
+
+
+def test_saves_with_different_item_sets_at_one_spot_are_both_kept():
+    """beats only compares saves at one place, and the item set is part of the place: a save holding the Wave Beam
+    doesn't knock out one holding the Ice Beam (or the Bombs one with fewer missiles)."""
+    from go_explore import Archive
+    archive = Archive()
+    archive.states = type("States", (list,), {"append": lambda self, blob, key: list.append(self, blob), "live": lambda self, i: True})()
+    spot = ("scroll", 3, 4, 50, 60)
+    ice, wave = spot + (("items", (4216, 0x90)),), spot + (("items", (4216, 0x50)),)
+    assert archive.offer(ice, bytes(100), (20.0,)) == "new"
+    assert archive.offer(wave, bytes(100), (5.0,)) == "new"  # fewer missiles, but another item set: not compared
+    assert archive.offer(spot + (("items", (4216, 0x90)),), bytes(100), (5.0,)) is None  # same set, fewer: beaten
+    assert sum(archive.active) == 2
+
+
+def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
+    import numpy as np
+    import hoard
+    tally = hoard.new_tally(np.zeros(8, np.uint8))
+    tally["steps"] = 1000
+    tally["up"][[1, 3]] = [3, 2]  # 1: tanks; 3: a clock, or a list that also records doors
+    tally["away"] = {"a": np.array([0, 1, 0, 1, 0, 0, 0, 0], bool), "b": np.array([0, 1, 0, 1, 0, 0, 0, 0], bool)}
+    freezes = [{1: 2, 3: 9}]
+    assert hoard.item_bytes(tally, freezes) == [1, 3]
+    assert hoard.item_bytes(tally, freezes, in_play={3}) == [1]
+

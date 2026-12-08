@@ -401,6 +401,8 @@ def run(name):
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
             if (old / "metrics.jsonl").exists():
                 shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
+            if (old / "seen.jsonl").exists():  # grading: when the run first saw each room and item
+                shutil.copy2(old / "seen.jsonl", RUNS / name / "metrics" / f"{old.name}.seen.jsonl")
             shutil.rmtree(old, ignore_errors=True)
 
 

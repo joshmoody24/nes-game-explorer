@@ -53,6 +53,8 @@ WALLS = {
     # The same climb from the hand run's highest save still in row 13: just the crossing, cheap to test.
     "shaft-top":      ("cache/shaft-top13.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
     # Standing armed (10 missiles, 99 energy) in the room beside the Long Beam's red door, from the Nov 30 run ac-m4.
+    # Both the Bombs and the Long Beam (item rooms test): from a Long Beam holder without the Bombs, in Norfair.
+    "bombs-and-long-beam": ("cache/start-long-beam.state", lambda v: (int(v[at(0x6878)]) & 0x05) == 0x05),
     "long-beam-door": ("cache/door-armed.state", lambda v: int(v[at(0x6878)]) & 0x04),
     # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),

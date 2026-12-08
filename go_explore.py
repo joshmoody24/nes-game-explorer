@@ -45,7 +45,7 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 import game
-from places import is_record, measure, room_of, value
+from places import is_items, is_record, measure, room_of, value, with_items
 import states
 from states import Store, pack, unpack
 from progress import Progress
@@ -119,6 +119,7 @@ class Archive:
     next_row: int = 0
     replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
+    in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
     held_out: np.ndarray = None  # saves not chosen this chunk (focus): by index, those added since are chosen
     record_rows: Counter = field(default_factory=Counter)  # record place -> rows ever kept there (trimmed)
     folded: dict = field(default_factory=dict)  # place -> the visit remember keeps of every row ever kept there, in row order (compacted)
@@ -628,13 +629,15 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     found_at = np.full(size, np.inf)
     lengths = np.zeros(size, np.int64)
     place_id = np.full(size, -1, np.int64)
-    places, place_index = [], {}
+    places, place_index, number_of = [], {}, {}  # place text -> number; place -> number (two texts can be one place)
     order, activity = {}, 0  # rooms by latest activity, as offer orders them: a room moves to the end at each new map place
     for row, p, r, f, tail_length, found, text in connection.execute(
             "SELECT row, parent, replaces, route_from, length(tail), found_at_frames, place FROM saves WHERE run = ? ORDER BY row", (run,)):
         if text not in place_index:
-            place_index[text] = len(places)
-            places.append(ast.literal_eval(text))
+            place = with_items(ast.literal_eval(text))  # saved before places carried item sets: holding the start's items
+            place_index[text] = number_of.setdefault(place, len(places))
+            if place_index[text] == len(places):
+                places.append(place)
         exists[row], place_id[row] = True, place_index[text]
         parent[row], replaces[row], route_from[row] = (-1 if v is None else v for v in (p, r, f))
         found_at[row] = math.inf if found is None else found
@@ -794,7 +797,7 @@ def joined(archive, connection, settings, emulator, hold=None):
     for s in cursor.execute("SELECT * FROM saves WHERE run = ? AND row >= ? ORDER BY row", (archive.run, archive.next_row)).fetchall():
         start = archive.paths[index_of[s["route_from"]]] if s["route_from"] in index_of else None
         path = None if s["tail"] is None else archive.routes.add(ROOT, facts.buttons(connection, archive.run, s["row"])) if start is None else archive.routes.add(start, s["tail"])
-        if not offer_saved(archive, connection, s, ast.literal_eval(s["place"]), path, hoardings, settings, emulator):
+        if not offer_saved(archive, connection, s, with_items(ast.literal_eval(s["place"])), path, hoardings, settings, emulator):
             continue
         index_of[s["row"]] = len(archive.places) - 1
         archive.parents[-1] = index_of.get(s["parent"], -1)
@@ -1133,7 +1136,47 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=()):
+CLOCK_FRAMES = 80_000  # left alone this long, a byte ticking every 256 frames wraps once and the byte above it changes (Metroid's play clock)
+
+
+def newly_seen(logged, progress, frames):
+    """Grading only: what the run's tries saw for the first time since logged (updated), as a seen.jsonl line, or None."""
+    now = {"items": int(progress.items), "max missiles": int(progress.max_missiles), "energy tanks": int(progress.max_tanks)}
+    rooms = sorted(progress.rooms - logged["rooms"]) if len(progress.rooms) > len(logged["rooms"]) else []
+    changed = {k: v for k, v in now.items() if v != logged[k]}
+    if not rooms and not changed:
+        return None
+    logged["rooms"] |= set(rooms)
+    logged.update(changed)
+    return {"frames": frames, "rooms": rooms} | changed
+
+
+def changed_while_idle(emulator, state):
+    """The bytes that change while nobody plays from state (clocks): never item bytes (hoard.item_bytes)."""
+    emulator.load(state)
+    before, changed = emulator.memory().copy(), set()
+    for _ in range(CLOCK_FRAMES // 1000):
+        emulator.run(0, 1000)
+        now = emulator.memory().copy()
+        changed |= set(np.flatnonzero(now != before).tolist())
+        before = now
+    return changed
+
+
+def relearn_items(archive, settings, explorers, freezes, in_play):
+    """The item bytes (hoard.item_bytes) new places carry from now on (explorers.item_part)."""
+    if archive.tally is None or not archive.tally["steps"]:  # nothing kept yet: no kinds to judge bytes by
+        return settings
+    origin = archive.tally["origin"]
+    item_bytes = ",".join(f"{b}={int(origin[b])}" for b in hoard.item_bytes(archive.tally, freezes, in_play))
+    if item_bytes != settings.item_bytes:
+        print(f"item bytes (byte=start value): {item_bytes or 'none'}", file=sys.stderr, flush=True)
+    if explorers is not None:
+        explorers.item_bytes = item_bytes
+    return dataclasses.replace(settings, item_bytes=item_bytes)
+
+
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
@@ -1142,6 +1185,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
+    settings = relearn_items(archive, settings, explorers, freezes, in_play)
     left = leaving(archive.hoarded, keep_more, archive.tally, acquired)
     if left:
         print(left, file=sys.stderr, flush=True)
@@ -1246,6 +1290,10 @@ def explore_chunk(explorer, args, run_dir):
     connection, emulator, run, resumed_run, start, hold, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                      explorer.start, explorer.hold, explorer.archive)
     settings = dataclasses.replace(explorer.settings, keep_more=archive.hoarded)
+    if archive.in_play is None:  # a long-lived explorer keeps what its workers reported between chunks
+        archive.in_play = changed_while_idle(emulator, start)
+    # The item bytes before the first task: a task without them keys finds as holding what the run started with.
+    settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play)
     explorer.chunks += 1
     configure_archive(archive, args)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
@@ -1263,6 +1311,7 @@ def explore_chunk(explorer, args, run_dir):
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
     pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
     kraid = {"low": 97, "killed": False}  # grading only: see kraid.jsonl
+    logged = {"rooms": set(), "items": None, "max missiles": None, "energy tanks": None}  # grading only: see seen.jsonl
     doors_crossed = kept_past_doors = 0  # --hold: door crossings tries made, and saves below their floor kept past one
 
     chains = Chains(explorers.count, args.patience)
@@ -1298,7 +1347,8 @@ def explore_chunk(explorer, args, run_dir):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "pools (tries, new places)": dict(pool_results), "kraid lowest hp": kraid["low"], "kraid killed": kraid["killed"],
+                "pools (tries, new places)": dict(pool_results),
+                "item sets": len({p[-1] for p in archive.index if p and is_items(p[-1])}), "item bytes": settings.item_bytes, "kraid lowest hp": kraid["low"], "kraid killed": kraid["killed"],
                 **({"doors crossed": doors_crossed, "saves kept past a door": kept_past_doors} if hold else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
@@ -1308,6 +1358,7 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     floors = archive.floors  # lineage floors (--hold): rebuilt at resume, passed down to new saves, set by acquisitions
     pending = set()  # see confirm_acquisitions
+    in_play = archive.in_play  # see hoard.item_bytes
     known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
     # A fork's ladder (forkbench.py): each new --ladder-px step higher than any save the fork began with is one rung, so a
     # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
@@ -1320,6 +1371,9 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     adopt_anchor(archive, look, origin)
                 progress.merge(segment.progress)
+                if (line := newly_seen(logged, progress, frames)):  # grading only: when tries first saw each room and item
+                    with open(run_dir / "seen.jsonl", "a") as side:
+                        side.write(json.dumps(line) + "\n")
                 if args.stop_new_rooms and len(progress.rooms - known_rooms) >= args.stop_new_rooms:
                     (run_dir / "event.json").write_text(json.dumps({"frames": frames, "new rooms": sorted(progress.rooms - known_rooms)}))
                     deadline = time.perf_counter()
@@ -1384,6 +1438,9 @@ def explore_chunk(explorer, args, run_dir):
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
                 freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())
+                if confirmed or set(segment.in_play or ()) - in_play:
+                    in_play |= set(segment.in_play or ())
+                    settings = relearn_items(archive, settings, explorers, freezes, in_play)  # a new item counts at once
                 new_places = outcomes.count("new")
                 if args.depth:
                     chains.result(worker_index, pool == "depth", [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"],
@@ -1406,7 +1463,7 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
-                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, pinned=hold)
+                settings, event = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, pinned=hold, in_play=in_play)
                 journal.hoarding(archive.hoarded, frames)
                 learned_at = frames
                 if event:

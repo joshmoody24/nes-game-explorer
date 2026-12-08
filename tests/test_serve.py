@@ -71,4 +71,5 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
                 tally["steps"] += 7
                 connection.execute("UPDATE tallies SET tally = ? WHERE run = 1", (zlib.compress(pickle.dumps(tally)),))
                 connection.execute("INSERT INTO anchors (run, look, origin, at_frames) VALUES (1, 424242, '(3, 4)', 0)")
-    assert ("scroll", 77, 77, 0, 0) in explorer.archive.index or ("scroll", 77, 77, 0, 0) in explorer.archive.known
+    added = ("scroll", 77, 77, 0, 0, ("items",))  # written without an item set: it holds what the run started with
+    assert added in explorer.archive.index or added in explorer.archive.known

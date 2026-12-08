@@ -19,12 +19,28 @@ def is_record(place):
 SCREEN = 256  # px: a scrolling place's room, what records count in
 
 
+def is_items(part):
+    """Whether a place part is an item set (explorers.item_part)."""
+    return isinstance(part, tuple) and part[:1] == ("items",)
+
+
+def with_items(place):
+    """A scroll place, or a record in a scroll room, saved before places carried item sets: holding what the run started
+    with."""
+    if is_record(place) and place[1][0] == "room" and not is_items(place[1][-1]):
+        return (place[0], tuple(place[1]) + (("items",),)) + tuple(place[2:])
+    if place[0] == "scroll" and not is_items(place[-1]):
+        return place + (("items",),)
+    return place
+
+
 def room_of(place):
-    """The room a place is in, a record's room included: ("room", screen x, screen y) for scroll places."""
+    """The room a place is in, a record's room included: ("room", screen x, screen y) for scroll places, plus the item set
+    (a room seen with other items is another room)."""
     if is_record(place):
-        return tuple(place[1])[:3]
+        return tuple(place[1])[:3] + tuple(p for p in tuple(place[1])[3:] if is_items(p))
     if place[0] == "scroll":
-        return ("room",) + tuple(place[1:3])
+        return ("room",) + tuple(place[1:3]) + ((place[-1],) if is_items(place[-1]) else ())
     if place[0] == "screen":
         return ("room", place[1][-1])  # the current picture cell: records and focus count per look, not per history
     return tuple(place[:3])

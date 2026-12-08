@@ -192,6 +192,16 @@ def acquired(tally, freezes):
     return {int(b) for f in freezes for b in f if gained[int(b)]} | ammo(tally, freezes)
 
 
+def item_bytes(tally, freezes, in_play=()):
+    """The bytes that say which items a save holds: raised in a pickup's freeze (freezes, as acquired), of the
+    gained kind, not seen dropping in small steps (ammo), and never seen changing outside a pickup (in_play: clocks,
+    Metroid's pickup-history list, which also records doors). Items can also be lost (Metroid's Ice and Wave Beams
+    replace each other), so a save's item set is these bytes' current values, not a running best."""
+    _, gained, _ = kinds(tally)
+    drops = seen_dropping(tally)
+    return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
+
+
 def why_not_listed(tally, byte):
     """Why learn leaves byte out, for the log: its counts against each test, and the bytes it moved together with."""
     up, down, small = int(tally["up"][byte]), int(tally["down"][byte]), int(tally["small"][byte])

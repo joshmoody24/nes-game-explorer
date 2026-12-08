@@ -184,6 +184,11 @@ def adoptable(connection, run, archive, haul, after_row, cap=ADOPT_PER_STEP):
     return first, last
 
 
+def as_tuple(value):
+    """A room back from JSON: lists to tuples all the way down (a room's item set is a tuple inside it)."""
+    return tuple(map(as_tuple, value)) if isinstance(value, list) else value
+
+
 def rooms(places):
     """The rooms (places.room_of) of place texts as the facts hold them."""
     return {room_of(ast.literal_eval(p)) for p in places}
@@ -394,7 +399,7 @@ class Step:
         first_new = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (archive,)).fetchone()[0]
         frames_before = facts.frames_so_far(c, archive)
         if "rooms" in last:
-            rooms_known, cells_known = {tuple(r) for r in last["rooms"]}, {tuple(x) for x in last["cells"]}
+            rooms_known, cells_known = {as_tuple(r) for r in last["rooms"]}, {tuple(x) for x in last["cells"]}
         else:  # once: every row's
             rooms_known = rooms(p for (p,) in c.execute("SELECT DISTINCT place FROM saves WHERE run = ?", (archive,)))
             cells_known = set(c.execute("SELECT DISTINCT area, map_y, map_x FROM labels WHERE run = ?", (archive,)))

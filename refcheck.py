@@ -23,7 +23,8 @@ import states
 # 2026-12-03 late night, grid places carry their screen again (room order and focus counted 16 px cells as rooms):
 # -> 744 982a085715a9133c (same saves, places spelled with the screen).
 # 2026-12-03 late night, hoarded bytes learned from a tally of every kept save (hoard.count): -> 508 c7bcb193d7739f16.
-REFERENCE = "404 saves d358cedbd898fe8d"  # Dec 7: workers key places by value; hash() collided cells -1 and -2 (Josh accepted)
+# 2026-12-07: workers key places by value; hash() collided cells -1 and -2 (Josh accepted): -> 404 d358cedbd898fe8d.
+REFERENCE = "404 saves 8c716ba69c62eeab"  # Dec 7: places carry their item set; the same 404 saves, places spelled with ("items",)
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 
