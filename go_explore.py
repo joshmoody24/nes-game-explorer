@@ -248,8 +248,7 @@ class Archive:
 
     def fold(self, place, visit):
         """Another row kept at place: folded follows it by remember's rule."""
-        if place not in self.folded or beats(visit, self.folded[place]):
-            self.folded[place] = visit
+        fold(self.folded, place, visit)
 
     def choose(self, rng):
         """
@@ -342,6 +341,13 @@ class Archive:
         pool alive: what pays rarely (a boss fight, in the records) may matter most."""
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return GAME.share_floor + (1 - GAME.share_floor * len(names)) * rate[name] / sum(rate.values())
+
+
+def fold(folded, place, visit):
+    """Another row at place: folded ({place: visit}) keeps the visit Archive.remember would."""
+    if place not in folded or beats(visit, folded[place]):
+        folded[place] = visit
+
 
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
@@ -629,7 +635,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     found_at = np.full(size, np.inf)
     lengths = np.zeros(size, np.int64)
     place_id = np.full(size, -1, np.int64)
-    items = item_list(connection, run, facts.tally(connection, run), facts.outside_pickups(connection, run))
+    items = item_list(connection, run)
     places, place_index, number_of = [], {}, {}  # place text -> number; place -> number (two texts can be one place)
     order, activity = {}, 0  # rooms by latest activity, as offer orders them: a room moves to the end at each new map place
     for row, p, r, f, tail_length, found, text in connection.execute(
@@ -790,56 +796,52 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
     return False
 
 
-def joined(archive, connection, settings, emulator, hold=None):
-    """The saves other processes added to the archive's run since it last wrote (a chain step's seeds, the chain's
-    finds joining the run), offered as a resume would, each with its floor rows under hold."""
+def added_saves(connection, archive):
+    """The saves rows other processes added to the archive's run since it last wrote (a chain step's seeds, the chain's
+    finds joining the run), in row order."""
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
-    hoardings = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (archive.run,)))
-    index_of = {row: i for i, row in enumerate(archive.rows)}
-    for s in cursor.execute("SELECT * FROM saves WHERE run = ? AND row >= ? ORDER BY row", (archive.run, archive.next_row)).fetchall():
-        start = archive.paths[index_of[s["route_from"]]] if s["route_from"] in index_of else None
-        path = None if s["tail"] is None else archive.routes.add(ROOT, facts.buttons(connection, archive.run, s["row"])) if start is None else archive.routes.add(start, s["tail"])
-        if not offer_saved(archive, connection, s, with_items(ast.literal_eval(s["place"])), path, hoardings, settings, emulator):
-            continue
-        index_of[s["row"]] = len(archive.places) - 1
-        archive.parents[-1] = index_of.get(s["parent"], -1)
-        marks = dict(connection.execute("SELECT byte, amount FROM floors WHERE run = ? AND row = ?", (archive.run, s["row"])))
-        above = archive.floors.get(archive.parents[-1])
-        if hold and (marks or above):
-            archive.floors[len(archive.places) - 1] = floored(hold, {**(above or {}), **marks})
+    return cursor.execute("SELECT * FROM saves WHERE run = ? AND row >= ? ORDER BY row", (archive.run, archive.next_row)).fetchall()
 
 
-def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
+def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
     """
-    The archive a resume from the facts would rebuild (archive_from_facts), made from the one in memory: its live saves
-    trimmed the same way and offered again in row order with their attention history, every other save known. A
+    The archive a resume from the facts would rebuild (archive_from_facts), made from the one in memory and the saves
+    others added to its run (added_saves): the live saves trimmed the same way and offered again in row order with
+    their attention history, the added ones after them as the rows a rebuild reads last, every other save known. A
     long-lived explorer (go_explore --serve) does this between chunks instead of resuming, which read every row the run
     ever wrote (half of gen16's time). tests/test_serve.py holds the two equal.
     """
     tally = facts.tally(connection, old.run) or old.tally
     # Places spelled with an older item list are projected onto the current one, as a rebuild projects them.
-    items = item_list(connection, old.run, tally, old.in_play)
+    items = item_list(connection, old.run)
+    hoardings = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (old.run,)))
+    added = [(s, projected(with_items(ast.literal_eval(s["place"])), items)) for s in added_saves(connection, old)]
     folded = {}
     for place, visit in old.folded.items():
-        place = projected(place, items)
-        if place not in folded or beats(visit, folded[place]):
-            folded[place] = visit
+        fold(folded, projected(place, items), visit)
     record_rows = Counter()
     for place, count in old.record_rows.items():
         record_rows[projected(place, items)] += count
-    room_order = {}
+    record_rows.update(place for _, place in added if is_record(place))
+    room_order, activity = {}, old.activity
     for room, found in old.room_order.items():
         room_order.pop(projected_room(room, items), None)
         room_order[projected_room(room, items)] = found
+    for s, place in added:
+        if s["replaces"] is None and not is_record(place):
+            activity += 1
+            room_order.pop(room_of(place), None)
+            room_order[room_of(place)] = activity
     candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
-    rows = [old.rows[i] for i in candidates]
+    rows = [old.rows[i] for i in candidates] + [s["row"] for s, _ in added]
     acquiring = own_acquiring_rows(connection, old.run) if hold else set()
-    kept = trimmed(rows, [projected(old.places[i], items) for i in candidates], [old.generations[i] for i in candidates],
-                   [old.times_chosen[i] for i in candidates], [old.children[i] for i in candidates], record_rows, keep_saves,
-                   lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
+    kept = trimmed(rows, [projected(old.places[i], items) for i in candidates] + [place for _, place in added],
+                   [old.generations[i] for i in candidates] + [s["generation"] for s, _ in added],
+                   [old.times_chosen[i] for i in candidates] + [0] * len(added), [old.children[i] for i in candidates] + [0] * len(added),
+                   record_rows, keep_saves, lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
     live = [i for k, i in enumerate(candidates) if k in kept]
-    archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
+    archive = Archive(states=Store(connection), run=old.run, next_row=max([old.next_row] + [s["row"] + 1 for s, _ in added]))
     archive.hoarded = old.hoarded
     archive.tally = tally
     for look, origin in facts.anchors(connection, old.run):
@@ -858,12 +860,27 @@ def compacted(old, connection, emulator, keep_saves=KEEP_SAVES, hold=None, keep_
         archive.parents[-1] = new_index.get(old.parents[i], -1)
         for name in ("times_chosen", "children", "productive", "deaths"):
             getattr(archive, name)[-1] = getattr(old, name)[i]
+    archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
+    index_of = {old.rows[i]: k for i, k in new_index.items()}
+    for k, (s, place) in enumerate(added, len(candidates)):
+        start = archive.paths[index_of[s["route_from"]]] if s["route_from"] in index_of else None
+        path = None if s["tail"] is None else archive.routes.add(ROOT, facts.buttons(connection, old.run, s["row"])) if start is None else archive.routes.add(start, s["tail"])
+        fold(folded, place, (hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], old.hoarded)), archive.routes.length[path] if path is not None else UNKNOWN_PATH_LENGTH))
+        if k not in kept or not offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):
+            continue
+        index_of[s["row"]] = len(archive.places) - 1
+        archive.parents[-1] = index_of.get(s["parent"], -1)
+        for name in ("times_chosen", "children", "productive", "deaths"):  # nobody tried from it yet, whatever it beat
+            getattr(archive, name)[-1] = 0
+        marks = dict(connection.execute("SELECT byte, amount FROM floors WHERE run = ? AND row = ?", (old.run, s["row"])))
+        above = archive.floors.get(archive.parents[-1])
+        if hold and (marks or above):
+            archive.floors[len(archive.places) - 1] = floored(hold, {**(above or {}), **marks})
     archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
-    archive.activity = max(archive.activity, old.activity)
+    archive.activity = max(archive.activity, activity)
     archive.record_rows, archive.folded, archive.in_play = record_rows, folded, old.in_play
     for place, visit in folded.items():  # first kept first, as the rebuild's rows come
         archive.remember(place, visit)
-    archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
     return archive
 
 
@@ -983,7 +1000,7 @@ class Recordings:
 
 
 def checkpoint(run_dir, archive):
-    """The archive as plain data (checkpoints.py), for --checkpoint: tests compare it with what the facts rebuild."""
+    """The archive as plain data (checkpoints.py), for --checkpoint."""
     # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
     data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name not in ("routes", "cached_pools", "states")}
     states = [archive.states[i] for i in range(len(archive.states))]
@@ -1054,7 +1071,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
-    parser.add_argument("--checkpoint", action="store_true", help="also write the archive as checkpoint.pkl.z (tests compare it with what the facts rebuild)")
+    parser.add_argument("--checkpoint", action="store_true", help="also write the archive the next chunk would start from (compacted) as checkpoint.pkl.z: tests compare it with what the facts rebuild")
     parser.add_argument("--focus-share", type=float, default=0.0, help="choose only from the saves in this share of rooms by latest find, and what the chunk finds (a focused chunk, run.py; Archive.focus)")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
@@ -1160,11 +1177,12 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
-def item_list(connection, run, tally, in_play):
+def item_list(connection, run):
     """The item bytes (hoard.item_bytes) a run's facts give: what a rebuild and a compaction project places onto."""
+    tally = facts.tally(connection, run)
     if tally is None or not tally["steps"]:
         return set()
-    return set(hoard.item_bytes(tally, acquisition_freezes(connection, run), in_play or ()))
+    return set(hoard.item_bytes(tally, acquisition_freezes(connection, run), facts.outside_pickups(connection, run) or ()))
 
 
 def newly_seen(logged, progress, frames):
@@ -1521,11 +1539,11 @@ def explore_chunk(explorer, args, run_dir):
     if not args.fork:  # a fork is thrown away
         save_furthest(run_dir, archive, emulator)
         recordings.save(run_dir / "trajectories.npz")
-    if args.checkpoint:
-        checkpoint(run_dir, archive)
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
+    if args.checkpoint:
+        checkpoint(run_dir, compacted(archive, connection, settings, emulator, args.keep_saves, hold, args.keep_from))
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
@@ -1543,15 +1561,14 @@ def explore_chunk(explorer, args, run_dir):
 
 
 def take_order(explorer, argv):
-    """A served chunk (go_explore --serve): argv is its command line. Before it, as a resume would, the archive takes
-    the saves others added to its run and is trimmed and compacted (the first chunk's archive was just made)."""
+    """A served chunk (go_explore --serve): argv is its command line. Before it the archive is compacted, taking the
+    saves others added to its run as a resume would (the first chunk's archive was just made)."""
     args, _ = parse_arguments(argv)
     assert int(args.run_id or args.resume or explorer.run) == explorer.run, f"an order for run {args.run_id or args.resume}, served run {explorer.run}"
     args.fork, args.conventions = False, explorer.conventions
     if explorer.chunks:
         started_at = time.perf_counter()
-        joined(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, explorer.hold)
-        explorer.archive = compacted(explorer.archive, explorer.connection, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
+        explorer.archive = compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
         ctypes.CDLL("libc.so.6").malloc_trim(0)
         print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB",
               file=sys.stderr, flush=True)

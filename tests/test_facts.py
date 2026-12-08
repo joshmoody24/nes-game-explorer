@@ -24,8 +24,8 @@ CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed
 
 @pytest.fixture(scope="module")
 def chain(tmp_path_factory):
-    """After each chunk: (the archive it ended with, its run's archive rebuilt from the facts then, the rows with a
-    state then)."""
+    """After each chunk: (the archive it ended with, compacted as its next chunk would start from it; its run's archive
+    rebuilt from the facts then; the rows with a state then)."""
     database = tmp_path_factory.mktemp("facts") / "explorer.sqlite"
     connection = facts.connect(database)
     facts.new_run(connection, "test chain")
@@ -47,18 +47,27 @@ def chain(tmp_path_factory):
         shutil.rmtree(f"runs/{folder}", ignore_errors=True)
 
 
+def live_rows(archive):
+    """The facts rows of the archive's live saves (not those a later save at their place beat as it was put together)."""
+    return [row for row, active in zip(archive.rows, archive.active) if active]
+
+
+def same_rows(a, b):
+    assert list(a) == list(b), f"rows only the first holds: {sorted(set(a) - set(b))[:20]}; only the second: {sorted(set(b) - set(a))[:20]}"
+
+
 def same_saves(a, b, rows, skip=()):
     """a's and b's saves at these facts rows agree on everything a resume keeps (but skip)."""
     at_a, at_b = ({row: i for i, row in enumerate(x.rows)} for x in (a, b))
-    pick = lambda x, at, f: [f(x, at[row]) for row in rows]
     look = lambda x, i: None if x.look_of[i] < 0 else list(x.look_ids)[x.look_of[i]]
     for name, f in {"place": lambda x, i: x.places[i], "supplies": lambda x, i: x.supplies[i], "state": lambda x, i: x.raw[i],
                     "route": lambda x, i: x.routes.buttons(x.paths[i]), "position": lambda x, i: x.positions[i],
                     "style": lambda x, i: x.styles[i], "look": look, "generation": lambda x, i: x.generations[i],
-                    "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 else None,
+                    "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 and x.active[x.parents[i]] else None,
                     **{name: (lambda x, i, name=name: getattr(x, name)[i]) for name in ("times_chosen", "children", "productive", "deaths")}}.items():
         if name not in skip:
-            assert pick(a, at_a, f) == pick(b, at_b, f), name
+            differing = {row: (f(a, at_a[row]), f(b, at_b[row])) for row in rows if f(a, at_a[row]) != f(b, at_b[row])}
+            assert not differing, f"{name} differs at {len(differing)} rows: {repr(list(differing.items())[:3])[:2000]}"
 
 
 def test_a_chunk_is_rebuilt_exactly(chain):
@@ -66,8 +75,8 @@ def test_a_chunk_is_rebuilt_exactly(chain):
     ended, rebuilt, _ = archives[0]
     assert len(ended.places) > 200 and connection.execute("SELECT count(*) FROM hoardings").fetchone()[0] > 1  # relearned
     assert connection.execute("SELECT count(*) FROM tries WHERE frames_at_end IS NULL").fetchone()[0] > 0  # unfinished
-    assert list(rebuilt.rows) == list(ended.rows)
-    same_saves(ended, rebuilt, list(ended.rows))
+    same_rows(live_rows(rebuilt), live_rows(ended))
+    same_saves(ended, rebuilt, live_rows(ended))
     assert list(rebuilt.room_order) == list(ended.room_order)
     assert set(rebuilt.known) == set(ended.known)
     assert rebuilt.hoarded == ended.hoarded and rebuilt.anchors == ended.anchors
@@ -79,8 +88,8 @@ def test_a_focused_chunk_chooses_from_a_share_of_the_rooms(chain):
     finds (or saves it found)."""
     archives, connection = chain
     (whole, _, _), (focused, rebuilt, _) = archives[0], archives[1]
-    assert list(rebuilt.rows) == list(focused.rows)
-    same_saves(focused, rebuilt, list(focused.rows))
+    same_rows(live_rows(rebuilt), live_rows(focused))
+    same_saves(focused, rebuilt, live_rows(focused))
     row_of = {row: i for i, row in enumerate(whole.rows)}
     starts = {room_of(whole.places[row_of[start]]) for start, in connection.execute("SELECT start FROM tries WHERE chunk = 1") if start in row_of}
     held = {room_of(p) for i, p in enumerate(whole.places) if whole.active[i] and whole.states.live(i)}
@@ -91,8 +100,8 @@ def test_a_chunk_after_a_focused_one_resumes_the_whole_run(chain):
     archives, connection = chain
     ended, rebuilt, with_state = archives[2]
     assert {row for row in ended.rows if row > max(archives[0][0].rows)} & set(archives[1][0].rows)  # the focused chunk's finds
-    assert list(rebuilt.rows) == list(ended.rows)
-    same_saves(ended, rebuilt, list(ended.rows))
+    same_rows(live_rows(rebuilt), live_rows(ended))
+    same_saves(ended, rebuilt, live_rows(ended))
     live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}
     assert live == with_state >= set(ended.rows)
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
