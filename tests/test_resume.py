@@ -31,8 +31,8 @@ def test_resume_matches_the_states(run):
     """Resume reads each save's place, supplies and look from the checkpoint; recomputed from its state they agree
     (a grid place depends on the camera travelled, not in the state: it must be the one stored)."""
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    settings = Settings()
-    archive = go_explore.resumed_archive([run], settings, emulator)
+    archive = go_explore.resumed_archive([run], Settings(), emulator)
+    settings = Settings(keep_more=archive.hoarded)  # the list the run had learned
     saved = checkpoints.load(f"runs/{run}/checkpoint.pkl.z", raw_states=False)
     stored = {place for i, place in enumerate(saved["places"]) if saved["states"][i]}
     look_of_number = {number: look for look, number in archive.look_ids.items()}
