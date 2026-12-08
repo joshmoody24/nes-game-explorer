@@ -152,3 +152,22 @@ def test_a_step_killed_before_its_merge_merges_what_its_archive_found(world):
     assert world.c.execute("SELECT step, new_rooms, pickups FROM chain_steps WHERE run = ? AND chunk = 3", (world.run,)).fetchall() == [(1, 1, "[]")]
     following = world.step(5)
     assert (following["adopted"], following["rooms new to the archive"]) == (0, 0), following  # the adopted save's place and room are the archive's
+
+
+def test_a_try_killed_while_exploring_leaves_the_archives_older_rows_and_anchors(world):
+    """The redo's discard deleted anchors "adopted after the try began" by frames: the archive's anchors copied from its
+    run keep the run's frames, the try's start was on the archive's own, lower count."""
+    world.finds[1] = [(place(room, 16 * room, (JUNK, 1)), 0, None) for room in (2, 3, 4)]
+    archive = world.step(1)["archive"]
+    anchors = facts.anchors(world.c, archive)
+    assert anchors == facts.anchors(world.c, world.run) and len(anchors) == 3
+    world.found(world.run, 2, [(place(6, 96, (JUNK, 1)), 0, None)])  # the run's chunk: a save the step adopts, so the try leaves a seed
+    world.kill_before_writing.add(3)
+    with pytest.raises(Killed):
+        world.step(3)
+    world.kill_before_writing.clear()
+    world.finds[3] = [(place(5, 80, (JUNK, 1)), 0, None)]
+    restarted = world.step(3)
+    assert world.explored == [1, 3, 3]
+    assert (restarted["adopted"], restarted["new saves"], restarted["archive saves"]) == (1, 1, 6), restarted  # the seed went in once
+    assert facts.anchors(world.c, archive) == anchors

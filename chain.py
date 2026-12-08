@@ -378,15 +378,15 @@ class Step:
         """Whether the archive's chunk of this step is written: a chunk's facts go in at once, tries included (journal.py)."""
         return self.connection.execute("SELECT 1 FROM tries WHERE run = ? AND chunk = ? LIMIT 1", (archive, self.chunk)).fetchone() is not None
 
-    def discard(self, archive, first_row, frames_before):
-        """What a failed or killed try of this step wrote to the archive: its saves from first_row on (seeds, adopted,
-        found) with what refers to them, its tries, and the anchors it adopted after frames_before."""
+    def discard(self, archive, first_row):
+        """What a try of this step that failed or was killed before its chunk was written (explored) left in the archive:
+        its seeds, from first_row on, with what refers to them. Nothing else: the chunk's anchors would have come with
+        its tries, and anchors can't be told apart by frames (those copied from the run keep the run's frame count,
+        far past the archive's own: deleting "the try's" took most of them)."""
         c = self.connection
         with c:
             for table in ("saves", "states", "labels", "floors", "retirements", "acquisitions"):
                 c.execute(f"DELETE FROM {table} WHERE run = ? AND row >= ?", (archive, first_row))
-            c.execute("DELETE FROM tries WHERE run = ? AND chunk = ?", (archive, self.chunk))
-            c.execute("DELETE FROM anchors WHERE run = ? AND at_frames > ?", (archive, frames_before))
 
     def joined(self, source, frames, row):
         """An archive save as the run's save row, with its whole route and its state: (saves row, states row, labels row)."""
@@ -437,7 +437,7 @@ class Step:
         # again) and the archive's tally from before the chunk (the chunk's counts don't join the run's).
         resumed = self.explored(archive)
         if not resumed and (left := c.execute("SELECT min(row) FROM saves WHERE run = ? AND chunk = ?", (archive, self.chunk)).fetchone()[0]) is not None:
-            self.discard(archive, left, frames_before)  # the seeds of a try killed before its chunk was written
+            self.discard(archive, left)  # the seeds of a try killed before its chunk was written
         first_new = c.execute("SELECT coalesce((SELECT min(row) FROM saves WHERE run = :run AND chunk = :chunk), "
                               "(SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = :run))", {"run": archive, "chunk": self.chunk}).fetchone()[0]
         archive_tally = facts.tally(c, archive)
@@ -447,7 +447,7 @@ class Step:
             with c:
                 self.seed(archive, list(dict.fromkeys([*seeds.values(), *adopted])), first_new, hold)
             if not self.explore(archive, hold, first_new) and not self.explored(archive):
-                self.discard(archive, first_new, frames_before)  # the seeds go in again with the retry
+                self.discard(archive, first_new)  # the seeds go in again with the retry
                 return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
         self.merge_when()
