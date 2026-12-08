@@ -163,3 +163,9 @@ move to the bottom with the date.
   listening = dying), flagged since Dec 5, never raced. (5) Pure pixels / stitched world map places. (6) The
   milestone benchmark (frames from power-on to each milestone). (7) Sequential stopping for races; dissecting
   learned parts into rules.
+- **Dec 7: parked with Josh's agreement, to try later: the general version of dead reckoning (one stitched map).**
+  Paste every screen onto one canvas where it fits; a place is where the current screen fits. Walking is overlap
+  with the last screen (no NES scroll read); after a door or death, find where the screen fits, and stay unsure
+  while it fits in several spots. Replaces the jump threshold, settle wait, trusted looks and lost flag with one
+  question. Not now: dead reckoning already tracks rooms well (48 for 45 real) and bosses/tanks are the bottleneck.
+  Raise it at a second game or when a long run shows real drift; start with an offline test.
