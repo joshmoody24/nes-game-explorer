@@ -2,7 +2,8 @@
 A full run (run.py) with its chain step beside each chunk survives kill -9 mid-chunk: after a restart its rows are
 numbered once and in order (a step's joined saves after the chunk beside it), the restart rebuilds from the facts the
 archive the served one had compacted to (the same rows and places: go_explore.fingerprint; places carry item sets), the
-steps adopt only saves at places new to their archive, and no worker snapshot is left in /dev/shm.
+steps adopt only saves at places new to their archive, and no worker snapshot is left in /dev/shm. Timing decides
+whether the rebuild and the adoption checks get anything to check: when one didn't, the test is skipped with the reason.
 """
 import json
 import os
@@ -115,21 +116,25 @@ def test_a_run_with_its_chain_beside_survives_kill_9_mid_chunk(tmp_path):
         quiet = rows_at_kill == rows_then and compacted_at_kill == seen + 1  # nothing written between the compaction and the kill
         assert not quiet or resumed and resumed.groups() == compacted, (compacted, resumed and resumed.groups())  # the rebuild is the served archive
         steps = [json.loads(m) for m in re.findall(r"chain step \d+: (\{.*)", log.read_text())]
-        assert steps, "no chain step ran"  # adoption needs the run to keep hoarding the haul's byte: checked when it happens
+        assert steps, "no chain step ran"
+        adoptions = 0  # adoption needs the run to keep hoarding the haul's byte
         for step in (step for step in steps if not step["merged a killed try's chunk"]):  # that try's seeds aren't known any more
             chunk = c.execute("SELECT chunk FROM chain_steps WHERE run = ? AND step = ?", (run, step["step"])).fetchone()[0]
             rows = [row for row, in c.execute("SELECT row FROM saves WHERE run = ? AND chunk = ? AND parent IS NULL ORDER BY row", (archive, chunk))]
             seeds = len(set(step["seeded"].values()))
             adopted = rows[seeds:]  # a seed that is also adoptable goes in once, with the seeds
             assert step["adopted"] - seeds <= len(adopted) <= step["adopted"]
+            adoptions += len(adopted)
             if adopted:
                 held = {p for p, in c.execute("SELECT place FROM saves WHERE run = ? AND row < ?", (archive, rows[0]))}
                 places = [p for p, in c.execute(f"SELECT place FROM saves WHERE run = ? AND row IN ({','.join('?' * len(adopted))})", (archive, *adopted))]
                 assert not held & set(places) and len(set(places)) == len(places), "adopted a place the archive held"
                 assert all("'items'" in p for p in places)  # places carry item sets
         assert set(Path("/dev/shm").glob("explorer-known-*")) <= snapshots_before
-        if not quiet:
-            pytest.skip("a write landed between the last compaction and the kill: the restart's rebuild wasn't held to it")
+        unchecked = [what for missed, what in ((not quiet, "a write landed between the last compaction and the kill: the restart's rebuild wasn't held to it"),
+                                               (not adoptions, f"none of the {len(steps)} chain steps adopted a save: adoption wasn't checked")) if missed]
+        if unchecked:
+            pytest.skip("; ".join(unchecked))
     finally:
         for p in explorers_of_run():
             os.kill(int(p.name), signal.SIGKILL)
