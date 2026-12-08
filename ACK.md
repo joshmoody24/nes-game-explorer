@@ -180,3 +180,8 @@ move to the bottom with the date.
   (chains ladder up on refills) but the ladders grow at the area entrance, where deaths respawn tries, and the door
   is no better (12 energy; no entry). The arrival wall at Kraid's door is still open; next direction is Josh's call
   (see the morning summary, Dec 8).
+
+- **Dec 8: dropped: holding energy (alone or with missiles) in the chain as the answer to the Kraid health wall.** A
+  pre-stated test refuted it: from armed, healthy saves inside Kraid's area no arm carried anything toward the door
+  and 95-98% of kept saves sat below the hold. The healthy saves are stuck in the tank branch (acid room: 88% of
+  tries die, 0 of 960 reach (22,7)). Also set aside until that exit is understood: the "restock trip" build.

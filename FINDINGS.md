@@ -4365,3 +4365,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   floor past a door landed in another room). Full suite on the unit: 229 passed, 17 xfailed; refcheck unchanged with
   the flags off. Not yet measured live: the log rule's gain past bombs (offline: 18% of tries on gen17), and doubling
   at all.
+
+- **Hold test from armed, healthy saves in Kraid's area: refuted; the wall is getting out of the tank branch (Dec 8,
+  11:51 MST unit clock; arrival-wall b27aef3; unit, 6 workers, 4 minutes, ~25M frames per run).** Seeds: 16 live chain
+  saves at (22,9)-(22,11) with bombs, 6-8 missiles and 112-199 energy. Two seeds per arm (not the 4 planned: after
+  two, hold-both could no longer win 3 of 4). Plain, `--hold 4217=5` and `--hold 263=16,4217=5`: in every run no
+  save with >=5 missiles reached (28,8) or the door, Kraid's room was never entered, and 95-98% of kept saves sit
+  below 100 energy in every arm (below 5 missiles: plain 88-92%, hold missiles 60-78%, hold both 32-59%). Best energy
+  at (22,8) -> (22,7): 179 -> 99 or 179 -> 30-35 in all arms. The missile hold costs about a quarter of the map
+  places (10,798 and 13,194 against 15,476 and 18,013). The energy hold does not leak through spend-then-door (no kept
+  save below 100 has a parent at 100+); everything west of (22,8) holds at most 30 (guess: a death's continue lets the
+  weak saves in). Probe from the 16 seeds, 800-step tries: 88% die from 112-199 energy; 3.8% reach (22,8) with no
+  energy lost (179 energy, 6 missiles); 0 of 960 reach (22,7). The seed room is platforms over an acid floor with
+  flying enemies: random play falls in and dies. So the open stretch is (22,9)-(22,11) -> (22,8) -> (22,7), before the
+  route to the door even starts; no hold addresses it. What refills saves to 199 there was not found (121 of the 151
+  such saves hold one tank). Both holds dropped (ACK).
