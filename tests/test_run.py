@@ -145,25 +145,63 @@ def test_a_restart_after_a_stop_for_memory_starts_tight(started):
     """The restart forgot tight: its first chunk ran beside a chain step again, both rebuilt from the same facts, a
     higher peak than the tight cycle that had just stopped the run."""
     status, tight, state = started()
-    assert (status, tight) == (run.MEMORY_STOP, False) and state["tight"] and state["stopped_for_memory"]
+    assert (status, tight) == (run.MEMORY_STOP, False) and state["tight"] and state["memory_stop_chunk"] == -1
     assert started()[1]
 
 
-def test_a_second_stop_for_memory_within_a_cycle_of_the_restart_ends_the_run(started):
-    """Memory that grows with the facts is back after every rebuild: stop, restart, a cycle, stop, about three starts an
+def test_a_start_that_is_tight_from_its_state_says_so_and_how_to_clear_it(started, tmp_path, capsys):
+    """Tight stays for good in state.json and nothing told the operator: steps after their chunks with no reason in sight."""
+    started()
+    assert "tight" not in capsys.readouterr().out
+    assert started()[1]
+    said = capsys.readouterr().out
+    assert "memory tight" in said and "test-run/state.json" in said and "larger memory cap" in said, said
+
+
+def test_a_larger_memory_cap_than_at_the_stop_clears_tight(started, tmp_path, capsys):
+    assert started()[2]["tight_cap"] == 44 * 10**9
+    scope(tmp_path, 64)
+    assert not started()[1] and "no longer tight" in capsys.readouterr().out
+    scope(tmp_path, 44)  # the stop under 64 GB noted its own cap: 44 is no larger
+    assert started()[1]
+    state_path = tmp_path / "test-run" / "state.json"
+    state_path.write_text(json.dumps({"generation": 0, "tight": True}))  # noted before caps were: nothing to compare
+    assert started()[1]
+
+
+def test_a_second_stop_for_memory_within_a_chunk_of_the_last_ends_the_run(started):
+    """Memory that grows with the facts is back after every rebuild: stop, restart, a chunk, stop, about three starts an
     hour, under the supervisor's limit for ever."""
     assert started()[0] == run.MEMORY_STOP
     assert started()[0] == run.MEMORY_STUCK and run.MEMORY_STUCK not in (0, run.ALREADY_RUNNING, run.MEMORY_STOP)
     assert "exit" in supervised(run.MEMORY_STUCK) and "restarting" not in supervised(run.MEMORY_STUCK)
-    assert run.memory_stop_status(True, 1) == run.MEMORY_STUCK
-    assert run.memory_stop_status(True, 2) == run.memory_stop_status(False, 0) == run.MEMORY_STOP
 
 
-def test_a_crash_between_two_stops_for_memory_is_no_second_stop(started, tmp_path):
+def test_stuck_counts_main_chunks_whatever_ran_around_them():
+    """Counted in cycles of the restarted process (at most one: stuck), a restart whose first cycle was a chain step on
+    its own and its second the chunk stopped "after two cycles": restarted for ever, a step and a chunk each time.
+    Chunks are numbered two per main chunk, the odd one its chain step or focused chunk (run.run)."""
+    assert run.memory_stop_status(None, 40) == run.MEMORY_STOP  # the run's first stop for memory
+    assert run.memory_stop_status(4, 4) == run.memory_stop_status(4, 5) == run.MEMORY_STUCK  # nothing, or a step
+    assert run.memory_stop_status(4, 6) == run.MEMORY_STUCK  # stopped after a chunk: then a step, a chunk
+    assert run.memory_stop_status(5, 7) == run.MEMORY_STUCK  # stopped after a step: then a chunk, a step
+    assert run.memory_stop_status(4, 7) == run.MEMORY_STUCK  # a step, a chunk, a step
+    assert run.memory_stop_status(4, 8) == run.memory_stop_status(5, 8) == run.MEMORY_STOP  # two chunks
+
+
+def test_chunks_since_the_last_stop_for_memory_count_across_a_crash(started):
+    """The count is of the run's facts, not of one process: a crash and restart between two stops neither hides the
+    first stop nor loses the chunks before the crash."""
+    def chunk_written(chunk):
+        with run.connect() as connection:
+            facts.append(connection, "tries", {"run": [1], "try": [chunk], "chunk": [chunk]})
     assert started()[0] == run.MEMORY_STOP
-    state_path = tmp_path / "test-run" / "state.json"
-    run.noted(json.loads(state_path.read_text()), state_path, stopped_for_memory=False)  # what a start that crashes in its first cycle leaves
-    assert started()[0] == run.MEMORY_STOP
+    chunk_written(0)  # a start that crashed after its first chunk
+    assert started()[0] == run.MEMORY_STUCK
+    chunk_written(2)  # ... a crash ...
+    chunk_written(4)
+    status, _, state = started()
+    assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 4
 
 
 def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkeypatch):

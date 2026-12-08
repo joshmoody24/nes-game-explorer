@@ -26,14 +26,13 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     game             the game module whose profile the run uses (game.py; default "metroid")
 Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
 STOP_SHARE of the scope's memory cap the run stops there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
-rebuilt from the facts). Stopped so again within a cycle of that restart, it ends for good (exit MEMORY_STUCK).
-The run's own state (the stall generation, its facts run id, tight memory, a stop for memory) is kept in
-runs/<name>/state.json. All its chunks
+rebuilt from the facts). Stopped so again within a main chunk of its last such stop, it ends for good (exit MEMORY_STUCK).
+The run's own state (the stall generation, its facts run id, tight memory and the cap it was tight under, the chunk
+of its last stop for memory) is kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN, fNN) only keeps small files (metrics, the furthest save, the goal's steps).
 """
 import fcntl
-import itertools
 import json
 import os
 import shutil
@@ -61,7 +60,7 @@ WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it: as 0, a stop on a projection ended the run for good)
-MEMORY_STUCK = 5  # exit status of a stop for memory right after a restart from one (tools/supervise gives up: restarts would stop the same way for ever)
+MEMORY_STUCK = 5  # exit status of a stop for memory within a main chunk of the last one (tools/supervise gives up: restarts would stop the same way for ever)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 
@@ -384,11 +383,28 @@ def over_memory(sha, watch, cycle=None):
     return coming > watch.stop_gb
 
 
-def memory_stop_status(after_memory_stop, cycles):
-    """The exit status of a stop for memory after this process finished so many cycles. Restarted from a stop for memory
-    (after_memory_stop) and stopped again within a cycle, the run is stuck: memory that grows with the facts comes back
-    with every rebuild, and three restarts an hour never reach tools/supervise's limit."""
-    return MEMORY_STUCK if after_memory_stop and cycles <= 1 else MEMORY_STOP
+def memory_stop_status(last_stop_chunk, chunk):
+    """The exit status of a stop for memory with the run's facts written up to chunk, its last such stop at
+    last_stop_chunk (None: its first). At most one main chunk on, the run is stuck: memory that grows with the facts
+    comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit. Main chunks, by
+    their numbers (two chunk numbers each: run): counted in a process's cycles, a chain step run first hid the stop."""
+    return MEMORY_STUCK if last_stop_chunk is not None and chunk // 2 - last_stop_chunk // 2 <= 1 else MEMORY_STOP
+
+
+def starts_tight(name, state, cap):
+    """Whether the run starts with its memory tight, as its state.json has it from an earlier start, and a line for the
+    operator (tight is for good, and nothing else says why steps no longer run beside chunks). Not under a larger
+    memory cap than the one it was tight under."""
+    if not state.get("tight"):
+        return False
+    tight_cap = state.get("tight_cap")
+    if cap and tight_cap and cap > tight_cap:
+        print(f"memory no longer tight: the scope's cap is {cap / 1e9:.0f} GB, above the {tight_cap / 1e9:.0f} GB it was tight under", flush=True)
+        return False
+    print(f"starting with memory tight, as noted in {RUNS / name / 'state.json'}: chain steps run after their chunks, not beside them. "
+          f"To run them side by side again, start under a larger memory cap{f' than {tight_cap / 1e9:.0f} GB' if tight_cap else ''}, "
+          f"or stop the run and remove \"tight\" from that file", flush=True)
+    return True
 
 
 def noted(state, state_path, **changes):
@@ -424,7 +440,6 @@ def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
     run_id = facts_run(name, state, state_path)
-    after_memory_stop = state.get("stopped_for_memory", False)
     previous_found = None
     settings = settings_of(name)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
@@ -435,12 +450,15 @@ def run(name):
     if game_beaten(run_id):
         print("the game was already beaten: the run is over", flush=True)
         return
-    watch = MemoryWatch(own_cgroup(), state.get("tight", False))
+    cgroup = own_cgroup()
+    watch = MemoryWatch(cgroup, starts_tight(name, state, memory_cap(cgroup)))
+    if watch.tight != state.get("tight", False):
+        noted(state, state_path, tight=watch.tight)
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
     cycle = None  # what ran since the last boundary
     watch.start()
     spelled = spelling_started(run_id)
-    for cycles in itertools.count():  # the cycles this process finished
+    while True:
         settings = settings_of(name)
         if warning := spelling_warning(spelled, settings):
             print(warning, flush=True)
@@ -451,20 +469,21 @@ def run(name):
         if over or watch.tight != state.get("tight", False):
             # A restart starts tight: its first chunk beside a step, rebuilt from the same facts, would peak above the
             # tight cycle that stopped the run.
-            noted(state, state_path, tight=True, stopped_for_memory=over)
+            noted(state, state_path, tight=True, tight_cap=memory_cap(watch.cgroup))
         if over:
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
             print(f"STOPPED: the scope's memory went or would go over {watch.stop_gb:.1f} GB in a chunk or step; a restart rebuilds its explorers from the facts", flush=True)
-            if (status := memory_stop_status(after_memory_stop, cycles)) == MEMORY_STUCK:
-                print(f"STUCK: stopped for memory again {cycles} cycle(s) after the restart from the last stop for memory, so a restart "
-                      f"would stop the same way: not restarting. Raise the scope's memory cap or lower the saves the run keeps.", flush=True)
+            last_stop_chunk, chunk = state.get("memory_stop_chunk"), chunks_done(run_id)
+            noted(state, state_path, memory_stop_chunk=chunk)
+            if (status := memory_stop_status(last_stop_chunk, chunk)) == MEMORY_STUCK:
+                print(f"STUCK: stopped for memory again at chunk {chunk}, at most one main chunk after the last such stop (at chunk "
+                      f"{last_stop_chunk}), so a restart would stop the same way: not restarting. Raise the scope's memory cap or "
+                      f"lower the saves the run keeps.", flush=True)
             sys.exit(status)
         if client(code) != SOURCE:
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py or served.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
-        if state.get("stopped_for_memory"):
-            noted(state, state_path, stopped_for_memory=False)  # a crash from here on is no stop for memory
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
         number, focused = divmod(chunk, 2)
