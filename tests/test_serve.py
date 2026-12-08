@@ -81,7 +81,9 @@ def test_a_served_archive_is_the_one_the_facts_rebuild_chunk_after_chunk(explore
                 # ... and one under an older hoard list than the run's latest (a step that read the list before the
                 # chunk beside it relearned, here dropping a byte): numbered after, carried up to the latest like the rest.
                 latest, listed = facts.latest_hoarding(connection, 1)
-                connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, ?, 0, ?)", (latest + 1, listed.rsplit(",", 1)[0]))
+                dropped = listed.rsplit(",", 1)[0]
+                go_explore.adopt_hoarded(explorer.archive, dropped, explorer.settings, explorer.emulator)  # the served archive relearned
+                connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, ?, 0, ?)", (latest + 1, dropped))
                 older = connection.execute("SELECT max(row) FROM saves WHERE run = 1 AND hoarding = ?", (latest,)).fetchone()[0]
                 join(connection, older, ("scroll", 78, 78, 0, 0))
                 # ... and, as a chain step beside the chunk merges, the run's tally and an anchor.
