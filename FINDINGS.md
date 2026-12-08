@@ -4354,3 +4354,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   fresh archive seeded from the richest live saves near a poor frontier, keeping saves not much poorer than their
   parent in whatever pickups give; the hold is only its keep-rule half with a hand-set number; the trip (where from,
   where to, fresh attention) is the general part and covers missiles, Kraid health and Norfair alike.
+
+- **chain-v4 moved to d8a456d (Dec 8, 11:43 MST unit clock): the possessions flags and one test fix.** possessions-v2
+  44844ae plus a11ece7. `--possessions` (temporary, off by default) drops the game's pickup log from item sets;
+  `--doubling` (separate, off, only with `--possessions`) spells step counters on a doubling scale. Both are fixed
+  when a run starts and read from the run's settings in the facts (`facts.started_with`); a run without settings (a
+  chain archive, a snapshot) follows its parent; a bench fork writes and uses its own; if settings.json later
+  disagrees, run.py warns every cycle that the change is ignored. The test fix: `test_chain.py`'s hold test now
+  walks up to the lineage's floors row (it failed 3 of 37 standalone runs when a grandchild of a save kept below the
+  floor past a door landed in another room). Full suite on the unit: 229 passed, 17 xfailed; refcheck unchanged with
+  the flags off. Not yet measured live: the log rule's gain past bombs (offline: 18% of tries on gen17), and doubling
+  at all.
