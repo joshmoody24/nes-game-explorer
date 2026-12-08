@@ -257,3 +257,14 @@ def test_a_settings_file_that_changes_how_places_are_spelled_is_refused_out_loud
     for flags, named in ((["--possessions", "--doubling"], "--doubling"), ([], "--possessions"), (["--doubling"], "--possessions, --doubling")):
         warning = run.spelling_warning(started, {"flags": flags})
         assert warning.startswith("WARNING") and named in warning and "started" in warning, warning
+
+
+def test_a_stall_is_two_declines_in_a_row_or_a_chunk_that_found_nothing():
+    """Any chunk finding fewer than the one before was a stall: with counts of 60-120K that is mostly noise, and each
+    one moved the run a generation on. found: the counts since the last stall, oldest first."""
+    assert run.stalled([0]) and run.stalled([90_000, 0])  # nothing found: at once
+    assert not run.stalled([90_000]) and not run.stalled([90_000, 80_000])  # one decline
+    assert run.stalled([90_000, 80_000, 70_000])
+    assert not run.stalled([90_000, 80_000, 85_000]) and not run.stalled([70_000, 90_000, 80_000])
+    assert not run.stalled([80_000, 80_000, 70_000])  # level, then one decline
+    assert run.stalled([60_000, 90_000, 80_000, 70_000])

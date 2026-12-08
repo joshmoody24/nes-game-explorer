@@ -387,6 +387,12 @@ def over_memory(sha, watch, cycle=None):
     return coming > watch.stop_gb
 
 
+def stalled(found):
+    """Whether the run's discoveries stall: its last chunk found nothing, or fewer than the one before, which found
+    fewer than the one before it (one decline is mostly noise). found: each chunk's count since the last stall, oldest first."""
+    return found[-1] == 0 or (len(found) >= 3 and found[-1] < found[-2] < found[-3])
+
+
 def memory_stop_status(last_stop_chunk, chunk):
     """The exit status of a stop for memory with the run's facts written up to chunk, its last such stop at
     last_stop_chunk (None: its first). At most one main chunk on, the run is stuck: memory that grows with the facts
@@ -444,7 +450,7 @@ def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
     run_id = facts_run(name, state, state_path)
-    previous_found = None
+    found_since_stall = []
     settings = settings_of(name)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
@@ -523,18 +529,20 @@ def run(name):
             continue
         count_records = settings.get("count_records", False)
         found = len(discoveries(run_id, count_records, [chunk]) - discoveries(run_id, count_records, range(chunk)))
-        stalled = found == 0 or (previous_found is not None and found < previous_found)
+        found_since_stall = [*found_since_stall[-2:], found]
+        stall = stalled(found_since_stall)
         print(f"[{sha}] chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
-              f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stalled else ''} | "
+              f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stall else ''} | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')} | "
               f"pools {metrics.get('pools (tries, new places)')}", flush=True)
         report(code, name)
         # Age is counted in discoveries: a chunk that found nothing gives nothing new to turn to (ageing anyway narrowed
-        # attention to the last few saves); one that found less than the one before turns attention to what's newest.
-        if stalled and found and settings.get("fade_power"):
+        # attention to the last few saves); two that each found less than the one before turn attention to what's newest.
+        if stall and found and settings.get("fade_power"):
             noted(state, state_path, generation=state["generation"] + 1)
             print(f"  generation {state['generation']}", flush=True)
-        previous_found = None if stalled else found
+        if stall:
+            found_since_stall = []
         if beside:
             stepped_beside = chunk + 1  # with nothing to step it wrote no row: its slot isn't run again on its own
             if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
