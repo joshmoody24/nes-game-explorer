@@ -277,6 +277,7 @@ def adopt_anchors(connection, run, sources, frames):
 
 
 ARCHIVE_FRAMES_PER_SECOND = 10_000  # per worker on a busy machine: the archive's time limit is a few times its frames'
+WORKERS = 16  # the archive's, unless the settings' chain_workers says
 
 
 class Step:
@@ -290,7 +291,7 @@ class Step:
         self.start_state = (self.code / settings["start_state"]).read_bytes()
         self.hoarding_id, self.listed = facts.latest_hoarding(connection, run)
         self.frames = float(settings.get("chain_step_frames", 96e6))
-        self.workers = int(settings.get("chain_workers", 16))
+        self.workers = int(settings.get("chain_workers", WORKERS))
         self.keep_saves = int(settings.get("chain_keep_saves", 100_000))
         self.patience = int(settings.get("chain_patience", GAME.patience))
         self.crashed_before = self.code / "runs" / f"{folder}.crashed"  # beside the step's folder, which a new try clears

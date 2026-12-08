@@ -1,6 +1,7 @@
 """run.py's memory guard: limits that follow the scope's cap, a next peak projected from cycles of one kind, tight
 memory that stays tight (across restarts too), and a stop tools/supervise restarts unless restarts can't help."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -43,9 +44,11 @@ def test_the_scopes_own_memory_is_read_and_its_peak_starts_again_at_each_boundar
 
 def test_the_limits_are_shares_of_the_scopes_cap(tmp_path):
     """Fixed at 40 and 30 GB, a scope capped under 44 GB was killed by the kernel before the clean stop could fire."""
+    capped = (Path(run.__file__).with_name("tools") / "capped").read_text()
+    memory_high_share = float(re.search(r"high=.*\$1 \* ([0-9.]+)", capped).group(1))
     for cap in (44, 24, 12):
         watch = run.MemoryWatch(scope(tmp_path, cap))
-        assert watch.beside_gb < watch.stop_gb < 0.92 * cap  # under tools/capped's MemoryHigh
+        assert watch.beside_gb < watch.stop_gb < memory_high_share * cap
         assert watch.stop_gb == pytest.approx(run.STOP_SHARE * cap) and watch.beside_gb == pytest.approx(run.BESIDE_SHARE * cap)
     (tmp_path / "memory.max").write_text("max\n")
     assert run.MemoryWatch(tmp_path).stop_gb == float("inf")  # uncapped: run.py refuses to start there (unsafe_scope)

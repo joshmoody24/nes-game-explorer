@@ -16,7 +16,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
                      while a chain is live (chain.py, after the run picks something up), its step runs beside each chunk
                      instead, merging into the run once the chunk's facts are written
     chain_step_frames  frames per chain step: its archive resumed for this many (default 96e6)
-    chain_workers    the chain archive's workers (default 16): with the chunk's, at most the machine's cores
+    chain_workers    the chain archive's workers (default: chain.WORKERS): with the chunk's, at most the machine's cores
     chain_keep_saves the chain archive's saves keeping their states at each resume (go_explore --keep-saves; default 100000)
     chain_patience   quiet chain steps in a row (fewer than the game profile's quiet_rooms rooms new to its archive) that end the chain (default 3)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
@@ -50,7 +50,7 @@ import served
 RUNS = Path("runs").resolve()
 # Shares of the scope's memory cap (memory_cap) its own memory (anon + shmem, chunks and chain steps included) may reach:
 # fixed at 40 and 30 GB, a scope capped under 44 GB was killed by the kernel before the clean stop could fire.
-STOP_SHARE = 0.9  # stop at a boundary past it: under tools/capped's MemoryHigh (0.92), where the kernel starts to squeeze
+STOP_SHARE = 0.9  # stop at a boundary past it: under tools/capped's MemoryHigh, where the kernel starts to squeeze
 BESIDE_SHARE = 0.68  # past this (the next cycle's peak) chain steps run after their chunks instead of beside them
 MEMORY_SAMPLE_SECONDS = 10
 # What ran between two boundaries. Their peaks differ by kind (two explorers working at once, or one beside the other
@@ -168,10 +168,11 @@ def chain_step(code, name, run_id, chunk, folder, generation):
 
 def check_workers(settings, cgroup):
     """The chunk's and the chain step's workers run at once: together they must fit the cores this run may use."""
+    from chain import WORKERS as CHAIN_WORKERS
     from go_explore import WORKERS
     flags = settings["flags"]
     main = int(flags[flags.index("--workers") + 1]) if "--workers" in flags else WORKERS
-    chain = int(settings.get("chain_workers", 16))
+    chain = int(settings.get("chain_workers", CHAIN_WORKERS))
     if main + chain > (cores := usable_cores(cgroup)):
         sys.exit(f"the chunk's {main} workers and the chain's {chain} run side by side: over the {cores} cores this run may use; "
                  f"lower --workers or chain_workers in the settings")
