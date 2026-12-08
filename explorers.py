@@ -6,6 +6,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 (shared_places) and are sent what follows.
 """
 
+import atexit
 import dataclasses
 from collections import deque
 import json
@@ -772,6 +773,7 @@ class Explorers:
         self.count = count
         self.keep_more = settings.keep_more
         shared_places.remove_orphans(SNAPSHOTS)
+        atexit.register(self._remove_snapshots)  # /dev/shm is memory: an explorer stopped mid-chunk mustn't leave them
         self._snapshots, self._stale, self._unshared = {}, True, [False] * count  # snapshot number -> path
         # Per worker: the snapshot it holds, and the one it will hold after each task it was sent. A snapshot goes once
         # every worker holds a newer one: a worker still starting up may not have opened the one before.
@@ -829,5 +831,9 @@ class Explorers:
             process.terminate()
         for process in self._processes:
             process.join()
+        self._remove_snapshots()
+
+    def _remove_snapshots(self):
         for path in self._snapshots.values():
             shared_places.remove(path)
+        self._snapshots.clear()

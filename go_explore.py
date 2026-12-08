@@ -27,6 +27,7 @@ from journal import Journal
 from routes import ROOT, Routes, from_paths as routes_from_paths
 import json
 import shutil
+import signal
 import sqlite3
 import sys
 import time
@@ -1469,6 +1470,8 @@ def resident_gigabytes():
 
 
 def main():
+    # Stopped (run.py's leftovers, a run's end): exit as on an error, so exit handlers remove the workers' snapshots.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     args, settings = parse_arguments()
     if args.serve and (args.fork or args.stop_new_rooms or not args.run_id and not args.resume):
         raise SystemExit("--serve is for a run's chunks (--run-id or --resume), not forks")
