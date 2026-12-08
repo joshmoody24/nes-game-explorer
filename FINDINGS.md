@@ -3794,3 +3794,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
     pooled per place rather than per save (the statistical bisimulation of Dec 4, which tied dead reckoning at room
     level). Where graph identity could still pay: long runs where dead reckoning does drift (gen9's respawn copies) -
     test there before building anything.
+
+- **Audit (Dec 7, ~23:00 MST; before gen17).** (1) run.py's new memory stop (long-lived cc08390, `MemoryWatch.next_peak`)
+  counts the start-up reading as growth, so a restart whose first cycle peaks above ~20 GB would print STOPPED, exit 0
+  and look finished. Power-on starts are fine; a late restart is not. Acting: fix + unit test before gen17. (2) "Tight"
+  mode frees little now that `served.stop` is gone, and a restart forgets it. Acting: check at the first restart, not
+  before launch. (3) Rebuild mismatch suspects passed to the fix-rebuild agent: the test compares a live archive (never
+  projected) with a rebuild projected onto the final item list; `compacted` folds in dict order, the rebuild in row
+  order; `item_list` differs when `facts.tally` is None. (4) The crash test's rebuild check is skipped silently when a
+  write lands between compaction and kill, and compares counts only. Acting: make the skip visible, compare rows.
+  (5) Unusual-rooms race: plain and deep arms are comparable across the mid-race commits; the unusual arm's seed 1 ran
+  before 4a5c87c and that fix was designed from it, so it is rerun or dropped. The race does not test a power-on run
+  (there the "most unusual room so far" is an ordinary room); a short power-on probe is needed before any merge. The
+  branch sits on 02ff1d2 without the item-set fixes. (6) Mainline still has no periodic review, unusual+pushable or
+  give-up/come-back: gen17 tests speed + item sets only. Metroid-tuned literals on the pushable branch only
+  (`DEPTH = 20`, `FIRST_ARMS = ("B",)`, palette offset in `sprite_looks`) must move before a merge.
+  Results so far only in commits, recorded here: side by side 224K vs 104K frames/s on an idle unit (2.2x); a worker's
+  added visits cost under 400 bytes each (was 816); peak of all processes 11.6 GB on a 440K-row archive; with no depth
+  filter, missiles split Kraid's screen into many counter places (4a5c87c); `test_a_chunk_is_rebuilt_exactly` fails
+  about 2 runs in 4 at 18aa052 (compaction 3,032 saves vs rebuild 3,033), fix in progress on `fix-rebuild`.
