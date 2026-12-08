@@ -43,7 +43,10 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   8f39d13).** From power-on, 8 seeds per arm, 10M frames: first room past the Morph Ball passage 8/8 (median 2.8M)
   vs plain 4/8 (p < 0.001); rooms by 10M median 14 vs 11 (p = 0.011). The per-pickup chain layer version also helps
   (7/8, p = 0.019) but later. Josh's day-one idea ("a new upgrade makes the whole map new"), which had quietly lapsed
-  when one shared chain archive replaced layers. FINDINGS "Recontextualization race, power-on".
+  when one shared chain archive replaced layers. FINDINGS "Recontextualization race, power-on". **Caveat (same night):** that race used run.py with 30 s
+  chunks, where 4 plain runs stayed stuck in the start corridor; as single 50M-frame go_explore runs (4 seeds) plain
+  passes the ball passage as fast (median 0.8M both) and missiles came 1/4 vs 1/4. So the gain is real in the chunked
+  setup but not yet shown in single runs (FINDINGS "Item sets by default").
 
 ## Game progress
 
