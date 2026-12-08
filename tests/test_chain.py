@@ -163,10 +163,16 @@ def test_a_chain_steps_folder_starts_empty(monkeypatch, tmp_path):
     (tmp_path / "r" / "s01").mkdir(parents=True)
     (tmp_path / "r" / "s01" / "goal.steps").write_bytes(b"\x01")
 
-    def fake_step(command, **_):
-        (tmp_path / "r" / "s01").mkdir(parents=True, exist_ok=True)
-        (tmp_path / "r" / "s01" / "step.json").write_text("null")
-    monkeypatch.setattr(run_py.subprocess, "run", fake_step)
+    class FakeStep:
+        stdin = None
+
+        def __init__(self, command, **_):
+            pass
+
+        def wait(self):
+            (tmp_path / "r" / "s01").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "r" / "s01" / "step.json").write_text("null")
+    monkeypatch.setattr(run_py.subprocess, "Popen", FakeStep)
     assert run_py.chain_step(tmp_path, "r", 1, 3, "r/s01", 0) is None
     assert not run_py.passed_goal("r/s01")
 

@@ -254,8 +254,9 @@ ARCHIVE_FRAMES_PER_SECOND = 10_000  # per worker on a busy machine: the archive'
 class Step:
     """One chain step of a run: seeds the archive, resumes it, merges what it found back into the run."""
 
-    def __init__(self, connection, run, chunk, settings, code, folder, generation):
+    def __init__(self, connection, run, chunk, settings, code, folder, generation, merge_when=lambda: None):
         self.connection, self.run, self.chunk, self.settings, self.code = connection, run, chunk, settings, Path(code)
+        self.merge_when = merge_when  # returns once the step may merge into the run (beside a chunk: once it wrote)
         self.folder, self.generation = folder, generation
         self.buttons = actions(True)
         self.start_state = (self.code / settings["start_state"]).read_bytes()
@@ -408,6 +409,7 @@ class Step:
                 c.execute("DELETE FROM anchors WHERE run = ? AND at_frames > ?", (archive, frames_before))
             return self.crashed(state, archive, hold, list(seeds), scanned_before)  # the adopted go in again with the retry
         self.crashed_before.unlink(missing_ok=True)
+        self.merge_when()
         frames = json.loads(facts.run_row(c, archive)["outcome"])["chunk frames"]
         frames_at_end = facts.frames_so_far(c, self.run) + frames
         found_from = first_new + len(seed_rows)
@@ -472,7 +474,7 @@ class Step:
         return {"step": state.step, "archive": archive, "crashed twice": True}
 
 
-def step(connection, run, chunk, settings, code, folder, generation):
+def step(connection, run, chunk, settings, code, folder, generation, merge_when=lambda: None):
     """A chain step if the chain is live and some pickup gave ammo: its summary, or None (a focused chunk instead).
     Without ammo a step is plain exploration at a chain's price: gen14's step 0 cost 96M frames for 0 rooms."""
     judge(connection, run)
@@ -480,12 +482,19 @@ def step(connection, run, chunk, settings, code, folder, generation):
     haul = carried(connection, run)
     if state is None or not haul:
         return None
-    return Step(connection, run, chunk, settings, code, folder, generation)(state, haul)
+    return Step(connection, run, chunk, settings, code, folder, generation, merge_when)(state, haul)
+
+
+def when_told():
+    """Beside a chunk (run.py): waits for run.py's word that the chunk's facts are written. run.py gone, the step goes
+    without merging (the run's next start redoes it)."""
+    if not sys.stdin.readline():
+        sys.exit("run.py is gone before the chunk beside this step finished: not merging")
 
 
 if __name__ == "__main__":
     name, run_id, chunk, folder, generation = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5])
     settings = json.loads((Path("runs") / name / "settings.json").read_text())
-    summary = step(facts.connect(), run_id, chunk, settings, Path.cwd(), folder, generation)
+    summary = step(facts.connect(), run_id, chunk, settings, Path.cwd(), folder, generation, when_told if "--beside" in sys.argv else lambda: None)
     (Path("runs") / folder).mkdir(parents=True, exist_ok=True)
     (Path("runs") / folder / "step.json").write_text(json.dumps(summary, default=float) + "\n")

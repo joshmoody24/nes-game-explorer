@@ -94,6 +94,9 @@ def serve(name, take):
             with connection:
                 connection.settimeout(None)
                 order = json.loads(connection.makefile().readline())
+                if order.get("stop"):
+                    connection.sendall(b'{"ok": true}\n')
+                    return
                 if order["identity"] != mine:
                     print(f"served {name}: an order not mine, quitting so a new explorer takes it\n  order's: {order['identity']}\n  mine:    {mine}",
                           file=sys.stderr, flush=True)
@@ -108,6 +111,17 @@ def serve(name, take):
                         connection.sendall(b'{"ok": false}\n')
                         raise
                 connection.sendall(b'{"ok": true}\n')
+
+
+def stop(name):
+    """Ends the server called name, if one is up: its archive goes, and its next order resumes from the facts."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        try:
+            connection.connect(address(name))
+        except (ConnectionRefusedError, FileNotFoundError):
+            return False
+        connection.sendall(b'{"stop": true}\n')
+        return bool(connection.makefile().readline())
 
 
 def _alive(pid):
