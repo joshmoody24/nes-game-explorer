@@ -230,7 +230,6 @@ def played(seed, database, monkeypatch, visits, possessions=False):
                 hoarding, listed = facts.latest_hoarding(connection, 1)
                 source = int(rng.choice([row for row, active in zip(served.rows, served.active) if active]))
                 kind = JOINS[(seed + sum(step.startswith("join") for step in steps)) % len(JOINS)]  # each kind in turn: every seed set makes them all
-                nothing = (0.0,) * len(hoard.entries(listed))
                 older = connection.execute("SELECT max(row) FROM saves JOIN states USING (run, row) WHERE run = 1 AND hoarding < ?", (hoarding,)).fetchone()[0]
                 possible = {"a known place": bool(served.known), "an older hoard list": older is not None}.get(kind, True)
                 steps[-1] += f" ({kind})" if possible else f" (nothing: no {kind.split(' ', 1)[1]})"
@@ -243,7 +242,11 @@ def played(seed, database, monkeypatch, visits, possessions=False):
                         join(connection, source)
                     elif kind == "a known place":
                         known = list(served.known)
-                        join(connection, source, known[int(rng.integers(0, len(known)))], (hoard.supplies_blob(nothing, listed), hoarding))
+                        # Stored as its state holds them: stored zeros made the live archive (which reads the state when a
+                        # byte joins the hoard list) and a rebuild (which reads the stored ones) differ, at seed 89.
+                        state = states.unpack(connection.execute("SELECT state FROM states WHERE run = 1 AND row = ?", (source,)).fetchone()[0])
+                        held = supplies(game.memory(state), Settings(keep_more=listed))
+                        join(connection, source, known[int(rng.integers(0, len(known)))], (hoard.supplies_blob(held, listed), hoarding))
                     elif kind == "an older hoard list":
                         join(connection, older, ("scroll", 8, 8, 88, int(rng.integers(0, 99))))
             elif steps[-1] == "restart":
@@ -291,17 +294,13 @@ def test_the_seeds_make_every_kind_of_join():
     assert min(seeds_making.values()) >= SEEDS_PER_JOIN, f"seeds making each join, of {len(SEEDS)}: {seeds_making}"
 
 
-KNOWN_PLACE_JOIN = ("not from --possessions (seed 89 fails the same way without it): after a join at a known place, one row's supplies differ. Suspected, not "
-                    "confirmed: that join stores supplies its state doesn't hold, and after a hoard list change the live archive reads the state, a rebuild the stored ones")
-
-
-@pytest.mark.parametrize("seed", [pytest.param(seed, marks=pytest.mark.xfail(reason=KNOWN_PLACE_JOIN, strict=True)) if seed == 6 else seed for seed in SEEDS])
+@pytest.mark.parametrize("seed", SEEDS)
 def test_the_served_archive_is_the_one_the_facts_rebuild_with_possessions(seed, tmp_path, monkeypatch):
     played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False, possessions=True)
 
 
 def test_the_seeds_make_logs_that_leave_and_counters():
-    if set(left_and_counters) != set(SEEDS) - {6}:
+    if set(left_and_counters) != set(SEEDS):
         pytest.skip("needs every seed of the test above")
     left, counters = (sum(bool(found[k]) for found in left_and_counters.values()) for k in (0, 1))
     assert min(left, counters) >= len(SEEDS) // 2, f"of {len(SEEDS)} seeds: a log left the item list after places were spelled with it in {left}, a counter in {counters}"
