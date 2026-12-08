@@ -4056,3 +4056,24 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   and passes Kraid (96 only on his screen and the next): the best fit, and generic: unusual = a depth no other room
   shares. Its hole: the first one or two 254-HP rooms pass until a third turns up. Kraid's numbers are from the earlier
   Kraid-save probes, not gen17. Not built; a design for Josh to weigh.
+
+- **Audit (Dec 8, ~05:00 MST by the unit's clock; gen17 at chunk 13).** Correction first: my stamps on the last five
+  entries ran about 80 minutes ahead of the unit's clock, and "gen17 ~220 rooms vs gen16 ~290" mixed two measures: 290
+  was gen16's dead-reckoned `rooms held`; on that measure gen17 is 273 and rising (257, 269, 270, 273). In real map
+  rooms gen17 has 221 (its chain 201) against gen16's chain 233 at step 13 and 240 at the end: slightly behind, not
+  collapsed. (1) gen17 is not broken; it is at the old Kraid-door wall, arriving nearly dead (~75% sure): 472 saves at
+  the door cell (2,29,9) since cycle 11 with energy 0 / 5 / 10 (min / median / max); the chain's 117 saves there hold
+  2 tanks and at most 10 energy; no save in Kraid's room; tries from that row are 0.6% of the last 150K and 50-70% of
+  them die. Same wall as Dec 1 and gen16. Acting: an offline diagnosis of why saves reach the door empty (below).
+  (2) No save holds all the gear: gear byte values in the last 150K tries are 16, 17 (bombs), 20 (Long Beam, no
+  bombs), 145 (bombs + Ice Beam, no Long Beam); the only 2-tank set has neither beam; the items line is a union over
+  lineages. Sets without bombs take 36% of main tries (41% in the chain) for 21% of new places; possessions will not
+  fold those. (3) The "stall" flag is noise: run.py flags any chunk that finds fewer than the one before (5 of 13
+  chunks) and each bumps the generation. (4) Memory: +1.2 GB per cycle; main explorer 6.7 GB at 600K saves, chain
+  explorer 5.7 GB at 150K, so it does not scale with live saves; suspects `folded`, routes, looks/anchors (72K ->
+  112K). Tight mode in 3-4 cycles, stop near cycle 26; the supervisor restarts it. To do: print their lengths at idle.
+  (5) Keep gen17 running; the possessions flag frees tries but the wall is arrival health. Stop gen17 if rooms are
+  flat for 3 cycles. (6) Before using the doubling rule: it spells 15 missiles as 10 and the main set at Kraid's door
+  is (bombs, 15 missiles): check the "6 cells at risk" are not door cells. (7) Drift: three entries designed a Kraid
+  detector while no gen17 save is in his room, with thresholds picked knowing Kraid is 96 HP; nothing recent works on
+  arriving healthy, which is the wall. Accepted: the detector work is parked until the arrival wall moves.
