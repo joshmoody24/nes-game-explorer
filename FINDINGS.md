@@ -4044,3 +4044,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   at a known place), outside the 20 seeds mainline runs; cause being checked. Decision: gen17 keeps running (20% of
   tries is not worth losing its progress, and its plateau is the informative result); the flag goes on for the next
   fresh full run once the chain test passes.
+
+- **The depth-254 class is real enemies with 254 HP (Dec 8, ~06:20 MST; depth-outlier 2724d43, `checks/depth_look.py`;
+  screenshots on the unit under /tmp/depth-outlier-data/shots).** In 5 of 7 rooms a small armoured flyer is on screen
+  (read as a Ripper). The byte starts at 254, drops exactly 1 per hit (at most 13 in a 150-step probe), holds still
+  when idle, and its slot looks like any live enemy's. Rules tried against the 254 class / the 10-16 HP enemies /
+  Kraid (96): "starts near the byte's maximum" catches 6 of 7 but is a magic number; "share of the counter one probe
+  can push" 1-5% / 19-56% / 2-14%: overlaps Kraid, a knife edge (so the "too deep for now, come back stronger" ranking
+  would also put Kraid off); "never ends lower after a visit" separates nothing (all reset off screen); "the same
+  depth seen in 3+ rooms is common, not unusual" rejects the 254 class (7 rooms) and the 14-16 HP enemies (9+ rooms)
+  and passes Kraid (96 only on his screen and the next): the best fit, and generic: unusual = a depth no other room
+  shares. Its hole: the first one or two 254-HP rooms pass until a third turns up. Kraid's numbers are from the earlier
+  Kraid-save probes, not gen17. Not built; a design for Josh to weigh.
