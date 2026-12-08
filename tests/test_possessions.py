@@ -145,7 +145,15 @@ def test_one_value_or_bits_of_one_byte_split_as_before():
     assert hoard.counter_step({MORPH, MORPH | BOMBS}) == 0  # the naive rule (any two values) made the Bombs the Morph Ball's map
     assert hoard.counter_step({MORPH, MORPH | BOMBS, MORPH | LONG_BEAM, MORPH | BOMBS | LONG_BEAM}) == 0
     assert hoard.counter_step({BOMBS, MORPH | BOMBS}) == 0  # 1 and 17: every value is a multiple of 1, but 2 was never seen
-    assert hoard.counter_step({5, 10, 12}) == 0
+
+
+def test_a_counters_step_once_set_stays_whatever_is_raised_above_it():
+    """Places are folded by the step (15 stored as 10) and can't be unfolded: a value that fits no count (12, 7) leaves
+    the step as it is. Only a value below every one raised before can change it, which a count from nothing never has."""
+    seen = [5, 10, 15, 12, 40, 7, 20]
+    assert [hoard.counter_step(set(seen[:k])) for k in range(len(seen) + 1)] == [0, 0, 5, 5, 5, 5, 5, 5]
+    assert hoard.counter_step({3, 5, 10}) == 0 and hoard.counter_step({3, 5, 6, 10}) == 3
+    assert hoard.counter_step({16 | 8, 16 | 32, 16}) == 0  # 24 and 48 are items beside the Morph Ball, not a count of 24
 
 
 def test_bombs_never_share_the_morph_balls_map():
@@ -251,3 +259,51 @@ def test_a_chain_archive_counts_a_byte_as_its_run_does(tmp_path):
     assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 0}
     pickup(c, run, 10, 200)
     assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: 5}
+
+
+def copied(c, source, **fields):
+    """A run that starts from source's facts (a fork-bench snapshot, a fork): its tally and pickups, and source as parent."""
+    run = facts_module().new_run(c, "possessions fork test", parent_run=source, **fields)
+    with c:
+        c.execute("INSERT INTO tallies (run, at_frames, tally) SELECT ?, at_frames, tally FROM tallies WHERE run = ?", (run, source))
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) SELECT ?, chunk, row, byte, value, at_frames FROM acquisitions WHERE run = ?", (run, source))
+    return run
+
+
+def facts_module():
+    import facts
+    return facts
+
+
+def logged_and_counted(c, run):
+    """The run's pickups show a log (two entries) and a counter (5, 10)."""
+    pickup(c, run, 10, 100)
+    with c:
+        c.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 1, ?, ?, ?, ?)",
+                      [(run, row, b, v, at) for row, at, raised in ((3, 0, {POINTER: 2, POINTER + 1: 7, POINTER + 2: 8}), (9, 100, {POINTER: 4, POINTER + 3: 7, POINTER + 4: 9}))
+                       for b, v in raised.items()])
+
+
+def test_a_fork_spells_places_by_its_own_switches_and_a_run_without_settings_by_its_parents(tmp_path):
+    """Two arms of a fork race from one snapshot must be able to differ: a fork's own settings decide. A snapshot and a
+    chain's archive have none: they are their run's places, spelled its way."""
+    import forkbench
+    import go_explore
+    everything = dict.fromkeys([ROOM, *range(POINTER, POINTER + 5)], 0)
+    c, on, archive = chain_world(tmp_path, {"flags": ["--possessions", "--doubling"]})
+    logged_and_counted(c, on)
+    snapshot = copied(c, on)
+    assert go_explore.item_list(c, snapshot) == go_explore.item_list(c, archive) == go_explore.item_list(c, on) == {ROOM: 5}
+    assert go_explore.item_list(c, copied(c, snapshot, settings={"flags": ["--workers", "2"]})) == everything
+    assert go_explore.item_list(c, copied(c, snapshot, settings={"flags": ["--possessions"]})) == {ROOM: 0}
+    off = facts_module().new_run(c, "a run without the switches", settings={"flags": []})
+    with c:
+        c.execute("INSERT INTO tallies (run, at_frames, tally) SELECT ?, at_frames, tally FROM tallies WHERE run = ?", (off, on))
+        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) SELECT ?, chunk, row, byte, value, at_frames FROM acquisitions WHERE run = ?", (off, on))
+    assert go_explore.item_list(c, off) == everything
+    assert go_explore.item_list(c, copied(c, copied(c, off), settings={"flags": ["--possessions", "--doubling"]})) == {ROOM: 5}
+    # forkbench notes a fork's own flags when it makes its run, before the fork's go_explore starts.
+    fork = forkbench.fork_run(c, "t", {"run": copied(c, off), "source": "t"}, "possessions", ["--possessions"], 1, None)
+    assert facts_module().started_with(c, fork, "possessions") and not facts_module().started_with(c, fork, "doubling")
+    plain = forkbench.fork_run(c, "t", {"run": snapshot, "source": "t"}, "plain", [], 1, None)
+    assert not facts_module().started_with(c, plain, "possessions")

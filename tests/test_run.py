@@ -210,3 +210,13 @@ def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_
     world.found(world.run, 4, [(record, 0, None)])
     world.found(world.run, 6, [(repr(("record", ("room", 1, 0, ("items",)), 1035, 7)), 0, None)])  # the same record
     assert run.discoveries(world.run, True, [6]) == run.discoveries(world.run, True, [4]) == {("record", ("room", 1, 0, ("items",)), 1035, 7)}
+
+
+def test_a_settings_file_that_changes_how_places_are_spelled_is_refused_out_loud():
+    """--possessions and --doubling are fixed when a run starts (its facts: facts.started_with): every place the run
+    holds is spelled by them. Added to settings.json later they did nothing, and nothing said so."""
+    started = {"possessions": True, "doubling": False}
+    assert run.spelling_warning(started, {"flags": ["--workers", "2", "--possessions"]}) is None
+    for flags, named in ((["--possessions", "--doubling"], "--doubling"), ([], "--possessions"), (["--doubling"], "--possessions, --doubling")):
+        warning = run.spelling_warning(started, {"flags": flags})
+        assert warning.startswith("WARNING") and named in warning and "started" in warning, warning

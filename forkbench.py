@@ -99,7 +99,7 @@ def fork_run(connection, name, bench, arm, options, seed, experiment):
     start = ("state file", bench["start_state"]) if "start_state" in bench else ("run", f"bench/{name} (snapshot of {bench['source']})")
     return facts.new_run(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
                          name=f"fork/{name}/{arm}-s{seed}", start_kind=start[0], start_detail=start[1], parent_run=found,
-                         experiment=experiment, arm=arm)
+                         experiment=experiment, arm=arm, settings={"flags": list(options)})  # its own switches: facts.started_with
 
 
 def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):

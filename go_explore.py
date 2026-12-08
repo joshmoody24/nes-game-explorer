@@ -1217,8 +1217,11 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
-# What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list, its
-# parents' pickup freezes, and whether it was started with --possessions and --doubling (facts.started_with).
+SPELLING = ("possessions", "doubling")  # temporary switches that say how a run's places are spelled, fixed at its start
+
+# What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list (a step of
+# None: the parent counts another way, so the run's own evidence says), its parents' pickup freezes, and whether it was
+# started with --possessions and --doubling (facts.started_with).
 Inherited = namedtuple("Inherited", "items freezes possessions doubling", defaults=({}, (), False, False))
 
 
@@ -1227,13 +1230,13 @@ def items_with(inherited, tally, freezes, in_play):
     from its parent run (inherited_items); with --possessions, of those only what says what a save owns
     (hoard.possessions), and only with --doubling do counters get their step. A byte of the parent's list counts as it
     does there: a chain archive that saw a counter's second pickup first would file a save with room for 15 missiles
-    under 10 in a run that still tells them apart."""
+    under 10 in a run that still tells them apart. Not so for a fork started with other switches than its snapshot."""
     own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
     listed = sorted(set(own) | set(inherited.items))
     if tally is None or not inherited.possessions:
         return dict.fromkeys(listed, 0)
     owned = hoard.possessions(listed, [*freezes, *inherited.freezes], tally["origin"], inherited.doubling)
-    return {b: inherited.items.get(b, step) for b, step in owned.items()}
+    return {b: step if inherited.items.get(b) is None else inherited.items[b] for b, step in owned.items()}
 
 
 def inherited_items(connection, run):
@@ -1241,10 +1244,13 @@ def inherited_items(connection, run):
     spelled by the run it explores for, and its finds join that run, so it spells places with that run's items as well
     as its own: gen17's archive never learned three bytes its run picked up after the archive was made (its own tally
     never saw two of them rise)."""
-    parent, switches = facts.parent_run(connection, run), [facts.started_with(connection, run, switch) for switch in ("possessions", "doubling")]
+    parent, switches = facts.parent_run(connection, run), [facts.started_with(connection, run, switch) for switch in SPELLING]
     if parent is None:
         return Inherited({}, (), *switches)
-    return Inherited(item_list(connection, parent), acquisition_freezes(connection, parent) + list(inherited_items(connection, parent).freezes), *switches)
+    above = inherited_items(connection, parent)
+    items = item_list(connection, parent)
+    return Inherited(items if switches == [above.possessions, above.doubling] else dict.fromkeys(items),
+                     acquisition_freezes(connection, parent) + list(above.freezes), *switches)
 
 
 def item_list(connection, run):

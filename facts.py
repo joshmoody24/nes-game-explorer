@@ -177,13 +177,15 @@ def update_run(connection, run, **fields):
 
 def started_with(connection, run, switch):
     """Whether the run was started with a go_explore switch that says how its places are spelled (temporary ones:
-    "possessions", "doubling"; see go_explore.items_with). Said by the settings of the run, or of the run its chain
-    archive explores for: run.py's list of go_explore flags, or go_explore's own arguments. Everything that reads the
-    run's places asks here, so none can read them another way."""
+    "possessions", "doubling"; see go_explore.items_with). Fixed when the run starts, in its settings: run.py's list of
+    go_explore flags (a fork's: forkbench.fork_run), or go_explore's own arguments. A run without settings holds another
+    run's places and spells them its way: a chain's archive, a fork-bench snapshot (parent_run). A fork has settings of
+    its own, so two arms from one snapshot can differ. Everything that reads the run's places asks here, so none can
+    read them another way; settings.json changed later changes nothing (run.py says so: spelling_warning)."""
     row = run_row(connection, run)
-    if row["parent_run"] is not None:
-        return started_with(connection, row["parent_run"], switch)
-    settings = json.loads(row["settings"] or "{}")
+    if row is None or row["settings"] is None:
+        return bool(row) and row["parent_run"] is not None and started_with(connection, row["parent_run"], switch)
+    settings = json.loads(row["settings"])
     return f"--{switch}" in settings.get("flags", ()) or bool(settings.get(switch))
 
 

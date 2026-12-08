@@ -236,6 +236,25 @@ def facts_run(name, state, state_path):
     return state["run_id"]
 
 
+def spelling_started(run_id):
+    """{switch: whether the run started with it} for the go_explore switches that say how its places are spelled."""
+    import facts
+    from go_explore import SPELLING
+    with connect() as connection:
+        return {switch: facts.started_with(connection, run_id, switch) for switch in SPELLING}
+
+
+def spelling_warning(started, settings):
+    """A loud line when settings' go_explore flags turn a place-spelling switch on or off against what the run started
+    with (spelling_started), or None. Every place the run holds is spelled by them, so they are fixed at its start: the
+    run goes on as it started."""
+    changed = [f"--{switch}" for switch, was in started.items() if (f"--{switch}" in settings.get("flags", ())) != was]
+    if changed:
+        return (f"WARNING: settings.json's flags differ from the run's start in {', '.join(changed)}. The run started with "
+                f"{', '.join(f'--{switch}' for switch, was in started.items() if was) or 'neither'} and its places are spelled that way: "
+                f"the change is IGNORED. Start a new run to change it.")
+
+
 def older_folders(folder, number):
     """The run's chunk and chain-step folders (cNN, fNN, sNN; not sNN.crashed) numbered below number."""
     return [old for old in folder.glob("[cfs][0-9]*") if old.is_dir() and old.name[1:].isdigit() and int(old.name[1:]) < number]
@@ -427,8 +446,11 @@ def run(name):
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
     cycle = None  # what ran since the last boundary
     watch.start()
+    spelled = spelling_started(run_id)
     for cycles in itertools.count():  # the cycles this process finished
         settings = settings_of(name)
+        if warning := spelling_warning(spelled, settings):
+            print(warning, flush=True)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
