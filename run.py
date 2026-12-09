@@ -622,10 +622,12 @@ def finish(code, name, settings, run_id):
     if video.exists():
         return
     connection = connect()
-    row = facts.beaten_rows(connection, run_id)[0]
+    # A win that still has its state: a better one found in the same chunk retires the first, and its state goes.
+    row, state = next((row, stored[0]) for row in facts.beaten_rows(connection, run_id)
+                      if (stored := connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row)).fetchone()))
     steps = RUNS / name / "goal.steps"
     steps.write_bytes(facts.buttons(connection, run_id, row))
-    steps.with_suffix(".state").write_bytes(states.unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row)).fetchone()[0]))
+    steps.with_suffix(".state").write_bytes(states.unpack(state))
     print(f"the game is beaten at the run's save {row}: rendering videos/{video.name}", flush=True)
     report(code, name)
     subprocess.run(["python", "playthrough.py", f"{video.stem}.part", "--steps", str(steps), "--speed", "8",

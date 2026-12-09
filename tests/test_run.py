@@ -373,9 +373,10 @@ def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started,
     monkeypatch.setattr(run, "settings_of", lambda name: {"start_state": "cache/power-on.state"})
     (tmp_path / "videos").mkdir()
     with run.connect() as connection:
-        facts.append(connection, "saves", {"run": [1, 1], "row": [0, 1], "chunk": [0, 7], "place": ["('room', 0)", repr(BEATEN)],
-                                          "route_from": [None, 0], "tail": [b"\x01\x02", b"\x03"]})
-        connection.execute("INSERT INTO states (run, row, state) VALUES (1, 1, ?)", (zlib.compress(b"the end"),))
+        # Two wins in one chunk: the second, a better visit, retired the first, whose state is gone (journal.py).
+        facts.append(connection, "saves", {"run": [1, 1, 1], "row": [0, 1, 2], "chunk": [0, 7, 7], "place": ["('room', 0)", repr(BEATEN), repr(BEATEN)],
+                                          "route_from": [None, 0, 0], "tail": [b"\x01\x02", b"\x04\x04", b"\x03"]})
+        connection.execute("INSERT INTO states (run, row, state) VALUES (1, 2, ?)", (zlib.compress(b"the end"),))
     renders = []
 
     def render(command, cwd, check):
