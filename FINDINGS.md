@@ -5045,3 +5045,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   merit x energy share; the one save in the last 5M frames: 1.1%, 18.4%, 6.9%. FAIL: today's merit already ranks
   it about as high as either strength rule, and energy^2 ranks it lower. "Get stronger" cannot mean "pick stronger
   saves": the tank was found by a weak lineage doing ordinary exploration.
+
+- **Agreed with Josh (Dec 9, 03:42 MST unit clock): the alternation design, and two long runs for the night.**
+  Alternation: "get stronger" is ordinary exploration (a strength-seeking pick rule failed its check); the new parts
+  are give-up and come-back. Pushing has stalled in a room when its best counter value has not improved for as many
+  tries as its last improvement took, times a small factor (relative to the room's own pace); a given-up room gets
+  no attention; a new item set (any pickup) brings it back (recontextualization applied to the rooms that matter).
+  To build after the pushable counter survives chunk boundaries. Long runs Josh approved: (A) a full run from
+  power-on (gen18) on the unit with chain-v4 plus the item-set log rule and the pushable mechanism once its chunk
+  persistence passes a smoke test, else with the log rule only; (B) "what is after Kraid" on the thinkpad, a
+  multi-hour plain run from the post-kill saves (3 tanks, 75 missiles).
