@@ -7,19 +7,19 @@ from pathlib import Path
 
 from emulator import Emulator
 from explorers import ROM
-from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, ROOM_Y, at
+from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, ROOM_Y, at, kraid_dead, ridley_dead
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
 armed = lambda v: brinstar(v) and int(v[at(CURRENT_MISSILES)]) >= 5  # a red door takes 5 missile hits
 SHAFT = {(14, 6), (15, 6), (16, 6), (17, 6), (18, 6), (19, 6), (18, 7), (19, 7), (18, 8)}
 WALLS = {
-    "kraid-fight":    ("cache/kraid-honest-farmed.state", lambda v: v[at(0x687B)] & 3),
+    "kraid-fight":    ("cache/kraid-honest-farmed.state", kraid_dead),
     "kraid-shaft":    ("cache/after-kraid-brinstar.state", lambda v: brinstar(v) and cell(v) not in SHAFT and cell(v)[0] <= 14),
     "column-11":      ("cache/col11-bottom.state", lambda v: brinstar(v) and cell(v)[0] <= 7 and cell(v)[1] >= 12),
     "lava-corridor":  ("cache/lava-edge-farmed.state", lambda v: v[0x74] == 0x14),
     "ridley-door":    ("cache/ridley-door.state", lambda v: v[0x74] == 0x14 and cell(v) == (29, 17) and any(v[0x040F + 16 * k] & 0x40 and v[at(0x6AF4) + 16 * k] for k in range(6))),
-    "ridley-fight":   ("cache/ratchet-2.state", lambda v: v[at(0x687C)] & 3),
+    "ridley-fight":   ("cache/ratchet-2.state", ridley_dead),
     "ridley-exit":    ("cache/ridley-exit.state", lambda v: v[0x74] == 0x11),
     "ice-beam":       ("cache/col18-door.state", lambda v: v[at(0x6878)] & 0x80),
     "tourian-entry":  ("cache/col11-top.state", lambda v: v[0x74] == 0x13),
@@ -34,18 +34,18 @@ WALLS = {
     # carry missiles back up to the Long Beam's red door; fight Kraid from an arrival at 40 energy; finish Ridley
     # from 112 HP with 50 energy. See PROGRESS for how far a run got when it didn't break one.
     "long-beam":      ("cache/start-first-missiles.state", lambda v: int(v[at(0x6878)]) & 0x04),
-    "kraid-kill":     ("cache/chain-kraid-room.state", lambda v: v[at(0x687B)] & 3),
+    "kraid-kill":     ("cache/chain-kraid-room.state", kraid_dead),
     # Kraid from the full run ac-m11's richest save beside his room (142 energy, 10 missiles): a real arrival.
-    "kraid-arrival":  ("cache/m11-rich-29-10.state", lambda v: v[at(0x687B)] & 3),
+    "kraid-arrival":  ("cache/m11-rich-29-10.state", kraid_dead),
     # The same arrival edited to 2 full tanks + 99 and 15/15 missiles (diagnostic: does the fight need more resources?).
-    "kraid-full":     ("cache/m11-rich-full.state", lambda v: v[at(0x687B)] & 3),
-    "ridley-kill":    ("cache/chain-ridley-low.state", lambda v: v[at(0x687C)] & 3),
+    "kraid-full":     ("cache/m11-rich-full.state", kraid_dead),
+    "ridley-kill":    ("cache/chain-ridley-low.state", ridley_dead),
     # The Morph Ball, from power-on: a minute or two of exploring (run.py's end-to-end test).
     "morph-ball":     ("cache/power-on.state", lambda v: v[at(0x6878)] & 0x10),
     # Into Kraid's room, from a Ridley-killer at his door (scout run travel60, Dec 2).
     "kraid-room":     ("cache/scout-kraid-door.state", lambda v: v[0x74] == 0x12 and cell(v) == (29, 8)),
     # Both bosses beaten in one save: from a Ridley-killer at Kraid's door (scout run travel60, Dec 2).
-    "both-bosses":    ("cache/scout-kraid-door.state", lambda v: v[at(0x687B)] & 3 and v[at(0x687C)] & 3),
+    "both-bosses":    ("cache/scout-kraid-door.state", lambda v: kraid_dead(v) and ridley_dead(v)),
     # Up the first shaft (column 11) from row 13 to row 12: generic places stalled here from power-on (Dec 3).
     "shaft-climb":    ("cache/shaft-r13.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
     # From power-on up the first shaft to row 10: the early wall full runs pass or stall at (120M frames: 80 vs 17 rooms).

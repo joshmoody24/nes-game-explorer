@@ -8,7 +8,7 @@ import numpy as np
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
-from metroid import MAP_X, MAP_Y, at, energy_of
+from metroid import MAP_X, MAP_Y, at, energy_of, kraid_dead
 
 if __name__ == "__main__":
     run, pick, out = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -22,7 +22,7 @@ if __name__ == "__main__":
     if pick == "kraid-room":
         chosen = min((v for v in visits if (int(view(v[0])[MAP_Y]), int(view(v[0])[MAP_X])) == (29, 8)), key=lambda v: len(v[1]))
     elif pick == "kraid-dead":
-        chosen = min((v for v in visits if view(v[0])[at(0x687B)] & 3), key=lambda v: len(v[1]))
+        chosen = min((v for v in visits if kraid_dead(view(v[0]))), key=lambda v: len(v[1]))
     else:
         rich = lambda s: (int(view(s)[263]) >> 4, energy_of(view(s)), int(view(s)[at(0x6879)]))
         chosen = max(visits, key=lambda v: (rich(v[0]), -len(v[1])))

@@ -30,12 +30,11 @@ import learned_places
 import shared_places
 
 import game
-from metroid import KRAID_STATUE, at, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
+from metroid import kraid_dead, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
 from looks import screen_look
 from places import SCREEN, owned, room_of
 from progress import Progress
 
-KRAID_STATUE_INDEX = at(KRAID_STATUE)  # explore has a local called at
 
 GAME = game.current()
 ROM = GAME.rom
@@ -269,7 +268,7 @@ class Segment:
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     kraid_low: int = None  # grading only: the lowest real Kraid HP the try saw (metroid.kraid_hp), or None; kept saves lose damaged Kraids
-    kraid_killed: bool = False  # grading only: Kraid's statue byte ($687B & 3) was set at some step
+    kraid_killed: bool = False  # grading only: Kraid was dead at some step
     door_steps: list = None  # the steps at which a door crossing ended (DoorWatch)
     drop_steps: list = None  # the steps at which a held byte (Settings.hold_bytes) dropped
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
@@ -516,7 +515,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     unexplained, in_play = {}, set()  # item byte -> step it changed with no freeze seen since; the reported ones
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     kraid_low, kraid_killed = None, False
-    statue_at_start = bool(emulator.memory(start_state)[KRAID_STATUE_INDEX] & 3)  # a try that starts with Kraid dead killed nothing
+    statue_at_start = kraid_dead(emulator.memory(start_state))  # a try that starts with Kraid dead killed nothing
     doors, drops = DoorWatch(), []  # door crossings; steps a held byte dropped (go_explore.kept_holding)
     hold_bytes = [int(b) for b in settings.hold_bytes.split(",") if b]
     changed = None
@@ -620,7 +619,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_memory = full_memory
         if (hp := kraid_hp(full_memory)) is not None:  # grading only
             kraid_low = hp if kraid_low is None else min(kraid_low, hp)
-        kraid_killed = kraid_killed or (bool(full_memory[KRAID_STATUE_INDEX] & 3) and not statue_at_start)
+        kraid_killed = kraid_killed or (kraid_dead(full_memory) and not statue_at_start)
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
         if scrolling:

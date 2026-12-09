@@ -25,7 +25,7 @@ import chain
 import facts
 import hoard
 import states
-from metroid import GAME_MODE, KRAID_ROOM, at, energy_of, kraid_hp
+from metroid import GAME_MODE, KRAID_ROOM, energy_of, kraid_hp, kraid_dead
 from checks.kraid_lib import log_folders, route_from_seed, strength
 from run import go_explore_command
 
@@ -56,7 +56,7 @@ final_low = min((e["low"] for e in log), default=None)
 
 found = dict(c.execute("SELECT row, found_at_frames FROM saves WHERE run = ?", (run,)))
 cell = {row: (a, y, x, e) for row, a, y, x, e in c.execute("SELECT row, area, map_y, map_x, energy FROM labels WHERE run = ?", (run,))}
-seed_killed = any(emulator.memory(states.unpack(blob))[at(0x687B)] & 3 for (blob,) in c.execute("SELECT state FROM states WHERE run = ?", (seeds,)))
+seed_killed = any(kraid_dead(emulator.memory(states.unpack(blob))) for (blob,) in c.execute("SELECT state FROM states WHERE run = ?", (seeds,)))
 kept_low, kill_rows, most_inside = None, [], None
 for row, blob in c.execute("SELECT row, state FROM states WHERE run = ?", (run,)):
     m = emulator.memory(states.unpack(blob))
@@ -64,7 +64,7 @@ for row, blob in c.execute("SELECT row, state FROM states WHERE run = ?", (run,)
         kept_low = hp if kept_low is None else min(kept_low, hp)
         if m[GAME_MODE] == PLAYING:
             most_inside = max(most_inside or 0, strength(m))
-    if m[at(0x687B)] & 3:
+    if kraid_dead(m):
         kill_rows.append(row)
 kill_rows = [] if seed_killed else kill_rows  # a seed that already has the statue set shows no kill
 kill_row = min(kill_rows, key=lambda row: (found.get(row) or 0, row), default=None)

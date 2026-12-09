@@ -7,13 +7,13 @@ from pathlib import Path
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator, TURBO, TURBO_BUTTONS
 from explorers import ROM
-from metroid import MAP_X, MAP_Y, at
+from metroid import MAP_X, MAP_Y, at, ridley_dead
 
 CONDITIONS = {
     "norfair": lambda v: v[0x74] == 0x11,
     "ridley-lair": lambda v: v[0x74] == 0x14,
     "ridley-room": lambda v: v[0x74] == 0x14 and (int(v[MAP_Y]), int(v[MAP_X])) == (29, 17),
-    "ridley-dead": lambda v: v[at(0x687C)] & 3,
+    "ridley-dead": ridley_dead,
     "brinstar": lambda v: (int(v[0x74]) or 0x10) == 0x10,
     "ice-beam": lambda v: v[at(0x6878)] & 0x80,
     "tourian": lambda v: v[0x74] == 0x13,

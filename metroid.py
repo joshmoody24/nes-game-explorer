@@ -14,6 +14,8 @@ ENERGY_TANKS = 0x6877
 MAX_MISSILES = 0x687A
 CURRENT_MISSILES = 0x6879
 KRAID_STATUE, RIDLEY_STATUE = 0x687B, 0x687C
+# Low bits: the boss is dead. Bit 7: his statue is raised; after a death and restart it is the only bit left.
+BOSS_DEAD = 0x83
 
 
 def at(address):
@@ -72,15 +74,23 @@ def kraid_hp(memory):
     return None if slot is None else slot[1]
 
 
+def kraid_dead(memory):
+    return bool(memory[at(KRAID_STATUE)] & BOSS_DEAD)
+
+
+def ridley_dead(memory):
+    return bool(memory[at(RIDLEY_STATUE)] & BOSS_DEAD)
+
+
 def permanent_progress(memory):
     """What can't be lost: items held and bosses beaten."""
-    return int(memory[at(ITEMS)]), int(memory[at(KRAID_STATUE)]) & 3, int(memory[at(RIDLEY_STATUE)]) & 3
+    return int(memory[at(ITEMS)]), kraid_dead(memory), ridley_dead(memory)
 
 
 def progress_key(memory):
     """How far along a save is, for reports and videos (higher is further): bosses beaten, items, energy tanks, missile
     capacity."""
-    bosses = bool(memory[at(KRAID_STATUE)] & 3) + bool(memory[at(RIDLEY_STATUE)] & 3)
+    bosses = kraid_dead(memory) + ridley_dead(memory)
     return bosses, bin(int(memory[at(ITEMS)])).count("1"), int(memory[at(ENERGY_TANKS)]), int(memory[at(MAX_MISSILES)])
 
 

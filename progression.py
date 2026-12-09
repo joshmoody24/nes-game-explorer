@@ -6,7 +6,7 @@ Usage: python progression.py <run> [<run> ...]
 """
 import os, pickle, sys, zlib
 from pathlib import Path
-from metroid import ITEMS, KRAID_STATUE, RIDLEY_STATUE, MAX_MISSILES, area_of, at
+from metroid import ITEMS, MAX_MISSILES, area_of, at, kraid_dead, ridley_dead
 
 BOMBS, HIGH_JUMP, LONG_BEAM, SCREW_ATTACK, MORPH_BALL, VARIA, WAVE_BEAM, ICE_BEAM = (1 << b for b in range(8))
 BRINSTAR, NORFAIR, KRAID_LAIR, TOURIAN, RIDLEY_LAIR = range(5)
@@ -27,9 +27,9 @@ MILESTONES = {
     "norfair":      (area(NORFAIR), ["morph ball"], "Brinstar elevator to Norfair"),
     "high jump":    (item(HIGH_JUMP), ["norfair", "bombs", "missiles"], "bomb a hidden tunnel, red door"),
     "kraid lair":   (area(KRAID_LAIR), ["bombs"], "bomb the floor of the corridor above the Kraid shaft"),
-    "kraid dead":   (lambda m: bool(m[at(KRAID_STATUE)] & 3), ["kraid lair", "missiles"], "red door to Kraid's room"),
+    "kraid dead":   (kraid_dead, ["kraid lair", "missiles"], "red door to Kraid's room"),
     "ridley lair":  (area(RIDLEY_LAIR), ["norfair", "bombs"], "bomb the fake floor half-way down Norfair's purple shaft"),
-    "ridley dead":  (lambda m: bool(m[at(RIDLEY_STATUE)] & 3), ["ridley lair", "missiles"], "Ridley's room"),
+    "ridley dead":  (ridley_dead, ["ridley lair", "missiles"], "Ridley's room"),
     "tourian":      (area(TOURIAN), ["kraid dead", "ridley dead"], "shoot both statues, bridge, elevator"),
     "ending":       (lambda m: m[at(0x6883)] != 0, ["tourian", "ice beam"], "Metroids (ice + missiles), 10-missile door, Zebetites, Mother Brain, escape"),
 }

@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from metroid import (ENERGY_TANKS, GAME_MODE, ITEMS, KRAID_STATUE, MAP_X, MAP_Y, MAX_MISSILES, PLAYING,
-                     RIDLEY_STATUE, area_of, at)
+from metroid import (ENERGY_TANKS, GAME_MODE, ITEMS, MAP_X, MAP_Y,
+                     MAX_MISSILES, PLAYING, area_of, at, kraid_dead, ridley_dead)
 
 ITEM_BITS = {0x01: "bombs", 0x02: "high jump", 0x04: "long beam", 0x08: "screw attack",
              0x10: "morph ball", 0x20: "varia", 0x40: "wave beam", 0x80: "ice beam"}
@@ -56,7 +56,7 @@ class Progress:
         self.max_missiles = max(self.max_missiles, int(memory[at(MAX_MISSILES)]))
         # A statue byte's low bits are set when its boss dies (Kraid showed 0x01, Ridley 0x02); bit 7 only once
         # the statues are raised later.
-        self.statues |= int(memory[at(KRAID_STATUE)] & 3 != 0) | (int(memory[at(RIDLEY_STATUE)] & 3 != 0) << 1)
+        self.statues |= kraid_dead(memory) | (ridley_dead(memory) << 1)
 
     def merge(self, other):
         """Folds in what another Progress (e.g. from a worker process) has seen."""

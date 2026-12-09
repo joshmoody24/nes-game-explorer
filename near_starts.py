@@ -16,7 +16,7 @@ from pathlib import Path
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
-from metroid import ENERGY_TANKS, ITEMS, KRAID_STATUE, MAX_MISSILES, RIDLEY_STATUE, at
+from metroid import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead
 from progress import ITEM_BITS
 
 
@@ -26,8 +26,8 @@ def gains(view, start):
         found.append("tank")
     if view[at(MAX_MISSILES)] > start[at(MAX_MISSILES)]:
         found.append("missile pack")
-    for name, statue in (("Kraid", KRAID_STATUE), ("Ridley", RIDLEY_STATUE)):
-        if view[at(statue)] & 3 and not start[at(statue)] & 3:  # low bits: the boss is dead
+    for name, dead in (("Kraid", kraid_dead), ("Ridley", ridley_dead)):
+        if dead(view) and not dead(start):
             found.append(name)
     return found
 
