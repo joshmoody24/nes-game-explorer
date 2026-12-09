@@ -4567,3 +4567,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   first step, while the run ignores it; (4) `tools/stop` imports its own checkout's `run`, which is why its
   first real use on gen17's pinned older code failed, and its test fakes that line; (5) `facts.beaten_rows` scans
   the whole run 2-3 times per cycle with no index on place (~15M rows at gen17 size), as `discoveries` does.
+
+- **chain-v4 moved to 801a3d5 (Dec 8, 17:53 MST unit clock): third round of review fixes.** All five confirmed with a
+  failing test first. A start's first peak of each kind is no growth baseline, and only a real overrun (not a
+  projection) can count as "stuck". `finish` renders the win's video from the facts and a start that finds the game
+  beaten with no video renders it (tested with a stand-in renderer). `started_with` reads only a run's own
+  `flags`; a run with a parent and none follows its parent. `tools/stop` runs `kill_leftovers` from the run's
+  pinned code, with an end-to-end test that stops a real supervised toy run. Whole-run scans made incremental, timed
+  on gen17's facts (19.1M rows): `beaten_rows` 2.7 s + 2.3 s per cycle -> 0.1 s; `discoveries` 98.7 s per chunk
+  -> 9.2 s (it still reads the whole run once per start, 93.6 s, and when the item list changes). So late in gen17
+  about a sixth of each 10-minute chunk went to counting discoveries. Full suite on the unit 244 passed, 17 xfailed;
+  crash test 3 of 3; refcheck unchanged.
