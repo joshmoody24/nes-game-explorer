@@ -237,7 +237,7 @@ def test_a_step_killed_before_its_merge_joins_the_save_that_beat_the_game(world,
 
 
 @pytest.mark.parametrize("meanwhile", ["the haul is empty", "the chain ended"])
-def test_a_step_killed_before_its_merge_merges_even_when_no_new_step_would_run(world, code, meanwhile):
+def test_a_step_killed_before_its_merge_merges_even_when_no_new_step_would_run(world, code, meanwhile, monkeypatch):
     """The restart's step returned "nothing to run" before it looked for a chunk left to merge (the haul's byte off the
     hoard list for a while, or the chain quiet), and run.py doesn't run a slot twice: a win that never joined the run."""
     world.finds[1] = [(place(2, 32, (JUNK, 1)), 0, None)]
@@ -248,6 +248,9 @@ def test_a_step_killed_before_its_merge_merges_even_when_no_new_step_would_run(w
     if meanwhile == "the haul is empty":
         with world.c:
             world.c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 1, 20, '')", (world.run,))
+            world.c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts) VALUES (?, 2, 0, ?, 2, 30, 1)", (world.run, JUNK))
+        # A merge seeds nothing: with no haul it replayed every waiting pickup and read every save of the run for a stand-in.
+        monkeypatch.setattr(chain, "stand_ins", lambda *_: pytest.fail("a step that only merges looked for seeds"))
     restarted = world.step(3, settings=SETTINGS | ({"chain_patience": 0} if meanwhile == "the chain ended" else {}))
     assert restarted and restarted["goal"] and world.explored == [1, 3], restarted
     assert len(facts.beaten_rows(world.c, world.run)) == 1

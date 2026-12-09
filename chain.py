@@ -442,10 +442,11 @@ class Step:
         # the chunk (the chunk's counts don't join the run's).
         resumed = explored(c, state.archive, self.chunk)
         hold = state.hold if resumed else hold_of(haul, self.listed)
-        unarmed = [row for row in state.pickups if not armed(self.holding(self.state_of(self.run, row)), haul)]
+        pickups = [] if resumed else state.pickups  # a merge seeds nothing
+        unarmed = [row for row in pickups if not armed(self.holding(self.state_of(self.run, row)), haul)]
         standing = stand_ins(c, self.run, unarmed, haul) if unarmed else {}
-        seeds = {row: standing[row] if row in unarmed else row for row in state.pickups if row not in unarmed or row in standing}
-        waiting = [row for row in state.pickups if row not in seeds]
+        seeds = {row: standing[row] if row in unarmed else row for row in pickups if row not in unarmed or row in standing}
+        waiting = [row for row in pickups if row not in seeds]
         if not resumed and not seeds and (state.archive is None or state.quiet >= self.patience):
             return None
         # One archive for good: a changed haul changes what new saves must hold, and its old saves get floors of what
