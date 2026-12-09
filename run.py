@@ -192,24 +192,47 @@ def usable_cores(cgroup):
     return cores
 
 
-def discoveries(run_id, count_records, chunks):
-    """What chunks found: rooms, and with count_records each record too, as the run holds them now (places.read: spelled
-    as found, a room found again after a byte left the item list counted as new)."""
-    from go_explore import item_list
-    from places import is_record, read, room_of
-    connection = connect()
-    items = item_list(connection, run_id)
-    marks = ",".join("?" * len(chunks))
-    places = (read(p, items) for p, in connection.execute(f"SELECT DISTINCT place FROM saves WHERE run = ? AND chunk IN ({marks})", (run_id, *chunks)))
-    return {tuple(p[:4]) if count_records and is_record(p) else room_of(p) for p in places}
+def saves_rows(run_id):
+    """The run's saves rows so far: its next row's number."""
+    return connect().execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run_id,)).fetchone()[0]
 
 
-def game_beaten(run_id):
-    """Whether the run holds the save that beat the game (a restarted run mustn't go on past it). The facts say, not a
-    chunk's or step's files: a step's winning save is the run's once it merged, however the step's process ended;
-    killed before, the run's next start merges it (chain.py)."""
+class Discoveries:
+    """What each chunk found new to the run: rooms, and with count_records each record too, as the run holds them now
+    (places.read: spelled as found, a room found again after a byte left the item list counted as new). It keeps what
+    the run found and reads only the rows added since its last look: every place of the run, read again at each chunk,
+    took a minute and a half at gen17's 19M rows. A changed item list (or count_records) spells every place anew:
+    then, as at its first look, it reads the whole run."""
+
+    def __init__(self, run_id):
+        self.run_id, self.spelling, self.known, self.rows = run_id, None, set(), 0
+
+    def new_in(self, chunk, count_records):
+        """The discoveries of chunk (just written: the run's last rows) that no other chunk made."""
+        import places
+        from go_explore import item_list
+        connection = connect()
+        items = item_list(connection, self.run_id)
+        if self.spelling != (items, count_records):
+            self.spelling, self.known, self.rows = (items, count_records), set(), 0
+        rows = saves_rows(self.run_id)
+        found = {True: set(), False: set()}
+        for in_chunk, text in connection.execute("SELECT DISTINCT chunk = ?, place FROM saves WHERE run = ? AND row >= ? AND row < ?",
+                                                 (chunk, self.run_id, self.rows, rows)):
+            place = places.read(text, items)
+            found[bool(in_chunk)].add(tuple(place[:4]) if count_records and places.is_record(place) else places.room_of(place))
+        new = found[True] - found[False] - self.known
+        self.known, self.rows = self.known | found[True] | found[False], rows
+        return new
+
+
+def game_beaten(run_id, from_row=0):
+    """Whether the run holds the save that beat the game (a restarted run mustn't go on past it), among its rows from
+    from_row on (at a boundary: the rows added since the last, not all 19M of gen17's). The facts say, not a chunk's
+    or step's files: a step's winning save is the run's once it merged, however the step's process ended; killed
+    before, the run's next start merges it (chain.py)."""
     import facts
-    return bool(facts.beaten_rows(connect(), run_id))
+    return bool(facts.beaten_rows(connect(), run_id, from_row))
 
 
 def report(code, name):
@@ -493,7 +516,9 @@ def run(name):
     cycle = None  # what ran since the last boundary
     watch.start()
     spelled = spelling_started(run_id)
+    discoveries = Discoveries(run_id)
     while True:
+        rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         settings = settings_of(name)
         if warning := spelling_warning(spelled, settings):
             print(warning, flush=True)
@@ -527,7 +552,7 @@ def run(name):
             summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if game_beaten(run_id):
+                if game_beaten(run_id, rows_before):
                     return finish(code, name, settings, run_id)
                 cycle = STEP
                 continue
@@ -543,7 +568,7 @@ def run(name):
             beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
         cycle = FOCUSED_CHUNK if focused else CHUNK
-        if game_beaten(run_id):
+        if game_beaten(run_id, rows_before):
             if beside:
                 beside.stdin.close()  # no merge: the run is over
             return finish(code, name, settings, run_id)
@@ -553,7 +578,7 @@ def run(name):
                   f"{metrics['frames'] / 1e6:.0f}M frames | pools {metrics.get('pools (tries, new places)')}", flush=True)
             continue
         count_records = settings.get("count_records", False)
-        found = len(discoveries(run_id, count_records, [chunk]) - discoveries(run_id, count_records, range(chunk)))
+        found = len(discoveries.new_in(chunk, count_records))
         found_since_stall = [*found_since_stall[-2:], found]
         stall = stalled(found_since_stall)
         print(f"[{sha}] chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
@@ -573,7 +598,7 @@ def run(name):
             if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
                 cycle = CHUNK_BESIDE_STEP
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if game_beaten(run_id):
+                if game_beaten(run_id, rows_before):
                     return finish(code, name, settings, run_id)
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks

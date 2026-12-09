@@ -305,12 +305,41 @@ def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_
     monkeypatch.setattr(run, "connect", lambda: world.c)
     world.junk_leaves_the_item_list()
     world.found(world.run, 2, [(place(1, 32), 0, None), (place(7, 0), 0, None)])  # room 1 again, spelled without it; a new room
-    found = run.discoveries(world.run, False, [2]) - run.discoveries(world.run, False, range(2))
-    assert found == {("room", 7, 0, ("items",))}
+    assert run.Discoveries(world.run).new_in(2, False) == {("room", 7, 0, ("items",))}
     record = repr(("record", ("room", 1, 0, ("items", (JUNK, 1))), 1035, 7))
     world.found(world.run, 4, [(record, 0, None)])
+    assert run.Discoveries(world.run).new_in(4, True) == {("record", ("room", 1, 0, ("items",)), 1035, 7)}
     world.found(world.run, 6, [(repr(("record", ("room", 1, 0, ("items",)), 1035, 7)), 0, None)])  # the same record
-    assert run.discoveries(world.run, True, [6]) == run.discoveries(world.run, True, [4]) == {("record", ("room", 1, 0, ("items",)), 1035, 7)}
+    assert run.Discoveries(world.run).new_in(6, True) == set()
+
+
+def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, monkeypatch):
+    """Every place of the run was read again at each chunk (a minute and a half at gen17's 19M rows), and every row's
+    place for the win at each boundary. Reading only new rows finds what reading them all finds, also after a chain
+    step's rows joined in between and after the item list changed (then every place is spelled anew)."""
+    import facts
+    import places
+    from explorers import BEATEN
+    from test_chain_step import JUNK, World, place
+    world = World(facts.connect(tmp_path / "facts.sqlite"))
+    monkeypatch.setattr(run, "connect", lambda: world.c)
+    read = []
+    monkeypatch.setattr(places, "read", lambda text, items, read_place=places.read: read.append(text) or read_place(text, items))
+    kept = run.Discoveries(world.run)
+    chunks = {2: [place(1, 32, (JUNK, 1)), place(7, 0, (JUNK, 1))], 3: [place(8, 0, (JUNK, 1))],  # 3: a chain step's joined rows
+              4: [place(8, 16, (JUNK, 1)), place(9, 0, (JUNK, 1))], 6: [place(9, 0), place(10, 0)], 8: [place(10, 16), repr(BEATEN)]}
+    for chunk, found in chunks.items():
+        rows = run.saves_rows(world.run)
+        if chunk == 6:
+            world.junk_leaves_the_item_list()
+        world.found(world.run, chunk, [(text, 0, None) for text in found])
+        assert run.game_beaten(world.run, rows) == (chunk == 8) and not run.game_beaten(world.run, run.saves_rows(world.run))
+        if chunk % 2 == 0:
+            del read[:]
+            new = kept.new_in(chunk, False)
+            assert len(read) == {2: 4, 4: 3, 6: 9, 8: 2}[chunk], (chunk, read)  # the whole run at first and at 6; at 4 the step's row too
+            assert new == run.Discoveries(world.run).new_in(chunk, False), chunk
+            assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 
 
 def test_a_settings_file_that_changes_how_places_are_spelled_is_refused_out_loud():
