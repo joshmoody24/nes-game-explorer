@@ -4746,3 +4746,14 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   try that keeps a better save also starting a chain, and chains not ending by death traps while they hold live
   followed rows; the author's own guess is that this still would not single out the healthy front, and that the
   missing piece is a signal for "the strongest save at the furthest point".
+
+- **chain-v4 moved to f37b68c (Dec 8, 21:54 MST unit clock): fourth round of review fixes; `--follow-kept` v2 fails
+  on seed 2 as well.** Each fix confirmed with a failing test first: go_explore refuses to start when its
+  `--possessions` / `--doubling` differ from what the run's facts say, and the race, fork and export helpers
+  write an arm's flags into its run row; `finish` takes a beaten row that still has a state; a cycle with no growth
+  baseline stops the run when it peaks within 15% of the cap of the limit (gen17's largest one-cycle jump was
+  12-14% of the cap), counted as a projected stop; `tight` in state.json is a bool. Full suite on the unit 247
+  passed, 17 xfailed; refcheck unchanged. `--follow-kept` v2, seed 2: depth 162K of 425K tries (38%), best energy
+  at the door 30, Kraid's room entered with 30, Kraid 76, 322K places: FAIL. With seed 1 that is 0 of 2; the branch
+  follow-front stays unmerged, and no third version is built until "the strongest save at the furthest point" has a
+  definition.
