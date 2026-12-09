@@ -1,5 +1,5 @@
-"""run.py's memory guard: limits that follow the scope's cap, a next peak projected from cycles of one kind, tight
-memory that stays tight (across restarts too), and a stop tools/supervise restarts unless restarts can't help."""
+"""run.py's memory guard: the last cycle's peak against shares of the scope's cap. Tight above one, side by side again
+after a few peaks under a lower one, and above a higher one a stop tools/supervise restarts unless restarts can't help."""
 import json
 import re
 import zlib
@@ -9,10 +9,9 @@ import pytest
 
 import facts
 import run
-from run import CHUNK, CHUNK_BESIDE_STEP, STEP
 
 
-def scope(folder, cap_gb=44):
+def scope(folder, cap_gb=50):
     """A made-up cgroup capped at so many GB."""
     (folder / "memory.max").write_text(f"{cap_gb * 10**9}\n")
     return folder
@@ -20,14 +19,14 @@ def scope(folder, cap_gb=44):
 
 @pytest.fixture
 def boundary(tmp_path, monkeypatch):
-    """over_memory at a boundary after a cycle that peaked at so many GB, in a scope capped at 44 GB (stop past 39.6,
-    tight past 29.9): (whether the run stops, whether memory is tight)."""
+    """over_memory at a boundary after a cycle that peaked at so many GB, in a scope capped at 50 GB (stop above 39,
+    tight above 32, roomy under 16): (whether the run stops, whether memory is tight)."""
     monkeypatch.setattr(run, "RUNS", tmp_path)
     watch = run.MemoryWatch(scope(tmp_path))
 
-    def after(gigabytes, cycle):
+    def after(gigabytes):
         watch.highest = gigabytes * 1e9
-        return bool(run.over_memory("test", watch, cycle)), watch.tight
+        return run.over_memory("test", watch), watch.tight
     return after
 
 
@@ -39,135 +38,126 @@ def test_the_scopes_own_memory_is_read_and_its_peak_starts_again_at_each_boundar
     watch = run.MemoryWatch(scope(tmp_path))
     assert watch.highest == 5_000_000_000  # what the scope holds already, before the first sample
     watch.highest = 41_000_000_000
-    assert run.over_memory("abc1234", watch, CHUNK)
+    assert run.over_memory("abc1234", watch)
     assert "scope anon+shmem peak 41.0 GB" in capsys.readouterr().out
-    assert watch.highest == 5_000_000_000 and not run.over_memory("abc1234", watch, CHUNK)
+    assert watch.highest == 5_000_000_000 and not run.over_memory("abc1234", watch)
 
 
-def test_the_limits_are_shares_of_the_scopes_cap(tmp_path):
+def test_the_limits_are_shares_of_the_scopes_cap_with_room_for_a_cycles_jump(tmp_path, monkeypatch):
     """Fixed at 40 and 30 GB, a scope capped under 44 GB was killed by the kernel before the clean stop could fire."""
+    monkeypatch.setattr(run, "RUNS", tmp_path)
     capped = (Path(run.__file__).with_name("tools") / "capped").read_text()
     memory_high_share = float(re.search(r"high=.*\$1 \* ([0-9.]+)", capped).group(1))
-    for cap in (44, 24, 12):
-        watch = run.MemoryWatch(scope(tmp_path, cap))
-        assert watch.beside_gb < watch.stop_gb < memory_high_share * cap
-        assert watch.stop_gb == pytest.approx(run.STOP_SHARE * cap) and watch.beside_gb == pytest.approx(run.BESIDE_SHARE * cap)
-    (tmp_path / "memory.max").write_text("max\n")
-    assert run.MemoryWatch(tmp_path).stop_gb == float("inf")  # uncapped: run.py refuses to start there (unsafe_scope)
-
-
-def test_a_small_scope_stops_where_a_big_one_goes_on(tmp_path, monkeypatch):
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    for cap, stops in ((44, False), (24, True)):
+    largest_jump = 0.14  # of the cap, from one cycle to the next: gen17, 22.1 -> 28.3 of 44.4 GB
+    assert run.STOP_SHARE + largest_jump <= memory_high_share + 1e-9 and run.TIGHT_SHARE + largest_jump <= run.STOP_SHARE + 1e-9
+    assert 2 * run.ROOMY_SHARE <= run.TIGHT_SHARE
+    for cap, stops in ((50, False), (24, True)):
         watch = run.MemoryWatch(scope(tmp_path, cap))
         watch.highest = 23e9
-        assert bool(run.over_memory("test", watch, CHUNK)) == stops
+        assert run.over_memory("test", watch) == stops
+    (tmp_path / "memory.max").write_text("max\n")
+    assert run.MemoryWatch(tmp_path).cap_gb == float("inf")  # uncapped: run.py refuses to start there (unsafe_scope)
 
 
-def test_growth_is_read_between_cycles_of_one_kind(tmp_path):
-    watch = run.MemoryWatch(tmp_path)
-    assert watch.next_peak(0.1, None) == 0.1  # start-up's reading
-    assert watch.next_peak(20, CHUNK_BESIDE_STEP) == 20  # the first of its kind: nothing to grow from
-    assert watch.next_peak(22, CHUNK_BESIDE_STEP) == 22  # ... and no baseline, in a start's first cycles
-    assert watch.next_peak(28, CHUNK_BESIDE_STEP) == 34
-    assert watch.next_peak(19, CHUNK) == 19
-    assert watch.next_peak(20, CHUNK) == 20
-    assert watch.next_peak(12, STEP) == 12
-    assert watch.next_peak(21, CHUNK) == 22
-    assert watch.next_peak(27, CHUNK_BESIDE_STEP) == 27  # shrinking isn't growth
+def test_a_run_whose_peaks_stay_under_the_shares_never_stops_and_never_turns_tight(boundary):
+    """Projections from one cycle to the next stopped runs that were nowhere near the limit (a restart's first cycles, a
+    chunk beside a step after a chunk alone, a kind of cycle not seen for long): only a measured peak counts."""
+    for peak in (0.05, 24, 12, 31, 10, 22, 31, 15, 31):
+        assert boundary(peak) == (False, False), peak
 
 
-def test_a_starts_first_cycle_of_a_kind_is_no_baseline(tmp_path, monkeypatch):
-    """A restart after a stop for memory is tight, and its first cycle, a chain step, has only the chain's explorer up
-    (16 GB). The next step, beside the main explorer idle (30 GB), read as 14 GB of growth: a stop projected at 30 GB of
-    43.2, one main chunk after the last, so the run ended for good with memory fine."""
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    watch = run.MemoryWatch(scope(tmp_path, 48), tight=True)
-    for cycle, peak in ((STEP, 16), (CHUNK, 28), (STEP, 30), (CHUNK, 29), (STEP, 31)):
-        watch.highest = peak * 1e9
-        assert not run.over_memory("test", watch, cycle), (cycle, peak)
-    watch.highest = 38e9
-    assert run.over_memory("test", watch, STEP) == run.WOULD_GO_OVER  # 31 -> 38: 45 next
-    watch.highest = 44e9
-    assert run.over_memory("test", watch, CHUNK) == run.OVER
-
-
-def test_a_cycle_with_no_baseline_stops_a_cycles_growth_under_the_limit(tmp_path, monkeypatch):
-    """With a start's first peaks no baseline, nothing projects for its first cycles of a kind (two of each: 3 to 6
-    cycles, up to an hour): only a peak over the limit stopped the run, and gen17 grew up to 14% of its cap in one cycle.
-    Such a cycle stops the run 15% of the cap (7.2 of 48 GB) under the limit of 43.2."""
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-
-    def peaks(*cycles):
-        watch = run.MemoryWatch(scope(tmp_path, 48))
-        for cycle, peak in cycles:
-            watch.highest = peak * 1e9
-            over = run.over_memory("test", watch, cycle)
-        return over
-    assert peaks((CHUNK, 35.9)) is None and peaks((CHUNK, 36.1)) == run.WOULD_GO_OVER
-    assert peaks((CHUNK, 30), (CHUNK, 36.1)) == run.WOULD_GO_OVER  # the first was no baseline
-    assert peaks((CHUNK, 30), (CHUNK, 35), (CHUNK, 38)) is None  # 35 -> 38: 41 next, as projected
-    assert peaks((CHUNK, 30), (CHUNK, 35), (STEP, 36.1)) == run.WOULD_GO_OVER  # each kind its own
-
-
-def test_start_up_memory_is_not_growth(boundary):
-    """A restart's first cycle peaking above half the limit looked like a doubling (from run.py's own ~0 GB) and stopped the run."""
-    assert boundary(0.05, None) == (False, False)
-    assert boundary(24, CHUNK) == (False, False)
-    assert boundary(30, CHUNK) == (False, True)
-    assert boundary(36, CHUNK) == (True, True)  # 30 -> 36: next ~42, stop now
-
-
-def test_a_chunk_beside_a_step_after_a_chunk_alone_projects_no_false_stop(boundary):
-    assert boundary(0.1, None) == (False, False)
-    assert boundary(25, CHUNK_BESIDE_STEP) == (False, False)
-    assert boundary(15, CHUNK) == (False, False)  # a restart between a chunk and its step
-    assert boundary(10, STEP) == (False, False)
-    assert boundary(26, CHUNK_BESIDE_STEP) == (False, False)  # 26 + (26 - 10) was 42: a stop at 26 GB
-
-
-def test_growth_since_a_cycle_of_the_kind_long_ago_projects_no_false_stop(boundary):
-    """While the chain is quiet chunks run alone: the next chunk beside a step read every cycle's growth since the last
-    one, many cycles back, as one cycle's."""
-    assert boundary(22, CHUNK_BESIDE_STEP) == (False, False)
-    for peak in (15, 16, 17, 18):
-        assert boundary(peak, CHUNK) == (False, False)
-    assert boundary(31, CHUNK_BESIDE_STEP) == (False, True)  # 31 + (31 - 22) was 40: a stop at 31 GB of 39.6
-    assert boundary(33, CHUNK_BESIDE_STEP) == (False, True)  # the cycle before is a baseline: 35 next
-    assert boundary(37, CHUNK_BESIDE_STEP) == (True, True)  # 41 next
-
-
-def test_tight_memory_stays_tight_while_chunk_and_step_together_are_near_the_limit(boundary):
-    assert boundary(22, CHUNK_BESIDE_STEP) == boundary(24, CHUNK_BESIDE_STEP) == (False, False)
-    assert boundary(28, CHUNK_BESIDE_STEP) == (False, True)  # 32 next: too much for side by side
-    for _ in range(4):
-        assert boundary(20, CHUNK) == (False, True)  # lower alone: says nothing about side by side (going back on it flip-flopped)
-        assert boundary(14, STEP) == (False, True)
-
-
-def test_tight_memory_ends_once_chunk_and_step_fit_side_by_side_with_room_to_spare(boundary, capsys):
-    """Tight was for good: a run stayed in it long after its memory fell (a restart's rebuild, fewer saves kept). Back
-    when a chunk alone plus a step alone, more than the two take side by side, stay under 22 GB (half of 44) for 4
-    cycles running: well under the 29.9 GB that makes it tight, so it can't switch every cycle."""
-    assert boundary(31, CHUNK_BESIDE_STEP) == (False, True)
+def test_memory_is_tight_above_one_share_and_ends_tight_after_peaks_in_a_row_under_a_lower_one(boundary, capsys):
+    """Tight was for good once (a run stayed in it long after its memory fell), and ended at the share it began at it
+    flip-flopped."""
+    assert boundary(31) == (False, False) and boundary(33) == (False, True)
     assert "memory tight" in capsys.readouterr().out
-    assert boundary(12, CHUNK) == (False, True)  # no step alone yet to add
-    for cycle, peak in ((STEP, 9), (CHUNK, 14), (STEP, 9), (CHUNK, 12), (STEP, 9), (CHUNK, 12)):  # 14 + 9: the count starts again
-        assert boundary(peak, cycle) == (False, True)
-        assert "no longer tight" not in capsys.readouterr().out
-    assert boundary(9, STEP) == (False, False)
+    for peak in (20, 15, 15, 15, 17, 15, 15, 15):  # 17: the count starts again
+        assert boundary(peak) == (False, True), peak
+    assert "no longer tight" not in capsys.readouterr().out
+    assert boundary(15) == (False, False)
     assert "memory no longer tight" in capsys.readouterr().out
-    assert boundary(20, CHUNK_BESIDE_STEP) == (False, False) and boundary(21, CHUNK_BESIDE_STEP) == (False, False)
-    assert boundary(27, CHUNK_BESIDE_STEP) == (False, True)  # 33 next: tight again, and the count starts from nothing
-    assert boundary(12, CHUNK) == boundary(9, STEP) == boundary(12, CHUNK) == boundary(9, STEP) == (False, True)
+    assert boundary(30) == (False, False) and boundary(33) == (False, True)
+    assert boundary(15) == boundary(15) == boundary(15) == (False, True)  # tight again: the count starts from nothing
 
 
-def test_a_run_no_longer_tight_notes_it_in_its_state(started, tmp_path, monkeypatch):
+def test_a_peak_above_the_stop_share_stops_the_run_and_leaves_it_tight(boundary):
+    assert boundary(38) == (False, True) and boundary(40) == (True, True)
+
+
+class Done(Exception):
+    pass
+
+
+@pytest.fixture
+def made_up_run(tmp_path, monkeypatch):
+    """A run whose facts and scope (capped at 50 GB) are made up, for run.run."""
+    monkeypatch.setenv("EXPLORER_GAME", "metroid")
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    for name, value in {"facts_run": 1, "settings_of": {}, "connect": lambda: connection, "own_cgroup": scope(tmp_path), "pin_code": tmp_path, "pinned": "abc1234"}.items():
+        monkeypatch.setattr(run, name, value if callable(value) else lambda *_, value=value: value)
+    (tmp_path / "test-run").mkdir()
+    return tmp_path / "test-run" / "state.json"
+
+
+@pytest.fixture
+def started(made_up_run, monkeypatch):
+    """run.run of the made-up run up to its first boundary, where its memory is over: (its exit status, whether it
+    started tight, its state.json after)."""
+    tight = []
+
+    def over(sha, watch):
+        tight.append(watch.tight)
+        watch.tight = True
+        return True
+    monkeypatch.setattr(run, "over_memory", over)
+
+    def start():
+        with pytest.raises(SystemExit) as stopped:
+            run.run("test-run")
+        return stopped.value.code, tight[-1], json.loads(made_up_run.read_text())
+    return start
+
+
+def supervised(status):
+    """tools/supervise's line for an exit status of run.py."""
+    supervise = Path(run.__file__).with_name("tools") / "supervise"
+    return next(line for line in supervise.read_text().splitlines() if line.startswith(f"    {status}) "))
+
+
+def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is_stuck(made_up_run, monkeypatch, capsys):
+    """A restart's rebuild peaked at 75-90% of the cap in its first cycle: with no earlier cycle to project from the
+    run stopped "before going over", which never counted as stuck, and restarted into the same stop for ever."""
+    def chunk(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
+        with run.connect() as connection:
+            facts.append(connection, "tries", {"run": [run_id], "try": [chunk], "chunk": [chunk]})
+        return {"rooms": 1, "items": 0, "frames": 0, "places": 1}
+
+    class NothingNew:
+        def new_in(self, chunk, count_records):
+            return set()
+    for name, stub in {"client": lambda code: run.SOURCE, "explore": chunk, "Discoveries": lambda run_id: NothingNew(), "report": lambda *_: None,
+                       "check_workers": lambda *_: None, "chain_step": lambda *_: None, "chain_step_started": lambda *_, **__: object(),
+                       "chain_step_finished": lambda *_: None}.items():
+        monkeypatch.setattr(run, name, stub)
+    monkeypatch.setattr(run.MemoryWatch, "start", lambda self: None)
+
+    def start():
+        peaks = iter([0.05e9, 40e9])  # at start-up, then after the first chunk: 0.8 of the cap
+        monkeypatch.setattr(run.MemoryWatch, "peak", lambda self: next(peaks))
+        with pytest.raises(SystemExit) as stopped:
+            run.run("test-run")
+        return stopped.value.code, json.loads(made_up_run.read_text())
+    status, state = start()
+    assert status == run.MEMORY_STOP and state["tight"] is True and state["memory_stop_chunk"] == 0
+    status, state = start()
+    assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 2 and "STUCK" in capsys.readouterr().out
+    assert set(state) == {"generation", "tight", "memory_stop_chunk"}
+
+
+def test_a_run_no_longer_tight_notes_it_in_its_state(started, made_up_run, monkeypatch):
     """Else its next start would be tight again, from state.json."""
-    class Done(Exception):
-        pass
-
-    def no_longer_tight(sha, watch, cycle):
+    def no_longer_tight(sha, watch):
         watch.tight = False
         return False
 
@@ -178,33 +168,7 @@ def test_a_run_no_longer_tight_notes_it_in_its_state(started, tmp_path, monkeypa
     monkeypatch.setattr(run, "client", done)  # the first thing after the boundary
     with pytest.raises(Done):
         run.run("test-run")
-    assert not json.loads((tmp_path / "test-run" / "state.json").read_text())["tight"]
-
-
-@pytest.fixture
-def started(tmp_path, monkeypatch):
-    """run.run of a made-up run up to its first boundary, where its memory is over: (its exit status, whether it started
-    tight, its state.json after)."""
-    monkeypatch.setenv("EXPLORER_GAME", "metroid")
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    tight = []
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    for name, value in {"facts_run": 1, "settings_of": {}, "connect": lambda: connection, "own_cgroup": scope(tmp_path), "pin_code": tmp_path, "pinned": "abc1234",
-                        "over_memory": lambda sha, watch, cycle: tight.append(watch.tight) or run.OVER}.items():
-        monkeypatch.setattr(run, name, value if callable(value) else lambda *_, value=value: value)
-    (tmp_path / "test-run").mkdir()
-
-    def start():
-        with pytest.raises(SystemExit) as stopped:
-            run.run("test-run")
-        return stopped.value.code, tight[-1], json.loads((tmp_path / "test-run" / "state.json").read_text())
-    return start
-
-
-def supervised(status):
-    """tools/supervise's line for an exit status of run.py."""
-    supervise = Path(run.__file__).with_name("tools") / "supervise"
-    return next(line for line in supervise.read_text().splitlines() if line.startswith(f"    {status}) "))
+    assert not json.loads(made_up_run.read_text())["tight"]
 
 
 def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):
@@ -221,41 +185,21 @@ def test_a_restart_after_a_stop_for_memory_starts_tight(started):
     assert started()[1]
 
 
-def test_a_start_that_is_tight_from_its_state_says_so_and_how_to_clear_it(started, tmp_path, capsys):
-    """Tight stays for good in state.json and nothing told the operator: steps after their chunks with no reason in sight."""
+def test_a_start_that_is_tight_from_its_state_says_so_and_how_to_end_it(started, capsys):
+    """Nothing told the operator: steps after their chunks with no reason in sight."""
     started()
     assert "tight" not in capsys.readouterr().out
     assert started()[1]
     said = capsys.readouterr().out
-    assert "memory tight" in said and "test-run/state.json" in said and "larger memory cap" in said, said
+    assert "memory tight" in said and "test-run/state.json" in said and 'remove "tight"' in said, said
 
 
-def test_a_larger_memory_cap_than_at_the_stop_clears_tight(started, tmp_path, capsys):
-    assert started()[2]["tight_cap"] == 44 * 10**9
-    scope(tmp_path, 64)
-    assert not started()[1] and "no longer tight" in capsys.readouterr().out
-    scope(tmp_path, 44)  # the stop under 64 GB noted its own cap: 44 is no larger
-    assert started()[1]
-    state_path = tmp_path / "test-run" / "state.json"
-    state_path.write_text(json.dumps({"generation": 0, "tight": True}))  # noted before caps were: nothing to compare
-    assert started()[1]
-
-
-def test_a_second_stop_for_memory_within_a_chunk_of_the_last_ends_the_run(started):
+def test_a_second_stop_for_memory_at_the_first_main_chunk_after_the_last_ends_the_run(started):
     """Memory that grows with the facts is back after every rebuild: stop, restart, a chunk, stop, about three starts an
     hour, under the supervisor's limit for ever."""
     assert started()[0] == run.MEMORY_STOP
     assert started()[0] == run.MEMORY_STUCK and run.MEMORY_STUCK not in (0, run.ALREADY_RUNNING, run.MEMORY_STOP)
     assert "exit" in supervised(run.MEMORY_STUCK) and "restarting" not in supervised(run.MEMORY_STUCK)
-
-
-def test_a_run_is_stuck_only_on_a_real_peak_over_the_limit(started, monkeypatch):
-    """A projection can be wrong: it restarts the run, and never ends it."""
-    assert started()[0] == run.MEMORY_STOP
-    monkeypatch.setattr(run, "over_memory", lambda sha, watch, cycle: run.WOULD_GO_OVER)
-    with pytest.raises(SystemExit) as stopped:
-        run.run("test-run")
-    assert stopped.value.code == run.MEMORY_STOP
 
 
 def test_stuck_counts_main_chunks_whatever_ran_around_them():

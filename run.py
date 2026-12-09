@@ -24,11 +24,11 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
     game             the game module whose profile the run uses (game.py; default "metroid")
-Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; past
-STOP_SHARE of the scope's memory cap the run stops there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
-rebuilt from the facts). Stopped so again within a main chunk of its last such stop, it ends for good (exit MEMORY_STUCK).
-The run's own state (the stall generation, its facts run id, tight memory and the cap it was tight under, the chunk
-of its last stop for memory) is kept in runs/<name>/state.json. All its chunks
+Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; a peak above
+STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
+rebuilt from the facts). Stopped so again at its first main chunk after such a stop, it ends for good (exit MEMORY_STUCK).
+The run's own state (the stall generation, its facts run id, tight memory, the chunk of its last stop for memory) is
+kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN, fNN) only keeps small files (metrics, the furthest save, the goal's steps).
 """
@@ -41,34 +41,26 @@ import subprocess
 import sys
 import threading
 import time
-from collections import deque
 from pathlib import Path
 
 import served
 
 RUNS = Path("runs").resolve()
-# Shares of the scope's memory cap (memory_cap) its own memory (anon + shmem, chunks and chain steps included) may reach:
-# fixed at 40 and 30 GB, a scope capped under 44 GB was killed by the kernel before the clean stop could fire.
-STOP_SHARE = 0.9  # stop at a boundary past it: under tools/capped's MemoryHigh, where the kernel starts to squeeze
-BESIDE_SHARE = 0.68  # past this (the next cycle's peak) chain steps run after their chunks instead of beside them: memory is tight
-# Tight ends when a chunk alone plus a step alone (more than the two take side by side: MemoryWatch.roomy_again) stay
-# under ROOMY_SHARE for ROOMY_CYCLES cycles running. Well under BESIDE_SHARE: at one threshold it flip-flopped.
-# A cycle with no baseline to project from stops the run this far under STOP_SHARE: gen17's largest growth from one
-# cycle to the next of its kind was 14% of its cap (22.1 -> 28.3 of 44.4 GB), and nothing else would see it coming.
-UNPROJECTED_SHARE = 0.15
-ROOMY_SHARE = 0.5
+# The last cycle's peak of the scope's own memory (anon + shmem, chunks and chain steps included) is held against these
+# shares of its memory cap (memory_cap). gen17's largest jump from one cycle to the next was 14% of its cap, and
+# tools/capped's MemoryHigh, where the kernel starts to squeeze, is at 0.92: one such jump from STOP_SHARE stays under it.
+STOP_SHARE = 0.78  # above it the run stops at the boundary
+TIGHT_SHARE = 0.64  # above it one more jump could stop the run: memory is tight, chain steps run after their chunks, not beside them
+# Tight ends after ROOMY_CYCLES boundaries in a row under ROOMY_SHARE: a chunk and a step side by side take less than
+# the two alone do together, so they start under TIGHT_SHARE. Ending it at TIGHT_SHARE itself flip-flopped.
+ROOMY_SHARE = 0.32
 ROOMY_CYCLES = 4
 MEMORY_SAMPLE_SECONDS = 10
-# What ran between two boundaries. Their peaks differ by kind (two explorers working at once, or one beside the other
-# idle), so memory's growth is read between two cycles of one kind.
-CHUNK, FOCUSED_CHUNK, CHUNK_BESIDE_STEP, STEP = "chunk", "focused chunk", "chunk beside a chain step", "chain step"
-SAME_KIND_WITHIN = 2  # cycles: a kind in step follows itself or alternates with another; its peak from longer ago is no baseline
 WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file (facts.py)
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
-MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it: as 0, a stop on a projection ended the run for good)
-OVER, WOULD_GO_OVER = "over the limit", "would go over the limit"  # why a run stops for memory (over_memory)
-MEMORY_STUCK = 5  # exit status of a stop for memory within a main chunk of the last one (tools/supervise gives up: restarts would stop the same way for ever)
+MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it)
+MEMORY_STUCK = 5  # exit status of a stop for memory at the first main chunk after the last one (tools/supervise gives up: restarts would stop the same way for ever)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 
@@ -356,18 +348,14 @@ def own_cgroup():
 
 
 class MemoryWatch(threading.Thread):
-    """Samples the scope's anon memory every MEMORY_SAMPLE_SECONDS; peak() is the highest since the last call. At a
+    """Samples the scope's own memory every MEMORY_SAMPLE_SECONDS; peak() is the highest since the last call. At a
     boundary the chunk's processes are gone, so the scope's memory then says nothing about what a chunk takes."""
 
     def __init__(self, cgroup, tight=False):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
-        self.recent, self.tight = deque(maxlen=SAME_KIND_WITHIN), tight  # the last cycles' (kind, peak; None: no baseline)
-        self.kinds = set()  # the kinds of cycle this start has run
-        cap = memory_cap(cgroup)  # run.py only starts in a capped scope (unsafe_scope)
-        self.stop_gb, self.beside_gb, self.roomy_gb = ((share * cap / 1e9 if cap else float("inf")) for share in (STOP_SHARE, BESIDE_SHARE, ROOMY_SHARE))
-        self.unprojected_gb = UNPROJECTED_SHARE * cap / 1e9 if cap else 0.0
-        self.alone, self.roomy = {}, 0  # while tight: the last peak of a chunk alone and of a step alone; the cycles running they fit together
+        self.cap_gb = (memory_cap(cgroup) or float("inf")) / 1e9  # run.py only starts in a capped scope (unsafe_scope)
+        self.tight, self.roomy = tight, 0  # roomy: the boundaries in a row with a peak under ROOMY_SHARE
 
     def run(self):
         while True:
@@ -378,70 +366,32 @@ class MemoryWatch(threading.Thread):
         highest, self.highest = self.highest, anon_bytes(self.cgroup) or 0
         return highest
 
-    def next_peak(self, peak, cycle):
-        """The peak of the next cycle of this kind if memory grows as it did since the last one of this kind: a stop
-        before it goes over, not after. Growth from a cycle of another kind is no growth: a chunk alone after a chunk
-        beside a step peaks lower, and the chunk beside a step after it projected a stop the run was nowhere near.
-        Nor is growth since a cycle of this kind long ago (the chain quiet in between): many cycles' growth, read as one's.
-        Nor since a start's first cycle of this kind: an explorer may not have been up yet (a restart's first chain step
-        runs before the main explorer is rebuilt; the next one, beside it idle, read as 14 GB of growth).
-        So a start's first projection of a kind comes at its third cycle of that kind: the run's cycle 3 with steady
-        chunks, 4 after a crash with a live chain, 5 or 6 tight or with focused chunks (40 to 60 minutes). Until then
-        only a peak within unprojected_gb of the limit stops the run (over_memory).
-        cycle None: start-up's reading, before any cycle (the scope holds only run.py), not a peak to grow from."""
-        last = self.baseline(cycle)
-        if cycle is not None:
-            self.recent.append((cycle, peak if cycle in self.kinds else None))
-            self.kinds.add(cycle)
-        return peak + max(0.0, peak - last) if last is not None else peak
 
-    def baseline(self, cycle):
-        """The peak the next cycle of this kind grows from (next_peak), or None."""
-        return next((p for kind, p in reversed(self.recent) if kind == cycle), None)
-
-    def roomy_again(self, peak, cycle):
-        """While tight: whether a chunk and a step fit side by side again, after this cycle's peak. The last chunk alone
-        plus the last step alone is more than the two take side by side (each peak holds the other's idle explorer
-        too), so under roomy_gb for ROOMY_CYCLES cycles running, side by side starts far from tight."""
-        if cycle not in (CHUNK, STEP):
-            return False
-        self.alone[cycle] = peak
-        self.roomy = self.roomy + 1 if len(self.alone) == 2 and sum(self.alone.values()) < self.roomy_gb else 0
-        return self.roomy >= ROOMY_CYCLES
-
-
-def over_memory(sha, watch, cycle=None):
-    """Logs the last cycle's peak memory (anon and the workers' snapshots), the facts' write-ahead log (a long-lived
-    explorer's open reads can hold its checkpoints back) and the disk use; whether the memory went (OVER), or at its
-    growth would go (WOULD_GO_OVER), over the watch's stop limit, else None. cycle: what ran since the last boundary
-    (None: nothing yet)."""
+def over_memory(sha, watch):
+    """Logs the peak memory since the last boundary (anon and the workers' snapshots), the facts' write-ahead log (a
+    long-lived explorer's open reads can hold its checkpoints back) and the disk use. Sets watch.tight by that peak, and
+    returns whether the run must stop for it."""
     import facts
     import shared_places
     from explorers import SNAPSHOTS
     shared_places.remove_orphans(SNAPSHOTS)  # a killed explorer's
     peak = watch.peak() / 1e9
+    stop_gb, tight_gb, roomy_gb = (share * watch.cap_gb for share in (STOP_SHARE, TIGHT_SHARE, ROOMY_SHARE))
     used = facts.used_bytes(connect()) / 1e9
     wal = facts.DATABASE.with_name(facts.DATABASE.name + "-wal")
     wal_gb = wal.stat().st_size / 1e9 if wal.exists() else 0.0
     free = shutil.disk_usage(RUNS).free / 1e9
-    print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {watch.stop_gb:.1f}) | facts {used:.1f} GB "
+    print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {stop_gb:.1f}) | facts {used:.1f} GB "
           f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
-    near = cycle is not None and watch.baseline(cycle) is None and watch.stop_gb - watch.unprojected_gb < peak <= watch.stop_gb
-    if near:
-        print(f"memory: no earlier {cycle} of this start to read growth from, and this one peaked within {watch.unprojected_gb:.1f} GB of the limit", flush=True)
-    if (coming := watch.next_peak(peak, cycle)) > watch.stop_gb >= peak:
-        print(f"memory: at this growth the next {cycle} would peak near {coming:.1f} GB, over the limit", flush=True)
-    # Tight: chain steps run after their chunks, not beside them, so each explorer works beside the other idle (an idle
-    # one holds far less: go_explore.take_order) instead of both working at once. A chunk alone peaking lower says
-    # nothing about the two side by side again (going back on that flip-flopped): roomy_again says when they fit.
-    if not watch.tight and coming > watch.beside_gb:
-        watch.tight, watch.alone, watch.roomy = True, {}, 0
-        print(f"memory tight (the next {cycle} would peak near {coming:.1f} GB, over {watch.beside_gb:.1f}): chain steps run after their chunks from now on", flush=True)
-    elif watch.tight and watch.roomy_again(peak, cycle):
+    watch.roomy = watch.roomy + 1 if peak < roomy_gb else 0
+    # Tight: each explorer works beside the other idle (an idle one holds far less: go_explore.take_order), not both at once.
+    if not watch.tight and peak > tight_gb:
+        watch.tight = True
+        print(f"memory tight (a peak over {tight_gb:.1f} GB): chain steps run after their chunks from now on", flush=True)
+    elif watch.tight and watch.roomy >= ROOMY_CYCLES:
         watch.tight = False
-        print(f"memory no longer tight (a chunk alone plus a chain step alone stayed under {watch.roomy_gb:.1f} GB for {ROOMY_CYCLES} cycles, "
-              f"now {sum(watch.alone.values()):.1f}): chain steps run beside their chunks again", flush=True)
-    return OVER if peak > watch.stop_gb else WOULD_GO_OVER if coming > watch.stop_gb or near else None
+        print(f"memory no longer tight ({ROOMY_CYCLES} peaks in a row under {roomy_gb:.1f} GB): chain steps run beside their chunks again", flush=True)
+    return peak > stop_gb
 
 
 def stalled(found):
@@ -450,29 +400,12 @@ def stalled(found):
     return found[-1] == 0 or (len(found) >= 3 and found[-1] < found[-2] < found[-3])
 
 
-def memory_stop_status(last_stop_chunk, chunk, over=OVER):
+def memory_stop_status(last_stop_chunk, chunk):
     """The exit status of a stop for memory with the run's facts written up to chunk, its last such stop at
-    last_stop_chunk (None: its first). At most one main chunk on, the run is stuck: memory that grows with the facts
-    comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit. Main chunks, by
-    their numbers (two chunk numbers each: run): counted in a process's cycles, a chain step run first hid the stop.
-    Only for a stop on a real peak (over: OVER): a projection can be wrong, and mustn't end the run for good."""
-    return MEMORY_STUCK if over == OVER and last_stop_chunk is not None and chunk // 2 - last_stop_chunk // 2 <= 1 else MEMORY_STOP
-
-
-def starts_tight(name, state, cap):
-    """Whether the run starts with its memory tight, as its state.json has it from an earlier start, and a line for the
-    operator (nothing else says why steps no longer run beside chunks). Not under a larger memory cap than the one it
-    was tight under."""
-    if not state.get("tight"):
-        return False
-    tight_cap = state.get("tight_cap")
-    if cap and tight_cap and cap > tight_cap:
-        print(f"memory no longer tight: the scope's cap is {cap / 1e9:.0f} GB, above the {tight_cap / 1e9:.0f} GB it was tight under", flush=True)
-        return False
-    print(f"starting with memory tight, as noted in {RUNS / name / 'state.json'}: chain steps run after their chunks, not beside them. "
-          f"They run side by side again by themselves once memory leaves room (run.py's ROOMY_SHARE); to do it now, start under a "
-          f"larger memory cap{f' than {tight_cap / 1e9:.0f} GB' if tight_cap else ''}, or stop the run and remove \"tight\" from that file", flush=True)
-    return True
+    last_stop_chunk (None: its first). Stopped again at the first main chunk since, the run is stuck: memory that grows
+    with the facts comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit. Main
+    chunks go by their numbers (two chunk numbers each: run), whatever steps ran around them."""
+    return MEMORY_STUCK if last_stop_chunk is not None and chunk // 2 - last_stop_chunk // 2 <= 1 else MEMORY_STOP
 
 
 def noted(state, state_path, **changes):
@@ -519,12 +452,12 @@ def run(name):
     if game_beaten(run_id):
         print("the game was already beaten: the run is over", flush=True)
         return finish(pin_code(name, settings.get("code", "HEAD")), name, settings, run_id)
-    cgroup = own_cgroup()
-    watch = MemoryWatch(cgroup, starts_tight(name, state, memory_cap(cgroup)))
-    if watch.tight != state.get("tight", False):
-        noted(state, state_path, tight=watch.tight)
+    watch = MemoryWatch(own_cgroup(), state.get("tight", False))
+    if watch.tight:
+        print(f"starting with memory tight, as noted in {state_path}: chain steps run after their chunks, not beside them, until "
+              f"{ROOMY_CYCLES} peaks in a row are under {ROOMY_SHARE:.0%} of the memory cap. To end it now, stop the run and "
+              f"remove \"tight\" from that file", flush=True)
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
-    cycle = None  # what ran since the last boundary
     watch.start()
     spelled = facts.spelling(connect(), run_id)
     discoveries = Discoveries(run_id)
@@ -536,18 +469,16 @@ def run(name):
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
-        over = over_memory(sha, watch, cycle)
-        if over or watch.tight != state.get("tight", False):
-            # A restart starts tight: its first chunk beside a step, rebuilt from the same facts, would peak above the
-            # tight cycle that stopped the run.
-            noted(state, state_path, tight=bool(over) or watch.tight, tight_cap=memory_cap(watch.cgroup))
+        over = over_memory(sha, watch)
+        if watch.tight != state.get("tight", False):
+            noted(state, state_path, tight=watch.tight)  # a restart goes on as this start left off
         if over:
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
-            print(f"STOPPED: the scope's memory went or would go over {watch.stop_gb:.1f} GB in a chunk or step; a restart rebuilds its explorers from the facts", flush=True)
+            print(f"STOPPED: the scope's memory peaked over {STOP_SHARE * watch.cap_gb:.1f} GB in a chunk or step; a restart rebuilds its explorers from the facts", flush=True)
             last_stop_chunk, chunk = state.get("memory_stop_chunk"), chunks_done(run_id)
             noted(state, state_path, memory_stop_chunk=chunk)
-            if (status := memory_stop_status(last_stop_chunk, chunk, over)) == MEMORY_STUCK:
-                print(f"STUCK: stopped for memory again at chunk {chunk}, at most one main chunk after the last such stop (at chunk "
+            if (status := memory_stop_status(last_stop_chunk, chunk)) == MEMORY_STUCK:
+                print(f"STUCK: stopped for memory again at chunk {chunk}, at the first main chunk after the last such stop (at chunk "
                       f"{last_stop_chunk}), so a restart would stop the same way: not restarting. Raise the scope's memory cap or "
                       f"lower the saves the run keeps.", flush=True)
             sys.exit(status)
@@ -565,7 +496,6 @@ def run(name):
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
                 if game_beaten(run_id, rows_before):
                     return finish(code, name, settings, run_id)
-                cycle = STEP
                 continue
         if focused and not settings.get("focus_share"):
             chunk, number, focused = chunk + 1, number + 1, 0
@@ -578,7 +508,6 @@ def run(name):
             noted_code(run_id, chunk + 1, sha)
             beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
-        cycle = FOCUSED_CHUNK if focused else CHUNK
         if game_beaten(run_id, rows_before):
             if beside:
                 beside.stdin.close()  # no merge: the run is over
@@ -607,7 +536,6 @@ def run(name):
         if beside:
             stepped_beside = chunk + 1  # with nothing to step it wrote no row: its slot isn't run again on its own
             if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
-                cycle = CHUNK_BESIDE_STEP
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
                 if game_beaten(run_id, rows_before):
                     return finish(code, name, settings, run_id)
