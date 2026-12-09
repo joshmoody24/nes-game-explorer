@@ -4708,3 +4708,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   room (3%, 1%, 3% start in it; 5-10% of those die). The seed rule was flawed and run unchanged: byte 1035 is not
   always Kraid (it reads 4 or 16 with no Kraid on screen), and those saves took 2 of 7, 7 of 11 and 5 of 16 seed
   places, pushing real damaged-Kraid saves (HP 85-88 with 81-121 energy) off the front.
+
+- **Code review (Dec 8, 21:19 MST unit clock; chain-v4 af8d105..801a3d5, and branch follow-front 044da8a unmerged;
+  by reading only).** Earlier fixes hold; no bug found in the new `Discoveries` class or the win window. On branch
+  follow-front (`--follow-kept` v1), sent back to its author before the test finishes: (1) chains likely never
+  end: "kept" is any not-dominated visit (a shorter route, one junk hoarded byte higher, a save after a death's
+  continue), each such place refills patience to 200, and a worker whose chain never ends never draws from the
+  archive again: the Dec 4 lock, bounded per place (the first test run at 385 s has 73% of tries in the depth pool
+  against kill-2's 51%, Kraid's lowest HP 95); (2) the chain does not actually follow the better save: it inherits
+  the beaten save's try count and the chain's head is the least-tried live row at the place, so other lineages'
+  saves there are picked first; (3) better places push new places off the front of 8 for good. On chain-v4, being
+  fixed on `review-fixes-4`: a run row made with a parent and no settings (race arms, exports) silently ignores
+  its explorer's own spelling flags (fail loudly instead; helpers write the arm's flags); `finish` can crash on a
+  beaten row whose state a better win retired; with first peaks no longer baselines the first memory projection
+  lands at cycle 3 to 6, so only a real overrun stops the run until then (to be checked against gen17's largest
+  one-cycle jump); state.json's "tight" stores a reason string where a bool is meant.
