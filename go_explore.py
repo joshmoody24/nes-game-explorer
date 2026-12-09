@@ -1219,6 +1219,11 @@ def spelled(place, memory, settings):
 
 SPELLING = ("possessions", "doubling")  # temporary switches that say how a run's places are spelled, fixed at its start
 
+
+def spelling_flags(args):
+    """The spelling switches of go_explore's arguments, as the settings of a run it makes note them (facts.started_with)."""
+    return [f"--{switch}" for switch in SPELLING if getattr(args, switch)]
+
 # What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list (a step of
 # None: the parent counts another way, so the run's own evidence says), its parents' pickup freezes, and whether it was
 # started with --possessions and --doubling (facts.started_with).
@@ -1372,10 +1377,11 @@ def started(args, settings):
         args.run_id = resumed_run  # continues that run (with another --run-id: a fork of it)
     if args.run_id is None:
         kind, detail = start_of(args)
-        run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name, settings=config,
-                            start_kind=kind, start_detail=detail)
+        run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name,
+                            settings=config | {"flags": spelling_flags(args)}, start_kind=kind, start_detail=detail)
     else:
         run = args.run_id
+        # No "flags": a run made for this explorer has its spelling switches already, its own or its parent's.
         with connection:
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
     print(f"facts run {run}", flush=True)

@@ -177,16 +177,20 @@ def update_run(connection, run, **fields):
 
 def started_with(connection, run, switch):
     """Whether the run was started with a go_explore switch that says how its places are spelled (temporary ones:
-    "possessions", "doubling"; see go_explore.items_with). Fixed when the run starts, in its settings: run.py's list of
-    go_explore flags (a fork's: forkbench.fork_run), or go_explore's own arguments. A run without settings holds another
-    run's places and spells them its way: a chain's archive, a fork-bench snapshot (parent_run). A fork has settings of
-    its own, so two arms from one snapshot can differ. Everything that reads the run's places asks here, so none can
-    read them another way; settings.json changed later changes nothing (run.py says so: spelling_warning)."""
+    "possessions", "doubling"; see go_explore.items_with). Fixed when the run starts, in its settings' "flags": the
+    go_explore flags of run.py's settings, of a fork (forkbench.fork_run), or of go_explore for a run it makes itself
+    (go_explore.spelling_flags). A run made without flags holds another run's places and spells them its way: a
+    chain's archive, a fork-bench snapshot (parent_run), whatever its explorer's own arguments were (noted in its
+    settings at its first start, they carry settings.json's flags of that day). A fork has flags of its own, so two
+    arms from one snapshot can differ. Everything that reads the run's places asks here, so none can read them another
+    way; settings.json changed later changes nothing (run.py says so: spelling_warning)."""
     row = run_row(connection, run)
-    if row is None or row["settings"] is None:
-        return bool(row) and row["parent_run"] is not None and started_with(connection, row["parent_run"], switch)
-    settings = json.loads(row["settings"])
-    return f"--{switch}" in settings.get("flags", ()) or bool(settings.get(switch))
+    if row is None:
+        return False
+    settings = json.loads(row["settings"] or "{}")
+    if "flags" not in settings and row["parent_run"] is not None:
+        return started_with(connection, row["parent_run"], switch)
+    return f"--{switch}" in settings.get("flags", ())
 
 
 def run_row(connection, run):

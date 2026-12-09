@@ -227,12 +227,11 @@ def pickup(c, run, value, at):
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 1, 9, ?, ?, ?)", (run, ROOM, value, at))
 
 
-@pytest.mark.parametrize("settings, step", [({"flags": ["--workers", "2", "--possessions", "--doubling"]}, 5), ({"possessions": True, "doubling": True}, 5),
-                                            ({"flags": ["--possessions"]}, 0), ({"possessions": True, "doubling": False}, 0)])
+@pytest.mark.parametrize("settings, step", [({"flags": ["--workers", "2", "--possessions", "--doubling"]}, 5), ({"flags": ["--possessions"]}, 0)])
 def test_the_runs_facts_say_how_its_places_are_spelled(tmp_path, settings, step):
-    """As run.py's settings (its go_explore flags) or go_explore's own arguments: whoever reads the run's places, a chain
-    step and a tool run by hand included, reads the choices there and not in its own environment. --possessions drops
-    the pickup log; counters get a step only with --doubling as well."""
+    """In its settings' go_explore flags (run.py's; go_explore's own for a run it makes: spelling_flags): whoever reads
+    the run's places, a chain step and a tool run by hand included, reads the choices there and not in its own
+    environment. --possessions drops the pickup log; counters get a step only with --doubling as well."""
     import go_explore
     c, run, archive = chain_world(tmp_path, settings)
     pickup(c, run, 10, 100)
@@ -241,6 +240,26 @@ def test_the_runs_facts_say_how_its_places_are_spelled(tmp_path, settings, step)
                       [(run, row, b, v, at) for row, at, raised in ((3, 0, {POINTER: 2, POINTER + 1: 7, POINTER + 2: 8}), (9, 100, {POINTER: 4, POINTER + 3: 7, POINTER + 4: 9}))
                        for b, v in raised.items()])
     assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: step}
+
+
+@pytest.mark.parametrize("started, later, step", [([], {"possessions": True, "doubling": True}, 0), (["--possessions", "--doubling"], {"possessions": False, "doubling": False}, 5)])
+def test_a_chain_archive_spells_as_its_run_whatever_its_explorer_was_started_with(tmp_path, started, later, step):
+    """The archive's explorer notes its own arguments in the archive's settings at its first start, and its command
+    line carries settings.json's flags of that day: a switch added after the run started (run.py says IGNORED) was the
+    archive's from then on, run and archive spelling places differently for good."""
+    import go_explore
+    c, run, archive = chain_world(tmp_path, {"flags": started})
+    facts_module().update_run(c, archive, settings={"workers": 16, **later})
+    pickup(c, run, 10, 100)
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == {ROOM: step}
+
+
+def test_a_run_go_explore_makes_notes_its_switches_as_run_py_does():
+    import go_explore
+    from types import SimpleNamespace
+    assert go_explore.spelling_flags(SimpleNamespace(possessions=True, doubling=False)) == ["--possessions"]
+    assert go_explore.spelling_flags(SimpleNamespace(possessions=True, doubling=True)) == ["--possessions", "--doubling"]
+    assert go_explore.spelling_flags(SimpleNamespace(possessions=False, doubling=False)) == []
 
 
 def test_a_run_started_without_possessions_spells_as_before(tmp_path):
