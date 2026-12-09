@@ -4644,3 +4644,25 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   probes: each small archive seeded at the furthest healthy saves advanced one stretch (acid room -> (26,7) -> (28,9)
   -> Kraid's room at 221, Kraid 96 -> 37), and inside each archive the next frontier's healthy saves then got almost
   no tries (12 saves, 3 tries in 70M frames).
+
+- **Audit (Dec 8, 20:54 MST unit clock): corrections to the evening's three entries.** (1) "Losses were about
+  lineages nobody followed" is not supported: healthy (200+) saves at (26,7) got about the same tries in every kill
+  seed (2,006 / 1,818 / 1,891 / 1,901) and only kill-2 crossed; kill-1 and kill-4 hold no save at (26,8) at any
+  energy. Same effort, 1 of 4 crossed: the (26,7) -> (26,8) crossing is the limit. (2) "12 saves, 3 tries in 70M
+  frames" is wrong in detail: the save at (28,9) at 87.4M held 216, not 296; the ten 296 saves appeared at
+  128.8-144.1M, had 14-29M frames left and got 0 tries; all 3 tries started from the two 216 saves. "Kept 296 of
+  300": the seeds held 276, the lineage (21 saves) never dipped and gained 20 at (26,8); the other lineage lost 60;
+  three tanks hold 399, not 300. (3) "The front gets few tries" holds in every archive, and the reason is its size,
+  not neglect: furthest 200+ cell and its share of later tries: single-1 (26,7) 215 saves, 19 tries, 0.009%;
+  single-2 (26,7) 539, 73, 0.023%; kill-2 (28,9) 12, 3, 0.001%; last-1 (29,9) 59, 28, 0.007%; last-1 Kraid's room
+  1, 0; last-2 (28,9) 358, 101, 0.021%. Tries per healthy save at the front (0.1-0.5) match healthy saves elsewhere
+  (0.3-0.8): choice is flat per save; starts under 30 energy take 41-78% of tries and 200+ starts 2-18%. (4)
+  "Advanced one stretch each time" is generous: 2 of 2, then 1 of 4, then 1 of 2 (one save of 5,930 in the room,
+  found at 148M of 166M and never tried); the steps are not one chain (the kill seeds came from e1-1's three-tank
+  saves); "Kraid 96 -> 37" overstates (e1-1 already had 51 from 53-energy starts; last-2 ended at 72). (5) Energy
+  into Kraid's room is lost wandering, not at the door: the crossing costs median 0 (p75 20); room entries last-1
+  n = 1,038, median 21, 122 at 150+, 1 at 200+; last-2 n = 943, median 56, max 136; the best lineages looped back
+  through (26,9)/(27,9) and (28,10)-(28,11) (301 -> 261 -> 241 -> 221); last-1's 200+ saves sit behind the start:
+  (27,9) 5,223, (28,9) 425, (29,9) 59, room 1. (6) The third tank is hard, not overlooked: gen17 had 602,986 saves
+  and 212,923 tries in (14,9), including 4,038 tries from 187 saves in the pickup column above y 96, with the same
+  gear; e1-1 took it after 2,547 tries from that cell; e1-2 gave 5,874 tries there and missed.
