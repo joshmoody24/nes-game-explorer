@@ -4841,3 +4841,24 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   one assumed: a bake-off is running of today's merit, this term, the term weighted by how deadly the room is to
   weaker saves, a bandit over (room, strength level) slots, and a fitted model on the explorer's own signals as a
   ceiling, judged on these moments and on ordinary finds per try.
+
+- **Bake-off of five pick scorers, offline: no scorer wins both tests; a model fitted to "finds a new place" is
+  best at ordinary finds and worst for the saves that mattered (Dec 8, 22:39 MST unit clock; /tmp/front-work/bake.py,
+  model.py; read-only).** Scores multiply today's merit. Share of picks for the saves that mattered as a multiple
+  of today's, at gen17 2,365M / chunk 21 / end, then kill-2 / last-1 / fight3 / single-1 at 12.5M, 20M; then the
+  lift in new map places per try among the top 1% / 10% of held-out tries by score (gen17; small archives). S1
+  strength-aware novelty (starts at least as strong, 20-energy levels): 34x / 5.0x / 4.1x; 7x / 3.8x / 0.8x /
+  14.7x, 3.6x; lift 2.6 / 1.2; 1.3-5.9 / 0.9-2.2. S1 with strictly stronger starts: 6.2x / 7.5x / 7.2x; 8.6x /
+  0.7x / 0.7x / 1.7x, 1.2x; 2.0 / 1.5. S2 (S1 x the room's death rate for weaker starts): 9.3x / 2.5x / 2.0x;
+  0.0x / 3.3x / 0.2x / 4.3x, 1.1x; 3.4 / 1.5 (weak tries do not die in kill-2's room). S3 (a bandit over (room,
+  strength level) slots): 9.1x / 0.3x / 0.3x; 0.3x / 0.6x / 0.6x / 10.4x, 1.2x; 4.7 / 2.2. S4 (logistic
+  regression on the explorer's own signals, predicting a new map place): 0.6x / 0.3x / 0.5x; 0.2x / 0.4x / 0.5x /
+  0.7x, 0.4x; lift 13.8 / 5.8, AUC 0.81, and it transfers between gen17 and the small archives (AUC 0.77-0.87).
+  S4's weights: fewer tries from the save so far (-1.6), a newer place (-1.3), an older save (+0.9), new when kept
+  (+0.5), more kept children (+0.4); energy about zero or slightly negative. Its top picks are 2-14 energy saves in
+  the newest places. Off-policy limit: only 0.06% of gen17's held-out tries start with 200+ energy (0.6-14% in the
+  small archives). Reading: "will this try find a new place" is answered by freshness, which today's merit already
+  uses; under that target carrying strength forward has no value at all, so the fitted model is not a ceiling for
+  the wall, and the wall is a question of what counts as progress, not only of who is picked. S1 is the best simple
+  rule for the saves that mattered and does not starve ordinary finds; it is being built behind a flag for a live
+  test (kill-2 continued, off / at-least-as-strong / strictly-stronger, 2 seeds each).
