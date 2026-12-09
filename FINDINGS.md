@@ -4907,3 +4907,10 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   facts file holds none); not built: re-checking a beaten row's state through the current rule before believing it.
   One run of strength-aware novelty (ge, seed 1) for the record: best energy at the door 89 (control 81), in
   Kraid's room 84 (11), Kraid 65 (92): below the 200+ pass mark; the test was stopped as underpowered.
+
+- **chain-v4 moved to 0ca8d4a (Dec 8, 23:19 MST unit clock): the false-win fix.** The "beaten" check now compares
+  each START press with pressing nothing from the same state, so a game that still takes START (a softlock with no
+  Samus on screen was read as a win twice today) is not beaten; both real ending states still pass. Suite on the
+  thinkpad 248 passed, 17 xfailed, 2 skipped (the two false-win state tests: the saved states exist only on the
+  unit, where the fix's author ran them); refcheck unchanged. Still to do: re-check a ('beaten',) row's state through
+  the current rule before believing it (old facts can hold a false one).
