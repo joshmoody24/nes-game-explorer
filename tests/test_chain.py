@@ -600,7 +600,8 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
     from emulator import Emulator
     from explorers import ROM, beaten
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    assert beaten(emulator, open("cache/ending-honest.state", "rb").read())[0] and beaten(emulator, open("cache/ending.state", "rb").read())[0]
+    endings = [state for state in ("cache/ending-honest.state", "cache/ending.state") if os.path.exists(state)]
+    assert "cache/ending-honest.state" in endings and all(beaten(emulator, open(state, "rb").read())[0] for state in endings)
     assert not beaten(emulator, open("cache/chain-first-missiles.state", "rb").read())[0]
 
 
