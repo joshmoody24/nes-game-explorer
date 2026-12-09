@@ -454,22 +454,31 @@ BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten 
 
 
 def beaten(emulator, state):
-    """(whether the game is beaten at state, the frames that took): it ignores input, and pressing START every GAME.start_every
-    steps doesn't get it to listen within GAME.beaten_steps steps. Every other wait (a door, an elevator, a jingle, a game
-    over's continue) listens sooner."""
+    """(whether the game is beaten at state, the frames that took): it ignores input, START too, and pressing START every
+    GAME.start_every steps doesn't get it to listen within GAME.beaten_steps steps. Every other wait (a door, an elevator,
+    a jingle, a game over's continue) listens sooner. START too: a game that takes START (a pause) is being played, even
+    where the directions do nothing for good (the player out of bounds: two runs "beat" Metroid that way, a crawler
+    walking on in the picture)."""
     frames = 0
     emulator.load(state)
     for k in range(0, GAME.beaten_steps + 1, GAME.start_every):
-        apart, _ = probe_input(emulator, emulator.save())
+        here = emulator.save()
+        apart, _ = probe_input(emulator, here)
         frames += PROBE_FRAMES
         if apart > GAME.frozen_diff:
             return False, frames
         if k == GAME.beaten_steps:
             break
-        emulator.run(button_mask("START"), FRAMES_PER_STEP)
-        for _ in range(GAME.start_every - 1):
-            emulator.run(0, FRAMES_PER_STEP)
-        frames += GAME.start_every * FRAMES_PER_STEP
+        ends = []
+        for first in (0, button_mask("START")):
+            emulator.load(here)
+            emulator.run(first, FRAMES_PER_STEP)
+            for _ in range(GAME.start_every - 1):
+                emulator.run(0, FRAMES_PER_STEP)
+            ends.append(emulator.memory().copy())
+        frames += 2 * GAME.start_every * FRAMES_PER_STEP
+        if np.count_nonzero(ends[0] != ends[1]) > GAME.frozen_diff:
+            return False, frames
     return True, frames
 
 

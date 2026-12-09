@@ -604,6 +604,58 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
     assert not beaten(emulator, open("cache/chain-first-missiles.state", "rb").read())[0]
 
 
+class TakesOnly:
+    """A made-up game, as much of an emulator as explorers.beaten uses: a clock that runs unless paused, and of all the
+    buttons only those in `takes` do anything (START pauses, RIGHT walks). Clock and position fill 8 bytes each: a few
+    bytes apart is still a frozen game (the game profile's frozen_diff)."""
+    CLOCK, X, PAUSED = slice(0, 8), slice(8, 16), 16
+
+    def __init__(self, *takes):
+        from controls import button_mask
+        self.start, self.right = (button_mask(b) if b in takes else 0 for b in ("START", "RIGHT"))
+        self.ram = np.zeros(17, np.uint8)
+
+    def load(self, state):
+        self.ram = np.frombuffer(state, np.uint8).copy()
+
+    def save(self):
+        return self.ram.tobytes()
+
+    def memory(self):
+        return self.ram
+
+    def scroll(self, state):
+        return (0, 0)
+
+    def run(self, buttons, frames):
+        if buttons & self.start:
+            self.ram[self.PAUSED] ^= 1
+        if not self.ram[self.PAUSED]:
+            self.ram[self.CLOCK] += np.uint8(frames % 256)
+            self.ram[self.X] += np.uint8(bool(buttons & self.right))
+
+
+def test_a_game_that_takes_start_is_not_beaten_though_the_directions_do_nothing():
+    """Two runs "beat" Metroid mid-game: the player out of bounds, the directions doing nothing for good, a crawler
+    walking on in the picture, and START pausing and unpausing all the while. The rule only asked the directions."""
+    from explorers import beaten
+    state = bytes(17)
+    assert beaten(TakesOnly(), state)[0]  # the ending: nothing is taken
+    assert not beaten(TakesOnly("START"), state)[0]
+    assert not beaten(TakesOnly("RIGHT"), state)[0] and not beaten(TakesOnly("START", "RIGHT"), state)[0]
+
+
+@pytest.mark.parametrize("state", ["cache/false-win-off.state", "cache/false-win-on.state"])
+def test_the_player_out_of_bounds_mid_game_is_no_win(state):
+    """The saves two go_explore runs stopped at, "the game is beaten" (Dec 8; the states aren't committed)."""
+    import os
+    from emulator import Emulator
+    from explorers import ROM, beaten
+    if not os.path.exists(state):
+        pytest.skip(f"{state} isn't here")
+    assert not beaten(Emulator(os.environ["QUICKNES_CORE"], ROM), open(state, "rb").read())[0]
+
+
 def test_an_emulator_on_a_stale_shim_says_to_restart_nix_develop(tmp_path):
     """A run whose shell was entered before the shim gained a function loads the old library: say so, not AttributeError."""
     import os
