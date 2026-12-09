@@ -2,6 +2,7 @@
 memory that stays tight (across restarts too), and a stop tools/supervise restarts unless restarts can't help."""
 import json
 import re
+import zlib
 from pathlib import Path
 
 import pytest
@@ -279,7 +280,7 @@ def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkey
     assert sorted(p.name for p in folder.iterdir()) == ["goal.row", "goal.steps"]  # no summary of an earlier try
 
 
-def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, tmp_path, capsys):
+def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, tmp_path, capsys, monkeypatch):
     """Read from files: a step killed before its merge had left goal.steps (the restart took the run for over, the
     winning save not in it); one killed after its merge and before its summary was written had left no step.json (the
     restart went on past the win, and its folder was tidied away)."""
@@ -291,6 +292,7 @@ def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, t
     with run.connect() as connection:
         facts.append(connection, "saves", {"run": [1], "row": [0], "chunk": [7], "place": [repr(BEATEN)]})
     assert run.game_beaten(1) and not run.game_beaten(2)
+    monkeypatch.setattr(run, "finish", lambda *_: None)
     assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out  # merged, no summary: over
 
 
@@ -330,3 +332,34 @@ def test_a_stall_is_two_declines_in_a_row_or_a_chunk_that_found_nothing():
     assert not run.stalled([90_000, 80_000, 85_000]) and not run.stalled([70_000, 90_000, 80_000])
     assert not run.stalled([80_000, 80_000, 70_000])  # level, then one decline
     assert run.stalled([60_000, 90_000, 80_000, 70_000])
+
+
+def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started, tmp_path, monkeypatch):
+    """The render crashed or was killed part-way; the restart said "already beaten" and ended, the win without a video
+    for good. The route comes from the facts (the winning save's buttons), not from a file a chunk left."""
+    from explorers import BEATEN
+    monkeypatch.setattr(run, "REPO", tmp_path)
+    monkeypatch.setattr(run, "report", lambda code, name: None)
+    monkeypatch.setattr(run, "short_sha", lambda *_: "abc1234")
+    monkeypatch.setattr(run, "settings_of", lambda name: {"start_state": "cache/power-on.state"})
+    (tmp_path / "videos").mkdir()
+    with run.connect() as connection:
+        facts.append(connection, "saves", {"run": [1, 1], "row": [0, 1], "chunk": [0, 7], "place": ["('room', 0)", repr(BEATEN)],
+                                          "route_from": [None, 0], "tail": [b"\x01\x02", b"\x03"]})
+        connection.execute("INSERT INTO states (run, row, state) VALUES (1, 1, ?)", (zlib.compress(b"the end"),))
+    renders = []
+
+    def render(command, cwd, check):
+        """playthrough.py, as far as run.py sees it: the steps it is given, and a video under the name it is given."""
+        steps = Path(command[command.index("--steps") + 1])
+        renders.append((steps.read_bytes(), steps.with_suffix(".state").read_bytes()))
+        (tmp_path / "videos" / f"{command[2]}.mp4").write_bytes(b"some of it")
+        if len(renders) == 1:
+            raise KeyboardInterrupt  # killed part-way
+    monkeypatch.setattr(run.subprocess, "run", render)
+    final = tmp_path / "videos" / "test-run-final.mp4"
+    with pytest.raises(KeyboardInterrupt):
+        run.run("test-run")
+    assert not final.exists()
+    assert run.run("test-run") is None and final.exists() and renders == [(b"\x01\x02\x03", b"the end")] * 2
+    assert run.run("test-run") is None and len(renders) == 2  # it has its video: nothing to do

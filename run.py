@@ -143,7 +143,6 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
 def chain_step_started(code, name, run_id, chunk, folder, generation, beside=False):
     """A chain step (chain.py) from the pinned code, started. beside: it runs beside the run's chunk, and merges into
     the run only once chain_step_finished says the chunk's facts are written (rows a step joins are numbered after them)."""
-    # Its folder stays: a try killed while it waited to merge left there the winning save's steps, for the final video.
     (RUNS / folder / "step.json").unlink(missing_ok=True)
     return subprocess.Popen([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation), *(["--beside"] if beside else [])],
                             cwd=code, stdin=subprocess.PIPE if beside else None, text=True)
@@ -485,7 +484,7 @@ def run(name):
         print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (explorers.beaten)", flush=True)
     if game_beaten(run_id):
         print("the game was already beaten: the run is over", flush=True)
-        return
+        return finish(pin_code(name, settings.get("code", "HEAD")), name, settings, run_id)
     cgroup = own_cgroup()
     watch = MemoryWatch(cgroup, starts_tight(name, state, memory_cap(cgroup)))
     if watch.tight != state.get("tight", False):
@@ -529,7 +528,7 @@ def run(name):
             if summary:
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
                 if game_beaten(run_id):
-                    return finish(code, name, settings, folder)
+                    return finish(code, name, settings, run_id)
                 cycle = STEP
                 continue
         if focused and not settings.get("focus_share"):
@@ -547,7 +546,7 @@ def run(name):
         if game_beaten(run_id):
             if beside:
                 beside.stdin.close()  # no merge: the run is over
-            return finish(code, name, settings, folder)
+            return finish(code, name, settings, run_id)
         if focused:
             # Logged like a chunk: gen8 and gen9 climbed the first shaft in focused chunks nobody saw (audit, Dec 4 ~19:30).
             print(f"[{sha}] focused chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
@@ -575,7 +574,7 @@ def run(name):
                 cycle = CHUNK_BESIDE_STEP
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
                 if game_beaten(run_id):
-                    return finish(code, name, settings, f"{name}/s{number:02d}")
+                    return finish(code, name, settings, run_id)
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
             if (old / "metrics.jsonl").exists():
@@ -585,13 +584,26 @@ def run(name):
             shutil.rmtree(old, ignore_errors=True)
 
 
-def finish(code, name, settings, run):
-    """The final video: from the start state to the save that beat the game (go_explore writes it as goal.steps)."""
-    print(f"the game is beaten in {run}: rendering videos/{name}-final.mp4", flush=True)
+def finish(code, name, settings, run_id):
+    """The final video, unless the run has it: from the start state to the save that beat the game, its route and state
+    from the facts. Rendered under another name and renamed when whole: a render that died leaves no final video, and
+    the run's next start renders it again."""
+    import facts
+    import states
+    video = REPO / "videos" / f"{name}-final.mp4"
+    if video.exists():
+        return
+    connection = connect()
+    row = facts.beaten_rows(connection, run_id)[0]
+    steps = RUNS / name / "goal.steps"
+    steps.write_bytes(facts.buttons(connection, run_id, row))
+    steps.with_suffix(".state").write_bytes(states.unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row)).fetchone()[0]))
+    print(f"the game is beaten at the run's save {row}: rendering videos/{video.name}", flush=True)
     report(code, name)
-    subprocess.run(["python", "playthrough.py", f"{name}-final", "--steps", str(RUNS / run / "goal.steps"), "--speed", "8",
+    subprocess.run(["python", "playthrough.py", f"{video.stem}.part", "--steps", str(steps), "--speed", "8",
                     "--start-state", settings["start_state"]], cwd=code, check=True)
-    print(f"videos/{name}-final.mp4 written", flush=True)
+    video.with_name(f"{video.stem}.part.mp4").replace(video)
+    print(f"videos/{video.name} written", flush=True)
 
 
 if __name__ == "__main__":
