@@ -5081,3 +5081,28 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   chunks and 8 chain steps. Suite 272 passed, refcheck unchanged, crash test 3 of 3. Open: in the smoke the chain
   held energy as a counter where the run did not (hoard lists differ); a chain's evidence never reaches the run.
   Decision: gen18 runs without the pushable flag (item-set log rule only), as agreed for this case.
+
+- **Audit (Dec 9, 06:51 MST unit clock; gen18 at chunk 6, the after-Kraid run at 535M frames).** (1) After Kraid,
+  health does not leave an 8-cell pocket: saves with 150+ energy exist only in area 2 cells (28-30, 8-12), best 336;
+  one cell on, (27,12), the best is 88; the rest of Kraid's area 125 or less; Brinstar (30 cells) at most 47.
+  Healthy saves got 6,800 of 563K tries in leg 2 (1.2%) and died 3 times; weak starts took the rest and died 23%.
+  The map stalled: 109 new cells by 132M frames, 7 more by 500M. "Starved" or "hard exit" cannot be told from this
+  data (cheap test: one 8-minute race seeded only from the 276-energy saves at (28-30,12)). The earlier "walks out
+  alive" means 3 cells. Ops: the 04:59 stop was false (the sampler over-counts), a leg was then lost to the scope's
+  time limit, about 80 minutes in all. (2) gen18 is healthy and the new memory guard is not yet exercised: peaks 3.4
+  -> 14.9 GB (0.09-0.40 of 36.9), about +1 GB per chunk, tight due near chunk 15 and stop near chunk 20; main
+  process 3.2 GB (gen17: 12 GB at chunk 5); chunks take 11-13 minutes of wall time per 10 of search (gen17: 15-30);
+  81-94M frames per chunk as in gen17; no assert or false stop; the stall flag fired at chunks 3 and 6 under the
+  two-declines rule. Progress: rooms flat at 116-117 since chunk 2, Morph Ball only, discoveries falling 65K -> 43K;
+  gen17 and gen16 both had bombs at chunk 6 and gen18 does not yet (it has used 656M main frames against 768M):
+  worry if none by chunk 8. With --possessions item sets are 7 against gen17's 8-21 at the same chunks, with no
+  visible effect on rooms. (3) Pushable at Kraid's door: the "counter in 3 rooms" gate matters most (seed 2 never
+  probed his HP on his screen; junk byte 1069 there took 13-14 probes; byte 1099 one room before was adopted in 4 of
+  4 seeds); a door arrival has too few rooms for any rule that counts other rooms. Suggested simpler rule, untested:
+  adopt a confirmed pushable byte only if no single try has ever finished it, in a room where tries keep dying, and
+  drop it once a try does (it should exclude ordinary enemy HP and bombed blocks and release dead bosses; 254-HP
+  enemies remain); test offline on the held data first. Missing ceiling: the hand-pinned HP was never run from the
+  door save (plain kills 1 of 4 there). (4) Alternation can be tested without detection: replay the give-up rule
+  offline on the existing per-try HP series; known cost: one run reached HP 5 by 10M frames and killed at 99M, so a
+  small factor gives up before that kill; it needs a counter that does not flap. (5) Stale: the "PASS" title of the
+  test-bed entry should point to the held-out failure; "kills 2 against 1" at the door is noise.
