@@ -4538,3 +4538,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   already had 179 energy and 6 missiles; it walked out. "A had crossed by 254M" was 215.9M. Next, as 10-minute
   probes: a small archive from single-1's 200+ energy saves at (26,7)/(27,7), pass = 200+ at (28,9) or the door, 2
   seeds; and an offline query on why healthy arrivals at the corner are not kept.
+
+- **200+ energy does not get past (26,7); healthy saves never reach its exit corner (Dec 8, 17:16 MST unit clock;
+  arrival-wall 357e052; chain-v4 af8d105, flags off, 20 workers, 8.5 minutes).** Probe 1, pass mark fixed
+  beforehand (a save with 200+ energy at (28,9) or the door): FAIL on both seeds. Seeds: 87 saves from single-1, all
+  at (26,7), 204-239 energy, 0 missiles. Seed 1 (177M frames): best at (26,7) / (27,7) 244 / 239; one lineage
+  crossed, best at (26,8) 104 (first 100+ there at 94.6M, at (27,8) 129.2M, at (28,9) 103.8M); best at (28,9) 104;
+  door not reached. Seed 2 (162M): (26,8) never reached healthy; (28,9) 23, door 10. No save with 150+ ever left
+  (26,7)/(27,7); healthy saves past it hold 0 missiles; Kraid's room not entered. Probe 2, the exit corner of (26,7)
+  (x >= 1200, y >= 2944), kept saves: A (the archive that crossed) 713 corner saves, 77 with 100+ energy (35 as a new
+  place, 42 taking a beaten save's place), 41 with a healthy parent, kept children in (26,8): 2 from healthy and 237
+  from weak; plain-1 132 corner saves, none healthy, none with a healthy parent, 49 children in (26,8), all weak;
+  single-2 216, none healthy, 18 children, all weak. No case found of a weak holder beating a healthy arrival
+  (`beats`, explorers.py:299, applied at go_explore.py:151-161, needs the holder to hold at least as much of every
+  hoarded byte). In A the 77 healthy corner saves got 52 tries, 44 never tried. Limits: turned-away offers leave no
+  fact; the corner coordinates gave 0 saves in single-1, so they may not carry across archives. Reading: with two
+  tanks this explorer does not carry a full or near-full stock toward Kraid; healthy lineages rarely get to the one
+  spot the room is left from, and the one that did arrived with 104.
