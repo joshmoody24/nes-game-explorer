@@ -4795,3 +4795,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   to Brinstar rooms that archive reached late; in last-1 and single-1, 10-30 energy saves in late-found side rooms.
   So "reached late" is not "far": side rooms, the tank room and rooms re-entered after a death all count as far.
   Next: distance as hops from the start in the run's own room graph (a death's continue is not an edge).
+
+- **Strength x distance with "distance = hops from the start in the run's room graph": worse on gen17 (Dec 8, 22:30
+  MST unit clock; /tmp/front-work/hop.py on the unit; read-only).** The graph (gen17, final): 294 of 295 rooms
+  reachable, the most distant 25 hops, 1-25 rooms at each hop count. Hops: start 0; Kraid's area entrance 3; (22,7)
+  3; (26,7) 4; the acid room with tank 2: 5; Kraid's room 7; (28,9) and the door 8; tank 1 in Brinstar 18; the
+  newest Norfair rooms 20-24. A continue (the lineage's first respawn, or a try that died with non-neighbour rooms)
+  is not an edge: 191,499 of 5.71M room-changing pairs dropped; 585,397 non-neighbour pairs stayed in (guess: some
+  are undetected continues, which may be why Kraid's entrance sits only 3 hops out). Score = hops^a x energy^b, a,
+  b in {0.5, 1, 2}; best rank of the saves that mattered and their share of tries if drawn by score against flat:
+  gen17 at 2,365M 48,877, 0.001-0.023% vs 0.007%; chunk 21 53,325, 0.02-0.27% vs 0.06%; the end 56,899, 0.01-0.22%
+  vs 0.05% (the top 100 is 191-energy saves beside tank 1 at the far end of Brinstar, and at b = 2 the acid room);
+  kill-2 80 (1 in the top 100, 3 of 3 in the top 1,000), 0.007-0.028% vs 0.002%; last-1 rank 1 at one weighting;
+  fight3 55 (45 in the top 100, 319 of 739 in the top 1,000), 2.7-12.5% vs 0.46%; single-1 at 12.5M 1,133.
+  Step-weighted edges: the same picture. It fixes "found late counts as far" and ranks sensibly inside one area,
+  but one distance from the start pulls toward the deepest area (Brinstar's far end, Norfair) and away from Kraid's
+  route, which is near the start. Next: closeness to the frontier (Josh's "2/3 of the way to the current
+  frontier"), with the frontier as the newest rooms, the rooms still yielding, or the unresolved rooms.
