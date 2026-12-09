@@ -4982,3 +4982,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   function in facts.py; an old run row with {"possessions": true} and no "flags" reads as plain today; one notion of
   which facts file. (5) The arrival-wall check scripts will be refused after a merge until they write an arm's
   flags (loud, as intended).
+
+- **chain-v4 moved to cf95702 (Dec 9, 02:03 MST unit clock): fifth round; the memory guard replaced by plain
+  thresholds.** run.py +48 / -120 for the guard. At each boundary the peak measured in the last cycle is compared
+  with shares of the scope's cap: above 0.64 the run turns tight (chain step after its chunk), tight ends after 4
+  peaks in a row under 0.32, above 0.78 it stops cleanly (exit 4, restarted; 0.78 plus gen17's largest one-cycle
+  jump of 0.14 lands on the kernel's MemoryHigh at 0.92), and a memory stop at the first main chunk after the last
+  stop is stuck (exit 5, not restarted). Projections, per-kind baselines, the unprojected share and the tight cap
+  are gone. "Beaten": no button changes anything for the whole wait (START included) and, left alone, the game
+  ends the wait with memory more than `frozen_diff` bytes from its start and a changed picture; both ending
+  states pass, both false-win states and a made-up hung game fail. `run.confirmed_wins` is the one place that
+  says a run is beaten (rows that still have a state and pass the current check), used at start, at boundaries and
+  by `finish`. `facts.spelling` is the one reader of the spelling flags (an old row with {"possessions": true}
+  reads as on); `go_explore_command` passes the facts file run.py read; `facts.new_arm` creates a race arm's
+  row with its flags. Suite on the thinkpad: 244 passed, 17 xfailed, 2 skipped after one test fix of mine (the
+  ending test assumed cache/ending.state, which only the unit has); refcheck unchanged; crash test 3 of 3 on the
+  unit. Unverified: `confirmed_wins` inside a live run.py; one chain test failed once on the busy unit with the
+  error not captured and has passed since.
