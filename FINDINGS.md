@@ -5164,3 +5164,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   it kills 1 of 4 or fewer, arrival strength is the problem and all three approaches aimed at the wrong thing.
   Acting on: the door ceiling test and the flag test, on the thinkpad once the after-Kraid run ends; the statue
   bit as a test.
+
+- **Code review (Dec 9, 13:16 MST unit clock): chain-v4 moved to 5183145.** Scope: eb93adf (boss dead as one
+  definition: `metroid.kraid_dead` / `ridley_dead` read a raised statue, bit 7, as dead too; after a death and
+  restart the byte is 128 and the old "& 3" checks in ten grading scripts read 43,506 after-Kraid saves as Kraid
+  alive), the state-packing thread test, and a glance at pushable-v4. Confirmed and fixed: (1) `states.unpack`
+  queried one sqlite connection from several threads unguarded; a lookup came back empty or raised
+  ("dictionary isn't in the database"). Only the viewer unpacks from several threads, so runs were not exposed,
+  and a wrong row cannot corrupt silently (zstd rejects a mismatched dictionary). The lookup now takes the lock.
+  (2) The thread test could not fail: a thread that raised just died. It now collects each thread's result; it
+  fails on the old states.py and passes on the new. (3) `permanent_progress` was dead code: removed, with two
+  stale comments. eb93adf itself is grading-only (confirmed by reading). Not proven: that bit 7 alone always means
+  dead (it needs a typed password to set it with the boss alive; the repo has no disassembly) and that Kraid does
+  not respawn at 128 (check when a machine is free: any of those saves in his room with a live HP slot). Suite on
+  eb93adf: 248 passed. pushable-v4, for whenever it is revived (suspicions, not checked): counters are adopted on
+  a wall-clock timer so same-seed runs differ by machine speed; a fork does not write the confirmed counters or
+  evidence though its saves carry "pushed" place parts; the evidence is a pickled blob written with INSERT OR
+  REPLACE (not append-only).
