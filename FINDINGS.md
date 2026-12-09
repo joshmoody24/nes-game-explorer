@@ -4892,3 +4892,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   plain against Kraid's HP hand-pinned as progress (a diagnostic), 4 seeds, pass = 2+ kills against 0. (7) Stale:
   S1 "misses the 20x bar set for building it" and was built two minutes later; the chain diagnosis is descriptive,
   not shown to be the cause.
+
+- **The false win, reproduced and fixed on branch false-win 0ca8d4a (Dec 8, 23:09 MST unit clock); not yet merged.**
+  Both saved goal states replay as "beaten" under the old rule in 0.13 s. The game is in normal play with no Samus
+  in the picture: a crawler keeps walking round a pillar and 22-48 bytes change every 8 steps, the directions do
+  nothing for good (1-3 bytes apart over 3,000 steps), and START still pauses and unpauses. How Samus got there is
+  not known (a softlock). The gate ("skip rooms where a wait was seen to end") did not help because this wait never
+  ends and the rule only asked whether two direction inputs differ. Fix, general: each START press in the check is
+  compared with pressing nothing from the same state; a game that takes START is still being played. The false-win
+  states now return False within 96 frames; the two real ending states still pass (the window is about 100 steps
+  shorter; the check costs 12,032 frames instead of 8,032). Tests: a made-up game that takes only START fails on the
+  old rule; two state tests skip when the state files are absent. Agent's suite 249 passed, refcheck unchanged. A
+  false ('beaten',) row can sit in any facts written by old code (the two test archives hold one each; the main
+  facts file holds none); not built: re-checking a beaten row's state through the current rule before believing it.
+  One run of strength-aware novelty (ge, seed 1) for the record: best energy at the door 89 (control 81), in
+  Kraid's room 84 (11), Kraid 65 (92): below the 200+ pass mark; the test was stopped as underpowered.
