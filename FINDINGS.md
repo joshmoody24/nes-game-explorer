@@ -5217,3 +5217,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   runs/explorer-gen18.sqlite. tools/stop took the whole run down cleanly (supervisor, run.py, both explorers, the
   chain step): its first successful real use. gen19: from power-on on chain-v4 5183145 without --possessions,
   gen18's settings otherwise.
+
+- **Why --possessions slows the red door: partly explained (Dec 9, 15:51 MST unit clock; thinkpad
+  /tmp/door-tests/why/).** Proven, about a quarter of the delay: the pickup log (4230, 4243, 4244) is the only
+  thing that records "this red door is open". With the flag the log is out of the place (hoard.py:271,
+  go_explore.py:1251, explorers.py:226), so a save with the door open is filed as "better", not "new"
+  (go_explore.py:222), and chains follow only "new" (go_explore.py:1595-1597). With the flag the first kept
+  open-door save waited 20,501 / 15,163 tries (6.6M / 4.5M frames) and then entered on its 3rd / 1st try; without
+  it the opening try filed 3-36 new places and entry followed 0-230K frames later in three seeds, 0.94M in the
+  fourth. Unexplained, the bigger part: time to the first door opening (with: 7.1M, 15.9M, 2.1M, never; without:
+  0.12-0.36M); random tries from armed door-side saves open it ~0.5% of the time and such tries dry up after ~1M
+  frames in both arms; 4 of 4 against 0 of 4 is unlikely to be chance (p~0.014) but no flag mechanism was found.
+  Ruled out: picking (armed (9,20) saves got more tries with the flag by 0.6M), keeping (open saves are kept; the
+  missile hold did nothing in either arm, the seed's floor row is 0), the seed (identical rows). Four 3-minute
+  races seeded from an armed save right at the door: with entered at 0.01M / 0.01M, without at 0.19M / 0.12M, so
+  the flag is no handicap at the door itself. This does not explain gen18's missile drought at the door (the
+  with-arms kept 130-690 live armed saves in (9,20) throughout): cause unknown.
