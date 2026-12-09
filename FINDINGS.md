@@ -4555,3 +4555,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   fact; the corner coordinates gave 0 saves in single-1, so they may not carry across archives. Reading: with two
   tanks this explorer does not carry a full or near-full stock toward Kraid; healthy lineages rarely get to the one
   spot the room is left from, and the one that did arrived with 104.
+
+- **Code review (Dec 8, 17:21 MST unit clock; chain-v4 8a321ed..af8d105; by reading only).** Earlier fixes hold. No
+  way found to read a non-win as a win, no double merge, no explorer kind missed by the working-directory match; the
+  tight rule cannot flip-flop; with `--possessions` from the start the log is found at the second pickup and run
+  and archive agree again at the next boundary. Being fixed on branch `review-fixes-3`, failing test first: (1) a
+  tight restart can end the run for good with memory fine: its first cycle has one explorer up, so the next
+  projection adds a false growth (step 16 GB, chunk, step 30 GB reads 44 over 43.2) and the stop counts as "stuck"
+  (exit 5); (2) a win whose video render dies never gets a video (the restart says "already beaten" and exits 0);
+  (3) a chain archive adopts a spelling flag added to settings.json after the run started and before the archive's
+  first step, while the run ignores it; (4) `tools/stop` imports its own checkout's `run`, which is why its
+  first real use on gen17's pinned older code failed, and its test fakes that line; (5) `facts.beaten_rows` scans
+  the whole run 2-3 times per cycle with no index on place (~15M rows at gen17 size), as `discoveries` does.
