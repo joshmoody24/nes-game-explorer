@@ -20,4 +20,7 @@ if [ -e "$lock" ] && ! flock -n "$lock" true; then
   echo "tools/stop: $name still runs in $repo (its $lock is held) as a process this didn't find: its explorers are left up; look with: pgrep -af $name" >&2
   exit 1
 fi
-python -c "import run, sys; run.kill_leftovers(sys.argv[1])" "$name"
+# As the run's own code stops them (runs/<name>/code, what its run.py ran): this checkout's run.py may be older.
+code=runs/$name/code
+[ -e "$code/run.py" ] || code=.
+cd "$code" && python -c "import run, sys; run.kill_leftovers(sys.argv[1])" "$name"

@@ -134,3 +134,61 @@ def test_leftovers_are_stopped_in_this_checkouts_run_only(tmp_path, monkeypatch)
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+def test_stop_ends_a_real_supervised_run_and_leaves_nothing_of_it(tmp_path):
+    """tools/stop failed its first real use: it imported the run.py of its own checkout, older than the code the run was
+    pinned to. A real run (run.py under tools/supervise, a few seconds a chunk) in a checkout of its own, whose run.py
+    is of no use by the time of the stop: the run's pinned code (runs/<name>/code) knows how to stop its leftovers."""
+    import fcntl
+    import json
+    repo = Path(__file__).resolve().parent.parent
+    checkout, name = (tmp_path / "checkout").resolve(), f"test-stop-{os.getpid()}"
+    subprocess.run(["git", "clone", "-q", str(repo), str(checkout)], check=True)
+    for tracked in subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True, check=True).stdout.splitlines():
+        if (repo / tracked).is_file():
+            shutil.copy2(repo / tracked, checkout / tracked)  # the working tree: what is being tested
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qam", "the working tree", "--allow-empty"],
+                   cwd=checkout, check=True)
+    for inputs in ("roms", "cache"):
+        (checkout / inputs).symlink_to(repo / inputs)
+    (checkout / "settings.json").write_text(json.dumps({"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.15,
+                                                        "focus_share": 0, "flags": ["--workers", "2"], "chain_workers": 2}))
+
+    def of_the_run():
+        """{pid: argv} of the processes working in the checkout."""
+        found = {}
+        for entry in Path("/proc").iterdir():
+            try:
+                if entry.name.isdigit() and os.readlink(entry / "cwd").startswith(str(checkout)):
+                    found[int(entry.name)] = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            except OSError:
+                continue
+        return found
+    with open(tmp_path / "run.out", "w") as out:
+        supervisor = subprocess.Popen(["tools/capped", "6G", "bash", "tools/supervise", name, "settings.json"], cwd=checkout, stdout=out, stderr=subprocess.STDOUT)
+    try:
+        for _ in range(1200):  # until the run's explorer is up
+            if any("go_explore.py" in " ".join(argv) for argv in of_the_run().values()):
+                break
+            assert supervisor.poll() is None, (tmp_path / "run.out").read_text()
+            time.sleep(0.1)
+        else:
+            pytest.fail(f"no explorer after two minutes: {(tmp_path / 'run.out').read_text()}")
+        (checkout / "run.py").write_text("raise SystemExit('the run.py of the checkout, not of the run')\n")
+        stopping = subprocess.Popen(["bash", str(checkout / "tools" / "stop"), name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        while stopping.poll() is None:
+            supervisor.poll()  # its parent takes note of its end, as a shell does: tools/stop waits for that
+            time.sleep(0.05)
+        said = stopping.stdout.read() + stopping.stderr.read()
+        assert stopping.returncode == 0 and "stopping leftover process" in said and "Traceback" not in said, said
+        assert supervisor.poll() is not None and of_the_run() == {}, (said, of_the_run())
+        with open(checkout / "runs" / name / "run.lock") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # free: nothing holds the run
+    finally:
+        for pid in [supervisor.pid, *of_the_run()]:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        supervisor.wait()
