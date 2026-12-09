@@ -5106,3 +5106,23 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   offline on the existing per-try HP series; known cost: one run reached HP 5 by 10M frames and killed at 99M, so a
   small factor gives up before that kill; it needs a counter that does not flap. (5) Stale: the "PASS" title of the
   test-bed entry should point to the held-out failure; "kills 2 against 1" at the door is noise.
+
+- **Two offline checks before building: the simpler pushable rule and the agreed give-up rule both fail on
+  recorded data (Dec 9, 07:43 MST unit clock; scripts unit:/tmp/offline-checks/).** (1) Rule R (adopt a confirmed
+  pushable byte only if no single try has finished it and tries started in that room die above the run's average;
+  drop it once finished), estimated from live saves (the logs keep no per-stay lowest value, so "finished" is a
+  lower bound, and his HP was probed in only 1 of the 4 door seeds). Kraid door runs: R adopts his HP in at most 2
+  of 4 (seed 3 at 48.0M as the frozen rule did, and drops it at the kill; seed 1 only late; seed 4 never passes the
+  death-rate test, 0.062 against 0.103). On the test bed R rejects his HP in all 4 seeds, because strong saves
+  there rarely die (0.05 against 0.13-0.17): the death-rate condition is wrong. Ridley: adopted at 2.5M in one
+  seed (the frozen rule: 79.4M), rejected on death rate in the other. R rejects next-door byte 1099 in 3 of 4 door
+  seeds (an enemy was finished first) but does not reject the energy ones byte 262 or bombed blocks (25 adoptions in
+  one mid-game run); 254-HP enemies are adopted and dropped when killed 15-20M later; a dead boss is released at
+  the kill when a save records it. (2) Give-up rule G (a room has stalled when its best counter value has not
+  improved for as many tries started there as its last improvement took, times k), replayed on every run with a
+  per-try Kraid HP series: for k = 1, 2, 4, 8 it loses 11 of 11 kills (give-up at room try 37-178, 0.01-0.1M
+  frames; with a floor of 100 tries, give-up at 0.07-1.3M frames while the kills come at 5.4M-99M); the smallest k
+  that keeps each kill is 59-7,742 (median ~700), or 39-488 with the floor; 12 of the 13 non-killing runs also
+  improved after the give-up point. Improvements on Kraid come in bursts with long gaps, so "as long as the last
+  improvement took" is far too impatient. Neither is built. The agreed alternation design needs a different stall
+  test before it is worth building; "something new brings it back" was not modelled.
