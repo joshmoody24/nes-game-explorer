@@ -4695,3 +4695,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   it adds nothing at the hard (26,7) corner. Test, pass mark fixed: continue kill-2 one 8.5-minute chunk, 20
   workers, 2 seeds per arm; pass = with the flag both seeds put a 200+ save in (29,9) or Kraid's room and without
   it neither does; guards: new map places at least 80% of the control and no chain over about 5,000 tries.
+
+- **By-hand chain into the Kraid fight: no kill in 3 steps; 499 energy inside his room at the end (Dec 8, 21:11 MST
+  unit clock; arrival-wall 4d6d464; chain-v4 801a3d5, flags off, 20 workers, one 8-minute chunk per step).** Each
+  step a new small archive seeded from the Pareto front (energy, missiles, byte 1035) of the previous step's live
+  saves in Kraid's room, starting from last-1. Step 1: 7 seeds (1-221 energy, 0-6 missiles), 160M frames, lowest
+  Kraid HP 70 / 70 / 61 at 10M / 50M / end, best energy in the room 221. Step 2: 11 seeds (81-221, 0-12), 148M, 53
+  throughout, 221. Step 3: 16 seeds (0-221, 0-16), 162M, 68 / 48 / 45, best energy in the room 499 with 4,963 saves
+  at 200+ (reads as a fourth tank picked up there; the tank byte was not checked). Pass mark (a kill within 3 steps):
+  FAIL. With Kraid below 50 HP the best live save holds 11 energy; tries saw him at 61, 53 and 45 but the live saves
+  show 72, 63 and 45: damaged-Kraid saves are not kept alive. Each archive spends 97-99% of its tries outside the
+  room (3%, 1%, 3% start in it; 5-10% of those die). The seed rule was flawed and run unchanged: byte 1035 is not
+  always Kraid (it reads 4 or 16 with no Kraid on screen), and those saves took 2 of 7, 7 of 11 and 5 of 16 seed
+  places, pushing real damaged-Kraid saves (HP 85-88 with 81-121 energy) off the front.
