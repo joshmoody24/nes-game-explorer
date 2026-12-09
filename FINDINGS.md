@@ -4628,3 +4628,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   tanks and its own archive a lineage keeps nearly all its energy to the last cell (296 of 300): the earlier "two
   thirds lost on the way" was about lineages nobody followed, and energy is no longer the shortfall there; what
   stops it between (28,9) and (29,9) was not checked (5 missiles for the red door is the obvious candidate).
+
+- **From the cell before the door: Kraid's room entered with 221 energy in one seed, Kraid down to 37; the "missiles
+  for the door" guess was wrong (Dec 8, 20:36 MST unit clock; arrival-wall 5e0d7fa; chain-v4 801a3d5, flags off, 20
+  workers, 8.5 minutes).** Read-only first. In kill-2 nothing blocked the healthy saves at (28,9): the 12 saves with
+  200+ energy there got 3 tries in 70M frames. In archive A entering costs no missiles: of 6,249 kept entries into
+  the door cell (29,9) 4,114 held under 5 missiles, and of 1,322 into Kraid's room 1,288 held under 5 (680 held 0);
+  the doors on that side are blue. Probe, pass mark fixed beforehand (a save with 200+ energy inside Kraid's room):
+  only 2 seeds existed, both at (28,9) with 296 energy, 2 missiles, 3 tanks. Seed 1 (166M frames): room entered at
+  8.8M; best energy in the room 221 (first 200+ save at 148.2M): PASS; best at the door 241; lowest Kraid HP 88 / 70
+  / 37 / 37 at 25M / 50M / 100M / end, stalled for the last 60M; no kill. Seed 2 (165M): entered at 9.9M; best in
+  the room 136: FAIL; door 176; Kraid 83 / 83 / 76 / 72; no kill. Drops do give healthy saves 5+ missiles (most on
+  any 200+ save 6-10; 5,242 and 1,432 such saves), but those stand at (27,5)-(27,7), not in the room; the best room
+  saves hold 0-2. Where 75-160 energy goes between (28,9) and the room was not checked. The pattern over today's
+  probes: each small archive seeded at the furthest healthy saves advanced one stretch (acid room -> (26,7) -> (28,9)
+  -> Kraid's room at 221, Kraid 96 -> 37), and inside each archive the next frontier's healthy saves then got almost
+  no tries (12 saves, 3 tries in 70M frames).
