@@ -4914,3 +4914,24 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   thinkpad 248 passed, 17 xfailed, 2 skipped (the two false-win state tests: the saved states exist only on the
   unit, where the fix's author ran them); refcheck unchanged. Still to do: re-check a ('beaten',) row's state through
   the current rule before believing it (old facts can hold a false one).
+
+- **Kraid's HP counted as progress kills him in 4 of 4 seeds; plain kills in 0 of 4 (Dec 9, 00:05 MST unit clock;
+  a diagnostic with his HP pinned by hand; scratch branch kraid-hp-diagnostic 02ae418 on chain-v4 f37b68c, local on
+  the unit; scripts on arrival-wall 35fe808).** Pass mark fixed beforehand (2+ kills in 4 with it, 0 without): PASS.
+  Arm H: inside Kraid's room a save's place also carries his real hit points, so a save with him more hurt is a new
+  place (chains follow it, it is kept, the room gets attention). The reading is Metroid knowledge
+  (`metroid.kraid_hp`: only in map cell (2,29,8), an enemy slot whose type byte is $0C or $0D and whose y is
+  above 140, then that slot's HP byte), spliced into explorers.py behind `--kraid-hp-places` where Dec 7 spliced
+  its counters. Seeds for both arms: 34 saves from fight3 on the Pareto front of (energy, missiles, lower real Kraid
+  HP); the richest hold 499, 463 and 443 energy with him at 93, 87, 86; the most hurt are HP 45 and 48 holding 0 and
+  11 energy. 20 workers, 8 minutes, 148-164M frames per run. Seed 1: plain lowest HP 45 / 41 / 28 at 10M / 50M /
+  end, no kill, 2% of tries started in the room, best energy with his HP below 50: 261, 471 map places in the room;
+  H: 10 / 0 / 0, kill at 21.8M frames, 50% of tries in the room (16% died), best energy with HP below 50 / 20: 322 /
+  282, 33,067 places in the room. Seed 2: plain 45 / 45 / 27, no kill; H kill at 11.4M (303 / 279). Seed 3: plain
+  44 / 44 / 44; H kill at 47.5M (403 / 203). Seed 4: plain 45 / 45 / 45; H kill at 5.4M (383 / 383). The killing
+  lineages grew from the 403, 499 and 463 energy seeds, all with 0 missiles, in 552-927 steps; replay of seed 2's
+  kill ends with the statue byte set and 19 energy left. Cost: about 100 times the places in the room and about half
+  of all tries spent there. Reading: with energy in the room, what counts as progress is the lever in the fight;
+  the saves came from by-hand restarts and the counter was pinned by hand, so this is not a result of the generic
+  explorer. The general version is the Dec 7 pushable work (finding the counter without being told; its open
+  problem was choosing Kraid's HP over junk counters).
