@@ -4935,3 +4935,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the saves came from by-hand restarts and the counter was pinned by hand, so this is not a result of the generic
   explorer. The general version is the Dec 7 pushable work (finding the counter without being told; its open
   problem was choosing Kraid's HP over junk counters).
+
+- **Queued with Josh's agreement (Dec 9, 00:14 MST unit clock): alternate "get stronger" and "push".** Josh: like
+  additive and multiplicative buffs, where the best play alternates by some ratio. Agreed form: switch on stalls,
+  not on a fixed ratio: push while it pays (the lowest counter value reached, or the supplies held at that value,
+  still improving); when pushing stalls, favour lineages that are gaining capacity or supplies; come back and push
+  from the strongest save once it is clearly stronger than the one that stalled. Natural home: two more pools with
+  learned shares. Open problems: a common yardstick between pools (stall detection judges each mode against its own
+  recent progress), and what "prioritise strength" means when the third tank was found by a near-dead lineage
+  wandering, not by strong saves. Runs after the generic pushable counter (branch pushable-v3) has its result; test
+  bed: gen17's two-tank saves, where pushing alone stalls.
