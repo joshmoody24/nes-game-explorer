@@ -4966,3 +4966,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   near-dead lineage; likely failure: "get stronger" has no slope, so both modes look stalled and the switch flaps.
   Cheapest test before building (offline, minutes): on e1-1's facts, rank the saves of the lineage that took the
   third tank under the proposed strength rule; pass = in the top 10% of picks; below the median = do not build.
+
+- **Code review (Dec 9, 01:16 MST unit clock; chain-v4 801a3d5..0ca8d4a; by reading only).** The earlier fixes
+  hold. Being fixed on branch `review-fixes-5`, failing test first: (1) the memory guard can loop without ever
+  saying "stuck": a fresh start has no baseline, so a big rebuild peaking at 75-90% of the cap stops as "would go
+  over", restarts tight, peaks the same and stops again, forever (`memory_stop_status` needs a real overrun to say
+  stuck). The guard has now been patched in four rounds; it is being replaced by plain thresholds on the measured
+  peak as shares of the cap (tight above one, back below a lower one, stop above a higher one, stuck = a memory stop
+  with no completed main chunk since the last), with no projections, baselines or first-cycle cases. (2) The
+  "beaten" check: a hard freeze still counts as beaten; new rule: no button changes anything for the whole wait
+  (START included) AND the game keeps moving (memory differs by more than `frozen_diff` bytes and the picture
+  changed). (3) One code path for "this run is beaten": the ('beaten',) rows that still have a state and pass the
+  current check when replayed, used by the boundary check and by `finish`, so an old false row is no longer
+  trusted. (4) The spelling flags are asked three ways (`SPELLING`, `started_flags`, `spelling_started`): one
+  function in facts.py; an old run row with {"possessions": true} and no "flags" reads as plain today; one notion of
+  which facts file. (5) The arrival-wall check scripts will be refused after a merge until they write an arm's
+  flags (loud, as intended).
