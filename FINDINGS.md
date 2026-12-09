@@ -4862,3 +4862,33 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the wall, and the wall is a question of what counts as progress, not only of who is picked. S1 is the best simple
   rule for the saves that mattered and does not starve ordinary finds; it is being built behind a flag for a live
   test (kill-2 continued, off / at-least-as-strong / strictly-stronger, 2 seeds each).
+
+- **Audit (Dec 8, 22:52 MST unit clock): a false "game is beaten" stop; S1 is mostly "favour energy"; the
+  project is not converging on the kill through pick weights.** (1) Two go_explore continuations of kill-2 stopped
+  with "stopping: the game is beaten" after 371 s (the follow-kept control, off-1, 106M frames) and 452 s (v1, on-1,
+  135M); both archives hold a ('beaten',) save at x 1280, y 961 with parent place ('scroll', 5, 4, ...), with Kraid
+  alive and no boss dead. So the follow-kept entry compared arms of unequal length (317K vs 412K tries), the last
+  code review's "no way found to read a non-win as a win" is wrong, and a full run would have stopped and called the
+  game won. Acting: probe and fix on branch `false-win` (failing test first). (2) S1 (strength-aware novelty) is
+  mostly "favour energy": every "save that mattered" label has an energy floor; the multiple for the labelled saves
+  against equally strong saves elsewhere is 34x vs 2.9x at gen17 2,365M (42 saves), 5.0x vs 2.4x at chunk 21, 4.1x
+  vs 2.5x at the end, 7.0x vs 6.0x in kill-2 (3 saves), 3.8x vs 1.7x in last-1; plain merit x energy^2 matches or
+  beats it at 4 of 8 moments (6.2x, 7.5x, 7.0x, 6.1x, 3.2x, fight3 12.2x). (3) "Does not hurt ordinary
+  exploration" is not supported: the lift of 1.2 comes with AUC 0.504; matched by room and time, strong starts find
+  new places at 0.33x the weak rate in gen17 (698 of 755 strata), 0.50x in kill-2, 0.38x in last-1, 0.84x in
+  fight3; S1 would move the under-30-energy share of picks from 68% to 46% in gen17 (expect 10-15% fewer new
+  places). (4) "Strength is worth nothing for new places" is half right: per try it is worth less than nothing, but
+  on a longer horizon the sign flips in 3 of 4 small archives (new map cells among descendants 1.7x in kill-2, 7.5x
+  in last-1, 3.6x in fight3, 0.1x in single-1; 10-18 strata each), and strong starts die 0% of the time against
+  27-50%; the model's longer-horizon targets printed nothing (too few hits), which the entry did not say. (5) Test A
+  is underpowered: about 7 tries for the labelled saves against 30 with the term in one chunk; if the true chance
+  per seed is 50%, the pass mark is met about 20% of the time; chain tries were 18% in the continued control, not
+  half; the false-beaten stop can skew its arms. Acting: Test A stopped after its first run. (6) Established: picks
+  are flat per save and the front is tiny (strong); chains never follow healthy arrivals (strong), and fixing that
+  failed 0 of 2; by-hand restarts advance about half the time (medium); 499 energy in Kraid's room still stalls at
+  45 HP with damaged-Kraid saves not kept and 97-99% of tries outside the room (weak to medium). Conjecture: that
+  picking sooner is enough. The best evidence all week is Dec 7: 4 of 8 kills against 0 of 8 when the counter was
+  Kraid's HP, so "what counts as progress" is the better lever. Acting next: from fight3's saves in Kraid's room,
+  plain against Kraid's HP hand-pinned as progress (a diagnostic), 4 seeds, pass = 2+ kills against 0. (7) Stale:
+  S1 "misses the 20x bar set for building it" and was built two minutes later; the chain diagnosis is descriptive,
+  not shown to be the cause.
