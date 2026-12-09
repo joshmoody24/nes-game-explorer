@@ -4826,3 +4826,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a few hops further off. Next heuristic, being checked offline before any build: strength-aware novelty ("has
   anyone this strong ever tried from here?"): a save's pick weight falls with the number of tries already started
   from its room by saves at least as strong; it counts tries, not saves, and changes only who is picked.
+
+- **Strength-aware novelty, offline: helps 3-25x, misses the 20x bar set for building it (Dec 8, 22:37 MST unit
+  clock; /tmp/front-work/sn.py; read-only).** Term = 1 / sqrt(1 + tries already started from the save's room by
+  saves at least as strong), multiplied into today's merit (map pool). Share of picks for the saves that mattered
+  as a multiple of today's (best rank): gen17 at 2,365M 25x (5), chunk 21 3.7x (237), the end 3.0x (1,558); kill-2
+  6x (586); last-1 3.1x (13); fight3 0.7x; single-1 at 12.5M / 20M 12.5x / 3.1x. Counting only strictly stronger
+  starts: gen17 14x / 17x / 17x, kill-2 12x, last-1 1.2x, single-1 2.1x / 1.6x. Per place: 1.1-1.8x (does
+  nothing). With missiles in the strength: weaker late in gen17 (2.1x). Absolute shares stay small (0.04-0.08% in
+  kill-2, 0.14-1.6% in gen17); at most 6 of those saves reach the top 100. The top 100 is not junk and not the tank
+  room: 30-200 energy saves in rooms with almost no tries at their strength. It fades as a room gathers strong
+  tries: by chunk 21 the rooms at (22,7)-(27,7) had 388-564 tries from saves as strong; in fight3 Kraid's room had
+  600-6,400, so the fighters lose share. Not built. Josh asked that the best heuristic be found rather than this
+  one assumed: a bake-off is running of today's merit, this term, the term weighted by how deadly the room is to
+  weaker saves, a bandit over (room, strength level) slots, and a fitted model on the explorer's own signals as a
+  ceiling, judged on these moments and on ordinary finds per try.
