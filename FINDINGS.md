@@ -4812,3 +4812,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   but one distance from the start pulls toward the deepest area (Brinstar's far end, Norfair) and away from Kraid's
   route, which is near the start. Next: closeness to the frontier (Josh's "2/3 of the way to the current
   frontier"), with the frontier as the newest rooms, the rooms still yielding, or the unresolved rooms.
+
+- **Strength x closeness to the frontier: works for gen17 at one setting only; Josh: don't over-index on the
+  wording, test the most intelligent heuristic (Dec 8, 22:32 MST unit clock; /tmp/front-work/front.py; read-only).**
+  Closeness = 1 / (1 + hops to the nearest frontier room), score = closeness x energy; best rank of the saves that
+  mattered (in the top 100 / 1,000). Frontier = the newest 30 rooms: gen17 at 2,365M 1,004 (0/0), chunk 21 63
+  (38/417), the end 1 (92/394), kill-2 80 (1/3), last-1 1 (5/5), fight3 2,486, single-1 756 (0/26); their share of
+  tries by score about 10x flat in gen17 (0.80% and 0.58%). The newest 3 or 10 rooms point at Norfair (gen17's end:
+  rank 79,475 and 533). Rooms still finding new places: 426 to 2,436 in gen17. Unresolved rooms: 2,596-2,786 in
+  gen17 but rank 1 in fight3 and single-1. "Share of the way from the start to the frontier" is worse almost
+  everywhere (gen17's end 4,584). The acid/tank room at 279 energy tops nearly every losing cell. So the result
+  hinges on K, no frontier definition wins at every moment, and the tank room keeps winning whenever the frontier is
+  a few hops further off. Next heuristic, being checked offline before any build: strength-aware novelty ("has
+  anyone this strong ever tried from here?"): a save's pick weight falls with the number of tries already started
+  from its room by saves at least as strong; it counts tries, not saves, and changes only who is picked.
