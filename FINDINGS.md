@@ -5211,3 +5211,9 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   seeds where it entered at all, and never in the fourth. The mark was too coarse: the flag slows this red door in
   4 of 4 seeds. Not shown: why (mechanism unknown), and whether the flag also caused gen18's 1,160M-frame drought
   of missile-holding saves at the door (flag, code and seed all differ from gen17).
+
+- **gen18 stopped, gen19 started (Dec 9, 15:36 MST unit clock; Josh's call).** gen18 (cf95702 with --possessions)
+  ended at chunk 34: 253 rooms, Morph Ball, bombs, Long Beam, no Ice Beam, no boss; facts kept at
+  runs/explorer-gen18.sqlite. tools/stop took the whole run down cleanly (supervisor, run.py, both explorers, the
+  chain step): its first successful real use. gen19: from power-on on chain-v4 5183145 without --possessions,
+  gen18's settings otherwise.
