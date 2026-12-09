@@ -4757,3 +4757,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   at the door 30, Kraid's room entered with 30, Kraid 76, 322K places: FAIL. With seed 1 that is 0 of 2; the branch
   follow-front stays unmerged, and no third version is built until "the strongest save at the furthest point" has a
   definition.
+
+- **Three definitions of "furthest" checked offline: none picks the saves that mattered (Dec 8, 22:03 MST unit clock;
+  scripts /tmp/front-work/ext.py, pick.py on the unit; read-only).** Picks among live map saves at known moments.
+  (A) saves at the newest 100 / 1,000 first-reached places: kill-2 at 146M (296-energy saves at (28,9)): 99 / 1,261
+  picks, 0 / 10 at 200+, none at the front; last-1 at 150M: none at 200+; single-1 at 12.5M and 20M: max 159, none
+  at 200+; gen17 after the tank: max 199, no healthy two-tank leaver; gen17 at chunk 21 and the end: 133 of 135
+  under 30, in Norfair. The newest places are nooks found by weak saves after a death or back in Brinstar. (B) the
+  longest 100 / 1,000 routes: every pick at or below 35 energy in every archive (dawdlers). (C) the strongest saves
+  (Pareto front of given spendables) in the newest 3 / 10 / 30 rooms: kill-2: 88 / 347 / 1,303 picks with 0 / 144
+  (Brinstar) / 399 at 200+, none at (28,9); last-1: 0 / 0 / 1 of 1,031 (the 221 save); fight3: 0 / 5 / 224 of
+  1,676, none in Kraid's room; single-1: all at or below 35; gen17: inside the acid room or at or below 30. The
+  newest rooms were reached only by weak saves, so "strongest there" is 3-30 energy; the picks change completely
+  between K = 3, 10 and 30. None can see Kraid's health (not a spendable). A fourth, tried unasked: (D) the 3 rooms
+  whose best-ever energy was raised most recently, strongest live saves there: kill-2 5 picks, 4 at (27,8) with 296;
+  last-1 3 picks including the 221 save in Kraid's room; single-1 at 12.5M 58 picks, 26 at (26,7) with 139; but
+  single-1 at 20M 1,017 picks of 30-energy saves in Brinstar, fight3 nothing in the room, gen17 never the two-tank
+  leavers; it degrades by K = 10 and is the per-room high that "record highs" used. Reading: "newest room" is the
+  wrong half: the strong lineage's furthest point is an old room. The by-hand restarts that advanced today were
+  chosen knowing where Kraid is; no rule tried here reproduces them from what the explorer records.
