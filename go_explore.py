@@ -1224,6 +1224,22 @@ def spelling_flags(args):
     """The spelling switches of go_explore's arguments, as the settings of a run it makes note them (facts.started_with)."""
     return [f"--{switch}" for switch in SPELLING if getattr(args, switch)]
 
+
+def started_flags(connection, run):
+    """The spelling switches the run's facts say it started with (facts.started_with), as flags."""
+    return [f"--{switch}" for switch in SPELLING if facts.started_with(connection, run, switch)]
+
+
+def spelling_refusal(connection, run, args):
+    """Why an explorer with these arguments mustn't explore the run (None: it may): its spelling switches aren't the
+    run's. The run's facts decide how its places are read, so the explorer's own were ignored without a word: a race
+    arm made with a parent and no flags raced spelled as its seeds."""
+    mine, started = spelling_flags(args), started_flags(connection, run)
+    if mine != started:
+        return (f"run {run} spells its places with {' '.join(started) or 'no spelling switch'} (its facts: facts.started_with) and this "
+                f"explorer was started with {' '.join(mine) or 'none'}: places spelled two ways never meet. Start it with the run's "
+                f"switches, or note the flags in the run's settings when its row is made (\"flags\": as forkbench.fork_run does)")
+
 # What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list (a step of
 # None: the parent counts another way, so the run's own evidence says), its parents' pickup freezes, and whether it was
 # started with --possessions and --doubling (facts.started_with).
@@ -1381,6 +1397,8 @@ def started(args, settings):
                             settings=config | {"flags": spelling_flags(args)}, start_kind=kind, start_detail=detail)
     else:
         run = args.run_id
+        if refusal := spelling_refusal(connection, run, args):
+            raise SystemExit(refusal)
         # No "flags": a run made for this explorer has its spelling switches already, its own or its parent's.
         with connection:
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))

@@ -326,3 +326,25 @@ def test_a_fork_spells_places_by_its_own_switches_and_a_run_without_settings_by_
     assert facts_module().started_with(c, fork, "possessions") and not facts_module().started_with(c, fork, "doubling")
     plain = forkbench.fork_run(c, "t", {"run": snapshot, "source": "t"}, "plain", [], 1, None)
     assert not facts_module().started_with(c, plain, "possessions")
+    # ... every flag its go_explore gets: the bench's too.
+    bench = forkbench.fork_run(c, "t", {"run": snapshot, "source": "t", "flags": "--possessions --keep-saves 5"}, "doubling", ["--doubling"], 1, None)
+    assert go_explore.started_flags(c, bench) == ["--possessions", "--doubling"]
+
+
+def test_an_explorer_started_with_other_switches_than_its_runs_is_refused(tmp_path):
+    """A run row made with a parent and no flags (a race arm resumed from exported saves) follows its parent: the arm's
+    own --possessions was ignored without a word, and the arm raced spelled as its seeds. Places spelled two ways never
+    meet, so the explorer refuses to start; whoever makes the arm's row notes the arm's flags in it."""
+    import go_explore
+    from types import SimpleNamespace
+    c = facts_module().connect(tmp_path / "facts.sqlite")
+    seeds = facts_module().new_run(c, "exported saves", settings={"flags": []})
+    arm = facts_module().new_run(c, "an arm", parent_run=seeds)
+    args = SimpleNamespace(possessions=True, doubling=False)
+    refusal = go_explore.spelling_refusal(c, arm, args)
+    assert refusal and "--possessions" in refusal and f"run {arm}" in refusal, refusal
+    assert go_explore.spelling_refusal(c, arm, SimpleNamespace(possessions=False, doubling=False)) is None
+    told = facts_module().new_run(c, "an arm with its flags", parent_run=seeds, settings={"flags": ["--workers", "2", "--possessions"]})
+    assert go_explore.spelling_refusal(c, told, args) is None
+    old = facts_module().new_run(c, "noted the old way", settings={"possessions": True})
+    assert go_explore.spelling_refusal(c, old, args)  # its facts say neither: said, not ignored

@@ -392,3 +392,17 @@ def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started,
     assert not final.exists()
     assert run.run("test-run") is None and final.exists() and renders == [(b"\x01\x02\x03", b"the end")] * 2
     assert run.run("test-run") is None and len(renders) == 2  # it has its video: nothing to do
+
+
+def test_chunks_and_steps_are_started_with_the_switches_their_run_started_with(tmp_path, monkeypatch):
+    """settings.json's flags changed after the start are IGNORED (spelling_warning): the chunk's command carries the
+    run's own switches, or its explorer would refuse the run (go_explore.spelling_refusal) and the run never go on."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    monkeypatch.setattr(run, "connect", lambda: connection)
+    started = facts.new_run(connection, "started with possessions", settings={"flags": ["--possessions"]})
+    archive = facts.new_run(connection, "its chain archive", parent_run=started)
+    plain = facts.new_run(connection, "started without", settings={"flags": []})
+    later = {"flags": ["--workers", "2", "--doubling"]}
+    for run_id, flags in ((started, ["--workers", "2", "--possessions"]), (archive, ["--workers", "2", "--possessions"]), (plain, ["--workers", "2"])):
+        command = run.go_explore_command(later, "test/c01", 1, run_id, 0, "--chunk", "2")
+        assert command[3:] == ["test/c01", "--seed", "1", "--run-id", str(run_id), *flags, "--generation", "0", "--chunk", "2"], command

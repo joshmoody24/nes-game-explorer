@@ -156,8 +156,10 @@ def rung(name, snapshot_name, rows):
     connection = facts.connect()
     scored = [(SCORES["red-door"](v), row) for row, v in views(connection, snapshot["run"], set(rows))]
     floor, row = max(s for s in scored if s[0] is not None)
+    from go_explore import started_flags
     copy = facts.new_run(connection, f"red door rung {name}: save {row} of {snapshot_name} (run {snapshot['run']}) alone",
-                         name=f"bench/{name}", start_kind="run", start_detail=f"save {row} of run {snapshot['run']}")
+                         name=f"bench/{name}", start_kind="run", start_detail=f"save {row} of run {snapshot['run']}",
+                         settings={"flags": started_flags(connection, snapshot["run"])})  # its places stay spelled as the snapshot's
     source = sqlite3.connect(f"file:{facts.DATABASE}?mode=ro", uri=True, timeout=60)
     copy_rows(source, snapshot["run"], connection, copy, [row], [row])
     bench = RUNS / "bench" / name

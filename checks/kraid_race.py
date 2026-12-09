@@ -40,7 +40,8 @@ settings = {"flags": [], "start_state": "cache/power-on.state", "fade_power": 1}
 started = time.time()
 name = f"kraid-race-{arm}-{seed}"
 measure_only = os.environ.get("MEASURE_ONLY")  # an arm already run: its facts are in the file
-run = (facts.run_named(c, name) if measure_only else facts.new_run(c, f"kraid race {arm} seed {seed}", name=name, start_kind="run", parent_run=seeds))
+run = (facts.run_named(c, name) if measure_only else facts.new_run(c, f"kraid race {arm} seed {seed}", name=name, start_kind="run", parent_run=seeds,
+                                                                        settings={"flags": flags}))  # the arm's own switches: facts.started_with
 measure_only or subprocess.run(go_explore_command(settings, name, seed, run, 0, "--resume", str(seeds), "--workers", os.environ.get("KRAID_WORKERS", "22"),
                                                   "--max-frames", str(int(frames)), "--minutes", os.environ.get("KRAID_MINUTES", "9"), *flags),
                                stdout=subprocess.DEVNULL, check=True)

@@ -112,8 +112,11 @@ def pin_code(name, ref):
 def go_explore_command(settings, folder, seed, run_id, generation, *extra):
     """go_explore for a chunk, a chain fork (chain.py) or a bench fork (forkbench.py): the flags, start state, fading
     of settings (beating the game stops it and leaves goal.steps in its folder), then extra (a flag given again there
-    wins)."""
-    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + settings["flags"]
+    wins). The flags' spelling switches are those the run started with, whatever settings say now (spelling_warning):
+    go_explore refuses a run started with others."""
+    started = spelling_started(run_id)
+    flags = [f for f in settings["flags"] if f.removeprefix("--") not in started] + [f"--{switch}" for switch, was in started.items() if was]
+    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + flags
     if settings.get("start_state"):
         command += ["--start-state", settings["start_state"]]
     if settings.get("fade_power"):
