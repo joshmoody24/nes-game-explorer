@@ -92,6 +92,24 @@ def test_a_starts_first_cycle_of_a_kind_is_no_baseline(tmp_path, monkeypatch):
     assert run.over_memory("test", watch, CHUNK) == run.OVER
 
 
+def test_a_cycle_with_no_baseline_stops_a_cycles_growth_under_the_limit(tmp_path, monkeypatch):
+    """With a start's first peaks no baseline, nothing projects for its first cycles of a kind (two of each: 3 to 6
+    cycles, up to an hour): only a peak over the limit stopped the run, and gen17 grew up to 14% of its cap in one cycle.
+    Such a cycle stops the run 15% of the cap (7.2 of 48 GB) under the limit of 43.2."""
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+
+    def peaks(*cycles):
+        watch = run.MemoryWatch(scope(tmp_path, 48))
+        for cycle, peak in cycles:
+            watch.highest = peak * 1e9
+            over = run.over_memory("test", watch, cycle)
+        return over
+    assert peaks((CHUNK, 35.9)) is None and peaks((CHUNK, 36.1)) == run.WOULD_GO_OVER
+    assert peaks((CHUNK, 30), (CHUNK, 36.1)) == run.WOULD_GO_OVER  # the first was no baseline
+    assert peaks((CHUNK, 30), (CHUNK, 35), (CHUNK, 38)) is None  # 35 -> 38: 41 next, as projected
+    assert peaks((CHUNK, 30), (CHUNK, 35), (STEP, 36.1)) == run.WOULD_GO_OVER  # each kind its own
+
+
 def test_start_up_memory_is_not_growth(boundary):
     """A restart's first cycle peaking above half the limit looked like a doubling (from run.py's own ~0 GB) and stopped the run."""
     assert boundary(0.05, None) == (False, False)

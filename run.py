@@ -53,6 +53,9 @@ STOP_SHARE = 0.9  # stop at a boundary past it: under tools/capped's MemoryHigh,
 BESIDE_SHARE = 0.68  # past this (the next cycle's peak) chain steps run after their chunks instead of beside them: memory is tight
 # Tight ends when a chunk alone plus a step alone (more than the two take side by side: MemoryWatch.roomy_again) stay
 # under ROOMY_SHARE for ROOMY_CYCLES cycles running. Well under BESIDE_SHARE: at one threshold it flip-flopped.
+# A cycle with no baseline to project from stops the run this far under STOP_SHARE: gen17's largest growth from one
+# cycle to the next of its kind was 14% of its cap (22.1 -> 28.3 of 44.4 GB), and nothing else would see it coming.
+UNPROJECTED_SHARE = 0.15
 ROOMY_SHARE = 0.5
 ROOMY_CYCLES = 4
 MEMORY_SAMPLE_SECONDS = 10
@@ -370,6 +373,7 @@ class MemoryWatch(threading.Thread):
         self.kinds = set()  # the kinds of cycle this start has run
         cap = memory_cap(cgroup)  # run.py only starts in a capped scope (unsafe_scope)
         self.stop_gb, self.beside_gb, self.roomy_gb = ((share * cap / 1e9 if cap else float("inf")) for share in (STOP_SHARE, BESIDE_SHARE, ROOMY_SHARE))
+        self.unprojected_gb = UNPROJECTED_SHARE * cap / 1e9 if cap else 0.0
         self.alone, self.roomy = {}, 0  # while tight: the last peak of a chunk alone and of a step alone; the cycles running they fit together
 
     def run(self):
@@ -388,12 +392,19 @@ class MemoryWatch(threading.Thread):
         Nor is growth since a cycle of this kind long ago (the chain quiet in between): many cycles' growth, read as one's.
         Nor since a start's first cycle of this kind: an explorer may not have been up yet (a restart's first chain step
         runs before the main explorer is rebuilt; the next one, beside it idle, read as 14 GB of growth).
+        So a start's first projection of a kind comes at its third cycle of that kind: the run's cycle 3 with steady
+        chunks, 4 after a crash with a live chain, 5 or 6 tight or with focused chunks (40 to 60 minutes). Until then
+        only a peak within unprojected_gb of the limit stops the run (over_memory).
         cycle None: start-up's reading, before any cycle (the scope holds only run.py), not a peak to grow from."""
-        last = next((p for kind, p in reversed(self.recent) if kind == cycle), None)
+        last = self.baseline(cycle)
         if cycle is not None:
             self.recent.append((cycle, peak if cycle in self.kinds else None))
             self.kinds.add(cycle)
         return peak + max(0.0, peak - last) if last is not None else peak
+
+    def baseline(self, cycle):
+        """The peak the next cycle of this kind grows from (next_peak), or None."""
+        return next((p for kind, p in reversed(self.recent) if kind == cycle), None)
 
     def roomy_again(self, peak, cycle):
         """While tight: whether a chunk and a step fit side by side again, after this cycle's peak. The last chunk alone
@@ -422,6 +433,9 @@ def over_memory(sha, watch, cycle=None):
     free = shutil.disk_usage(RUNS).free / 1e9
     print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {watch.stop_gb:.1f}) | facts {used:.1f} GB "
           f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
+    near = cycle is not None and watch.baseline(cycle) is None and watch.stop_gb - watch.unprojected_gb < peak <= watch.stop_gb
+    if near:
+        print(f"memory: no earlier {cycle} of this start to read growth from, and this one peaked within {watch.unprojected_gb:.1f} GB of the limit", flush=True)
     if (coming := watch.next_peak(peak, cycle)) > watch.stop_gb >= peak:
         print(f"memory: at this growth the next {cycle} would peak near {coming:.1f} GB, over the limit", flush=True)
     # Tight: chain steps run after their chunks, not beside them, so each explorer works beside the other idle (an idle
@@ -434,7 +448,7 @@ def over_memory(sha, watch, cycle=None):
         watch.tight = False
         print(f"memory no longer tight (a chunk alone plus a chain step alone stayed under {watch.roomy_gb:.1f} GB for {ROOMY_CYCLES} cycles, "
               f"now {sum(watch.alone.values()):.1f}): chain steps run beside their chunks again", flush=True)
-    return OVER if peak > watch.stop_gb else WOULD_GO_OVER if coming > watch.stop_gb else None
+    return OVER if peak > watch.stop_gb else WOULD_GO_OVER if coming > watch.stop_gb or near else None
 
 
 def stalled(found):
