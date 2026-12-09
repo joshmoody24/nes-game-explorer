@@ -5126,3 +5126,15 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   improved after the give-up point. Improvements on Kraid come in bursts with long gaps, so "as long as the last
   improvement took" is far too impatient. Neither is built. The agreed alternation design needs a different stall
   test before it is worth building; "something new brings it back" was not modelled.
+
+- **gen18 at chunk 24 is behind gen17 (206 rooms against 251, no Ice Beam); two checks say it is timing, not
+  clearly the item-set rule (Dec 9, 11:08 MST unit clock; one run against one run).** (1) Frames per chunk: 80-86M in
+  gen18 against 92-99M in gen17's chunks 9-18 and ~120M from chunk 21. Death share of tries is the same (0.19-0.23
+  in both), all 22 workers are at ~84% CPU, and gen17's jump to 120M follows its "memory tight" switch (chain
+  steps run after chunks, so the main run had the CPU to itself during a chunk); gen18 has not gone tight. The
+  remaining ~12% early gap is unexplained. (2) Ice Beam: gen17's chain picked it up at Brinstar cell (9,19) at 842M
+  chain frames, after bombs at 390M. gen18's chain got the Long Beam at 672M and bombs at 723M (330M later than
+  gen17's) and has thousands of saves in the cells around (9,18), (9,20), (10,18) but none in (9,19) itself (gen17
+  had 3,358 there against ~50,000 in each neighbour: the cell is hard to enter), with best energy 14-51 next to it.
+  So gen18 is at the Ice Beam's door, later than gen17 was, and not yet in. Nothing here points at --possessions;
+  nothing rules it out either. Left running.
