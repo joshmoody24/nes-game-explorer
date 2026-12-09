@@ -4601,3 +4601,16 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   room, pass = a 3-tank save there (then 4 seeds from it, pass = 1 kill); E2 a small archive from the best bombs
   saves in Norfair at (15,13) and (21,26)-(21,28), pass = 10+ new cells or any new item value. If both fail the
   problem is restated as "carry energy to any frontier".
+
+- **E1 and E2 (Dec 8, 19:38 MST unit clock; arrival-wall 0637280; chain-v4 801a3d5, flags off, 20 workers, one
+  8.5-minute chunk per seed).** E1, from 100 of archive A's saves inside Kraid's room (all 53 energy, 0 missiles, 2
+  tanks, bombs, missile capacity 20); pass mark = a third tank picked up in that room: FAIL on both seeds. But seed 1
+  (160M frames) found a third tank elsewhere: at 64M frames a 6-energy lineage that had left for Brinstar picked one
+  up at (14,9) (the pickup cell is not confirmed: it is the first kept save's cell) and jumped to 399; the run ends
+  with 201,593 three-tank saves, 6,277 of them back in Kraid's area at (25,7); best energy 399 in Brinstar and 300 in
+  Kraid's area; lowest Kraid HP 51, no kill; missile capacity 20 -> 25. gen17 never took that tank in 5.9B frames.
+  Seed 2 (149M): no tank, best energy 110, Kraid 76. In Kraid's room saves cover tracked x 1280-1568, y 3616-3840
+  except a block at x 1344-1472, y 3776-3840 (wall or unreached, not known). E2, from 80 bombs saves in Norfair (40
+  at (15,13) with 28 energy, 40 at (21,28) with 3; 0 missiles), pass mark = 10+ map cells new to gen17 or a new item
+  value: FAIL (1 new cell and 0; no new item value; missile capacity 10 -> 20, which gen17 had passed). The kill test
+  from the three-tank saves is running: 4 seeds, pass = 1 kill.
