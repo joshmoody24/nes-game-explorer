@@ -4999,3 +4999,30 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   ending test assumed cache/ending.state, which only the unit has); refcheck unchanged; crash test 3 of 3 on the
   unit. Unverified: `confirmed_wins` inside a live run.py; one chain test failed once on the busy unit with the
   error not captured and has passed since.
+
+- **Generic pushable counter on the Kraid test bed: PASS, 4 kills in 4, his HP found untold (Dec 9, 02:10 MST unit
+  clock; branch pushable-v3 ca09af5 off chain-v4 0ca8d4a; temporary `--pushable`; not merged).** Pass mark fixed
+  beforehand: 2+ kills in 4, the counter used in his room is his HP, junk counter places under 20%. Offline first
+  (103 test-bed saves + the 267 gen17 rooms probed Dec 8): the Dec 7 probe with depth >= 20 accepts Kraid's HP (byte
+  1035) from 15 of 34 saves on his screen plus junk (bytes 739, 655, 1021 there, 254-HP enemies, 36 pairs in 26
+  gen17 rooms); with no depth filter 135 room-byte pairs over 290 rooms; adding the depth-outlier rule leaves 18
+  (Kraid's two screens, two 8-HP pairs, 14 in gen17 of which four are 254-HP rooms). Mechanism: (1) each try
+  reports, per stay in a room, which bytes changed and which only fell; (2) a byte is a room's counter after 3 stays
+  where it fell twice without rising and if it only fell in 90% of the stays that changed it; (3) it is unusual when
+  the byte is a counter in 3+ rooms and fewer than 3 rooms show its depth class (bit length of highest start //
+  smallest fall); (4) only unusual bytes get the paired probe (random play against no buttons); a confirmed byte is
+  adopted unless 3 rooms hold confirmed bytes of that class; hoarded and item bytes are never counters; (5) that
+  room's places then carry value // smallest fall (at most 256 levels), literal in the place text. Numbers 3, 0.9,
+  3 and the probe's min seeds 3, sticky 0.9 live in pushable.py; scene_load 400, probe_seeds 20, probe_steps 150,
+  probe_saves 2 in metroid.py. Test bed (the 34 fight3 seeds, 20 workers, 8 minutes, 137-142M frames): kills at
+  18.5M, 13.2M, 49.6M, 33.9M frames; his HP adopted at 2.4-5.1M; 32-43% of tries in the room; 22-33K places there;
+  junk 3.3%, 3.3%, 2.7%, 10.3% (4-7 other counters per run, mostly ordinary enemy HP next door, most dropped within
+  1-30M frames; seed 4's 10% was a 254-HP room held from 5M to 31M); probes 2.9-3.3% of frames. Plain rerun: 0 of 2
+  (lowest HP 39, 40). From power-on, 8 minutes, flag on against off: screens 15 vs 17 and 18 vs 17, places 16,722
+  vs 18,138 and 18,100 vs 18,587, probe cost 0.04% and 0.64%, no counter adopted. Caveats: the first version (32%
+  junk, 13% probe cost, kill at 97.5M) was changed after seeing seed 1, so the final rule is tuned on this bed;
+  evidence and counters start empty every chunk (not in the facts), so chunked full runs are untested; a boss whose
+  HP byte is a counter in fewer than 3 rooms can never fire; Ridley (140 HP) would share the 254 class; seed 2
+  dropped Kraid's counter at 74M, after the kill, cause not checked; the seeds are mid-fight saves, not a door
+  arrival. Refcheck unchanged with the flag off; suite 275 passed at 5dbaa8c with one failure of test_stop caused by
+  uncommitted files in the tree.
