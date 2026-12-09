@@ -4723,3 +4723,26 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   beaten row whose state a better win retired; with first peaks no longer baselines the first memory projection
   lands at cycle 3 to 6, so only a real overrun stops the run until then (to be checked against gen17's largest
   one-cycle jump); state.json's "tight" stores a reason string where a bool is meant.
+
+- **`--follow-kept` tested on seed 1: v1 locks, v2 is safe but fails; chains follow weak lineages (Dec 8, 21:45 MST
+  unit clock; branch follow-front, v1 044da8a, v2 ba03389; kill-2 continued one 8.5-minute chunk, 20 workers).**
+  Pass mark (a 200+ energy save at the door (29,9) or in Kraid's room, both seeds): failed on seed 1 by every arm.
+  Control: depth pool 57K of 317K tries (18%), best energy at the door 81, Kraid's room entered with 11, Kraid 92,
+  272K places. v1: depth 294K of 396K (74%), door 31, Kraid 95, 282K places (the lock the code review predicted:
+  any not-dominated visit refilled patience). v2 (a chain also tries from the better rows its own tries kept, once
+  per place, beside its front, never refilling patience; a death always counts; saves after a continue are not
+  followed): depth 127K of 412K (31%), door 23, room entered with 2, Kraid 84, 300K places. What v2's chains did
+  (replay matches the depth label on all 412,239 tries): 20,194 followed rows got 59,004 tries (46% of depth tries),
+  77% of them 1-2 tries; 14% of those tries advanced to another followable save, 1.4% found a new place, 85%
+  missed, 15% died; 981 chains ended, 725 by death traps and 256 by patience, median length 15 tries. Followed
+  heads were 76% under 30 energy and 2.3% at 200+ (460 rows, 2,340 tries, 11% advanced; at most 10 followed steps in
+  a row). The 12 healthy front saves at (28,9) got 1 try under v2, 5 in the control and 2 under v1, all map-pool
+  picks, never a chain head; their children went backwards (the control's 4 tries from row 645607 gave 305
+  descendants at (27,8), (27,7), (26,9), (27,9), all 296-301 energy); new 200+ saves at (28,9): control 247, v2
+  116, v1 15; none at the door or in the room in any arm. The known stretch from (28,9) to the room is about 50 kept
+  steps and 73-105 on-lineage tries (from last-1). Reading: the diagnosis holds but is incomplete in two ways:
+  pickup (chains start only on a new place, and weak saves find those, so v2 mostly follows weak better-saves) and
+  direction ("advanced" counts any place the chain has not stood on, backwards included). Not built: a chainless
+  try that keeps a better save also starting a chain, and chains not ending by death traps while they hold live
+  followed rows; the author's own guess is that this still would not single out the healthy front, and that the
+  missing piece is a signal for "the strongest save at the furthest point".
