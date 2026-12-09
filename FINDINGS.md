@@ -4776,3 +4776,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   leavers; it degrades by K = 10 and is the per-room high that "record highs" used. Reading: "newest room" is the
   wrong half: the strong lineage's furthest point is an old room. The by-hand restarts that advanced today were
   chosen knowing where Kraid is; no rule tried here reproduces them from what the explorer records.
+
+- **Josh's rule, one score from strength and distance, checked offline with "distance = how late the room was
+  first reached": fails as a ranking, helps as a weight; the fault is the distance (Dec 8, 22:22 MST unit clock;
+  /tmp/front-work/score.py on the unit; read-only).** Josh: "given some arbitrary save you can combine its strength
+  and distance into a single number ... a strong save 2/3 of the way to the current frontier is better than a weak
+  save at the frontier"; A, B and C were special cases at the extremes. Score = distance^a x strength^b, distance
+  d1 = rank of the save's room by first reach (0 to 1), strength = energy as a share of the most ever held. Best
+  rank of the saves that mattered (count in the top 100) for (a,b) = (1,1) / (1,2) / (2,2) / (0.5,4): kill-2 at
+  146M (3 of 150K live map saves) 746 (0) / 235 (0) / 746 (0) / 35 (3); last-1 at 150M (183) 1 (5) / 1 (1) / 1 (5)
+  / 2,538 (0); fight3 at 160M (739) 18,151 / 8,311 / 18,151 / 1,235, none in the top 100; single-1 at 12.5M (26)
+  522 / 527 / 522 / 1,013; gen17 at 2,365M (42 of 645K) 736 / 922 / 736 / 14,951; gen17 at chunk 21 (500) 1,366 /
+  1,888 / 1,366 / 17,904; gen17 at the end (437) 2,361 / 2,728 / 2,361 / 19,603. No weighting puts them in the top
+  100 at every moment. Drawn in proportion to the score they would get 5-30x their flat share of tries (gen17
+  0.05-1.4% against 0.007-0.06%; kill-2 0.02-0.07% against 0.002%), still under 1.5%. Adding missiles hurts; route
+  length (d2) has almost no spread (0.6-0.9). What fills the top instead: in gen17, 245-299 energy saves inside the
+  acid room beside the tank (reached late, so it scores as far); in kill-2, 240-264 energy saves that wandered back
+  to Brinstar rooms that archive reached late; in last-1 and single-1, 10-30 energy saves in late-found side rooms.
+  So "reached late" is not "far": side rooms, the tank room and rooms re-entered after a death all count as far.
+  Next: distance as hops from the start in the run's own room graph (a death's continue is not an edge).
