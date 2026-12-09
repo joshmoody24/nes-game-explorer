@@ -82,11 +82,6 @@ def ridley_dead(memory):
     return bool(memory[at(RIDLEY_STATUE)] & BOSS_DEAD)
 
 
-def permanent_progress(memory):
-    """What can't be lost: items held and bosses beaten."""
-    return int(memory[at(ITEMS)]), kraid_dead(memory), ridley_dead(memory)
-
-
 def progress_key(memory):
     """How far along a save is, for reports and videos (higher is further): bosses beaten, items, energy tanks, missile
     capacity."""

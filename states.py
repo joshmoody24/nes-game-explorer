@@ -55,7 +55,9 @@ def unpack(packed):
     number = zstd.get_frame_parameters(packed).dict_id
     mine = _decompressors.by_dictionary
     if number not in mine:
-        data = _database().execute("SELECT data FROM dictionaries WHERE id = ?", (number,)).fetchone()
+        connection = _database()
+        with _lock:  # one connection, several threads: unguarded, a query here came back empty or raised
+            data = connection.execute("SELECT data FROM dictionaries WHERE id = ?", (number,)).fetchone()
         assert data, f"state packed with dictionary {number}, which isn't in the database"
         mine[number] = zstd.ZstdDecompressor(dict_data=zstd.ZstdCompressionDict(data[0]))
     return mine[number].decompress(packed)

@@ -1,5 +1,5 @@
 """Packed states: a dictionary trained on the first ones, each state unpacking alone, from any process with the database."""
-import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -63,16 +63,10 @@ def test_threads_unpack_at_once(tmp_path, monkeypatch):
     raws = [(rng.integers(0, 256, 64, np.uint8).tobytes() * 300 + bytes([i % 256]) * 2000) for i in range(states.TRAIN_ON + states.JUDGE_OVER)]
     packed = [states.pack(raw) for raw in raws][-400:]
     raws = raws[-400:]
-    wrong = []
 
-    def unpack_all():
-        for _ in range(30):
-            wrong.extend(i for i, p in enumerate(packed) if states.unpack(p) != raws[i])
+    def wrongly_unpacked(_):
+        return [i for _ in range(30) for i, p in enumerate(packed) if states.unpack(p) != raws[i]]
 
-    threads = [threading.Thread(target=unpack_all) for _ in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert not wrong
+    with ThreadPoolExecutor(8) as threads:  # a result re-raises what its thread raised
+        assert not any(threads.map(wrongly_unpacked, range(8)))
     states.use(None)

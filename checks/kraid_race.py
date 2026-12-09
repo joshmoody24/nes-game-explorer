@@ -2,8 +2,8 @@
 Race at Kraid: one go_explore run resumed from exported saves (an "oracle" run, as checks.oracle_red_door exports),
 for <frames> or 9 minutes. Reports (grading bytes, reported only):
 - from the per-try log (runs/<run folder>/kraid.jsonl, written by go_explore): the lowest real Kraid HP (metroid.kraid_hp,
-  only in his room) any try saw by each frame count, the final lowest, the frames reached and the first kill (statue
-  byte $687B & 3) any try saw. Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
+  only in his room) any try saw by each frame count, the final lowest, the frames reached and the first kill
+  (metroid.kraid_dead) any try saw. Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
   an unspent save at the same place and its state is deleted.
 - from the kept saves: the lowest HP and any kill among them, missiles and energy at the first save inside Kraid's room,
   and the most energy held inside (100 x full tanks per $6877 and the energy byte, in play).

@@ -54,8 +54,6 @@ class Progress:
         self.items |= int(memory[at(ITEMS)])
         self.max_tanks = max(self.max_tanks, int(memory[at(ENERGY_TANKS)]))
         self.max_missiles = max(self.max_missiles, int(memory[at(MAX_MISSILES)]))
-        # A statue byte's low bits are set when its boss dies (Kraid showed 0x01, Ridley 0x02); bit 7 only once
-        # the statues are raised later.
         self.statues |= kraid_dead(memory) | (ridley_dead(memory) << 1)
 
     def merge(self, other):
