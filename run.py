@@ -224,13 +224,20 @@ class Discoveries:
         return new
 
 
-def game_beaten(run_id, from_row=0):
-    """Whether the run holds the save that beat the game (a restarted run mustn't go on past it), among its rows from
-    from_row on (at a boundary: the rows added since the last, not all 19M of gen17's). The facts say, not a chunk's
-    or step's files: a step's winning save is the run's once it merged, however the step's process ended; killed
-    before, the run's next start merges it (chain.py)."""
+def confirmed_wins(run_id, from_row=0):
+    """The run's saves that beat the game, among its rows from from_row on (at a boundary: the rows added since the
+    last, not all 19M of gen17's): [(row, state)]. Their place says so and explorers.beaten, asked again from their
+    state, agrees: a row may be from a rule that took less for a win, and one whose state is gone (a better win of its
+    chunk retired it) can't be asked. The facts say, not a chunk's or step's files: a step's winning save is the run's
+    once it merged, however the step's process ended; killed before, the run's next start merges it (chain.py)."""
     import facts
-    return bool(facts.beaten_rows(connect(), run_id, from_row))
+    import states
+    import workers
+    from explorers import beaten
+    connection = connect()
+    stored = [(row, states.unpack(packed)) for row in facts.beaten_rows(connection, run_id, from_row)
+              for (packed,) in connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row))]
+    return [(row, state) for row, state in stored if beaten(workers.emulator(), state)[0]]
 
 
 def report(code, name):
@@ -449,7 +456,7 @@ def run(name):
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
     if "goal" in settings:
         print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (explorers.beaten)", flush=True)
-    if game_beaten(run_id):
+    if confirmed_wins(run_id):
         print("the game was already beaten: the run is over", flush=True)
         return finish(pin_code(name, settings.get("code", "HEAD")), name, settings, run_id)
     watch = MemoryWatch(own_cgroup(), state.get("tight", False))
@@ -494,7 +501,7 @@ def run(name):
             summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
             if summary:
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if game_beaten(run_id, rows_before):
+                if confirmed_wins(run_id, rows_before):
                     return finish(code, name, settings, run_id)
                 continue
         if focused and not settings.get("focus_share"):
@@ -508,7 +515,7 @@ def run(name):
             noted_code(run_id, chunk + 1, sha)
             beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
-        if game_beaten(run_id, rows_before):
+        if confirmed_wins(run_id, rows_before):
             if beside:
                 beside.stdin.close()  # no merge: the run is over
             return finish(code, name, settings, run_id)
@@ -537,7 +544,7 @@ def run(name):
             stepped_beside = chunk + 1  # with nothing to step it wrote no row: its slot isn't run again on its own
             if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
                 print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if game_beaten(run_id, rows_before):
+                if confirmed_wins(run_id, rows_before):
                     return finish(code, name, settings, run_id)
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
@@ -549,21 +556,17 @@ def run(name):
 
 
 def finish(code, name, settings, run_id):
-    """The final video, unless the run has it: from the start state to the save that beat the game, its route and state
-    from the facts. Rendered under another name and renamed when whole: a render that died leaves no final video, and
-    the run's next start renders it again."""
+    """The final video, unless the run has it: from the start state to the run's first save that beat the game
+    (confirmed_wins), its route from the facts. Rendered under another name and renamed when whole: a render that died
+    leaves no final video, and the run's next start renders it again."""
     import facts
-    import states
     video = REPO / "videos" / f"{name}-final.mp4"
     if video.exists():
         return
-    connection = connect()
-    # A win that still has its state: a better one found in the same chunk retires the first, and its state goes.
-    row, state = next((row, stored[0]) for row in facts.beaten_rows(connection, run_id)
-                      if (stored := connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row)).fetchone()))
+    row, state = confirmed_wins(run_id)[0]
     steps = RUNS / name / "goal.steps"
-    steps.write_bytes(facts.buttons(connection, run_id, row))
-    steps.with_suffix(".state").write_bytes(states.unpack(state))
+    steps.write_bytes(facts.buttons(connect(), run_id, row))
+    steps.with_suffix(".state").write_bytes(state)
     print(f"the game is beaten at the run's save {row}: rendering videos/{video.name}", flush=True)
     report(code, name)
     subprocess.run(["python", "playthrough.py", f"{video.stem}.part", "--steps", str(steps), "--speed", "8",

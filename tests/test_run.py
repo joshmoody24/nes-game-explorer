@@ -9,6 +9,7 @@ import pytest
 
 import facts
 import run
+from explorers import BEATEN
 
 
 def scope(folder, cap_gb=50):
@@ -117,6 +118,15 @@ def started(made_up_run, monkeypatch):
             run.run("test-run")
         return stopped.value.code, tight[-1], json.loads(made_up_run.read_text())
     return start
+
+
+@pytest.fixture
+def wins_stand(monkeypatch):
+    """explorers.beaten, asked again of a stored win (run.confirmed_wins), says yes."""
+    import explorers
+    import workers
+    monkeypatch.setattr(workers, "emulator", lambda: None)
+    monkeypatch.setattr(explorers, "beaten", lambda emulator, state: (True, 0))
 
 
 def supervised(status):
@@ -242,20 +252,36 @@ def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkey
     assert sorted(p.name for p in folder.iterdir()) == ["goal.row", "goal.steps"]  # no summary of an earlier try
 
 
-def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, tmp_path, capsys, monkeypatch):
+def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, wins_stand, tmp_path, capsys, monkeypatch):
     """Read from files: a step killed before its merge had left goal.steps (the restart took the run for over, the
     winning save not in it); one killed after its merge and before its summary was written had left no step.json (the
     restart went on past the win, and its folder was tidied away)."""
-    from explorers import BEATEN
     step = tmp_path / "test-run" / "s03"
     step.mkdir()
     (step / "goal.steps").write_bytes(b"\x01")
-    assert not run.game_beaten(1) and started()[0] == run.MEMORY_STOP  # explored, not merged: the run goes on
+    assert not run.confirmed_wins(1) and started()[0] == run.MEMORY_STOP  # explored, not merged: the run goes on
     with run.connect() as connection:
         facts.append(connection, "saves", {"run": [1], "row": [0], "chunk": [7], "place": [repr(BEATEN)]})
-    assert run.game_beaten(1) and not run.game_beaten(2)
+        connection.execute("INSERT INTO states (run, row, state) VALUES (1, 0, ?)", (zlib.compress(b"the end"),))
+    assert run.confirmed_wins(1) == [(0, b"the end")] and not run.confirmed_wins(2)
     monkeypatch.setattr(run, "finish", lambda *_: None)
     assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out  # merged, no summary: over
+
+
+def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):
+    """Two runs hold rows marked beaten with the player out of bounds, START still pausing the game (explorers.beaten
+    then asked only the directions): each start took its run for over, and finish made a video of one."""
+    import workers
+    from test_chain import TakesOnly
+    monkeypatch.setattr(run, "finish", lambda *_: pytest.fail("no win to finish with"))
+    with run.connect() as connection:
+        facts.append(connection, "saves", {"run": [1, 1], "row": [0, 1], "chunk": [7, 7], "place": [repr(BEATEN)] * 2})
+        connection.execute("INSERT INTO states (run, row, state) VALUES (1, 1, ?)", (zlib.compress(bytes(17)),))
+    monkeypatch.setattr(workers, "emulator", lambda: TakesOnly("START"))
+    assert facts.beaten_rows(run.connect(), 1) == [0, 1] and run.confirmed_wins(1) == []
+    assert started()[0] == run.MEMORY_STOP and "already beaten" not in capsys.readouterr().out  # the run goes on
+    monkeypatch.setattr(workers, "emulator", lambda: TakesOnly())
+    assert run.confirmed_wins(1) == [(1, bytes(17))] and run.confirmed_wins(1, 2) == []  # row 0: its state is gone
 
 
 def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_path, monkeypatch):
@@ -275,13 +301,12 @@ def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_
     assert run.Discoveries(world.run).new_in(6, True) == set()
 
 
-def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, monkeypatch):
+def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, wins_stand, monkeypatch):
     """Every place of the run was read again at each chunk (a minute and a half at gen17's 19M rows), and every row's
     place for the win at each boundary. Reading only new rows finds what reading them all finds, also after a chain
     step's rows joined in between and after the item list changed (then every place is spelled anew)."""
     import facts
     import places
-    from explorers import BEATEN
     from test_chain_step import JUNK, World, place
     world = World(facts.connect(tmp_path / "facts.sqlite"))
     monkeypatch.setattr(run, "connect", lambda: world.c)
@@ -295,7 +320,7 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
         if chunk == 6:
             world.junk_leaves_the_item_list()
         world.found(world.run, chunk, [(text, 0, None) for text in found])
-        assert run.game_beaten(world.run, rows) == (chunk == 8) and not run.game_beaten(world.run, run.saves_rows(world.run))
+        assert bool(run.confirmed_wins(world.run, rows)) == (chunk == 8) and not run.confirmed_wins(world.run, run.saves_rows(world.run))
         if chunk % 2 == 0:
             del read[:]
             new = kept.new_in(chunk, False)
@@ -325,10 +350,9 @@ def test_a_stall_is_two_declines_in_a_row_or_a_chunk_that_found_nothing():
     assert run.stalled([60_000, 90_000, 80_000, 70_000])
 
 
-def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started, tmp_path, monkeypatch):
+def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started, wins_stand, tmp_path, monkeypatch):
     """The render crashed or was killed part-way; the restart said "already beaten" and ended, the win without a video
     for good. The route comes from the facts (the winning save's buttons), not from a file a chunk left."""
-    from explorers import BEATEN
     monkeypatch.setattr(run, "REPO", tmp_path)
     monkeypatch.setattr(run, "report", lambda code, name: None)
     monkeypatch.setattr(run, "short_sha", lambda *_: "abc1234")
