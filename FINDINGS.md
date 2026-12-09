@@ -5026,3 +5026,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   dropped Kraid's counter at 74M, after the kill, cause not checked; the seeds are mid-fight saves, not a door
   arrival. Refcheck unchanged with the flag off; suite 275 passed at 5dbaa8c with one failure of test_stop caused by
   uncommitted files in the tree.
+
+- **After the kill the explorer walks out alive; a "prefer stronger saves" rule would not have favoured the
+  lineage that found the third tank (Dec 9, 02:56 MST unit clock; two small checks; thinkpad checkout
+  ~/code/explorer-kraidpost at f37b68c with checks/arrival copied in; files /tmp/kp/ there).** Check 1. The four
+  kill rows (H1 87004, H2 43181, H3 163824, H4 25764) hold 23, 19, 2, 1 energy and 75 missiles with the statue byte
+  set, and 2, 8, 1, 0 descendants; but richer post-kill saves exist in the room: H1 1,225 (best energy 183), H2
+  2,364 (199), H3 878 (47), H4 1,363 (323, 73 missiles). (The agent's tank column reads 0 for the kill rows and 1-3
+  for the others, against the audit's "4 tanks"; that reading is not trusted.) Plain go_explore from 67 of H4's
+  post-kill saves, 16 workers, 8 minutes, 2 seeds (63M and 59M frames; 22 seed rows had their place spelling
+  rewritten by hand so the run would start): lineages that walk cell to cell from a seed hold 323 energy at (29,9)
+  and (29,10) in both seeds and 309 / 323 at (29,11), and reach new cells (29,12), (30,12), (28,12) at 45-65 in
+  seed 1 and (29,12) at 233 in seed 2; 0.9-1.8% of tries started in the room died; no new tank or gear bit;
+  missiles 79 -> 81. So the kill is not a dead end. Check 2 (the auditor's test before building a
+  strength-priority mode; pass = the tank-finding lineage in the top 10% of picks): on e1-1 the lineage that took
+  the third tank at Brinstar (14,9) (13 saves from its respawn at 20.2M to the pickup at 64.0M frames, holding 30,
+  22 or 6 energy) has median percentile 12.9% under today's merit, 24.7% under merit x energy^2 and 17.6% under
+  merit x energy share; the one save in the last 5M frames: 1.1%, 18.4%, 6.9%. FAIL: today's merit already ranks
+  it about as high as either strength rule, and energy^2 ranks it lower. "Get stronger" cannot mean "pick stronger
+  saves": the tank was found by a weak lineage doing ordinary exploration.
