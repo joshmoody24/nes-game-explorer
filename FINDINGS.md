@@ -4614,3 +4614,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   at (15,13) with 28 energy, 40 at (21,28) with 3; 0 missiles), pass mark = 10+ map cells new to gen17 or a new item
   value: FAIL (1 new cell and 0; no new item value; missile capacity 10 -> 20, which gen17 had passed). The kill test
   from the three-tank saves is running: 4 seeds, pass = 1 kill.
+
+- **Kill test from three-tank saves: 0 kills in 4 seeds; energy now reaches the cell before the door (Dec 8, 20:16
+  MST unit clock; arrival-wall fec0c06; chain-v4 801a3d5, flags off, 20 workers, 8.5 minutes per seed).** The third
+  tank's pickup is confirmed at Brinstar (14,9): row 272556 of e1-1 at 64.0M frames, a try that started there with 6
+  energy, 0 missiles and 2 tanks and ended with 399, on a lineage that respawned at (14,4) with 30 and walked (14,5),
+  (14,6), (14,8), (14,9). Three-tank saves in Kraid's area with a state: 54,849; best energy 276 at (25,7)-(27,7),
+  281 at (22,8), 300 at the entrance; the richest all hold 0 missiles. Kill test from the 100 richest (276-300
+  energy, 0 missiles), pass mark 1 kill in 4: FAIL. Seeds 1, 3, 4 (149-151M frames): best at (26,7) 300, never a
+  200+ save at (26,8); the same crossing as before. Seed 2 (158M): a 200+ save at (26,8) at 13.3M frames and 296
+  energy at (28,9), the cell before the door, from 87.4M on; it never reached the door cell (29,9) in the 70M frames
+  left. Missiles on healthy saves: at most 6 at (26,7), 2 elsewhere. No run entered Kraid's room. So with three
+  tanks and its own archive a lineage keeps nearly all its energy to the last cell (296 of 300): the earlier "two
+  thirds lost on the way" was about lineages nobody followed, and energy is no longer the shortfall there; what
+  stops it between (28,9) and (29,9) was not checked (5 missiles for the red door is the obvious candidate).
