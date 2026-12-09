@@ -4666,3 +4666,32 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   (27,9) 5,223, (28,9) 425, (29,9) 59, room 1. (6) The third tank is hard, not overlooked: gen17 had 602,986 saves
   and 212,923 tries in (14,9), including 4,038 tries from 187 saves in the pickup column above y 96, with the same
   gear; e1-1 took it after 2,547 tries from that cell; e1-2 gave 5,874 tries there and missed.
+
+- **Why the front is not followed: chains only follow NEW places, and the healthy lineage is almost never first
+  (Dec 8, 20:58 MST unit clock; branch follow-front 044da8a; diagnosis on kill-2 and last-1; the fix is built behind a
+  flag, not yet tested).** How a start is chosen (chain-v4 801a3d5): a worker with a chain always starts from it
+  (go_explore.py:1457-1466); a chain starts only when a chainless worker's try finds a new map place, only its own
+  tries refill it, records never count (chains.py:54-65, go_explore.py:1586), and "new" means the first save ever at
+  that place: a healthier arrival is "better" (go_explore.py:206); the chain front is the last 8 new places,
+  least-tried first, patience 200 misses, a place leaves after 3 deaths; chains are per worker and reset every
+  chunk. Otherwise a pool pick (records / map, share = 0.05 floor + recent new places per try, about 50/50), then by
+  merit (:281-296). Evidence from kill-2: a replay of the chains from the tries matches the recorded depth label on
+  all 477,641 tries. Chains took 51% of tries; 4.7% of chain tries find a new map place. The 12 healthy saves at
+  (28,9): 6 map saves, all "better" (their places were first reached by 96-136-energy saves at 19-30M frames), and 6
+  records; none was ever chain ground; all were found by map-pool tries; computed pool weight 1 in 42,000-100,000
+  each for the map saves (top 5-20% of merit) and 1 in 0.3-9 million for the records: about 2 expected tries, 3
+  received. Healthy (200+) map saves from (26,8) to (28,9): 43 new places against 2,730 better; the better ones got
+  0.3-0.9 tries each (9 chain tries in total), new-place saves 1.5-16 each, mostly chain tries. In last-1 the lineage
+  that entered Kraid's room at 221 took each late step on its first or second try but waited 23M, 57M, 22M, 8M and
+  23M frames for those tries (pool picks of "better" saves); its chain-followed early steps took about 0.03M frames
+  each. Hypotheses: (1) chains follow only new places and the healthy lineage is rarely first: best supported; (2)
+  flat pools dilute any handful: true, and it is why (1) hurts; (3) death traps or patience cut healthy chains: no;
+  (4) the keep rule drops them: no (side note: junk byte 1574 on the hoard list stops healthy arrivals dominating);
+  (5) worker-local chains miss finds: no. Not reconstructed: the A.sqlite corner case and gen17 directly. Proposed
+  change, `--follow-kept` (temporary, off by default; refcheck unchanged): a running chain also takes as ground any
+  place its own try kept a save at, once per place per chain; starting a chain is unchanged. Unlike Dec 4's "richer
+  chain ground" there is no "more than ever here" bar that +5 drops re-trigger; offline it would fire on 12.3% of
+  chain tries against 4.7% (2.6x, not 20x). Risks: longer-lived chains (locking) and an undirected walk (wandering);
+  it adds nothing at the hard (26,7) corner. Test, pass mark fixed: continue kill-2 one 8.5-minute chunk, 20
+  workers, 2 seeds per arm; pass = with the flag both seeds put a 200+ save in (29,9) or Kraid's room and without
+  it neither does; guards: new map places at least 80% of the control and no chain over about 5,000 tries.
