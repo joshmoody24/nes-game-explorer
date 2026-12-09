@@ -403,7 +403,7 @@ def test_a_step_resumes_one_archive_holding_the_haul_and_merges_new_rooms_back(m
     assert c.execute("SELECT count(*) FROM labels WHERE run = ? AND row = 0", (summary["archive"],)).fetchone() == (1,)  # the seed's
     archive = summary["archive"]
     noted = [json.loads(c.execute("SELECT settings FROM runs WHERE id = ?", (r,)).fetchone()[0]) for r in (run, archive)]
-    assert noted[0]["flags"] == [] and noted[1]["workers"] == 2 and "flags" not in noted[1]  # the archive spells as its run: facts.started_with
+    assert noted[0]["flags"] == [] and noted[1]["workers"] == 2 and "flags" not in noted[1]  # the archive spells as its run: facts.spelling
     joined = c.execute("SELECT row FROM saves WHERE run = ? AND row > ?", (run, last)).fetchall()
     assert len(joined) == summary["joined the run"]
     buttons = actions(True)
@@ -600,20 +600,20 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
     from emulator import Emulator
     from explorers import ROM, beaten
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    assert beaten(emulator, open("cache/ending-honest.state", "rb").read())[0]
+    assert beaten(emulator, open("cache/ending-honest.state", "rb").read())[0] and beaten(emulator, open("cache/ending.state", "rb").read())[0]
     assert not beaten(emulator, open("cache/chain-first-missiles.state", "rb").read())[0]
 
 
 class TakesOnly:
-    """A made-up game, as much of an emulator as explorers.beaten uses: a clock that runs unless paused, and of all the
-    buttons only those in `takes` do anything (START pauses, RIGHT walks). Clock and position fill 8 bytes each: a few
-    bytes apart is still a frozen game (the game profile's frozen_diff)."""
+    """A made-up game, as much of an emulator as explorers.beaten uses: a clock that runs unless paused (or hung: never)
+    and shows in the picture, and of all the buttons only those in `takes` do anything (START pauses, RIGHT walks).
+    Clock and position fill 8 bytes each: a few bytes apart is still a frozen game (the game profile's frozen_diff)."""
     CLOCK, X, PAUSED = slice(0, 8), slice(8, 16), 16
 
-    def __init__(self, *takes):
+    def __init__(self, *takes, hung=False):
         from controls import button_mask
         self.start, self.right = (button_mask(b) if b in takes else 0 for b in ("START", "RIGHT"))
-        self.ram = np.zeros(17, np.uint8)
+        self.ram, self.hung = np.zeros(17, np.uint8), hung
 
     def load(self, state):
         self.ram = np.frombuffer(state, np.uint8).copy()
@@ -627,10 +627,13 @@ class TakesOnly:
     def scroll(self, state):
         return (0, 0)
 
-    def run(self, buttons, frames):
+    def picture(self):
+        return self.ram[self.CLOCK].copy()
+
+    def run(self, buttons, frames, picture=False):
         if buttons & self.start:
             self.ram[self.PAUSED] ^= 1
-        if not self.ram[self.PAUSED]:
+        if not self.ram[self.PAUSED] and not self.hung:
             self.ram[self.CLOCK] += np.uint8(frames % 256)
             self.ram[self.X] += np.uint8(bool(buttons & self.right))
 
@@ -643,6 +646,12 @@ def test_a_game_that_takes_start_is_not_beaten_though_the_directions_do_nothing(
     assert beaten(TakesOnly(), state)[0]  # the ending: nothing is taken
     assert not beaten(TakesOnly("START"), state)[0]
     assert not beaten(TakesOnly("RIGHT"), state)[0] and not beaten(TakesOnly("START", "RIGHT"), state)[0]
+
+
+def test_a_game_that_hangs_is_not_beaten():
+    """A hard freeze ignores every button for good too, START included: the ending also goes on by itself (the credits)."""
+    from explorers import beaten
+    assert not beaten(TakesOnly(hung=True), bytes(17))[0]
 
 
 @pytest.mark.parametrize("state", ["cache/false-win-off.state", "cache/false-win-on.state"])

@@ -454,11 +454,11 @@ BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten 
 
 
 def beaten(emulator, state):
-    """(whether the game is beaten at state, the frames that took): it ignores input, START too, and pressing START every
-    GAME.start_every steps doesn't get it to listen within GAME.beaten_steps steps. Every other wait (a door, an elevator,
-    a jingle, a game over's continue) listens sooner. START too: a game that takes START (a pause) is being played, even
-    where the directions do nothing for good (the player out of bounds: two runs "beat" Metroid that way, a crawler
-    walking on in the picture)."""
+    """(whether the game is beaten at state, the frames that took): for GAME.beaten_steps steps no button changes
+    anything (the directions, nor START pressed every GAME.start_every steps), and the game goes on by itself all the
+    while (moves_by_itself). Every other wait (a door, an elevator, a jingle, a game over's continue) listens sooner; a
+    game that takes START (a pause) is being played, even where the directions do nothing for good; a game that hangs
+    ignores every button too, and is over without being beaten."""
     frames = 0
     emulator.load(state)
     for k in range(0, GAME.beaten_steps + 1, GAME.start_every):
@@ -479,7 +479,18 @@ def beaten(emulator, state):
         frames += 2 * GAME.start_every * FRAMES_PER_STEP
         if np.count_nonzero(ends[0] != ends[1]) > GAME.frozen_diff:
             return False, frames
-    return True, frames
+    return moves_by_itself(emulator, state, GAME.beaten_steps), frames + GAME.beaten_steps * FRAMES_PER_STEP
+
+
+def moves_by_itself(emulator, state, steps):
+    """Whether the game, left alone from state for steps steps, ends with its memory more than GAME.frozen_diff bytes
+    from where it started and another picture."""
+    emulator.load(state)
+    memory = emulator.memory().copy()
+    emulator.run(0, 1, picture=True)
+    picture = emulator.picture()
+    emulator.run(0, steps * FRAMES_PER_STEP - 1, picture=True)
+    return bool(np.count_nonzero(emulator.memory() != memory) > GAME.frozen_diff and not np.array_equal(emulator.picture(), picture))
 
 
 def style_values(style):
