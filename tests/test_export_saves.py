@@ -25,5 +25,5 @@ def test_an_export_keeps_its_rows_floors_and_fails_on_an_empty_cell(tmp_path, mo
         assert "cell (2, 29, 9)" in str(stop)
     dst = facts.connect(out)
     new = dst.execute("SELECT max(run) FROM saves").fetchone()[0]
-    assert facts.started_with(dst, new, "possessions") and not facts.started_with(dst, new, "doubling")  # spelled as the run they come from
+    assert facts.spelling(dst, new) == ["--possessions"]  # spelled as the run they come from
     assert dst.execute("SELECT row, byte, amount FROM floors WHERE run = ? ORDER BY row", (new,)).fetchall() == [(1, 4217, 0.0), (2, 4217, 0.0)]

@@ -116,9 +116,9 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
     """go_explore for a chunk, a chain fork (chain.py) or a bench fork (forkbench.py): the flags, start state, fading
     of settings (beating the game stops it and leaves goal.steps in its folder), then extra (a flag given again there
     wins). The flags' spelling switches are those the run started with, whatever settings say now (spelling_warning):
-    go_explore refuses a run started with others."""
-    started = spelling_started(run_id)
-    flags = [f for f in settings["flags"] if f.removeprefix("--") not in started] + [f"--{switch}" for switch, was in started.items() if was]
+    go_explore refuses a run started with others. Last, the facts file those were read from: the explorer's too."""
+    import facts
+    flags = [f for f in settings["flags"] if f not in facts.SPELLING] + facts.spelling(connect(), run_id)
     command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + flags
     if settings.get("start_state"):
         command += ["--start-state", settings["start_state"]]
@@ -126,7 +126,7 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
         command += ["--fade-power", str(settings["fade_power"])]
     if generation is not None:
         command += ["--generation", str(generation)]
-    return command + list(extra)
+    return command + list(extra) + ["--facts", str(facts.DATABASE)]
 
 
 def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
@@ -261,22 +261,15 @@ def facts_run(name, state, state_path):
     return state["run_id"]
 
 
-def spelling_started(run_id):
-    """{switch: whether the run started with it} for the go_explore switches that say how its places are spelled."""
-    import facts
-    from go_explore import SPELLING
-    with connect() as connection:
-        return {switch: facts.started_with(connection, run_id, switch) for switch in SPELLING}
-
-
 def spelling_warning(started, settings):
-    """A loud line when settings' go_explore flags turn a place-spelling switch on or off against what the run started
-    with (spelling_started), or None. Every place the run holds is spelled by them, so they are fixed at its start: the
+    """A loud line when settings' go_explore flags turn a place-spelling switch on or off against those the run started
+    with (facts.spelling), or None. Every place the run holds is spelled by them, so they are fixed at its start: the
     run goes on as it started."""
-    changed = [f"--{switch}" for switch, was in started.items() if (f"--{switch}" in settings.get("flags", ())) != was]
+    import facts
+    changed = [flag for flag in facts.SPELLING if (flag in settings.get("flags", ())) != (flag in started)]
     if changed:
         return (f"WARNING: settings.json's flags differ from the run's start in {', '.join(changed)}. The run started with "
-                f"{', '.join(f'--{switch}' for switch, was in started.items() if was) or 'neither'} and its places are spelled that way: "
+                f"{', '.join(started) or 'neither'} and its places are spelled that way: "
                 f"the change is IGNORED. Start a new run to change it.")
 
 
@@ -512,6 +505,7 @@ def noted_code(run_id, chunk, sha):
 
 
 def run(name):
+    import facts
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
     run_id = facts_run(name, state, state_path)
@@ -532,7 +526,7 @@ def run(name):
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
     cycle = None  # what ran since the last boundary
     watch.start()
-    spelled = spelling_started(run_id)
+    spelled = facts.spelling(connect(), run_id)
     discoveries = Discoveries(run_id)
     while True:
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them

@@ -323,12 +323,12 @@ def test_a_fork_spells_places_by_its_own_switches_and_a_run_without_settings_by_
     assert go_explore.item_list(c, copied(c, copied(c, off), settings={"flags": ["--possessions", "--doubling"]})) == {ROOM: 5}
     # forkbench notes a fork's own flags when it makes its run, before the fork's go_explore starts.
     fork = forkbench.fork_run(c, "t", {"run": copied(c, off), "source": "t"}, "possessions", ["--possessions"], 1, None)
-    assert facts_module().started_with(c, fork, "possessions") and not facts_module().started_with(c, fork, "doubling")
+    assert facts_module().spelling(c, fork) == ["--possessions"]
     plain = forkbench.fork_run(c, "t", {"run": snapshot, "source": "t"}, "plain", [], 1, None)
-    assert not facts_module().started_with(c, plain, "possessions")
+    assert facts_module().spelling(c, plain) == []
     # ... every flag its go_explore gets: the bench's too.
     bench = forkbench.fork_run(c, "t", {"run": snapshot, "source": "t", "flags": "--possessions --keep-saves 5"}, "doubling", ["--doubling"], 1, None)
-    assert go_explore.started_flags(c, bench) == ["--possessions", "--doubling"]
+    assert facts_module().spelling(c, bench) == ["--possessions", "--doubling"]
 
 
 def test_an_explorer_started_with_other_switches_than_its_runs_is_refused(tmp_path):
@@ -344,7 +344,19 @@ def test_an_explorer_started_with_other_switches_than_its_runs_is_refused(tmp_pa
     refusal = go_explore.spelling_refusal(c, arm, args)
     assert refusal and "--possessions" in refusal and f"run {arm}" in refusal, refusal
     assert go_explore.spelling_refusal(c, arm, SimpleNamespace(possessions=False, doubling=False)) is None
-    told = facts_module().new_run(c, "an arm with its flags", parent_run=seeds, settings={"flags": ["--workers", "2", "--possessions"]})
-    assert go_explore.spelling_refusal(c, told, args) is None
-    old = facts_module().new_run(c, "noted the old way", settings={"possessions": True})
-    assert go_explore.spelling_refusal(c, old, args)  # its facts say neither: said, not ignored
+    told = facts_module().new_arm(c, "an arm with its flags", "arm", seeds, ["--workers", "2", "--possessions"])
+    assert go_explore.spelling_refusal(c, told, args) is None and facts_module().run_row(c, told)["parent_run"] == seeds
+
+
+def test_a_run_from_before_flags_were_noted_spells_as_its_explorer_was_started(tmp_path):
+    """Its settings are go_explore's arguments ({"possessions": true}) with no "flags": read as no switch at all, a run
+    started with --possessions was spelled plain without a word."""
+    import go_explore
+    from types import SimpleNamespace
+    c = facts_module().connect(tmp_path / "facts.sqlite")
+    old = facts_module().new_run(c, "noted the old way", settings={"workers": 16, "possessions": True, "doubling": False})
+    assert facts_module().spelling(c, old) == ["--possessions"]
+    assert go_explore.spelling_refusal(c, old, SimpleNamespace(possessions=True, doubling=False)) is None
+    assert go_explore.spelling_refusal(c, old, SimpleNamespace(possessions=False, doubling=False))
+    archive = facts_module().new_run(c, "its chain archive", parent_run=old, settings={"workers": 2, "possessions": False})
+    assert facts_module().spelling(c, archive) == ["--possessions"]  # an archive spells as its run, whatever its explorer was started with

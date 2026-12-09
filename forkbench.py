@@ -97,9 +97,9 @@ def fork_run(connection, name, bench, arm, options, seed, experiment):
     found = bench.get("run") or bench.get("source_run") or connection.execute(
         "SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"bench/{name}", bench["source"].split("/")[0])).fetchone()[0]
     start = ("state file", bench["start_state"]) if "start_state" in bench else ("run", f"bench/{name} (snapshot of {bench['source']})")
-    return facts.new_run(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
-                         name=f"fork/{name}/{arm}-s{seed}", start_kind=start[0], start_detail=start[1], parent_run=found,
-                         experiment=experiment, arm=arm, settings={"flags": [*bench.get("flags", "").split(), *options]})  # its own switches: facts.started_with
+    return facts.new_arm(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
+                         f"fork/{name}/{arm}-s{seed}", found, [*bench.get("flags", "").split(), *options],
+                         start_kind=start[0], start_detail=start[1], experiment=experiment, arm=arm)
 
 
 def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):

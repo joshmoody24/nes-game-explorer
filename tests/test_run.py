@@ -361,9 +361,9 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
 
 
 def test_a_settings_file_that_changes_how_places_are_spelled_is_refused_out_loud():
-    """--possessions and --doubling are fixed when a run starts (its facts: facts.started_with): every place the run
+    """--possessions and --doubling are fixed when a run starts (its facts: facts.spelling): every place the run
     holds is spelled by them. Added to settings.json later they did nothing, and nothing said so."""
-    started = {"possessions": True, "doubling": False}
+    started = ["--possessions"]
     assert run.spelling_warning(started, {"flags": ["--workers", "2", "--possessions"]}) is None
     for flags, named in ((["--possessions", "--doubling"], "--doubling"), ([], "--possessions"), (["--doubling"], "--possessions, --doubling")):
         warning = run.spelling_warning(started, {"flags": flags})
@@ -424,4 +424,5 @@ def test_chunks_and_steps_are_started_with_the_switches_their_run_started_with(t
     later = {"flags": ["--workers", "2", "--doubling"]}
     for run_id, flags in ((started, ["--workers", "2", "--possessions"]), (archive, ["--workers", "2", "--possessions"]), (plain, ["--workers", "2"])):
         command = run.go_explore_command(later, "test/c01", 1, run_id, 0, "--chunk", "2")
-        assert command[3:] == ["test/c01", "--seed", "1", "--run-id", str(run_id), *flags, "--generation", "0", "--chunk", "2"], command
+        assert command[3:] == ["test/c01", "--seed", "1", "--run-id", str(run_id), *flags, "--generation", "0", "--chunk", "2",
+                               "--facts", str(facts.DATABASE)], command  # the file run.py read the switches from

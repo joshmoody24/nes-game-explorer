@@ -73,9 +73,8 @@ def lineage_floors(src, run, rows):
 
 def export(src, dst, run, rows):
     name = src.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()[0]
-    from go_explore import started_flags
     new = facts.new_run(dst, f"{name}'s saves kept past its facts ({len(rows)})", name=f"{name}-kept", parent_run=None,
-                        settings={"flags": started_flags(src, run)})  # its places stay spelled as the run spelled them
+                        settings={"flags": facts.spelling(src, run)})  # its places stay spelled as the run spelled them
     cols = [r[1] for r in src.execute("PRAGMA table_info(saves)")]
     floors = lineage_floors(src, run, rows)
     with dst:

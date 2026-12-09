@@ -1217,32 +1217,24 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
-SPELLING = ("possessions", "doubling")  # temporary switches that say how a run's places are spelled, fixed at its start
-
-
 def spelling_flags(args):
-    """The spelling switches of go_explore's arguments, as the settings of a run it makes note them (facts.started_with)."""
-    return [f"--{switch}" for switch in SPELLING if getattr(args, switch)]
-
-
-def started_flags(connection, run):
-    """The spelling switches the run's facts say it started with (facts.started_with), as flags."""
-    return [f"--{switch}" for switch in SPELLING if facts.started_with(connection, run, switch)]
+    """The spelling switches of go_explore's arguments, as the settings of a run it makes note them (facts.spelling)."""
+    return [flag for flag in facts.SPELLING if getattr(args, flag.removeprefix("--"))]
 
 
 def spelling_refusal(connection, run, args):
     """Why an explorer with these arguments mustn't explore the run (None: it may): its spelling switches aren't the
     run's. The run's facts decide how its places are read, so the explorer's own were ignored without a word: a race
     arm made with a parent and no flags raced spelled as its seeds."""
-    mine, started = spelling_flags(args), started_flags(connection, run)
+    mine, started = spelling_flags(args), facts.spelling(connection, run)
     if mine != started:
-        return (f"run {run} spells its places with {' '.join(started) or 'no spelling switch'} (its facts: facts.started_with) and this "
+        return (f"run {run} spells its places with {' '.join(started) or 'no spelling switch'} (its facts: facts.spelling) and this "
                 f"explorer was started with {' '.join(mine) or 'none'}: places spelled two ways never meet. Start it with the run's "
-                f"switches, or note the flags in the run's settings when its row is made (\"flags\": as forkbench.fork_run does)")
+                f"switches, or make the run's row with them (facts.new_arm)")
 
 # What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list (a step of
 # None: the parent counts another way, so the run's own evidence says), its parents' pickup freezes, and whether it was
-# started with --possessions and --doubling (facts.started_with).
+# started with --possessions and --doubling (facts.spelling).
 Inherited = namedtuple("Inherited", "items freezes possessions doubling", defaults=({}, (), False, False))
 
 
@@ -1265,7 +1257,8 @@ def inherited_items(connection, run):
     spelled by the run it explores for, and its finds join that run, so it spells places with that run's items as well
     as its own: gen17's archive never learned three bytes its run picked up after the archive was made (its own tally
     never saw two of them rise)."""
-    parent, switches = facts.parent_run(connection, run), [facts.started_with(connection, run, switch) for switch in SPELLING]
+    started = facts.spelling(connection, run)
+    parent, switches = facts.parent_run(connection, run), [flag in started for flag in facts.SPELLING]
     if parent is None:
         return Inherited({}, (), *switches)
     above = inherited_items(connection, parent)
