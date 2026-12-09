@@ -5055,3 +5055,29 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   power-on (gen18) on the unit with chain-v4 plus the item-set log rule and the pushable mechanism once its chunk
   persistence passes a smoke test, else with the log rule only; (B) "what is after Kraid" on the thinkpad, a
   multi-hour plain run from the post-kill saves (3 tanks, 75 missiles).
+
+- **Pushable counter, held-out tests with the rule frozen: fails at Kraid's door, no help elsewhere, some harm;
+  counters now survive chunks (Dec 9, 05:18 MST unit clock; branch pushable-v4 f1b9af5 on chain-v4 cf95702; not
+  merged).** Every arm started from a one-save run carrying a full run's tally (from a bare state energy was
+  adopted as a counter within 4M frames). 20 workers; flag on / off. (a) Kraid from the Dec 7 door-arrival save, 4
+  seeds, 8 minutes; marks: his HP adopted in 3+ of 4 with junk under 20%, and a lower final HP than flag-off in 3+
+  of 4: FAIL both. His HP was adopted in 1 of 4 (seed 3, at 48M frames); junk 25, 11, 13, 21%; probe cost
+  0.5-1.2%; final HP on / off 37 / 39, 38 / 14, 0 / 0, 0 / 14; kills 2 against 1 (seed 4's kill came at 18.9M,
+  before any counter). (b) Ridley, just inside his room with 45 energy and no missiles, 2 seeds: his HP (the same
+  byte 1035) confirmed at 2.5M but adopted at 79M in seed 1 (unexplained), adopted at 6.3M in seed 2; junk 63, 45%;
+  kills at 2.7M, 6.7M with the flag and 8.3M, 2.1M without (the plain explorer kills Ridley from there); map cells
+  after 28, 63 against 50, 102. (c) Red door (door room, 10 missiles), 4 minutes, 2 seeds: nothing adopted on the
+  door's counter, 2-3 enemy counters after the door opened; Long Beam at 0.42M, 1.7M against 0.41M, 11.6M; probe
+  cost 5.8%. (d) Mid-game no-harm (a gen17 save with bombs in Brinstar), 8 minutes, 2 seeds: 26 and 7 counters
+  adopted, 2 held at the end, junk 2, 13%, probe cost 4.0, 4.6%, map cells 152, 169 against 214, 180. What the
+  frozen rule got wrong: his HP only counts as unusual once the byte is a counter in 3 rooms, so two Kraid seeds
+  never asked; the back-off is per room and a junk byte (1069) used 13-14 probes in his room first; other enemies'
+  HP, the energy ones byte (262, not hoarded) and bombed blocks were adopted; a dead boss's counter and its
+  neighbours keep most places, roughly halving exploration after Ridley. So the 4 of 4 on the test bed came from a
+  rule tuned to mid-fight saves; it does not carry to a door arrival. Persistence, built and tested: evidence and
+  probes as one blob per run, confirmed bytes as rows, the adopted list derived at each chunk start, a chain reading
+  its parent's; a resume used to refuse archives holding counter places (every chain step and restart crashed):
+  fixed; smoke (45 s chunks, chain beside, kill -9): a counter adopted in chunk 0 was in force in all 7 later
+  chunks and 8 chain steps. Suite 272 passed, refcheck unchanged, crash test 3 of 3. Open: in the smoke the chain
+  held energy as a counter where the run did not (hoard lists differ); a chain's evidence never reaches the run.
+  Decision: gen18 runs without the pushable flag (item-set log rule only), as agreed for this case.
