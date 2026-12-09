@@ -4945,3 +4945,24 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   recent progress), and what "prioritise strength" means when the third tank was found by a near-dead lineage
   wandering, not by strong saves. Runs after the generic pushable counter (branch pushable-v3) has its result; test
   bed: gen17's two-tank saves, where pushing alone stalls.
+
+- **Audit (Dec 9, 00:47 MST unit clock): the 4 of 4 is real and fair; the kills are dead ends so far.** (1) Real:
+  all four saved kill states read statue byte 1, Kraid HP 0, missiles 75; "killed" is the statue byte in both arms.
+  Fair: the same 34 seeds, the same code plus 6 lines, 20 workers, 8 minutes, 148-156M against 152-164M frames; no
+  ('beaten',) row in any of the eight archives. Not said in the entry: every killer holds 4 tanks and ends with 23,
+  19, 2 and 1 energy, having spent 380-480; each kill save has only 1-9 descendants, none outside the room, with
+  100M+ frames left; the "4 seeds" are 4 random seeds over one seed set (two kills grew from the same save). So the
+  entry should read "from 4-tank hand saves, ending near death". To do: one 8-minute race from the four kill states
+  (do they leave alive?). (2) The hand part is the room, not the Kraid filter: raw byte 1035 equals the real reading
+  in 3,153 of 3,264 room saves of P1 (16 in 109, 4 in 2), so the raw byte gated to that cell would very likely have
+  worked. (3) Cost: HP is used raw (up to 97 values times position); the room took 44-50% of tries; outside it,
+  places 117-130K against 150-208K and map cells 78-88 against 96-109. (4) What it does not show: no unattended run
+  has brought more than 2 tanks to Kraid; this fixes the fight, not the arrival. (5) The false-win fix: a hard
+  freeze still counts as beaten (nothing differs, so the check returns True, and the new test asserts that); a game
+  that takes START during its credits could never be beaten (Metroid's margin is thinner by ~100 steps, unmeasured);
+  a ('beaten',) row written by old code is still trusted (run.py:525). To do: re-check on load and a guard that the
+  picture is still or ended. (6) Alternation: against it, the Dec 7 give-up branch made the fight worse in 7 of 8
+  pairs and "stronger" happened once in 16 runs; strong starts find new places at 0.33x; the third tank came from a
+  near-dead lineage; likely failure: "get stronger" has no slope, so both modes look stalled and the switch flaps.
+  Cheapest test before building (offline, minutes): on e1-1's facts, rank the saves of the lineage that took the
+  third tank under the proposed strength rule; pass = in the top 10% of picks; below the median = do not build.
