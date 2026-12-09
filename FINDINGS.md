@@ -5196,3 +5196,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   8,610,854 chain tries, 0.04%), and gen17 got in after 1,605. Possible confound in my pick, not checked: the save
   holds no missiles, and if that door needs them no seed could enter. No live (9,20) save in gen18 has both bombs
   and the Long Beam (gear is 17 in all 867).
+
+- **The Ice Beam cell is behind a red door, and --possessions makes entering it much slower (Dec 9, 15:05 MST unit
+  clock; thinkpad /tmp/door-tests/t1b/).** What entering (9,19) needs, from gen17's chain: the lineage spends 5
+  missiles inside (9,20); not energy, gear or side (first entering lineage: 6 missiles, 0 after the door, gear 17,
+  energy 113; 271 of the 311 entering saves came from (9,20)). gen17 had 685 saves with 5+ missiles at (9,20)
+  before its first entry at 842M chain frames. gen18 had none from its arrival at 1,790M until 2,954M, so the first
+  test's save (0 missiles) could not get in; at 3,072M it has 106 live 5+ saves at (9,20) and 120 at (9,21), the
+  best (row 27381239: energy 23, exactly 5 missiles) with 0 tries started from it, and still no save in (9,19) at
+  3,168M. Rerun of the flag test from that save, same settings (8 workers, 7.7 minutes, 26-28M frames), first entry
+  into (9,19) with the flag / without: seed 1 20.3M / 0.59M; seed 2 22.7M / 0.12M; seed 3 2.1M / 0.12M; seed 4
+  never / 1.22M. The Ice Beam was picked up in every race that entered. By the mark fixed beforehand (both arms
+  enter in 3+ of 4) the flag "is not the blocker"; but entry came 17x to 190x later with the flag in the three
+  seeds where it entered at all, and never in the fourth. The mark was too coarse: the flag slows this red door in
+  4 of 4 seeds. Not shown: why (mechanism unknown), and whether the flag also caused gen18's 1,160M-frame drought
+  of missile-holding saves at the door (flag, code and seed all differ from gen17).
