@@ -5181,3 +5181,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a wall-clock timer so same-seed runs differ by machine speed; a fork does not write the confirmed counters or
   evidence though its saves carry "pushed" place parts; the evidence is a pickled blob written with INSERT OR
   REPLACE (not append-only).
+
+- **Two door tests, pass marks fixed beforehand (Dec 9, 14:29 MST unit clock; thinkpad, data /tmp/door-tests/; 12
+  races of 7.7 minutes).** (1) The ceiling at Kraid's door is HIGH: with his HP pinned as progress (kraid-hp-
+  diagnostic 02ae418, 16 workers) the held-out door seed (one save inside his room, 299 energy) kills in 4 of 4
+  seeds at 14.5M, 4.4M, 3.3M and 9.3M frames, with 77-81% of tries started in his room. The plain arm from the same
+  seed file (the unit's held-out races, 20 workers, about twice the frames) killed in 1 of 4 (at 99.4M; lowest HP
+  39, 14, 0, 14) with 9-12% of tries in his room. So arrival strength is not what fails at the door: the failure is
+  that nothing counts hurting him as progress, and the generic detector did not find his HP there. (2) Is
+  --possessions what keeps gen18 out of the Ice Beam cell: INCONCLUSIVE. From gen18's best save at (9,20) (chain
+  row 23558222: energy 51, bombs and Morph Ball, 0 missiles), 4 seeds with and 4 without, 8 workers, 26-28M frames
+  each: no race entered (9,19) or got the Ice Beam, in either arm (map cells 93/67/79/62 with the flag, 62/44/65/64
+  without). Each race tried from (9,20) about as often (1,600-3,700 tries) as gen18's chain has in total (3,445 of
+  8,610,854 chain tries, 0.04%), and gen17 got in after 1,605. Possible confound in my pick, not checked: the save
+  holds no missiles, and if that door needs them no seed could enter. No live (9,20) save in gen18 has both bombs
+  and the Long Beam (gear is 17 in all 867).
