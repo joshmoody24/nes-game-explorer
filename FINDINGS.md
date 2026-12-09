@@ -5128,7 +5128,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   test before it is worth building; "something new brings it back" was not modelled.
 
 - **gen18 at chunk 24 is behind gen17 (206 rooms against 251, no Ice Beam); two checks say it is timing, not
-  clearly the item-set rule (Dec 9, 11:08 MST unit clock; one run against one run).** (1) Frames per chunk: 80-86M in
+  clearly the item-set rule [the 12:47 audit below: "timing" no longer holds, the lag is growing] (Dec 9, 11:08 MST unit clock; one run against one run).** (1) Frames per chunk: 80-86M in
   gen18 against 92-99M in gen17's chunks 9-18 and ~120M from chunk 21. Death share of tries is the same (0.19-0.23
   in both), all 22 workers are at ~84% CPU, and gen17's jump to 120M follows its "memory tight" switch (chain
   steps run after chunks, so the main run had the CPU to itself during a chunk); gen18 has not gone tight. The
@@ -5138,3 +5138,29 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   had 3,358 there against ~50,000 in each neighbour: the cell is hard to enter), with best energy 14-51 next to it.
   So gen18 is at the Ice Beam's door, later than gen17 was, and not yet in. Nothing here points at --possessions;
   nothing rules it out either. Left running.
+
+- **Audit (Dec 9, 12:47 MST unit clock; gen18 at chunk 29, the after-Kraid run at 1.8B frames).** (1) gen18:
+  "timing" no longer holds. At equal main frames (~2.73B) gen18 has 212 rooms and no Ice Beam; gen17 had 250 and
+  the Ice Beam since 1.30B. The lag grows: chain frames from bombs to the door cell (9,20) were 116M in gen17 and
+  1,067M in gen18; at the door gen17 got in after 336M chain frames and 1,605 tries started there, gen18 has spent
+  994M and 3,445 tries without entering (9,19); its door saves are weaker (best energy 51 against 89; 17% die
+  against 12%). Luck is still possible (roughly 12% if gen17's rate is typical) and it is confounded: the flag,
+  the code version (015a602 against cf95702) and the seed all differ. --possessions: item sets 14-15 against
+  20-25, places per room ~7% lower, no visible gain. The memory guard worked: peak 30.3 GB of 36.9, tight at chunk
+  26, peaks 25.1-25.6 since, no stop; frames per chunk rose from 85M to 97-100M as predicted. (2) Suggested test
+  for the flag: from one gen18 (9,20) state, 4 seeds with --possessions and 4 without, 8 minutes each, scored on
+  entering (9,19); if both arms enter, the fault is picking (door saves get 0.11% of chain tries), not the flag.
+  (3) Byte 4219 is KRAID_STATUE (metroid.py:16), as guessed: bit 7 first set at Brinstar (2,4) at 1,277.5M frames;
+  value 128 first appears at the start cell 0.2M frames later (looks like death and restart). Risk: 128 has both
+  low bits clear, so the "& 3" boss-dead checks (bench.py:17-48, near_starts.py:30) read those 43,506 saves as
+  Kraid alive. (4) After Kraid the wall is still energy: cells Kraid's area 100, Brinstar 114, Norfair 52, none in
+  area 3; best energy 336 / 126 / 50; tanks still 3; saves with 150+ exist only in Kraid's area and got 1,785 of
+  334K tries in the last leg (0.5%, down from 1.2%) with 4 deaths, while weak starts die 13-21%. (5) The give-up
+  replay was fair, and the data backs no counter-based give-up: "tries since the last improvement exceed c x
+  max(5,000, room tries before it)" keeps 3 of 11 kills at c=1, 7 at c=2, 9 at c=4, 11 at c=8, and at c=8 never
+  fires in a non-killing run. What predicts a kill is tries spent in his room: under 17K gave 0 of 9, over 30K gave
+  11 of 16. The negative on rule R is weaker (lower-bound estimate; HP probed in 1 of 4 seeds), but "death rate is
+  the wrong condition" is solid. (6) Still not run: the hand-pinned HP from the door save (4 seeds, 8 minutes); if
+  it kills 1 of 4 or fewer, arrival strength is the problem and all three approaches aimed at the wrong thing.
+  Acting on: the door ceiling test and the flag test, on the thinkpad once the after-Kraid run ends; the statue
+  bit as a test.
