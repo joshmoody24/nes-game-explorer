@@ -4578,3 +4578,26 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   -> 9.2 s (it still reads the whole run once per start, 93.6 s, and when the item list changes). So late in gen17
   about a sixth of each 10-minute chunk went to counting discoveries. Full suite on the unit 244 passed, 17 xfailed;
   crash test 3 of 3; refcheck unchanged.
+
+- **Audit (Dec 8, 18:59 MST unit clock): "go get stronger" and "carry energy to Kraid" are the same problem.**
+  gen17 run 1 (19.1M saves, 8.57M tries) and archive A. (1) Every frontier is worked by near-dead saves, not only
+  Kraid's. Last 6 chunks: 71% of tries start under 30 energy and 6.6% at 100+ (almost all in Brinstar, finding
+  0.07-0.14 new places per try). Norfair: 52 cells, none ever held 100+ (best 70); west Norfair (columns 13-18) best
+  28; the newest cells (21,26)-(21,28) best 3, with 70-84% of tries dying. (2) "Stop pushing on Kraid" frees nothing:
+  Kraid's room got 668 of 8.57M tries; the area split in the last 6 chunks is Brinstar 48% / Kraid's area 34% /
+  Norfair 18%. No new item value since chunk 22 (2.37B of 5.89B frames); cells first reached since chunk 40 (Norfair
+  12, Kraid's area 7, Brinstar 0) got 2% of late tries. (3) A death-based give-up rule moves little: the Dec 7
+  branch's rule (a place with 3 deaths and nothing found) would withhold 4.7% of tries; cells where over half die
+  2.4%; deaths are 21% overall; the waste is weak tries that live and find little. The Dec 7 give-up test started
+  from a 1-tank save inside Kraid's room and never tested coming back. (4) The fight needs about 290 energy (five of
+  six kills cost 280-300, about 3 energy per Kraid HP; the honest 299-energy save killed in 1 of 8 runs at 90M
+  frames, 0 of 8 at 30M); with a third tank and today's losses an arrival holds roughly 77-160: not enough either.
+  (5) Gear is not the gap: of 1.15M live saves 95,597 hold bombs + Ice Beam and 11,044 bombs + Long Beam (the
+  earlier "4" was stale); none holds all three; none holds 3 tanks; no Ice or 2-tank save has been in Norfair.
+  (6) The nearest third tank is inside Kraid's room (an earlier kill took it and peaked at 399), and a pickup refills
+  on the spot; archive A's 7,368 saves there got 7,127 tries and did not find it. Stale: "Norfair 39 cells" is 52;
+  "Kraid's room reached twice" (main holds 635 saves there, best 20 energy); "200+ does not get past (26,7)" rests
+  on 2 seeds of 0-missile starts. Experiments queued, pass marks fixed: E1 a small archive from A's saves in Kraid's
+  room, pass = a 3-tank save there (then 4 seeds from it, pass = 1 kill); E2 a small archive from the best bombs
+  saves in Norfair at (15,13) and (21,26)-(21,28), pass = 10+ new cells or any new item value. If both fail the
+  problem is restated as "carry energy to any frontier".
