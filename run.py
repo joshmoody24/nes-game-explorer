@@ -532,7 +532,7 @@ def run(name):
         if over or watch.tight != state.get("tight", False):
             # A restart starts tight: its first chunk beside a step, rebuilt from the same facts, would peak above the
             # tight cycle that stopped the run.
-            noted(state, state_path, tight=over or watch.tight, tight_cap=memory_cap(watch.cgroup))
+            noted(state, state_path, tight=bool(over) or watch.tight, tight_cap=memory_cap(watch.cgroup))
         if over:
             # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
             print(f"STOPPED: the scope's memory went or would go over {watch.stop_gb:.1f} GB in a chunk or step; a restart rebuilds its explorers from the facts", flush=True)

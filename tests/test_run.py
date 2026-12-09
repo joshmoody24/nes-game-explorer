@@ -199,7 +199,7 @@ def test_a_restart_after_a_stop_for_memory_starts_tight(started):
     """The restart forgot tight: its first chunk ran beside a chain step again, both rebuilt from the same facts, a
     higher peak than the tight cycle that had just stopped the run."""
     status, tight, state = started()
-    assert (status, tight) == (run.MEMORY_STOP, False) and state["tight"] and state["memory_stop_chunk"] == -1
+    assert (status, tight) == (run.MEMORY_STOP, False) and state["tight"] is True and state["memory_stop_chunk"] == -1
     assert started()[1]
 
 
