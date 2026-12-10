@@ -5362,3 +5362,18 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   59-66%. So energy only ratchets down, about one hop in four, and almost never comes back, and a rule that counts
   only clean hops as progress would still have two thirds of hops to work with (unlike the old "end the try at
   any damage", where 97% of 300-step tries took damage).
+
+## 2026-12-10: clean hops ("save often, avoid all damage") misses its mark
+
+`--clean-hops` (thinkpad branch `clean-hops` 4594d13, not merged): a found save counts as new only if its hop lost no hoarded supply. 6 seeds per arm, 8 min each from power-on, same commit otherwise.
+
+| | median first-arrival energy, 15 newest cells | per seed | map cells (median) |
+|---|---|---|---|
+| clean | 11 | 6, 14, 11.5, 11, 6, 11 | 14 |
+| plain | 6 | 18, 6, 14, 6, 1, 6 | 14.5 |
+
+Pass marks were: energy at least 2x plain AND cells at least 80% of plain. Energy is 1.8x, so it fails, narrowly; cells are fine (97%). The per-seed spread is wide (plain runs 1 to 18), so the gap could be noise either way.
+
+Why it does little: the share of clean hops barely moved (clean 0.84-0.87, plain 0.83-0.86). Low-energy arrivals still happen because energy only joins the hoard list about 1M frames in, so early hops that lose energy are not flagged, and a lineage keeps that loss. A rule that protects only what it already knows is spendable can't protect energy before it learns energy is spendable.
+
+Not adopted. Possible next step: judge "clean" against the best energy seen at that place instead of only against the parent, or learn energy earlier.
