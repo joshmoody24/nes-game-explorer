@@ -5586,3 +5586,30 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   This is far stronger than the input test, and it needs no replays. Caveats: these runs started in Kraid's room, and
   gen19's own Kraid measure had only 4 values (89-92), so the fight has to get going before this shows. Untested: the
   "has an end" test, and using this score as record attention in place of momentum (records ** 2).
+
+- **`--rare-records` Kraid race: FAIL, 0 kills of 4 (Dec 10, ~13:05 MST, thinkpad; branch rare-records 0d3af4e,
+  only the flag differs from 5183145; /tmp/rare-race, MARK.txt fixed before launch).** Arm 4 of the Kraid ladder
+  (stocked), seeds 1-4, 4 workers, 6 minutes. Pass: 2+ kills (control: ladder arm 4, 0 of 4). Kills 0. Lowest kept HP
+  per seed, flag vs control: 63/67, 63/79, 56/74, 55/68 (lower in 4 of 4, small n). Tries from Kraid-HP records:
+  0.1-0.2%, unchanged. Why the flag barely acts: about 78% of tries come from depth chains, which never follow
+  records; the records pool gets about 10%, and only 3-4 Kraid-HP record saves are live at a time (old records
+  retire). Re-scored on gen19's facts (1.07M measures, room key with items), Kraid's HP measure (5 records) ranks
+  460,881st, while junk measures in the start room set 1,000-2,000 records. So rarity only lifts Kraid once a
+  fight is under way, and gen19 never got one going. Not merged.
+
+- **Learned save strength (weighted sum of hoarded bytes): FAIL (Dec 10, offline, thinkpad /tmp/strength-fit,
+  marks in MARKS.txt fixed before the fit).** Label: from each save, 16 fixed-seed random tries of 300 steps; the
+  label is the share of steps survived. Fit: ridge within place, on the run's hoard bytes. 4 runs (2 Kraid-area, 2
+  power-on), about 240 saves each. M1 stable signs: FAIL. Only byte 263 (energy) keeps its sign (+0.03 to +0.09);
+  770, 1574, 4225 and 510 flip. Seed sets agree (0.93). M2 generalizes: pass (held-out Spearman median 0.52, run to run
+  0.55). M3 beats energy alone by 0.05: FAIL. Median -0.15; energy alone scores 0.57-0.68. Items and missiles can't
+  carry weight within a place, because the place key holds the item set. Reading: under this label, strength is
+  energy, and the extra bytes add noise.
+
+- **Audit (Dec 10, ~13:15 MST).** (1) The race is weak evidence either way (n=4; the Kraid-room ranking may come from
+  where the runs start). Acted on: confirmed the branch differs only by the flag, and re-scored gen19 (above: Kraid
+  ranks 460,881st). (2) Stop fitting weights over hoarded bytes and use energy for strength. Agreed, see above.
+  The real lever is that chains (about 78% of tries) never follow records; lifting "records aren't ground" for some
+  records is untested. (3) Combine the three offline tests (input moves it, unusual, has an end), and find a second
+  positive case (the Long Beam door's hit counter) before building more. Everything rests on one boss and one start
+  save. Not yet acted on: it's Josh's call.

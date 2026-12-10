@@ -58,6 +58,10 @@ move to the bottom with the date.
   tries died, reached the top a third as often). Kept: the controllable-spendable detector, the red-door bench tools
   and proxy. Also corrected: "climbers spend missiles" was confounded (main hadn't hoarded missiles in those tests).
 
+- **Dec 10 (afternoon): dropped.** (e) `--rare-records` (branch rare-records 0d3af4e) failed its race (0 of 4
+  kills); not merged. (f) A learned weighted sum of hoarded bytes as save strength: it failed its stability and
+  "beats energy" marks; energy alone is the better strength score for now.
+
 - **Dec 10: dropped, with numbers in FINDINGS (Dec 10 entries).** (a) `--clean-hops` (a save is new only if its
   hop lost nothing; thinkpad branch clean-hops 4594d13) is not adopted. The code review found it only touched chain tries (about
   20%), so the clean-hop idea itself is untested, not disproved. (b) The learned save-value model is dropped as a way to set pick weights: strength's weight
