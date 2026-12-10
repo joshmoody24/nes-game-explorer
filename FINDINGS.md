@@ -5565,3 +5565,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   records than Kraid's (top junk measure: 93 vs Kraid's 34). In gen19, records were 11.5M of 42.9M saves (27%) on
   2,468 bytes, and the records pool took 6.9M of 18.8M tries (37%). Kraid-HP records only reached 89. Open: how to
   tell Kraid's measure from junk generically. Not yet built.
+
+- **"Your input moves it" test on records (Dec 10, offline probe, thinkpad /tmp/kraid-ladder/pushable.py).** It runs from
+  each kept record save (up to 6 per measure), with 16 random-button tries against 1 stand-still try. A save
+  "pushes" if its byte ends past its saved value in the measure's direction. Score = push rate under random input
+  minus push rate standing still. Ladder run 4-4, 150-step tries: 261 of 1,704 measures score > 0.2. Kraid's HP
+  measure ranks 172nd (0.27: random 0.60, standing still 0.33). Run 4-1: 259 of 1,894 score > 0.2, and Kraid ranks
+  444th (0.09). With 40-step tries (run 4-4) Kraid scored 0.00 (0.33 vs 0.33). Standing still lowers his HP because
+  a shot fired just before the save is still flying. The top scorers are bytes the player obviously moves (e.g. 768).
+  Alone, this test cuts junk about 7x but doesn't single out Kraid. Small samples: Kraid's measure had 3-6 saves with
+  states. Next: Josh's other two tests, unusual (rare across rooms) and has an end (bounded push).
