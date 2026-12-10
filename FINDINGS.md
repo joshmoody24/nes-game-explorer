@@ -5523,3 +5523,35 @@ Per the bar fixed before the result, gen20 is not started on this alone.
     - (d) Every race gets a stocked positive-control arm, and the mark must be reachable by it; run summaries report the most items on one save, not the union.
     - (e) The power-on bed caps energy at 30, so only its deaths result is solid.
   - Acting on: (a) with (c), now on the thinkpad; (d) is noted for future briefs. Still open: the stocked-door result rests on one RAM-edited save.
+
+## 2026-12-10: Kraid resource ladder: no kills even when fully stocked; Long Beam door never stocked (decision "none")
+
+**Setup.** One start save: gen19's only Kraid-room save (10 energy, 1 tank, 0 of 10 missiles, Kraid at 96). Four RAM-edited arms, each checked by reading the values back:
+- 199 energy, 1 tank;
+- 299 energy, 2 tanks;
+- 299, 2 tanks, Long Beam, 15 of 15 missiles;
+- 299, 2 tanks, Long Beam, 0 missiles.
+
+The Long Beam bit was checked by firing a shot: it travels about 180 px with the bit and about 44 px without. Each arm ran 4 seeds x 6 min x 4 workers at 5183145, about 11M frames per run (thinkpad /tmp/kraid-ladder/).
+
+**Result:** 0 kills in 16 runs.
+
+| arm | Kraid's lowest HP, seeds 1-4 |
+|---|---|
+| 199 energy, 1 tank | 73, 69, 63, 75 |
+| 299 energy, 2 tanks | 84, 36, 77, 66 |
+| 299, Long Beam, 15 missiles | 76, 75, 76, 82 |
+| 299, Long Beam, 0 missiles | 67, 78, 74, 68 |
+
+The positive-control arm (299 + Long Beam + 15 missiles) never got him below 75. So, by the rule fixed beforehand, the decision is "none". Differences between arms mean nothing.
+
+**Why:**
+- The explorer leaves the fight. Most new saves are outside his room, at the respawn value of 30.
+- Kraid's new lows all come in the first 0.2M frames.
+- A hurt Kraid is not "new", so the few saves that hurt him (holding 0-19 energy) are never followed up.
+
+This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 of 4 for plain. **The Kraid wall is "damage to the boss does not count as progress", not what the save holds.**
+
+**Long Beam door, offline (gen19 facts):** about 100K saves in (0,5,8)-(0,5,10). The most missiles any of them ever held is 2, and capacity is 10; none held the 5 the door needs. This is the known "arrive stocked" problem: the Ice Beam door opened 8 of 8 when stocked.
+
+**Reading:** both of gen19's walls are "push a counter" walls (a door's hit counter, a boss's HP) plus arriving with the ammunition to push it. Neither is about carrying health. This points back at the parked generic pushable-counter detector (ACK Dec 9 (d)) and at holding missiles at capacity. Rests on one start save.
