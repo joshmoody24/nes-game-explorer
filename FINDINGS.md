@@ -5510,3 +5510,16 @@ Per the bar fixed before the result, gen20 is not started on this alone.
   Farming check, done by me on 4 of the race files: hops that gain energy without leaving their cell are 0.3-0.45% of hops, mostly +5 or +10 (enemy drops). They happen at (27,8), (28,7), (28,8) and (28,5), and in Brinstar. Farming exists, but a single try nets about one drop, against losses of 10-30.
 
   Per the bar fixed before the results (pass the power-on test AND this one), gen20 is not started. The unit is idle.
+
+- **Audit (Dec 10, ~07:00 MST; machines idle after gen19's stop).**
+  - (1) gen19 never got the Long Beam (item byte 4216 history: 16, 17, 145; confirmed by the run log's item list). It had 27K saves in the Long Beam door room (0,5,8), max 92 energy. All 6 recorded Kraid kills had the Long Beam.
+  - (2) No save in the Kraid-area start archive holds everything. 2-tank saves have capacity 10-15 and no Ice; capacity-25 + Ice saves have 1 tank. This is the Dec 6 "items on different lineages" problem, hidden by run summaries that list the union of items.
+  - (3) What stronger-is-new promoted: about 96% of promoted saves were not stronger than their parent (they had only "arrived less damaged"). The flag cannot raise a ceiling, so the Kraid-area FAIL is structural, not noise.
+  - (4) The Kraid-area bed could not test any carry-style idea fairly: its best save at (28,9) held 27.
+  - Recommendations:
+    - (a) A Kraid resource ladder from gen19's Kraid-room save with RAM edits: 199/1 tank, 299/2 tanks, 299 + Long Beam + 15 missiles. Lowest Kraid HP decides farming vs items on one save vs opening the Long Beam door.
+    - (b) Offline: why +5 farming does not stack (share of picks the strongest save gets).
+    - (c) Offline: missiles held by gen19's Long Beam door-room saves.
+    - (d) Every race gets a stocked positive-control arm, and the mark must be reachable by it; run summaries report the most items on one save, not the union.
+    - (e) The power-on bed caps energy at 30, so only its deaths result is solid.
+  - Acting on: (a) with (c), now on the thinkpad; (d) is noted for future briefs. Still open: the stocked-door result rests on one RAM-edited save.
