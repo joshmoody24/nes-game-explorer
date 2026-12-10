@@ -5255,3 +5255,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   removed, stores nothing and rebuilds exactly; not merged (weak evidence). Tests on the branch: 190 passed.
   Separately: no after-Kraid save with the statue raised ever returned to Kraid's room, so "Kraid cannot reappear
   at 128" stays unchecked.
+
+- **A red door has a hit counter in RAM: byte 927 ($039F) (Dec 9, 17:22 MST unit clock; thinkpad
+  /tmp/door-tests/counter/).** Replaying the door-opening tries of three races frame by frame: the byte is 5
+  before any hit, then 4, 3, 2, 1 on hits one to four; the fifth hit sets it to 80 (looks like the open-door
+  timer) and ~14 frames later the pickup log grows (pointer 4230 12->14, slots 4243/4244). Same index and sequence
+  in all three; it counts hits, not shots (a missed missile left it at 5); it did not reset through 600 idle
+  frames, with the door off screen, or across a save boundary (a full room exit was not tested). It is byte $F of
+  a 16-byte block at $0390, not in the $0400 enemy pages where Kraid's HP lives; other red doors may use
+  neighbouring blocks (not checked). Opening tries used 5 missiles in 88-152 frames. So "a counter the player can
+  push" covers this door the same way it covers a boss, and the door is a second, 4-minute test bed for it.
