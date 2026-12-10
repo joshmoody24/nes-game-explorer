@@ -185,3 +185,16 @@ move to the bottom with the date.
   pre-stated test refuted it: from armed, healthy saves inside Kraid's area no arm carried anything toward the door
   and 95-98% of kept saves sat below the hold. The healthy saves are stuck in the tank branch (acid room: 88% of
   tries die, 0 of 960 reach (22,7)). Also set aside until that exit is understood: the "restock trip" build.
+
+- **Dec 9: dropped or parked, all with numbers in FINDINGS (Dec 9 entries).** (a) The --possessions item-set flag
+  is not in gen19 and not the default: no gain shown in gen18, and at a red door it is at best no better. Its two
+  repairs (branch possessions-log on the thinkpad: V1 "log growth is new" 68f2930, V2 "log count" c4b90a8) are
+  unmerged: V1 passed its mark on weak evidence, V2 failed. (b) The give-up rule agreed for alternation ("stalled
+  when no improvement for as long as the last improvement took, times k") is dropped: replayed on recorded Kraid
+  fights it loses 11 of 11 kills for k up to 8, and a patient version that keeps the kills never fires. Alternation
+  has no stall test now. (c) Rule R for the pushable detector (confirmed counter, never finished in one try, in a
+  room where tries die) is dropped: the death-rate condition rejects Kraid on the test bed. (d) The generic pushable
+  detector (pushable-v3/v4) is parked after three held-out failures (Kraid's door, the red door; it needs a counter
+  in 3 rooms, adopts junk, arrives late). (e) Pinning a red door's hit counter as progress (branch pinned-counter,
+  thinkpad) failed: slower than baseline with 5 missiles, no better with 6. Pinning Kraid's HP still works (4 of 4,
+  twice) and stays a diagnostic only. (f) gen18 was stopped on my wrong reading that the flag caused its lag.

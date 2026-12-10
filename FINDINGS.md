@@ -5197,7 +5197,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   holds no missiles, and if that door needs them no seed could enter. No live (9,20) save in gen18 has both bombs
   and the Long Beam (gear is 17 in all 867).
 
-- **The Ice Beam cell is behind a red door, and --possessions makes entering it much slower (Dec 9, 15:05 MST unit
+- **The Ice Beam cell is behind a red door, and --possessions makes entering it much slower [overstated: the 8-seed test later the same day shows the gap is mostly noise] (Dec 9, 15:05 MST unit
   clock; thinkpad /tmp/door-tests/t1b/).** What entering (9,19) needs, from gen17's chain: the lineage spends 5
   missiles inside (9,20); not energy, gear or side (first entering lineage: 6 missiles, 0 after the door, gear 17,
   energy 113; 271 of the 311 entering saves came from (9,20)). gen17 had 685 saves with 5+ missiles at (9,20)
@@ -5227,7 +5227,7 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   it the opening try filed 3-36 new places and entry followed 0-230K frames later in three seeds, 0.94M in the
   fourth. Unexplained, the bigger part: time to the first door opening (with: 7.1M, 15.9M, 2.1M, never; without:
   0.12-0.36M); random tries from armed door-side saves open it ~0.5% of the time and such tries dry up after ~1M
-  frames in both arms; 4 of 4 against 0 of 4 is unlikely to be chance (p~0.014) but no flag mechanism was found.
+  frames in both arms; 4 of 4 against 0 of 4 is unlikely to be chance (p~0.014) but no flag mechanism was found [the later 8-seed test: the no-flag arm also missed twice; this gap is mostly noise].
   Ruled out: picking (armed (9,20) saves got more tries with the flag by 0.6M), keeping (open saves are kept; the
   missile hold did nothing in either arm, the seed's floor row is 0), the seed (identical rows). Four 3-minute
   races seeded from an armed save right at the door: with entered at 0.01M / 0.01M, without at 0.19M / 0.12M, so
@@ -5284,3 +5284,24 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   counter in 3 rooms (the others were 80-down timers, probably open doors); in 3 seeds an early opening's jump to
   80 counted as a rise. Junk: 18 (room, byte) adoptions, mostly enemy-slot bytes, probes 7.5-13.8% of frames.
   Fails both marks. Load note: 19 of 20 cores were busy during races, above the 16-core rule.
+
+- **Audit (Dec 9, 18:47 MST unit clock; gen19 at chunk 13).** (1) gen19 got bombs at chain step 13 (142 new
+  rooms). Chain frames to bombs: gen17 480M, gen18 768M, gen19 1,248M; main rooms sit flat until then in all three
+  (116-118 / 116-117 / 104-113). Bombs are behind a red door, and 8 same-code seeds at a red door ranged from 0.13M
+  to never in 15M, so a 2.6x spread says nothing about the flag or the code. No same-code pair of full runs exists.
+  My reason for stopping gen18 (the flag) was wrong in hindsight; gen18 was 38 rooms and the Ice Beam behind gen17,
+  which is also within what door luck can do. One code signal: the chain's "adopted" count stays at 10,000 through
+  gen17's first six steps but falls to 3-6K in gen18 (from step 3) and gen19 (from step 7). Cheapest test: 8 paired
+  4-minute door races on gen17's code against 5183145 from the 5-missile save. (2) The "affordability" lesson is not
+  supported by the spare-missile rerun so far (5 pairs graded by the auditor; 6 missiles): pinned entered at 0.26,
+  3.51, 0.09, 8.27, never; without at 0.61, 9.38, 0.37, 0.46, 1.11. The pin does not help with a spare either. It
+  is not an archive-keeping problem (go_explore.py offer keeps any save not beaten); well-supplied low-counter
+  saves barely arrive because random tries waste missiles, and the pin adds ~1,000 mostly dead places per counter
+  value. Simpler reading and smallest general fix: arrive stocked. The chain's missile hold is 5 (the pack size,
+  metroid.py:107-112), which equals a red door's price, so zero margin is built in; hold at capacity instead. Test
+  with no code: races from saves with 5, 6, 8 and 10 missiles. (3) Kraid: refills are real (best energy in his
+  room rose 299 -> 399 in 2 of 4 seeds) and his counter has 96 cheap steps against the door's 5 costly ones; dead
+  ends there are unmeasured. (4) Park the detector: three failures for one reason, and the pin it aims at fails at
+  the door anyway. (5) ACK.md had no Dec 9 entries; two titles were stale. Acting on: ACK entries and the stale
+  titles (done with this entry); the missile ladder at the door; the old-code door pairs if the old code loads the
+  save.
