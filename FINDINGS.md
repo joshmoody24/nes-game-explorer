@@ -5637,3 +5637,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   bug in pushable.py (state lookup by row without run) doesn't affect its numbers. In the ladder DBs, run 1 holds
   one seed row and no row has two states (checked). label.py, fit.py, records.py and door927.py: no
   number-changing bugs found. g19rare.py counts saves rather than records set, so its rank is approximate.
+
+- **Measuring save strength as "time to the next permanent gain": known-answer check FAILS its mark (Dec 10, ~16:20
+  MST, thinkpad /tmp/door-strength; MARK.txt fixed before launch; Josh approved larger experiments for this).**
+  Save: gen19 run 1 row 20266902, in the Long Beam door room (0,5,8), RAM-edited to 199 energy. Arms: 2 missiles,
+  10 missiles, and 2 missiles again as a noise arm. 4 seeds each, 4 workers, 8 minutes (16-17M frames), commit 5183145.
+  Long Beam reached: 10 missiles in 2 of 4 (at 1.25M and 7.36M frames); 2 missiles in 0 of 4; the noise arm in 0 of 4.
+  The mark (10 missiles sooner in 3+ of 4 paired seeds) fails: two pairs are ties where neither arm got it. The
+  direction is right and the noise arm agrees with its twin, but at this budget most runs never reach a gain, so
+  4 seeds can't settle it. The generic label (first gain of any hoarded byte) matched the Long Beam both times, but it
+  also fired on a junk byte (1328 = 5 at 6.13M), and the acquisitions log is mostly junk (765-767 = 240 in 6
+  of 12 runs). So a permanent gain needs a stricter generic test (for example, a byte that never drops afterwards).
+  Next: more seeds per arm, a stricter gain test, and a mark fixed again before launch.
