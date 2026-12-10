@@ -5497,3 +5497,16 @@ Caveats:
 Per the bar fixed before the result, gen20 is not started on this alone.
 
 - **gen19 stopped by its stop rule (Dec 10, ~04:30 MST).** The memory peak reached 36.0 GB at a boundary, against a 35 GB rule and a 36.9 GB limit. Stopped with tools/stop. Final state: chunk 31, 231 rooms, Morph Ball, bombs and Ice Beam, no bosses. It reached Kraid's room about 10 chunks after bombs, with saves of 10 energy or less, and never damaged him. This matches gen17 once both runs are lined up on bombs. Facts stay at runs/explorer.sqlite (32.8 GB) for analysis.
+
+- **stronger-is-new from gen19's own Kraid-area saves: FAIL; no gen20 (Dec 10, ~05:00 MST).** The start was every live gen19 chain save in area-2 cells x 26-28, y 7-9 plus Kraid's room: 17,197 saves, median 10 energy, max 195, best 27 at (28,9) and 10 in Kraid's room. One start archive from one run. 4 seeds per arm, 8 min, 4 workers, 15-16M frames per run (thinkpad /tmp/kraid-stronger/). The race is valid: the control made new Kraid-room saves in 2 of 4 seeds.
+
+  | | best new energy in Kraid's room, seeds 1-4 | median | deaths per try |
+  |---|---|---|---|
+  | flag | 21, 0, 0, 1 | 0.5 | 0.205-0.236 |
+  | control | 0, 0, 10, 10 | 5 | 0.204-0.247 |
+
+  Pass mark was at least 2x the control and at least 50. FAIL. No new save beat the start's 27 at (28,9). Kraid only went 100 to 96 in both arms. The flag fired 7.5K-9.1K times per run but did not cut deaths here.
+
+  Farming check, done by me on 4 of the race files: hops that gain energy without leaving their cell are 0.3-0.45% of hops, mostly +5 or +10 (enemy drops). They happen at (27,8), (28,7), (28,8) and (28,5), and in Brinstar. Farming exists, but a single try nets about one drop, against losses of 10-30.
+
+  Per the bar fixed before the results (pass the power-on test AND this one), gen20 is not started. The unit is idle.
