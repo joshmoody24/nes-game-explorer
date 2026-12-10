@@ -5305,3 +5305,13 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   the door anyway. (5) ACK.md had no Dec 9 entries; two titles were stale. Acting on: ACK entries and the stale
   titles (done with this entry); the missile ladder at the door; the old-code door pairs if the old code loads the
   save.
+
+- **Pinned door counter with one spare missile: no clear win (Dec 9, 19:01 MST unit clock; thinkpad
+  /tmp/door-tests/spare/).** Save: gen18 chain row 29845089 at (9,20), door closed, 6 missiles of capacity 10,
+  energy 7 (no live save at the door holds more than 6; best energy there is 7). 8 seeds, 4 minutes, 7 workers,
+  both arms run together this time (baseline 68f2930; pinned 1334043). First entry, M frames, seeds 1-8: baseline
+  0.61, 9.38, 0.37, 0.46, 1.11, never, never, never (5 of 8, median 5.25); pinned 0.26, 3.51, 0.09, 8.27, never,
+  0.58, never, 7.21 (6 of 8, median 5.36). Median first door opening 0.85M against 4.32M; Ice Beam 4 against 6;
+  share of tries started in the door cell 4.8% against 17.9%. Fails the mark (7 of 8 and half the median). The
+  seed-to-seed spread (0.09M to never) is too wide for 8 seeds to separate arms on this test bed, and its saves
+  are one hit from death, which may be most of the noise.
