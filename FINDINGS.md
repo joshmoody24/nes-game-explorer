@@ -5265,3 +5265,22 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   a 16-byte block at $0390, not in the $0400 enemy pages where Kraid's HP lives; other red doors may use
   neighbouring blocks (not checked). Opening tries used 5 missiles in 88-152 frames. So "a counter the player can
   push" covers this door the same way it covers a boss, and the door is a second, 4-minute test bed for it.
+
+- **At the red door, pinning its hit counter as progress FAILS, and the frozen detector finds it too late (Dec 9,
+  18:20 MST unit clock; thinkpad /tmp/door-tests/doorcounter/; branch pinned-counter 1334043 on a rebased
+  kraid-hp-diagnostic 08a0274, local on the thinkpad).** Same seed save (exactly 5 missiles), 8 seeds, 4 minutes.
+  First entry into (9,19), M frames, seeds 1-8: baseline (reused) 0.52, 0.75, 6.35, 0.13, 12.37, never, never,
+  1.20 (6 of 8, median 3.77); PINNED (`--pinned-counter 927@0,9,20`: the counter's value is part of the place in
+  that room) 8.45, 9.14, 3.33, 5.63, never, 13.22, never, 13.69 (6 of 8, median 11.18): fails the mark (7 of 8,
+  median <= 1.9M) and is slower than baseline. Why: the counter is pushed down fast (value 1 or 2 by 0.14-0.24M in
+  seeds 1, 2, 6), but with exactly 5 missiles one miss leaves saves that look like progress and cannot finish (seed
+  1: 1 of 1,138 saves at value 2 still held 2 missiles; seed 7: none with enough at any value below 5), and those
+  dead ends take the tries (16.8% of tries started in the door cell against 5.8%). So "a lower counter is
+  progress" is wrong by itself when each step spends something that does not come back: progress has to be weighed
+  against what is left to finish with. The test bed is also the harshest case (zero spare missiles). DETECTOR
+  (pushable-v4 f1b9af5, unchanged): entered 0.63, never, 0.21, 0.16, never, 0.02, never, 0.10 (5 of 8), all before
+  any counter was adopted, so plain luck; byte 927 was adopted in the door room in 2 of 8 seeds, at 13.49M and
+  9.76M (door never opened in either); it was probed only from 6.5M on because the rule needs the byte to be a
+  counter in 3 rooms (the others were 80-down timers, probably open doors); in 3 seeds an early opening's jump to
+  80 counted as a rise. Junk: 18 (room, byte) adoptions, mostly enemy-slot bytes, probes 7.5-13.8% of frames.
+  Fails both marks. Load note: 19 of 20 cores were busy during races, above the 16-core rule.
