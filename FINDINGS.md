@@ -5377,3 +5377,34 @@ Pass marks were: energy at least 2x plain AND cells at least 80% of plain. Energ
 Why it does little: the share of clean hops barely moved (clean 0.84-0.87, plain 0.83-0.86). Low-energy arrivals still happen because energy only joins the hoard list about 1M frames in, so early hops that lose energy are not flagged, and a lineage keeps that loss. A rule that protects only what it already knows is spendable can't protect energy before it learns energy is spendable.
 
 Not adopted. Possible next step: judge "clean" against the best energy seen at that place instead of only against the parent, or learn energy earlier.
+
+## 2026-12-10: learned save value, long horizon: strength does not reliably get weight (FAIL)
+
+Offline, read-only (unit /tmp/value-fit/). Six runs: gen17 run 1, the gen17 chain run, e1-1, kill-2, last-1 and fight3. The last four continue each other, so they are not independent.
+
+A save counts as valuable if anything descended from it later gains a tank, an item bit, missile capacity or a pickup-log entry, within 30% of the run length. Boss kills and Kraid's red door could not be labelled: the statue bytes are never hoarded, and the door never shows in the log in those runs. About 2.2M saves were sampled, with 1,186 positives. The median wait to the event was 5M-435M frames, so this target really is long-horizon.
+
+Model: logistic regression with standardized coefficients, all six runs pooled:
+- energy share +0.40
+- save age +0.68
+- lineage depth -0.35
+- frontier closeness +0.19
+- room tries -0.18
+- missile share -0.13
+
+The pooled energy number comes from mixing runs together. Fitted on one run at a time, energy share is +0.05, +0.57, -0.13, -0.58, -0.13 and -0.32. Held-out AUC 0.62-0.80.
+
+Pass mark (the lineage that mattered in the top 10% of picks, on runs held out of the fit):
+
+| Target | Result |
+|---|---|
+| Ice Beam | FAIL: median 50% |
+| Kraid's room entry in last-1 | FAIL: 13-37% |
+| Third tank in e1-1 | Passes in one setup (4%), fails in others (12-15%) |
+| Tank after the kill in fight3 | Passes, but energy share alone does the same |
+
+Overall: FAIL.
+
+The signals that are steady across runs are older saves, saves near the root of a lineage, and rooms with few tries, which is ordinary novelty. Part of "older" just means "has had more time to have descendants".
+
+Reading: this is observational data from an explorer that almost never had strong saves at the frontier (gen19: about 100% of frontier tries start under 30 energy). It can't show what strength would have bought. The Ice Beam door stock test is an intervention, and there strength clearly helped: 8/8 vs 3/8. So "strength matters at a few walls" and "strength does not predict progress in these runs" can both be true. A learned value needs data where strong saves were actually tried at the frontier, for example a share of starts deliberately given to strong saves, then fitted on the result.
