@@ -5555,3 +5555,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
 **Long Beam door, offline (gen19 facts):** about 100K saves in (0,5,8)-(0,5,10). The most missiles any of them ever held is 2, and capacity is 10; none held the 5 the door needs. This is the known "arrive stocked" problem: the Ice Beam door opened 8 of 8 when stocked.
 
 **Reading:** both of gen19's walls are "push a counter" walls (a door's hit counter, a boss's HP) plus arriving with the ammunition to push it. Neither is about carrying health. This points back at the parked generic pushable-counter detector (ACK Dec 9 (d)) and at holding missiles at capacity. Rests on one start save.
+
+- **Records autopsy (Dec 10, offline, gen19 facts + thinkpad /tmp/kraid-ladder).** Corrects the Kraid ladder entry: a
+  hurt Kraid *is* new. Records fired on his HP byte (1035, record room ('room', 4, 14)) down to 66-68 in the stocked
+  runs, about 34 record saves per run. They got almost no attention: Kraid-HP record saves started 33-64 of ~36K tries
+  per run (0.1-0.2%), other records 3.5-9%, map saves 90-96%. Reasons in the code: chains never follow records
+  (chains.py: "records aren't ground"), so records get tries only from the records pool, which is shared by ~5,000
+  measures per ladder run (110K in gen19). Measure momentum (records set ** 2) favours junk measures that set more
+  records than Kraid's (top junk measure: 93 vs Kraid's 34). In gen19, records were 11.5M of 42.9M saves (27%) on
+  2,468 bytes, and the records pool took 6.9M of 18.8M tries (37%). Kraid-HP records only reached 89. Open: how to
+  tell Kraid's measure from junk generically. Not yet built.
