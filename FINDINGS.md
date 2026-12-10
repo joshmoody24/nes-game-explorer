@@ -5624,3 +5624,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   that timer's tail, so records can't tell "I'm opening this door" from "a door I opened is closing". Dec 9 had
   already shown that pinning this counter as progress fails with tight missiles (dead-end saves at low counts with
   no missiles left). Reading: the door wall is "arrive stocked", not "see the counter".
+
+- **Code review (Dec 10, ~13:50 MST; branches rare-records 0d3af4e, stronger-is-new 10b86d4, strongest-start 1cd0350,
+  and the day's offline scripts).** No mainline code changed, so nothing to fix on main. (1) rare-records:
+  `measure_ids` order matches measure numbers on every path, and `rarity` is correct. Not bugs, but they bear on
+  the failed race: rarity is about 1 for a byte seen in one room, so a boss measure early on scores like junk; the
+  measure key includes the item set, so one room's records split. The suggested "scale change versus map saves"
+  doesn't apply: records and map saves are separate pools with learned shares, and only weights inside the records
+  pool changed. (2) stronger-is-new: a "fresh" save zeroes its tries but keeps its children, so the productivity
+  factor boosts it beyond "untried"; "fresh" also skips the activity and records bookkeeping that a real "new"
+  gets. The branch is dropped, so this is noted, not fixed. (3) strongest-start: no bug. (4) Scripts: the claimed
+  bug in pushable.py (state lookup by row without run) doesn't affect its numbers. In the ladder DBs, run 1 holds
+  one seed row and no row has two states (checked). label.py, fit.py, records.py and door927.py: no
+  number-changing bugs found. g19rare.py counts saves rather than records set, so its rank is approximate.
