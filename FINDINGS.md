@@ -5233,3 +5233,25 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   races seeded from an armed save right at the door: with entered at 0.01M / 0.01M, without at 0.19M / 0.12M, so
   the flag is no handicap at the door itself. This does not explain gen18's missile drought at the door (the
   with-arms kept 130-690 live armed saves in (9,20) throughout): cause unknown.
+
+- **Two fixes for --possessions at the red door, 8 seeds x 4 arms: "log growth is new" passes its mark, but the
+  8-seed data mostly shows the door itself is the slow part, in every arm (Dec 9, 17:19 MST unit clock; thinkpad
+  ~/code/explorer-possfix branch possessions-log: c4b90a8 V2, 68f2930 V1, on 5183145; data
+  /tmp/door-tests/possfix/).** Same seed save (5 missiles at (9,20)), 4 minutes of search (~14-15M frames), all
+  arms on 68f2930. Entered (9,19) / median first door opening / median entry / Ice Beam / median item sets:
+  without the flag 6 of 8 / 1.15M / 3.77M / 5 / 6; --possessions 5 of 8 / 8.19M / 10.22M / 5 / 2; V1 --lognew (a
+  save whose log is longer than its try's start save's counts as new) 7 of 8 / 5.99M / 6.00M / 7 / 2; V2 --logcount
+  (the number of log entries in the place) 4 of 8 / never / never / 4 / 3. Entry frames by seed (M): without
+  0.52, 0.75, 6.35, 0.13, 12.37, -, -, 1.20; possessions -, 0.10, -, 6.22, 14.22, 0.02, 0.30, -; V1 6.29, 0.03,
+  7.54, 0.28, 9.18, 1.93, -, 5.71; V2 0.54, 0.36, -, -, -, -, 0.25, 2.34. Against the mark fixed beforehand (7 of
+  8, median within 3x of without, no more item sets): V1 passes, V2 fails. But: almost all the delay in every arm
+  is the time to the first door opening (entry follows within ~0.02M), and before that opening V1 and V2 behave
+  exactly like plain --possessions, so V1's pass is mostly opening-time luck. The earlier 4-seed gap (17-190x) is
+  only partly reproduced: the flag is slower by medians, but the no-flag arm also missed twice and took 6.35M and
+  12.37M in two more. So my "the flag slows this door in 4 of 4 seeds" was overstated; what the 8 seeds support is
+  "opening a red door from the cell next to it is slow and chancy for the explorer, with or without the flag, and
+  the flag may make it somewhat worse". Also seen: the opening is itself read as a change outside a pickup, so the
+  log bytes leave the item list right then (which is why V2's new place does not last). V1 is 22 lines added, 6
+  removed, stores nothing and rebuilds exactly; not merged (weak evidence). Tests on the branch: 190 passed.
+  Separately: no after-Kraid save with the statue raised ever returned to Kraid's room, so "Kraid cannot reappear
+  at 128" stays unchecked.
