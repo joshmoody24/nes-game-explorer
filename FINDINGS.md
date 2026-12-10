@@ -5613,3 +5613,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   records is untested. (3) Combine the three offline tests (input moves it, unusual, has an end), and find a second
   positive case (the Long Beam door's hit counter) before building more. Everything rests on one boss and one start
   save. Not yet acted on: it's Josh's call.
+
+- **Would chains following records help? Does the door counter show up as records? (Dec 10, ~13:40 MST, offline.)**
+  (1) Kraid ladder facts (runs 4-1 and 4-4, rare-race 1): tries finding a junk record and no new map place: 2,161,
+  1,897, 2,399 per run. Tries finding a Kraid-HP record and no map place: 10, 8, 20. A plain "chains follow records"
+  would start or refill chains about 100 junk to 1 Kraid. The one filter that ranked Kraid first (rarity) fails in a
+  full run (gen19: 460,881st), so this is unbuilt with no working filter. (2) gen19, byte 927 (the red door's hit
+  counter, 5 -> 1, then 80 as the open-door timer: FINDINGS Dec 9 17:22): 396 measures and 3,226 records, values 1-80
+  in rooms all over the map. The records are the open-door timer counting down. A door's real hits (4 -> 1) look like
+  that timer's tail, so records can't tell "I'm opening this door" from "a door I opened is closing". Dec 9 had
+  already shown that pinning this counter as progress fails with tight missiles (dead-end saves at low counts with
+  no missiles left). Reading: the door wall is "arrive stocked", not "see the counter".
