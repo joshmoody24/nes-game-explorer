@@ -5472,3 +5472,26 @@ The flag worked: 100% of tries started from the strongest save, against 91-94% i
 Reading: the health is lost on the way, not at the pick. A damaged try that finds a new place leaves only its weak save there, so "the strongest at the place" is that weak save. The same was seen in Nov with health bands in places (healthy archive, same wall), and on Dec 8 with `--follow-kept`.
 
 - **Strongest-start follow-up: the test bed was still too weak; no verdict (Dec 10).** One start save: (2,26,7) with 199 energy, 2 tanks and 0 missiles, exported from the strong arm's seed 4. Control at 5183145, 4 seeds x 8 min x 4 workers, 16-17M frames per seed. The control never reached (28,9), against a validity rule of 2 of 4, so the strong arm was not run. The control explored up and around (24-28, 1-7) instead, and energy fell from 199 to about 30 within a few cells. The way down to (28,9) is hard to find: gen19 needed far more search. Files: thinkpad /tmp/strong-check2/. Line closed: about six ways of choosing strong saves have now been tried. The gap is that arriving healthier at a known spot does not count as progress.
+
+## 2026-12-10: a stronger save at a known place counts as new: deaths fall a third, frontier energy barely moves (FAIL, narrowly)
+
+`--stronger-is-new` (branch stronger-is-new 10b86d4, on strongest-start; pushed, not merged): a save that holds at least as much energy and missiles as every live save at its place, and more of one, returns "new" instead of "better". Chains then follow it, pools credit it, and it starts with 0 tries instead of inheriting the old save's. Suite: 251 passed.
+
+Race: from power-on, 6 seeds x 8 min x 7 workers. The control is the clean-hops plain arm (5183145).
+
+| | median first energy, 15 newest cells | median cells | median late try start energy | median deaths per try |
+|---|---|---|---|---|
+| stronger-is-new | 11 (8, 18, 14, 14, 6, 6) | 14.5 | 22 | 0.085 (0.075-0.096) |
+| control | 6 (18, 6, 14, 6, 1, 6) | 14.5 | 16 | 0.131 (0.116-0.144) |
+
+The flag fired a lot: 9.5K-11.8K promoted saves per run, and 18-20% of tries started from them.
+
+Pass marks: (a) energy at least 2x: 1.83x, FAIL. (b) cells at least 80%: 100%, pass.
+
+What did move: deaths are lower in all 6 seeds, with no overlap between arms. Late tries start healthier. But the 3 newest cells are still reached with 1-11 energy in every run, so the health does not reach the frontier.
+
+Caveats:
+- From power-on, energy is at most 30 (no tanks in 8 min), and the energy column clusters on a few values.
+- This bed cannot show what health is worth at Kraid.
+
+Per the bar fixed before the result, gen20 is not started on this alone.
