@@ -5575,3 +5575,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   a shot fired just before the save is still flying. The top scorers are bytes the player obviously moves (e.g. 768).
   Alone, this test cuts junk about 7x but doesn't single out Kraid. Small samples: Kraid's measure had 3-6 saves with
   states. Next: Josh's other two tests, unusual (rare across rooms) and has an end (bounded push).
+
+- **"Unusual" test on records (Dec 10, offline, Kraid ladder facts).** Score per measure (room, byte) = distinct record
+  values in this room / median for the same byte over its other rooms (bytes in 3+ rooms only). Kraid's HP measure
+  ('room', 4, 14), byte 1035 (a shared enemy slot that normal enemies use in many rooms):
+  - rank 1 of 4,826 measures in run 4-4 (23 vs median 1);
+  - rank 1 of 5,057 in run 4-1;
+  - rank 2 of 4,963 in run 2-4;
+  - rank 7 of 5,707 in run 1-1 (the unstocked arm).
+  This is far stronger than the input test, and it needs no replays. Caveats: these runs started in Kraid's room, and
+  gen19's own Kraid measure had only 4 values (89-92), so the fight has to get going before this shows. Untested: the
+  "has an end" test, and using this score as record attention in place of momentum (records ** 2).
