@@ -5346,3 +5346,19 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   of 6), but FIVE also had an 8+ save in the door cell by the end of every race (start too close); "helps" fails
   (entered in fewer seeds; faster in 4 of 6). Two farther starts ((11,22) and (7,23)) got neither arm past a shaft
   in 26M frames; from (7,23), 14-21% of FIVE's saves 3-4 cells out held 8+ against 100% of FULL's (one seed).
+
+- **gen19 lives at death's door everywhere, yet three in four hops lose nothing (Dec 9, 21:34 MST unit clock; read
+  only, unit /tmp/stock-arrival/).** First save to reach each map cell (run 1: 212 cells; chain: 203): energy
+  quartiles 2 / 6 / 10 (main) and 1 / 6 / 10 (chain), on the 30 newest cells 3 / 8 / 8 and 7 / 8 / 10; 92-97% of
+  first arrivals hold under 30 energy (the game starts at 30). A save with at least twice the energy (and +30)
+  turns up later in 58-59% of cells, after a median 180M-450M frames, but in only 13-20% of the newest 30. Tries
+  started from saves in the 30 newest cells: under 30 energy 100% (main) and 90% (chain); 99 and over: 0 and 8
+  tries. Over the last 4 chunks: under 30 energy 75-80% of tries (26% / 22% die), 30-98 20-24% (3% die), 99 and
+  over 0.2%. Missiles at first arrival (chain, 202 cells): under 5 in 29, 5 to capacity-1 in 110, full in 63; none
+  full on the newest 30. Along frontier lineages energy does not fall steadily: it sits flat at 3-10, with the last
+  refill of +20 or more 16-223 saves back. Hop level (last 1.5M saves per run, child against the save its try
+  started from): the child holds at least its parent's energy in 73% of hops into another cell (72% within a
+  cell), loses some in 27%, gains in under 3%; by parent energy: under 30, 75% clean; 30-98, 66-67%; 99 and over,
+  59-66%. So energy only ratchets down, about one hop in four, and almost never comes back, and a rule that counts
+  only clean hops as progress would still have two thirds of hops to work with (unlike the old "end the try at
+  any damage", where 97% of 300-step tries took damage).
