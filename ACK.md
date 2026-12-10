@@ -58,6 +58,13 @@ move to the bottom with the date.
   tries died, reached the top a third as often). Kept: the controllable-spendable detector, the red-door bench tools
   and proxy. Also corrected: "climbers spend missiles" was confounded (main hadn't hoarded missiles in those tests).
 
+- **Dec 10: dropped, with numbers in FINDINGS (Dec 10 entries).** (a) `--clean-hops` (a save is new only if its
+  hop lost nothing; thinkpad branch clean-hops 4594d13) is not adopted: 1.8x first-arrival energy against a 2x mark,
+  within seed noise. (b) The learned save-value model is dropped as a way to set pick weights: strength's weight
+  flips sign between runs, and the label mostly measures how often a save was picked. (c) The "give 10% of tries to
+  strong saves near the frontier" plan is dropped before building: near gen19's frontier the strongest save holds
+  about 10 energy.
+
 ## Acknowledged
 - Dec 5 (Josh: "Ok to all"):
   - **--room-yield deleted** (a room's saves weigh by new saves per try started there, to write off the finished

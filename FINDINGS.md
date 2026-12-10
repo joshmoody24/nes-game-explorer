@@ -5408,3 +5408,20 @@ Overall: FAIL.
 The signals that are steady across runs are older saves, saves near the root of a lineage, and rooms with few tries, which is ordinary novelty. Part of "older" just means "has had more time to have descendants".
 
 Reading: this is observational data from an explorer that almost never had strong saves at the frontier (gen19: about 100% of frontier tries start under 30 energy). It can't show what strength would have bought. The Ice Beam door stock test is an intervention, and there strength clearly helped: 8/8 vs 3/8. So "strength matters at a few walls" and "strength does not predict progress in these runs" can both be true. A learned value needs data where strong saves were actually tried at the frontier, for example a share of starts deliberately given to strong saves, then fitted on the result.
+
+- **Audit (Dec 10, 00:50 MST unit clock; gen19 at chunk 26).** (1) gen19 is not behind gen17 once both are lined
+  up on bombs (gen17 chunk 6, gen19 chunk 14; that gap is red-door luck). Twelve chunks after bombs: 225 rooms vs
+  227. gen19 reached Kraid's room 10-11 chunks after bombs (checked: runs/gen19/s26/kraid.jsonl, seen at 96 HP,
+  untouched). Its 522 chain saves in his room mostly hold 10 energy and 0 missiles; strong saves (299 energy) sit
+  back in the tank branch at (22,9)-(22,11). This is the same wall gen17 stopped at. One run each. (2) gen19 stop
+  rule: stop at the first of chunk ~36 with no kill and no new item, a merge memory peak above 35 GB, or a
+  replacement passing its bench. (3) Against the 10% strong-saves plan: near the frontier the strongest save is
+  weak; what worked before is a fresh small archive seeded at the furthest strong saves (by hand on Dec 8, about
+  half the time). Cheap check proposed: plain explorer from gen19's 299-energy saves, 4 seeds x 8 min; pass = a
+  200+ energy save reaches (28,9) or Kraid's room. Challenge: with 2 tanks the best case is 299 energy, so a third
+  tank may be the real need. (4) Clean hops: the auditor says it was untested because the races had no --depth.
+  Checked: wrong, because `--depth` defaults to 1.0 and the races show chains running. The verdict stays "missed,
+  within noise". (5) Value fit: FAIL stands. Its label mostly measures how often a save was picked (save age has
+  the largest weight), and there are about 3 independent runs, not 6. The 10%-then-refit plan is dropped. (6) The
+  stocked-door result rests on one start save, gen18 row 29845089, with its RAM edited. Acting on: ACK entries
+  (done), the stop rule, and the cheap strong-saves check.
