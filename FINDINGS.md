@@ -5376,7 +5376,7 @@ Pass marks were: energy at least 2x plain AND cells at least 80% of plain. Energ
 
 Why it does little: the share of clean hops barely moved (clean 0.84-0.87, plain 0.83-0.86). Low-energy arrivals still happen because energy only joins the hoard list about 1M frames in, so early hops that lose energy are not flagged, and a lineage keeps that loss. A rule that protects only what it already knows is spendable can't protect energy before it learns energy is spendable.
 
-Not adopted. Possible next step: judge "clean" against the best energy seen at that place instead of only against the parent, or learn energy earlier.
+**Correction (code review, Dec 10): the idea is untested, not failed.** The flag only changed which places chains start from, and chain tries were about 20% of all tries (checked: ch-clean-1 had 19,189 of 93,123). The archive's picks and the saves a chain starts from ignored it. It also could not see energy losses under 10 (it compared byte 0x107 only), and saw no energy loss at all before about 1M frames. Not adopted. Possible next step: judge "clean" against the best energy seen at that place instead of only against the parent, or learn energy earlier.
 
 ## 2026-12-10: learned save value, long horizon: strength does not reliably get weight (FAIL)
 
@@ -5441,3 +5441,14 @@ Also seen in gen19's own saves:
 - The best live save at (28,9) holds 39 energy.
 
 Caveat: 13M frames is small; gen19 needed far more to find (28,9) at all.
+
+- **Code review (Dec 10, 02:00 MST; no new mainline code since 5183145; reviewed the clean-hops branch 4594d13,
+  /tmp/carry-check grading and /tmp/value-fit).** (A) Confirmed: --clean-hops acted only on chain tries (about 20%
+  of tries; checked), so its null result says nothing about the idea itself. Entry corrected. (B) Likely: a clean
+  arrival that the archive rejects as dominated never marks a waiting place new (clean.py:36). (C) Confirmed:
+  `losable=(0x107, 4217)` misses energy losses under 10, because the ones digit is in 0x106. Fix by comparing
+  energy_of. Both B and C are branch-only; mainline has no `losable`. (D) Blind before energy joins the hoard list.
+  Carry-check grading verified (all 52,299 seed-1 saves decode consistently; no saves at (28,9) or Kraid's room even
+  unfiltered). Value-fit: no bug found. Scoring the best lineage save instead of the median would give Kraid entry
+  8-9% (borderline) and the third tank a pass; Ice Beam still fails (14-34%). Nothing fixed on mainline, because
+  there was nothing to fix.

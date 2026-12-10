@@ -59,8 +59,8 @@ move to the bottom with the date.
   and proxy. Also corrected: "climbers spend missiles" was confounded (main hadn't hoarded missiles in those tests).
 
 - **Dec 10: dropped, with numbers in FINDINGS (Dec 10 entries).** (a) `--clean-hops` (a save is new only if its
-  hop lost nothing; thinkpad branch clean-hops 4594d13) is not adopted: 1.8x first-arrival energy against a 2x mark,
-  within seed noise. (b) The learned save-value model is dropped as a way to set pick weights: strength's weight
+  hop lost nothing; thinkpad branch clean-hops 4594d13) is not adopted. The code review found it only touched chain tries (about
+  20%), so the clean-hop idea itself is untested, not disproved. (b) The learned save-value model is dropped as a way to set pick weights: strength's weight
   flips sign between runs, and the label mostly measures how often a save was picked. (c) The "give 10% of tries to
   strong saves near the frontier" plan is dropped before building: near gen19's frontier the strongest save holds
   about 10 energy.
