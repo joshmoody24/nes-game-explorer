@@ -5425,3 +5425,19 @@ Reading: this is observational data from an explorer that almost never had stron
   the largest weight), and there are about 3 independent runs, not 6. The 10%-then-refit plan is dropped. (6) The
   stocked-door result rests on one start save, gen18 row 29845089, with its RAM edited. Acting on: ACK entries
   (done), the stop rule, and the cheap strong-saves check.
+
+## 2026-12-10: from gen19's strongest save, the plain explorer throws the health away by dying (FAIL)
+
+The audit's cheap check, run on the thinkpad (/tmp/carry-check/). The start was gen19 chain rows 12125299 and 18164910: 238 energy, 2 tanks, 5 of 20 missiles, at (2,22,11). Both saves are essentially the same, so this is one start save. 4 seeds x 8 min, 3 workers each, about 13M frames per seed, commit 5183145 with default flags.
+
+Pass mark: a 200+ energy save reaches (28,9) or Kraid's room. FAIL. No seed reached (28,9) or Kraid's room at any energy, and Kraid was never touched.
+
+Best energy at (26,7) per seed: 156, 30, 30, 30.
+
+Why: the explorer mostly moves by dying. A death respawns Samus at (20,7) with 30 energy, and that is a quicker way forward than walking. Only seed 1 walked the honest route, keeping 176 and then 156. This explains why gen19's 474 Kraid-room saves hold at most 10 energy.
+
+Also seen in gen19's own saves:
+- Every Kraid-room save has 1 tank. The 2-tank saves never left the tank branch.
+- The best live save at (28,9) holds 39 energy.
+
+Caveat: 13M frames is small; gen19 needed far more to find (28,9) at all.
