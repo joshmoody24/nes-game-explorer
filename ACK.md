@@ -63,7 +63,8 @@ move to the bottom with the date.
   20%), so the clean-hop idea itself is untested, not disproved. (b) The learned save-value model is dropped as a way to set pick weights: strength's weight
   flips sign between runs, and the label mostly measures how often a save was picked. (c) The "give 10% of tries to
   strong saves near the frontier" plan is dropped before building: near gen19's frontier the strongest save holds
-  about 10 energy.
+  about 10 energy. (d) `--strongest-start` (branch strongest-start 1cd0350) failed its pass mark: it carried
+  more health to (26,7) in 3 of 4 seeds, but never reached (28,9) or Kraid. Not merged.
 
 ## Acknowledged
 - Dec 5 (Josh: "Ok to all"):

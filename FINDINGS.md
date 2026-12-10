@@ -5452,3 +5452,21 @@ Caveat: 13M frames is small; gen19 needed far more to find (28,9) at all.
   unfiltered). Value-fit: no bug found. Scoring the best lineage save instead of the median would give Kraid entry
   8-9% (borderline) and the third tank a pass; Ice Beam still fails (14-34%). Nothing fixed on mainline, because
   there was nothing to fix.
+
+## 2026-12-10: start each try from the strongest save at its place: health goes further, still no Kraid (FAIL)
+
+Setup:
+- Branch `strongest-start`, 1cd0350, on 5183145; pushed to github, not merged.
+- `--strongest-start`: after the place is picked as today, by the archive or by a chain head, the try starts from that place's strongest live save. Strength comes from the game profile, `(held energy, missiles)`; ties go to the least chosen.
+- Same start (one start save: 238 energy, 2 tanks, 5 missiles at (2,22,11)), 4 seeds x 8 min, 13M frames per seed. The control is tonight's carry check.
+
+Pass mark: a 200+ energy save reaches (28,9) or Kraid's room. FAIL. Neither arm reached those cells at all.
+
+| | (26,7) best energy, seeds 1-4 | deaths per try |
+|---|---|---|
+| strongest-start | 110, 50, 136, 199 | 15%, 19%, 19%, 11% |
+| control | 156, 30, 30, 30 | 19-20% |
+
+The flag worked: 100% of tries started from the strongest save, against 91-94% in the control. But it only matters where a place holds saves of different strength, which is 10-17% of tries. About 90% of tries start at a place with one live save, or with saves all equally strong.
+
+Reading: the health is lost on the way, not at the pick. A damaged try that finds a new place leaves only its weak save there, so "the strongest at the place" is that weak save. The same was seen in Nov with health bands in places (healthy archive, same wall), and on Dec 8 with `--follow-kept`.
