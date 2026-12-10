@@ -5495,3 +5495,5 @@ Caveats:
 - This bed cannot show what health is worth at Kraid.
 
 Per the bar fixed before the result, gen20 is not started on this alone.
+
+- **gen19 stopped by its stop rule (Dec 10, ~04:30 MST).** The memory peak reached 36.0 GB at a boundary, against a 35 GB rule and a 36.9 GB limit. Stopped with tools/stop. Final state: chunk 31, 231 rooms, Morph Ball, bombs and Ice Beam, no bosses. It reached Kraid's room about 10 chunks after bombs, with saves of 10 energy or less, and never damaged him. This matches gen17 once both runs are lined up on bombs. Facts stay at runs/explorer.sqlite (32.8 GB) for analysis.
