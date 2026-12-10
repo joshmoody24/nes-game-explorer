@@ -5329,3 +5329,20 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   what open the door (spare shots forgive misses); energy cuts deaths tenfold and makes it faster still. So this
   wall needs no detector and no notion of pushing: the plain explorer walks through when it arrives stocked, and
   the open problem at this door is entirely how to arrive stocked.
+
+- **Holding missiles at capacity with two cells of travel: arrives full, median entry 0.91M against 4.20M, but
+  fails its mark on a weak test bed (Dec 9, 21:29 MST unit clock; thinkpad /tmp/door-tests/hold/).** What the hold
+  does today (read from the code): a found save is kept only if it holds at least min(5, its lineage's floor)
+  missiles, or crossed a door after its last missile spend in that try (its floor then drops to what it holds);
+  floors never rise on refills; the hold filters keeping only, not picking. With N = capacity it means "do not
+  waste missiles inside a room", not "always full". Also found: the earlier door-test seeds carried floor 0, so
+  their `--hold 4217=5` did nothing (those were plain-explorer races, as intended); the chain derives 5 from the
+  smallest pickup, so capacity needs a chain change. No real gen19 save near the door was full, so the start is
+  gen19 chain row 9980835 at (9,22), two cells from the door cell, edited from 2 to 10 missiles (capacity), floor
+  10; 6 seeds, 7.5 minutes, 7 workers. Arrival in the door cell / missiles at first arrival / entry into (9,19),
+  M frames: FIVE 0.13/5/11.24, 0.14/8/24.59, 0.05/6/0.89, 0.40/2/5.72, 0.04/1/2.68, 0.16/8/0.82 (6 of 6, median
+  4.20); FULL 0.36/10/1.19, 0.11/10/0.33, 0.07/10/0.63, 0.43/10/never, 0.42/10/0.56, 0.46/10/2.37 (5 of 6, median
+  0.91). Map cells 67.5 against 67; deaths 13.8% in both. Marks: "arrives stocked" passes (10 at first arrival in 6
+  of 6), but FIVE also had an 8+ save in the door cell by the end of every race (start too close); "helps" fails
+  (entered in fewer seeds; faster in 4 of 6). Two farther starts ((11,22) and (7,23)) got neither arm past a shaft
+  in 26M frames; from (7,23), 14-21% of FIVE's saves 3-4 cells out held 8+ against 100% of FULL's (one seed).
