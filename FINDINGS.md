@@ -5315,3 +5315,17 @@ live ones to a new file. run.py deletes state files that no remaining chunk refe
   share of tries started in the door cell 4.8% against 17.9%. Fails the mark (7 of 8 and half the median). The
   seed-to-seed spread (0.09M to never) is too wide for 8 seeds to separate arms on this test bed, and its saves
   are one hit from death, which may be most of the noise.
+
+- **Arriving stocked opens the red door: 10 missiles and 99 energy enter in 8 of 8 seeds at a median 0.10M frames;
+  as gen18 arrives (5 missiles, 7 energy), 3 of 8 (Dec 9, 20:13 MST unit clock; thinkpad /tmp/door-tests/stock/).**
+  One gen18 save at the door (row 29845089, capacity 10), edited only in missiles and energy (state bytes patched
+  at emulator.state_offsets, supplies and labels rebuilt, each variant verified after 60 idle frames); plain
+  explorer 68f2930, 7 workers, 4 minutes, 8 seeds. First entry into (9,19), M frames, seeds 1-8: A (5 missiles, 7
+  energy) never, 0.51, never, never, 0.54, never, never, 1.05 (3 of 8); B (10, 7) 0.28, 2.25, 0.58, 0.40, 0.45,
+  never, 0.39, 0.27 (7 of 8, median 0.43); C (5, 99) never, 0.29, 4.58, never, 0.90, 0.84, never, 0.85 (5 of 8,
+  median 2.74); D (10, 99) 0.09, 0.05, 1.14, 0.20, 0.12, 0.05, 0.08, 0.19 (8 of 8, median 0.10). Deaths as a share
+  of tries started in the door cell: 13.1%, 14.0%, 1.3%, 1.0%. Ice Beam picked up in every race that entered.
+  Against the mark fixed beforehand (7 of 8 and at most half of A's median): B and D pass, C fails. Missiles are
+  what open the door (spare shots forgive misses); energy cuts deaths tenfold and makes it faster still. So this
+  wall needs no detector and no notion of pushing: the plain explorer walks through when it arrives stocked, and
+  the open problem at this door is entirely how to arrive stocked.
