@@ -58,6 +58,12 @@ move to the bottom with the date.
   tries died, reached the top a third as often). Kept: the controllable-spendable detector, the red-door bench tools
   and proxy. Also corrected: "climbers spend missiles" was confounded (main hadn't hoarded missiles in those tests).
 
+- **Dec 10 (late): dropped in the reorganization.** (g) `--hold` / missile floors and door-crossing exceptions
+  (chain.py only): strength is to do this generically. (h) chain.py's run-level second archive: one Choice rule
+  instead. (i) Items as part of the place key: items become part of what a save holds; novelty is judged per spot
+  and item set. (j) Dead clusters (learned-player, composition, Nov 26 one-offs) and off-by-default paths ("screen"
+  and "learned" places, inventory bytes, macros, --possessions, --doubling, checkpoint resume), to be deleted.
+
 - **Dec 10 (afternoon): dropped.** (e) `--rare-records` (branch rare-records 0d3af4e) failed its race (0 of 4
   kills); not merged. (f) A learned weighted sum of hoarded bytes as save strength: it failed its stability and
   "beats energy" marks; energy alone is the better strength score for now.

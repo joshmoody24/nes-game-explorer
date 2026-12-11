@@ -5727,3 +5727,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   (4) L ran 10-11M frames against R's 14M: scoring every live save in Python costs about 25% of speed. Reading:
   learning was not the bottleneck. The lever (archive picks, rank over all saves) is too weak, and "stocked" and
   "at the door, trying it" never met. Not merged.
+
+- **Reorganization agreed with Josh (Dec 10, ~22:30 MST; map: https://claude.ai/artifact/YQDnSbp886SnwtoJzrX4Rm).**
+  Josh: "Is it a ball of mud? ... The way we talk about the code and our ideas should map closely to how the code is
+  organized." Inventory of mainline 5183145: about 20,150 lines outside tests. Of those, 6,480 (32%) are in the live
+  search path, about 2,800 are dead or replaced, and 113 are check scripts (7,100 lines). There are 5 separate
+  save pickers (archive merit and pools, focus chunks, fading, depth chains, chain.py's run-level archive); chains
+  make about 80% of tries and use none of the attention rules. A save is index i in about 15 parallel lists. The
+  "beats" rule is applied in 4 places, and the archive is built 3 ways. Agreed ideas: Game; Save (lineage is part of
+  it); Place (dead reckoning is part of it); Try; Archive; Choice (one rule that depth, novelty and strength plug
+  into); Strength; Progress; Keep-more list; Facts; Run control; Grading. Items move from the place key into what
+  a save holds; "new" means a spot not yet seen with this item set. Hold (missile floors, chain.py only) is dropped
+  in favour of strength.
