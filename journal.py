@@ -116,8 +116,8 @@ class Journal:
         self.anchors_taken = len(a.anchor_log)
 
     def write(self, frames):
-        """Everything gathered, the found saves' states (those still live) and the tally, in one transaction (a fork:
-        its tries, saves, hoarded lists, acquisitions and tally only)."""
+        """Everything gathered, the found saves' states (those still live), the tally and the strength learner, in one
+        transaction (a fork: its tries, saves, hoarded lists, acquisitions, tally and learner only)."""
         a = self.archive
         self.taken(frames)
         self.rows["labels"] += [(self.run, a.rows[i], *GAME.labels(self.emulator.memory(a.state(i))))
@@ -137,6 +137,9 @@ class Journal:
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                     (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+            if a.learner is not None:
+                self.connection.execute("INSERT OR REPLACE INTO learners (run, at_frames, learner) VALUES (?, ?, ?)",
+                                        (self.run, self.frames(frames), a.learner.to_bytes()))
         facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()

@@ -81,3 +81,18 @@ def test_the_random_control_changes_weights_without_a_learner():
     rows = np.arange(3)
     ratio = Choice(archive, workers=1, strength=strength.Random()).weights(rows) / Choice(archive, workers=1).weights(rows)
     assert sorted(ratio) == sorted([(1 / 3) ** 2, (2 / 3) ** 2, 1.0])
+
+
+def test_a_try_steps_to_its_last_kept_save_or_ends_where_it_died():
+    from types import SimpleNamespace
+    from go_explore import learn_strength
+    archive = archive_holding([A, B], [2, 9])
+    archive.learner = Learner()
+    seen = []
+    archive.learner.learn = lambda start, found, end: seen.append((start, found, end))
+    held = ("4217,263", (2, 8))
+    learn_strength(archive, SimpleNamespace(start=0, died=False), held, 1, [B])
+    learn_strength(archive, SimpleNamespace(start=0, died=True), held, None, [])
+    learn_strength(archive, SimpleNamespace(start=0, died=False), held, None, [])
+    start = (("room", 0, 0), {"4217": 2, "263": 8})
+    assert seen == [(start, True, (("room", 0, 0), {"4217": 9, "263": 1})), (start, False, None), (start, False, start)]

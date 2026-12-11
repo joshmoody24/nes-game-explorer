@@ -143,6 +143,12 @@ def counts_its_active_saves(archive):
     return list(archive.saves_at.view()) == list(expected)
 
 
+def same_learners(a, b):
+    if a is None or b is None:
+        return a is b
+    return a.columns == b.columns and a.tries == b.tries and np.array_equal(a.A, b.A) and np.array_equal(a.b, b.b)
+
+
 def compare(explorer, connection, visits):
     """The served archive, compacted, against the run rebuilt from the facts: the same saves, places, records and known
     places, and the rooms holding map places in the same order; with visits, also the same visit folded at every place
@@ -158,6 +164,7 @@ def compare(explorer, connection, visits):
         assert counts_its_active_saves(archive)
     assert served.record_rows == rebuilt.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
     assert served.hoarded == rebuilt.hoarded and served.in_play == rebuilt.in_play == explorer.archive.in_play
+    assert same_learners(explorer.archive.learner, served.learner) and same_learners(explorer.archive.learner, rebuilt.learner)
     assert set(served.known) == set(rebuilt.known) and set(served.folded) == set(rebuilt.folded) and served.seen == rebuilt.seen
     mapped = {room_of(place) for place in served.folded if not is_record(place)}
     assert [room for room in served.room_order if room in mapped] == [room for room in rebuilt.room_order if room in mapped]
@@ -178,7 +185,8 @@ def restarted(connection, settings, game, start):
 
 
 def begun(script, database, monkeypatch, segments=40, keep=KEEP):
-    """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
+    """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order).
+    Odd seeds learn strength (--strength), whose learner must carry across chunks as the facts hold it."""
     game = Game()
     listed = set(ITEM_BYTES)
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
@@ -188,7 +196,7 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     facts.new_run(connection, "live equals rebuilt")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", str(segments), "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", keep, "--facts", str(database)]
+                           "--keep-saves", keep, "--facts", str(database)] + (["--strength"] if script.seed % 2 else [])
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = go_explore.Archive(states=states.Store(connection), run=1)
