@@ -5836,3 +5836,22 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   - Not changed. Open question for Josh: should strength also decide which place to try (a save 2/3 of the way to
     the frontier holding more beats a weak one at the frontier), and should the carried learner be scaled down so
     a run's own tries can move it?
+
+- **Audit (Dec 11, ~06:50 MST; after the B4 race).**
+  1. **Correction to B4's reading:** strength *did* change which place gets tried. choice.weights multiplied by the
+     rank share squared, which cuts a place's total weight to about 1/3 whenever its saves hold different supplies.
+     So S and R both steered tries away from mixed places, including those with a 5+ missile save. **Fixed:** `core`
+     dbd6708, `strength.reorder` keeps each place's total. The test `test_strength_never_changes_how_much_a_place_is_tried`
+     fails on the old code and passes now.
+  2. B4 did not test online learning: the carried 3.1M tries fixed the weights. And the reward "new map place" only
+     follows missiles here after the door opens, which is circular. A fresh learner can't learn it before it succeeds.
+  3. B4 was predictable offline: a within-place reorder can only move tries at places holding a rich save, about 1-2%
+     of tries. Guard (adopted): every MARK.txt states a ceiling computed from an earlier run before launch.
+  4. B2 had little power on gains (2 breakout runs per arm), and it skipped the missile-door bed the last audit asked
+     for. Its open risk: a counter in the item set (missile capacity, tanks) that rises many times would make the whole
+     map "new" again at each pickup. Offline check suggested: count item-set changes along gen19's main lineage.
+  - Next, ranked: (a) read-only autopsy of the 3 runs that got the Long Beam (how they got missiles to the door);
+    (b) offline: learn supply weights from differences between saves at the same place; (c) offline replay of a fresh
+    learner on the P runs to see whether missiles' weight ever rises. Races only after these.
+  - Acting on: 1 (done), 3 (guard), and (a) and the item-set count next (both read-only). (b), (c) and any race wait for
+    Josh's answer on the ACK question.
