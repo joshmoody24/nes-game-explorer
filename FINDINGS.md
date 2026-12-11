@@ -5680,3 +5680,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   1305/1306). Why: gen19's whole run made only 11 tries with a strict gain out of about 19M. Permanent gains are
   far too rare for a learner to find which bytes matter. The test can't answer the question. A denser progress
   signal is needed (e.g. new map places), with energy as the control that has to come out positive.
+
+- **Online strength learner on gen19 with a dense reward (a new map place): mark not met by its letter, but real
+  signal above the shuffles (Dec 10, ~19:00 MST, unit /tmp/g19_td2.py and g19_td2s.py, mark fixed before running).**
+  Same LSTD learner. Reward: the try found a new map place (non-record, not a replacement), 741K of 3M sampled tries.
+  A try that died with no kept save ends there. The save's found time is an input. Real: energy (263) +55.7 full,
+  +25.3 early, +50.2 late; missiles +1.25, +0.58, +0.76; random column about 0.001. So energy and missiles are
+  positive everywhere: the first parts of the mark pass. Shuffle check (8 shuffles of the reward over tries):
+  energy +35.36 to +35.66, missiles +0.38 to +0.43. Both stay positive, so by its letter the "pattern does not hold"
+  part FAILS. Reading: the shuffle isn't a pure null here. Deaths end a try under any reward, so surviving longer
+  (energy, and somewhat missiles) earns value even with random rewards. The real weights sit far outside the
+  shuffle spread (energy 1.6x, missiles about 3x, spreads under 1%), so the reward adds real signal. Other large
+  weights are junk-looking bytes (870, 1246/1247, 1305/1306), unexplained. Not yet tested: whether using this
+  learned closeness to share out tries helps the explorer.
