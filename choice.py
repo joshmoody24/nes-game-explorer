@@ -111,8 +111,9 @@ class Choice:
         push = self.pushes[worker]
         if push is None:
             return None
+        # A place new for its item set also holds the run's older saves: a focused chunk holds those out here too.
         rows = [row for place in push.places for row in self.archive.index.get(place, [])
-                if self.archive.active[row] and self.archive.states.live(row)]
+                if self.archive.active[row] and self.archive.states.live(row) and not self._held_out(row)]
         if not rows:
             self._end(worker, "no live saves")
             return None
@@ -141,6 +142,9 @@ class Choice:
                     push.places = [p for p in push.places if p != start]
             if push.misses_left <= 0 or not push.places:
                 self._end(worker, "patience" if push.misses_left <= 0 else "death traps")
+
+    def _held_out(self, row):
+        return self.held_out is not None and row < len(self.held_out) and self.held_out[row]
 
     def _end(self, worker, why):
         self.ends[why] = self.ends.get(why, 0) + 1
