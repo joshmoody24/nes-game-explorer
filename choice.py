@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import game
+import strength as strengths
 from places import is_record, room_of
 
 GAME = game.current()
@@ -39,10 +40,11 @@ class Push:
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0):
+    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None):
         """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
-        ends. focus_share, fade_power: see held_out and weights."""
-        self.archive, self.depth, self.patience, self.fade_power = archive, depth, patience, fade_power
+        ends. focus_share, fade_power: see held_out and weights. strength: what ranks saves at a place (strength.Learned
+        or strength.Random), or None."""
+        self.archive, self.depth, self.patience, self.fade_power, self.strength = archive, depth, patience, fade_power, strength
         self.pushes = [None] * workers
         self.ended = []  # tries each finished push ran
         self.ends = {}  # why pushes ended -> how many
@@ -74,7 +76,7 @@ class Choice:
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, its measure
-        moving, recent, its tries paying. Only live rows: rows are never removed, so weighing every row ever kept grew
+        moving, recent, its tries paying, strong among the saves at its place. Only live rows: rows are never removed, so weighing every row ever kept grew
         with the run's whole history."""
         archive = self.archive
         times_chosen = archive.times_chosen.view()[rows]
@@ -94,7 +96,9 @@ class Choice:
             weights = weights / (1 + archive.generation - archive.generations.view()[rows]) ** self.fade_power
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
-        return weights * ((1 + archive.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
+        weights = weights * ((1 + archive.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
+        # Missiles at two separate places say nothing about each other (Josh): a save is stronger only than those at its place.
+        return weights if self.strength is None else weights * strengths.shares(self.strength.of(archive, rows), place_of) ** 2
 
     def summary(self):
         tally = {"pools (tries, new places)": dict(self.tally)}

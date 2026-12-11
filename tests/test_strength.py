@@ -1,0 +1,83 @@
+"""Strength (strength.py): the learner, and how it ranks saves at a place in choice.weights."""
+import numpy as np
+from scipy.stats import rankdata
+
+import strength
+from choice import Choice
+from go_explore import Archive
+from states import Store
+from strength import SOLVE_EVERY, Learner
+
+ROOM, OTHER_ROOM = ("room", 1, 1), ("room", 2, 1)
+A, B = ("scroll", 0, 0, 1, 1), ("scroll", 0, 0, 1, 0)
+
+
+def test_the_learner_follows_what_finds_places():
+    rng = np.random.default_rng(0)
+    learner = Learner()
+    for _ in range(4 * SOLVE_EVERY):
+        ammo, noise = int(rng.integers(0, 10)), int(rng.integers(0, 10))
+        found = rng.random() < 0.1 + 0.05 * ammo
+        learner.learn((ROOM, {"7": ammo, "8": noise}), found, None)
+    weights = learner.entry_weights(["7", "8"]) * 255
+    assert weights[0] > 5  # true effect 0.05 per unit = 12.75 per 255
+    assert abs(weights[1]) < 2
+    assert learner.score(ROOM, {"7": 9, "8": 0}) > learner.score(ROOM, {"7": 1, "8": 0})
+
+
+def test_a_saved_learner_loads_with_the_same_scores(tmp_path):
+    rng = np.random.default_rng(1)
+    learner = Learner()
+    for _ in range(2 * SOLVE_EVERY):
+        ammo = int(rng.integers(0, 10))
+        learner.learn((ROOM, {"7": ammo, "200&16": 16}), rng.random() < 0.05 * ammo, (OTHER_ROOM, {"7": ammo}))
+    learner.solve()
+    learner.save(tmp_path / "s.npz")
+    loaded = Learner.load(tmp_path / "s.npz")
+    for held in ({"7": 1}, {"7": 9, "200&16": 16}):
+        assert abs(loaded.score(ROOM, held) - learner.score(ROOM, held)) < 1e-9
+
+
+def test_shares_rank_within_each_group_and_leave_all_tied_groups_alone():
+    rng = np.random.default_rng(2)
+    values, groups = rng.integers(0, 4, 300).astype(float), rng.integers(0, 30, 300)
+    values[groups == 0] = 5.0
+    expected = np.ones(300)
+    for g in np.unique(groups):
+        members = np.flatnonzero(groups == g)
+        if np.ptp(values[members]) > 0:
+            expected[members] = rankdata(values[members]) / len(members)
+    assert np.allclose(strength.shares(values, groups), expected)
+
+
+def archive_holding(places, missiles):
+    archive = Archive(states=Store(None))
+    archive.hoarded = "4217,263"
+    for place, m in zip(places, missiles):
+        archive.offer(place, b"state", (m, 10 - m))  # more missiles, less energy: no save beats another
+    return archive
+
+
+def test_a_stronger_save_weighs_more_only_against_saves_at_its_place():
+    learner = Learner()
+    for k in range(SOLVE_EVERY):
+        missiles = k % 10
+        learner.learn((ROOM, {"4217": missiles, "263": 0}), k % 10 > 4, None)
+    archive = archive_holding([A, A, B], [2, 9, 2])
+    rows = np.arange(3)
+    plain = Choice(archive, workers=1).weights(rows)
+    strong = Choice(archive, workers=1, strength=strength.Learned(learner)).weights(rows)
+    assert np.allclose(strong / plain, [(1 / 2) ** 2, 1, 1])  # B's only save is not weighed against A's
+
+
+def test_saves_all_tied_before_the_first_solve_keep_their_weights():
+    archive = archive_holding([A, A], [2, 9])
+    rows = np.arange(2)
+    assert np.allclose(Choice(archive, workers=1, strength=strength.Learned(Learner())).weights(rows), Choice(archive, workers=1).weights(rows))
+
+
+def test_the_random_control_changes_weights_without_a_learner():
+    archive = archive_holding([A, A, A], [2, 9, 5])
+    rows = np.arange(3)
+    ratio = Choice(archive, workers=1, strength=strength.Random()).weights(rows) / Choice(archive, workers=1).weights(rows)
+    assert sorted(ratio) == sorted([(1 / 3) ** 2, (2 / 3) ** 2, 1.0])
