@@ -5755,3 +5755,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   chain code ran in a default chunk. Suite: 127 passed. A run.py smoke from power-on (4 workers, half-minute chunks)
   ran normal and focused chunks with no leftover processes. Python outside tests: 6,475 lines (from about 19,500).
   Next: one Choice module and rule (choice.py), raced against the plain move.
+
+- **Audit (Dec 11, ~01:30 MST; the B1 race running).** (1) Give up / come back is not in `core`. Checked: it was
+  never on mainline. It is parked in ACK (Dec 7 give-up, not adopted; Dec 9 the give-up rule failed offline, 11 of 11
+  kills lost), so nothing was lost. B2's "new = a spot not seen with this item set" keeps the come-back trigger.
+  (2) In fa3f1b5, a push front's weights count "saves at this place" over the front's rows only, while the pools
+  count over all live saves, so it isn't yet one formula. Confirmed in choice.weights. To fix: the archive keeps a
+  live count per place, and every draw uses it. The race's A is 747cdd5, the commit just before, on the same seeds,
+  and it is graded on rooms and strict gains, not a 0/N count. (3) gen19 did use focused chunks and fading
+  (focus_share 0.1, fade_power 1). Both are still in `core` with the stall count, so only chain.py's ammo step went,
+  as agreed (ACK (h)). refcheck starts at col11-bottom and never reaches missiles, so later races must include a
+  missile-door bed.
