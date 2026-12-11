@@ -218,12 +218,6 @@ def beats(a, b):
 # some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
 # A share of tries runs GAME.long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try, and a
 # try that ends inside one finds nothing new, so the lineage would stop there.
-# Records: a save is kept whenever a byte that rarely changes in this room sets a new record low or high there (e.g. a
-# boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
-# room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
-_last_values = {}  # per worker process: (room, byte) -> its value the last time it changed there
-_room_changes = {}  # per worker process: room -> (how often each byte changed there, steps watched)
-_records = {}  # per worker process: (room, byte) -> (lowest, highest, went down, went up, records)
 _seen = None  # per worker process: each memory byte's values this worker has seen (see brings)
 # Per worker process: rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten
 # isn't checked there again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
@@ -375,21 +369,145 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
+class Records:
+    """
+    Records: a save is kept whenever a byte that rarely changes in its room sets a new record low or high there (e.g. a
+    boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
+    room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
+    One per worker process: its counts pile up over all the worker's tries.
+    """
+
+    def __init__(self):
+        self.last_values = {}  # (room, byte) -> its value the last time it changed there
+        self.room_changes = {}  # room -> (how often each byte changed there, steps watched)
+        self.extremes = {}  # (room, byte) -> (lowest, highest, went down, went up, records)
+
+    def step(self, room, changed, changed_before, memory):
+        """The (byte, value) of each record set in room by a step that changed bytes changed (after changed_before)."""
+        # Records need a room-sized grouping to pile up (GAME.progress_records per room): a place's screen, not its 16 px
+        # cell (which split one room's records 600 ways and grew a change count per cell per worker).
+        counts, seen = self.room_changes.get(room, (np.zeros(len(memory), np.int64), 0))
+        counts[changed] += 1
+        seen += 1
+        self.room_changes[room] = (counts, seen)
+        # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
+        if changed_before is None:
+            isolated = changed
+        else:
+            was = np.zeros(len(memory), bool)
+            was[changed_before] = True
+            isolated = changed[~was[changed]]
+        rare = isolated[counts[isolated] < GAME.room_rare_rate * seen] if seen > GAME.room_warmup_steps else []
+        set_now = []
+        for b in rare:
+            b, value = int(b), int(memory[b])
+            low, high, went_down, went_up, count = self.extremes.get((room, b), (value, value, 0, 0, 0))
+            # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever way
+            # it jumps more (a boss that heals still counts; one-way-only would drop him).
+            last = self.last_values.get((room, b), value)
+            went_down, went_up = went_down + (value < last), went_up + (value > last)
+            self.last_values[(room, b)] = value
+            down = went_down > went_up
+            one_way = max(went_down, went_up) >= GAME.dominance * min(went_down, went_up) + 1  # a clear lead, not a coin flip
+            count += value < low or value > high
+            # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in one
+            # that got there holding more: the cheapest way to each level of progress.
+            at_record = value <= low if down else value >= high
+            if at_record and one_way and count >= GAME.progress_records:
+                set_now.append((b, value))
+            self.extremes[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
+        return set_now
+
+
+_records = Records()
+
+
+class Pickups:
+    """
+    A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (brings) while the game ignores
+    input (its jingle) for GAME.long_freeze steps or more, holding once the game listens again by itself (waiting: until
+    then). Probes cost frames, counted in probe_frames.
+    """
+
+    def __init__(self, memory):
+        global _seen
+        _seen = (memory.copy(), memory.copy()) if _seen is None else seeing(_seen, memory)
+        self.acquired, self.waiting, self.frozen_at, self.frozen_since, self.probe_frames, self.rose = [], [], 0, 0, 0, []
+
+    def step(self, emulator, state, step, changed, fresh, memory):
+        """A step whose changed bytes are changed (fresh: those to judge, all of them on the first step)."""
+        # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
+        now = memory[fresh]
+        self.rose = self.rose[1 - GAME.rise_steps:] + [fresh[brings(now, (_seen[0][fresh], _seen[1][fresh]))]]
+        candidates = np.unique(np.concatenate(self.rose))
+        if len(candidates) and len(changed) <= GAME.quiet_changes:
+            self.probe_frames += PROBE_FRAMES
+            self.waiting, self.frozen_since, self.frozen_at, heard = watched_freeze(
+                self.waiting, self.frozen_since, self.frozen_at, step, frozen(emulator, state), candidates, memory)
+            self.acquired += heard
+            self.rose = []
+        elif self.waiting and step - self.frozen_at >= GAME.listen_every:
+            self.probe_frames += PROBE_FRAMES
+            if frozen(emulator, state):
+                self.frozen_at = step  # still watched (see watched_freeze)
+            else:
+                self.acquired += [(b, v) for b, v in self.waiting if memory[b] == v and step - self.frozen_since >= GAME.long_freeze]
+                self.waiting = []
+
+    def saw(self, fresh, memory):
+        """Notes fresh's values as seen by this worker."""
+        now = memory[fresh]
+        _seen[0][fresh] |= now
+        _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
+
+    def end(self, emulator, state, step):
+        """The try ended at step: one that ended frozen waits for the game to listen again."""
+        if self.waiting:
+            idled, frames = listens_again(emulator, state)
+            self.probe_frames += frames
+            long = idled is not None and step + idled - self.frozen_since >= GAME.long_freeze
+            self.acquired += [(b, v) for b, v in self.waiting if long and emulator.memory()[b] == v]
+
+
+class ItemsInPlay:
+    """
+    An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an item
+    byte that changes with no freeze after (a clock, a list that also records other events) is reported (in_play) and
+    leaves the list (hoard.item_bytes).
+    """
+
+    def __init__(self, keep_more):
+        self.indices = np.array(hoard.items_listed(keep_more), np.int64)
+        self.unexplained, self.in_play, self.probe_frames = {}, set(), 0  # item byte -> step it changed with no freeze seen since
+
+    def step(self, emulator, state, step, changed):
+        if not len(self.indices):
+            return
+        self.unexplained |= {int(b): step for b in np.intersect1d(changed, self.indices) if int(b) not in self.in_play}
+        if self.unexplained:
+            self.probe_frames += PROBE_FRAMES
+            if frozen(emulator, state):
+                self.unexplained = {}
+            self.in_play |= {b for b, at in self.unexplained.items() if step - at >= GAME.rise_steps}
+            self.unexplained = {b: at for b, at in self.unexplained.items() if b not in self.in_play}
+
+
+def beaten_at_end(emulator, state, room, changed, died):
+    """(whether a try's last step beat the game, the frames that took): checked on a quiet last step (maybe ignoring
+    input for good), but not again in a room where a try ended waiting before (_waits_end)."""
+    if changed is None or len(changed) > GAME.quiet_changes or room in _waits_end:
+        return False, 0
+    won, frames = beaten(emulator, state)
+    if not won and frames > PROBE_FRAMES and not died:  # a death's freeze isn't the room's: the escape shaft kills often
+        _waits_end.add(room)
+    return won, frames
+
+
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (shared_places.Known)."""
-    global _seen
     died = False
     emulator.load(start_state)
-    memory = emulator.memory(start_state)
-    _seen = (memory.copy(), memory.copy()) if _seen is None else seeing(_seen, memory)
-    # An acquisition (an item, a tank): a byte new beside anything seen (brings) while the game ignores input (its jingle) for
-    # GAME.long_freeze steps or more, holding once the game listens again by itself (waiting: until then).
-    acquired, waiting, frozen_at, frozen_since, probe_frames, rose = [], [], 0, 0, 0, []
-    # An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an
-    # item byte that changes with no freeze after (a clock, a list that also records other events) is reported (in_play)
-    # and leaves the list (hoard.item_bytes).
-    item_indices = np.array(hoard.items_listed(settings.keep_more), np.int64)
-    unexplained, in_play = {}, set()  # item byte -> step it changed with no freeze seen since; the reported ones
+    pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.keep_more)
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
@@ -418,11 +536,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if presses_start(idle_steps, waiting, step - frozen_since) else action  # START: see the idle check below
+        press = len(buttons) - 1 if presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
         if press != action and not lost:
             lost_at = position
         lost = lost or press != action
-        waiting = waiting if press == action else []
+        pickups.waiting = pickups.waiting if press == action else []
         idle_steps = 0 if press != action else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP)
         pressed.append(press)
@@ -436,34 +554,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all() else 0
-            # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
-            now = full_memory[fresh]
-            rose = rose[1 - GAME.rise_steps:] + [fresh[brings(now, (_seen[0][fresh], _seen[1][fresh]))]]
-            candidates = np.unique(np.concatenate(rose))
-            if len(candidates) and len(changed) <= GAME.quiet_changes:
-                probe_frames += PROBE_FRAMES
-                waiting, frozen_since, frozen_at, heard = watched_freeze(waiting, frozen_since, frozen_at, step, frozen(emulator, state),
-                                                                         candidates, full_memory)
-                acquired += heard
-                rose = []
-            elif waiting and step - frozen_at >= GAME.listen_every:
-                probe_frames += PROBE_FRAMES
-                if frozen(emulator, state):
-                    frozen_at = step  # still watched (see watched_freeze)
-                else:
-                    acquired += [(b, v) for b, v in waiting if full_memory[b] == v and step - frozen_since >= GAME.long_freeze]
-                    waiting = []
-            if len(item_indices):
-                unexplained |= {int(b): step for b in np.intersect1d(changed, item_indices) if int(b) not in in_play}
-                if unexplained:
-                    probe_frames += PROBE_FRAMES
-                    if frozen(emulator, state):
-                        unexplained = {}
-                    in_play |= {b for b, at in unexplained.items() if step - at >= GAME.rise_steps}
-                    unexplained = {b: at for b, at in unexplained.items() if b not in in_play}
-            _seen[0][fresh] |= now
-            _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
+            pickups.step(emulator, state, step, changed, fresh, full_memory)
+            items.step(emulator, state, step, changed)
+            pickups.saw(fresh, full_memory)
         previous_memory = full_memory
         watched = watching(watched, GAME.watch(full_memory))
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
@@ -492,71 +586,39 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         length = start_path_length + step + 1
         held = supplies(memory, settings)
         new = place not in known and place not in found
-        rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-        if not unsure and not any(beats(rival, (held, length)) for rival in rivals):
-            found[place] = (state, length, held, tuple(position))
+        if not unsure:
+            keep_unless_beaten(found, known, place, (state, length, held, tuple(position)))
         if new:
             gaps.append(stale + 1)
             stale = 0
         else:
             stale += 1
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
-            # Records need a room-sized grouping to pile up (GAME.progress_records per room): a place's screen, not
-            # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
-            counts, seen = _room_changes.get(room, (np.zeros(len(full_memory), np.int64), 0))
-            counts[changed] += 1
-            seen += 1
-            _room_changes[room] = (counts, seen)
-            # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
-            if changed_before is None:
-                isolated = changed
-            else:
-                was = np.zeros(len(full_memory), bool)
-                was[changed_before] = True
-                isolated = changed[~was[changed]]
-            rare = isolated[counts[isolated] < GAME.room_rare_rate * seen] if seen > GAME.room_warmup_steps else []
-            for b in rare:
-                b, value = int(b), int(full_memory[b])
-                low, high, went_down, went_up, count = _records.get((room, b), (value, value, 0, 0, 0))
-                # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever
-                # way it jumps more (a boss that heals still counts; one-way-only would drop him).
-                last = _last_values.get((room, b), value)
-                went_down, went_up = went_down + (value < last), went_up + (value > last)
-                _last_values[(room, b)] = value
-                down = went_down > went_up
-                one_way = max(went_down, went_up) >= GAME.dominance * min(went_down, went_up) + 1  # a clear lead, not a coin flip
-                count += value < low or value > high
-                # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
-                # one that got there holding more: the cheapest way to each level of progress.
-                at_record = value <= low if down else value >= high
-                if at_record and one_way and count >= GAME.progress_records and not unsure:
-                    value_place = ("record", room, b, value)
-                    rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
-                    if not any(beats(rival, (held, length)) for rival in rivals):
-                        found[value_place] = (state, length, held, tuple(position))
-                _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
-    if waiting:  # the try ended frozen
-        idled, frames = listens_again(emulator, state)
-        probe_frames += frames
-        long = idled is not None and step + idled - frozen_since >= GAME.long_freeze
-        acquired += [(b, v) for b, v in waiting if long and emulator.memory()[b] == v]
-    end_room = room if changed is not None else None
-    if changed is not None and len(changed) <= GAME.quiet_changes and end_room not in _waits_end:  # a quiet last step: maybe ignoring input for good
-        won, frames = beaten(emulator, state)
-        probe_frames += frames
-        if not won and frames > PROBE_FRAMES and not died:  # a death's freeze isn't the room's: the escape shaft kills often
-            _waits_end.add(end_room)
-        if won:
-            found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
+            for b, value in _records.step(room, changed, changed_before, full_memory):
+                if not unsure:
+                    keep_unless_beaten(found, known, ("record", room, b, value), (state, length, held, tuple(position)))
+    pickups.end(emulator, state, step)
+    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
+    if won:
+        found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
+    probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
-    segment.acquired = acquired
+    segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
-    segment.in_play = sorted(in_play)
+    segment.in_play = sorted(items.in_play)
     return segment
+
+
+def keep_unless_beaten(found, known, place, visit):
+    """A try keeps visit (state, length, held, position) at place unless a save the archive knows there, or one the try
+    already kept there, beats it."""
+    rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
+    if not any(beats(rival, (visit[2], visit[1])) for rival in rivals):
+        found[place] = visit
 
 
 SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
