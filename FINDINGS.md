@@ -5766,3 +5766,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   (focus_share 0.1, fade_power 1). Both are still in `core` with the stall count, so only chain.py's ammo step went,
   as agreed (ACK (h)). refcheck starts at col11-bottom and never reaches missiles, so later races must include a
   missile-door bed.
+
+- **Reorganization, Phase B step 1: one Choice module and rule, PASS (Dec 11, ~02:30 MST; branch `core`;
+  /tmp/b1race on the unit, MARK.txt fixed before launch).** 747cdd5 moves all picking into choice.py (pick, tried,
+  weights; the depth push folded in; chains.py deleted); refcheck unchanged. fa3f1b5: a push front draws by the
+  same weights as the archive, where it used to take the least-tried save. Race from power-on, 4 workers, 10 minutes,
+  seeds 1-8 per arm: median rooms 15.5 (one rule) vs 15.0 (move only), strict gains 32 vs 32 (every run: Morph Ball
+  plus pickup-log bytes), saves 225-282K vs 206-277K. Mark (median rooms within 1, gains at least 80%): PASS. Weak
+  test: 10 minutes from power-on only reaches the Morph Ball, so it catches only a large loss. cfbe936 (audit fix):
+  "saves at this place" is counted over the whole archive for every draw. A front had counted its own rows only.
+  A new test fails on the old code and passes now. refcheck unchanged; suite 126 passed.
