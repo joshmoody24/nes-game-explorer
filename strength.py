@@ -119,7 +119,7 @@ class Learned:
         if archive.hoarded != self.hoarded:
             self.hoarded, self.solves = archive.hoarded, None
             self.number_of_row = np.full(0, -1, np.int64)
-            self.numbers, self.held = {}, np.zeros((16, len(hoard.listed(archive.hoarded))))
+            self.numbers, self.held = {}, np.zeros((16, len(hoard.listed(archive.hoarded))), np.float32)
         if self.solves != self.learner.solves:
             self.solves, self.weights = self.learner.solves, self.learner.entry_weights(hoard.listed(self.hoarded))
             self.strengths = self.held[:len(self.numbers)] @ self.weights
