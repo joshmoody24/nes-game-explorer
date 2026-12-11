@@ -19,12 +19,11 @@ import ctypes
 import dataclasses
 import hashlib
 
-import checkpoints
 import facts
 import served
 from chains import Chains
 from journal import Journal
-from routes import ROOT, Routes, from_paths as routes_from_paths
+from routes import ROOT, Routes
 import json
 import shutil
 import signal
@@ -43,7 +42,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, item_part, place_of_state, place_width, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, item_part, place_of_state, place_width, sprite_look, supplies, world_position
 import game
 from places import is_items, is_record, measure, projected, projected_room, read, room_of, value, with_item_set
 import states
@@ -67,7 +66,6 @@ class Archive:
     """
     places: list = field(default_factory=list)
     states: Store = None  # each save's packed state (states.py), b"" once retired
-    states_compressed: bool = True  # tells checkpoint readers the states are packed (older checkpoints kept them raw)
     times_chosen: Column = field(default_factory=Column)
     parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
@@ -186,10 +184,10 @@ class Archive:
         self.replaces.append(-1 if inherited is None else inherited)
         self.index.setdefault(place, []).append(index)
         self.places.append(place)
-        if isinstance(stored, tuple):  # (run, row): a resumed save's state, already in the facts
+        if stored is not None:  # (run, row): a resumed save's state, already in the facts
             self.states.refer(stored)
-        else:  # stored: already packed (resumed from a checkpoint)
-            self.states.append(stored or pack(state), (self.run, self.rows[index]))
+        else:
+            self.states.append(pack(state), (self.run, self.rows[index]))
         self.positions.append(position)
         self.generations.append(self.generation)
         self.styles.append(style)
@@ -494,128 +492,9 @@ def adopt_anchor(archive, look, origin):
         archive.anchor_log.append(entry)
 
 
-def resumed_archive(run_names, settings, emulator, firsts=(0,), run=None, fork=False):
-    """
-    Older runs' checkpoints (each from its index in firsts on), re-sorted into one archive under the current settings:
-    for runs from before the facts, and tests (go_explore --checkpoint). Several runs merge: the keep rule settles a
-    place both hold, and later runs' routes are grafted onto the first's. States are copied into the archive's store
-    (written to the facts with the chunk's, unless it's a fork's). run: the facts run
-    the archive belongs to (saves resumed from that same run keep their facts rows). fork: saves keep their source run's
-    rows, and new saves are numbered after them (see facts.py).
-    """
-    assert not fork or len(run_names) == 1, "a fork resumes one snapshot: merged runs' rows would collide"
-    archive = Archive(run=run, states=Store(None))
-    for number, (run_name, first) in enumerate(zip(run_names, firsts)):
-        _resume_into(archive, run_name, settings, emulator, first, graft=number > 0, fork=fork)
-    return archive
-
-
-def _resume_into(archive, run_name, settings, emulator, first, graft, fork=False):
-    saved = checkpoints.load(RUNS / run_name / "checkpoint.pkl.z", raw_states=False)  # decompressed one at a time below
-    compressed = saved.get("states_compressed", False)
-    source = saved["states"]  # a storage.StateStore, or a list of the states themselves (before Dec 2, and --checkpoint)
-    has_state = (lambda i: source.live(i)) if hasattr(source, "live") else (lambda i: bool(source[i]))
-    count = len(source)
-    # Keeps a visit's stored place when it isn't a hand-made one (e.g. a record place).
-    places = saved.get("places") or [None] * count
-    paths = saved.get("paths") or [None] * count
-    routes, paths = (Routes.from_data(saved), paths) if "route_tail" in saved else routes_from_paths(paths, saved.get("parents"))
-    positions = saved.get("positions") or [None] * count  # without them a resumed try restarts at its cell's corner
-    generations = saved.get("generations") or [0] * count
-    styles = saved.get("styles") or [None] * count
-    supplies_of = saved.get("supplies") or [None] * count
-    # The latest merged run's list wins (a focused chunk learned after the chunk it came from); rows already in the
-    # archive are recomputed to it (code review, Dec 3 night: mixed lists turned savers of a new byte away).
-    settings = adopt_hoarded(archive, saved.get("hoarded", ""), settings, emulator)
-    for look, origin in (saved.get("anchors") or {}).items():
-        adopt_anchor(archive, look, origin)
-    archive.tally = hoard.joined(archive.tally, saved.get("tally")) or hoard.new_tally(emulator.memory(emulator.save()))  # older checkpoints have none
-    width = len(hoarded(settings))
-    # Each save's parent, renumbered: relearn_keep learns from parent -> child pairs, and resume used to drop them all.
-    saved_parents = saved.get("parents") or [-1] * count
-    new_row = {}
-    # Rooms by latest activity, oldest first (older checkpoints: discovery order, or the order of first appearance),
-    # each with the number of its latest find; older checkpoints without numbers get their rank.
-    saved_order = saved.get("room_order") or dict.fromkeys(room_of(p) for p in places if p is not None)
-    archive.activity = max(archive.activity, saved.get("activity", 0))
-    for rank, room in enumerate(saved_order):
-        found_at = saved_order[room] if type(saved_order[room]) is int else rank
-        archive.room_order.pop(room, None)
-        archive.room_order[room] = found_at
-        archive.activity = max(archive.activity, found_at)
-    # Live saves keep their state; a retired record (superseded) or a pruned save (KEEP_SAVES) joins the
-    # known table: no state, no route, but finding its place again isn't new.
-    # Only saves with a state compete for the keep slots (a retired record's extreme value keeps nothing, and pushed out
-    # the live save at the measure's best: Kraid's 50 HP save went, the stateless 39 stayed); stateless ones still count
-    # toward which measures are moving.
-    stateless = [p for i, p in enumerate(places) if p is not None and not has_state(i)]
-    live_places = [p if has_state(i) else None for i, p in enumerate(places)]
-    kept = most_valuable(live_places, generations, saved.get("times_chosen") or [0] * count, saved.get("children") or [0] * count,
-                         KEEP_SAVES, list(saved.get("known", {})) + stateless)
-    live = [i >= first and has_state(i) and i in kept for i in range(count)]
-    # Saves of this same run keep their facts rows (another run's are new saves here); pruned ones are retired. A fork's
-    # saves keep their source's rows (a checkpoint from before facts: its save index), which its tries start from.
-    same_run = archive.run is not None and saved.get("run") == archive.run
-    rows = saved.get("rows") if same_run else (saved.get("rows") or list(range(count))) if fork else None
-    if rows is not None:
-        archive.next_row = max(archive.next_row, saved.get("next_row", count))
-    if same_run and rows is not None:
-        archive.retired_rows += [rows[i] for i in range(first, count) if has_state(i) and not live[i]]
-    lengths = {i: routes.length[paths[i]] for i in range(first, count) if not live[i] and paths[i] is not None}  # before the subtree
-    routes, renumbered = routes.subtree(paths[i] for i in range(count) if live[i] and paths[i] is not None)  # live saves' routes only
-    paths = [renumbered[p] if live[i] and p is not None and p >= 0 else p if live[i] else None for i, p in enumerate(paths)]
-    if graft:
-        offset = archive.routes.graft(routes)
-        paths = [p + offset if p is not None and p >= 0 else p for p in paths]
-    else:
-        archive.routes = routes
-    look_of_id = {number: look for look, number in saved.get("look_ids", {}).items()}
-    looks = [look_of_id.get(n) for n in saved.get("look_of", [])]
-    # A save's attention history carries over (Josh, Dec 3: worth keeping), and so does the rooms' order of activity:
-    # re-offering the saves in index order would otherwise reset the one and scramble the other.
-    history = {name: saved[name] for name in ("times_chosen", "children", "productive", "deaths") if saved.get(name) is not None}
-    order = dict(archive.room_order)
-
-    def carry_history(index, rows_before):
-        if len(archive.places) > rows_before:
-            new_row[index] = len(archive.places) - 1
-            archive.parents[-1] = new_row.get(saved_parents[index], -1)
-            for name, values in history.items():
-                getattr(archive, name)[len(archive.places) - 1] = values[index]
-
-    for index in (i for i in range(count) if live[i]):
-        rows_before = len(archive.places)
-        archive.generation = generations[index]
-        # A save's place, supplies and look were stored with it: recomputing them meant decompressing every
-        # state (~60 s of a 1M-save resume). Older checkpoints without them still decompress.
-        if (compressed and places[index] is not None and supplies_of[index] is not None and len(supplies_of[index]) == width
-                and index < len(looks) and looks[index] is not None):
-            archive.offer(places[index], None, supplies_of[index], path=paths[index], position=positions[index],
-                          style=styles[index], stored=source[index], look=looks[index], supersede=False,
-                          row=None if rows is None else rows[index])
-            carry_history(index, rows_before)
-            continue
-        stored, state = (source[index], unpack(source[index])) if compressed else (None, source[index])
-        memory = emulator.view(state)
-        place = places[index]
-        # Record and scroll places are kept as stored: their history (distance travelled) isn't in the state.
-        archive.offer(place if place is not None and place[0] in ("record", "scroll", "room") else place_of_state(emulator, state, settings),
-                      state, supplies(memory, settings), path=paths[index], position=positions[index],
-                      style=styles[index], stored=stored, look=sprite_look(memory), supersede=False, row=None if rows is None else rows[index])
-        carry_history(index, rows_before)
-    archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
-    # Known places after the live saves: remembered first, a retired record beat its own place's live save and resume
-    # turned the live one away (code review, Dec 3).
-    for place, visit in saved.get("known", {}).items():
-        archive.remember(place, visit)
-    for i in range(first, count):
-        if not live[i] and places[i] is not None and supplies_of[i] is not None:
-            archive.remember(places[i], (supplies_of[i], lengths.get(i, UNKNOWN_PATH_LENGTH)))
-
-
 def archive_from_facts(connection, run, settings, emulator, fork=None, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
     """
-    A run's archive rebuilt from its facts (facts.py), as resumed_archive rebuilds one from a checkpoint: its live saves
+    A run's archive rebuilt from its facts (facts.py): its live saves
     offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
     that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
     States stay where they are in the facts, read when explored from.
@@ -994,14 +873,6 @@ def logged_fingerprint(archive):
     return name
 
 
-def checkpoint(run_dir, archive):
-    """The archive as plain data (checkpoints.py), for --checkpoint."""
-    # Shallow on purpose: dataclasses.asdict deep-copied the whole archive (another full copy in memory).
-    data = {f.name: getattr(archive, f.name) for f in dataclasses.fields(archive) if f.name not in ("routes", "cached_pools", "states")}
-    states = [archive.states[i] for i in range(len(archive.states))]
-    checkpoints.save(run_dir / "checkpoint.pkl.z", {**data, "states": states, **archive.routes.as_data()}, level=0)
-
-
 FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
 
 
@@ -1042,10 +913,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--resume-after", default="0", help="with --resume, keep only saves from this index on (e.g. those a stalled chunk found); comma-separated, one per resumed run")
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
-    parser.add_argument("--resume", help="a facts run id: continue that run from its facts; or start from this run's checkpointed archive (comma-separated runs merge into one)")
+    parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-from", type=int, help="on resume from the facts, saves from this row on keep their states whatever --keep-saves says (a chain step's fresh seeds)")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
@@ -1066,7 +936,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
-    parser.add_argument("--checkpoint", action="store_true", help="also write the archive the next chunk would start from (compacted) as checkpoint.pkl.z: tests compare it with what the facts rebuild")
     parser.add_argument("--focus-share", type=float, default=0.0, help="choose only from the saves in this share of rooms by latest find, and what the chunk finds (a focused chunk, run.py; Archive.focus)")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
@@ -1084,7 +953,7 @@ def parse_arguments(argv=None):
 def start_of(args):
     """(start_kind, start_detail) for a runs row."""
     if args.resume:
-        return "run", f"{args.resume} from saves {args.resume_after}"
+        return "run", args.resume
     return ("state file", args.start_state) if args.start_state else ("power-on", None)
 
 
@@ -1310,7 +1179,7 @@ def started(args, settings):
     connection = facts.connect(args.facts)
     run_dir, config = prepare_run_dir(args, settings, connection)
     states.use(connection)
-    resumed_run = int(args.resume) if args.resume and args.resume.isdigit() else None
+    resumed_run = int(args.resume) if args.resume else None
     if resumed_run is not None and args.run_id is None:
         args.run_id = resumed_run  # continues that run (with another --run-id: a fork of it)
     if args.run_id is None:
@@ -1324,17 +1193,15 @@ def started(args, settings):
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = (archive_from_facts(connection, resumed_run, settings, emulator, keep_saves=args.keep_saves, hold=hold, keep_from=args.keep_from,
-                                      fork=run if run != resumed_run else None) if resumed_run is not None else
-                   resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
-                                   fork=args.fork))
+        archive = archive_from_facts(connection, resumed_run, settings, emulator, keep_saves=args.keep_saves, hold=hold, keep_from=args.keep_from,
+                                     fork=run if run != resumed_run else None)
         # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
         # run's start save, whose place_of_state key is longer under player_world.
         width = place_width(emulator, start, settings)
         widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
         assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
-        release_freed_memory()  # the checkpoint's states (all of them, pruned or not) were freed above
+        release_freed_memory()
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.alive))} with states) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
@@ -1563,8 +1430,6 @@ def explore_chunk(explorer, args, run_dir):
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
-    if args.checkpoint:
-        checkpoint(run_dir, compacted(archive, connection, settings, emulator, args.keep_saves, hold, args.keep_from))
     if progress.ever_up is not None:
         # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
         np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)

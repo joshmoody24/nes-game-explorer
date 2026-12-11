@@ -69,17 +69,6 @@ def with_small(tally):
     return None if tally is None else tally | {"small": tally.get("small", np.zeros(len(tally["up"]), np.int64))}
 
 
-def joined(a, b):
-    """Two tallies of runs that don't share a start (older checkpoints merged into one archive): the larger counts,
-    rooms joined. Not for forks of one run (merged): taking each count's larger on its own mixes counts of different
-    forks."""
-    if a is None or b is None:
-        return with_small(a or b)
-    a, b = with_small(a), with_small(b)
-    return {"origin": a["origin"], "up": np.maximum(a["up"], b["up"]), "down": np.maximum(a["down"], b["down"]),
-            "small": np.maximum(a["small"], b["small"]), "steps": max(a["steps"], b["steps"]), "away": rooms_joined([a, b])}
-
-
 def rooms_joined(tallies):
     away = {}
     for tally in tallies:
@@ -94,8 +83,8 @@ COUNTS = ("up", "down", "small", "steps")
 def merged(run, forks, base):
     """
     The run's tally after forks that each started from a copy of base (a chain step's): run plus what each fork
-    counted beyond base, for every count; rooms joined. Taking each count's larger across forks on its own (joined)
-    mixed counts of different forks: 16 forks whose byte 4217 (missiles) had a small share of 1.000 each merged to 0.983,
+    counted beyond base, for every count; rooms joined. Taking each count's larger across forks on its own mixed counts
+    of different forks: 16 forks whose byte 4217 (missiles) had a small share of 1.000 each merged to 0.983,
     under GAME.small_share, and gen13's current missiles left the hoard list for good after its first chain step.
     """
     run, base = with_small(run), with_small(base)

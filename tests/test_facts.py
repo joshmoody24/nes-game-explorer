@@ -4,7 +4,6 @@ chunk, a focused chunk, and a chunk resuming the whole run from its facts.
 """
 import os
 import shutil
-import subprocess
 
 import numpy as np
 import pytest
@@ -13,10 +12,10 @@ import facts
 import go_explore
 import states
 from emulator import Emulator
-from explorers import ROM, Settings
+from explorers import ROM, Settings, supplies
 from places import room_of
 
-FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1", "--checkpoint"]
+FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1"]
 CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn
          ("test-facts-f0", ["--max-frames", "400000", "--workers", "2", "--seed", "2", "--chunk", "1", "--resume", "1", "--focus-share", "0.3"]),
          ("test-facts-c1", ["--max-frames", "400000", "--workers", "2", "--seed", "3", "--chunk", "2", "--resume", "1"])]
@@ -24,8 +23,8 @@ CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed
 
 @pytest.fixture(scope="module")
 def chain(tmp_path_factory):
-    """After each chunk: (the archive it ended with, compacted as its next chunk would start from it; its run's archive
-    rebuilt from the facts then; the rows with a state then)."""
+    """After each chunk, each explored by a new explorer as run.py starts one: (the archive it ended with, compacted as
+    its next chunk would start from it; its run's archive rebuilt from the facts then; the rows with a state then)."""
     database = tmp_path_factory.mktemp("facts") / "explorer.sqlite"
     connection = facts.connect(database)
     facts.new_run(connection, "test chain")
@@ -34,9 +33,11 @@ def chain(tmp_path_factory):
     archives = []
     for folder, flags in CHAIN:
         shutil.rmtree(f"runs/{folder}", ignore_errors=True)
-        subprocess.run(["python", "-u", "go_explore.py", folder, "--minutes", "3", *FLAGS, *flags, "--facts", str(database)],
-                       check=True, capture_output=True)
-        ended = go_explore.resumed_archive([folder], Settings(), emulator, run=1)  # live saves, with their facts rows
+        args, settings = go_explore.parse_arguments([folder, "--minutes", "3", *FLAGS, *flags, "--facts", str(database)])
+        explorer, run_dir = go_explore.started(args, settings)
+        go_explore.explore_chunk(explorer, args, run_dir)
+        ended = go_explore.compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves)
+        states.use(connection)
         rebuilt = go_explore.archive_from_facts(connection, 1, Settings(), emulator)
         for archive in (ended, rebuilt):  # read now: later chunks delete the states of saves they retire
             archive.raw = [archive.state(i) for i in range(len(archive.places))]
@@ -105,3 +106,15 @@ def test_a_chunk_after_a_focused_one_resumes_the_whole_run(chain):
     live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}
     assert live == with_state >= set(ended.rows)
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
+
+
+def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
+    """A list that only drops bytes is adopted from the supplies already held, without reading states: the same values."""
+    _, connection = chain
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    archive = go_explore.archive_from_facts(connection, 1, Settings(), emulator)
+    settings = go_explore.adopt_hoarded(archive, "1,2:-1,4217,263", Settings(), emulator)
+    settings = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
+    for i in range(len(archive.places)):
+        if archive.active[i] and archive.states.live(i):
+            assert archive.supplies[i] == supplies(emulator.view(archive.state(i)), settings)

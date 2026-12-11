@@ -112,9 +112,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     run_dir.parent.mkdir(parents=True, exist_ok=True)
     connection = facts.connect()
     run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
-    # A snapshot from before the facts is a checkpoint folder (bench/<name>), resumed into a copy of its states.
-    start = (["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])] if "run" in bench
-             else ["--resume", f"bench/{name}"])
+    start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])]
     # A bench with a wall (reddoor.py) is passed at the wall, not by new rooms: a room count it can't reach keeps the
     # fork's ways (no checkpoints, facts as a fork) without stopping it.
     wall = ["--stop-when", bench["wall"], "--mark", bench["mark"], "--mark-floor", str(bench.get("floor", -1))] if "wall" in bench else []

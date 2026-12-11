@@ -23,7 +23,7 @@ SCALE = 3
 
 
 def archive(run):
-    return checkpoints.load(Path("runs") / run / "checkpoint.pkl.z", raw_states=False)
+    return checkpoints.load(Path("runs") / run / "checkpoint.pkl.z")
 
 
 def state(saved, index):
