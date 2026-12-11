@@ -10,6 +10,9 @@ own tries change it: an archive try that finds something elsewhere doesn't take 
 """
 from dataclasses import dataclass, field
 
+import numpy as np
+from scipy.stats import rankdata
+
 import game
 from places import is_record
 
@@ -31,9 +34,10 @@ class Chains:
         self.ended = []  # tries each finished chain ran
         self.ends = {}  # why chains ended -> how many
 
-    def head(self, worker, live_rows, times_chosen):
+    def head(self, worker, live_rows, times_chosen, strength=None):
         """The row a chain try starts from, or None (no chain, or none of its places has a live save).
-        live_rows(place) -> the place's live rows."""
+        live_rows(place) -> the place's live rows. strength(rows) -> a number per row (--closeness): stronger rows are
+        tried more, the least tried for their strength first."""
         chain = self.of[worker]
         if chain is None:
             return None
@@ -41,6 +45,11 @@ class Chains:
         if not rows:
             self._end(worker, "no live saves")
             return None
+        if strength is not None and len(rows) > 1:
+            held = strength(rows)
+            if np.ptp(held) > 0:
+                share = rankdata(held, method="average") / len(rows)
+                return rows[int(np.argmin([(1 + times_chosen[r]) / s ** 2 for r, s in zip(rows, share)]))]
         return min(rows, key=lambda row: times_chosen[row])
 
     def result(self, worker, from_chain, ground, start=None, died=False):

@@ -75,6 +75,10 @@ class Closeness:
                 total += w[c] * float(amount) / 255
         return total
 
+    def byte_weights(self, bytes_):
+        """Each byte's weight per unit amount (0 for bytes not learned yet), in the order given."""
+        return np.array([self.byte_weight(b) for b in bytes_]) / 255
+
     def byte_weight(self, byte):
         c = self.columns.get(("byte", byte))
         return float(self.weights[c]) if c is not None and c < len(self.weights) else 0.0

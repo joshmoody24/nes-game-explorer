@@ -295,14 +295,23 @@ class Archive:
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + self.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
         if self.closeness is not None:
-            if self.closeness_random:
-                close = (np.asarray(rows, np.int64) * 2654435761) % 2**32
-            else:
-                names = self.held_names()
-                close = np.array([self.closeness.score(room_of(self.places[i]), dict(zip(names, self.supplies[i]))) for i in rows])
-            if np.ptp(close) > 0:  # all equal (before the first solve): no order, so no recency from a tie-break
-                merit = merit * (rankdata(close, method="average") / len(rows)) ** 2
+            strength = self.strength(rows)
+            rooms = np.unique([hash(room_of(self.places[i])) for i in rows], return_inverse=True)[1]
+            share = np.ones(len(rows))
+            for room in np.unique(rooms):  # a save is stronger or weaker than the others where it is, not across the map
+                members = np.flatnonzero(rooms == room)
+                if np.ptp(strength[members]) > 0:  # all equal (before the first solve): no order, so no tie-break
+                    share[members] = rankdata(strength[members], method="average") / len(members)
+            merit = merit * share ** 2
         return merit
+
+    def strength(self, rows):
+        """How much closer to progress what each save holds makes it: the learned byte weights times its supplies (the
+        room's own term left out, so saves compare by what they hold), or a fixed random number under --closeness-random."""
+        if self.closeness_random:
+            return ((np.asarray(rows, np.int64) * 2654435761) % 2**32).astype(float)
+        supplies = np.array([self.supplies[i] for i in rows], float).reshape(len(rows), -1)
+        return supplies @ self.closeness.byte_weights(self.held_names())
 
     def held_names(self):
         """The bytes a save's supplies list, in order, under the current hoard list."""
@@ -1494,7 +1503,7 @@ def explore_chunk(explorer, args, run_dir):
     def assign(worker_index):
         # --depth P: with chance P a worker with a chain tries from it (chains.py); otherwise from the archive, and the
         # chain waits.
-        head = chains.head(worker_index, live_rows, archive.times_chosen) if args.depth else None
+        head = chains.head(worker_index, live_rows, archive.times_chosen, archive.strength if archive.closeness is not None else None) if args.depth else None
         if head is not None and rng.random() < args.depth:
             index = head
             archive.times_chosen[index] += 1

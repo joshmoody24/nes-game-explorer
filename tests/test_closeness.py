@@ -28,3 +28,14 @@ def test_a_saved_learner_loads_with_the_same_scores(tmp_path):
     loaded = Closeness.load(tmp_path / "c.npz")
     for held in ({7: 1}, {7: 9}):
         assert abs(loaded.score(("room", 1, 1), held) - learner.score(("room", 1, 1), held)) < 1e-9
+
+
+def test_a_chain_tries_its_stronger_save_more():
+    from chains import Chain, Chains
+    chains = Chains(1, 5)
+    chains.of[0] = Chain(["here"], 5)
+    tried = {1: 0, 2: 0}
+    for _ in range(30):
+        row = chains.head(0, lambda place: [1, 2], tried, lambda rows: np.array([{1: 1.0, 2: 9.0}[r] for r in rows]))
+        tried[row] += 1
+    assert tried[2] > 2 * tried[1] > 0
