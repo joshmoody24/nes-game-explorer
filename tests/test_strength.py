@@ -25,6 +25,19 @@ def test_the_learner_follows_what_finds_places():
     assert learner.score(ROOM, {"7": 9, "8": 0}) > learner.score(ROOM, {"7": 1, "8": 0})
 
 
+def test_a_carried_in_learner_gives_way_to_what_the_run_teaches(monkeypatch):
+    monkeypatch.setattr(strength, "MEMORY", 4 * SOLVE_EVERY)
+    learner = Learner()
+    for k in range(4 * strength.MEMORY):  # what it carried in: ammo helps
+        learner.learn((ROOM, {"7": k % 10}), k % 10 > 4, None)
+    learner.solve()
+    assert learner.entry_weights(["7"])[0] > 0
+    for k in range(3 * strength.MEMORY):  # this run: ammo hurts
+        learner.learn((ROOM, {"7": k % 10}), k % 10 < 5, None)
+    learner.solve()
+    assert learner.entry_weights(["7"])[0] < 0
+
+
 def test_a_saved_learner_loads_with_the_same_scores(tmp_path):
     rng = np.random.default_rng(1)
     learner = Learner()

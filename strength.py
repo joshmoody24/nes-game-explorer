@@ -19,6 +19,7 @@ import hoard
 DISCOUNT = 0.99  # per try
 RIDGE = 1e-5  # per try learned: without it, bytes that barely vary got weights in the hundreds (audit, Dec 10)
 SOLVE_EVERY = 500  # tries
+MEMORY = 50_000  # tries: each older try counts 1 - 1/MEMORY as much, so a carried-in learner gives way to the run's own
 
 
 class Learner:
@@ -29,6 +30,7 @@ class Learner:
         self.weights = np.zeros(0)
         self.since_solve = 0
         self.tries = 0
+        self.remembered = 0.0  # tries, each counted by how much it is still remembered
         self.solves = 0
 
     def learn(self, start, found_new, end):
@@ -42,12 +44,15 @@ class Learner:
         self.A[np.ix_(f_cols, list(u))] += np.outer(f_vals, list(u.values()))
         self.b[f_cols] += f_vals * float(found_new)
         self.tries += 1
+        self.remembered += 1
         self.since_solve += 1
         if self.since_solve >= SOLVE_EVERY:
             self.solve()
 
     def solve(self):
-        self.weights = np.linalg.solve(self.A + RIDGE * max(self.tries, 1) * np.eye(len(self.columns)), self.b)
+        self.weights = np.linalg.solve(self.A + RIDGE * max(self.remembered, 1) * np.eye(len(self.columns)), self.b)
+        fade = (1 - 1 / MEMORY) ** self.since_solve  # per solve rather than per try: A is rooms x rooms
+        self.A, self.b, self.remembered = self.A * fade, self.b * fade, self.remembered * fade
         self.since_solve = 0
         self.solves += 1
 
@@ -62,7 +67,7 @@ class Learner:
     def to_bytes(self):
         keys = sorted(self.columns, key=self.columns.get)
         out = io.BytesIO()
-        np.savez(out, A=self.A, b=self.b, tries=self.tries, keys=json.dumps([repr(k) for k in keys]))
+        np.savez(out, A=self.A, b=self.b, tries=self.tries, remembered=self.remembered, keys=json.dumps([repr(k) for k in keys]))
         return out.getvalue()
 
     @classmethod
@@ -71,6 +76,7 @@ class Learner:
         learner = cls()
         learner.columns = {ast.literal_eval(k): i for i, k in enumerate(json.loads(str(data["keys"])))}
         learner.A, learner.b, learner.tries = data["A"], data["b"], int(data["tries"])
+        learner.remembered = float(data["remembered"]) if "remembered" in data else float(learner.tries)
         learner.solve()
         return learner
 
