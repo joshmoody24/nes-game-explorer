@@ -5659,3 +5659,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   the measure sees that a save with missiles is closer to progress at a missile door.
   Caveats: one save, one door, one kind of gain. 2 vs 10 missiles is a large gap. Arm 1 could in principle farm
   missiles but never did in 8 minutes.
+
+- **Online-style strength learner, replayed on single door runs: FAILS its mark (Dec 10, ~17:50 MST, thinkpad
+  /tmp/door-strength/td_check.py; mark fixed before running).** Each 10-missile run's own tries (45-58K) were replayed
+  in order into a linear learner of closeness to the next gain: per-room term + hoarded bytes / run max + a random
+  column; discounted per try (0.99); a try scores 1 if it made a strict gain; LSTD with a small ridge. Mark: missiles'
+  weight positive in 8+ of the 11 runs with a gain, and larger than the random column's in 8+. Got: positive in 7 of
+  11 (FAIL); larger than random in 9 of 11. With the gains moved to random tries: positive in 5 of 11. Runs with no
+  gain: all weights 0, as expected. Top weights were junk or bytes that move at the gain itself (4230, the pickup-log
+  pointer; 760/764). Why: each run has exactly one gain, and one success can't teach a learner which bytes matter.
+  The test was underpowered by design, which I should have seen before running it. A fair test needs a run with
+  many gains, such as gen19, then checks the learned closeness on the door saves it never saw.
