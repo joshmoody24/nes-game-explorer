@@ -5739,3 +5739,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   into); Strength; Progress; Keep-more list; Facts; Run control; Grading. Items move from the place key into what
   a save holds; "new" means a spot not yet seen with this item set. Hold (missile floors, chain.py only) is dropped
   in favour of strength.
+
+- **Reorganization, Phase A step 1 done (Dec 10, ~23:50 MST; branch `core` 65d4064 on GitHub).** f8b2e7d and
+  3f974a5 delete 183 files the search never runs (traced from run.py and go_explore.py, including subprocess
+  launches), about 11,500 lines. 4649723..65d4064 remove off-by-default paths: the screen and learned place schemes,
+  inventory bytes, macros, --possessions/--doubling, checkpoint resume (runs resume from facts), and
+  Archive.deaths/productive. Python outside tests: about 19,500 lines -> 7,442. refcheck stayed "unchanged" (refA 404
+  saves 8c716ba69c62eeab) at every commit; suite 170 passed (the drop is deleted tests). GitHub: 91 old branches
+  deleted (Josh approved). All of them are in the laptop bundle ~/code/github-branches-2026-12-10.bundle. Kept:
+  main, chain-v4, core, closeness. Known flaky tests: test_chain haul_and_merges, and test_facts once in a while.
