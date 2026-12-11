@@ -65,7 +65,7 @@ def same_saves(a, b, rows, skip=()):
                     "route": lambda x, i: x.routes.buttons(x.paths[i]), "position": lambda x, i: x.positions[i],
                     "style": lambda x, i: x.styles[i], "look": look, "generation": lambda x, i: x.generations[i],
                     "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 and x.active[x.parents[i]] else None,
-                    **{name: (lambda x, i, name=name: getattr(x, name)[i]) for name in ("times_chosen", "children", "productive", "deaths")}}.items():
+                    **{name: (lambda x, i, name=name: getattr(x, name)[i]) for name in ("times_chosen", "children")}}.items():
         if name not in skip:
             differing = {row: (f(a, at_a[row]), f(b, at_b[row])) for row in rows if f(a, at_a[row]) != f(b, at_b[row])}
             assert not differing, f"{name} differs at {len(differing)} rows: {repr(list(differing.items())[:3])[:2000]}"

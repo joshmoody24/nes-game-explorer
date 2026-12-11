@@ -75,8 +75,6 @@ class Archive:
     supplies: list = field(default_factory=list)  # see explorers.supplies
     floors: dict = field(default_factory=dict)  # index -> floor of its lineage under --hold (lineage_floors), where it has one
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
-    deaths: Column = field(default_factory=Column)  # segments started from each visit that ended in game over
-    productive: Column = field(default_factory=Column)  # segments from each visit that found a new place
     cached_pools: tuple = None  # (archive size, pools with running sums, uses) reused by choose
     last_pool: str = None  # the pool of the latest choice
     pool_results: dict = field(default_factory=dict)  # pool -> [recent tries, recent new places], fading (see credit)
@@ -200,8 +198,6 @@ class Archive:
         self.respawned.append(respawned)
         self.supplies.append(held)
         self.active.append(True)
-        self.deaths.append(0 if inherited is None else self.deaths[inherited])
-        self.productive.append(0 if inherited is None else self.productive[inherited])
         if supersede and is_record(place):
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
             # exist, older ones have done their job (they were ~2/3 of a late archive): retire all but records_to_keep.
@@ -494,9 +490,9 @@ def adopt_anchor(archive, look, origin):
 
 def archive_from_facts(connection, run, settings, emulator, fork=None, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
     """
-    A run's archive rebuilt from its facts (facts.py): its live saves
-    offered again in the order found, their tries, children, deaths and productive tries counted from the facts (a save
-    that replaced a beaten one also counts the beaten one's, up to when it replaced it), and retired saves known.
+    A run's archive rebuilt from its facts (facts.py): its live saves offered again in the order found, their tries and
+    children counted from the facts (a save that replaced a beaten one also counts the beaten one's, up to when it
+    replaced it), and retired saves known.
     States stay where they are in the facts, read when explored from.
     fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
     hold (--hold): the archive's floors (archive.floors, lineage_floors) are rebuilt over every row's parent, so a
@@ -513,14 +509,13 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     size = connection.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run,)).fetchone()[0]
     exists = np.zeros(size, bool)
     parent, replaces, route_from = (np.full(size, -1, np.int64) for _ in range(3))
-    found_at = np.full(size, np.inf)
     lengths = np.zeros(size, np.int64)
     place_id = np.full(size, -1, np.int64)
     items = item_list(connection, run)
     places, place_index, number_of = [], {}, {}  # place text -> number; place -> number (two texts can be one place)
     order, activity = {}, 0  # rooms by latest activity, as offer orders them: a room moves to the end at each new map place
-    for row, p, r, f, tail_length, found, text in connection.execute(
-            "SELECT row, parent, replaces, route_from, length(tail), found_at_frames, place FROM saves WHERE run = ? ORDER BY row", (run,)):
+    for row, p, r, f, tail_length, text in connection.execute(
+            "SELECT row, parent, replaces, route_from, length(tail), place FROM saves WHERE run = ? ORDER BY row", (run,)):
         if text not in place_index:
             place = read(text, items)
             place_index[text] = number_of.setdefault(place, len(places))
@@ -528,7 +523,6 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
                 places.append(place)
         exists[row], place_id[row] = True, place_index[text]
         parent[row], replaces[row], route_from[row] = (-1 if v is None else v for v in (p, r, f))
-        found_at[row] = math.inf if found is None else found
         lengths[row] = min(UNKNOWN_PATH_LENGTH, UNKNOWN_PATH_LENGTH if tail_length is None else (lengths[f] if f is not None else 0) + tail_length)
         p = places[place_index[text]]
         if r is None and not is_record(p):
@@ -545,28 +539,24 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     blob = lambda column, row: connection.execute(f"SELECT {column} FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
     candidates = np.flatnonzero(exists & ~retired & with_state).tolist()
 
-    # Attention history, for the candidates and the saves they replaced: tries (how many; when each finished one ended,
-    # whether it found new places, whether it died) and children by row.
+    # Attention history, for the candidates and the saves they replaced: tries and children by row.
     needed = set()
     for row in candidates:
         while row >= 0 and row not in needed:
             needed.add(row)
             row = int(replaces[row])
-    chosen, ended = Counter(), {}
-    for start, end, new_places, died in connection.execute("SELECT start, frames_at_end, new_places, died FROM tries WHERE run = ?", (run,)):
+    chosen = Counter()
+    for (start,) in connection.execute("SELECT start FROM tries WHERE run = ?", (run,)):
         if start in needed:
             chosen[start] += 1
-            if end is not None:
-                ended.setdefault(start, []).append((end, new_places > 0, bool(died)))
     has_parent = np.flatnonzero(exists & (parent >= 0))
     child_keys = np.sort(parent[has_parent] * size + has_parent)
 
-    def counts(j, found=math.inf, row=size):
-        """j's [times chosen, children, productive tries, deaths] before a save found at found (frames) and row.
-        A retired save is never chosen again, but tries already under way from it still end and find saves."""
-        ends = [e for e in ended.get(j, []) if e[0] < found]
+    def counts(j, row=size):
+        """j's [times chosen, children] before the save at row. A retired save is never chosen again, but tries already
+        under way from it still find saves."""
         children = int(np.searchsorted(child_keys, j * size + row) - np.searchsorted(child_keys, j * size))
-        return [chosen[j], children, sum(e[1] for e in ends), sum(e[2] for e in ends)]
+        return [chosen[j], children]
 
     inherited = {}
 
@@ -579,7 +569,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
             row = int(replaces[row])
         for row in reversed(chain):
             j = int(replaces[row])
-            inherited[row] = [0] * 4 if j < 0 else [a + b for a, b in zip(counts(j, found_at[row], row), inherited[j])]
+            inherited[row] = [0] * 2 if j < 0 else [a + b for a, b in zip(counts(j, row), inherited[j])]
         return inherited[chain[0]] if chain else inherited[row]
     history = {row: [a + b for a, b in zip(counts(row), inherited_of(row))] for row in candidates}
 
@@ -622,7 +612,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
             continue
         new_index[row] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(s["parent"], -1)
-        for name, count in zip(("times_chosen", "children", "productive", "deaths"), history[row]):
+        for name, count in zip(("times_chosen", "children"), history[row]):
             getattr(archive, name)[-1] = count
 
     archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
@@ -736,7 +726,7 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
             continue
         new_index[i] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(old.parents[i], -1)
-        for name in ("times_chosen", "children", "productive", "deaths"):
+        for name in ("times_chosen", "children"):
             getattr(archive, name)[-1] = getattr(old, name)[i]
     archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
     index_of = {old.rows[i]: k for i, k in new_index.items()}
@@ -749,7 +739,7 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
             continue
         index_of[s["row"]] = len(archive.places) - 1
         archive.parents[-1] = index_of.get(s["parent"], -1)
-        for name in ("times_chosen", "children", "productive", "deaths"):  # nobody tried from it yet, whatever it beat
+        for name in ("times_chosen", "children"):  # nobody tried from it yet, whatever it beat
             getattr(archive, name)[-1] = 0
         marks = dict(connection.execute("SELECT byte, amount FROM floors WHERE run = ? AND row = ?", (old.run, s["row"])))
         above = archive.floors.get(archive.parents[-1])
@@ -1393,8 +1383,6 @@ def explore_chunk(explorer, args, run_dir):
                 pool_results[pool][1] += new_places
                 if pool != "depth":  # a chain isn't a pool: crediting it faded the pools' learned shares
                     archive.credit(pool, new_places)
-                archive.deaths[segment.start] += segment.died
-                archive.productive[segment.start] += new_places > 0
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, new_places, segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
