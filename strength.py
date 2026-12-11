@@ -154,14 +154,24 @@ class Learned:
 
 class Hoarded:
     """Favor saves holding more of what the run hoards, no learning (Josh, Dec 11: "mostly but not always favor saves with
-    high resources" may carry missiles to the door by itself): each entry over the most any save has held of it, summed."""
+    high resources" may carry missiles to the door by itself): each entry over the most any save has held of it, summed,
+    every entry alike, or weighted by byte (byte_weights: memory byte -> weight, others 0; a hand-picked diagnostic)."""
 
-    def __init__(self):
-        self.supplies = DistinctSupplies()
+    def __init__(self, byte_weights=None):
+        self.supplies, self.byte_weights = DistinctSupplies(), byte_weights
 
     def of(self, archive, rows):
         numbers = self.supplies.numbers_of(archive, rows)
-        return (self.supplies.held[numbers] / np.maximum(self.supplies.most, 1e-9)).sum(1)
+        weights = (1.0 if self.byte_weights is None
+                   else np.array([self.byte_weights.get(hoard.byte(e), 0.0) for e in hoard.listed(self.supplies.hoarded)]))
+        return (self.supplies.held[numbers] / np.maximum(self.supplies.most, 1e-9) * weights).sum(1)
+
+
+class Depth:
+    """The placebo for favor-rich: a save's depth (its route's length), as if that were what it holds."""
+
+    def of(self, archive, rows):
+        return np.array([archive.path_length(int(i)) for i in rows], float)
 
 
 class DistinctSupplies:

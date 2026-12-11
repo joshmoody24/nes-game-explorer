@@ -72,6 +72,7 @@ class GameProfile:
     death_trap: int  # a place a push's tries died at this many times without finding anything leaves the front
     press_short: int  # contingency test: steps of a short press
     press_long: int  # ... and of a long one
+    rich_weights: dict = None  # diagnostic only (--strength-handmade): memory byte -> hand-picked weight of what a save holds
 
 
 

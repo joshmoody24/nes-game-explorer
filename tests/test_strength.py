@@ -127,6 +127,13 @@ def test_hoarded_favors_saves_holding_more_of_every_entry():
     assert np.allclose(ratio, [(1 / 3) ** 2, 1, (2 / 3) ** 2])
 
 
+def test_handmade_weights_count_only_the_bytes_they_name():
+    archive = archive_holding([A, B, C], [9, 2, 5])  # (missiles 4217, energy 263): (9, 1), (2, 8), (5, 5)
+    rows = np.arange(3)
+    ratio = Choice(archive, workers=1, strength=strength.Hoarded({4217: 1.0})).weights(rows) / Choice(archive, workers=1).weights(rows)
+    assert np.allclose(ratio, [1, (1 / 3) ** 2, (2 / 3) ** 2])  # missiles alone order them
+
+
 def test_saves_all_tied_before_the_first_solve_keep_their_weights():
     archive = archive_holding([A, A], [2, 9])
     rows = np.arange(2)
