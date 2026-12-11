@@ -21,10 +21,10 @@ import time
 from pathlib import Path
 
 os.environ["EXPLORER_FACTS"] = sys.argv[1]
-import chain
 import facts
 import hoard
 import states
+import workers
 from metroid import GAME_MODE, KRAID_ROOM, energy_of, kraid_hp, kraid_dead
 from checks.kraid_lib import log_folders, route_from_seed, strength
 from run import go_explore_command
@@ -44,7 +44,7 @@ run = (facts.run_named(c, name) if measure_only else facts.new_arm(c, f"kraid ra
 measure_only or subprocess.run(go_explore_command(settings, name, seed, run, 0, "--resume", str(seeds), "--workers", os.environ.get("KRAID_WORKERS", "22"),
                                                   "--max-frames", str(int(frames)), "--minutes", os.environ.get("KRAID_MINUTES", "9"), *flags),
                                stdout=subprocess.DEVNULL, check=True)
-emulator = chain.emulator()
+emulator = workers.emulator()
 reached = facts.frames_so_far(c, run)
 
 log = sorted((json.loads(line) for folder in log_folders(name) if (folder / "kraid.jsonl").exists()

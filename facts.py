@@ -31,15 +31,11 @@ anchors       looks adopted as room anchors (explorers.recognise), in order; ori
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
-              exactly that value (row) and the run's frames then; a chain step adds its forks' the same way. counts:
-              whether it counts for a chain (chain.judge: once gained, for good); ammo: whether its byte is ammo
-              (hoard.ammo, judged by chain.judge, for good).
-chain_steps   one per step of the run's chain (chain.py): the step's number, its archive ([runs id] in forks), the haul
-              it held ({"hold": go_explore --hold} in heads), its new saves (new_places) and rooms new to the archive,
-              the run's frames after it, the steps running without such rooms (quiet), and the pickup rows it seeded
-              (pickups). Before chain-v4 forks, heads and quiet held a step's forks, next heads and per-direction streaks.
+              exactly that value (row) and the run's frames then. counts and ammo: judged by the run's chain (chain.py,
+              removed Dec 10); no longer written.
+chain_steps   one per step of the run's chain (chain.py, removed Dec 10); no longer written.
 chain_reached chain-v3's: the places its forks' holders reached, with the haul bytes they held; no longer written.
-chunk_codes   the code (short git SHA) each of a run's chunks and chain steps ran (run.py).
+chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
 floors        a lineage floor set on a save of a chain's archive (go_explore --hold): what a seed held of the haul when it
               joined, or what a save held of a new ammo byte when the haul changed; passed down to the saves below it.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
@@ -188,7 +184,7 @@ def run_row(connection, run):
 
 
 def parent_run(connection, run):
-    """The run a run resumed, forked or (a chain's archive) explores for, or None."""
+    """The run a run resumed or forked, or None."""
     found = connection.execute("SELECT parent_run FROM runs WHERE id = ?", (run,)).fetchone()
     return found and found[0]
 
@@ -219,9 +215,8 @@ def beaten_rows(connection, run, from_row=0):
 
 
 def frames_so_far(connection, run):
-    """The run's frame count at its last written chunk or chain step."""
-    return max(connection.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (run,)).fetchone()[0],
-               connection.execute("SELECT coalesce(max(frames_at_end), 0) FROM chain_steps WHERE run = ?", (run,)).fetchone()[0])
+    """The run's frame count at its last written chunk."""
+    return connection.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (run,)).fetchone()[0]
 
 
 def tally(connection, run):
@@ -234,8 +229,8 @@ def tally(connection, run):
 
 def outside_pickups(connection, run):
     """The bytes the run, or a run it comes from (parent_run), saw change outside a pickup (journal.outside), or None
-    before its first chunk wrote any. A parent's count too: a chain's archive lists its run's item bytes (go_explore.
-    inherited_items), so a byte the run drops later must leave the archive's own list as well."""
+    before its first chunk wrote any. A parent's count too: a run lists its parent's item bytes (go_explore.
+    inherited_items), so a byte the parent drops later must leave the run's own list as well."""
     found = {b for (b,) in connection.execute("SELECT byte FROM outside_pickups WHERE run = ?", (run,))}
     parent = parent_run(connection, run)
     inherited = outside_pickups(connection, parent) if parent is not None else None
@@ -246,15 +241,6 @@ def anchors(connection, run):
     """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
     import ast
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
-
-
-def discard(connection, runs):
-    """Every fact of runs but their runs rows (a chain's spent bases and forks). The caller commits: a chain step
-    discards in the transaction that writes it."""
-    marks = ",".join("?" * len(runs))
-    for table, columns in TABLES.items():
-        if "run" in columns:
-            connection.execute(f"DELETE FROM {table} WHERE run IN ({marks})", tuple(runs))
 
 
 def latest_hoarding(connection, run):

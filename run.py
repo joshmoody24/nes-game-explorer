@@ -12,22 +12,16 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     flags            go_explore flags for every chunk
     start_state      the state every save's path starts from
     chunk_minutes    length of a chunk
-    focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none);
-                     while a chain is live (chain.py, after the run picks something up), its step runs beside each chunk
-                     instead, merging into the run once the chunk's facts are written
-    chain_step_frames  frames per chain step: its archive resumed for this many (default 96e6)
-    chain_workers    the chain archive's workers (default: chain.WORKERS): with the chunk's, at most the machine's cores
-    chain_keep_saves the chain archive's saves keeping their states at each resume (go_explore --keep-saves; default 100000)
-    chain_patience   quiet chain steps in a row (fewer than the game profile's quiet_rooms rooms new to its archive) that end the chain (default 3)
+    focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
     game             the game module whose profile the run uses (game.py; default "metroid")
-Each boundary logs the scope's peak anonymous memory over the last chunk or step and the disk use; a peak above
+Each boundary logs the scope's peak anonymous memory over the last chunk and the disk use; a peak above
 STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
 rebuilt from the facts). Stopped so again at its first main chunk after such a stop, it ends for good (exit MEMORY_STUCK).
-The run's own state (the stall generation, its facts run id, tight memory, the chunk of its last stop for memory) is
+The run's own state (the stall generation, its facts run id, the chunk of its last stop for memory) is
 kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN, fNN) only keeps small files (metrics, the furthest save, the goal's steps).
@@ -46,15 +40,10 @@ from pathlib import Path
 import served
 
 RUNS = Path("runs").resolve()
-# The last cycle's peak of the scope's own memory (anon + shmem, chunks and chain steps included) is held against these
-# shares of its memory cap (memory_cap). gen17's largest jump from one cycle to the next was 14% of its cap, and
-# tools/capped's MemoryHigh, where the kernel starts to squeeze, is at 0.92: one such jump from STOP_SHARE stays under it.
+# The last cycle's peak of the scope's own memory (anon + shmem) is held against this share of its memory cap
+# (memory_cap). gen17's largest jump from one cycle to the next was 14% of its cap, and tools/capped's MemoryHigh, where
+# the kernel starts to squeeze, is at 0.92: one such jump from STOP_SHARE stays under it.
 STOP_SHARE = 0.78  # above it the run stops at the boundary
-TIGHT_SHARE = 0.64  # above it one more jump could stop the run: memory is tight, chain steps run after their chunks, not beside them
-# Tight ends after ROOMY_CYCLES boundaries in a row under ROOMY_SHARE: a chunk and a step side by side take less than
-# the two alone do together, so they start under TIGHT_SHARE. Ending it at TIGHT_SHARE itself flip-flopped.
-ROOMY_SHARE = 0.32
-ROOMY_CYCLES = 4
 MEMORY_SAMPLE_SECONDS = 10
 WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file (facts.py)
 LEFTOVER_WAIT_SECONDS = 30
@@ -83,10 +72,8 @@ def connect():
 
 
 def chunks_done(run_id):
-    """The run's newest chunk (or chain step) whose facts are written (-1: none). A chunk's facts are written all at
-    once at its end."""
-    return connect().execute("SELECT coalesce(max(chunk), -1) FROM (SELECT chunk FROM tries WHERE run = ? UNION ALL "
-                             "SELECT chunk FROM chain_steps WHERE run = ?)", (run_id, run_id)).fetchone()[0]
+    """The run's newest chunk whose facts are written (-1: none). A chunk's facts are written all at once at its end."""
+    return connect().execute("SELECT coalesce(max(chunk), -1) FROM tries WHERE run = ?", (run_id,)).fetchone()[0]
 
 
 def pin_code(name, ref):
@@ -105,7 +92,7 @@ def pin_code(name, ref):
 
 
 def go_explore_command(settings, folder, seed, run_id, generation, *extra):
-    """go_explore for a chunk, a chain fork (chain.py) or a bench fork (forkbench.py): the flags, start state, fading
+    """go_explore for a chunk or a bench fork (forkbench.py): the flags, start state, fading
     of settings (beating the game stops it and leaves goal.steps in its folder), then extra (a flag given again there
     wins). Last, the facts file those were read from: the explorer's too."""
     import facts
@@ -134,58 +121,6 @@ def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
     return json.loads((RUNS / folder / "metrics.jsonl").read_text().splitlines()[-1])
-
-
-def chain_step_started(code, name, run_id, chunk, folder, generation, beside=False):
-    """A chain step (chain.py) from the pinned code, started. beside: it runs beside the run's chunk, and merges into
-    the run only once chain_step_finished says the chunk's facts are written (rows a step joins are numbered after them)."""
-    (RUNS / folder / "step.json").unlink(missing_ok=True)
-    return subprocess.Popen([sys.executable, "-u", "chain.py", name, str(run_id), str(chunk), folder, str(generation), *(["--beside"] if beside else [])],
-                            cwd=code, stdin=subprocess.PIPE if beside else None, text=True)
-
-
-def chain_step_finished(step, folder):
-    """The started step's summary, or None when no chain is live; it may merge now."""
-    if step.stdin:
-        try:
-            step.stdin.write("merge\n")
-            step.stdin.close()
-        except BrokenPipeError:  # it had nothing to run
-            pass
-    step.wait()
-    summary = RUNS / folder / "step.json"
-    if not summary.exists():
-        sys.exit(f"{folder}: the chain step didn't finish")
-    return json.loads(summary.read_text())
-
-
-def chain_step(code, name, run_id, chunk, folder, generation):
-    """A chain step on its own, after its chunk (a restart between the two, or memory too tight to run them side by
-    side): its summary, or None."""
-    return chain_step_finished(chain_step_started(code, name, run_id, chunk, folder, generation), folder)
-
-
-def check_workers(settings, cgroup):
-    """The chunk's and the chain step's workers run at once: together they must fit the cores this run may use."""
-    from chain import WORKERS as CHAIN_WORKERS
-    from go_explore import WORKERS
-    flags = settings["flags"]
-    main = int(flags[flags.index("--workers") + 1]) if "--workers" in flags else WORKERS
-    chain = int(settings.get("chain_workers", CHAIN_WORKERS))
-    if main + chain > (cores := usable_cores(cgroup)):
-        sys.exit(f"the chunk's {main} workers and the chain's {chain} run side by side: over the {cores} cores this run may use; "
-                 f"lower --workers or chain_workers in the settings")
-
-
-def usable_cores(cgroup):
-    """Cores this process may run on (its CPU affinity), fewer if its cgroup or a parent's cpu.max caps the time."""
-    cores = len(os.sched_getaffinity(0))
-    while cgroup != cgroup.parent:
-        limit = cgroup / "cpu.max"
-        if limit.exists() and (quota := limit.read_text().split())[0] != "max":
-            cores = min(cores, int(quota[0]) // int(quota[1]))
-        cgroup = cgroup.parent
-    return cores
 
 
 def saves_rows(run_id):
@@ -226,8 +161,7 @@ def confirmed_wins(run_id, from_row=0):
     """The run's saves that beat the game, among its rows from from_row on (at a boundary: the rows added since the
     last, not all 19M of gen17's): [(row, state)]. Their place says so and explorers.beaten, asked again from their
     state, agrees: a row may be from a rule that took less for a win, and one whose state is gone (a better win of its
-    chunk retired it) can't be asked. The facts say, not a chunk's or step's files: a step's winning save is the run's
-    once it merged, however the step's process ended; killed before, the run's next start merges it (chain.py)."""
+    chunk retired it) can't be asked. The facts say, not a chunk's files."""
     import facts
     import states
     import workers
@@ -250,7 +184,7 @@ def facts_run(name, state, state_path):
     if "run_id" not in state:
         import facts
         settings = settings_of(name)
-        purpose = settings.get("purpose") or (f"chain run {name}: {settings['chunk_minutes']}-minute chunks from "
+        purpose = settings.get("purpose") or (f"run {name}: {settings['chunk_minutes']}-minute chunks from "
                                               f"{settings['start_state']}, flags {' '.join(settings['flags']) or 'none'}")
         with connect() as connection:
             run_id = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file", start_detail=settings["start_state"])
@@ -259,20 +193,20 @@ def facts_run(name, state, state_path):
 
 
 def older_folders(folder, number):
-    """The run's chunk and chain-step folders (cNN, fNN, sNN; not sNN.crashed) numbered below number."""
-    return [old for old in folder.glob("[cfs][0-9]*") if old.is_dir() and old.name[1:].isdigit() and int(old.name[1:]) < number]
+    """The run's chunk folders (cNN, fNN) numbered below number."""
+    return [old for old in folder.glob("[cf][0-9]*") if old.is_dir() and old.name[1:].isdigit() and int(old.name[1:]) < number]
 
 
 def leftovers(name, processes):
-    """The pids of processes ({pid: argv}) a killed run.py of this run left: its chunks' go_explore and its chain steps
-    (and their forks), which kept writing the run's facts after a restart began a new chunk."""
-    return [pid for pid, argv in processes.items() if any(a.endswith(("go_explore.py", "chain.py")) for a in argv)
+    """The pids of processes ({pid: argv}) a killed run.py of this run left: its chunks' go_explore, which kept writing
+    the run's facts after a restart began a new chunk."""
+    return [pid for pid, argv in processes.items() if any(a.endswith("go_explore.py") for a in argv)
             and any(a == name or a.startswith(f"{name}/") for a in argv)]
 
 
 def kill_leftovers(name):
     """Stops the leftovers of this repo's run: those working in its pinned code (pin_code), where run.py starts every
-    chunk and chain step. By name alone, a run of the same name in another checkout lost its explorers too."""
+    chunk. By name alone, a run of the same name in another checkout lost its explorers too."""
     code = str(RUNS / name / "code")
     processes = {}
     for entry in Path("/proc").iterdir():
@@ -335,7 +269,7 @@ def unsafe_scope(cgroup, ram=None):
 
 
 def own_cgroup():
-    """This process's cgroup (v2) directory: the run's scope, which its chunks' and chain steps' processes share."""
+    """This process's cgroup (v2) directory: the run's scope, which its chunks' processes share."""
     path = next(line.split("::", 1)[1] for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::"))
     return Path("/sys/fs/cgroup") / path.lstrip("/")
 
@@ -344,11 +278,10 @@ class MemoryWatch(threading.Thread):
     """Samples the scope's own memory every MEMORY_SAMPLE_SECONDS; peak() is the highest since the last call. At a
     boundary the chunk's processes are gone, so the scope's memory then says nothing about what a chunk takes."""
 
-    def __init__(self, cgroup, tight=False):
+    def __init__(self, cgroup):
         super().__init__(daemon=True)
         self.cgroup, self.highest = cgroup, anon_bytes(cgroup) or 0  # from now: 0 made gen16's first line read 0.0 GB
         self.cap_gb = (memory_cap(cgroup) or float("inf")) / 1e9  # run.py only starts in a capped scope (unsafe_scope)
-        self.tight, self.roomy = tight, 0  # roomy: the boundaries in a row with a peak under ROOMY_SHARE
 
     def run(self):
         while True:
@@ -362,28 +295,20 @@ class MemoryWatch(threading.Thread):
 
 def over_memory(sha, watch):
     """Logs the peak memory since the last boundary (anon and the workers' snapshots), the facts' write-ahead log (a
-    long-lived explorer's open reads can hold its checkpoints back) and the disk use. Sets watch.tight by that peak, and
-    returns whether the run must stop for it."""
+    long-lived explorer's open reads can hold its checkpoints back) and the disk use. Returns whether the run must stop
+    for that peak."""
     import facts
     import shared_places
     from explorers import SNAPSHOTS
     shared_places.remove_orphans(SNAPSHOTS)  # a killed explorer's
     peak = watch.peak() / 1e9
-    stop_gb, tight_gb, roomy_gb = (share * watch.cap_gb for share in (STOP_SHARE, TIGHT_SHARE, ROOMY_SHARE))
+    stop_gb = STOP_SHARE * watch.cap_gb
     used = facts.used_bytes(connect()) / 1e9
     wal = facts.DATABASE.with_name(facts.DATABASE.name + "-wal")
     wal_gb = wal.stat().st_size / 1e9 if wal.exists() else 0.0
     free = shutil.disk_usage(RUNS).free / 1e9
     print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {stop_gb:.1f}) | facts {used:.1f} GB "
           f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
-    watch.roomy = watch.roomy + 1 if peak < roomy_gb else 0
-    # Tight: each explorer works beside the other idle (an idle one holds far less: go_explore.take_order), not both at once.
-    if not watch.tight and peak > tight_gb:
-        watch.tight = True
-        print(f"memory tight (a peak over {tight_gb:.1f} GB): chain steps run after their chunks from now on", flush=True)
-    elif watch.tight and watch.roomy >= ROOMY_CYCLES:
-        watch.tight = False
-        print(f"memory no longer tight ({ROOMY_CYCLES} peaks in a row under {roomy_gb:.1f} GB): chain steps run beside their chunks again", flush=True)
     return peak > stop_gb
 
 
@@ -397,7 +322,7 @@ def memory_stop_status(last_stop_chunk, chunk):
     """The exit status of a stop for memory with the run's facts written up to chunk, its last such stop at
     last_stop_chunk (None: its first). Stopped again at the first main chunk since, the run is stuck: memory that grows
     with the facts comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit. Main
-    chunks go by their numbers (two chunk numbers each: run), whatever steps ran around them."""
+    chunks go by their numbers (two chunk numbers each: run), whatever focused chunks ran around them."""
     return MEMORY_STUCK if last_stop_chunk is not None and chunk // 2 - last_stop_chunk // 2 <= 1 else MEMORY_STOP
 
 
@@ -444,26 +369,18 @@ def run(name):
     if confirmed_wins(run_id):
         print("the game was already beaten: the run is over", flush=True)
         return finish(pin_code(name, settings.get("code", "HEAD")), name, settings, run_id)
-    watch = MemoryWatch(own_cgroup(), state.get("tight", False))
-    if watch.tight:
-        print(f"starting with memory tight, as noted in {state_path}: chain steps run after their chunks, not beside them, until "
-              f"{ROOMY_CYCLES} peaks in a row are under {ROOMY_SHARE:.0%} of the memory cap. To end it now, stop the run and "
-              f"remove \"tight\" from that file", flush=True)
-    stepped_beside = None  # the chain step slot this process last ran beside a chunk
+    watch = MemoryWatch(own_cgroup())
     watch.start()
     discoveries = Discoveries(run_id)
     while True:
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         settings = settings_of(name)
-        os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
+        os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)
-        over = over_memory(sha, watch)
-        if watch.tight != state.get("tight", False):
-            noted(state, state_path, tight=watch.tight)  # a restart goes on as this start left off
-        if over:
-            # Clean, at a boundary: the facts hold every finished chunk and step, and a restart continues from them.
-            print(f"STOPPED: the scope's memory peaked over {STOP_SHARE * watch.cap_gb:.1f} GB in a chunk or step; a restart rebuilds its explorers from the facts", flush=True)
+        if over_memory(sha, watch):
+            # Clean, at a boundary: the facts hold every finished chunk, and a restart continues from them.
+            print(f"STOPPED: the scope's memory peaked over {STOP_SHARE * watch.cap_gb:.1f} GB in a chunk; a restart rebuilds its explorers from the facts", flush=True)
             last_stop_chunk, chunk = state.get("memory_stop_chunk"), chunks_done(run_id)
             noted(state, state_path, memory_stop_chunk=chunk)
             if (status := memory_stop_status(last_stop_chunk, chunk)) == MEMORY_STUCK:
@@ -478,28 +395,13 @@ def run(name):
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
         number, focused = divmod(chunk, 2)
-        if focused and chunk != stepped_beside:  # a step on its own: after a restart, or beside chunks while memory is tight
-            folder = f"{name}/s{number:02d}"
-            summary = chain_step(code, name, run_id, chunk, folder, state["generation"])
-            if summary:
-                print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if confirmed_wins(run_id, rows_before):
-                    return finish(code, name, settings, run_id)
-                continue
         if focused and not settings.get("focus_share"):
             chunk, number, focused = chunk + 1, number + 1, 0
             noted_code(run_id, chunk, sha)
         folder = f"{name}/{'f' if focused else 'c'}{number:02d}"
         shutil.rmtree(RUNS / folder, ignore_errors=True)  # what a crash left of this chunk
-        beside = None
-        if not focused and not watch.tight:  # the chain's step runs beside the chunk (each its own long-lived explorer)
-            check_workers(settings, watch.cgroup)
-            noted_code(run_id, chunk + 1, sha)
-            beside = chain_step_started(code, name, run_id, chunk + 1, f"{name}/s{number:02d}", state["generation"], beside=True)
         metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
         if confirmed_wins(run_id, rows_before):
-            if beside:
-                beside.stdin.close()  # no merge: the run is over
             return finish(code, name, settings, run_id)
         if focused:
             # Logged like a chunk: gen8 and gen9 climbed the first shaft in focused chunks nobody saw (audit, Dec 4 ~19:30).
@@ -522,12 +424,6 @@ def run(name):
             print(f"  generation {state['generation']}", flush=True)
         if stall:
             found_since_stall = []
-        if beside:
-            stepped_beside = chunk + 1  # with nothing to step it wrote no row: its slot isn't run again on its own
-            if summary := chain_step_finished(beside, f"{name}/s{number:02d}"):
-                print(f"[{sha}] chain step {number}: {json.dumps(summary)}", flush=True)
-                if confirmed_wins(run_id, rows_before):
-                    return finish(code, name, settings, run_id)
         for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
             if (old / "metrics.jsonl").exists():

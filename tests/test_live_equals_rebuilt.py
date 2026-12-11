@@ -1,10 +1,8 @@
 """
 The general rule behind tests/test_serve.py: whatever happened to a run, the archive a served explorer holds
 (compacted) is the one a rebuild from the facts gives. Seeded random sequences of what has broken it: chunks whose
-finds change the item list (a pickup; a byte seen changing outside one) and the hoard list, saves another process joins
-(at a new place, at a live save's, at a place only known, under an older hoard list), kills mid-chunk and restarts,
-under a budget of states small enough to trim (with room for every save no place was only known, and the joins there
-checked nothing).
+finds change the item list (a pickup; a byte seen changing outside one) and the hoard list, kills mid-chunk and
+restarts, under a budget of states small enough to trim.
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
@@ -23,14 +21,11 @@ from progress import Progress
 from routes import ROOT
 from places import is_record, read, room_of
 from test_facts import same_rows, same_saves
-from test_serve import join
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTE = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), 300
 NAME, KEEP = "test-live-equals-rebuilt", "60"
 SEEDS, STEPS = range(20), 12
-JOINS = ("a new place", "a live save's place", "a known place", "an older hoard list")
-SEEDS_PER_JOIN = 10  # each kind of join must happen in at least this many of the seeds
 VISITS_BY_FOLD_ORDER = ("the visit folded at a place depends on the order its rows are folded in once places merge (a byte left the item list) or the "
                         "hoard list changed between them")
 RECORD_ROOMS_BY_MEMORY = "a room holding only records is ordered by when it was first remembered"
@@ -204,40 +199,17 @@ def ended(connection):
 
 
 def played(seed, database, monkeypatch, visits):
-    """One seed's sequence; after each chunk, and each join beside a live explorer, the served archive must be the one the facts rebuild. Returns its steps."""
+    """One seed's sequence; after each chunk the served archive must be the one the facts rebuild."""
     script = Script(seed)
     explorer, connection, order = begun(script, database, monkeypatch)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
-        served = compare(explorer, connection, visits)
+        compare(explorer, connection, visits)
         for _ in range(STEPS):
-            steps.append(str(rng.choice(["chunk", "chunk", "join", "restart", "kill"])))
-            if steps[-1] == "join":
-                hoarding, listed = facts.latest_hoarding(connection, 1)
-                source = int(rng.choice([row for row, active in zip(served.rows, served.active) if active]))
-                kind = JOINS[(seed + sum(step.startswith("join") for step in steps)) % len(JOINS)]  # each kind in turn: every seed set makes them all
-                older = connection.execute("SELECT max(row) FROM saves JOIN states USING (run, row) WHERE run = 1 AND hoarding < ?", (hoarding,)).fetchone()[0]
-                possible = {"a known place": bool(served.known), "an older hoard list": older is not None}.get(kind, True)
-                steps[-1] += f" ({kind})" if possible else f" (nothing: no {kind.split(' ', 1)[1]})"
-                with connection:
-                    if not possible:
-                        pass
-                    elif kind == "a new place":
-                        join(connection, source, ("scroll", 9, 9, 99, int(rng.integers(0, 99))))
-                    elif kind == "a live save's place":
-                        join(connection, source)
-                    elif kind == "a known place":
-                        known = list(served.known)
-                        # Stored as its state holds them: stored zeros made the live archive (which reads the state when a
-                        # byte joins the hoard list) and a rebuild (which reads the stored ones) differ, at seed 89.
-                        state = states.unpack(connection.execute("SELECT state FROM states WHERE run = 1 AND row = ?", (source,)).fetchone()[0])
-                        held = supplies(game.memory(state), Settings(keep_more=listed))
-                        join(connection, source, known[int(rng.integers(0, len(known)))], (hoard.supplies_blob(held, listed), hoarding))
-                    elif kind == "an older hoard list":
-                        join(connection, older, ("scroll", 8, 8, 88, int(rng.integers(0, 99))))
-            elif steps[-1] == "restart":
+            steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
+            if steps[-1] == "restart":
                 explorer = None
             else:
                 chunk += 1
@@ -248,29 +220,16 @@ def played(seed, database, monkeypatch, visits):
                 except Killed:
                     explorer = None
             if explorer:
-                served = compare(explorer, connection, visits)
+                compare(explorer, connection, visits)
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
-    else:
-        return steps
     finally:
         ended(connection)
 
 
-played_steps = {}
-
-
 @pytest.mark.parametrize("seed", SEEDS)
 def test_the_served_archive_is_the_one_the_facts_rebuild(seed, tmp_path, monkeypatch):
-    played_steps[seed] = played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False)
-
-
-def test_the_seeds_make_every_kind_of_join():
-    """A join that finds nothing to join (no known place yet, no older hoard list) checks nothing: enough seeds must make each."""
-    if set(played_steps) != set(SEEDS):
-        pytest.skip("needs every seed of the test above")
-    seeds_making = {kind: sum(any(step == f"join ({kind})" for step in steps) for steps in played_steps.values()) for kind in JOINS}
-    assert min(seeds_making.values()) >= SEEDS_PER_JOIN, f"seeds making each join, of {len(SEEDS)}: {seeds_making}"
+    played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False)
 
 
 @pytest.mark.parametrize("seed", SEEDS)

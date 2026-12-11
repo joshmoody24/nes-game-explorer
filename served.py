@@ -5,8 +5,7 @@ time by its end. An order is the chunk's go_explore command line. A server takes
 command apart from the per-chunk flags (ORDER_FLAGS) and that run its code; for any other, it quits and run() starts a
 new one, which resumes from the facts as after a crash.
 
-A server quits when the process that owns it is gone (EXPLORER_OWNER: run.py sets itself, so a chain's archive outlives
-each chain.py step), or when an order fails.
+A server quits when the process that owns it is gone (EXPLORER_OWNER: run.py sets itself), or when an order fails.
 """
 import json
 import os
@@ -17,7 +16,7 @@ import time
 import traceback
 from contextlib import contextmanager
 
-ORDER_FLAGS = ("--seed", "--chunk", "--minutes", "--max-frames", "--generation", "--focus-share", "--keep-from", "--resume")
+ORDER_FLAGS = ("--seed", "--chunk", "--minutes", "--max-frames", "--generation", "--focus-share", "--resume")
 OWNER_POLL_SECONDS = 5
 
 

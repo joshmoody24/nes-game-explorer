@@ -155,8 +155,6 @@ PROFILE = GameProfile(
     # One entry isn't enough: the items byte 4216 sits 14 bytes before the log's pointer 4230, so a pickup that leaves it
     # at 14 + the pointer looks like an entry behind it (16 -> 18 would, were the High Jump Boots the second pickup).
     frontier_rooms=10,
-    quiet_rooms=3,  # gen16's steps 14-22 found 0-2 each for 9 steps
-    patience=3,
     # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
     beaten_steps=1000,
     start_every=8,

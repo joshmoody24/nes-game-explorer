@@ -53,10 +53,8 @@ class GameProfile:
     min_rooms: int  # rooms whose saves hold the byte away from its start value
     ammo_companion: Callable  # (freeze {byte: value}, byte, gained-and-never-dropping mask) -> whether the pickup gave byte as ammo
 
-    # Search and chains (go_explore.py, chain.py)
+    # Search (go_explore.py)
     frontier_rooms: int  # rooms with the latest finds the furthest save is picked from
-    quiet_rooms: int  # a chain step finding fewer rooms new to the archive is quiet
-    patience: int  # quiet chain steps in a row that end the chain
     beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
 

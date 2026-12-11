@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stops a run for good: its supervisor (so nothing restarts it), its run.py, then the long-lived explorers and chain
-# steps they leave (run.kill_leftovers). The run continues from its last complete chunk when started again. Only
+# Stops a run for good: its supervisor (so nothing restarts it), its run.py, then the long-lived explorers they
+# leave (run.kill_leftovers). The run continues from its last complete chunk when started again. Only
 # processes started in this repo (run.kill_leftovers: in its copy of the run's code): another checkout may have a run of the same name.
 # Usage: tools/stop <name>   (inside nix develop; the tools/stop of the repo the run was started in)
 name=$1

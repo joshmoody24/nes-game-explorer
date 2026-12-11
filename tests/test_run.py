@@ -1,34 +1,25 @@
-"""run.py's memory guard: the last cycle's peak against shares of the scope's cap. Tight above one, side by side again
-after a few peaks under a lower one, and above a higher one a stop tools/supervise restarts unless restarts can't help."""
+"""run.py's memory guard (the last cycle's peak against a share of the scope's cap: above it a stop tools/supervise
+restarts unless restarts can't help), its wins, discoveries and stalls."""
 import json
+import pickle
 import re
 import zlib
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import facts
+import hoard
 import run
 from explorers import BEATEN
+from test_chain import tally_with_gained
 
 
 def scope(folder, cap_gb=50):
     """A made-up cgroup capped at so many GB."""
     (folder / "memory.max").write_text(f"{cap_gb * 10**9}\n")
     return folder
-
-
-@pytest.fixture
-def boundary(tmp_path, monkeypatch):
-    """over_memory at a boundary after a cycle that peaked at so many GB, in a scope capped at 50 GB (stop above 39,
-    tight above 32, roomy under 16): (whether the run stops, whether memory is tight)."""
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    watch = run.MemoryWatch(scope(tmp_path))
-
-    def after(gigabytes):
-        watch.highest = gigabytes * 1e9
-        return run.over_memory("test", watch), watch.tight
-    return after
 
 
 def test_the_scopes_own_memory_is_read_and_its_peak_starts_again_at_each_boundary(tmp_path, capsys, monkeypatch):
@@ -50,39 +41,13 @@ def test_the_limits_are_shares_of_the_scopes_cap_with_room_for_a_cycles_jump(tmp
     capped = (Path(run.__file__).with_name("tools") / "capped").read_text()
     memory_high_share = float(re.search(r"high=.*\$1 \* ([0-9.]+)", capped).group(1))
     largest_jump = 0.14  # of the cap, from one cycle to the next: gen17, 22.1 -> 28.3 of 44.4 GB
-    assert run.STOP_SHARE + largest_jump <= memory_high_share + 1e-9 and run.TIGHT_SHARE + largest_jump <= run.STOP_SHARE + 1e-9
-    assert 2 * run.ROOMY_SHARE <= run.TIGHT_SHARE
+    assert run.STOP_SHARE + largest_jump <= memory_high_share + 1e-9
     for cap, stops in ((50, False), (24, True)):
         watch = run.MemoryWatch(scope(tmp_path, cap))
         watch.highest = 23e9
         assert run.over_memory("test", watch) == stops
     (tmp_path / "memory.max").write_text("max\n")
     assert run.MemoryWatch(tmp_path).cap_gb == float("inf")  # uncapped: run.py refuses to start there (unsafe_scope)
-
-
-def test_a_run_whose_peaks_stay_under_the_shares_never_stops_and_never_turns_tight(boundary):
-    """Projections from one cycle to the next stopped runs that were nowhere near the limit (a restart's first cycles, a
-    chunk beside a step after a chunk alone, a kind of cycle not seen for long): only a measured peak counts."""
-    for peak in (0.05, 24, 12, 31, 10, 22, 31, 15, 31):
-        assert boundary(peak) == (False, False), peak
-
-
-def test_memory_is_tight_above_one_share_and_ends_tight_after_peaks_in_a_row_under_a_lower_one(boundary, capsys):
-    """Tight was for good once (a run stayed in it long after its memory fell), and ended at the share it began at it
-    flip-flopped."""
-    assert boundary(31) == (False, False) and boundary(33) == (False, True)
-    assert "memory tight" in capsys.readouterr().out
-    for peak in (20, 15, 15, 15, 17, 15, 15, 15):  # 17: the count starts again
-        assert boundary(peak) == (False, True), peak
-    assert "no longer tight" not in capsys.readouterr().out
-    assert boundary(15) == (False, False)
-    assert "memory no longer tight" in capsys.readouterr().out
-    assert boundary(30) == (False, False) and boundary(33) == (False, True)
-    assert boundary(15) == boundary(15) == boundary(15) == (False, True)  # tight again: the count starts from nothing
-
-
-def test_a_peak_above_the_stop_share_stops_the_run_and_leaves_it_tight(boundary):
-    assert boundary(38) == (False, True) and boundary(40) == (True, True)
 
 
 class Done(Exception):
@@ -103,20 +68,14 @@ def made_up_run(tmp_path, monkeypatch):
 
 @pytest.fixture
 def started(made_up_run, monkeypatch):
-    """run.run of the made-up run up to its first boundary, where its memory is over: (its exit status, whether it
-    started tight, its state.json after)."""
-    tight = []
-
-    def over(sha, watch):
-        tight.append(watch.tight)
-        watch.tight = True
-        return True
-    monkeypatch.setattr(run, "over_memory", over)
+    """run.run of the made-up run up to its first boundary, where its memory is over: (its exit status, its state.json
+    after)."""
+    monkeypatch.setattr(run, "over_memory", lambda sha, watch: True)
 
     def start():
         with pytest.raises(SystemExit) as stopped:
             run.run("test-run")
-        return stopped.value.code, tight[-1], json.loads(made_up_run.read_text())
+        return stopped.value.code, json.loads(made_up_run.read_text())
     return start
 
 
@@ -146,9 +105,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     class NothingNew:
         def new_in(self, chunk, count_records):
             return set()
-    for name, stub in {"client": lambda code: run.SOURCE, "explore": chunk, "Discoveries": lambda run_id: NothingNew(), "report": lambda *_: None,
-                       "check_workers": lambda *_: None, "chain_step": lambda *_: None, "chain_step_started": lambda *_, **__: object(),
-                       "chain_step_finished": lambda *_: None}.items():
+    for name, stub in {"client": lambda code: run.SOURCE, "explore": chunk, "Discoveries": lambda run_id: NothingNew(), "report": lambda *_: None}.items():
         monkeypatch.setattr(run, name, stub)
     monkeypatch.setattr(run.MemoryWatch, "start", lambda self: None)
 
@@ -159,49 +116,16 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
             run.run("test-run")
         return stopped.value.code, json.loads(made_up_run.read_text())
     status, state = start()
-    assert status == run.MEMORY_STOP and state["tight"] is True and state["memory_stop_chunk"] == 0
+    assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 0
     status, state = start()
     assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 2 and "STUCK" in capsys.readouterr().out
-    assert set(state) == {"generation", "tight", "memory_stop_chunk"}
-
-
-def test_a_run_no_longer_tight_notes_it_in_its_state(started, made_up_run, monkeypatch):
-    """Else its next start would be tight again, from state.json."""
-    def no_longer_tight(sha, watch):
-        watch.tight = False
-        return False
-
-    def done(code):
-        raise Done
-    assert started()[2]["tight"]
-    monkeypatch.setattr(run, "over_memory", no_longer_tight)
-    monkeypatch.setattr(run, "client", done)  # the first thing after the boundary
-    with pytest.raises(Done):
-        run.run("test-run")
-    assert not json.loads(made_up_run.read_text())["tight"]
+    assert set(state) == {"generation", "memory_stop_chunk"}
 
 
 def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):
     """As exit 0 the supervisor took a memory stop for the run's end and left it stopped for good."""
     assert started()[0] == run.MEMORY_STOP and run.MEMORY_STOP not in (0, run.ALREADY_RUNNING)
     assert "restarting" in supervised(run.MEMORY_STOP)
-
-
-def test_a_restart_after_a_stop_for_memory_starts_tight(started):
-    """The restart forgot tight: its first chunk ran beside a chain step again, both rebuilt from the same facts, a
-    higher peak than the tight cycle that had just stopped the run."""
-    status, tight, state = started()
-    assert (status, tight) == (run.MEMORY_STOP, False) and state["tight"] is True and state["memory_stop_chunk"] == -1
-    assert started()[1]
-
-
-def test_a_start_that_is_tight_from_its_state_says_so_and_how_to_end_it(started, capsys):
-    """Nothing told the operator: steps after their chunks with no reason in sight."""
-    started()
-    assert "tight" not in capsys.readouterr().out
-    assert started()[1]
-    said = capsys.readouterr().out
-    assert "memory tight" in said and "test-run/state.json" in said and 'remove "tight"' in said, said
 
 
 def test_a_second_stop_for_memory_at_the_first_main_chunk_after_the_last_ends_the_run(started):
@@ -215,12 +139,12 @@ def test_a_second_stop_for_memory_at_the_first_main_chunk_after_the_last_ends_th
 def test_stuck_counts_main_chunks_whatever_ran_around_them():
     """Counted in cycles of the restarted process (at most one: stuck), a restart whose first cycle was a chain step on
     its own and its second the chunk stopped "after two cycles": restarted for ever, a step and a chunk each time.
-    Chunks are numbered two per main chunk, the odd one its chain step or focused chunk (run.run)."""
+    Chunks are numbered two per main chunk, the odd one its focused chunk (run.run)."""
     assert run.memory_stop_status(None, 40) == run.MEMORY_STOP  # the run's first stop for memory
-    assert run.memory_stop_status(4, 4) == run.memory_stop_status(4, 5) == run.MEMORY_STUCK  # nothing, or a step
-    assert run.memory_stop_status(4, 6) == run.MEMORY_STUCK  # stopped after a chunk: then a step, a chunk
-    assert run.memory_stop_status(5, 7) == run.MEMORY_STUCK  # stopped after a step: then a chunk, a step
-    assert run.memory_stop_status(4, 7) == run.MEMORY_STUCK  # a step, a chunk, a step
+    assert run.memory_stop_status(4, 4) == run.memory_stop_status(4, 5) == run.MEMORY_STUCK  # nothing, or a focused chunk
+    assert run.memory_stop_status(4, 6) == run.MEMORY_STUCK  # stopped after a chunk: then a focused one, a chunk
+    assert run.memory_stop_status(5, 7) == run.MEMORY_STUCK  # stopped after a focused chunk: then a chunk, a focused one
+    assert run.memory_stop_status(4, 7) == run.MEMORY_STUCK  # a focused chunk, a chunk, a focused one
     assert run.memory_stop_status(4, 8) == run.memory_stop_status(5, 8) == run.MEMORY_STOP  # two chunks
 
 
@@ -235,37 +159,23 @@ def test_chunks_since_the_last_stop_for_memory_count_across_a_crash(started):
     assert started()[0] == run.MEMORY_STUCK
     chunk_written(2)  # ... a crash ...
     chunk_written(4)
-    status, _, state = started()
+    status, state = started()
     assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 4
 
 
-def test_a_step_run_again_keeps_what_a_killed_try_left_to_merge(tmp_path, monkeypatch):
-    """The step's folder was deleted before every try: one killed while it waited to merge had beaten the game, and the
-    try that only merges found none of its files (now: goal.steps, for the final video)."""
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    monkeypatch.setattr(run.subprocess, "Popen", lambda *_, **__: None)
-    folder = tmp_path / "test-run" / "s03"
-    folder.mkdir(parents=True)
-    for left in ("goal.row", "goal.steps", "step.json"):
-        (folder / left).write_text("7\n")
-    run.chain_step_started(tmp_path, "test-run", 1, 7, "test-run/s03", 0)
-    assert sorted(p.name for p in folder.iterdir()) == ["goal.row", "goal.steps"]  # no summary of an earlier try
-
-
 def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, wins_stand, tmp_path, capsys, monkeypatch):
-    """Read from files: a step killed before its merge had left goal.steps (the restart took the run for over, the
-    winning save not in it); one killed after its merge and before its summary was written had left no step.json (the
-    restart went on past the win, and its folder was tidied away)."""
-    step = tmp_path / "test-run" / "s03"
-    step.mkdir()
-    (step / "goal.steps").write_bytes(b"\x01")
-    assert not run.confirmed_wins(1) and started()[0] == run.MEMORY_STOP  # explored, not merged: the run goes on
+    """Read from files, a chain step killed before its merge had left goal.steps and the restart took the run for over,
+    the winning save not in it."""
+    chunk = tmp_path / "test-run" / "c03"
+    chunk.mkdir()
+    (chunk / "goal.steps").write_bytes(b"\x01")
+    assert not run.confirmed_wins(1) and started()[0] == run.MEMORY_STOP  # a file, not a fact: the run goes on
     with run.connect() as connection:
         facts.append(connection, "saves", {"run": [1], "row": [0], "chunk": [7], "place": [repr(BEATEN)]})
         connection.execute("INSERT INTO states (run, row, state) VALUES (1, 0, ?)", (zlib.compress(b"the end"),))
     assert run.confirmed_wins(1) == [(0, b"the end")] and not run.confirmed_wins(2)
     monkeypatch.setattr(run, "finish", lambda *_: None)
-    assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out  # merged, no summary: over
+    assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out
 
 
 def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):
@@ -284,11 +194,63 @@ def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, 
     assert run.confirmed_wins(1) == [(1, bytes(17))] and run.confirmed_wins(1, 2) == []  # row 0: its state is gone
 
 
+MEMORY, MISSILES, JUNK = 0x2800, 100, 31
+
+
+def place(room, x, *items):
+    return repr(("scroll", room, 0, x, 0, ("items", *items)))
+
+
+class World:
+    """A run holding a missile pickup (row 1, also holding a junk item byte), its facts written as a chunk's journal
+    writes them."""
+
+    def __init__(self, connection):
+        self.c = connection
+        self.run = facts.new_run(connection, "discoveries test", name="discoveries-test")
+        tally = tally_with_gained([JUNK], size=MEMORY)
+        with connection:
+            connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (self.run, zlib.compress(pickle.dumps(tally))))
+            connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (self.run, str(MISSILES)))
+            connection.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 1, ?, ?, 10)",
+                                   [(self.run, JUNK, 1), (self.run, MISSILES, 5)])
+        self.found(self.run, 0, [(place(0, 0), None, None)], frames=5_000, missiles=0)
+        self.found(self.run, 0, [(place(1, 16, (JUNK, 1)), 0, None)], frames=5_000)
+
+    def found(self, run, chunk, finds, frames=1000, missiles=5):
+        """What a chunk's journal writes in one transaction: its saves with their states and labels, the retirements of
+        the saves they beat (their states deleted) and its tries. finds: [(place, the row it is found from, the row it
+        beats or None)]."""
+        c = self.c
+        first = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run,)).fetchone()[0]
+        at, number = facts.frames_so_far(c, run) + frames, c.execute("SELECT coalesce(max(try), -1) + 1 FROM tries WHERE run = ?", (run,)).fetchone()[0]
+        hoarding, listed = facts.latest_hoarding(c, run)
+        memory = np.zeros(MEMORY, np.uint8)
+        memory[MISSILES] = missiles
+        with c:
+            for row, (text, parent, beaten) in enumerate(finds, first):
+                facts.append(c, "saves", {"run": [run], "row": [row], "chunk": [chunk], "place": [text], "parent": [parent], "replaces": [beaten],
+                                          "route_from": [parent], "tail": [b"\x01"], "hoarding": [hoarding], "generation": [0], "look": [0],
+                                          "supplies": [hoard.supplies_blob((float(missiles),), listed)], "found_at_frames": [at], "found_by": [number],
+                                          "respawned": [0]})
+                c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, zlib.compress(memory.tobytes())))
+                c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, 0, 0, ?, 0, 0)", (run, row, row))
+                if beaten is not None:
+                    c.execute("INSERT INTO retirements (run, row, at_frames) VALUES (?, ?, ?)", (run, beaten, at))
+                    c.execute("DELETE FROM states WHERE run = ? AND row = ?", (run, beaten))
+            facts.append(c, "tries", {"run": [run], "try": [number], "chunk": [chunk], "start": [0], "pool": ["all"], "chosen_at_frames": [at - frames],
+                                      "frames_at_end": [at], "new_places": [len(finds)], "died": [0], "worker": [0]})
+        facts.update_run(c, run, outcome={"chunk frames": frames, "chunk": chunk})
+
+    def junk_leaves_the_item_list(self):
+        """The run sees the junk byte change outside a pickup: it's no item byte."""
+        with self.c:
+            self.c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, ?, 0)", (self.run, JUNK))
+
+
 def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_path, monkeypatch):
     """discoveries read places as the facts spell them: after a junk byte left the item list, every room found again
     counted as new, and the stall flag and the generation follow that count."""
-    import facts
-    from test_chain_step import JUNK, World, place
     world = World(facts.connect(tmp_path / "facts.sqlite"))  # row 1: room 1, spelled holding the junk byte
     monkeypatch.setattr(run, "connect", lambda: world.c)
     world.junk_leaves_the_item_list()
@@ -303,17 +265,15 @@ def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_
 
 def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, wins_stand, monkeypatch):
     """Every place of the run was read again at each chunk (a minute and a half at gen17's 19M rows), and every row's
-    place for the win at each boundary. Reading only new rows finds what reading them all finds, also after a chain
-    step's rows joined in between and after the item list changed (then every place is spelled anew)."""
-    import facts
+    place for the win at each boundary. Reading only new rows finds what reading them all finds, also after a focused
+    chunk's rows in between and after the item list changed (then every place is spelled anew)."""
     import places
-    from test_chain_step import JUNK, World, place
     world = World(facts.connect(tmp_path / "facts.sqlite"))
     monkeypatch.setattr(run, "connect", lambda: world.c)
     read = []
     monkeypatch.setattr(places, "read", lambda text, items, read_place=places.read: read.append(text) or read_place(text, items))
     kept = run.Discoveries(world.run)
-    chunks = {2: [place(1, 32, (JUNK, 1)), place(7, 0, (JUNK, 1))], 3: [place(8, 0, (JUNK, 1))],  # 3: a chain step's joined rows
+    chunks = {2: [place(1, 32, (JUNK, 1)), place(7, 0, (JUNK, 1))], 3: [place(8, 0, (JUNK, 1))],  # 3: a focused chunk's rows
               4: [place(8, 16, (JUNK, 1)), place(9, 0, (JUNK, 1))], 6: [place(9, 0), place(10, 0)], 8: [place(10, 16), repr(BEATEN)]}
     for chunk, found in chunks.items():
         rows = run.saves_rows(world.run)
@@ -324,7 +284,7 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
         if chunk % 2 == 0:
             del read[:]
             new = kept.new_in(chunk, False)
-            assert len(read) == {2: 4, 4: 3, 6: 9, 8: 2}[chunk], (chunk, read)  # the whole run at first and at 6; at 4 the step's row too
+            assert len(read) == {2: 4, 4: 3, 6: 9, 8: 2}[chunk], (chunk, read)  # the whole run at first and at 6; at 4 the focused chunk's row too
             assert new == run.Discoveries(world.run).new_in(chunk, False), chunk
             assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 
@@ -371,7 +331,7 @@ def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started,
     assert run.run("test-run") is None and len(renders) == 2  # it has its video: nothing to do
 
 
-def test_chunks_and_steps_are_started_with_the_settings_flags():
+def test_chunks_are_started_with_the_settings_flags():
     command = run.go_explore_command({"flags": ["--workers", "2"]}, "test/c01", 1, 7, 0, "--chunk", "2")
     assert command[3:] == ["test/c01", "--seed", "1", "--run-id", "7", "--workers", "2", "--generation", "0", "--chunk", "2",
                            "--facts", str(facts.DATABASE)], command

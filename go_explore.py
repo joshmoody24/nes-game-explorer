@@ -488,7 +488,7 @@ def adopt_anchor(archive, look, origin):
         archive.anchor_log.append(entry)
 
 
-def archive_from_facts(connection, run, settings, emulator, fork=None, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
+def archive_from_facts(connection, run, settings, emulator, fork=None, keep_saves=KEEP_SAVES, hold=None):
     """
     A run's archive rebuilt from its facts (facts.py): its live saves offered again in the order found, their tries and
     children counted from the facts (a save that replaced a beaten one also counts the beaten one's, up to when it
@@ -496,10 +496,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     States stay where they are in the facts, read when explored from.
     fork: the run id of a fork starting from this run's archive (forkbench.py): the saves keep this run's rows.
     hold (--hold): the archive's floors (archive.floors, lineage_floors) are rebuilt over every row's parent, so a
-    retired ancestor doesn't cut a live lineage off its floor.
-    keep_from: rows from this one on keep their state whatever the budget, as do (with hold) acquiring saves: a chain
-    step's fresh seeds and adopted saves are its archive's newest rows, and pruning them at the resume meant to explore
-    them would waste them.
+    retired ancestor doesn't cut a live lineage off its floor. Acquiring saves keep their state whatever the budget.
     Rows other than the live ones are only read as a few numbers each, in arrays by row: most rows are visits a later
     one beat at the same place (gen16's archive: 5.93M rows, 446K places), and whole rows grew a resume ~0.8 GB a step.
     """
@@ -581,7 +578,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     record_rows = Counter({places[i]: int(per_place[i]) for i in np.flatnonzero(per_place).tolist() if is_record(places[i])})
     acquiring = own_acquiring_rows(connection, run) if hold else set()
     kept = trimmed(candidates, [place_of(row) for row in candidates], [generation[row] for row in candidates], [history[row][0] for row in candidates],
-                   [history[row][1] for row in candidates], record_rows, keep_saves, lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
+                   [history[row][1] for row in candidates], record_rows, keep_saves, lambda row: row in acquiring)
     live = [row for k, row in enumerate(candidates) if k in kept]
     live_set = set(live)
 
@@ -660,34 +657,22 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
     return False
 
 
-def added_saves(connection, archive):
-    """The saves rows other processes added to the archive's run since it last wrote (a chain step's seeds, the chain's
-    finds joining the run), in row order."""
-    cursor = connection.cursor()
-    cursor.row_factory = sqlite3.Row
-    return cursor.execute("SELECT * FROM saves WHERE run = ? AND row >= ? ORDER BY row", (archive.run, archive.next_row)).fetchall()
-
-
-def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=None, keep_from=None):
+def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=None):
     """
-    The archive a resume from the facts would rebuild (archive_from_facts), made from the one in memory and the saves
-    others added to its run (added_saves): the live saves trimmed the same way and offered again in row order with
-    their attention history, the added ones after them as the rows a rebuild reads last, every other save known. A
+    The archive a resume from the facts would rebuild (archive_from_facts), made from the one in memory: the live saves
+    trimmed the same way and offered again in row order with their attention history, every other save known. A
     long-lived explorer (go_explore --serve) does this between chunks instead of resuming, which read every row the run
     ever wrote (half of gen16's time). tests/test_serve.py holds the two equal.
     """
     tally = facts.tally(connection, old.run) or old.tally
     # Places spelled with an older item list are projected onto the current one, as a rebuild projects them.
     items = item_list(connection, old.run)
-    hoardings = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (old.run,)))
-    added = [(s, read(s["place"], items)) for s in added_saves(connection, old)]
     folded = {}
     for place, visit in old.folded.items():
         fold(folded, projected(place, items), visit)
     record_rows = Counter()
     for place, count in old.record_rows.items():
         record_rows[projected(place, items)] += count
-    record_rows.update(place for _, place in added if is_record(place))
     # Rooms holding a map place keep their order. One holding only records has no place in it (a rebuild adds those
     # last, as remembered); carried along, it took a map room's place once a byte leaving the item list merged the two.
     mapped = {room_of(place) for place in old.folded if not is_record(place)}
@@ -696,20 +681,14 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
         if room in mapped:
             room_order.pop(projected_room(room, items), None)
             room_order[projected_room(room, items)] = found
-    for s, place in added:
-        if s["replaces"] is None and not is_record(place):
-            activity += 1
-            room_order.pop(room_of(place), None)
-            room_order[room_of(place)] = activity
     candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
-    rows = [old.rows[i] for i in candidates] + [s["row"] for s, _ in added]
+    rows = [old.rows[i] for i in candidates]
     acquiring = own_acquiring_rows(connection, old.run) if hold else set()
-    kept = trimmed(rows, [projected(old.places[i], items) for i in candidates] + [place for _, place in added],
-                   [old.generations[i] for i in candidates] + [s["generation"] for s, _ in added],
-                   [old.times_chosen[i] for i in candidates] + [0] * len(added), [old.children[i] for i in candidates] + [0] * len(added),
-                   record_rows, keep_saves, lambda row: (keep_from is not None and row >= keep_from) or row in acquiring)
+    kept = trimmed(rows, [projected(old.places[i], items) for i in candidates], [old.generations[i] for i in candidates],
+                   [old.times_chosen[i] for i in candidates], [old.children[i] for i in candidates],
+                   record_rows, keep_saves, lambda row: row in acquiring)
     live = [i for k, i in enumerate(candidates) if k in kept]
-    archive = Archive(states=Store(connection), run=old.run, next_row=max([old.next_row] + [s["row"] + 1 for s, _ in added]))
+    archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
     archive.hoarded = old.hoarded
     archive.tally = tally
     for look, origin in facts.anchors(connection, old.run):
@@ -729,22 +708,6 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES, hold=N
         for name in ("times_chosen", "children"):
             getattr(archive, name)[-1] = getattr(old, name)[i]
     archive.floors = {new_index[i]: floor for i, floor in old.floors.items() if i in new_index}
-    index_of = {old.rows[i]: k for i, k in new_index.items()}
-    for k, (s, place) in enumerate(added, len(candidates)):
-        start = archive.paths[index_of[s["route_from"]]] if s["route_from"] in index_of else None
-        path = None if s["tail"] is None else archive.routes.add(ROOT, facts.buttons(connection, old.run, s["row"])) if start is None else archive.routes.add(start, s["tail"])
-        fold(folded, place, (carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], old.hoarded)), hoardings, s["hoarding"]),
-                             archive.routes.length[path] if path is not None else UNKNOWN_PATH_LENGTH))
-        if k not in kept or not offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):
-            continue
-        index_of[s["row"]] = len(archive.places) - 1
-        archive.parents[-1] = index_of.get(s["parent"], -1)
-        for name in ("times_chosen", "children"):  # nobody tried from it yet, whatever it beat
-            getattr(archive, name)[-1] = 0
-        marks = dict(connection.execute("SELECT byte, amount FROM floors WHERE run = ? AND row = ?", (old.run, s["row"])))
-        above = archive.floors.get(archive.parents[-1])
-        if hold and (marks or above):
-            archive.floors[len(archive.places) - 1] = floored(hold, {**(above or {}), **marks})
     archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
     archive.activity = max(archive.activity, activity)
     archive.record_rows, archive.folded, archive.in_play = record_rows, folded, old.in_play
@@ -907,12 +870,11 @@ def parse_arguments(argv=None):
     parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
-    parser.add_argument("--keep-from", type=int, help="on resume from the facts, saves from this row on keep their states whatever --keep-saves says (a chain step's fresh seeds)")
-    parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable): a chain's archive is capped lower")
+    parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
     parser.add_argument("--hold", default="", help="byte=amount,...: a found save holding less of a byte (its memory value) than its "
                         "parent did (in its parent's room) or than amount (elsewhere) isn't kept unless its room is new (kept_holding): the run explores where it "
                         "still holds them (a chain fork carrying a haul)")
-    parser.add_argument("--fork", action="store_true", help="a throwaway fork (chain.py, forkbench.py): small facts, no checkpoints or furthest save")
+    parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
@@ -1049,10 +1011,8 @@ def items_with(inherited, tally, freezes, in_play):
 
 
 def inherited_items(connection, run):
-    """The item bytes the run's list takes from its parent run besides its own evidence. A chain archive's seeds are
-    spelled by the run it explores for, and its finds join that run, so it spells places with that run's items as well
-    as its own: gen17's archive never learned three bytes its run picked up after the archive was made (its own tally
-    never saw two of them rise)."""
+    """The item bytes the run's list takes from its parent run besides its own evidence: a fork resumes its parent's
+    saves, spelled with the parent's items. (Made for chain archives, whose own tally missed bytes their run picked up.)"""
     parent = facts.parent_run(connection, run)
     return () if parent is None else tuple(item_list(connection, parent))
 
@@ -1183,7 +1143,7 @@ def started(args, settings):
     print(f"facts run {run}", flush=True)
     if args.resume:
         load_started = time.perf_counter()
-        archive = archive_from_facts(connection, resumed_run, settings, emulator, keep_saves=args.keep_saves, hold=hold, keep_from=args.keep_from,
+        archive = archive_from_facts(connection, resumed_run, settings, emulator, keep_saves=args.keep_saves, hold=hold,
                                      fork=run if run != resumed_run else None)
         # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
@@ -1212,16 +1172,12 @@ def explore_chunk(explorer, args, run_dir):
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = changed_while_idle(emulator, start)
-    archive.in_play |= facts.outside_pickups(connection, run) or set()  # what a chain archive's run has seen since its last chunk
+    archive.in_play |= facts.outside_pickups(connection, run) or set()
     # The item bytes before the first task: a task without them keys finds as holding what the run started with.
     inherited = inherited_items(connection, run)
     settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play, inherited)
     explorer.chunks += 1
     configure_archive(archive, args)
-    # A served archive was compacted to the facts just before this chunk. The journal numbers on from the facts, so a
-    # row added in between would never reach the archive.
-    late = added_saves(connection, archive) if explorer.chunks > 1 else []
-    assert not late, f"run {run}: row {late[0]['row']} (and {len(late) - 1} more) was added after its archive was compacted, before its chunk {args.chunk} began"
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -1280,7 +1236,7 @@ def explore_chunk(explorer, args, run_dir):
                 **({"doors crossed": doors_crossed, "saves kept past a door": kept_past_doors} if hold else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
 
-    # A fork starts from what its source run acquired (a chain base holds the run's): without it, a fork relearned at
+    # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
     sources = list(dict.fromkeys(r for r in (resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
@@ -1437,22 +1393,21 @@ def explore_chunk(explorer, args, run_dir):
 
 
 def take_order(explorer, argv):
-    """A served chunk (go_explore --serve): argv is its command line. Before it the archive is compacted, taking the
-    saves others added to its run as a resume would (the first chunk's archive was just made)."""
+    """A served chunk (go_explore --serve): argv is its command line. Before it the archive is compacted, as a resume
+    would rebuild it (the first chunk's archive was just made)."""
     args, _ = parse_arguments(argv)
     assert int(args.run_id or args.resume or explorer.run) == explorer.run, f"an order for run {args.run_id or args.resume}, served run {explorer.run}"
     args.fork, args.conventions = False, explorer.conventions
     if explorer.chunks:
         started_at = time.perf_counter()
-        explorer.archive = compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves, explorer.hold, args.keep_from)
+        explorer.archive = compacted(explorer.archive, explorer.connection, explorer.settings, explorer.emulator, args.keep_saves, explorer.hold)
         release_freed_memory()
         print(f"compacted to {len(explorer.archive.places)} saves in {time.perf_counter() - started_at:.1f}s; main process {resident_gigabytes():.2f} GB; "
               f"archive {logged_fingerprint(explorer.archive)}", file=sys.stderr, flush=True)
     run_dir, _ = prepare_run_dir(args, explorer.settings, explorer.connection)
     explore_chunk(explorer, args, run_dir)
-    # Idle until the next order, beside whatever runs meanwhile (the run's other explorer): without what the chunk freed
-    # (its journal, the states it wrote). Not compacted here: the next order's compaction trims the saves once, with
-    # the saves others add meanwhile, as a rebuild from the facts would; trimming here too could keep other saves.
+    # Idle until the next order: without what the chunk freed (its journal, the states it wrote). Not compacted here:
+    # the next order's compaction trims the saves once, as a rebuild from the facts would.
     release_freed_memory()
     print(f"idle: main process {resident_gigabytes():.2f} GB", file=sys.stderr, flush=True)
 

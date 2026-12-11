@@ -1,5 +1,5 @@
 """tools/stop against made-up runs: a supervisor and a run.py that only hold the run's lock and sleep; run.kill_leftovers
-against made-up explorers and chain steps that only sleep."""
+against made-up explorers that only sleep."""
 import os
 import shutil
 import signal
@@ -102,7 +102,7 @@ def test_stop_of_a_run_that_is_not_up_only_clears_its_leftovers(checkout):
 
 
 def test_leftovers_are_stopped_in_this_checkouts_run_only(tmp_path, monkeypatch):
-    """Explorers and chain steps were matched by the run's name alone: a run of the same name in another checkout lost
+    """Explorers were matched by the run's name alone: a run of the same name in another checkout lost
     its own at this one's every stop and every start."""
     import run
     started = []
@@ -123,7 +123,7 @@ def test_leftovers_are_stopped_in_this_checkouts_run_only(tmp_path, monkeypatch)
     def up(pid):
         return Path(f"/proc/{pid}").exists()
     try:
-        programs = (("go_explore.py", "test-run/c01", "--seed", "1"), ("chain.py", "test-run", "1", "3", "test-run/s01", "0"))
+        programs = (("go_explore.py", "test-run/c01", "--seed", "1"), ("go_explore.py", "test-run/f01", "--seed", "2"))
         mine, others = [start("repo", *p) for p in programs], [start("other", *p) for p in programs]
         monkeypatch.setattr(run, "RUNS", (tmp_path / "repo" / "runs").resolve())
         run.kill_leftovers("test-run")
@@ -153,7 +153,7 @@ def test_stop_ends_a_real_supervised_run_and_leaves_nothing_of_it(tmp_path):
     for inputs in ("roms", "cache"):
         (checkout / inputs).symlink_to(repo / inputs)
     (checkout / "settings.json").write_text(json.dumps({"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.15,
-                                                        "focus_share": 0, "flags": ["--workers", "2"], "chain_workers": 2}))
+                                                        "focus_share": 0, "flags": ["--workers", "2"]}))
 
     def of_the_run():
         """{pid: argv} of the processes working in the checkout."""

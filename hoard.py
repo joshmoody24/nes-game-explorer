@@ -64,35 +64,6 @@ def count(tally, parent, child, room):
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def with_small(tally):
-    """Tallies from before small steps were counted (40e3e90) get zeros: count() needs the key."""
-    return None if tally is None else tally | {"small": tally.get("small", np.zeros(len(tally["up"]), np.int64))}
-
-
-def rooms_joined(tallies):
-    away = {}
-    for tally in tallies:
-        for room, mask in tally["away"].items():
-            away[room] = mask if room not in away else away[room] | mask
-    return away
-
-
-COUNTS = ("up", "down", "small", "steps")
-
-
-def merged(run, forks, base):
-    """
-    The run's tally after forks that each started from a copy of base (a chain step's): run plus what each fork
-    counted beyond base, for every count; rooms joined. Taking each count's larger across forks on its own mixed counts
-    of different forks: 16 forks whose byte 4217 (missiles) had a small share of 1.000 each merged to 0.983,
-    under GAME.small_share, and gen13's current missiles left the hoard list for good after its first chain step.
-    """
-    run, base = with_small(run), with_small(base)
-    forks = [with_small(f) for f in forks if f is not None]
-    counts = {k: run[k] + sum(f[k] - base[k] for f in forks) for k in COUNTS}
-    return {"origin": run["origin"], **counts, "away": rooms_joined([run] + forks)}
-
-
 def learn(tally, keep=()):
     """keep_more entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
