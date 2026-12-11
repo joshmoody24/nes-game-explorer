@@ -5703,3 +5703,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   about 3x either way. Planned: ties share a rank, and an extra arm with a random score is the control a learning
   claim needs. (3) The learner only steers archive picks (about 22% of tries), and most tries' "next" is their own
   start, so a fail means "this lever is too weak here", not "the idea is wrong". Stated before reading the results.
+
+- **`--closeness` door race: FAIL, 0 of 12 (Dec 10, ~20:05 MST, thinkpad /tmp/door-strength cl-1-*, branch
+  closeness 93cb541, MARK3.txt fixed before launch).** From the 199-energy, 2-missile save in the Long Beam door room,
+  8 minutes, 4 workers. Long Beam: 0 of 12 (control 0 of 16; the pass needed 4+). Weights each run learned from zero
+  (about 42K tries): energy positive in 12 of 12 (+0.03 to +0.24); missiles negative in 9 of 12 (-0.88 to +0.12).
+  Byte 4225 swings from -181 to +33 (ill-conditioned, as the audit said). Reading: inside one race from this save,
+  missiles never lead to new places, because the door needs 5, Samus has 2, and the new places found are away
+  from the door. So a learner starting from zero can't learn that missiles open doors before it has opened one.
+  gen19's own history, where missiles came out positive, had that experience. Per the audit, a fail here also says
+  the lever is weak (archive picks only), not that the idea is wrong. Not merged.
