@@ -41,28 +41,47 @@ def byte(entry):
     return int(entry.partition(":")[0].partition("&")[0])
 
 
-def bits(b):
-    """An item byte's entries ("byte&bit"), one per bit: each is held (bit) or not (0), so beats, which wants at least
-    as much of every entry, compares item bytes as sets of bits."""
-    return tuple(f"{b}&{1 << k}" for k in range(8))
+COUNTER = 255  # the mask of an item byte listed whole
 
 
-@functools.lru_cache(maxsize=8)
-def _bit_entries(keep_more):
-    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e)
+def item_entries(b, counter=False):
+    """An item byte's entries. A set of bits (Metroid's beams) gets one "byte&bit" per bit, each held (bit) or not (0),
+    so beats, which wants at least as much of every entry, compares item sets as sets. A counter (tanks, missile
+    capacity) is one "byte&255", compared as a number."""
+    return (f"{b}&{COUNTER}",) if counter else tuple(f"{b}&{1 << k}" for k in range(8))
+
+
+def is_counter(tally, b):
+    """Whether the run has seen byte b rise while clearing a bit (1 -> 2): a counter, not a set of bits (16 -> 17 -> 145)."""
+    return tally is not None and tally.get("cleared", np.zeros(len(tally["up"]), np.int64))[int(b)] > 0
+
+
+def item_listing(tally, items):
+    """The entries listing gives the item bytes items (item_entries)."""
+    return tuple(e for b in sorted(items) for e in item_entries(b, is_counter(tally, b)))
 
 
 def items_listed(keep_more):
-    """The item bytes a hoard list lists bit by bit."""
-    return sorted({byte(e) for _, e in _bit_entries(keep_more)})
+    """The item bytes a hoard list lists."""
+    return sorted({byte(e) for _, e in _item_entries(keep_more)})
+
+
+def item_entries_listed(keep_more):
+    """A hoard list's item entries, in list order."""
+    return tuple(e for _, e in _item_entries(keep_more))
+
+
+@functools.lru_cache(maxsize=8)
+def _item_entries(keep_more):
+    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e)
 
 
 _item_sets = {}
 
 
 def items_held(held, keep_more):
-    """The item bits a save holds (its supplies under keep_more), named by their entries."""
-    found = frozenset(e for k, e in _bit_entries(keep_more) if held[k])
+    """The items a save holds (its supplies under keep_more): (entry, value) of its item entries that aren't 0."""
+    found = frozenset((e, held[k]) for k, e in _item_entries(keep_more) if held[k])
     return _item_sets.setdefault(found, found)
 
 
@@ -70,7 +89,7 @@ def new_tally(origin):
     """origin: memory at the run's start. Plain data, so checkpoints load without this module."""
     origin = np.asarray(origin, np.uint8)
     return {"origin": origin.copy(), "up": np.zeros(len(origin), np.int64), "down": np.zeros(len(origin), np.int64),
-            "small": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
+            "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
 
 
 def count(tally, parent, child, room):
@@ -81,6 +100,8 @@ def count(tally, parent, child, room):
         tally["up"] += child > parent
         tally["down"] += child < parent
         tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= GAME.small)
+        tally.setdefault("cleared", np.zeros(len(child), np.int64))  # tallies made before Dec 11 lack it
+        tally["cleared"] += (child > parent) & ((child & parent) != parent)
         tally["steps"] += 1
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
@@ -156,8 +177,9 @@ def held(keep_more, blob):
 
 def listing(tally, freezes, items=()):
     """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items), those bit by bit."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items)) for e in (bits(b) if int(b) in items else (b,)))
+    (items, see item_entries)."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items))
+                    for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 
 def seen_dropping(tally):

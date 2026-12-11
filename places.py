@@ -6,7 +6,7 @@ save      a game state plus the buttons that reached it from the start state
 place     where a save is, not what it holds: saves at the same place compete (explorers.beats)
 room      a place's coarse part (see room_of): a record's room, else the place's first three fields
 supplies  what a save holds (see explorers.supplies): spendable things (missiles, energy), and its items bit by bit
-          (hoard.bits). Of two saves at one place, the one holding at least as much of everything is kept
+          (hoard.item_entries). Of two saves at one place, the one holding at least as much of everything is kept
 new       a save at a place not yet seen holding its item set: a new item makes the whole map new again
           (go_explore.Archive.offer)
 measure   a memory byte watched in one room: (room, byte)

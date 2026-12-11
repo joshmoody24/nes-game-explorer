@@ -857,8 +857,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
     keep_more = hoard.listing(archive.tally, freezes, items)
-    if items != hoard.items_listed(archive.hoarded):
-        print(f"item bytes: {items or 'none'}", file=sys.stderr, flush=True)
+    if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoarded):
+        print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
@@ -1077,8 +1077,9 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     journal.outside(outside, frames)
                     in_play |= outside
-                if (confirmed or outside) and items_with(inherited, archive.tally, freezes, in_play) != hoard.items_listed(archive.hoarded):
-                    learned_at = -math.inf  # a new item byte counts at once
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
+                                               != hoard.item_entries_listed(archive.hoarded)):
+                    learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
                 choice.tried(worker_index, segment.start, new_places, segment.died, pool)
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, len(new_places), segment.died)
