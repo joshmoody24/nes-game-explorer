@@ -20,7 +20,7 @@ class Journal:
         """fork=True: a fork's journal (forkbench.py), small because the fork is thrown away: its tries,
         acquisitions, tally, the anchors it adopted (not those it resumed) and its own saves, with no states, labels or
         retirements. adopt=False: the saves already
-        in the archive aren't noted here (import_runs.py notes them itself; a fork's resumed saves are its source run's, see facts.py)."""
+        in the archive aren't noted here (a fork's resumed saves are its source run's, see facts.py)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
         self.fork = fork
         query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
@@ -87,7 +87,7 @@ class Journal:
         self.rows["outside_pickups"] += [(self.run, int(b), self.frames(frames)) for b in sorted(changed)]
 
     def acquired(self, row, byte, value, frames):
-        self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames), None, None))  # counts, ammo: no longer judged
+        self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))
 
     def _route(self, i):
         """(route_from, tail): save i's route is the route of the save at facts row route_from (NULL: the start) plus

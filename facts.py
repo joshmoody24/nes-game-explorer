@@ -31,12 +31,8 @@ anchors       looks adopted as room anchors (explorers.recognise), in order; ori
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
-              exactly that value (row) and the run's frames then. counts and ammo: judged by the run's chain (chain.py,
-              removed Dec 10); no longer written.
-chain_steps   one per step of the run's chain (chain.py, removed Dec 10); no longer written.
-chain_reached chain-v3's: the places its forks' holders reached, with the haul bytes they held; no longer written.
+              exactly that value (row) and the run's frames then.
 chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
-floors        a lineage floor set on a save under go_explore --hold (removed Dec 10); no longer written.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
@@ -84,16 +80,11 @@ TABLES = {
     "learners": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "learner": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
-                     "at_frames": "INTEGER", "counts": "INTEGER", "ammo": "INTEGER"},
-    "chain_reached": {"run": "INTEGER", "haul": "TEXT", "place": "TEXT"},
+                     "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT"},
-    "floors": {"run": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "amount": "REAL"},
-    "chain_steps": {"run": "INTEGER", "chunk": "INTEGER", "step": "INTEGER", "forks": "TEXT",
-                    "heads": "TEXT", "new_places": "INTEGER", "frames_at_end": "INTEGER", "quiet": "TEXT", "pickups": "TEXT",
-                    "new_rooms": "INTEGER"},
 }
-KEYS = {"chain_reached": "run, haul, place", "chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
+KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
         "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte"}
 INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
 

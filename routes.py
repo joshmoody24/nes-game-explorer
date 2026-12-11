@@ -65,15 +65,3 @@ class Routes:
         kept = Routes([renumbered[self.parent[o]] if self.parent[o] != ROOT else ROOT for o in order],
                       [self.tail[o] for o in order], [self.length[o] for o in order])
         return kept, renumbered
-
-    @classmethod
-    def from_data(cls, saved):
-        return cls(saved.get("route_parent", []), saved.get("route_tail", []), saved.get("route_length", []))
-
-
-def visit_buttons(saved, index):
-    """The buttons to a saved archive's visit, for either checkpoint format."""
-    route = saved["paths"][index]
-    if route is None or "route_tail" not in saved:
-        return route
-    return Routes.from_data(saved).buttons(route)

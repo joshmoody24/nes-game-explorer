@@ -96,7 +96,6 @@ class Archive:
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
     records_per_measure: list = field(default_factory=list)  # per measure: records it has set
-    records_total: int = 0  # sum of records_per_measure
     look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
     look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
@@ -172,7 +171,6 @@ class Archive:
             self.records_per_measure.append(0)
         if number >= 0 and inherited is None:
             self.records_per_measure[number] += 1
-            self.records_total += 1
         self.measure_of.append(number)
         # A room is active when a new map place is found there. Records counted too (those of clearly moving
         # measures): with generic places they come every few steps everywhere, so "latest finds" was close to random
