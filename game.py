@@ -52,7 +52,6 @@ class GameProfile:
     small_share: float  # a spendable's changes are nearly all small steps
     min_rooms: int  # rooms whose saves hold the byte away from its start value
     ammo_companion: Callable  # (freeze {byte: value}, byte, gained-and-never-dropping mask) -> whether the pickup gave byte as ammo
-    log_entries: int  # entries pickups append behind a byte before it is a pickup log's pointer (hoard.pickup_log)
 
     # Search and chains (go_explore.py, chain.py)
     frontier_rooms: int  # rooms with the latest finds the furthest save is picked from

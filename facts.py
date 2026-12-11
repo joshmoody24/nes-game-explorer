@@ -177,29 +177,8 @@ def update_run(connection, run, **fields):
 
 def new_arm(connection, purpose, name, parent_run, flags, **fields):
     """A runs row for an arm of a race or bench: a run that goes on from parent_run's saves under go_explore flags of
-    its own, noted in its settings so its places are spelled by them (spelling) and not as its parent's."""
+    its own, noted in its settings."""
     return new_run(connection, purpose, name=name, parent_run=parent_run, settings={"flags": list(flags)}, **{"start_kind": "run", **fields})
-
-
-SPELLING = ("--possessions", "--doubling")  # temporary go_explore switches that say how a run's places are spelled (go_explore.items_with)
-
-
-def spelling(connection, run):
-    """The SPELLING switches the run was started with. Fixed when the run starts, in its settings' "flags": the
-    go_explore flags of run.py's settings, of an arm (new_arm), or of go_explore for a run it makes itself. A run made
-    without flags that has a parent holds that run's places and spells them its way: a chain's archive, a fork-bench
-    snapshot, whatever its explorer's own arguments were (noted in its settings at its first start, they carry
-    settings.json's flags of that day). Everything that reads the run's places asks here, so none can read them another
-    way; settings.json changed later changes nothing (run.py says so: spelling_warning)."""
-    row = run_row(connection, run)
-    if row is None:
-        return []
-    settings = json.loads(row["settings"] or "{}")
-    if "flags" in settings:
-        return [flag for flag in SPELLING if flag in settings["flags"]]
-    if row["parent_run"] is not None:
-        return spelling(connection, row["parent_run"])
-    return [flag for flag in SPELLING if settings.get(flag.removeprefix("--"))]  # from before flags were noted: go_explore's arguments
 
 
 def run_row(connection, run):

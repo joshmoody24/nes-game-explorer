@@ -32,7 +32,7 @@ import sqlite3
 import sys
 import time
 
-from collections import Counter, deque, namedtuple
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1075,8 +1075,6 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
         else:
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
-    parser.add_argument("--possessions", action="store_true", help="temporary: item sets hold possessions only (hoard.possessions): the game's pickup log leaves the item list")
-    parser.add_argument("--doubling", action="store_true", help="temporary, with --possessions: a counter splits the map only when it doubles (places.owned)")
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
@@ -1184,54 +1182,20 @@ def spelled(place, memory, settings):
     return with_item_set(place, item_part(memory, settings)[0])
 
 
-def spelling_flags(args):
-    """The spelling switches of go_explore's arguments, as the settings of a run it makes note them (facts.spelling)."""
-    return [flag for flag in facts.SPELLING if getattr(args, flag.removeprefix("--"))]
-
-
-def spelling_refusal(connection, run, args):
-    """Why an explorer with these arguments mustn't explore the run (None: it may): its spelling switches aren't the
-    run's. The run's facts decide how its places are read, so the explorer's own were ignored without a word: a race
-    arm made with a parent and no flags raced spelled as its seeds."""
-    mine, started = spelling_flags(args), facts.spelling(connection, run)
-    if mine != started:
-        return (f"run {run} spells its places with {' '.join(started) or 'no spelling switch'} (its facts: facts.spelling) and this "
-                f"explorer was started with {' '.join(mine) or 'none'}: places spelled two ways never meet. Start it with the run's "
-                f"switches, or make the run's row with them (facts.new_arm)")
-
-# What a run's item list takes from its facts besides its own tally and pickups: its parent run's item list (a step of
-# None: the parent counts another way, so the run's own evidence says), its parents' pickup freezes, and whether it was
-# started with --possessions and --doubling (facts.spelling).
-Inherited = namedtuple("Inherited", "items freezes possessions doubling", defaults=({}, (), False, False))
-
-
 def items_with(inherited, tally, freezes, in_play):
     """A run's item list, {byte: counter step or 0}, ascending: its own item bytes (hoard.item_bytes) and those inherited
-    from its parent run (inherited_items); with --possessions, of those only what says what a save owns
-    (hoard.possessions), and only with --doubling do counters get their step. A byte of the parent's list counts as it
-    does there: a chain archive that saw a counter's second pickup first would file a save with room for 15 missiles
-    under 10 in a run that still tells them apart. Not so for a fork started with other switches than its snapshot."""
+    from its parent run (inherited_items)."""
     own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
-    listed = sorted(set(own) | set(inherited.items))
-    if tally is None or not inherited.possessions:
-        return dict.fromkeys(listed, 0)
-    owned = hoard.possessions(listed, [*freezes, *inherited.freezes], tally["origin"], inherited.doubling)
-    return {b: step if inherited.items.get(b) is None else inherited.items[b] for b, step in owned.items()}
+    return dict.fromkeys(sorted(set(own) | set(inherited)), 0)
 
 
 def inherited_items(connection, run):
-    """What the run's item list takes from its facts besides its own evidence (Inherited). A chain archive's seeds are
+    """The item bytes the run's list takes from its parent run besides its own evidence. A chain archive's seeds are
     spelled by the run it explores for, and its finds join that run, so it spells places with that run's items as well
     as its own: gen17's archive never learned three bytes its run picked up after the archive was made (its own tally
     never saw two of them rise)."""
-    started = facts.spelling(connection, run)
-    parent, switches = facts.parent_run(connection, run), [flag in started for flag in facts.SPELLING]
-    if parent is None:
-        return Inherited({}, (), *switches)
-    above = inherited_items(connection, parent)
-    items = item_list(connection, parent)
-    return Inherited(items if switches == [above.possessions, above.doubling] else dict.fromkeys(items),
-                     acquisition_freezes(connection, parent) + list(above.freezes), *switches)
+    parent = facts.parent_run(connection, run)
+    return () if parent is None else tuple(item_list(connection, parent))
 
 
 def item_list(connection, run):
@@ -1278,7 +1242,7 @@ def relearn_items(archive, settings, explorers, freezes, in_play, inherited):
     return dataclasses.replace(settings, item_bytes=item_bytes)
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=(), inherited=Inherited()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), pinned=(), in_play=(), inherited=()):
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
@@ -1352,12 +1316,9 @@ def started(args, settings):
     if args.run_id is None:
         kind, detail = start_of(args)
         run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name,
-                            settings=config | {"flags": spelling_flags(args)}, start_kind=kind, start_detail=detail)
+                            settings=config, start_kind=kind, start_detail=detail)
     else:
         run = args.run_id
-        if refusal := spelling_refusal(connection, run, args):
-            raise SystemExit(refusal)
-        # No "flags": a run made for this explorer has its spelling switches already, its own or its parent's.
         with connection:
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
     print(f"facts run {run}", flush=True)

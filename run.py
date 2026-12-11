@@ -107,11 +107,9 @@ def pin_code(name, ref):
 def go_explore_command(settings, folder, seed, run_id, generation, *extra):
     """go_explore for a chunk, a chain fork (chain.py) or a bench fork (forkbench.py): the flags, start state, fading
     of settings (beating the game stops it and leaves goal.steps in its folder), then extra (a flag given again there
-    wins). The flags' spelling switches are those the run started with, whatever settings say now (spelling_warning):
-    go_explore refuses a run started with others. Last, the facts file those were read from: the explorer's too."""
+    wins). Last, the facts file those were read from: the explorer's too."""
     import facts
-    flags = [f for f in settings["flags"] if f not in facts.SPELLING] + facts.spelling(connect(), run_id)
-    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + flags
+    command = [sys.executable, "-u", "go_explore.py", folder, "--seed", str(seed), "--run-id", str(run_id)] + settings["flags"]
     if settings.get("start_state"):
         command += ["--start-state", settings["start_state"]]
     if settings.get("fade_power"):
@@ -258,18 +256,6 @@ def facts_run(name, state, state_path):
             run_id = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file", start_detail=settings["start_state"])
         noted(state, state_path, run_id=run_id)
     return state["run_id"]
-
-
-def spelling_warning(started, settings):
-    """A loud line when settings' go_explore flags turn a place-spelling switch on or off against those the run started
-    with (facts.spelling), or None. Every place the run holds is spelled by them, so they are fixed at its start: the
-    run goes on as it started."""
-    import facts
-    changed = [flag for flag in facts.SPELLING if (flag in settings.get("flags", ())) != (flag in started)]
-    if changed:
-        return (f"WARNING: settings.json's flags differ from the run's start in {', '.join(changed)}. The run started with "
-                f"{', '.join(started) or 'neither'} and its places are spelled that way: "
-                f"the change is IGNORED. Start a new run to change it.")
 
 
 def older_folders(folder, number):
@@ -445,7 +431,6 @@ def noted_code(run_id, chunk, sha):
 
 
 def run(name):
-    import facts
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {"generation": 0}
     run_id = facts_run(name, state, state_path)
@@ -466,13 +451,10 @@ def run(name):
               f"remove \"tight\" from that file", flush=True)
     stepped_beside = None  # the chain step slot this process last ran beside a chunk
     watch.start()
-    spelled = facts.spelling(connect(), run_id)
     discoveries = Discoveries(run_id)
     while True:
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         settings = settings_of(name)
-        if warning := spelling_warning(spelled, settings):
-            print(warning, flush=True)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk and step
         code = pin_code(name, settings.get("code", "HEAD"))
         sha = pinned(code, settings, state, state_path)

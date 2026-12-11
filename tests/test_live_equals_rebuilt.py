@@ -4,12 +4,10 @@ The general rule behind tests/test_serve.py: whatever happened to a run, the arc
 finds change the item list (a pickup; a byte seen changing outside one) and the hoard list, saves another process joins
 (at a new place, at a live save's, at a place only known, under an older hoard list), kills mid-chunk and restarts,
 under a budget of states small enough to trim (with room for every save no place was only known, and the joins there
-checked nothing). With --possessions the made-up game also keeps a pickup log, which leaves the item list while its
-places are live, and its item bytes count up, so they turn into counters.
+checked nothing).
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
-import ast
 import shutil
 from types import SimpleNamespace
 
@@ -23,14 +21,12 @@ import states
 from explorers import Settings, item_part, supplies
 from progress import Progress
 from routes import ROOT
-from places import is_record, items_of, read, room_of, with_items
+from places import is_record, read, room_of
 from test_facts import same_rows, same_saves
 from test_serve import join
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTE = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), 300
-LOG_POINTER = 400  # with --possessions: each pickup writes which byte it raised in the next slot after this byte
-LOG_BYTES = range(LOG_POINTER, LOG_POINTER + 256)
 NAME, KEEP = "test-live-equals-rebuilt", "60"
 SEEDS, STEPS = range(20), 12
 JOINS = ("a new place", "a live save's place", "a known place", "an older hoard list")
@@ -73,9 +69,8 @@ class Script:
     """One seed's random choices, and the hoard list its run learns (hoard.listing, made up)."""
     width, height, supply_bytes, listed_at_start, pickup_chance = 12, 3, SUPPLY_BYTES, 2, 0.1
 
-    def __init__(self, seed, possessions=False, doubling=False):
-        self.seed, self.rng, self.possessions = seed, np.random.default_rng(seed), possessions
-        self.flags = [*(["--possessions"] if possessions else []), *(["--doubling"] if doubling else [])]
+    def __init__(self, seed):
+        self.seed, self.rng = seed, np.random.default_rng(seed)
         self.hoard_list = ",".join(map(str, self.supply_bytes[:self.listed_at_start]))
         self.tries_until_kill = None
 
@@ -101,11 +96,6 @@ class Script:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
-                if self.possessions:
-                    memory[LOG_POINTER] += 1
-                    slot = LOG_POINTER + int(memory[LOG_POINTER])
-                    memory[slot] = b - ITEM_BYTES[0] + 1
-                    acquired += [(LOG_POINTER, int(memory[LOG_POINTER])), (slot, int(memory[slot]))]
             items = item_part(memory, settings)
             place = (("record", ("room", int(x) // 4, 0) + items, RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
                      ("scroll", int(x) // 4, 0, int(x), int(y)) + items)
@@ -189,15 +179,15 @@ def restarted(connection, settings, game, start):
 def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
-    listed = {*ITEM_BYTES, *LOG_BYTES} if script.possessions else set(ITEM_BYTES)
+    listed = set(ITEM_BYTES)
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(hoard, "listing", lambda tally, freezes, pinned=(): script.hoard_list)
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
-    facts.new_run(connection, "live equals rebuilt", settings={"flags": script.flags})
+    facts.new_run(connection, "live equals rebuilt")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", str(segments), "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", keep, "--facts", str(database), *script.flags]
+                           "--keep-saves", keep, "--facts", str(database)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = go_explore.Archive(states=states.Store(connection), run=1)
@@ -213,9 +203,9 @@ def ended(connection):
     shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
 
 
-def played(seed, database, monkeypatch, visits, possessions=False, doubling=False):
+def played(seed, database, monkeypatch, visits):
     """One seed's sequence; after each chunk, and each join beside a live explorer, the served archive must be the one the facts rebuild. Returns its steps."""
-    script = Script(seed, possessions, doubling)
+    script = Script(seed)
     explorer, connection, order = begun(script, database, monkeypatch)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
@@ -262,21 +252,12 @@ def played(seed, database, monkeypatch, visits, possessions=False, doubling=Fals
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
     else:
-        if possessions:
-            left_and_counters[seed, doubling] = left_and_counted(connection)
         return steps
     finally:
         ended(connection)
 
 
-def left_and_counted(connection):
-    """(the log bytes that left the item list though places were spelled with them, the item list's counters)."""
-    freezes, origin = go_explore.acquisition_freezes(connection, 1), facts.tally(connection, 1)["origin"]
-    spelled = {b for (text,) in connection.execute("SELECT DISTINCT place FROM saves WHERE run = 1") for b, _ in (items_of(with_items(ast.literal_eval(text))) or ())[1:]}
-    return hoard.pickup_log(freezes, origin) & spelled, {b for b, step in go_explore.item_list(connection, 1).items() if step}
-
-
-played_steps, left_and_counters = {}, {}
+played_steps = {}
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -290,21 +271,6 @@ def test_the_seeds_make_every_kind_of_join():
         pytest.skip("needs every seed of the test above")
     seeds_making = {kind: sum(any(step == f"join ({kind})" for step in steps) for steps in played_steps.values()) for kind in JOINS}
     assert min(seeds_making.values()) >= SEEDS_PER_JOIN, f"seeds making each join, of {len(SEEDS)}: {seeds_making}"
-
-
-@pytest.mark.parametrize("doubling", [False, True])
-@pytest.mark.parametrize("seed", SEEDS)
-def test_the_served_archive_is_the_one_the_facts_rebuild_with_possessions(seed, doubling, tmp_path, monkeypatch):
-    played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False, possessions=True, doubling=doubling)
-
-
-def test_the_seeds_make_logs_that_leave_and_counters_only_with_doubling():
-    if set(left_and_counters) != {(seed, doubling) for seed in SEEDS for doubling in (False, True)}:
-        pytest.skip("needs every seed of the test above")
-    for doubling in (False, True):
-        left, counters = (sum(bool(found[k]) for (_, d), found in left_and_counters.items() if d == doubling) for k in (0, 1))
-        assert left >= len(SEEDS) // 2, f"doubling {doubling}: a log left the item list after places were spelled with it in {left} of {len(SEEDS)} seeds"
-        assert counters >= len(SEEDS) // 2 if doubling else not counters, f"doubling {doubling}: a counter in {counters} of {len(SEEDS)} seeds"
 
 
 @pytest.mark.parametrize("seed", SEEDS)

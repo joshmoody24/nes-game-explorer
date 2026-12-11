@@ -329,16 +329,6 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
             assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 
 
-def test_a_settings_file_that_changes_how_places_are_spelled_is_refused_out_loud():
-    """--possessions and --doubling are fixed when a run starts (its facts: facts.spelling): every place the run
-    holds is spelled by them. Added to settings.json later they did nothing, and nothing said so."""
-    started = ["--possessions"]
-    assert run.spelling_warning(started, {"flags": ["--workers", "2", "--possessions"]}) is None
-    for flags, named in ((["--possessions", "--doubling"], "--doubling"), ([], "--possessions"), (["--doubling"], "--possessions, --doubling")):
-        warning = run.spelling_warning(started, {"flags": flags})
-        assert warning.startswith("WARNING") and named in warning and "started" in warning, warning
-
-
 def test_a_stall_is_two_declines_in_a_row_or_a_chunk_that_found_nothing():
     """Any chunk finding fewer than the one before was a stall: with counts of 60-120K that is mostly noise, and each
     one moved the run a generation on. found: the counts since the last stall, oldest first."""
@@ -381,16 +371,7 @@ def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started,
     assert run.run("test-run") is None and len(renders) == 2  # it has its video: nothing to do
 
 
-def test_chunks_and_steps_are_started_with_the_switches_their_run_started_with(tmp_path, monkeypatch):
-    """settings.json's flags changed after the start are IGNORED (spelling_warning): the chunk's command carries the
-    run's own switches, or its explorer would refuse the run (go_explore.spelling_refusal) and the run never go on."""
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    monkeypatch.setattr(run, "connect", lambda: connection)
-    started = facts.new_run(connection, "started with possessions", settings={"flags": ["--possessions"]})
-    archive = facts.new_run(connection, "its chain archive", parent_run=started)
-    plain = facts.new_run(connection, "started without", settings={"flags": []})
-    later = {"flags": ["--workers", "2", "--doubling"]}
-    for run_id, flags in ((started, ["--workers", "2", "--possessions"]), (archive, ["--workers", "2", "--possessions"]), (plain, ["--workers", "2"])):
-        command = run.go_explore_command(later, "test/c01", 1, run_id, 0, "--chunk", "2")
-        assert command[3:] == ["test/c01", "--seed", "1", "--run-id", str(run_id), *flags, "--generation", "0", "--chunk", "2",
-                               "--facts", str(facts.DATABASE)], command  # the file run.py read the switches from
+def test_chunks_and_steps_are_started_with_the_settings_flags():
+    command = run.go_explore_command({"flags": ["--workers", "2"]}, "test/c01", 1, 7, 0, "--chunk", "2")
+    assert command[3:] == ["test/c01", "--seed", "1", "--run-id", "7", "--workers", "2", "--generation", "0", "--chunk", "2",
+                           "--facts", str(facts.DATABASE)], command

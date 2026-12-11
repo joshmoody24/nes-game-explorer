@@ -403,7 +403,7 @@ def test_a_step_resumes_one_archive_holding_the_haul_and_merges_new_rooms_back(m
     assert c.execute("SELECT count(*) FROM labels WHERE run = ? AND row = 0", (summary["archive"],)).fetchone() == (1,)  # the seed's
     archive = summary["archive"]
     noted = [json.loads(c.execute("SELECT settings FROM runs WHERE id = ?", (r,)).fetchone()[0]) for r in (run, archive)]
-    assert noted[0]["flags"] == [] and noted[1]["workers"] == 2 and "flags" not in noted[1]  # the archive spells as its run: facts.spelling
+    assert noted[1]["workers"] == 2
     joined = c.execute("SELECT row FROM saves WHERE run = ? AND row > ?", (run, last)).fetchall()
     assert len(joined) == summary["joined the run"]
     buttons = actions(True)

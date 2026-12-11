@@ -51,7 +51,7 @@ def with_item_set(place, items):
 
 
 def owned(value, step):
-    """An item byte's value as places spell it. A counter (step: what one pickup adds, hoard.counter_step; 0: not one)
+    """An item byte's value as places spell it. A counter (step: what one pickup adds; 0: not one)
     splits the map only when it doubles: room for 5, 10, 20 and 40 missiles are four maps, and 15 is 10's."""
     return value if not step or value < step else step << (value // step).bit_length() - 1
 
