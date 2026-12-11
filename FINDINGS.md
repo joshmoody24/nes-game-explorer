@@ -5813,3 +5813,26 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   seen.jsonl, bit_flips.npz). The profile loses progress_key, walls and frontier_rooms. refcheck unchanged; suite
   143 passed. Python outside tests: 6,247 lines (from about 19,500). Next: Strength as its own module, entering
   every pick through choice.weights.
+
+- **Reorganization, Phase B step 4: learned strength in the one choice rule, at the Long Beam door: FAIL (Dec 11,
+  ~04:00 MST; `core` ac56d32; unit /tmp/b4race, MARK.txt fixed before launch).**
+  - Setup: bed = gen19's save at the Long Beam door room (199 energy, 2 missiles; the door needs 5). 4 workers,
+    8 minutes, 12 seeds per arm. S = strength starting from gen19's learner (missiles +8.6, energy +49, learns on);
+    R = a fixed random strength through the same within-place reweighting; P = plain.
+  - Mark: S gets the Long Beam in 4+ of 12 and beats R with one-sided Fisher p < 0.05.
+  - Result: S 1/12, R 1/12, P 1/12 (p = 0.76). FAIL.
+  - Autopsy (read-only, /tmp/b4race/autopsy.py and within.py):
+    1. **The weights never moved.** The seed carried 3.1M tries and each run added about 106K, so all 12 S runs
+       ended with almost the same weights (energy 263: 48.5-49.4, missiles 8.3-8.6). "Learns on" did nothing in
+       8 minutes.
+    2. **Strength did not steer tries toward missiles.** Share of all tries started from a save holding 5+
+       missiles: S 1.1%, R 1.7%, P 1.0% (mean of 12). Every run had such saves (max 5-11 missiles), mostly early.
+    3. **Within a place it helps a little.** At places holding a 5+ missile save, the share of later tries there
+       that started from one: S median 55%, R 48%, P 42%. But those places got only a few hundred to a few
+       thousand of each run's ~106K tries.
+  - Reading: strength reorders saves inside a place, but which place gets tried is untouched. Missile-rich saves
+    sit at places the search rarely visits, so the reordering barely matters. Energy's weight is about 6x
+    missiles' per byte, so inside a place strength mostly sorts by energy.
+  - Not changed. Open question for Josh: should strength also decide which place to try (a save 2/3 of the way to
+    the frontier holding more beats a weak one at the frontier), and should the carried learner be scaled down so
+    a run's own tries can move it?
