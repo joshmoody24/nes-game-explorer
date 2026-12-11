@@ -98,7 +98,7 @@ class Script:
         return SimpleNamespace(
             start=task.start, found=found, progress=Progress(), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
-            acquired=acquired, kraid_low=None, kraid_killed=False, door_steps=None, drop_steps=None,
+            acquired=acquired, kraid_low=None, kraid_killed=False,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None, item_bytes=task.item_bytes)
 
 
@@ -168,7 +168,7 @@ def compare(explorer, connection, visits):
 def restarted(connection, settings, game, start):
     """The run's explorer as a new process starts it: its archive rebuilt from the facts."""
     archive = go_explore.archive_from_facts(connection, 1, settings, game, keep_saves=int(KEEP))
-    return go_explore.Explorer(connection, game, settings, 1, 1, start, {}, archive)
+    return go_explore.Explorer(connection, game, settings, 1, 1, start, archive)
 
 
 def begun(script, database, monkeypatch, segments=40, keep=KEEP):
@@ -176,7 +176,7 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     game = Game()
     listed = set(ITEM_BYTES)
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
-    monkeypatch.setattr(hoard, "listing", lambda tally, freezes, pinned=(): script.hoard_list)
+    monkeypatch.setattr(hoard, "listing", lambda tally, freezes: script.hoard_list)
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
     facts.new_run(connection, "live equals rebuilt")
@@ -189,7 +189,7 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     archive.hoarded = settings.keep_more
     archive.tally = hoard.new_tally(game.memory(start))
     archive.offer(("scroll", 0, 0, 0, 0) + item_part(game.memory(start), settings), start, supplies(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
-    return go_explore.Explorer(connection, game, settings, 1, None, start, {}, archive), connection, order
+    return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 
 def ended(connection):

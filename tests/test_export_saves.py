@@ -4,8 +4,7 @@ import facts
 from checks import export_saves
 
 
-def test_an_export_keeps_its_rows_floors_and_fails_on_an_empty_cell(tmp_path, monkeypatch):
-    """Exported saves lose their parents: a --hold resume from them would hold them to the full hold."""
+def test_an_export_keeps_its_rows_and_fails_on_an_empty_cell(tmp_path, monkeypatch):
     src = facts.connect(tmp_path / "src.sqlite")
     run = facts.new_run(src, "a run", name="run")
     blob = lambda missiles: np.array([missiles], "<f8").tobytes()
@@ -14,7 +13,6 @@ def test_an_export_keeps_its_rows_floors_and_fails_on_an_empty_cell(tmp_path, mo
         facts.append(src, "saves", {"run": [run] * 3, "row": [0, 1, 2], "parent": [None, 0, 1], "hoarding": [0] * 3, "tail": [b"\x01"] * 3,
                                     "route_from": [None, 0, 1], "supplies": [blob(5), blob(0), blob(0)], "place": ["('scroll', 1, 0, 1, 0)"] * 3})
         src.executemany("INSERT INTO labels (run, row, area, map_y, map_x) VALUES (?, ?, 2, 29, 8)", [(run, r) for r in range(3)])
-        src.execute("INSERT INTO floors (run, row, byte, amount) VALUES (?, 1, 4217, 0)", (run,))  # spent past a door
     out = tmp_path / "out.sqlite"
     monkeypatch.setattr("sys.argv", ["export_saves", str(tmp_path / "src.sqlite"), str(out), str(run), "--all", "2,29,8", "--rich", "2,29,9"])
     try:
@@ -24,4 +22,4 @@ def test_an_export_keeps_its_rows_floors_and_fails_on_an_empty_cell(tmp_path, mo
         assert "cell (2, 29, 9)" in str(stop)
     dst = facts.connect(out)
     new = dst.execute("SELECT max(run) FROM saves").fetchone()[0]
-    assert dst.execute("SELECT row, byte, amount FROM floors WHERE run = ? ORDER BY row", (new,)).fetchall() == [(1, 4217, 0.0), (2, 4217, 0.0)]
+    assert dst.execute("SELECT row, place FROM saves WHERE run = ? ORDER BY row", (new,)).fetchall() == [(k, "('scroll', 1, 0, 1, 0)") for k in range(3)]

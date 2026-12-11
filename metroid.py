@@ -126,9 +126,6 @@ PROFILE = GameProfile(
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,
     settle_steps=3,  # Metroid's room loads
-    door_probe_after=64,  # Metroid's door scrolls; play scrolls too
-    # 4 cost the archive 11% of its frames; 1 missed gen16's red door (first past it at 15.2M frames, none in 28M on a second seed); 2: first past at 2.0M
-    door_probe_steps=2,
     idle_steps=30,  # a Metroid game over idled at once
     clock_frames=80_000,  # the play clock's low byte ($687D) ticks every 256 frames: this long, it wraps and the byte above it changes
     quiet_changes=24,  # Metroid's freezes vs play

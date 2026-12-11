@@ -36,8 +36,7 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
 chain_steps   one per step of the run's chain (chain.py, removed Dec 10); no longer written.
 chain_reached chain-v3's: the places its forks' holders reached, with the haul bytes they held; no longer written.
 chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
-floors        a lineage floor set on a save of a chain's archive (go_explore --hold): what a seed held of the haul when it
-              joined, or what a save held of a new ammo byte when the haul changed; passed down to the saves below it.
+floors        a lineage floor set on a save under go_explore --hold (removed Dec 10); no longer written.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.

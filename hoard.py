@@ -24,19 +24,9 @@ def entries(keep_more):
     return [e for e in keep_more.split(",") if e and e != "none"]
 
 
-def parse_hold(text):
-    """{byte (int): amount} of a --hold text ("4217=5,4219=1")."""
-    return {int(b): float(amount) for b, _, amount in (item.partition("=") for item in text.split(",") if item)}
-
-
 def scale_list(keep_more):
     """Each entry's scale, in list order (duplicates kept): how supplies line up with a hoard list."""
     return [float(scale or 1) for _, _, scale in (e.partition(":") for e in entries(keep_more))]
-
-
-def scales(keep_more):
-    """{byte (int): scale} of a hoard list's entries, in list order: a supplies value times its scale is the byte's memory value."""
-    return {int(b): float(scale or 1) for b, _, scale in (e.partition(":") for e in entries(keep_more))}
 
 
 def listed(keep_more):
@@ -132,10 +122,9 @@ def held(keep_more, blob):
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
-def listing(tally, freezes, pinned=()):
-    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and pinned (ints: a
-    chain archive's haul, which its own tally may stop finding ammo)."""
-    return ",".join(learn(tally, acquired(tally, freezes) | set(pinned)))
+def listing(tally, freezes):
+    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired)."""
+    return ",".join(learn(tally, acquired(tally, freezes)))
 
 
 def seen_dropping(tally):

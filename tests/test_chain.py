@@ -1,8 +1,6 @@
 """Pieces once tested beside the in-run chain (chain.py, removed Dec 10): acquisitions, hoarding, item sets, the goal, run.py's guards."""
 import json
-import os
 import pickle
-import shutil
 import subprocess
 import zlib
 
@@ -12,7 +10,6 @@ import pytest
 import go_explore
 import facts
 import hoard
-import states
 
 
 def test_a_haul_is_the_ammo_pickups_gave():
@@ -129,88 +126,11 @@ def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
     assert run_py.leftovers("gen14", processes) == [11, 13]
 
 
-def test_a_fork_holding_a_haul_keeps_only_saves_still_holding_it():
-    """gen15: forks' saves spent their missiles crossing (14,9) -> (14,10), and every later try started from spent ones."""
-    import go_explore
-    memory = np.zeros(4300, np.uint8)
-    memory[4217] = 5
-    assert go_explore.holds(memory, {4217: 5})
-    memory[4217] = 4
-    assert not go_explore.holds(memory, {4217: 5}) and go_explore.holds(memory, {})
-
-
-def test_a_run_holding_bytes_keeps_saves_holding_them_or_what_their_parent_held_in_its_room_or_past_a_door(tmp_path):
-    """A chain's archive runs with --hold set to the haul. Energy's tens byte here: hits spend it. A save below its floor
-    is kept only past a door, and then sets its lineage's floor (a floors row): the floor of every save found from it,
-    however many tries on and in whatever room. (Held to the run's start value outside its parent's room, a floored
-    save's grandchild one room on failed this test, in some runs.)"""
-    import ast
-    from places import room_of
-    byte = 0x107
-    name = f"hold-test-{os.getpid()}"
-    shutil.rmtree(f"runs/{name}", ignore_errors=True)
-    import workers
-    emulator = workers.emulator()
-    start = emulator.memory(open("cache/power-on.state", "rb").read())[byte]
-    subprocess.run(["python", "-u", "go_explore.py", name, "--minutes", "1", "--max-frames", "150000", "--workers", "2", "--start-state",
-                    "cache/power-on.state", "--seed", "1", "--hold", f"{byte}={start}", "--purpose", "hold test"], check=True, capture_output=True)
-    c = facts.connect()
-    states.use(c)
-    run = facts.run_named(c, name)
-    memory = {row: emulator.memory(states.unpack(s)) for row, s in c.execute("SELECT row, state FROM states WHERE run = ?", (run,))}
-    floors = dict(c.execute("SELECT row, amount FROM floors WHERE run = ? AND byte = ?", (run, byte)))
-    saves = {row: (parent, room_of(ast.literal_eval(place))) for row, parent, place in c.execute("SELECT row, parent, place FROM saves WHERE run = ? ORDER BY row", (run,))}
-
-    def lineage_floor(row):
-        while row is not None and row not in floors:
-            row = saves[row][0]
-        return start if row is None else floors[row]
-
-    checked = 0
-    for row, (parent, room) in saves.items():
-        if row in memory and parent in memory and row not in floors:
-            floor = min(lineage_floor(parent), memory[parent][byte]) if saves[parent][1] == room else lineage_floor(parent)
-            assert memory[row][byte] >= floor, (row, parent)
-            checked += 1
-    assert checked > 10
-    shutil.rmtree(f"runs/{name}", ignore_errors=True)
-
-
-def test_a_save_below_the_need_is_kept_only_past_a_door_crossed_after_the_spend():
-    """A red door takes 5 missiles: a lineage holding 5 could never keep a save past one. But a door crossed before
-    the spend (shooting enemies after it) mustn't pass: its lower floor stuck, and gen16's archive drifted unarmed."""
-    import go_explore
-    memory = lambda missiles: np.array([0] * 4217 + [missiles])
-    assert go_explore.kept_holding(memory(5), {4217: 5}, False) and not go_explore.kept_holding(memory(0), {4217: 5}, False)
-    assert go_explore.kept_holding(memory(0), {4217: 5}, True)
-    assert go_explore.door_after_drop([20], [10], 25)  # spent at 10, through a door at 20
-    assert not go_explore.door_after_drop([5], [30], 35)  # through a door at 5, then shot at 30
-    assert not go_explore.door_after_drop([20], [10], 15)  # the save came before the door
-    assert go_explore.door_after_drop([20], [], 25)  # spent on an earlier try
-    assert not go_explore.door_after_drop([], [10], 25)
-
-
 def test_a_name_table_flip_is_no_camera_move():
     import explorers
     assert explorers.camera_move((0, 0), (0, 240)) == (0, 0) and explorers.camera_move((0, 0), (8, 0)) == (8, 0)
     assert explorers.camera_move((500, 0), (4, 0)) == (16, 0)  # the short way round
     assert not explorers.room_load((0, 0), (256, 0)) and explorers.room_load((0, 0), (100, 0))
-
-
-def test_a_door_is_a_camera_move_the_game_makes_ignoring_input_for_over_half_a_screen():
-    """Metroid's doors scroll the picture smoothly, so no camera jump (room_load) shows them."""
-    import explorers
-    probes = []
-    probe = lambda answer: lambda: probes.append(answer) or answer
-    door = explorers.DoorWatch()
-    for step in range(20):  # 8 px a step: probed once at 64 px, counted past 128
-        door.see(step, (8, 0) if step != 10 else (0, 0), probe((2, True)), False)  # step 10: a name-table flip, mid-scroll
-    assert door.steps == [17] and len(probes) == 1  # the flip neither moved the camera nor stopped it
-    walk = explorers.DoorWatch()
-    for step in range(40):
-        walk.see(step, (2, 0) if step % 10 else (0, 0), probe((150, True)), step % 10 == 0)  # play: input matters; stops break the move
-    assert walk.steps == []
-
 
 
 def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, capsys):
@@ -229,42 +149,6 @@ def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, c
         run_py.pinned(tmp_path, {"code": "HEAD~1"}, state, state_path)
     assert run_py.pinned(tmp_path, {"code_rollback": True}, state, state_path) == old
     assert f"code {new} -> {old}" in capsys.readouterr().out
-
-
-def test_a_chain_archive_keeps_its_haul_hoarded_whatever_its_tally_says():
-    """gen16's archive's relearn dropped 4217: its dominance stopped valuing missiles."""
-    tally = tally_with_gained([5], size=4300)
-    assert "4217" not in hoard.listed(hoard.listing(tally, []))
-    assert "4217" in hoard.listed(hoard.listing(tally, [], pinned={4217}))
-
-
-def test_a_lineage_is_held_to_its_floor_never_above_the_hold():
-    """Kraid takes missiles: a kill with 3 left mustn't need 5 to get back out."""
-    assert go_explore.floored({4217: 5}, {4217: 3}) == {4217: 3} and go_explore.floored({4217: 5}, None) == {4217: 5}
-    assert go_explore.floored({4217: 5}, {4217: 9}) == {4217: 5}
-
-
-def test_floors_are_rebuilt_over_every_rows_parent_and_floor_rows_set_them():
-    """93 of gen16's archive's 97 acquiring rows were retired: walking only live parents cut 4,510 live saves off."""
-    import sqlite3
-    c = facts.connect(":memory:")
-    blob = lambda missiles: np.array([missiles], "<f8").tobytes()
-    with c:
-        c.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, 0, 0, '4217')")
-        facts.append(c, "saves", {"run": [1] * 6, "row": list(range(6)), "parent": [None, 0, 1, 2, 0, 4], "hoarding": [0] * 6,
-                                  "supplies": [blob(m) for m in (5, 5, 3, 3, 5, 9)]})
-        c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (1, 0, 2, 4216, 17, 0)")  # Kraid, 3 missiles left
-        c.execute("INSERT INTO floors (run, row, byte, amount) VALUES (1, 4, 4217, 2)")  # a seed holding 2
-    parent = np.array([-1, 0, 1, 2, 0, 4])
-    c.execute("INSERT INTO runs (id, purpose, parent_run) VALUES (1, 'archive', 2), (2, 'its run', NULL)")
-    c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (2, 0, 5, 4215, 1, 7), (1, 0, 5, 4215, 1, 7)")  # copied
-    floor_id, floors = go_explore.rebuilt_floors(c, 1, {4217: 5}, parent, np.ones(6, bool), {0: "4217"}, go_explore.own_acquiring_rows(c, 1))
-    of = lambda row: floors[floor_id[row]] if floor_id[row] >= 0 else None
-    assert [of(r) for r in range(6)] == [None, None, {4217: 3}, {4217: 3}, {4217: 2}, {4217: 2}]
-
-
-def test_hoard_scales_are_read_once():
-    assert hoard.scales("4217,263:5,none") == {4217: 1.0, 263: 5.0}
 
 
 def test_real_kraid_hp_skips_the_fake_kraid():

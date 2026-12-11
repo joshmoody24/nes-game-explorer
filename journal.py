@@ -31,7 +31,7 @@ class Journal:
         first_new_row = query("SELECT coalesce(max(row) + 1, 0) FROM saves WHERE run = ?")
         self.hoarding_id, self.hoarded = facts.latest_hoarding(connection, run)
         self.hoarded = self.hoarded if self.hoarding_id is not None else None
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "floors", "outside_pickups")}
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
         self.unlabeled = []
         self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
@@ -84,10 +84,6 @@ class Journal:
         else:
             self.rows["labels"].append((self.run, row, *labels(memory)))
 
-    def floor(self, row, floor):
-        """A lineage floor set on save row ({byte: amount}; go_explore --hold): facts' floors, read at resume."""
-        self.rows["floors"] += [(self.run, row, byte, float(amount)) for byte, amount in floor.items()]
-
     def outside(self, changed, frames):
         """Bytes seen changing outside a pickup (Archive.in_play): never item bytes, for the run's later chunks too."""
         self.rows["outside_pickups"] += [(self.run, int(b), self.frames(frames)) for b in sorted(changed)]
@@ -129,7 +125,7 @@ class Journal:
         self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
-        written = ("saves", "tries", "hoardings", "acquisitions", "anchors", "floors") if self.fork else tuple(self.rows)
+        written = ("saves", "tries", "hoardings", "acquisitions", "anchors") if self.fork else tuple(self.rows)
         with self.connection:
             for table in written:
                 rows = self.rows[table]

@@ -41,7 +41,6 @@ PROGRESS_SAMPLE_EVERY = 25
 @dataclass(frozen=True)
 class Settings:
     steps_per_segment: int = 50
-    hold_bytes: str = ""  # a run holding a haul (go_explore --hold): its bytes, comma-separated; a try notes their drops and door crossings (DoorWatch)
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
@@ -195,8 +194,6 @@ class Segment:
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     kraid_low: int = None  # grading only: the lowest real Kraid HP the try saw (metroid.kraid_hp), or None; kept saves lose damaged Kraids
     kraid_killed: bool = False  # grading only: Kraid was dead at some step
-    door_steps: list = None  # the steps at which a door crossing ended (DoorWatch)
-    drop_steps: list = None  # the steps at which a held byte (Settings.hold_bytes) dropped
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
     item_bytes: str = ""  # the item bytes its places are spelled with (Settings.item_bytes when it was sent)
 
@@ -324,38 +321,6 @@ def probe_input(emulator, state, steps=GAME.frozen_steps):
     return int(np.count_nonzero(ends[0] != ends[1])), not (scrolls[0] == scrolls[1] == emulator.scroll(state))
 
 
-DOOR_PROBE_FRAMES = 2 * GAME.door_probe_steps * FRAMES_PER_STEP
-
-
-class DoorWatch:
-    """Door crossings: a camera move the game makes while it ignores input (probe_input: a door's scroll, an elevator)
-    that adds up to more than half a screen. One unbroken camera move is probed once, after GAME.door_probe_after pixels.
-    The room key a chain's hold used for "spent to open something" (a room new to the archive) was dead-reckoned screens:
-    too fine in the red door's corridor, too coarse at Kraid's door, where the archive kept no save inside."""
-
-    def __init__(self):
-        self.steps, self.moved, self.probed, self.door, self.counted = [], [0, 0], False, False, False
-
-    def see(self, step, delta, probe, still):
-        """delta: the camera's move this step (pixels, x and y: camera_move); still: the scroll didn't change at all (a
-        name-table flip is no move but no stop either, mid-scroll); probe(): (apart, moved) as probe_input. Whether it
-        probed."""
-        if still:
-            self.moved, self.probed, self.door, self.counted = [0, 0], False, False, False
-            return False
-        if not any(delta):
-            return False
-        self.moved = [m + abs(d) for m, d in zip(self.moved, delta)]
-        probed = False
-        if not self.probed and max(self.moved) >= GAME.door_probe_after:
-            apart, moved = probe()
-            self.probed, self.door, probed = True, apart <= GAME.frozen_diff and moved, True
-        if self.door and not self.counted and (self.moved[0] > SCREEN_SIZE[0] // 2 or self.moved[1] > SCREEN_SIZE[1] // 2):
-            self.steps.append(step)
-            self.counted = True
-        return probed
-
-
 def frozen(emulator, state):
     """Whether the game ignores input at state and holds the picture still (an item's jingle: 2 bytes apart; play:
     44-469; FINDINGS, Dec 5). A door's scroll also ignores input, but moves the picture."""
@@ -442,8 +407,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     kraid_low, kraid_killed = None, False
     statue_at_start = kraid_dead(emulator.memory(start_state))  # a try that starts with Kraid dead killed nothing
-    doors, drops = DoorWatch(), []  # door crossings; steps a held byte dropped (go_explore.kept_holding)
-    hold_bytes = [int(b) for b in settings.hold_bytes.split(",") if b]
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -517,8 +480,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     unexplained = {b: at for b, at in unexplained.items() if b not in in_play}
             _seen[0][fresh] |= now
             _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
-            if any(full_memory[b] < previous_memory[b] for b in hold_bytes):
-                drops.append(step)
         previous_memory = full_memory
         if (hp := kraid_hp(full_memory)) is not None:  # grading only
             kraid_low = hp if kraid_low is None else min(kraid_low, hp)
@@ -526,9 +487,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
         scroll = emulator.scroll(state)
-        if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, GAME.door_probe_steps),
-                                    scroll == previous_scroll):
-            probe_frames += DOOR_PROBE_FRAMES
         position = moved(position, previous_scroll, scroll, BLOCK)
         still = still + 1 if scroll == previous_scroll else 0
         settled = False
@@ -621,7 +579,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.anchors = new_anchors
     segment.acquired = acquired
     segment.respawned_at = respawned_at
-    segment.door_steps, segment.drop_steps = doors.steps, drops
     segment.kraid_low, segment.kraid_killed = kraid_low, kraid_killed
     segment.in_play = sorted(in_play)
     segment.item_bytes = settings.item_bytes

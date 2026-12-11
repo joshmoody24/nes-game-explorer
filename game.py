@@ -23,8 +23,6 @@ class GameProfile:
     # Dead reckoning (explorers.py)
     cut: int  # pixels: a camera move bigger than this in one step is a jump (a room loading), not travel
     settle_steps: int  # steps without a camera jump before a room load counts as over; also steps still that make a stop
-    door_probe_after: int  # pixels of one unbroken camera move before it's probed for a door
-    door_probe_steps: int  # steps a door probe plays each way
 
     # Freezes and idling (explorers.py)
     idle_steps: int  # steps of the same bytes changing before START is pressed
