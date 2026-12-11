@@ -5994,3 +5994,23 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   - Reading: Josh's idea works for the carrying half of the door. What's missing is staying on the stocked save at the
     door long enough. That's what "sample by each save's chance of finding new" should do if the chance can be
     estimated for a fresh save; the prediction check (running) tests whether it can.
+
+- **Try-chance prediction, round 2 (Dec 11, ~15:30 MST; unit /tmp/b6replay/predict2.py, MARK-predict2.txt fixed
+  first; B4's 12 plain runs, scored on each run's second half).** Josh's direction: a save's worth is its chance of
+  finding somewhere new.
+  - Q3, does a learned chance rank saves better than today's choice weight? **Yes, 12 of 12.** AUC for "this try
+    finds a new place": history model 0.71-0.76, today's weight 0.59-0.69. For "the save's family finds one within
+    2M frames": 0.68-0.74 vs 0.50-0.62. On saves never tried before, today's weight is no better than a coin
+    (0.40-0.54).
+  - Q1, does sharing evidence (room -> place -> save) help on never-tried saves? By log loss, 8 of 12 (the mark
+    needed 9): FAIL, narrowly. By AUC it wins 12 of 12 (0.56-0.60 vs 0.49-0.53).
+  - Q2, does what a save holds help beyond its history (family target)? By log loss 8 of 12, and the average is
+    wrecked by two unstable fits (P-1 +0.23, P-9 +0.07 nats; overflow warnings): FAIL. But on never-tried saves the
+    supplies model ranks better in 12 of 12 (AUC +0.01 to +0.05, one-try target). Supplies matter most where there's
+    no history, which is where a stocked save at the door sits.
+  - Reading: the learned chance is clearly better than today's hand-made weight. The supplies fit needs regularizing
+    before trusting its log loss. Never-tried saves are hard to predict for everyone (AUC ~0.6): that's where
+    optimism (Josh: "assume the best") has to carry the weight.
+- **Cleanup item 1 of the first-principles review (core 2511a9e and bd7763d):** deleted storage.py, checkpoints.py,
+  playthrough's checkpoint replay, routes.visit_buttons, the dead chain_steps/chain_reached/floors tables, acquisitions'
+  counts/ammo columns and Archive.records_total. refcheck unchanged; suite passes.
