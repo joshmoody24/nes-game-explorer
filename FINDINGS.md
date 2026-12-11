@@ -6061,3 +6061,20 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   - Agrees with the value harness round 1: learning alone didn't single out stocked door saves; a hoarding-style prior
     plus commitment does. Supports Josh's "one value with priors" design.
   - Caveats: one door, one start, 12 seeds; the depth part of the score may do some of the work; untested from power-on.
+
+- **Value from full RAM, offline harness round 2: FAILS, and the test was fair (Dec 11, ~21:00 MST; thinkpad
+  /tmp/harness2.py, /tmp/MARK2.txt fixed first).** Round 1's confounds fixed: target per try (did this try keep a new
+  map place), 2-missile door starts only (b4 R-2, S-4; b7 H-19; b8 B-30, B-32, B-34), bytes as categories (one weight
+  per (byte, value) pair, hashed), ensembles of 8 on bootstrapped halves.
+  - Q1 (held-out AUC): RAM ties or slightly beats try history in the 3 short runs (0.71-0.73 vs 0.68-0.72) and loses in
+    the 3 long ones (0.52-0.62 vs 0.69-0.70): 3 of 6, mark 4. FAIL, narrowly. The 64-unit network was no better than
+    the weighted sum.
+  - Q2 (rank of stocked saves within 64 px of the door, just before it opened): 0.25-0.76, below 0.5 in 4 of 6;
+    optimism (mean + ensemble std) changed nothing. Mark 0.9. FAIL.
+  - Reading: from the run's own tries the learner is right: the door room is explored, so tries there (stocked or not)
+    almost never find a new place until the first opening. A big payoff that has never happened is invisible to
+    anything learned only from the run's past. Online learning can't find the first door; a prior has to (Josh's worry,
+    Dec 11). Favor-rich is such a prior (it ranked stocked saves ~0.6-0.8 on similar data, b7 check), and
+    commit-to-improvements supplies the patience: the record pair (7/12).
+  - For the design: "one learner + priors" stands, but the prior carries first-time breakthroughs and learning refines
+    afterwards. The b10 race (crude vs handcrafted vs depth favor-rich) is in effect choosing the prior.
