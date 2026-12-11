@@ -26,13 +26,12 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
-import learned_places
 import shared_places
 
 import game
 from metroid import kraid_dead, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
 from looks import screen_look
-from places import SCREEN, owned, room_of
+from places import SCREEN, owned
 from progress import Progress
 
 
@@ -51,13 +50,6 @@ class Settings:
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
     # keeps just the shortest path.
     keep_more: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
-    # What a place is, one of:
-    # "screen:W,H,D[,N]", the picture shrunk to W x H cells of D gray levels (Go-Explore's domain-agnostic cell),
-    # together with the N different cells seen before it: look-alike screens are told apart by where play came from.
-    # "scroll:B": dead reckoning. The camera's moves (hardware scroll, see Emulator.scroll) added up since the start,
-    # in B-pixel blocks; B must divide 32 so a place plus the current scroll pins down the exact position again.
-    # "scroll:B,P" adds where the player is on screen: the controller-driven bytes (player_bytes) in steps of P.
-    place_scheme: str = "scroll:16,32"
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
     player_per_axis: int = 1  # how many controller-driven bytes per direction contingency picks (copies add places)
@@ -72,60 +64,15 @@ class Settings:
     item_bytes: str = ""  # "byte=value at the run's start[/counter step],..." (go_explore.items_with), relearned as the run goes: see item_part
 
 
-def screen_cell(gray, width, height, levels):
-    """gray (brightness 0-1, see Emulator.gray) averaged over a width x height grid, each cell cut to levels steps."""
-    rows, columns = gray.shape[0] // height, gray.shape[1] // width
-    small = gray[:rows * height, :columns * width].reshape(height, rows, width, columns).mean(axis=(1, 3))
-    return np.minimum(small * levels, levels - 1).astype(np.uint8).tobytes()
-
-
-def screen_scheme(settings):
-    """(width, height, levels, cells of context, step of the camera's move since the last room load; 0: none) of a screen
-    place scheme."""
-    width, height, levels, *rest = (int(v) for v in settings.place_scheme.removeprefix("screen:").split(","))
-    rest += [0] * (2 - len(rest))
-    return width, height, levels, rest[0], rest[1]
-
-
-def screen_place(history, gray, settings):
-    """A screen place, and the history of different cells it extends (see Settings.place_scheme)."""
-    width, height, levels, context, _ = screen_scheme(settings)
-    cell = screen_cell(gray, width, height, levels)
-    history = history if history and history[-1] == cell else (history + (cell,))[-(context + 1):]
-    return ("screen", history), history
-
-
-def learned_model(settings):
-    """The model file of a learned place scheme ("learned:<file>"), else None."""
-    return settings.place_scheme.removeprefix("learned:") if settings.place_scheme.startswith("learned:") else None
-
-
-def uses_picture(settings):
-    model = learned_model(settings)
-    return settings.place_scheme.startswith("screen:") or (model is not None and not learned_places.reads_ram(model))
-
-
-def picture_place(history, gray, settings):
-    """The place of the drawn picture (and the history a screen scheme extends)."""
-    if settings.place_scheme.startswith("learned:"):
-        return learned_places.place(gray, settings.place_scheme.removeprefix("learned:")), history
-    return screen_place(history, gray, settings)
-
-
 SCREEN_SIZE = (256, 240)  # px of one name table
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
 
 
-@functools.cache  # Settings is frozen: parsed once, not every step
-def scroll_block(settings):
-    return int(settings.place_scheme.removeprefix("scroll:").split(",")[0])
-
-
-@functools.cache
-def player_step(settings):
-    """P of a "scroll:B,P" scheme, or 0 when places don't include the player."""
-    parts = settings.place_scheme.removeprefix("scroll:").split(",")
-    return int(parts[1]) if len(parts) > 1 else 0
+# Places are dead reckoning: the camera's moves (hardware scroll, see Emulator.scroll) added up since the start, in
+# BLOCK-pixel blocks, plus where the player is on screen in steps of PLAYER_STEP. BLOCK must divide 32 so a place plus
+# the current scroll pins down the exact position again.
+BLOCK = 16
+PLAYER_STEP = 32
 
 
 def player_values(memory, settings):
@@ -141,17 +88,15 @@ def world_position(camera, scroll, memory, settings):
     return tuple(c + o for c, o in zip(camera, on_screen + [0] * (2 - len(on_screen))))
 
 
-def player_part(values, settings):
-    step = player_step(settings)
-    return tuple(v // step for v in values) if step else ()
+def player_part(values):
+    return tuple(v // PLAYER_STEP for v in values)
 
 
-def travelled(start_place, scroll, settings):
-    """Where dead reckoning starts a try: the exact position its start place stands for (see Settings.place_scheme)."""
+def travelled(start_place, scroll):
+    """Where dead reckoning starts a try: the exact position its start place stands for (see BLOCK)."""
     if start_place[0] != "scroll":
         return scroll
-    block = scroll_block(settings)
-    return tuple(b * block + s % block for b, s in zip(start_place[3:5], scroll))
+    return tuple(b * BLOCK + s % BLOCK for b, s in zip(start_place[3:5], scroll))
 
 
 def camera_move(previous_scroll, scroll):
@@ -203,11 +148,10 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
     return position, False
 
 
-def scroll_place(position, settings):
+def scroll_place(position):
     """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records, room order and
     focused chunks count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
-    block = scroll_block(settings)
-    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // block for p in position)
+    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
 
 
 def inventory_part(memory, settings):
@@ -234,20 +178,14 @@ def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0), settings) + player_part(values, settings) + inventory_part(emulator.memory(state), settings)
+    return len(scroll_place((0, 0)) + player_part(values) + inventory_part(emulator.memory(state), settings)
                + item_part(emulator.memory(state), settings))
 
 
 def place_of_state(emulator, state, settings):
-    """The place of a stored state with no history; a screen scheme draws one more frame from it to see the picture."""
-    if settings.place_scheme.startswith("scroll:"):
-        return (scroll_place(emulator.scroll(state), settings) + player_part(player_values(emulator.view(state), settings), settings)
-                + inventory_part(emulator.memory(state), settings) + item_part(emulator.memory(state), settings))
-    if learned_model(settings) and not uses_picture(settings):
-        return learned_places.ram_place(emulator.memory(state), learned_model(settings))
-    emulator.load(state)
-    emulator.run(0, 1, picture=True)
-    return picture_place((), emulator.gray(), settings)[0]
+    """The place of a stored state with no history."""
+    return (scroll_place(emulator.scroll(state)) + player_part(player_values(emulator.view(state), settings))
+            + inventory_part(emulator.memory(state), settings) + item_part(emulator.memory(state), settings))
 
 
 @dataclass
@@ -547,18 +485,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
     anchors = {} if anchors is None else anchors
-    history = start_place[1] if start_place[0] == "screen" else ()
-    # Graph places (Josh, Dec 4: what's around me, recursively, plus how far I've come): a screen place can carry how
-    # far the camera moved since its picture cell began, so a stretch that looks the same throughout (a shaft of
-    # identical pillars) still splits by height. The context (cells before) is the graph part.
-    since_step = screen_scheme(settings)[4] if settings.place_scheme.startswith("screen:") else 0
-    if since_step:
-        since = tuple(v * since_step for v in start_place[2]) if start_place[0] == "screen" and len(start_place) > 2 else (0, 0)
-        since_scroll = emulator.scroll(start_state)
-    scrolling = settings.place_scheme.startswith("scroll:")
-    if scrolling:
-        previous_scroll = emulator.scroll(start_state)
-        position = start_position if start_position is not None else travelled(start_place, previous_scroll, settings)
+    previous_scroll = emulator.scroll(start_state)
+    position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     pressed = bytearray()
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
@@ -569,11 +497,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             action = pick()
         press = len(buttons) - 1 if presses_start(idle_steps, waiting, step - frozen_since) else action  # START: see the idle check below
         if press != action and not lost:
-            lost_at = position if scrolling else None
+            lost_at = position
         lost = lost or press != action
         waiting = waiting if press == action else []
         idle_steps = 0 if press != action else idle_steps
-        emulator.run(buttons[press], FRAMES_PER_STEP, picture=uses_picture(settings))
+        emulator.run(buttons[press], FRAMES_PER_STEP)
         pressed.append(press)
         state = emulator.save()
         memory = emulator.view(state)
@@ -622,64 +550,51 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         kraid_killed = kraid_killed or (kraid_dead(full_memory) and not statue_at_start)
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
-        if scrolling:
-            scroll = emulator.scroll(state)
-            if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, GAME.door_probe_steps),
-                                        scroll == previous_scroll):
-                probe_frames += DOOR_PROBE_FRAMES
-            position = moved(position, previous_scroll, scroll, scroll_block(settings))
-            still = still + 1 if scroll == previous_scroll else 0
-            settled = False
-            if room_load(previous_scroll, scroll):
-                settling = GAME.settle_steps
-            elif settling:
-                settling -= 1
-                settled = not settling
-            if settled or (still == GAME.settle_steps and not settling):
-                was_lost = lost
-                position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
-                                           position, scroll, settled, lost)
-                # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
-                # entrance). A door or an item's jingle is re-placed at or next to the same spot.
-                if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
-                    respawned_at = step
-            unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
-            previous_scroll = scroll
-            values = player_values(memory, settings)
-            extra = inventory_part(full_memory, settings)
-            items = item_part(full_memory, settings)
-            if settings.player_world:
-                values, at = (), world_position(position, scroll, memory, settings)
-            else:
-                at = position
-            place = scroll_place(at, settings) + player_part(values, settings) + extra + items
-            room = ("room",) + tuple(p // SCREEN for p in at) + items
-        elif uses_picture(settings):
-            place, history = picture_place(history, emulator.gray(), settings)
-            if since_step:
-                scroll_now = emulator.scroll(state)
-                # Counted from the last room load, not the last picture change: a shaft of repeating pillars cycles
-                # through a few pictures, and resetting at each change lost the height (a shaft race went 0 for 8).
-                since = (0, 0) if room_load(since_scroll, scroll_now) else moved(since, since_scroll, scroll_now, since_step)
-                since_scroll = scroll_now
-                place = place + (tuple(v // since_step for v in since),)
+        scroll = emulator.scroll(state)
+        if hold_bytes and doors.see(step, camera_move(previous_scroll, scroll), lambda: probe_input(emulator, state, GAME.door_probe_steps),
+                                    scroll == previous_scroll):
+            probe_frames += DOOR_PROBE_FRAMES
+        position = moved(position, previous_scroll, scroll, BLOCK)
+        still = still + 1 if scroll == previous_scroll else 0
+        settled = False
+        if room_load(previous_scroll, scroll):
+            settling = GAME.settle_steps
+        elif settling:
+            settling -= 1
+            settled = not settling
+        if settled or (still == GAME.settle_steps and not settling):
+            was_lost = lost
+            position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
+                                       position, scroll, settled, lost)
+            # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
+            # entrance). A door or an item's jingle is re-placed at or next to the same spot.
+            if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
+                respawned_at = step
+        unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
+        previous_scroll = scroll
+        values = player_values(memory, settings)
+        extra = inventory_part(full_memory, settings)
+        items = item_part(full_memory, settings)
+        if settings.player_world:
+            values, at = (), world_position(position, scroll, memory, settings)
         else:
-            place = learned_places.ram_place(full_memory, learned_model(settings))
+            at = position
+        place = scroll_place(at) + player_part(values) + extra + items
+        room = ("room",) + tuple(p // SCREEN for p in at) + items
         length = start_path_length + step + 1
         held = supplies(memory, settings)
         new = place not in known and place not in found
         rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-        if not (scrolling and unsure) and not any(beats(rival, (held, length)) for rival in rivals):
-            found[place] = (state, length, held, tuple(position) if scrolling else None)
+        if not unsure and not any(beats(rival, (held, length)) for rival in rivals):
+            found[place] = (state, length, held, tuple(position))
         if new:
             gaps.append(stale + 1)
             stale = 0
         else:
             stale += 1
-        if changed is not None and not (scrolling and lost):  # a lost try's room is a guess: its records would land in the wrong room
-            # Records need a room-sized grouping to pile up (GAME.progress_records per room): a scrolling place's screen, not
+        if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
+            # Records need a room-sized grouping to pile up (GAME.progress_records per room): a place's screen, not
             # its 16 px cell (which split one room's records 600 ways and grew a change count per cell per worker).
-            room = room if scrolling else room_of(place)
             counts, seen = _room_changes.get(room, (np.zeros(len(full_memory), np.int64), 0))
             counts[changed] += 1
             seen += 1
@@ -706,11 +621,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in
                 # one that got there holding more: the cheapest way to each level of progress.
                 at_record = value <= low if down else value >= high
-                if at_record and one_way and count >= GAME.progress_records and not (scrolling and unsure):
+                if at_record and one_way and count >= GAME.progress_records and not unsure:
                     value_place = ("record", room, b, value)
                     rivals = known.get(value_place, []) + ([(found[value_place][2], found[value_place][1])] if value_place in found else [])
                     if not any(beats(rival, (held, length)) for rival in rivals):
-                        found[value_place] = (state, length, held, tuple(position) if scrolling else None)
+                        found[value_place] = (state, length, held, tuple(position))
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         if step % PROGRESS_SAMPLE_EVERY == 0:
             progress.see(emulator.memory(state), emulator.nametable(state))
@@ -719,14 +634,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         probe_frames += frames
         long = idled is not None and step + idled - frozen_since >= GAME.long_freeze
         acquired += [(b, v) for b, v in waiting if long and emulator.memory()[b] == v]
-    end_room = (room if scrolling else room_of(place)) if changed is not None else None
+    end_room = room if changed is not None else None
     if changed is not None and len(changed) <= GAME.quiet_changes and end_room not in _waits_end:  # a quiet last step: maybe ignoring input for good
         won, frames = beaten(emulator, state)
         probe_frames += frames
         if not won and frames > PROBE_FRAMES and not died:  # a death's freeze isn't the room's: the escape shaft kills often
             _waits_end.add(end_room)
         if won:
-            found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position) if scrolling else None)
+            found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
     segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors

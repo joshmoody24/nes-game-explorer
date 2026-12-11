@@ -208,17 +208,6 @@ class Emulator:
         self._capturing_video = on
         ctypes.c_int.in_dll(self._shim, "shim_video_enabled").value = int(on)
 
-    def gray(self, stride=4):
-        """The last drawn frame as brightness 0-1, every stride-th pixel each way: cheap enough to run every step."""
-        raw, width, height, pitch = self._last_frame
-        if self._pixel_format == PIXEL_FORMAT_XRGB8888:
-            pixels = np.frombuffer(raw, np.uint8).reshape(height, pitch // 4, 4)[::stride, :width:stride, :3]
-            return pixels.sum(axis=2) / (3 * 255)
-        words = np.frombuffer(raw, np.uint16).reshape(height, pitch // 2)[::stride, :width:stride]
-        if self._pixel_format == PIXEL_FORMAT_RGB565:
-            return (((words >> 11) & 31) / 31 + ((words >> 5) & 63) / 63 + (words & 31) / 31) / 3
-        return (((words >> 10) & 31) + ((words >> 5) & 31) + (words & 31)) / 93
-
     def picture(self):
         """The last frame drawn while capturing video, as RGB [height, width, 3]."""
         raw, width, height, pitch = self._last_frame

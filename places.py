@@ -84,8 +84,7 @@ def projected_room(room, item_bytes):
 
 
 def room_with_items(room):
-    """A scroll place's room ("room", x, y) saved before rooms carried item sets: holding what the run started with.
-    Other rooms (a screen place's ("room", cell)) never carry one."""
+    """A scroll place's room ("room", x, y) saved before rooms carried item sets: holding what the run started with."""
     return room + (("items",),) if room[0] == "room" and len(room) == 3 else room
 
 
@@ -96,8 +95,6 @@ def room_of(place):
         return tuple(place[1])[:3] + tuple(p for p in tuple(place[1])[3:] if is_items(p))
     if place[0] == "scroll":
         return ("room",) + tuple(place[1:3]) + ((place[-1],) if is_items(place[-1]) else ())
-    if place[0] == "screen":
-        return ("room", place[1][-1])  # the current picture cell: records and focus count per look, not per history
     return tuple(place[:3])
 
 

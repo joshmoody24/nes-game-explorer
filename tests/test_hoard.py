@@ -34,9 +34,8 @@ def test_a_spent_byte_is_learned_and_a_jumpy_one_is_not():
 
 def test_cells_on_one_screen_share_a_room():
     from places import room_of
-    from explorers import Settings, scroll_place
-    settings = Settings()
-    a, b, c = (scroll_place(p, settings) for p in ((100, 50), (116, 50), (300, 50)))
+    from explorers import scroll_place
+    a, b, c = (scroll_place(p) for p in ((100, 50), (116, 50), (300, 50)))
     assert room_of(a) == room_of(b) == ("room", 0, 0) != room_of(c)
 
 

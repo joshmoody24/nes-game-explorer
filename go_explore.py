@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, item_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, item_part, place_of_state, place_width, sprite_look, supplies, world_position
 import game
 from places import is_items, is_record, measure, projected, projected_room, read, room_of, value, with_item_set
 import states
@@ -598,8 +598,8 @@ def _resume_into(archive, run_name, settings, emulator, first, graft, fork=False
         stored, state = (source[index], unpack(source[index])) if compressed else (None, source[index])
         memory = emulator.view(state)
         place = places[index]
-        # Record, screen and scroll places are kept as stored: their history (cells, distance travelled) isn't in the state.
-        archive.offer(place if place is not None and place[0] in ("record", "screen", "scroll", "room", "learned") else place_of_state(emulator, state, settings),
+        # Record and scroll places are kept as stored: their history (distance travelled) isn't in the state.
+        archive.offer(place if place is not None and place[0] in ("record", "scroll", "room") else place_of_state(emulator, state, settings),
                       state, supplies(memory, settings), path=paths[index], position=positions[index],
                       style=styles[index], stored=stored, look=sprite_look(memory), supersede=False, row=None if rows is None else rows[index])
         carry_history(index, rows_before)
@@ -1351,15 +1351,13 @@ def started(args, settings):
     """The explorer for args, its archive resumed or started, and the first chunk's folder."""
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     hold = hoard.parse_hold(args.hold)
-    if hold and not settings.place_scheme.startswith("scroll:"):
-        raise SystemExit("--hold needs a scroll place scheme: its door crossings are camera moves")
     settings = dataclasses.replace(settings, hold_bytes=",".join(map(str, hold)))
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = GAME.start_game(emulator)
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
-    if player_step(settings) and not settings.player_bytes:
+    if not settings.player_bytes:
         # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
         found = player_bytes(emulator, game_start, np.random.default_rng(0), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
@@ -1402,13 +1400,12 @@ def started(args, settings):
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
                                    fork=args.fork))
-        if settings.place_scheme.startswith("scroll:"):
-            # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
-            # saved without it made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
-            # run's start save, whose place_of_state key is longer under player_world.
-            width = place_width(emulator, start, settings)
-            widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
-            assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
+        # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
+        # saved without it made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
+        # run's start save, whose place_of_state key is longer under player_world.
+        width = place_width(emulator, start, settings)
+        widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
+        assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         release_freed_memory()  # the checkpoint's states (all of them, pruned or not) were freed above
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(np.asarray(archive.states.alive))} with states) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
