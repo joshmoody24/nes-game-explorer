@@ -6014,3 +6014,7 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
 - **Cleanup item 1 of the first-principles review (core 2511a9e and bd7763d):** deleted storage.py, checkpoints.py,
   playthrough's checkpoint replay, routes.visit_buttons, the dead chain_steps/chain_reached/floors tables, acquisitions'
   counts/ammo columns and Archive.records_total. refcheck unchanged; suite passes.
+- **Cleanup items 2 and 3 of the first-principles review (core 3e23bc6, 74dbeb0).** Both archive rebuilds (facts and
+  compaction) now end in one `reoffer`. Progress detection left the try loop: `Records` (per-worker record counts, was
+  three module globals), `Pickups` (rises, freezes, jingles), `ItemsInPlay`, `beaten_at_end`, and one
+  `keep_unless_beaten` for the twice-written rival check. refcheck unchanged after each; suite 159 passed.
