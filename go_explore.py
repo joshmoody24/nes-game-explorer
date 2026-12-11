@@ -21,7 +21,7 @@ import hashlib
 
 import facts
 import served
-from chains import Chains
+from choice import Choice
 from journal import Journal
 from routes import ROOT, Routes
 import json
@@ -74,9 +74,6 @@ class Archive:
     routes: Routes = field(default_factory=Routes)
     supplies: list = field(default_factory=list)  # see explorers.supplies
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
-    cached_pools: tuple = None  # (archive size, pools with running sums, uses) reused by choose
-    last_pool: str = None  # the pool of the latest choice
-    pool_results: dict = field(default_factory=dict)  # pool -> [recent tries, recent new places], fading (see credit)
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
@@ -102,20 +99,16 @@ class Archive:
     look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
     look_counts: list = field(default_factory=list)
     updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
-    # Fading (--fade-power): each visit's generation is the chain stall count when it was found; older generations weigh
-    # less. A stall turns attention to what's new without dropping the old (items left behind).
     generations: Column = field(default_factory=Column)
-    generation: int = 0
+    generation: int = 0  # new saves' generation: the run's stall count (run.py; choice.py fades older ones)
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
-    fade_power: float = 0.0  # a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
     next_row: int = 0
     replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
-    held_out: np.ndarray = None  # saves not chosen this chunk (focus): by index, those added since are chosen
     record_rows: Counter = field(default_factory=Counter)  # record place -> rows ever kept there (trimmed)
     folded: dict = field(default_factory=dict)  # place -> the visit remember keeps of every row ever kept there, in row order (compacted)
 
@@ -244,98 +237,6 @@ class Archive:
         """Another row kept at place: folded follows it by remember's rule."""
         fold(self.folded, place, visit)
 
-    def choose(self, rng):
-        """
-        The next save to try: a pool by its share of attention (see pools), then a save in it by its weight there.
-        Remembers the pool (last_pool) so a try's results can be credited to it. Pools take time proportional to the
-        archive, so they are reused for WEIGHTS_REUSE choices while it grows under 1%.
-        """
-        size, pools, uses = self.cached_pools or (0, None, WEIGHTS_REUSE)
-        if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.places) > size * 1.01:
-            pools = [(name, share, members, cumulative_of(within)) for name, share, members, within in self.pools()]
-            size, uses = len(self.places), 0
-        # One pool: no draw for it, so a run without pools makes exactly the choices it always made.
-        name, _, members, cumulative = pools[0] if len(pools) == 1 else pools[int(cumulative_of(np.array([p[1] for p in pools])).searchsorted(rng.random(), side="right"))]
-        index = int(members[cumulative.searchsorted(rng.random(), side="right")])
-        if not self.states.live(index):  # retired since these pools were computed: recompute
-            self.cached_pools = None
-            return self.choose(rng)
-        self.cached_pools = (size, pools, uses + 1)
-        self.last_pool = name
-        self.times_chosen[index] += 1
-        return index
-
-    def merit(self, rows):
-        """The worth of the live saves rows, before pools share attention out: rarely tried, one of few saves at its place,
-        showing a rare look, its measure moving, recent, its tries paying. Only live rows: rows are never removed, so
-        computing every row ever kept made pools() grow with the run's whole history (a retired save's merit is zero)."""
-        times_chosen = self.times_chosen.view()[rows]
-        place_of = self.place_of.view()[rows]
-        merit = 1 / (1 + times_chosen) ** GAME.choice_power / np.maximum(np.bincount(place_of)[place_of], 1)
-        # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
-        # and stopped is likely noise.
-        records_set = np.append(np.array(self.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-        merit = merit * records_set[self.measure_of.view()[rows]] ** GAME.measure_momentum
-        counts = np.append(np.array(self.look_counts, float), 1.0)  # index -1 (no look): weight 1
-        merit = merit * counts[self.look_of.view()[rows]] ** -GAME.novelty
-        if self.fade_power:
-            merit = merit / (1 + self.generation - self.generations.view()[rows]) ** self.fade_power
-        # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
-        # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
-        merit = merit * ((1 + self.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
-        return merit
-
-    def pools(self):
-        """
-        Named sets of saves that share attention, each with a learned share (see learned_share); inside a pool, saves
-        weigh by merit. Returns [(name, share, member rows, weights over them summing to 1)], shares summing to 1.
-          records   records: per-room records number in the hundreds of thousands, and in one pool with map saves
-                    they took ~90% of attention
-          map       every other save (all: records and map saves together, until the archive holds both)
-        """
-        live = np.flatnonzero(self.active.view())
-        merit = np.zeros(len(self.places))
-        merit[live] = self.merit(live)
-        alive = merit > 0
-        if self.held_out is not None:
-            alive[:len(self.held_out)] &= ~self.held_out
-        pools = []
-        record = (self.measure_of.view() >= 0) & alive  # a record has a measure
-        kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
-        for name, mask in kinds:
-            members = np.flatnonzero(mask)
-            pools.append((name, members, merit[members] / merit[members].sum()))
-        names = [name for name, _, _ in pools]
-        pools = [(name, self.learned_share(name, names), members, within) for name, members, within in pools]
-        total = sum(share for _, share, _, _ in pools)
-        return [(name, share / total, members, within) for name, share, members, within in pools]
-
-    def focus(self, share):
-        """This chunk chooses only from the live saves in this share of rooms by latest find (room_order; a focused
-        chunk, run.py), counting rooms that hold live saves, and from the saves it finds. 0: from all."""
-        self.cached_pools, self.held_out = None, None
-        if not share:
-            return
-        held = {room_of(self.places[i]) for i in range(len(self.places)) if self.active[i] and self.states.live(i)}
-        rooms = [r for r in held if r not in self.room_order] + [r for r in self.room_order if r in held]  # rooms without a new place: oldest
-        focused = set(rooms[int(len(rooms) * (1 - share)):])
-        self.held_out = np.array([room_of(p) not in focused for p in self.places])
-
-    def credit(self, pool, new_places):
-        """A try from pool found new_places: what learned shares follow. Older results fade (SHARE_MEMORY tries), so
-        shares follow what pays now."""
-        fade = 1 - 1 / SHARE_MEMORY
-        for name in self.pool_results:
-            self.pool_results[name] = [v * fade for v in self.pool_results[name]]
-        tries, found = self.pool_results.get(pool, [0.0, 0.0])
-        self.pool_results[pool] = [tries + 1, found + new_places]
-
-    def learned_share(self, name, names):
-        """Each pool gets GAME.share_floor, and the rest in proportion to its recent new places per try. The floor keeps every
-        pool alive: what pays rarely (a boss fight, in the records) may matter most."""
-        rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
-        return GAME.share_floor + (1 - GAME.share_floor * len(names)) * rate[name] / sum(rate.values())
-
 
 def fold(folded, place, visit):
     """Another row at place: folded ({place: visit}) keeps the visit Archive.remember would."""
@@ -346,21 +247,10 @@ def fold(folded, place, visit):
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 WORKERS = 18  # worker processes when --workers isn't given
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
-# Choices between recomputing choice weights (see Archive.choose): at least this many, or 0.1% of the archive, so the
-# weights stay about as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
-WEIGHTS_REUSE = 200
-SHARE_MEMORY = 20_000  # a try's result counts for about this many tries (a few minutes on the unit)
-
-
-def cumulative_of(weights):
-    """What rng.choice(len(weights), p=weights) draws from, kept: rebuilt for every draw it took ~5 ms at 1M saves, most of
-    the main process's time while workers waited. searchsorted(rng.random(), side="right") on it gives the same draws."""
-    cumulative = np.cumsum(weights / weights.sum())
-    return cumulative / cumulative[-1]
 
 
 def choice_group(place):
-    """What choose() splits weight over: a room's record places count as one place, so
+    """What choice.py splits weight over: a room's record places count as one place, so
     progress inside a fight is explored without crowding out the map."""
     return place[:2] if is_record(place) else place
 
@@ -780,20 +670,14 @@ def save_furthest(run_dir, archive, emulator):
          "place": repr(archive.places[index]), "rooms held": len(held), "saves per room": held}) + "\n")  # repr: picture places hold bytes
 
 
-def configure_archive(archive, args):
-    """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
-    archive.fade_power, archive.generation = args.fade_power, args.generation
-    archive.focus(args.focus_share)
-
-
 def parse_arguments(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a chain (chains.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
-    parser.add_argument("--patience", type=int, default=200, help="with --depth: chain tries that find no ground before the chain ends")
+    parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a push (choice.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--patience", type=int, default=200, help="with --depth: push tries that find no ground before the push ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -811,7 +695,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
-    parser.add_argument("--focus-share", type=float, default=0.0, help="choose only from the saves in this share of rooms by latest find, and what the chunk finds (a focused chunk, run.py; Archive.focus)")
+    parser.add_argument("--focus-share", type=float, default=0.0, help="choose only from the saves in this share of rooms by latest find, and what the chunk finds (a focused chunk, run.py; choice.held_out)")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
         flag = "--" + setting.name.replace("_", "-")
@@ -1097,7 +981,8 @@ def explore_chunk(explorer, args, run_dir):
     inherited = inherited_items(connection, run)
     settings = relearn_items(archive, settings, None, acquisition_freezes(connection, *{r for r in (resumed_run, run) if r is not None}), archive.in_play, inherited)
     explorer.chunks += 1
-    configure_archive(archive, args)
+    archive.generation = args.generation
+    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -1113,26 +998,12 @@ def explore_chunk(explorer, args, run_dir):
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
-    pool_results = {}  # pool -> [tries, new places] since the run began: where attention went and what it found
     kraid = {"low": 97, "killed": False}  # grading only: see kraid.jsonl
     logged = {"rooms": set(), "items": None, "max missiles": None, "energy tanks": None}  # grading only: see seen.jsonl
 
-    chains = Chains(explorers.count, args.patience)
-
-    def live_rows(place):
-        return [i for i in archive.index.get(place, []) if archive.active[i] and archive.states.live(i)]
-
     def assign(worker_index):
-        # --depth P: with chance P a worker with a chain tries from it (chains.py); otherwise from the archive, and the
-        # chain waits.
-        head = chains.head(worker_index, live_rows, archive.times_chosen) if args.depth else None
-        if head is not None and rng.random() < args.depth:
-            index = head
-            archive.times_chosen[index] += 1
-            archive.last_pool = "depth"
-        else:
-            index = archive.choose(rng)
-        start_paths[worker_index].append((archive.paths[index], archive.last_pool, index, journal.choose(), frames))
+        index, pool = choice.pick(worker_index, rng)
+        start_paths[worker_index].append((archive.paths[index], pool, index, journal.choose(), frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
@@ -1150,9 +1021,8 @@ def explore_chunk(explorer, args, run_dir):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "pools (tries, new places)": dict(pool_results),
                 "item sets": len({p[-1] for p in archive.index if p and is_items(p[-1])}), "item bytes": settings.item_bytes, "kraid lowest hp": kraid["low"], "kraid killed": kraid["killed"],
-                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | (chains.summary() if args.depth else {})
+                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | choice.summary()
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
@@ -1229,16 +1099,9 @@ def explore_chunk(explorer, args, run_dir):
                     in_play |= outside
                 if confirmed or outside:
                     settings = relearn_items(archive, settings, explorers, freezes, in_play, inherited)  # a new item counts at once
-                new_places = outcomes.count("new")
-                if args.depth:
-                    chains.result(worker_index, pool == "depth", [place for place, outcome in zip(offered, outcomes) if outcome == "new"],
-                                  archive.places[segment.start], segment.died)
-                pool_results.setdefault(pool, [0, 0])
-                pool_results[pool][0] += 1
-                pool_results[pool][1] += new_places
-                if pool != "depth":  # a chain isn't a pool: crediting it faded the pools' learned shares
-                    archive.credit(pool, new_places)
-                journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, new_places, segment.died)
+                new_places = [place for place, outcome in zip(offered, outcomes) if outcome == "new"]
+                choice.tried(worker_index, segment.start, new_places, segment.died, pool)
+                journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
                     recordings.add(segment)

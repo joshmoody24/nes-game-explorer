@@ -8,6 +8,7 @@ import pytest
 import facts
 import go_explore
 import states
+from choice import Choice
 from emulator import Emulator
 from explorers import ROM, Settings
 from journal import Journal
@@ -35,13 +36,13 @@ def rebuilt(connection, run, **options):
 def test_a_focused_chunk_chooses_from_its_rooms_and_its_finds(tmp_path):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
     archive = rebuilt(connection, run)
-    archive.focus(0.5)
     rng = np.random.default_rng(0)
-    assert {archive.choose(rng) for _ in range(20)} == {1}
+    focused = Choice(archive, workers=1, depth=0, focus_share=0.5)
+    assert {focused.pick(0, rng)[0] for _ in range(20)} == {1}
     archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=1, look=7)
-    assert 0 not in {archive.choose(rng) for _ in range(50)} and archive.times_chosen[2] > 0
-    archive.focus(0)
-    assert 0 in {archive.choose(rng) for _ in range(50)}
+    assert 0 not in {focused.pick(0, rng)[0] for _ in range(50)} and archive.times_chosen[2] > 0
+    unfocused = Choice(archive, workers=1, depth=0)
+    assert 0 in {unfocused.pick(0, rng)[0] for _ in range(50)}
     states.use(None)
 
 

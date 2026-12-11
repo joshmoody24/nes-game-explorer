@@ -56,7 +56,7 @@ class GameProfile:
     beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
 
-    # Records, attention and depth chains (explorers.py, go_explore.py, chains.py), and the contingency test's presses
+    # Records, attention and depth pushes (explorers.py, choice.py), and the contingency test's presses
     room_rare_rate: float  # a byte changing on fewer of a room's steps than this is rare there (records)
     room_warmup_steps: int  # steps watched in a room before its change rates are trusted
     dominance: int  # a record byte's direction must lead the other this many times over
@@ -69,8 +69,8 @@ class GameProfile:
     share_floor: float  # each pool's least share of attention
     records_kept: int  # newest records kept per measure, besides its lowest and highest
     learn_keep_frames_per_save: int  # frames per live save between hoard relearns
-    chain_front: int  # the places a depth chain tries from: its newest finds
-    death_trap: int  # a place a chain's tries died at this many times without finding anything leaves the front
+    push_front: int  # the places a depth push tries from: its newest finds
+    death_trap: int  # a place a push's tries died at this many times without finding anything leaves the front
     press_short: int  # contingency test: steps of a short press
     press_long: int  # ... and of a long one
 
