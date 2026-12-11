@@ -5855,3 +5855,17 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     learner on the P runs to see whether missiles' weight ever rises. Races only after these.
   - Acting on: 1 (done), 3 (guard), and (a) and the item-set count next (both read-only). (b), (c) and any race wait for
     Josh's answer on the ACK question.
+
+- **Two read-only checks after the Dec 11 audit (B4 runs; unit /tmp/b4race/winners.py, itemsets.py).**
+  - **How the 3 Long Beam runs got there.** The door room is map (8,5). Missiles come from the next one or two rooms
+    over ((9,5), (10,5)), so the trip back is short. The slow parts are elsewhere:
+    - P8 did it all in 0.14M frames: picked up 4 missiles, went back, fired them, done (luck).
+    - S4 held 6 missiles one room away at 2.47M frames, then nothing happened for 20M frames until a try carried
+      that save back (22.7M). The wall here is choosing to continue from the save that has the missiles.
+    - R2 reached the door room with 5 missiles at 7.68M, then took 10.5M frames until the door's 5 shots landed
+      (18.2M). The wall here is spending all 5 on the door instead of on enemies.
+    So the wall isn't distance. It's (a) picking the missile-holding save among many others, and (b) not wasting
+    missiles once at the door.
+  - **Does "new = spot not seen with this item set" blow up?** Not this early: 4-10 item sets per run, mostly from
+    two counter bytes (4241, 4242). Spot+item set pairs are 1.08-1.25x the number of spots (1.75x in P8, which got
+    the Long Beam). Untested mid-game, where pickups are many more.
