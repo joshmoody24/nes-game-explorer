@@ -5976,3 +5976,21 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     counts as new again; needs a test and a decision. (b) grading.py imports metroid and bench.WALLS directly, so
     a second game would be graded as Metroid; should go through the game profile. (c) a passed `--stop-when` can be
     rewritten by later saves in the same try. (d) d2e0ca9's message says "Revert" but is the across-places change.
+
+- **"Mostly favor saves with high resources" (--strength-hoarded) at the 2-missile Long Beam door: FAILS its mark, but
+  carries missiles to the door (Dec 11, ~14:20 MST; unit /tmp/b7race, MARK.txt fixed first; core eb3b7c4).** 12 seeds
+  per arm, 30M frames each (seeds 15-18 of both arms rerun at full frames after an offline job slowed them; grade.py
+  now fails on a short run).
+  - Long Beam: hoarded 1 of 12 (seed 19, 4.83M), plain 0 of 12. One-sided Fisher p = 0.5. FAIL.
+  - Reported, as the mark listed: saves with 5+ missiles appeared sooner (median ~2.6M frames vs ~8.5M) and got
+    more tries (median 1.6% vs 0.4%, up to 29%). **Stocked saves reached the door room in 11 of 12 hoarded runs vs 4
+    of 12 plain** (plain's mostly after 27M frames), and right up to the door: within 1-15 px of the start save's
+    spot (which is at the door) in 11 runs.
+  - The gap is attention once there: tries from stocked saves within 64 px of the door were 0-70 per run (median
+    about 9). B5's 10-missile start at the door opened it in 9 of 12, the fastest at 0.24M frames (~800 tries), so
+    opening takes roughly hundreds of tries from a stocked spot at the door, not tens.
+  - The score tracks depth (rank correlation with generation 0.0-0.76, median ~0.5) more than missiles (median ~0.3),
+    as the audit warned. So "rich" here is partly "deep".
+  - Reading: Josh's idea works for the carrying half of the door. What's missing is staying on the stocked save at the
+    door long enough. That's what "sample by each save's chance of finding new" should do if the chance can be
+    estimated for a fresh save; the prediction check (running) tests whether it can.
