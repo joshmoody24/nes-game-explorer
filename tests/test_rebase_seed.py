@@ -46,3 +46,4 @@ def test_an_old_learner_keeps_its_byte_weights_under_entry_names(tmp_path):
     assert set(learner.columns) == {("room", ("room", 1, 1)), ("entry", "4217")}
     weights = learner.entry_weights(["4217", "4215&16"]) * 255
     assert weights[0] > 0.2 and weights[1] == 0
+    assert learner.remembered == 10  # the ridge scales with it

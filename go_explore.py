@@ -994,7 +994,7 @@ def explore_chunk(explorer, args, run_dir):
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
-                last_kept = None
+                last_kept, last_step = None, -1  # the save kept latest in the try (found lists places by first finding)
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
@@ -1006,7 +1006,8 @@ def explore_chunk(explorer, args, run_dir):
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
                                                   position=position, respawned=respawned))
                     if outcomes[-1]:
-                        last_kept = len(archive.places) - 1
+                        if length > last_step:
+                            last_kept, last_step = len(archive.places) - 1, length
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)

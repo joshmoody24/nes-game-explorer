@@ -39,6 +39,21 @@ def test_a_carried_in_learner_gives_way_to_what_the_run_teaches(monkeypatch):
     assert learner.entry_weights(["7"])[0] < 0
 
 
+def test_a_held_item_bit_counts_the_same_whichever_bit_it_is():
+    rng = np.random.default_rng(3)
+    learner = Learner()
+    for _ in range(4 * SOLVE_EVERY):
+        low, high = rng.random() < 0.5, rng.random() < 0.5
+        learner.learn((ROOM, {"9&1": 1 * low, "9&128": 128 * high}), rng.random() < 0.1 + 0.2 * low + 0.2 * high, None)
+    gain_low = learner.score(ROOM, {"9&1": 1}) - learner.score(ROOM, {})
+    gain_high = learner.score(ROOM, {"9&128": 128}) - learner.score(ROOM, {})
+    assert np.isclose(gain_low, gain_high, rtol=0.2)
+
+
+def test_shares_of_nothing_is_nothing():
+    assert len(strength.shares(np.zeros(0), np.zeros(0, np.int64))) == 0
+
+
 def test_a_saved_learner_loads_with_the_same_scores(tmp_path):
     rng = np.random.default_rng(1)
     learner = Learner()

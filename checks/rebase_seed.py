@@ -54,6 +54,7 @@ def rebased_learner(path):
     keys = [("room", tuple(v)) if kind == "room" else ("entry", str(v)) for kind, v in json.loads(str(data["keys"]))]
     learner.columns = {key: i for i, key in enumerate(keys)}
     learner.A, learner.b, learner.tries = data["A"], data["b"], int(data["tries"])
+    learner.remembered = float(learner.tries)  # the ridge scales with it: 0 left the carried-in weights unregularized
     learner.solve()
     return learner
 

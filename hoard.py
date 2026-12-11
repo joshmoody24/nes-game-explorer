@@ -44,6 +44,11 @@ def byte(entry):
 COUNTER = 255  # the mask of an item byte listed whole
 
 
+def mask(entry):
+    """The bits of its byte an entry reads: a held item bit reads as its bit's value, a whole byte up to 255."""
+    return int(entry.partition(":")[0].partition("&")[2] or 255)
+
+
 def item_entries(b, counter=False):
     """An item byte's entries. A set of bits (Metroid's beams) gets one "byte&bit" per bit, each held (bit) or not (0),
     so beats, which wants at least as much of every entry, compares item sets as sets. A counter (tanks, missile

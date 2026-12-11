@@ -5,7 +5,8 @@ at the frontier"). The weights are learned from the run's own tries, never given
 
 Each try is one step from its start save: reward 1 if it found a new map place, then on to the last save it kept (or
 back to its start); a try that died keeping nothing ends there. Least-squares TD (LSTD) fits closeness = a term per room
-+ a weight per hoard list entry (amount / 255, so entries sit on the rooms' 0-1 scale). Strength is the whole of it, where
++ a weight per hoard list entry (amount over the most its bits can read, so entries sit on the rooms' 0-1 scale and a held
+item bit is 1 whichever bit it is). Strength is the whole of it, where
 a save is and what it holds (Josh, Dec 11), and choice.weights favors the stronger saves among those it weighs.
 """
 import ast
@@ -59,7 +60,7 @@ class Learner:
 
     def score(self, room, held):
         """Learned closeness of a save; 0 before the first solve, and for rooms and entries learned since."""
-        return self._weight(("room", room)) + sum(self._weight(("entry", e)) * float(amount) / 255 for e, amount in held.items())
+        return self._weight(("room", room)) + sum(self._weight(("entry", e)) * float(amount) / hoard.mask(e) for e, amount in held.items())
 
     def room_weights(self, rooms):
         """Each room's weight, in the order given; a room not learned yet gets the learned rooms' mean, since 0 would put
@@ -70,7 +71,7 @@ class Learner:
 
     def entry_weights(self, entries):
         """Each entry's weight per unit amount (0 for entries not learned yet), in the order given."""
-        return np.array([self._weight(("entry", e)) for e in entries]) / 255
+        return np.array([self._weight(("entry", e)) / hoard.mask(e) for e in entries])
 
     def to_bytes(self):
         keys = sorted(self.columns, key=self.columns.get)
@@ -110,10 +111,10 @@ class Learner:
         return self.columns[key]
 
     def _features(self, room, held):
-        """(columns, values): the room's indicator and each held entry's amount / 255."""
+        """(columns, values): the room's indicator and each held entry's amount over its mask."""
         held = {e: amount for e, amount in held.items() if amount}
         keys = [("room", room)] + [("entry", e) for e in held]
-        return np.array([self._column(k) for k in keys]), np.array([1.0] + [float(a) / 255 for a in held.values()])
+        return np.array([self._column(k) for k in keys]), np.array([1.0] + [float(a) / hoard.mask(e) for e, a in held.items()])
 
 
 def held(hoarded, supplies):
@@ -209,6 +210,8 @@ def favor(weights, strength):
 def shares(strength, groups):
     """Each save's rank share among the saves of its group (average rank of ties / the group's size), or 1 where its
     group's saves all tie (as before the first solve): no order, so no tie-break by index."""
+    if len(strength) == 0:
+        return np.ones(0)
     order = np.lexsort((strength, groups))
     g, s = groups[order], strength[order]
     group_starts = np.r_[True, g[1:] != g[:-1]]
