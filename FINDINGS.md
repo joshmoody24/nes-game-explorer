@@ -5894,3 +5894,19 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     0.97 whether they hold 5+ missiles or fewer (both rewards). So across-place strength would mostly send tries to
     the door room, including to saves that can't open the door: the dead-end trap of Dec 9.
   - Not raced. Strength stays a flag.
+
+- **Offline replay 2: supplies ranked within each room: FAILS (Dec 11, ~12:30 MST; unit /tmp/b6replay/MARK2.txt
+  fixed first).** Same 12 plain B4 runs and fresh learner, reward = new map places. Saves ranked by supplies times the
+  learned weights, among the saves in their room. Saves holding 5+ missiles: median within-room share 0.08-0.82 (>= 0.75
+  in 3 of 12; the mark needed 9). In the door room they rank *below* the saves under 5 in 5 of 8 runs (P1: 0.09 vs
+  0.62; P5: 0.04 vs 0.48; P6: 0.13 vs 0.52). Only P3 and P8 favor them, by 0.18 and 0.21.
+  Reading: missiles' weight is positive, but energy's is larger, and stocked saves at the door often have less energy
+  (they fought on the way back). One weight per byte for the whole map can't say "missiles matter at this door". That
+  needs supplies weighed differently per room (sparse data), or a progress signal at the door itself (the door
+  counter: see records).
+- **Records history (research summary, Dec 11).** About 15 filters for real vs junk records since Nov 25. Most were
+  judged by racing on one or two beds; several looked good there and failed on new starts (unusual sprite rooms 4/8
+  then 0/5; distinct values ranks Kraid 1st offline and 460,881st in gen19; pushable-v3 4/4 tuned on its bed, v4
+  held-out fails). The per-worker gate also lost 94-100% of Kraid's real HP drops (Dec 6). There is no labeled set of
+  real vs junk records. Josh's three cues (moved by the player's input, unusual across rooms, a push that finishes)
+  were never tested together, and "the push finishes" was never tested as stated.
