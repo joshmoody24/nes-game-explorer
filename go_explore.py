@@ -646,7 +646,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
-    parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
+    parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen (grading.Grader); no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
