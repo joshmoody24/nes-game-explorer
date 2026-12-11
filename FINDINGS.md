@@ -5962,3 +5962,17 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     chance mostly re-derives count-based novelty); add a multi-step target (a descendant within k tries finds a new
     place); then race sampling with fixed sharing, scored on new map places per M frames (more power than door yes/no).
   - Acting on: 1, 5 (done); 2, 3 and 4 after the race, offline.
+
+- **Code review (Dec 11, ~13:40 MST; `core` cfbe936..eb3b7c4). Fixed in e3f7748**; refcheck unchanged (refA 215 saves
+  9d6fd54362d6657a), suite 158 passed, the new tests fail on the old code.
+  1. Strength scaled item bits by 255, but a held bit reads as its own value, so a low bit (Bombs) was a 1/255
+     feature the ridge crushed (a synthetic check: bit 1 learned 0.035, bit 128 0.30 for the same effect). Now an
+     amount is over its entry's mask (hoard.mask, shared with explorers.supplies).
+  2. checks/rebase_seed.py left `remembered` at 0, so a carried-in learner got almost no ridge. Fixed.
+  3. The learner's "last kept save" was the last place first found in the try, not the save kept latest. Fixed.
+  4. strength.shares raised on empty input. Fixed (nothing called it empty yet).
+  - None of these touches b7race's arms: Hoarded scales by the most held, and the learner isn't used there.
+  - Not fixed, written down: (a) if an item byte's spelling changes mid-run (bits become a counter), every place
+    counts as new again; needs a test and a decision. (b) grading.py imports metroid and bench.WALLS directly, so
+    a second game would be graded as Metroid; should go through the game profile. (c) a passed `--stop-when` can be
+    rewritten by later saves in the same try. (d) d2e0ca9's message says "Revert" but is the across-places change.
