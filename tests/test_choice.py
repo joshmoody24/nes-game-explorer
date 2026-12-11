@@ -80,3 +80,13 @@ def test_a_place_that_keeps_killing_leaves_the_front():
     for _ in range(GAME.death_trap):
         choice.tried(0, 0, [], True, DEPTH)
     assert push_of(choice) is None  # every place a death trap: the push ends
+
+
+def test_a_save_weighs_the_same_in_a_push_front_as_in_the_whole_archive():
+    archive = Archive(states=Store(None))
+    for place, held in [(A, (1, 0)), (A, (0, 1)), (B, (0, 0))]:  # two saves at A that don't beat each other
+        archive.offer(place, b"state", held)
+    choice = Choice(archive, workers=1, patience=5)
+    live = np.flatnonzero(archive.active.view())
+    assert len(live) == 3
+    assert np.allclose(choice.weights(live[[0, 2]]), choice.weights(live)[[0, 2]])

@@ -77,6 +77,7 @@ class Archive:
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
     place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
+    saves_at: Column = field(default_factory=Column)  # place_numbers entry -> its active saves
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
@@ -152,6 +153,9 @@ class Archive:
         index = len(self.places)
         number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
         self.place_of.append(number)
+        if number == len(self.saves_at):
+            self.saves_at.append(0)
+        self.saves_at[number] += 1
         if is_record(place):
             self.record_rows[place] += 1
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
@@ -218,6 +222,7 @@ class Archive:
         self.look_of[i] = -1  # a retired save shows nothing: its look's count can reach 0, and 0 ** -novelty is infinite
         if self.active[i]:
             self.retired_rows.append(self.rows[i])
+            self.saves_at[self.place_of[i]] -= 1
         self.active[i] = False
         self.states.free(i)
 

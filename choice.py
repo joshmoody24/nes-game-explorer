@@ -79,7 +79,9 @@ class Choice:
         archive = self.archive
         times_chosen = archive.times_chosen.view()[rows]
         place_of = archive.place_of.view()[rows]
-        weights = 1 / (1 + times_chosen) ** GAME.choice_power / np.maximum(np.bincount(place_of)[place_of], 1)
+        # Saves at the same place share its weight, counted over the whole archive so a push front and the archive's
+        # pools weigh a save alike.
+        weights = 1 / (1 + times_chosen) ** GAME.choice_power / np.maximum(archive.saves_at.view()[place_of], 1)
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         records_set = np.append(np.array(archive.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
