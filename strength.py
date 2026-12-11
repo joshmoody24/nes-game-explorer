@@ -147,6 +147,14 @@ class Random:
         return ((archive.rows.view()[rows].astype(np.uint64) * np.uint64(2654435761)) % np.uint64(2**32)).astype(float)
 
 
+def reorder(weights, strength, groups):
+    """weights, moved toward the stronger saves of each group (by rank share squared) while each group keeps its total:
+    strength chooses among the saves at a place, never how much the place is tried."""
+    favored = weights * shares(strength, groups) ** 2
+    _, group = np.unique(groups, return_inverse=True)
+    return favored * (np.bincount(group, weights) / np.bincount(group, favored))[group]
+
+
 def shares(strength, groups):
     """Each save's rank share among the saves of its group (average rank of ties / the group's size), or 1 where its
     group's saves all tie (as before the first solve): no order, so no tie-break by index."""

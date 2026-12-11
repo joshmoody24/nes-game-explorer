@@ -67,7 +67,8 @@ def test_a_stronger_save_weighs_more_only_against_saves_at_its_place():
     rows = np.arange(3)
     plain = Choice(archive, workers=1).weights(rows)
     strong = Choice(archive, workers=1, strength=strength.Learned(learner)).weights(rows)
-    assert np.allclose(strong / plain, [(1 / 2) ** 2, 1, 1])  # B's only save is not weighed against A's
+    assert np.isclose(strong[1] / strong[0], 4 * plain[1] / plain[0])  # rank shares 1 and 1/2, squared
+    assert np.isclose(strong[2], plain[2])  # B's only save is not weighed against A's
 
 
 def test_saves_all_tied_before_the_first_solve_keep_their_weights():
@@ -80,7 +81,17 @@ def test_the_random_control_changes_weights_without_a_learner():
     archive = archive_holding([A, A, A], [2, 9, 5])
     rows = np.arange(3)
     ratio = Choice(archive, workers=1, strength=strength.Random()).weights(rows) / Choice(archive, workers=1).weights(rows)
-    assert sorted(ratio) == sorted([(1 / 3) ** 2, (2 / 3) ** 2, 1.0])
+    assert np.allclose(sorted(ratio / ratio.max()), sorted([(1 / 3) ** 2, (2 / 3) ** 2, 1.0]))
+
+
+def test_strength_never_changes_how_much_a_place_is_tried():
+    archive = archive_holding([A, A, A, B, B], [2, 9, 5, 1, 3])
+    rows, places = np.arange(5), [A, A, A, B, B]
+    plain = Choice(archive, workers=1).weights(rows)
+    strong = Choice(archive, workers=1, strength=strength.Random()).weights(rows)
+    for place in (A, B):
+        at = [p == place for p in places]
+        assert np.isclose(strong[at].sum(), plain[at].sum())
 
 
 def test_a_try_steps_to_its_last_kept_save_or_ends_where_it_died():

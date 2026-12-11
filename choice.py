@@ -98,7 +98,7 @@ class Choice:
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         weights = weights * ((1 + archive.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
         # Missiles at two separate places say nothing about each other (Josh): a save is stronger only than those at its place.
-        return weights if self.strength is None else weights * strengths.shares(self.strength.of(archive, rows), place_of) ** 2
+        return weights if self.strength is None else strengths.reorder(weights, self.strength.of(archive, rows), place_of)
 
     def summary(self):
         tally = {"pools (tries, new places)": dict(self.tally)}
