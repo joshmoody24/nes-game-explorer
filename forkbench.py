@@ -113,13 +113,10 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     connection = facts.connect()
     run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
     start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])]
-    # A bench with a wall (reddoor.py) is passed at the wall, not by new rooms: a room count it can't reach keeps the
-    # fork's ways (no checkpoints, facts as a fork) without stopping it.
-    wall = ["--stop-when", bench["wall"], "--mark", bench["mark"], "--mark-floor", str(bench.get("floor", -1))] if "wall" in bench else []
     from run import go_explore_command
     command = go_explore_command({"flags": []}, run, seed, run_id, bench["generation"], *start, "--workers", str(workers),
                                  "--max-frames", str(int(frames)), "--minutes", "600", "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
-                                 "--stop-new-rooms", str(10 ** 9 if wall else new_rooms), "--ladder-px", str(LADDER_PX), *wall, *bench["flags"].split(), *options)
+                                 "--stop-new-rooms", str(new_rooms), "--ladder-px", str(LADDER_PX), *bench["flags"].split(), *options)
     with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
         exit_code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
     if exit_code:  # a crash isn't a fork that didn't get through (code review, Dec 4 afternoon)
@@ -129,12 +126,6 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
         raise RuntimeError(f"fork {run} left no outcome; see runs/fork/{name}/{arm}-s{seed}.log")
     outcome = json.loads(outcome)
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
-    if wall:
-        # The ladder: how high saves holding what the mark needs got (bench.SCORES), and when the mark was first passed.
-        watch = outcome["watch"]
-        ladder = {k: watch[k] for k in ("rungs", "highest", "gapless", "marked at frames")}
-        through = watch["passed at frames"] is not None
-        return watch["passed at frames"] if through else outcome["chunk frames"], through, [], ladder, run_id
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
     return took, outcome["through"], outcome["new rooms"], scored_ladder((outcome["ladder"] or {}).get("frames at each rung", {})), run_id
 
@@ -168,7 +159,6 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
     tasks = [(arm, options, seed + 1000 * k, names[seed % len(names)]) for seed in seeds for k, (arm, options) in enumerate(arms)]
     results = {arm: [] for arm, _ in arms}
     ladders = {arm: [] for arm, _ in arms}
-    marks = {arm: [] for arm, _ in arms}  # frames when each fork first passed its bench's mark, if it has one
     highest = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 
@@ -176,17 +166,13 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         arm, options, seed, snapshot_name = task
         took, got, rooms, ladder, run_id = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms, experiment)
         results[arm].append((took, got))
-        ladders[arm].append(ladder.get("gapless", ladder["highest"]))  # gapless: one misfiled save can't score a climb
-        if "marked at frames" in ladder:
-            marks[arm].append(ladder["marked at frames"])
+        ladders[arm].append(ladder["gapless"])  # one misfiled save can't score a climb
         highest[arm].append(ladder["highest"])
         log.write(json.dumps({"code": code, "run": run_id, "experiment": experiment, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
                               "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
         log.flush()
-        marked = ladder.get("marked at frames")
         print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames, "
-              f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}"
-              + (f", marked at {marked / 1e6:.1f}M frames" if marked else ""), flush=True)
+              f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}", flush=True)
 
     with ThreadPoolExecutor(parallel) as pool:
         list(pool.map(one, tasks))
@@ -207,9 +193,6 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         summary.append(line)
     for arm in highest:
         summary.append(f"{arm:16} highest rung each {sorted(highest[arm])}")
-    for arm, marked in marks.items():
-        if marked:
-            summary.append(f"{arm:16} marked {sum(m is not None for m in marked)}/{len(marked)}, at {sorted(round(m / 1e6, 1) for m in marked if m is not None)}M frames")
     print("\n".join(summary), flush=True)
     facts.finish_experiment(facts.connect(), experiment, "\n".join(summary))
 

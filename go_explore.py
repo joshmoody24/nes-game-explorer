@@ -676,8 +676,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen; writes event.json; no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
-    parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
-    parser.add_argument("--mark-floor", type=int, default=-1, help="with --mark: score only rungs above this one (the best the start held)")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
@@ -814,18 +812,6 @@ def item_list(connection, run):
     """The item bytes a run's facts give (items_with)."""
     return items_with(inherited_items(connection, run), facts.tally(connection, run), acquisition_freezes(connection, run),
                       facts.outside_pickups(connection, run) or ())
-
-
-def newly_seen(logged, progress, frames):
-    """Grading only: what the run's tries saw for the first time since logged (updated), as a seen.jsonl line, or None."""
-    now = {"items": int(progress.items), "max missiles": int(progress.max_missiles), "energy tanks": int(progress.max_tanks)}
-    rooms = sorted(progress.rooms - logged["rooms"]) if len(progress.rooms) > len(logged["rooms"]) else []
-    changed = {k: v for k, v in now.items() if v != logged[k]}
-    if not rooms and not changed:
-        return None
-    logged["rooms"] |= set(rooms)
-    logged.update(changed)
-    return {"frames": frames, "rooms": rooms} | changed
 
 
 def changed_while_idle(emulator, state):
@@ -971,7 +957,6 @@ def explore_chunk(explorer, args, run_dir):
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
-    logged = {"rooms": set(), "items": None, "max missiles": None, "energy tanks": None}  # grading only: see seen.jsonl
 
     def assign(worker_index):
         index, pool = choice.pick(worker_index, rng)
@@ -986,9 +971,9 @@ def explore_chunk(explorer, args, run_dir):
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
     watch = None
-    if args.stop_when or args.mark:
+    if args.stop_when:
         from bench import Watch
-        watch = Watch(args.stop_when, args.mark, args.mark_floor, walls=GAME.walls())
+        watch = Watch(args.stop_when, walls=GAME.walls())
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
@@ -1014,9 +999,6 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     adopt_anchor(archive, look, origin)
                 progress.merge(segment.progress)
-                if (line := newly_seen(logged, progress, frames)):  # grading only: when tries first saw each room and item
-                    with open(run_dir / "seen.jsonl", "a") as side:
-                        side.write(json.dumps(line) + "\n")
                 if args.stop_new_rooms and len(progress.rooms - known_rooms) >= args.stop_new_rooms:
                     (run_dir / "event.json").write_text(json.dumps({"frames": frames, "new rooms": sorted(progress.rooms - known_rooms)}))
                     deadline = time.perf_counter()
@@ -1104,9 +1086,6 @@ def explore_chunk(explorer, args, run_dir):
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
-    if progress.ever_up is not None:
-        # Every bit ever seen turning on, and every bit ever seen turning off, over every step of the run.
-        np.savez(run_dir / "bit_flips.npz", ever_up=progress.ever_up, ever_down=progress.ever_down)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     with open(run_dir / "metrics.jsonl", "a") as metrics:
