@@ -216,3 +216,8 @@ move to the bottom with the date.
   in 3 rooms, adopts junk, arrives late). (e) Pinning a red door's hit counter as progress (branch pinned-counter,
   thinkpad) failed: slower than baseline with 5 missiles, no better with 6. Pinning Kraid's HP still works (4 of 4,
   twice) and stays a diagnostic only. (f) gen18 was stopped on my wrong reading that the flag caused its lag.
+
+- **Dec 11: `--strength` not adopted (stays a flag on `core`).** At the Long Beam door it tied the random control and
+  plain (1/12 each). Its carried weights never moved, and it only reorders saves inside a place, so it can't send the
+  search to places that hold missiles. See FINDINGS "Phase B step 4". Waiting on your call about letting strength pick
+  places too.
