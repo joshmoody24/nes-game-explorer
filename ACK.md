@@ -221,3 +221,7 @@ move to the bottom with the date.
   plain (1/12 each). Its carried weights never moved, and it only reorders saves inside a place, so it can't send the
   search to places that hold missiles. See FINDINGS "Phase B step 4". Waiting on your call about letting strength pick
   places too.
+
+- **Dec 11: records as strength's reward is dropped (7d7256a, reverted in c55cc63).** Replayed offline, it taught the
+  learner that fewer missiles is better (11 of 12 runs), because junk records pay while missiles are spent anywhere.
+  Your door-as-boss idea needs a cleaner "I'm pushing something" signal than today's records.

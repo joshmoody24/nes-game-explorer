@@ -5869,3 +5869,28 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   - **Does "new = spot not seen with this item set" blow up?** Not this early: 4-10 item sets per run, mostly from
     two counter bytes (4241, 4242). Spot+item set pairs are 1.08-1.25x the number of spots (1.75x in P8, which got
     the Long Beam). Untested mid-game, where pickups are many more.
+
+- **Stocked Long Beam door, old vs new code: no regression (Dec 11, ~11:10 MST; unit /tmp/b5race, MARK.txt fixed
+  first).** Bed: gen19's door-room save with 199 energy and 10 missiles. 12 seeds per arm, 4 workers, 13M frames each,
+  both on the unit. Old mainline 5183145: Long Beam in 7 of 12 (0.11, 0.12, 0.16, 0.66, 3.35, 6.70, 7.78M). Core
+  ac56d32 (plain): 9 of 12 (0.24-8.84M, median 3.67M). One-sided Fisher (old better) p = 0.90: no regression. The old
+  code's successes were often very fast (4 under 0.7M); core's are spread out. Dec 10's 9 of 12 for the old code was on
+  the thinkpad.
+
+- **Strength changes after Josh's answers (Dec 11; `core` 677ea1d, d2e0ca9, c55cc63).** Josh said yes to: strength
+  also picks places; a carried-in learner counts less; and "a door is like a boss, so pushing it should pay back the
+  missiles spent".
+  - 677ea1d: the learner forgets (each older try counts 1 - 1/50K as much), so a carried-in learner gives way.
+  - d2e0ca9 (its message wrongly says "Revert"): strength = room term + supplies, ranked across all saves weighed.
+    A room not learned yet gets the learned rooms' mean, so the frontier isn't ranked last.
+  - 7d7256a then c55cc63: reward counting new records, tried and reverted. See the replay below.
+- **Offline replay of a fresh learner on B4's 12 plain runs: FAILS its mark (unit /tmp/b6replay, MARK.txt fixed
+  first).** Each run's ~106K tries in order through a fresh learner (forgetting, room + supplies), two rewards.
+  - Records as reward: missiles' weight is negative in 11 of 12 runs (-5.8 to +0.5). Junk records (enemies and the
+    like) pay off while missiles are being spent anywhere, so the learner learns "fewer missiles is better". Reverted.
+  - New map places only: missiles positive in 12 of 12 (5.3-17.4), but saves holding 5+ missiles rank in the top
+    quarter in only 5 of 12 runs (median rank shares 0.27-0.97). Mark (9 of 12 on both) fails.
+  - The room term swamps the supplies term. In the 8 runs with saves in the door room, the door-room saves rank about
+    0.97 whether they hold 5+ missiles or fewer (both rewards). So across-place strength would mostly send tries to
+    the door room, including to saves that can't open the door: the dead-end trap of Dec 9.
+  - Not raced. Strength stays a flag.
