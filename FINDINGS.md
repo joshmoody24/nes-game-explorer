@@ -5776,3 +5776,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   test: 10 minutes from power-on only reaches the Morph Ball, so it catches only a large loss. cfbe936 (audit fix):
   "saves at this place" is counted over the whole archive for every draw. A front had counted its own rows only.
   A new test fails on the old code and passes now. refcheck unchanged; suite 126 passed.
+
+- **Code review (Dec 11, ~03:00 MST; `core` 5183145..cfbe936).** No confirmed bugs. Archive.saves_at (the per-place
+  live count) is right on every path traced: offer counts only after its early exits, retire is guarded, and the
+  facts and served rebuilds go through offer. Nothing live refers to anything deleted. To do after Phase B2 (an agent
+  is editing the tree now):
+  (1) an invariant check that saves_at equals the active saves per place, in the live-vs-rebuilt compare and after
+  a retire;
+  (2) run.py still has memory_stop_status (MEMORY_STOP/STUCK, checked), but its tests went with chain.py, so
+  re-add one;
+  (3) README names the deleted autochain.py.
+  Noted, not bugs: a push front recomputes its weights on every pick (cheap, since fronts are small), and the push
+  draw test only checks "drawn more often" for one seed.
