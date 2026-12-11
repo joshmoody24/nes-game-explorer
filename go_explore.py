@@ -486,21 +486,11 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
         if tail is not None:
             route_of[row] = archive.routes.add(route_of[int(route_from[row])] if route_from[row] >= 0 else ROOT, tail)
     archive.retired_rows += [row for row in candidates if row not in live_set]
-    new_index = {}
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
-    for row in live:
-        s = cursor.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
-        if not offer_saved(archive, connection, s, place_of(row), route_of.get(row), hoardings, settings, emulator):
-            continue
-        new_index[row] = len(archive.places) - 1
-        archive.parents[-1] = new_index.get(s["parent"], -1)
-        for name, count in zip(("times_chosen", "children"), history[row]):
-            getattr(archive, name)[-1] = count
-
-    archive.room_order = order | {room: found for room, found in archive.room_order.items() if room not in order}
-    archive.activity = max(archive.activity, activity)
-    archive.record_rows = record_rows
+    saved = lambda row: cursor.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+    reoffer(archive, live, lambda row: offer_saved(archive, connection, saved(row), place_of(row), route_of.get(row), hoardings, settings, emulator),
+            lambda row: int(parent[row]), history.get, order, activity, record_rows)
     # Every row folded as the run kept it, under its own hoard list, carried to each later list in turn as the run
     # relearned (adopt_hoarded): the same visits a long-lived explorer's archive folds (compacted), and seen with the
     # items it held. Streamed: one row's supplies at a time.
@@ -520,6 +510,22 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     for place, visit in archive.folded.items():  # the known places: those without a live save, first kept first
         archive.remember(place, visit)
     return archive
+
+
+def reoffer(archive, live, offer, parent_of, history_of, room_order, activity, record_rows):
+    """The ending both rebuilds share (archive_from_facts, compacted): each of live offered again in order by offer(key),
+    which says whether it was kept; a kept save gets its parent (when kept too) and its tries and children; then the
+    rebuilt run's room order, activity and record rows."""
+    new_index = {}
+    for key in live:
+        if not offer(key):
+            continue
+        new_index[key] = len(archive.places) - 1
+        archive.parents[-1] = new_index.get(parent_of(key), -1)
+        archive.times_chosen[-1], archive.children[-1] = history_of(key)
+    archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
+    archive.activity = max(archive.activity, activity)
+    archive.record_rows = record_rows
 
 
 def offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):
@@ -567,21 +573,17 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
         adopt_anchor(archive, look, origin)
     archive.routes, renumbered = old.routes.subtree(old.paths[i] for i in live if old.paths[i] is not None)
     archive.retired_rows += [row for k, row in enumerate(rows) if k not in kept]
-    new_index = {}
-    for i in live:
+
+    def offer(i):
         archive.generation = old.generations[i]
         look = old.look_list[old.look_of[i]] if old.look_of[i] >= 0 else sprite_look(emulator.view(old.state(i)))
-        if not archive.offer(old.places[i], None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
-                             stored=old.states.keys[i], look=look, supersede=False, row=old.rows[i], respawned=old.respawned[i]):
-            archive.retired_rows.append(old.rows[i])
-            continue
-        new_index[i] = len(archive.places) - 1
-        archive.parents[-1] = new_index.get(old.parents[i], -1)
-        for name in ("times_chosen", "children"):
-            getattr(archive, name)[-1] = getattr(old, name)[i]
-    archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
-    archive.activity = max(archive.activity, activity)
-    archive.record_rows, archive.folded, archive.seen, archive.in_play = old.record_rows, old.folded, old.seen, old.in_play
+        if archive.offer(old.places[i], None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
+                         stored=old.states.keys[i], look=look, supersede=False, row=old.rows[i], respawned=old.respawned[i]):
+            return True
+        archive.retired_rows.append(old.rows[i])
+        return False
+    reoffer(archive, live, offer, lambda i: old.parents[i], lambda i: (old.times_chosen[i], old.children[i]), room_order, activity, old.record_rows)
+    archive.folded, archive.seen, archive.in_play = old.folded, old.seen, old.in_play
     for place, visit in old.folded.items():  # first kept first, as the rebuild's rows come
         archive.remember(place, visit)
     return archive
