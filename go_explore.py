@@ -44,10 +44,10 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, place_of_state, place_width, sprite_look, supplies, world_position
 import game
+import grading
 from places import is_record, measure, read, room_of, value
 import states
 from states import Store, pack, unpack
-from progress import Progress
 
 GAME = game.current()
 RUNS = Path("runs")
@@ -633,34 +633,6 @@ def logged_fingerprint(archive):
     return name
 
 
-FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
-
-
-def save_furthest(run_dir, archive, emulator):
-    """
-    The save furthest along, for run_progress.py's line and best-so-far video: candidates from the rooms with the
-    latest finds (where the frontier is), judged by the game's progress_key, a grading lens that steers nothing. Also the
-    rooms live saves hold, so a stall shows where it is. Small files, since loading a big checkpoint starved readers.
-    """
-    frontier = set(list(archive.room_order)[-GAME.frontier_rooms:])
-    live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
-    # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
-    candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
-    scored = [(GAME.progress_key(emulator.memory(archive.state(i))), i) for i in candidates]
-    if not scored:
-        return
-    key, index = max(scored)
-    steps = bytes(archive.routes.buttons(archive.paths[index]))
-    held = {}
-    for i in live:
-        held[str(room_of(archive.places[i]))] = held.get(str(room_of(archive.places[i])), 0) + 1
-    (run_dir / "furthest.steps").write_bytes(steps)
-    (run_dir / "furthest.state").write_bytes(archive.state(index))
-    (run_dir / "furthest.json").write_text(json.dumps(
-        {"furthest": dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key)), "save": index, "steps": len(steps),
-         "place": repr(archive.places[index]), "rooms held": len(held), "saves per room": held}) + "\n")  # repr: picture places hold bytes
-
-
 def parse_arguments(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
@@ -945,7 +917,6 @@ def explore_chunk(explorer, args, run_dir):
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
-    progress = Progress()
     rng = np.random.default_rng(args.seed)
     frames = 0
     gaps = []
@@ -970,16 +941,13 @@ def explore_chunk(explorer, args, run_dir):
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
-    watch = None
-    if args.stop_when:
-        from bench import Watch
-        watch = Watch(args.stop_when, walls=GAME.walls())
+    grader = grading.Grader(args, archive)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len({items for _, items in archive.seen}), "item bytes": hoard.items_listed(archive.hoarded),
-                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | choice.summary()
+                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | choice.summary()
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
@@ -987,21 +955,12 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
-    known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
-    # A fork's ladder (forkbench.py): each new --ladder-px step higher than any save the fork began with is one rung, so a
-    # fork that climbs a ledge and stops still scores; the archive's highest point is its smallest dead-reckoned y.
-    heights = [p[1] for i, p in enumerate(archive.positions) if p is not None and archive.active[i]]
-    ladder_top, rungs = (min(heights) if heights and args.stop_new_rooms and args.ladder_px else None), {}
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames
                 for look, origin in (segment.anchors or {}).items():
                     adopt_anchor(archive, look, origin)
-                progress.merge(segment.progress)
-                if args.stop_new_rooms and len(progress.rooms - known_rooms) >= args.stop_new_rooms:
-                    (run_dir / "event.json").write_text(json.dumps({"frames": frames, "new rooms": sorted(progress.rooms - known_rooms)}))
-                    deadline = time.perf_counter()
                 gaps.extend(segment.gaps)
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []  # what offer made of each find
@@ -1021,8 +980,6 @@ def explore_chunk(explorer, args, run_dir):
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
                                                   position=position, respawned=respawned))
-                    if outcomes[-1] and ladder_top is not None and position is not None and position[1] < ladder_top:
-                        rungs.setdefault((ladder_top - position[1]) // args.ladder_px, frames)
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
@@ -1030,12 +987,12 @@ def explore_chunk(explorer, args, run_dir):
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         if start_path is not None:
                             kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
-                        if place == BEATEN or (watch and watch.see(emulator.view(state), frames)):
+                        why = "the game is beaten" if place == BEATEN else grader.saw(memory, position, frames)
+                        if why:
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
                             (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
                             (run_dir / "goal.state").write_bytes(state)
-                            why = "the game is beaten" if place == BEATEN else f"--stop-when {args.stop_when} passed"
                             print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
                             deadline = time.perf_counter()
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
@@ -1076,26 +1033,20 @@ def explore_chunk(explorer, args, run_dir):
     for queue in start_paths:  # chosen, but the chunk ended first
         for _, pool, start, number, chosen_at in queue:
             journal.tried(number, start, pool, chosen_at, None)
-    ladder = None
-    if ladder_top is not None:
-        ladder = {"frames at each rung": {k: rungs[k] for k in sorted(rungs)}}  # bench.ladder scores it (forkbench)
-        (run_dir / "ladder.json").write_text(json.dumps(ladder))
-    if not args.fork:  # a fork is thrown away
-        save_furthest(run_dir, archive, emulator)
+    furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
+    if not args.fork:
         recordings.save(run_dir / "trajectories.npz")
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    if not args.fork:  # a fork writes no labels
+        final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
-    event = json.loads((run_dir / "event.json").read_text()) if (run_dir / "event.json").exists() else None
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
-                       "goal passed": (run_dir / "goal.steps").exists()} | ({"watch": watch.summary()} if watch else {})
-    if args.stop_new_rooms:
-        outcome |= {"through": event is not None, "through at frames": event and event["frames"],
-                    "new rooms": event["new rooms"] if event else [], "ladder": ladder}
+                       "goal passed": (run_dir / "goal.steps").exists()} | (grader.fork_outcome() if args.stop_new_rooms else {})
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
 

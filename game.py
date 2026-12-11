@@ -17,8 +17,6 @@ class GameProfile:
     rom: str  # the ROM file
     start_game: Callable  # emulator -> the save state once play begins (from power-on, through the title screens)
     game_over: Callable  # system RAM -> whether the game is over (a try that reaches it died)
-    progress_key: Callable  # memory -> how far along a save is (higher is further): picks the "furthest" save and video
-    walls: Callable  # () -> {name: (start state file, memory view -> passed)}: --stop-when and --mark tests
     watch: Callable  # memory -> {name: number}: values graders follow over each try (go_explore's watch.jsonl); never steers
     labels: Callable  # memory -> (area, map y, map x, energy, game mode): a save's labels row, for graders and the viewer
 
@@ -54,7 +52,6 @@ class GameProfile:
     ammo_companion: Callable  # (freeze {byte: value}, byte, gained-and-never-dropping mask) -> whether the pickup gave byte as ammo
 
     # Search (go_explore.py)
-    frontier_rooms: int  # rooms with the latest finds the furthest save is picked from
     beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
 

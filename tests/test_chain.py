@@ -286,10 +286,10 @@ def test_an_emulator_on_a_stale_shim_says_to_restart_nix_develop(tmp_path):
         Emulator(os.environ["QUICKNES_CORE"], ROM, shim_path=str(tmp_path / "libold.so"))
 
 
-def test_a_ladder_counts_rungs_above_the_floor_and_stops_at_a_gap():
-    from bench import ladder
+def test_a_ladder_counts_rungs_and_stops_at_a_gap():
+    from grading import ladder
     assert ladder({0: 5, 1: 9, 2: 12, 9: 20}) == {"rungs": 4, "highest": 10, "gapless": 3, "frames at each rung": {0: 5, 1: 9, 2: 12, 9: 20}}
-    assert ladder({"3": 5, "5": 7}, floor=2) == {"rungs": 2, "highest": 3, "gapless": 3, "frames at each rung": {3: 5, 5: 7}}  # JSON keys
+    assert ladder({"0": 5, "2": 7}) == {"rungs": 2, "highest": 3, "gapless": 3, "frames at each rung": {0: 5, 2: 7}}  # JSON keys
     assert ladder({}) == {"rungs": 0, "highest": 0, "gapless": 0, "frames at each rung": {}}
 
 

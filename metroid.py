@@ -10,6 +10,8 @@ AREA = 0x74  # low 4 bits name the area (0 Brinstar, 1 Norfair, 2 Kraid, 3 Touri
 MAP_Y, MAP_X = 0x4F, 0x50
 ROOM_Y, ROOM_X = 0x30D, 0x30E
 ITEMS = 0x6878
+ITEM_BITS = {0x01: "bombs", 0x02: "high jump", 0x04: "long beam", 0x08: "screw attack",
+             0x10: "morph ball", 0x20: "varia", 0x40: "wave beam", 0x80: "ice beam"}
 ENERGY_TANKS = 0x6877
 MAX_MISSILES = 0x687A
 CURRENT_MISSILES = 0x6879
@@ -116,6 +118,11 @@ def labels(memory):
     return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
 
 
+def room(memory):
+    """(area, map y, map x) in play, else None: the game's own map, for grading."""
+    return labels(memory)[:3] if memory[GAME_MODE] == PLAYING else None
+
+
 def ammo_companion(freeze, byte, permanent):
     """A pickup that gives room for 5 fills it: the ammo byte is raised to the same value as a gained byte of the same
     freeze (missiles: 4217 = 5 with capacity 4218 = 5). On gen13's acquisitions and a near-missile test run only 4217
@@ -124,17 +131,10 @@ def ammo_companion(freeze, byte, permanent):
     kept 4217 without 24 junk bytes."""
     return any(permanent[int(x)] and w == freeze[byte] for x, w in freeze.items() if x != byte)
 
-def _walls():
-    import bench  # bench's walls are Metroid's and import this module
-    return bench.WALLS
-
-
 PROFILE = GameProfile(
     rom="roms/metroid.nes",
     start_game=start_game,
     game_over=game_over,
-    progress_key=progress_key,
-    walls=_walls,
     watch=watch,
     labels=labels,
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
@@ -165,7 +165,6 @@ PROFILE = GameProfile(
     ammo_companion=ammo_companion,
     # One entry isn't enough: the items byte 4216 sits 14 bytes before the log's pointer 4230, so a pickup that leaves it
     # at 14 + the pointer looks like an entry behind it (16 -> 18 would, were the High Jump Boots the second pickup).
-    frontier_rooms=10,
     # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
     beaten_steps=1000,
     start_every=8,

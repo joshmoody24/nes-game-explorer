@@ -17,7 +17,6 @@ from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
 from metroid import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead
-from progress import ITEM_BITS
 
 
 def gains(view, start):

@@ -11,7 +11,7 @@ from metroid import GAME_OVER
 CELL = 16
 TIMELINE_BUCKETS = 500
 PAIR = 1 << 32  # two numbers in one: a * PAIR + b, b within +-PAIR / 2
-OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "items", "frames", "goal passed")
+OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "furthest", "frames", "goal passed")
 
 
 # A place's text, e.g. "('scroll', 3, -1, 52, -10)", read as the JSON list ["scroll", 3, -1, 52, -10].

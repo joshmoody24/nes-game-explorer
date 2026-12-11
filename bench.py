@@ -53,39 +53,3 @@ WALLS = {
     # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
 }
-
-
-LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole Metroid screen (15 rungs) mustn't score as a climb
-
-
-def ladder(rungs, floor=-1):
-    """A climb scored from {rung: frames when first reached} (keys may be JSON strings), counting rungs above floor (the
-    best the start held): rungs reached, the highest, and gapless: how high it climbed skipping at most LADDER_GAP rungs
-    at a time, so one misfiled save can't score a climb (audit, Dec 4 ~23:50)."""
-    above = sorted(k for k in map(int, rungs) if k > floor)
-    top = floor + 1
-    for k in above:
-        if k - top > LADDER_GAP:
-            break
-        top = k + 1
-    frames = {int(k): v for k, v in rungs.items()}
-    return {"rungs": len(above), "highest": above[-1] - floor if above else 0, "gapless": top - floor - 1,
-            "frames at each rung": {k: frames[k] for k in above}}
-
-
-class Watch:
-    """Whether a run's new saves passed the --stop-when wall, by the grading lens (never shown to the explorer)."""
-
-    def __init__(self, stop_when, walls=None):
-        self.stop = (WALLS if walls is None else walls)[stop_when][1]
-        self.passed_at = None
-
-    def see(self, view, frames):
-        """A new save's memory view, at the run's frame count: whether it passes the stop wall."""
-        passed = bool(self.stop(view))
-        if passed and self.passed_at is None:
-            self.passed_at = frames
-        return passed
-
-    def summary(self):
-        return {"passed at frames": self.passed_at}

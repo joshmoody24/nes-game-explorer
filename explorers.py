@@ -29,12 +29,10 @@ import shared_places
 import game
 from looks import screen_look
 from places import SCREEN
-from progress import Progress
 
 
 GAME = game.current()
 ROM = GAME.rom
-PROGRESS_SAMPLE_EVERY = 25
 
 
 @dataclass(frozen=True)
@@ -163,7 +161,6 @@ class Segment:
     places that were new, or reached by a visit no kept visit beats (see beats)."""
     start: int  # archive index it started from
     found: dict
-    progress: Progress
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
@@ -389,7 +386,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
-    found, progress, gaps = {}, Progress(), []
+    found, gaps = {}, []
     previous_memory = None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
@@ -432,7 +429,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
             # over's continue was the only way out of Ridley's lair for the lineages that beat him.
             idle_steps = idle_steps + 1 if changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all() else 0
-            progress.see_change(previous_memory, full_memory, changed)
             # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             now = full_memory[fresh]
@@ -537,8 +533,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     if not any(beats(rival, (held, length)) for rival in rivals):
                         found[value_place] = (state, length, held, tuple(position))
                 _records[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
-        if step % PROGRESS_SAMPLE_EVERY == 0:
-            progress.see(emulator.memory(state), emulator.nametable(state))
     if waiting:  # the try ended frozen
         idled, frames = listens_again(emulator, state)
         probe_frames += frames
@@ -552,7 +546,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             _waits_end.add(end_room)
         if won:
             found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
-    segment = Segment(start, found, progress, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
+    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquired = acquired

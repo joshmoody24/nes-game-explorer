@@ -402,14 +402,14 @@ def run(name):
             return finish(code, name, settings, run_id)
         if focused:
             # Logged like a chunk: gen8 and gen9 climbed the first shaft in focused chunks nobody saw (audit, Dec 4 ~19:30).
-            print(f"[{sha}] focused chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
+            print(f"[{sha}] focused chunk {number}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
                   f"{metrics['frames'] / 1e6:.0f}M frames | pools {metrics.get('pools (tries, new places)')}", flush=True)
             continue
         count_records = settings.get("count_records", False)
         found = len(discoveries.new_in(chunk, count_records))
         found_since_stall = [*found_since_stall[-2:], found]
         stall = stalled(found_since_stall)
-        print(f"[{sha}] chunk {number}: rooms {metrics['rooms']} items {metrics['items']} bosses {metrics.get('bosses')} | "
+        print(f"[{sha}] chunk {number}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stall else ''} | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')} | "
               f"pools {metrics.get('pools (tries, new places)')}", flush=True)

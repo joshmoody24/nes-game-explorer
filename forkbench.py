@@ -32,19 +32,12 @@ from pathlib import Path
 
 import numpy as np
 
-from bench import ladder as scored_ladder  # bench: also a local name here (a snapshot's folder)
 import facts
+import grading
 
 RUNS = Path("runs")
 LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (Metroid's tiles)
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
-
-
-def rooms_held(connection, run):
-    """Every room (area, map y, map x) a live save of run stands in, by the grading labels."""
-    from metroid import PLAYING
-    return sorted(set(connection.execute("SELECT area, map_y, map_x FROM labels WHERE run = ? AND game_mode = ? AND row IN "
-                                         "(SELECT row FROM states WHERE run = ?)", (run, PLAYING, run)).fetchall()))
 
 
 def snapshot(name, source, generation, flags):
@@ -54,7 +47,7 @@ def snapshot(name, source, generation, flags):
     run = facts.new_run(connection, f"fork-bench snapshot {name}: run {source} ({source_run}) as it was", name=f"bench/{name}",
                         start_kind="run", start_detail=f"a copy of run {source_run}", parent_run=source_run)
     facts.copy_run(connection, source_run, run)
-    rooms = rooms_held(connection, run)
+    rooms = grading.rooms(connection, run, live_only=True)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
     (bench / "rooms.json").write_text(json.dumps(rooms))
@@ -67,7 +60,7 @@ def rung(name, source, save, step, flags, also_known=()):
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
     from explorers import ROM
-    from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
+    from metroid import room
     connection = facts.connect()
     source_run = facts.run_named(connection, source)
     path = facts.buttons(connection, source_run, save)[:step]
@@ -77,9 +70,8 @@ def rung(name, source, save, step, flags, also_known=()):
     rooms = set()  # every room the route saw on the way, counted per step as a fork's own count is
     for action in path:
         emulator.run(buttons[action], FRAMES_PER_STEP)
-        m = emulator.memory()
-        if m[GAME_MODE] == PLAYING:
-            rooms.add((area_of(m), int(m[MAP_Y]), int(m[MAP_X])))
+        if (here := room(emulator.memory())) is not None:
+            rooms.add(here)
     rooms |= set(also_known)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
@@ -127,7 +119,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     outcome = json.loads(outcome)
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
-    return took, outcome["through"], outcome["new rooms"], scored_ladder((outcome["ladder"] or {}).get("frames at each rung", {})), run_id
+    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or grading.ladder({}), run_id
 
 
 def rate_ratio(a, b):
