@@ -5713,3 +5713,17 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   from the door. So a learner starting from zero can't learn that missiles open doors before it has opened one.
   gen19's own history, where missiles came out positive, had that experience. Per the audit, a fail here also says
   the lever is weak (archive picks only), not that the idea is wrong. Not merged.
+
+- **Closeness round 4 at the Long Beam door: FAIL, 0 of 12 for both arms (Dec 10, ~21:40 MST, thinkpad
+  /tmp/door-strength c4-*, branch closeness 509e891, MARK4.txt fixed before launch).** Arm L: the learner started
+  from gen19's own history before this save (3M sampled tries; missiles +8.6, energy +51 on the /255 scale) and kept
+  learning in the race. Its weights barely moved, since 37K race tries are small next to 3M. Arm R: the same
+  reweighting by a random score. Long Beam: L 0/12, R 0/12 (plain 0/16). Autopsy (autopsy4.py): (1) Archive picks
+  were only 6-18% of tries in L and 5-12% in R; depth chains took the rest, and closeness doesn't touch them.
+  (2) The learner did not move picks toward missiles. Saves with 3+ missiles got 0-4.4% of L's archive picks, no
+  more than R's (0.2-10.1%). A save with 8 more missiles scores only about +0.27, small next to the room terms.
+  (3) Missiles were not the only block. 4 L runs and 6 R runs held saves with 5+ missiles (R seed 3: 2,731 such
+  saves, up to 10), and none got the Long Beam, so stocked saves existed but nothing took them through the door.
+  (4) L ran 10-11M frames against R's 14M: scoring every live save in Python costs about 25% of speed. Reading:
+  learning was not the bottleneck. The lever (archive picks, rank over all saves) is too weak, and "stocked" and
+  "at the door, trying it" never met. Not merged.
