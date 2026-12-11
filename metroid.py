@@ -104,6 +104,10 @@ def game_over(ram):
     return ram[GAME_MODE] == GAME_OVER
 
 
+def labels(memory):
+    return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
+
+
 def ammo_companion(freeze, byte, permanent):
     """A pickup that gives room for 5 fills it: the ammo byte is raised to the same value as a gained byte of the same
     freeze (missiles: 4217 = 5 with capacity 4218 = 5). On gen13's acquisitions and a near-missile test run only 4217
@@ -123,6 +127,7 @@ PROFILE = GameProfile(
     game_over=game_over,
     progress_key=progress_key,
     walls=_walls,
+    labels=labels,
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,
     settle_steps=3,  # Metroid's room loads

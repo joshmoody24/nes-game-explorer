@@ -8,13 +8,11 @@ import zlib
 
 
 import facts
+import game
 import hoard
-from metroid import GAME_MODE, MAP_X, MAP_Y, area_of, energy_of
 from routes import ROOT
 
-
-def labels(memory):
-    return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
+GAME = game.current()
 
 
 class Journal:
@@ -82,7 +80,7 @@ class Journal:
         if memory is None:
             self.unlabeled.append(i)  # read from its state when written (a fork's resumed saves are never written)
         else:
-            self.rows["labels"].append((self.run, row, *labels(memory)))
+            self.rows["labels"].append((self.run, row, *GAME.labels(memory)))
 
     def outside(self, changed, frames):
         """Bytes seen changing outside a pickup (Archive.in_play): never item bytes, for the run's later chunks too."""
@@ -122,7 +120,7 @@ class Journal:
         its tries, saves, hoarded lists, acquisitions and tally only)."""
         a = self.archive
         self.taken(frames)
-        self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
+        self.rows["labels"] += [(self.run, a.rows[i], *GAME.labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
         written = ("saves", "tries", "hoardings", "acquisitions", "anchors") if self.fork else tuple(self.rows)
