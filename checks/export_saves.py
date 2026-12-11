@@ -70,8 +70,8 @@ def export(src, dst, run, rows):
             dst.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (new, tally[0]))
         dst.executemany("INSERT OR IGNORE INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, 0)",
                         [(new, l, o) for l, o in src.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))])
-        dst.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames, counts, ammo) VALUES (?, 0, NULL, ?, ?, ?, ?, ?)",
-                        [(new, *a) for a in src.execute("SELECT byte, value, at_frames, counts, ammo FROM acquisitions WHERE run = ? ORDER BY rowid", (run,))])
+        dst.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, NULL, ?, ?, ?)",
+                        [(new, *a) for a in src.execute("SELECT byte, value, at_frames FROM acquisitions WHERE run = ? ORDER BY rowid", (run,))])
     return new
 
 
