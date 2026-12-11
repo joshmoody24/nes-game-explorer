@@ -6,8 +6,8 @@ at the frontier"). The weights are learned from the run's own tries, never given
 Each try is one step from its start save: reward 1 if it found a new place, a record included (Josh, Dec 11: a door
 is like a boss, so pushing it pays back the missiles spent on it), then on to the last save it kept (or
 back to its start); a try that died keeping nothing ends there. Least-squares TD (LSTD) fits closeness = a term per room
-+ a weight per hoard list entry (amount / 255, so entries sit on the rooms' 0-1 scale). Strength is the entries' part
-only: choice.weights compares a save with the others at its place, by what they hold.
++ a weight per hoard list entry (amount / 255, so entries sit on the rooms' 0-1 scale). Strength is the whole of it, where
+a save is and what it holds (Josh, Dec 11), and choice.weights favors the stronger saves among those it weighs.
 """
 import ast
 import io
@@ -16,6 +16,7 @@ import json
 import numpy as np
 
 import hoard
+from places import room_of
 
 DISCOUNT = 0.99  # per try
 RIDGE = 1e-5  # per try learned: without it, bytes that barely vary got weights in the hundreds (audit, Dec 10)
@@ -61,6 +62,13 @@ class Learner:
         """Learned closeness of a save; 0 before the first solve, and for rooms and entries learned since."""
         return self._weight(("room", room)) + sum(self._weight(("entry", e)) * float(amount) / 255 for e, amount in held.items())
 
+    def room_weights(self, rooms):
+        """Each room's weight, in the order given; a room not learned yet gets the learned rooms' mean, since 0 would put
+        the newest rooms (the frontier) last."""
+        learned = [c for k, c in self.columns.items() if k[0] == "room" and c < len(self.weights)]
+        default = float(np.mean(self.weights[learned])) if learned else 0.0
+        return np.array([self._weight(("room", r), default) for r in rooms])
+
     def entry_weights(self, entries):
         """Each entry's weight per unit amount (0 for entries not learned yet), in the order given."""
         return np.array([self._weight(("entry", e)) for e in entries]) / 255
@@ -90,9 +98,9 @@ class Learner:
         with open(path, "rb") as f:
             return cls.from_bytes(f.read())
 
-    def _weight(self, key):
+    def _weight(self, key, default=0.0):
         c = self.columns.get(key)
-        return float(self.weights[c]) if c is not None and c < len(self.weights) else 0.0
+        return float(self.weights[c]) if c is not None and c < len(self.weights) else default
 
     def _column(self, key):
         if key not in self.columns:
@@ -115,14 +123,29 @@ def held(hoarded, supplies):
 
 
 class Learned:
-    """Each live save's strength under a learner: its supplies times the learned entry weights. Kept per distinct supplies
-    (most saves hold what another holds), looked up once per row and hoard list: choice weighs a push front on every pick."""
+    """Each live save's strength under a learner: its room's weight plus its supplies times the entry weights. Supplies are
+    kept per distinct supplies (most saves hold what another holds), looked up once per row and hoard list, and rooms per
+    place: choice weighs a push front on every pick."""
 
     def __init__(self, learner):
         self.learner = learner
         self.hoarded, self.solves = None, None
+        self.room_ids, self.room_of_number, self.room_solves = {}, np.full(0, -1, np.int64), None
 
     def of(self, archive, rows):
+        return self._held(archive, rows) + self._room(archive, rows)
+
+    def _room(self, archive, rows):
+        numbers = archive.place_of.view()[rows]
+        if len(self.room_of_number) < len(archive.place_numbers):
+            self.room_of_number = np.append(self.room_of_number, np.full(len(archive.place_numbers) - len(self.room_of_number), -1, np.int64))
+        for row in rows[self.room_of_number[numbers] < 0].tolist():
+            self.room_of_number[archive.place_of[row]] = self.room_ids.setdefault(room_of(archive.places[row]), len(self.room_ids))
+        if self.room_solves != self.learner.solves or len(self.room_weights) < len(self.room_ids):
+            self.room_solves, self.room_weights = self.learner.solves, self.learner.room_weights(list(self.room_ids))
+        return self.room_weights[self.room_of_number[numbers]]
+
+    def _held(self, archive, rows):
         if archive.hoarded != self.hoarded:
             self.hoarded, self.solves = archive.hoarded, None
             self.number_of_row = np.full(0, -1, np.int64)
@@ -154,12 +177,9 @@ class Random:
         return ((archive.rows.view()[rows].astype(np.uint64) * np.uint64(2654435761)) % np.uint64(2**32)).astype(float)
 
 
-def reorder(weights, strength, groups):
-    """weights, moved toward the stronger saves of each group (by rank share squared) while each group keeps its total:
-    strength chooses among the saves at a place, never how much the place is tried."""
-    favored = weights * shares(strength, groups) ** 2
-    _, group = np.unique(groups, return_inverse=True)
-    return favored * (np.bincount(group, weights) / np.bincount(group, favored))[group]
+def favor(weights, strength):
+    """weights, moved toward the stronger saves by their rank share squared among those weighed."""
+    return weights * shares(strength, np.zeros(len(strength), np.int64)) ** 2
 
 
 def shares(strength, groups):
