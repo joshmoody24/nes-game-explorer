@@ -5788,3 +5788,19 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   (3) README names the deleted autochain.py.
   Noted, not bugs: a push front recomputes its weights on every pick (cheap, since fronts are small), and the push
   draw test only checks "drawn more often" for one seed.
+
+- **Reorganization, Phase B step 2: items are held, not part of the place, PASS (Dec 11, ~05:30 MST; `core`
+  5dc80a2..47b1a1f; unit /tmp/b2race, MARK.txt fixed before launch).**
+  - A place is the spot. Item bytes are part of what a save holds. Bit-set bytes are listed bit by bit, so `beats`
+    compares items as sets; counters (a rise that cleared a bit, like tanks 1->2) compare as numbers (a4eb610).
+  - Recontextualization moves into novelty: "new" = a spot not yet seen with this item set (Archive.seen, rebuilt on
+    resume). Records and rooms drop items.
+  - d5db7e7: push fronts skip saves held out of a focused chunk, as the pools already did.
+  - The 16 tests marked "expected to fail" now pass (they came from places merging when the item list changed).
+  - Race from power-on, 4 workers, 10 minutes, seeds 1-8: median rooms 16.5 (held) vs 15.5 (before); strict gains
+    37 vs 44 (84%); two of 8 runs per arm broke out (C: 64, 45 rooms; D: 49, 53). PASS.
+  - Side effect: a byte where taking one item clears another (Metroid's Ice and Wave Beams) is treated as a counter.
+  - Old gen19 facts no longer resume (their places hold items). Test saves exported from them need their places
+    rewritten, or a start from a raw state.
+  - Python outside tests: 6,431 lines. Review to-dos done (47b1a1f): every archive's per-place count is checked
+    in the live/served/rebuilt test, and the README is fixed (the memory-stop test still existed).
