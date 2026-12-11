@@ -201,21 +201,18 @@ class Segment:
 def supplies(memory, settings):
     """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
     scale."""
-    indices, scales = _hoarded_columns(settings.keep_more)
-    return tuple((memory.take(indices) / scales).tolist())
+    indices, masks, scales = _hoarded_columns(settings.keep_more)
+    return tuple(((memory.take(indices) & masks) / scales).tolist())
 
 
 @functools.lru_cache(maxsize=4)
 def _hoarded_columns(keep_more):
     """keep_more parsed once, for reading all its bytes at once: one by one, with the list parsed each time, supplies
     took 30 us at 111 bytes (now 2-7 us), on every worker step and for every live save at a relearn."""
-    entries = [item.partition(":") for item in hoard.entries(keep_more)]
-    return np.array([int(index) for index, _, _ in entries], np.int64), np.array([float(scale or 1) for _, _, scale in entries])
-
-
-def hoarded(settings):
-    """keep_more's entries as (index, ":", scale) triples."""
-    return [item.partition(":") for item in hoard.entries(settings.keep_more)]
+    entries = hoard.entries(keep_more)
+    masks = [int(e.partition(":")[0].partition("&")[2] or 255) for e in entries]
+    return (np.array([hoard.byte(e) for e in entries], np.int64), np.array(masks, np.uint8),
+            np.array(hoard.scale_list(keep_more)))
 
 
 def beats(a, b):

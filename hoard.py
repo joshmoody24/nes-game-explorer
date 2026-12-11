@@ -12,6 +12,8 @@ Learning from the live saves instead (a sample of parent -> child pairs both sti
 pickup's parent is soon beaten and retired, so its pair leaves the pool, and the list changed at every relearn, each
 change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (Dec 3, late night)").
 """
+import functools
+
 import numpy as np
 
 import game
@@ -30,8 +32,38 @@ def scale_list(keep_more):
 
 
 def listed(keep_more):
-    """A hoard list's bytes, as the texts supplies are keyed by."""
+    """A hoard list's entries without their scales, as the texts supplies are keyed by."""
     return [e.partition(":")[0] for e in entries(keep_more)]
+
+
+def byte(entry):
+    """The memory byte a hoard list entry reads."""
+    return int(entry.partition(":")[0].partition("&")[0])
+
+
+def bits(b):
+    """An item byte's entries ("byte&bit"), one per bit: each is held (bit) or not (0), so beats, which wants at least
+    as much of every entry, compares item bytes as sets of bits."""
+    return tuple(f"{b}&{1 << k}" for k in range(8))
+
+
+@functools.lru_cache(maxsize=8)
+def _bit_entries(keep_more):
+    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e)
+
+
+def items_listed(keep_more):
+    """The item bytes a hoard list lists bit by bit."""
+    return sorted({byte(e) for _, e in _bit_entries(keep_more)})
+
+
+_item_sets = {}
+
+
+def items_held(held, keep_more):
+    """The item bits a save holds (its supplies under keep_more), named by their entries."""
+    found = frozenset(e for k, e in _bit_entries(keep_more) if held[k])
+    return _item_sets.setdefault(found, found)
 
 
 def new_tally(origin):
@@ -122,9 +154,10 @@ def held(keep_more, blob):
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
-def listing(tally, freezes):
-    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired)."""
-    return ",".join(learn(tally, acquired(tally, freezes)))
+def listing(tally, freezes, items=()):
+    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
+    (items), those bit by bit."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items)) for e in (bits(b) if int(b) in items else (b,)))
 
 
 def seen_dropping(tally):

@@ -802,12 +802,12 @@ def carried(held, old, new):
 def leaving(old, new, tally, acquired=()):
     """A line naming the bytes that leave the hoard list (old -> new), loud when one is a byte the run acquired or a
     spendable (a spendable leaving is rare: gen13's missiles left through a bad tally merge and nobody saw); or None."""
-    left = sorted(set(hoard.listed(old)) - set(hoard.listed(new)), key=int)
+    left = sorted({hoard.byte(e) for e in hoard.entries(old)} - {hoard.byte(e) for e in hoard.entries(new)})
     if not left:
         return None
-    alarming = [b for b in left if int(b) in acquired]
+    alarming = [b for b in left if b in acquired]
     return (f"WARNING: bytes the run acquired leave the hoard list: "
-            f"{[hoard.why_not_listed(tally, int(b)) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
+            f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
 def spelled(place, memory, settings):
@@ -877,8 +877,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
     """Relearns which bytes to hoard from the tally (hoard.learn). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings and what happened, for the metrics log."""
     started = time.perf_counter()
-    keep_more = hoard.listing(archive.tally, freezes)
-    if rescued := {int(b) for b in hoard.listed(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
+    keep_more = hoard.listing(archive.tally, freezes, items_with(inherited, archive.tally, freezes, in_play))
+    if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
