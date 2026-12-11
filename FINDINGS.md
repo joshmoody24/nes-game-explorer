@@ -5649,3 +5649,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   also fired on a junk byte (1328 = 5 at 6.13M), and the acquisitions log is mostly junk (765-767 = 240 in 6
   of 12 runs). So a permanent gain needs a stricter generic test (for example, a byte that never drops afterwards).
   Next: more seeds per arm, a stricter gain test, and a mark fixed again before launch.
+
+- **"Time to the next permanent gain" measures save strength: known-answer check PASSES (Dec 10, ~17:20 MST,
+  thinkpad /tmp/door-strength, MARK2.txt fixed before launch).** Same save and arms as round 1, fresh seeds 5-16,
+  4 workers, 8 minutes each. Strict generic gain: an acquisition of a byte the run's own hoard tally calls "gained"
+  (hoard.kinds: goes up and stays). Gains: 10 missiles 9 of 12 (all the Long Beam, at 0.16-11.78M frames, median
+  about 4.0M); 2 missiles 0 of 12. One-sided Fisher p = 0.00017: PASS. Across all 32 runs (both rounds), the strict
+  rule logged no junk gain; junk bytes (765-767, 4887 and others) were all dropped. So, with no Metroid knowledge,
+  the measure sees that a save with missiles is closer to progress at a missile door.
+  Caveats: one save, one door, one kind of gain. 2 vs 10 missiles is a large gap. Arm 1 could in principle farm
+  missiles but never did in 8 minutes.
