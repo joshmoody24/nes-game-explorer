@@ -6049,3 +6049,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     Josh's worry that online learning alone won't find the first door.
   - Next: round 2 with a per-try target (this try finds a new place; finds per try of the family), Q2 on 2-missile
     starts only, bytes as categories. If it still fails, test priors (hoarding) in the same harness.
+
+- **Favor-rich + commit-to-improvements together at the 2-missile Long Beam door: PASS (Dec 11, ~19:30 MST; unit
+  /tmp/b9race, MARK.txt fixed first; core f76c743).** Arms: --strength-hoarded --push-better (X) vs --push-better (B),
+  12 fresh seeds each, 30M frames, all reached full frames.
+  - Long Beam: X 7 of 12 (0.67, 1.33, 1.46, 1.88, 2.02, 13.50, 17.54M frames); B 2 of 12 (14.64, 29.22M). One-sided
+    Fisher p = 0.045 (mark: p < 0.10). PASS. Close to the 9/12 of runs that start at the door with 10 missiles.
+  - Reading: the two halves add up. Favor-rich carries stocked saves to the door (b7: 11/12 runs), commit-to-improvements
+    keeps trying them (b8: 50-224 tries). Crude as favor-rich is (an unweighted sum over ~165 noisy entries, partly
+    depth), it was enough. I had suggested stopping this race; that would have been wrong.
+  - Agrees with the value harness round 1: learning alone didn't single out stocked door saves; a hoarding-style prior
+    plus commitment does. Supports Josh's "one value with priors" design.
+  - Caveats: one door, one start, 12 seeds; the depth part of the score may do some of the work; untested from power-on.
