@@ -44,6 +44,7 @@ from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from closeness import Closeness
+from scipy.stats import rankdata
 from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, item_part, place_of_state, place_width, player_step, sprite_look, supplies, world_position
 import game
 from places import is_items, is_record, measure, projected, projected_room, read, room_of, value, with_item_set
@@ -116,6 +117,7 @@ class Archive:
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     fade_power: float = 0.0  # a visit g generations old weighs 1 / (1 + g) ** this (forgets slowly)
     closeness: Closeness = None  # --closeness: saves learned to be closer to progress weigh more (closeness.py)
+    closeness_random: bool = False  # --closeness-random: the same reweighting by a fixed random score (the control)
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
     next_row: int = 0
@@ -293,11 +295,13 @@ class Archive:
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         merit = merit * ((1 + self.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
         if self.closeness is not None:
-            names = self.held_names()
-            close = np.array([self.closeness.score(room_of(self.places[i]), dict(zip(names, self.supplies[i]))) for i in rows])
-            rank = np.empty(len(rows))
-            rank[np.argsort(close, kind="stable")] = np.arange(1, len(rows) + 1)
-            merit = merit * (rank / len(rows)) ** 2
+            if self.closeness_random:
+                close = (np.asarray(rows, np.int64) * 2654435761) % 2**32
+            else:
+                names = self.held_names()
+                close = np.array([self.closeness.score(room_of(self.places[i]), dict(zip(names, self.supplies[i]))) for i in rows])
+            if np.ptp(close) > 0:  # all equal (before the first solve): no order, so no recency from a tie-break
+                merit = merit * (rankdata(close, method="average") / len(rows)) ** 2
         return merit
 
     def held_names(self):
@@ -1082,8 +1086,9 @@ def save_furthest(run_dir, archive, emulator):
 def configure_archive(archive, args):
     """Copies the choice settings from the command line onto the archive (also used by offline checks of attention)."""
     archive.fade_power, archive.generation = args.fade_power, args.generation
-    if args.closeness and archive.closeness is None:
-        archive.closeness = Closeness()
+    if (args.closeness or args.closeness_random) and archive.closeness is None:
+        archive.closeness = Closeness.load(args.closeness_from) if args.closeness_from else Closeness()
+    archive.closeness_random = args.closeness_random
     archive.focus(args.focus_share)
 
 
@@ -1109,6 +1114,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
     parser.add_argument("--mark", help="a bench.py wall name: note when a new save first passes its test, and its score (bench.SCORES)")
     parser.add_argument("--mark-floor", type=int, default=-1, help="with --mark: score only rungs above this one (the best the start held)")
+    parser.add_argument("--closeness-from", help="with --closeness: start the learner from this saved state (a resumed run's own past)")
+    parser.add_argument("--closeness-random", action="store_true", help="the control for --closeness: the same reweighting by a fixed random score")
     parser.add_argument("--closeness", action="store_true", help="saves learned (from this run's tries) to be closer to progress get more of the archive's picks")
     parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
     parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
@@ -1677,6 +1684,7 @@ def explore_chunk(explorer, args, run_dir):
     event = json.loads((run_dir / "event.json").read_text()) if (run_dir / "event.json").exists() else None
     if archive.closeness is not None:
         weights = {key[1]: archive.closeness.byte_weight(key[1]) for key in archive.closeness.columns if key[0] == "byte"}
+        archive.closeness.save(run_dir / "closeness.npz")
         (run_dir / "closeness.json").write_text(json.dumps({"tries": archive.closeness.tries,
                                                             "byte weights, largest first": sorted(weights.items(), key=lambda kv: -abs(kv[1]))}))
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
