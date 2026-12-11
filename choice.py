@@ -40,11 +40,12 @@ class Push:
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None):
+    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None, push_better=False):
         """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
         ends. focus_share, fade_power: see held_out and weights. strength: what ranks saves (strength.Learned
         or strength.Random), or None."""
         self.archive, self.depth, self.patience, self.fade_power, self.strength = archive, depth, patience, fade_power, strength
+        self.push_better = push_better  # a save that got better at a known place is ground to push from, as a new place is
         self.pushes = [None] * workers
         self.ended = []  # tries each finished push ran
         self.ends = {}  # why pushes ended -> how many
@@ -63,14 +64,15 @@ class Choice:
         self.archive.times_chosen[index] += 1
         return index, pool
 
-    def tried(self, worker, start, new_places, died, pool):
-        """worker's try from save start (picked from pool) found new_places, as the archive keys them; died: it ended in a
-        game over."""
+    def tried(self, worker, start, new_places, died, pool, better_places=()):
+        """worker's try from save start (picked from pool) found new_places and better saves at better_places, as the
+        archive keys them; died: it ended in a game over."""
         tally = self.tally.setdefault(pool, [0, 0])
         tally[0] += 1
         tally[1] += len(new_places)
         if self.depth:
-            self._push_tried(worker, pool == DEPTH, new_places, self.archive.places[start], died)
+            ground = list(new_places) + (list(better_places) if self.push_better else [])
+            self._push_tried(worker, pool == DEPTH, ground, self.archive.places[start], died)
         if pool != DEPTH:  # a push isn't a pool: crediting it faded the pools' learned shares
             self._credit(pool, len(new_places))
 

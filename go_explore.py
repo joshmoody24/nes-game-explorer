@@ -644,6 +644,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a push (choice.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--push-better", action="store_true", help="with --depth: a save that got better at a known place starts or feeds a push, as a new place does (Josh, Dec 11)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: push tries that find no ground before the push ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -936,7 +937,7 @@ def explore_chunk(explorer, args, run_dir):
         archive.learner = archive.learner or (strength.Learner.load(args.strength_from) if args.strength_from else strength.Learner())
     ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
                else strength.Random() if args.strength_random else None)
-    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking)
+    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking, args.push_better)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -1034,7 +1035,8 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
-                choice.tried(worker_index, segment.start, new_places, segment.died, pool)
+                better_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "better"]
+                choice.tried(worker_index, segment.start, new_places, segment.died, pool, better_places)
                 if args.strength:
                     learn_strength(archive, segment, start_held, last_kept, new_places)
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, len(new_places), segment.died)

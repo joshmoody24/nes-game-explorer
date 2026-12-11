@@ -90,3 +90,13 @@ def test_a_save_weighs_the_same_in_a_push_front_as_in_the_whole_archive():
     live = np.flatnonzero(archive.active.view())
     assert len(live) == 3
     assert np.allclose(choice.weights(live[[0, 2]]), choice.weights(live)[[0, 2]])
+
+
+def test_a_save_that_got_better_starts_a_push_only_with_push_better():
+    for push_better, expected in ((False, None), (True, ["somewhere"])):
+        archive = Archive(states=Store(None))
+        archive.offer(("scroll", 0, 0, 1, 1), b"state", (1,))
+        choice = Choice(archive, workers=1, push_better=push_better)
+        choice.tried(0, 0, [], False, "map", better_places=["somewhere"])
+        push = choice.pushes[0]
+        assert (push.places if push else None) == expected
