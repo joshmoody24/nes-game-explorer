@@ -5804,3 +5804,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     rewritten, or a start from a raw state.
   - Python outside tests: 6,431 lines. Review to-dos done (47b1a1f): every archive's per-place count is checked
     in the live/served/rebuilt test, and the README is fixed (the memory-stop test still existed).
+
+- **Reorganization, Phase A step 4: grading out of the search loops (Dec 11, ~06:30 MST; `core` 5122b60..d8e8708).**
+  journal.py gets save labels from the game profile (no metroid import). Kraid code in the try loop is replaced by a
+  generic `GAME.watch(memory) -> {name: number}` hook: each try records each value's low and high, written to
+  watch.jsonl, and kraid_race still reports HP per try and kills. grading.py takes save_furthest, the ladder and the
+  rooms count (from labels); progress.py is deleted. Grading with no reader is deleted (--mark, red-door scores,
+  seen.jsonl, bit_flips.npz). The profile loses progress_key, walls and frontier_rooms. refcheck unchanged; suite
+  143 passed. Python outside tests: 6,247 lines (from about 19,500). Next: Strength as its own module, entering
+  every pick through choice.weights.
