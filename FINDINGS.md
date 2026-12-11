@@ -5693,3 +5693,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   shuffle spread (energy 1.6x, missiles about 3x, spreads under 1%), so the reward adds real signal. Other large
   weights are junk-looking bytes (870, 1246/1247, 1305/1306), unexplained. Not yet tested: whether using this
   learned closeness to share out tries helps the explorer.
+
+- **Audit (Dec 10, ~19:50 MST; the closeness race running).** (1) The learner's byte weights are unstable across
+  seeds from the same start in the first 4 runs: byte 804 is -4.0 in one seed and +1.4 to +2.6 in the others. The
+  ridge (1e-3) is close to none, raw byte amounts sit next to 0/1 room terms, and collinear bytes make LSTD
+  ill-conditioned. Planned for the next round: standardized amounts and a real ridge, not changed mid-race.
+  (2) A pass couldn't be credited to learning. Before the first solve every score is 0, and the stable sort then
+  ranks saves by index, which boosts newer saves (recency, not learning). Squaring the rank also concentrates picks
+  about 3x either way. Planned: ties share a rank, and an extra arm with a random score is the control a learning
+  claim needs. (3) The learner only steers archive picks (about 22% of tries), and most tries' "next" is their own
+  start, so a fail means "this lever is too weak here", not "the idea is wrong". Stated before reading the results.
