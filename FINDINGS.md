@@ -6018,3 +6018,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   compaction) now end in one `reoffer`. Progress detection left the try loop: `Records` (per-worker record counts, was
   three module globals), `Pickups` (rises, freezes, jingles), `ItemsInPlay`, `beaten_at_end`, and one
   `keep_unless_beaten` for the twice-written rival check. refcheck unchanged after each; suite 159 passed.
+
+- **Commit to improvements (--push-better) at the 2-missile Long Beam door: FAILS its mark, best door result on this
+  bed so far (Dec 11, ~17:00 MST; unit /tmp/b8race, MARK.txt fixed first; core f76c743).** A save that got better at a
+  known place starts or feeds a push, as a new place does. 12 seeds per arm, 30M frames each, all reached full frames.
+  - Long Beam: push-better 3 of 12 (1.11M, 1.36M, 3.39M frames), plain 0 of 12. One-sided Fisher p = 0.11. The mark
+    needed 5 and p < 0.05: FAIL. (This bed so far: plain 0/12 and 1/12, learned strength 1/12, random 1/12, hoarded 1/12.)
+  - Stocked saves (5+ missiles) within 64 px of the door: in 10 of 12 push-better runs vs 4 of 12 plain. Tries from them
+    0-224 per run, all from pushes (median ~50; plain 0-27). The 3 wins had 212, 95 and 52; two runs with 172 and 224
+    didn't open it.
+  - Reading: committing to improvements does what Josh's "favor rich saves" did for carrying (stocked saves reach the
+    door) and also stays there (tens to hundreds of tries instead of ~9). Opening still takes luck after that: ~200
+    tries from stocked saves at the door isn't always enough. Josh's bar is "a reasonable time", so the next test is
+    time to the Long Beam over longer capped runs, not 8-minute yes/no.
