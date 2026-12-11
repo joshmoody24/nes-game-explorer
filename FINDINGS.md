@@ -5748,3 +5748,10 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   saves 8c716ba69c62eeab) at every commit; suite 170 passed (the drop is deleted tests). GitHub: 91 old branches
   deleted (Josh approved). All of them are in the laptop bundle ~/code/github-branches-2026-12-10.bundle. Kept:
   main, chain-v4, core, closeness. Known flaky tests: test_chain haul_and_merges, and test_facts once in a while.
+
+- **Reorganization, Phase B step 3 done (Dec 11, ~00:20 MST; branch `core` 1ffe6d9).** ac905b3 removes chain.py (the
+  run-level second search) and run.py's chain steps. 1ffe6d9 removes `--hold` (missile floors, the door-after-drop
+  exception, DoorWatch). Together: 2,104 lines out, 227 in. refcheck stayed unchanged after each, so no hold or
+  chain code ran in a default chunk. Suite: 127 passed. A run.py smoke from power-on (4 workers, half-minute chunks)
+  ran normal and focused chunks with no leftover processes. Python outside tests: 6,475 lines (from about 19,500).
+  Next: one Choice module and rule (choice.py), raced against the plain move.
