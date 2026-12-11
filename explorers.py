@@ -58,9 +58,6 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
-    # Learned inventory (checks/learn_inventory.py, once per game from earlier runs' saves): these bytes' values join
-    # every place. Comma-separated memory() indices; empty is off.
-    inventory_bytes: str = ""
     item_bytes: str = ""  # "byte=value at the run's start[/counter step],..." (go_explore.items_with), relearned as the run goes: see item_part
 
 
@@ -154,11 +151,6 @@ def scroll_place(position):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
 
 
-def inventory_part(memory, settings):
-    """The inventory bytes' values (Settings.inventory_bytes) a scroll place ends with."""
-    return tuple(int(memory[int(b)]) for b in settings.inventory_bytes.split(",") if b)
-
-
 @functools.lru_cache(maxsize=8)
 def _item_list(item_bytes):
     """((byte, start value, counter step), ...) of an item list's text (go_explore.relearn_items)."""
@@ -178,14 +170,13 @@ def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0)) + player_part(values) + inventory_part(emulator.memory(state), settings)
-               + item_part(emulator.memory(state), settings))
+    return len(scroll_place((0, 0)) + player_part(values) + item_part(emulator.memory(state), settings))
 
 
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history."""
     return (scroll_place(emulator.scroll(state)) + player_part(player_values(emulator.view(state), settings))
-            + inventory_part(emulator.memory(state), settings) + item_part(emulator.memory(state), settings))
+            + item_part(emulator.memory(state), settings))
 
 
 @dataclass
@@ -573,13 +564,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
         values = player_values(memory, settings)
-        extra = inventory_part(full_memory, settings)
         items = item_part(full_memory, settings)
         if settings.player_world:
             values, at = (), world_position(position, scroll, memory, settings)
         else:
             at = position
-        place = scroll_place(at) + player_part(values) + extra + items
+        place = scroll_place(at) + player_part(values) + items
         room = ("room",) + tuple(p // SCREEN for p in at) + items
         length = start_path_length + step + 1
         held = supplies(memory, settings)

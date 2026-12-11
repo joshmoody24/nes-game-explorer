@@ -43,7 +43,7 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, inventory_part, item_part, place_of_state, place_width, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, hoarded, item_part, place_of_state, place_width, sprite_look, supplies, world_position
 import game
 from places import is_items, is_record, measure, projected, projected_room, read, room_of, value, with_item_set
 import states
@@ -664,17 +664,6 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
         if row < size:
             with_state[row] = True
     blob = lambda column, row: connection.execute(f"SELECT {column} FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()[0]
-    supplies_of = lambda row: hoard.stored_supplies(blob("supplies", row), hoardings.get(blob("hoarding", row), current))
-    if settings.inventory_bytes:
-        hoarding_of = dict(query("SELECT row, hoarding FROM saves WHERE run = ?"))
-        extended = with_inventory({row: place_of(row) for row in np.flatnonzero(exists).tolist()}, hoarding_of, supplies_of,
-                                  set(np.flatnonzero(with_state).tolist()), hoardings, connection, run, settings, emulator)
-        index_of = {p: k for k, p in enumerate(places)}
-        for row, p in extended.items():
-            if p not in index_of:
-                index_of[p] = len(places)
-                places.append(p)
-            place_id[row] = index_of[p]
     candidates = np.flatnonzero(exists & ~retired & with_state).tolist()
 
     # Attention history, for the candidates and the saves they replaced: tries (how many; when each finished one ended,
@@ -927,28 +916,6 @@ def rebuilt_floors(connection, run, hold, parent, exists, hoardings, acquiring):
         else:
             floor_id[row] = above
     return floor_id, floors
-
-
-def with_inventory(place, hoarding_of, supplies_of, with_state, hoardings, connection, run, settings, emulator):
-    """Saved scroll places extended by the inventory bytes' values (Settings.inventory_bytes) when they were saved without
-    them (a run without inventory places, resumed with them): from the save's state, else its supplies when it hoarded
-    those bytes, else -1 (no value is -1, so the place is never found again). Without this every place found after
-    resuming was "new" (audit, Dec 4 ~23:30)."""
-    state_of = lambda row: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
-    any_live = next((row for row in place if row in with_state and place[row][0] == "scroll"), None)
-    if any_live is None:
-        return place
-    width = place_width(emulator, state_of(any_live), settings)
-    wanted = [b for b in settings.inventory_bytes.split(",") if b]
-
-    def values(row):
-        if row in with_state:
-            return inventory_part(emulator.memory(state_of(row)), settings)
-        listed = hoard.listed(hoardings.get(hoarding_of[row], ""))
-        held = supplies_of(row)
-        return tuple(int(held[listed.index(b)]) if b in listed else -1 for b in wanted)
-    # Before the item set, as a new place spells it (scroll part, player part, inventory, item set).
-    return {row: p[:-1] + values(row) + p[-1:] if p[0] == "scroll" and len(p) == width - len(wanted) else p for row, p in place.items()}
 
 
 def holds(memory, hold):
@@ -1400,8 +1367,8 @@ def started(args, settings):
                                       fork=run if run != resumed_run else None) if resumed_run is not None else
                    resumed_archive(args.resume.split(","), settings, emulator, [int(n) for n in args.resume_after.split(",")], run,
                                    fork=args.fork))
-        # Resumed places must be keyed as new ones are, or nothing found again matches (--inventory-bytes on a run
-        # saved without it made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
+        # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
+        # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the known table can hold the
         # run's start save, whose place_of_state key is longer under player_world.
         width = place_width(emulator, start, settings)
         widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
