@@ -5938,3 +5938,27 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     mixes the door's missiles with everything else the try did (energy lost to enemies, other counters). The door's
     signature is at the frame level: a fire press, a missile drop and a counter step within a few frames, 5 times,
     then a big change. Next: replay the record tries frame by frame (deterministic from save tails) and score that.
+
+- **Audit (Dec 11, ~12:50 MST; b7race and the try-prediction check running).**
+  1. **b7race frames confound, confirmed and fixed.** Seeds 15-18 of both arms stopped at 24-26M of 30M frames under the
+     12-minute cap while my prediction job used 3-4 cores. Stopped that job; grade.py now fails on a short run; seeds
+     15-18 of both arms rerun after the main race (rerun.sh). Guard: no heavy offline jobs during a race.
+  2. **The hoarded score may mostly mean "deep".** Counters that only rise (4232, 4240: thousands of rises, no falls)
+     are among its ~165 entries, so it may rank saves by how far down their lineage they are, with missiles about
+     1/165. A win for H wouldn't show that rich saves help. Check after the race (offline): correlate the score with
+     generation. If high, the follow-up needs a missiles-only arm and a pure-depth arm.
+  3. **The prediction check's mark is worded wrongly.** (a) It requires save->place->room sharing (2) to beat save-only
+     (1). On the 12 B4 plain runs finished, (2) loses on log loss in all 12 but wins on AUC in all 12: my sharing
+     chain is overconfident (each try counts at all three levels), a bug and not evidence. (b) It compares the full
+     model (3) to (2), but (3) also recalibrates. The fair comparison is (3) against the same model without supplies
+     ("history"). So far: better in 10 of 12 by only 0.0002-0.007 nats, and on door-room tries in 5 of 12. Honest
+     reading so far: what a save holds adds almost nothing over its try history. (c) The test can't show whether
+     supplies open the door: the door opened in ~1 of 12 of these runs, and a one-try target can't credit a fetch trip.
+  4. **Records answer key:** ranks need average ranks for ties (the door counter sits in big tie blocks); report every
+     real measure's rank, not the best 2; rank at run end can't show attention would have caused the event.
+  5. **Bookkeeping:** I overwrote the replay mark with the prediction mark (restored; the prediction mark is
+     MARK-predict.txt). Guard adopted: marks are chmod 444 once written, one file per experiment.
+  - Next steps it suggests: add today's choice weight as a predictor (if it ranks like "history", sampling by one-step
+    chance mostly re-derives count-based novelty); add a multi-step target (a descendant within k tries finds a new
+    place); then race sampling with fixed sharing, scored on new map places per M frames (more power than door yes/no).
+  - Acting on: 1, 5 (done); 2, 3 and 4 after the race, offline.
