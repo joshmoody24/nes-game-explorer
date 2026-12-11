@@ -122,13 +122,12 @@ def held(hoarded, supplies):
 
 
 class Learned:
-    """Each live save's strength under a learner: its room's weight plus its supplies times the entry weights. Supplies are
-    kept per distinct supplies (most saves hold what another holds), looked up once per row and hoard list, and rooms per
-    place: choice weighs a push front on every pick."""
+    """Each live save's strength under a learner: its room's weight plus its supplies times the entry weights. Rooms are
+    looked up per place: choice weighs a push front on every pick."""
 
     def __init__(self, learner):
         self.learner = learner
-        self.hoarded, self.solves = None, None
+        self.supplies, self.hoarded, self.solves = DistinctSupplies(), None, None
         self.room_ids, self.room_of_number, self.room_solves = {}, np.full(0, -1, np.int64), None
 
     def of(self, archive, rows):
@@ -145,26 +144,52 @@ class Learned:
         return self.room_weights[self.room_of_number[numbers]]
 
     def _held(self, archive, rows):
+        numbers = self.supplies.numbers_of(archive, rows)
+        if (self.solves, self.hoarded) != (self.learner.solves, self.supplies.hoarded):
+            self.solves, self.hoarded = self.learner.solves, self.supplies.hoarded
+            self.weights = self.learner.entry_weights(hoard.listed(self.hoarded))
+        return self.supplies.held[numbers] @ self.weights
+
+
+class Hoarded:
+    """Favor saves holding more of what the run hoards, no learning (Josh, Dec 11: "mostly but not always favor saves with
+    high resources" may carry missiles to the door by itself): each entry over the most any save has held of it, summed."""
+
+    def __init__(self):
+        self.supplies = DistinctSupplies()
+
+    def of(self, archive, rows):
+        numbers = self.supplies.numbers_of(archive, rows)
+        return (self.supplies.held[numbers] / np.maximum(self.supplies.most, 1e-9)).sum(1)
+
+
+class DistinctSupplies:
+    """Each save's supplies as a row of held, numbered per distinct supplies (most saves hold what another holds), looked
+    up once per row and hoard list: choice weighs a push front on every pick."""
+
+    def __init__(self):
+        self.hoarded = None
+
+    def numbers_of(self, archive, rows):
         if archive.hoarded != self.hoarded:
-            self.hoarded, self.solves = archive.hoarded, None
+            self.hoarded, self.count, self.numbers = archive.hoarded, 0, {}
             self.number_of_row = np.full(0, -1, np.int64)
-            self.numbers, self.held = {}, np.zeros((16, len(hoard.listed(archive.hoarded))), np.float32)
-        if self.solves != self.learner.solves:
-            self.solves, self.weights = self.learner.solves, self.learner.entry_weights(hoard.listed(self.hoarded))
-            self.strengths = self.held[:len(self.numbers)] @ self.weights
+            self.held = np.zeros((16, len(hoard.listed(archive.hoarded))), np.float32)
+            self.most = np.zeros(self.held.shape[1], np.float32)  # of each entry, by any save
         if len(self.number_of_row) < len(archive.places):
             self.number_of_row = np.append(self.number_of_row, np.full(len(archive.places) - len(self.number_of_row), -1, np.int64))
         for row in rows[self.number_of_row[rows] < 0].tolist():
             self.number_of_row[row] = self._number(archive.supplies[row])
-        return self.strengths[self.number_of_row[rows]]
+        return self.number_of_row[rows]
 
     def _number(self, supplies):
         number = self.numbers.setdefault(supplies, len(self.numbers))
-        if number == len(self.strengths):
+        if number == self.count:
             if number == len(self.held):
                 self.held = np.concatenate([self.held, np.zeros_like(self.held)])
             self.held[number] = supplies
-            self.strengths = np.append(self.strengths, self.held[number] @ self.weights)
+            self.most = np.maximum(self.most, self.held[number])
+            self.count += 1
         return number
 
 

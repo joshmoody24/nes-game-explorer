@@ -104,6 +104,14 @@ def test_a_room_not_learned_yet_gets_the_learned_rooms_mean():
     assert np.isclose(weights[2], weights[:2].mean())
 
 
+def test_hoarded_favors_saves_holding_more_of_every_entry():
+    archive = archive_holding([A, B, C], [9, 2, 5])  # (missiles, energy): (9, 1), (2, 8), (5, 5)
+    rows = np.arange(3)
+    ratio = Choice(archive, workers=1, strength=strength.Hoarded()).weights(rows) / Choice(archive, workers=1).weights(rows)
+    # each entry over its most held: 9/9 + 1/8, 2/9 + 8/8, 5/9 + 5/8; ranked 1, 2, 3 of 3
+    assert np.allclose(ratio, [(1 / 3) ** 2, (2 / 3) ** 2, 1])
+
+
 def test_saves_all_tied_before_the_first_solve_keep_their_weights():
     archive = archive_holding([A, A], [2, 9])
     rows = np.arange(2)

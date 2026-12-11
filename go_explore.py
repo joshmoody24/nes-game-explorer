@@ -664,6 +664,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     strengths = parser.add_mutually_exclusive_group()
     strengths.add_argument("--strength", action="store_true", help="saves strong for their place by weights learned from the run's tries get more picks (strength.py)")
+    strengths.add_argument("--strength-hoarded", action="store_true", help="saves holding more of what the run hoards get more picks, no learning (strength.Hoarded)")
     strengths.add_argument("--strength-random", action="store_true", help="the control for --strength: the same reweighting by a fixed random strength per save")
     parser.add_argument("--strength-from", help="with --strength: a saved learner (strength.Learner.save) to start from when the run has none of its own")
     for setting in dataclasses.fields(Settings):
@@ -933,7 +934,8 @@ def explore_chunk(explorer, args, run_dir):
     archive.generation = args.generation
     if args.strength:
         archive.learner = archive.learner or (strength.Learner.load(args.strength_from) if args.strength_from else strength.Learner())
-    ranking = strength.Learned(archive.learner) if args.strength else strength.Random() if args.strength_random else None
+    ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
+               else strength.Random() if args.strength_random else None)
     choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
