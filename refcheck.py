@@ -24,7 +24,9 @@ import states
 # -> 744 982a085715a9133c (same saves, places spelled with the screen).
 # 2026-12-03 late night, hoarded bytes learned from a tally of every kept save (hoard.count): -> 508 c7bcb193d7739f16.
 # 2026-12-07: workers key places by value; hash() collided cells -1 and -2 (Josh accepted): -> 404 d358cedbd898fe8d.
-REFERENCE = "404 saves 8c716ba69c62eeab"  # Dec 7: places carry their item set; the same 404 saves, places spelled with ("items",)
+# 2026-12-07: places carry their item set; the same 404 saves, places spelled with ("items",): -> 404 8c716ba69c62eeab.
+# 2026-12-11, one choice rule: the push front draws by the archive's weights instead of least-tried first: -> 215 cb99502709b5cca1.
+REFERENCE = "215 saves cb99502709b5cca1"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

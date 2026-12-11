@@ -47,16 +47,19 @@ def test_only_its_own_tries_change_a_push():
     assert push_of(choice).places == [A] and push_of(choice).misses_left == 5
 
 
-def test_a_push_picks_the_least_tried_live_save_of_its_front():
-    choice = choice_over([A, B], patience=5)
+def test_a_push_draws_from_its_fronts_live_saves_by_their_weights():
+    choice = choice_over([A, B, ("scroll", 0, 0, 5, 5)], patience=5)
     choice.tried(0, 0, [A], False, "all")
     choice.tried(0, 0, [B], False, DEPTH)
     choice.archive.times_chosen[0] = 10
-    assert choice.pick(0, np.random.default_rng(0)) == (1, DEPTH)
+    rng = np.random.default_rng(0)
+    picks = [choice.pick(0, rng) for _ in range(100)]
+    assert {pool for _, pool in picks} == {DEPTH}
+    rows = [row for row, _ in picks]
+    assert set(rows) == {0, 1} and rows.count(1) > rows.count(0)  # the less tried save weighs more
     for row in (0, 1):
         choice.archive.retire(row)
-    choice.archive.offer(("scroll", 0, 0, 9, 9), b"state", ())
-    assert choice.pick(0, np.random.default_rng(0))[0] == 2 and push_of(choice) is None  # nothing live: the push ends
+    assert choice.pick(0, rng)[0] == 2 and push_of(choice) is None  # nothing live: the push ends
 
 
 def test_a_push_keeps_only_its_newest_finds():

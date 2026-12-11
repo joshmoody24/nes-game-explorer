@@ -3,7 +3,9 @@ Choice: which save a worker tries next. Candidates come from one of two places:
   push      depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground
             keeps exploring there, like a weirdly persistent person at a hard part (see Push)
   pools     otherwise the archive's live saves, in pools that share attention by what they found lately (see pools)
-Every save weighs by weights(). Choice reads the archive; the archive doesn't know about it.
+Both draw by the same weights(), so a new term in a save's worth reaches every pick (a learned strength once reached only
+one of two places that weighed saves).
+Choice reads the archive; the archive doesn't know about it.
 """
 from dataclasses import dataclass, field
 
@@ -53,7 +55,7 @@ class Choice:
         """The save worker tries next, and its pool: from its push with chance depth, else from the pools."""
         front = self._front(worker) if self.depth else None
         if front is not None and rng.random() < self.depth:
-            index, pool = min(front, key=lambda row: self.archive.times_chosen[row]), DEPTH
+            index, pool = int(front[cumulative_of(self.weights(front)).searchsorted(rng.random(), side="right")]), DEPTH
         else:
             index, pool = self._from_pools(rng)
         self.archive.times_chosen[index] += 1
@@ -112,7 +114,7 @@ class Choice:
         if not rows:
             self._end(worker, "no live saves")
             return None
-        return rows
+        return np.array(rows)
 
     def _push_tried(self, worker, from_push, ground, start, died):
         """A person stops retrying a spot that keeps killing them: in gen8's first chunk 86% of push tries died, at newest
