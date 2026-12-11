@@ -164,16 +164,19 @@ def test_real_kraid_hp_skips_the_fake_kraid():
     assert kraid_hp(memory) is None
 
 
-def test_the_run_keeps_kraids_lowest_hp_and_a_kill_from_its_tries():
-    from go_explore import kraid_progress
-    kraid = {"low": 97, "killed": False}
-    assert kraid_progress(kraid, None, False, 10) is None  # no Kraid seen
-    assert kraid_progress(kraid, 70, False, 20) == {"frames": 20, "low": 70, "killed": False}
-    assert kraid_progress(kraid, 80, False, 30) is None and kraid_progress(kraid, 70, False, 31) is None  # not lower
-    assert kraid_progress(kraid, 0, True, 40) == {"frames": 40, "low": 0, "killed": True}
-    assert kraid_progress(kraid, None, True, 41) is None  # already killed
-    at_zero = {"low": 97, "killed": False}
-    assert kraid_progress(at_zero, None, True, 0) == {"frames": 0, "low": 97, "killed": True}  # a kill at frame 0 counts
+def test_a_try_watches_kraids_lowest_hp_and_his_death_in_his_room():
+    from explorers import watching
+    from metroid import KRAID_STATUE, at, watch
+    memory = np.zeros(0x2000, np.uint8)
+    assert watch(memory) == {}  # outside his room
+    memory[0x74], memory[0x4F], memory[0x50] = 0x12, 29, 8
+    memory[0x410], memory[0x418], memory[0x41B] = 180, 0x0D, 96
+    ranges = watching({}, watch(memory))
+    memory[0x41B] = 70
+    ranges = watching(ranges, watch(memory))
+    memory[at(KRAID_STATUE)] = 0x83
+    memory[0x418] = 0
+    assert watching(ranges, watch(memory)) == {"kraid hp": (70, 96), "kraid dead": (0, 1)}
 
 
 def test_a_kills_route_runs_from_the_seeds_state_and_a_run_finds_exactly_its_own_folders(tmp_path, monkeypatch):

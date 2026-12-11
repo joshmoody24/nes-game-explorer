@@ -1,9 +1,9 @@
 """
 Race at Kraid: one go_explore run resumed from exported saves (an "oracle" run, as checks.oracle_red_door exports),
 for <frames> or 9 minutes. Reports (grading bytes, reported only):
-- from the per-try log (runs/<run folder>/kraid.jsonl, written by go_explore): the lowest real Kraid HP (metroid.kraid_hp,
-  only in his room) any try saw by each frame count, the final lowest, the frames reached and the first kill
-  (metroid.kraid_dead) any try saw. Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
+- from the per-try log (runs/<run folder>/watch.jsonl, metroid.watch's values over each try, written by go_explore): the
+  lowest real Kraid HP (metroid.kraid_hp, only in his room) any try saw by each frame count, the final lowest, the frames
+  reached and the first kill (Kraid dead at the end of a try that began with him alive). Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
   an unspent save at the same place and its state is deleted.
 - from the kept saves: the lowest HP and any kill among them, missiles and energy at the first save inside Kraid's room,
   and the most energy held inside (100 x full tanks per $6877 and the energy byte, in play).
@@ -47,12 +47,13 @@ measure_only or subprocess.run(go_explore_command(settings, name, seed, run, 0, 
 emulator = workers.emulator()
 reached = facts.frames_so_far(c, run)
 
-log = sorted((json.loads(line) for folder in log_folders(name) if (folder / "kraid.jsonl").exists()
-                for line in (folder / "kraid.jsonl").read_text().splitlines()), key=lambda e: e["frames"])
+log = sorted((json.loads(line) for folder in log_folders(name) if (folder / "watch.jsonl").exists()
+                for line in (folder / "watch.jsonl").read_text().splitlines()), key=lambda e: e["frames"])
+lows = [(e["frames"], e["kraid hp"][0]) for e in log if "kraid hp" in e]
 checkpoints = [1, 2, 5, 10, 20, 30, 40, 60, 90, 150, 200, 270]
-tries_low = {f: min((e["low"] for e in log if e["frames"] <= f * 1e6), default=None) for f in checkpoints if f * 1e6 <= reached}
-tries_kill = next((e["frames"] for e in log if e["killed"]), None)
-final_low = min((e["low"] for e in log), default=None)
+tries_low = {f: min((low for at, low in lows if at <= f * 1e6), default=None) for f in checkpoints if f * 1e6 <= reached}
+tries_kill = next((e["frames"] for e in log if e.get("kraid dead") == [0, 1]), None)
+final_low = min((low for _, low in lows), default=None)
 
 found = dict(c.execute("SELECT row, found_at_frames FROM saves WHERE run = ?", (run,)))
 cell = {row: (a, y, x, e) for row, a, y, x, e in c.execute("SELECT row, area, map_y, map_x, energy FROM labels WHERE run = ?", (run,))}

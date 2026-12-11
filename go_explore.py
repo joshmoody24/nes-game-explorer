@@ -277,16 +277,6 @@ def directory_gigabytes(path, skip=()):
     return sum(sizes.values()) / 1e9
 
 
-def kraid_progress(kraid, low, killed, frames):
-    """Grading only: updates the run's {"low", "killed"} with a try's lowest real Kraid HP (None: none seen) and kill, and
-    returns the line kraid.jsonl gets when either moved (else None)."""
-    if (low is None or low >= kraid["low"]) and not (killed and not kraid["killed"]):
-        return None
-    kraid["low"] = kraid["low"] if low is None else min(kraid["low"], low)
-    kraid["killed"] = kraid["killed"] or killed
-    return {"frames": frames, "low": kraid["low"], "killed": kraid["killed"]}
-
-
 def moving_measures(places):
     """Record measures (room, byte) that are clearly moving: over GAME.dominance times the average measure's records."""
     counts = Counter(measure(p) for p in places if p is not None and is_record(p))
@@ -981,7 +971,6 @@ def explore_chunk(explorer, args, run_dir):
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
     start_paths = [deque() for _ in range(explorers.count)]  # (path, pool, start, try number, frames when chosen) per queued task
-    kraid = {"low": 97, "killed": False}  # grading only: see kraid.jsonl
     logged = {"rooms": set(), "items": None, "max missiles": None, "energy tanks": None}  # grading only: see seen.jsonl
 
     def assign(worker_index):
@@ -1004,7 +993,7 @@ def explore_chunk(explorer, args, run_dir):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "item sets": len({items for _, items in archive.seen}), "item bytes": hoard.items_listed(archive.hoarded), "kraid lowest hp": kraid["low"], "kraid killed": kraid["killed"],
+                "item sets": len({items for _, items in archive.seen}), "item bytes": hoard.items_listed(archive.hoarded),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} | progress.summary() | choice.summary()
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
@@ -1034,11 +1023,9 @@ def explore_chunk(explorer, args, run_dir):
                 gaps.extend(segment.gaps)
                 start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []  # what offer made of each find
-                # Grading only, per try: the lowest real Kraid HP any try saw, and any kill. Kept saves lose damaged Kraids
-                # (a save that also spent missiles or energy is dominated), so a table read from them undercounts.
-                if (line := kraid_progress(kraid, segment.kraid_low, segment.kraid_killed, journal.frames(frames))):
-                    with open(run_dir / "kraid.jsonl", "a") as side:
-                        side.write(json.dumps(line) + "\n")
+                if segment.watched:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
+                    with open(run_dir / "watch.jsonl", "a") as side:
+                        side.write(json.dumps({"frames": journal.frames(frames)} | segment.watched) + "\n")
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept

@@ -104,6 +104,14 @@ def game_over(ram):
     return ram[GAME_MODE] == GAME_OVER
 
 
+def watch(memory):
+    """Kraid's fight, for checks.kraid_race: his hit points and whether he is dead, in his room."""
+    if not in_kraid_room(memory):
+        return {}
+    hp = kraid_hp(memory)
+    return {"kraid dead": int(kraid_dead(memory))} | ({} if hp is None else {"kraid hp": hp})
+
+
 def labels(memory):
     return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
 
@@ -127,6 +135,7 @@ PROFILE = GameProfile(
     game_over=game_over,
     progress_key=progress_key,
     walls=_walls,
+    watch=watch,
     labels=labels,
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,

@@ -27,7 +27,6 @@ import hoard
 import shared_places
 
 import game
-from metroid import kraid_dead, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
 from looks import screen_look
 from places import SCREEN
 from progress import Progress
@@ -175,8 +174,7 @@ class Segment:
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
-    kraid_low: int = None  # grading only: the lowest real Kraid HP the try saw (metroid.kraid_hp), or None; kept saves lose damaged Kraids
-    kraid_killed: bool = False  # grading only: Kraid was dead at some step
+    watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
 
 
@@ -195,6 +193,11 @@ def _hoarded_columns(keep_more):
     masks = [int(e.partition(":")[0].partition("&")[2] or 255) for e in entries]
     return (np.array([hoard.byte(e) for e in entries], np.int64), np.array(masks, np.uint8),
             np.array(hoard.scale_list(keep_more)))
+
+
+def watching(ranges, values):
+    """ranges ({name: (lowest, highest)}) widened to hold values (GAME.watch's)."""
+    return ranges | {k: (min(v, ranges[k][0]), max(v, ranges[k][1])) if k in ranges else (v, v) for k, v in values.items()}
 
 
 def beats(a, b):
@@ -384,8 +387,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     item_indices = np.array(hoard.items_listed(settings.keep_more), np.int64)
     unexplained, in_play = {}, set()  # item byte -> step it changed with no freeze seen since; the reported ones
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
-    kraid_low, kraid_killed = None, False
-    statue_at_start = kraid_dead(emulator.memory(start_state))  # a try that starts with Kraid dead killed nothing
+    watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
     found, progress, gaps = {}, Progress(), []
     previous_memory = None
@@ -460,9 +462,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             _seen[0][fresh] |= now
             _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
         previous_memory = full_memory
-        if (hp := kraid_hp(full_memory)) is not None:  # grading only
-            kraid_low = hp if kraid_low is None else min(kraid_low, hp)
-        kraid_killed = kraid_killed or (kraid_dead(full_memory) and not statue_at_start)
+        watched = watching(watched, GAME.watch(full_memory))
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
         scroll = emulator.scroll(state)
@@ -557,7 +557,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.anchors = new_anchors
     segment.acquired = acquired
     segment.respawned_at = respawned_at
-    segment.kraid_low, segment.kraid_killed = kraid_low, kraid_killed
+    # A value that held still all try was already seen by the try that kept its start save.
+    segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(in_play)
     return segment
 

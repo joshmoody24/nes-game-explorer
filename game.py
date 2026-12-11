@@ -19,6 +19,7 @@ class GameProfile:
     game_over: Callable  # system RAM -> whether the game is over (a try that reaches it died)
     progress_key: Callable  # memory -> how far along a save is (higher is further): picks the "furthest" save and video
     walls: Callable  # () -> {name: (start state file, memory view -> passed)}: --stop-when and --mark tests
+    watch: Callable  # memory -> {name: number}: values graders follow over each try (go_explore's watch.jsonl); never steers
     labels: Callable  # memory -> (area, map y, map x, energy, game mode): a save's labels row, for graders and the viewer
 
     # Dead reckoning (explorers.py)
