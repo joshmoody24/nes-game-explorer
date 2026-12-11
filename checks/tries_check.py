@@ -12,7 +12,7 @@ from multiprocessing import get_context
 
 import numpy as np
 
-import graph
+from metroid import map_place
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
@@ -43,7 +43,7 @@ def _tries(task):
             if memory[GAME_MODE] == GAME_OVER:
                 died += 1
                 break
-            if graph.location(memory)[:3] == target:
+            if map_place(memory)[:3] == target:
                 reached += 1
                 clean += not hurt
                 break
@@ -57,7 +57,7 @@ def main():
     tries = int(sys.argv[3]) if len(sys.argv) > 3 else 1000
     last = int(sys.argv[4]) if len(sys.argv) > 4 else None
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    print(f"{sys.argv[1]}: at {graph.location(emulator.view(state))}, target room {target}, {tries} tries of {STEPS} steps"
+    print(f"{sys.argv[1]}: at {map_place(emulator.view(state))[:5]}, target room {target}, {tries} tries of {STEPS} steps"
           + (f", last button {last}" if last is not None else ""), flush=True)
     chunks = np.array_split(np.arange(tries), 16)
     with get_context("spawn").Pool(16) as pool:
