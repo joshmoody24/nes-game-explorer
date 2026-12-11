@@ -5926,3 +5926,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     payoff can only be seen after it finishes.
   - Next: score the other cues on the same key (unusual across rooms; moved by the player's input, by replay), and
     "pushing this kind of counter paid off elsewhere" (learned across rooms).
+- **Records answer key, more signs (Dec 11, ~15:00 MST; unit /tmp/recordkey, score.py; ranks at run end).**
+  - Unusual across rooms, "distinct values here vs the same byte elsewhere": Kraid in the top 15 in 12 of 16 runs
+    (1-150), but the door 749-5,838. The door's counter has 4 values, so it never looks unusual.
+  - "Few rooms" (the byte sets records in few rooms): Kraid 870-3,474, door 13-801. Bad for both.
+  - "Moves when something is spent" (a kept byte dropped on the tries that set the measure's records, more than on
+    other saves in that room; best byte): alone, door 647-1,704 and Kraid 1,843-4,055. Times records: door 127-3,551
+    (median about 300, against about 850 for records alone), Kraid 12-112.
+  - "Paid off somewhere else" can't start by itself (Josh): the first door or boss has nothing earlier to learn from.
+  - Reading: no facts-level sign puts the door near the top. One save spans a whole try, so "dropped since the parent"
+    mixes the door's missiles with everything else the try did (energy lost to enemies, other counters). The door's
+    signature is at the frame level: a fire press, a missile drop and a counter step within a few frames, 5 times,
+    then a big change. Next: replay the record tries frame by frame (deterministic from save tails) and score that.
