@@ -143,6 +143,13 @@ def scroll_place(position):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
 
 
+def place_at(position, scroll, memory, settings):
+    """The place of a save in play: its dead-reckoned camera position, the scroll and its memory."""
+    if settings.player_world:
+        return scroll_place(world_position(position, scroll, memory, settings))
+    return scroll_place(position) + player_part(player_values(memory, settings))
+
+
 def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
@@ -480,13 +487,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 respawned_at = step
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
-        values = player_values(memory, settings)
-        if settings.player_world:
-            values, at = (), world_position(position, scroll, memory, settings)
-        else:
-            at = position
-        place = scroll_place(at) + player_part(values)
-        room = ("room",) + tuple(p // SCREEN for p in at)
+        place = place_at(position, scroll, memory, settings)
+        room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         held = supplies(memory, settings)
         new = place not in known and place not in found

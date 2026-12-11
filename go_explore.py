@@ -844,19 +844,15 @@ class Explorer:
     chunks: int = 0  # chunks explored
 
 
-def started(args, settings):
-    """The explorer for args, its archive resumed or started, and the first chunk's folder."""
-    args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    game_start = GAME.start_game(emulator)
-    start = Path(args.start_state).read_bytes() if args.start_state else game_start
-    # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
-    # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
+def player_settings(emulator, game_start, settings):
+    """settings with the game's player bytes and their conventions, as a run's chunks read them; and which conventions
+    the saves settled (None: not under player_world)."""
     if not settings.player_bytes:
         # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
         found = player_bytes(emulator, game_start, np.random.default_rng(0), True, settings.player_per_axis)
         settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
         print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
+    conventions = None
     if settings.player_world and settings.player_bytes:
         # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
         found = [int(b) for b in settings.player_bytes.split(",")]
@@ -868,9 +864,23 @@ def started(args, settings):
             y_scrolled, y_decided = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
             settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
         # Defaults decided results unseen before (audit, Dec 3): say which convention the saves settled.
-        args.conventions = f"x {'measured' if x_decided else 'default'}, y {'measured' if y_decided else 'default'}"
+        conventions = f"x {'measured' if x_decided else 'default'}, y {'measured' if y_decided else 'default'}"
         print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: "
-              f"{settings.player_y_screen} ({args.conventions})", flush=True)
+              f"{settings.player_y_screen} ({conventions})", flush=True)
+    return settings, conventions
+
+
+def started(args, settings):
+    """The explorer for args, its archive resumed or started, and the first chunk's folder."""
+    args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    game_start = GAME.start_game(emulator)
+    start = Path(args.start_state).read_bytes() if args.start_state else game_start
+    # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
+    # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
+    settings, conventions = player_settings(emulator, game_start, settings)
+    if conventions:
+        args.conventions = conventions
     connection = facts.connect(args.facts)
     run_dir, config = prepare_run_dir(args, settings, connection)
     states.use(connection)
