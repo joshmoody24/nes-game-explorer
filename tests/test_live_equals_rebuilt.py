@@ -137,6 +137,13 @@ def fold_order_matters(connection):
     return {place for place, hoardings in lists.items() if len(hoardings) > 1}
 
 
+def counts_its_active_saves(archive):
+    """Archive.saves_at holds each place's active saves, as choice weighs them."""
+    active = np.flatnonzero(archive.active.view())
+    expected = np.bincount(archive.place_of.view()[active], minlength=len(archive.saves_at))
+    return list(archive.saves_at.view()) == list(expected)
+
+
 def compare(explorer, connection, visits):
     """The served archive, compacted, against the run rebuilt from the facts: the same saves, places, records and known
     places, and the rooms holding map places in the same order; with visits, also the same visit folded at every place
@@ -148,6 +155,8 @@ def compare(explorer, connection, visits):
     same_rows(served.rows, rebuilt.rows)
     same_saves(served, rebuilt, list(served.rows))
     assert list(served.active) == list(rebuilt.active)
+    for archive in (explorer.archive, served, rebuilt):
+        assert counts_its_active_saves(archive)
     assert served.record_rows == rebuilt.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
     assert served.hoarded == rebuilt.hoarded and served.in_play == rebuilt.in_play == explorer.archive.in_play
     assert set(served.known) == set(rebuilt.known) and set(served.folded) == set(rebuilt.folded) and served.seen == rebuilt.seen
