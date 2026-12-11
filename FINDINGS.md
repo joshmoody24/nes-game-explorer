@@ -6031,3 +6031,21 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     door) and also stays there (tens to hundreds of tries instead of ~9). Opening still takes luck after that: ~200
     tries from stocked saves at the door isn't always enough. Josh's bar is "a reasonable time", so the next test is
     time to the Long Beam over longer capped runs, not 8-minute yes/no.
+
+- **Value from full RAM, offline harness round 1: FAILS its mark, with two confounds (Dec 11, ~19:00 MST; thinkpad
+  /tmp/harness.py, /tmp/MARK.txt fixed first).** Josh's chosen design: one value per save = expected future discoveries,
+  learned from full RAM (bitter lesson), optimism from a bootstrapped ensemble's disagreement.
+  - Data: 8 runs where the Long Beam was taken late (b4 R-2, S-4; b5 C-7, C-12, C-15, C-16, O-5, O-13). RAM for every
+    try start rebuilt by replaying stored button routes (ram_replay.py); checked byte for byte, 100-200 of 100-200
+    match in every run.
+  - Q1 (Spearman with future discoveries, last 20% of tries before the cut): history model 0.21-0.39; RAM weighted
+    sum -0.06 to 0.28; one-hidden-layer network -0.05 to 0.30. RAM lost in all 8; the network no better than linear.
+  - Q2 (rank of stocked saves at the door just before it opened): 0.27-0.84, mostly 0.3-0.5 (0.5 = no preference);
+    optimism (mean + ensemble std) changed it by < 0.05. Mark needed 0.9. FAIL.
+  - Confounds: (1) the target, a save family's finds within 2M frames, mostly measures how much the family was tried
+    afterwards, which history sees and RAM doesn't. (2) In the 6 b5 runs every save near the door starts stocked
+    (10 missiles), so Q2 can't separate them; the two 2-missile runs gave 0.51 and 0.31.
+  - What holds: ensemble disagreement did not single out stocked saves at the door in any run. First evidence for
+    Josh's worry that online learning alone won't find the first door.
+  - Next: round 2 with a per-try target (this try finds a new place; finds per try of the family), Q2 on 2-missile
+    starts only, bytes as categories. If it still fails, test priors (hoarding) in the same harness.
