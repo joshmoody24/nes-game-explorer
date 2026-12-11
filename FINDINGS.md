@@ -5670,3 +5670,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   pointer; 760/764). Why: each run has exactly one gain, and one success can't teach a learner which bytes matter.
   The test was underpowered by design, which I should have seen before running it. A fair test needs a run with
   many gains, such as gen19, then checks the learned closeness on the door saves it never saw.
+
+- **Online strength learner replayed on gen19's own tries: INVALID (Dec 10, ~18:30 MST, unit /tmp/g19_td.py, mark
+  fixed before running).** Same learner as the door replay (LSTD, discount 0.99 per try, reward = a strict
+  permanent gain), on 3M sampled tries of gen19 run 1 plus every try that made a gain. Missiles' weight: -0.00089
+  full, -0.00067 early half, -0.00097 late half, so the mark fails. But the known positive control also fails:
+  energy is negative (-0.0023, -0.0061, -0.0001). With the gains moved to random tries, missiles also come out
+  negative (-0.0005), so the sign is a background bias, not signal. Top weights are junk bytes (1246/1247,
+  1305/1306). Why: gen19's whole run made only 11 tries with a strict gain out of about 19M. Permanent gains are
+  far too rare for a learner to find which bytes matter. The test can't answer the question. A denser progress
+  signal is needed (e.g. new map places), with energy as the control that has to come out positive.
