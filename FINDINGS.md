@@ -5910,3 +5910,19 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   held-out fails). The per-worker gate also lost 94-100% of Kraid's real HP drops (Dec 6). There is no labeled set of
   real vs junk records. Josh's three cues (moved by the player's input, unusual across rooms, a push that finishes)
   were never tested together, and "the push finishes" was never tested as stated.
+
+- **Records answer key, first scores (Dec 11, ~14:00 MST; unit /tmp/recordkey, KEY.txt fixed before scoring).**
+  Every record measure (room as the run keys it, byte) in 76 runs, labeled real (Kraid's HP 1035 in his room; the red
+  door's 927 at hit values 1-4 in the Long Beam door room) or junk. Extracted by extract.py; gen19 still extracting.
+  - **Detection mostly keeps the real events.** All 16 Kraid-ladder runs kept Kraid HP records within 0.1M frames. Of
+    the 16 stocked-door runs that opened the door, 12 kept a real door record before or at the opening, 3 only after,
+    1 never. (My first reading from one run, that detection drops them, was wrong.)
+  - **Ranking is the problem.** Each run has 3,500-10,000 measures by its end. Rank of the real measure, by today's
+    attention (records the measure has set): Kraid 1-125 (median about 25; these runs start in his room), the door
+    79-4,243 (median about 850). The door's counter only has 5 values, so it can't set many records.
+  - **"The push pays off" (cheap version) fails:** a measure's records lead to a new map place within 3 generations
+    more often than other saves in the same room. It ranks the real measures worse than the baseline in nearly every
+    run (door 125-6,401, Kraid 4-6,048). Kraid was never killed in these runs, so nothing paid off yet; a push's
+    payoff can only be seen after it finishes.
+  - Next: score the other cues on the same key (unusual across rooms; moved by the player's input, by replay), and
+    "pushing this kind of counter paid off elsewhere" (learned across rooms).
