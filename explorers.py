@@ -9,14 +9,12 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 import atexit
 import dataclasses
 from collections import deque
-import json
 import cProfile
 import functools
 import os
 import queue
 import threading
 import zlib
-from pathlib import Path
 from dataclasses import dataclass
 from multiprocessing import get_context
 from multiprocessing.connection import wait
@@ -44,7 +42,6 @@ PROGRESS_SAMPLE_EVERY = 25
 class Settings:
     steps_per_segment: int = 50
     hold_bytes: str = ""  # a run holding a haul (go_explore --hold): its bytes, comma-separated; a try notes their drops and door crossings (DoorWatch)
-    macros: str = ""  # a JSON file of mined macros (see mine_macros.py); empty is off
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
@@ -453,23 +450,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
-    # Macros (Settings.macros): button sequences mined from earlier tries, offered as extra choices; a chosen one plays
-    # out step by step (pressed keeps single buttons, so routes replay as before).
-    macros = _macros(settings)
-    choices = pickable(buttons) + len(macros)
+    choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = np.exp(style - style.max())
     odds /= odds.sum()
-    queued = []
-
-    def pick():
-        choice = rng.choice(choices, p=odds)
-        if choice >= pickable(buttons):
-            queued.extend(macros[choice - pickable(buttons)])
-            return queued.pop(0)
-        return choice
-    action = pick()
+    action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
     settling = still = 0
@@ -482,10 +468,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     for step in range(length):
-        if queued:
-            action = queued.pop(0)
-        elif rng.random() > repeat_probability:
-            action = pick()
+        if rng.random() > repeat_probability:
+            action = rng.choice(choices, p=odds)
         press = len(buttons) - 1 if presses_start(idle_steps, waiting, step - frozen_since) else action  # START: see the idle check below
         if press != action and not lost:
             lost_at = position
@@ -642,17 +626,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.in_play = sorted(in_play)
     segment.item_bytes = settings.item_bytes
     return segment
-
-
-_worker_macros = None
-
-
-def _macros(settings):
-    """The mined macros (lists of action indices, one per step) named by Settings.macros, loaded once per worker."""
-    global _worker_macros
-    if _worker_macros is None:
-        _worker_macros = json.loads(Path(settings.macros).read_text()) if settings.macros else []
-    return _worker_macros
 
 
 SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
