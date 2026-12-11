@@ -15,19 +15,19 @@ import pytest
 import facts
 import go_explore
 import hoard
+import places
 import states
-from explorers import Settings, item_part, supplies
+from explorers import Settings, supplies
 from progress import Progress
 from routes import ROOT
-from places import is_record, read, room_of
+from places import is_record, room_of
 from test_facts import same_rows, same_saves
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTE = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), 300
 NAME, KEEP = "test-live-equals-rebuilt", "60"
 SEEDS, STEPS = range(20), 12
-VISITS_BY_FOLD_ORDER = ("the visit folded at a place depends on the order its rows are folded in once places merge (a byte left the item list) or the "
-                        "hoard list changed between them")
+VISITS_BY_FOLD_ORDER = "the visit folded at a place depends on the order its rows are folded in once the hoard list changed between them"
 RECORD_ROOMS_BY_MEMORY = "a room holding only records is ordered by when it was first remembered"
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
@@ -80,7 +80,7 @@ class Script:
     def tried(self, task):
         """What a try from task found: saves a few steps on, some holding a new item or other supplies, some records."""
         rng = self.rng
-        settings = Settings(keep_more=task.keep_more, item_bytes=task.item_bytes)
+        settings = Settings(keep_more=task.keep_more)
         memory, found, acquired = np.frombuffer(task.state, np.uint8), {}, []
         steps = int(rng.integers(0, 4))
         for step in range(steps):
@@ -91,29 +91,28 @@ class Script:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
-            items = item_part(memory, settings)
-            place = (("record", ("room", int(x) // 4, 0) + items, RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
-                     ("scroll", int(x) // 4, 0, int(x), int(y)) + items)
+            place = (("record", ("room", int(x) // 4, 0), RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
+                     ("scroll", int(x) // 4, 0, int(x), int(y)))
             found[place] = (memory.tobytes(), task.path_length + step + 1, supplies(memory, settings), (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, found=found, progress=Progress(), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
             acquired=acquired, kraid_low=None, kraid_killed=False,
-            in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None, item_bytes=task.item_bytes)
+            in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
 
 class Tries:
     """Stands in for explorers.Explorers: the tasks it is sent come back, one at a time and in turn, as the script's tries."""
 
     def __init__(self, script, count, settings):
-        self.script, self.count, self.keep_more, self.item_bytes = script, count, settings.keep_more, settings.item_bytes
+        self.script, self.count, self.keep_more = script, count, settings.keep_more
         self.tasks, self.turn = [[] for _ in range(count)], 0
 
     def relearned(self, keep_more):
         self.keep_more = keep_more
 
     def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
-        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, keep_more=self.keep_more, item_bytes=self.item_bytes))
+        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, keep_more=self.keep_more))
 
     def finished(self):
         script = self.script
@@ -131,12 +130,11 @@ class Tries:
 
 
 def fold_order_matters(connection):
-    """The places whose rows aren't all spelled alike and under one hoard list: where VISITS_BY_FOLD_ORDER applies."""
-    items = go_explore.item_list(connection, 1)
-    spelled = {}
+    """The places whose rows aren't all under one hoard list: where VISITS_BY_FOLD_ORDER applies."""
+    lists = {}
     for text, hoarding in connection.execute("SELECT DISTINCT place, hoarding FROM saves WHERE run = 1"):
-        spelled.setdefault(read(text, items), set()).add((text, hoarding))
-    return {place for place, rows in spelled.items() if len(rows) > 1}
+        lists.setdefault(places.read(text), set()).add(hoarding)
+    return {place for place, hoardings in lists.items() if len(hoardings) > 1}
 
 
 def compare(explorer, connection, visits):
@@ -152,12 +150,12 @@ def compare(explorer, connection, visits):
     assert list(served.active) == list(rebuilt.active)
     assert served.record_rows == rebuilt.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
     assert served.hoarded == rebuilt.hoarded and served.in_play == rebuilt.in_play == explorer.archive.in_play
-    assert set(served.known) == set(rebuilt.known) and set(served.folded) == set(rebuilt.folded)
+    assert set(served.known) == set(rebuilt.known) and set(served.folded) == set(rebuilt.folded) and served.seen == rebuilt.seen
     mapped = {room_of(place) for place in served.folded if not is_record(place)}
     assert [room for room in served.room_order if room in mapped] == [room for room in rebuilt.room_order if room in mapped]
     if visits:
         differing = {place for place in served.folded if served.folded[place] != rebuilt.folded[place] or served.known.get(place) != rebuilt.known.get(place)}
-        assert differing <= fold_order_matters(connection), f"visits differ at places spelled one way under one hoard list: {differing - fold_order_matters(connection)}"
+        assert differing <= fold_order_matters(connection), f"visits differ at places under one hoard list: {differing - fold_order_matters(connection)}"
         if differing:
             pytest.xfail(VISITS_BY_FOLD_ORDER)
         if list(served.room_order) != list(rebuilt.room_order):  # only by rooms holding no map place: those are held to one order above
@@ -188,7 +186,7 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     archive = go_explore.Archive(states=states.Store(connection), run=1)
     archive.hoarded = settings.keep_more
     archive.tally = hoard.new_tally(game.memory(start))
-    archive.offer(("scroll", 0, 0, 0, 0) + item_part(game.memory(start), settings), start, supplies(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
+    archive.offer(("scroll", 0, 0, 0, 0), start, supplies(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 

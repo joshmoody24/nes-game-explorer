@@ -29,11 +29,6 @@ def test_a_place_is_keyed_by_value_whatever_its_number_types():
     assert shared_places.key(("x", frozenset({3, 1, 2}))) == shared_places.key(("x", frozenset({2, 3, 1})))
 
 
-def test_long_places_with_item_sets_keep_distinct_keys():
-    places = [("scroll", x, y, 3, 4, frozenset(items)) for x in range(-20, 20) for y in range(-20, 20) for items in ((), (1,), (1, 2), (2, 7, 9))]
-    assert len({shared_places.key(p) for p in places}) == len(places)
-
-
 def test_orphaned_snapshots_go(tmp_path, monkeypatch):
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     shared_places.write([], "explorer-known-999999999-1")
@@ -64,36 +59,33 @@ def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
         explorers.close()
 
 
-def test_places_carrying_item_sets_keep_distinct_keys_the_same_in_every_process(tmp_path, monkeypatch):
-    """Places and their records' rooms end with an item set (explorers.item_part): ("items", (byte, value), ...)."""
+def test_places_and_records_keep_distinct_keys_the_same_in_every_process(tmp_path, monkeypatch):
     import os
     import subprocess
     import sys
-    sets = [("items",), ("items", (4216, 16)), ("items", (4216, 17)), ("items", (4215, 1), (4216, 17)), ("items", (4216, np.int64(17)))]
-    places = [("scroll", x, y, 3, 4, items) for x in range(20) for y in range(20) for items in sets[:4]]
-    places += [("record", ("room", 1, 2, items), 1035, v) for items in sets[:4] for v in range(50)]
+    places = [("scroll", x, y, 3, 4) for x in range(20) for y in range(20)]
+    places += [("record", ("room", 1, y), 1035, v) for y in range(4) for v in range(50)]
     assert len({shared_places.key(p) for p in places}) == len(places)
-    assert shared_places.key(("scroll", 1, 2, 3, 4, sets[4])) == shared_places.key(("scroll", 1, 2, 3, 4, sets[2]))
+    assert shared_places.key(("record", ("room", 1, np.int64(2)), 1035, 7)) == shared_places.key(("record", ("room", 1, 2), 1035, 7))
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
-    known = shared_places.write([(p, ((1.0,), 5)) for p in places], "items")
-    # Another process (another string-hash seed) maps the snapshot and finds every place, and no unseen item set.
+    known = shared_places.write([(p, ((1.0,), 5)) for p in places], "places")
+    # Another process (another string-hash seed) maps the snapshot and finds every place, and no unseen one.
     script = (f"import shared_places; from pathlib import Path; shared_places.ROOT = Path({str(tmp_path)!r}); "
               f"k = shared_places.Known(Path({str(known)!r})); places = {places!r}; "
-              f"assert all(p in k for p in places); assert ('scroll', 1, 2, 3, 4, ('items', (4216, 18))) not in k")
+              f"assert all(p in k for p in places); assert ('record', ('room', 1, 9), 1035, 7) not in k")
     subprocess.run([sys.executable, "-c", script], check=True, env=dict(os.environ, PYTHONHASHSEED="123"))
 
 
 def test_a_workers_added_visits_stay_small(tmp_path, monkeypatch):
     """A worker adds every visit its chunk keeps, beside the snapshot's at those places. Each read out as its own tuple
     of 96 floats it cost ~3 KB a visit (175 of a worker's 410 MB over 2,000 tries); shared, a visit costs its few
-    pointers. Many places and several item sets, as a run with item sets has."""
+    pointers."""
     import gc
     import tracemalloc
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     rng = np.random.default_rng(0)
     held = [tuple(float(v) for v in rng.integers(0, 6, 96)) for _ in range(40)]  # supplies repeat across saves
-    item_sets = [("items",), ("items", (4218, 10)), ("items", (4218, 10), (4230, 6)), ("items", (2029, 255)), ("items", (4235, 78), (4236, 38))]
-    places = [("scroll", x, y, 3, 4, items) for x in range(-30, 30) for y in range(20) for items in item_sets]
+    places = [("scroll", x, y, 3, 4) for x in range(-30, 30) for y in range(100)]
     visit = lambda: (held[rng.integers(len(held))], int(rng.integers(1, 10_000)))
     known = shared_places.Known(shared_places.write([(place, visit()) for place in places], "test"))
     gc.collect()

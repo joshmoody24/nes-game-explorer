@@ -1,7 +1,6 @@
 """run.py's memory guard (the last cycle's peak against a share of the scope's cap: above it a stop tools/supervise
 restarts unless restarts can't help), its wins, discoveries and stalls."""
 import json
-import pickle
 import re
 import zlib
 from pathlib import Path
@@ -13,7 +12,6 @@ import facts
 import hoard
 import run
 from explorers import BEATEN
-from test_chain import tally_with_gained
 
 
 def scope(folder, cap_gb=50):
@@ -194,28 +192,23 @@ def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, 
     assert run.confirmed_wins(1) == [(1, bytes(17))] and run.confirmed_wins(1, 2) == []  # row 0: its state is gone
 
 
-MEMORY, MISSILES, JUNK = 0x2800, 100, 31
+MEMORY, MISSILES = 0x2800, 100
 
 
-def place(room, x, *items):
-    return repr(("scroll", room, 0, x, 0, ("items", *items)))
+def place(room, x):
+    return repr(("scroll", room, 0, x, 0))
 
 
 class World:
-    """A run holding a missile pickup (row 1, also holding a junk item byte), its facts written as a chunk's journal
-    writes them."""
+    """A run holding a missile pickup (row 1), its facts written as a chunk's journal writes them."""
 
     def __init__(self, connection):
         self.c = connection
         self.run = facts.new_run(connection, "discoveries test", name="discoveries-test")
-        tally = tally_with_gained([JUNK], size=MEMORY)
         with connection:
-            connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (self.run, zlib.compress(pickle.dumps(tally))))
             connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (self.run, str(MISSILES)))
-            connection.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, 1, ?, ?, 10)",
-                                   [(self.run, JUNK, 1), (self.run, MISSILES, 5)])
         self.found(self.run, 0, [(place(0, 0), None, None)], frames=5_000, missiles=0)
-        self.found(self.run, 0, [(place(1, 16, (JUNK, 1)), 0, None)], frames=5_000)
+        self.found(self.run, 0, [(place(1, 16), 0, None)], frames=5_000)
 
     def found(self, run, chunk, finds, frames=1000, missiles=5):
         """What a chunk's journal writes in one transaction: its saves with their states and labels, the retirements of
@@ -242,49 +235,37 @@ class World:
                                       "frames_at_end": [at], "new_places": [len(finds)], "died": [0], "worker": [0]})
         facts.update_run(c, run, outcome={"chunk frames": frames, "chunk": chunk})
 
-    def junk_leaves_the_item_list(self):
-        """The run sees the junk byte change outside a pickup: it's no item byte."""
-        with self.c:
-            self.c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, ?, 0)", (self.run, JUNK))
 
-
-def test_a_room_found_again_after_a_byte_left_the_item_list_is_no_discovery(tmp_path, monkeypatch):
-    """discoveries read places as the facts spell them: after a junk byte left the item list, every room found again
-    counted as new, and the stall flag and the generation follow that count."""
-    world = World(facts.connect(tmp_path / "facts.sqlite"))  # row 1: room 1, spelled holding the junk byte
+def test_a_record_found_again_is_no_discovery(tmp_path, monkeypatch):
+    world = World(facts.connect(tmp_path / "facts.sqlite"))
     monkeypatch.setattr(run, "connect", lambda: world.c)
-    world.junk_leaves_the_item_list()
-    world.found(world.run, 2, [(place(1, 32), 0, None), (place(7, 0), 0, None)])  # room 1 again, spelled without it; a new room
-    assert run.Discoveries(world.run).new_in(2, False) == {("room", 7, 0, ("items",))}
-    record = repr(("record", ("room", 1, 0, ("items", (JUNK, 1))), 1035, 7))
+    record = repr(("record", ("room", 1, 0), 1035, 7))
     world.found(world.run, 4, [(record, 0, None)])
-    assert run.Discoveries(world.run).new_in(4, True) == {("record", ("room", 1, 0, ("items",)), 1035, 7)}
-    world.found(world.run, 6, [(repr(("record", ("room", 1, 0, ("items",)), 1035, 7)), 0, None)])  # the same record
+    assert run.Discoveries(world.run).new_in(4, True) == {("record", ("room", 1, 0), 1035, 7)}
+    world.found(world.run, 6, [(record, 0, None)])
     assert run.Discoveries(world.run).new_in(6, True) == set()
 
 
 def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, wins_stand, monkeypatch):
     """Every place of the run was read again at each chunk (a minute and a half at gen17's 19M rows), and every row's
     place for the win at each boundary. Reading only new rows finds what reading them all finds, also after a focused
-    chunk's rows in between and after the item list changed (then every place is spelled anew)."""
+    chunk's rows in between."""
     import places
     world = World(facts.connect(tmp_path / "facts.sqlite"))
     monkeypatch.setattr(run, "connect", lambda: world.c)
     read = []
-    monkeypatch.setattr(places, "read", lambda text, items, read_place=places.read: read.append(text) or read_place(text, items))
+    monkeypatch.setattr(places, "read", lambda text, read_place=places.read: read.append(text) or read_place(text))
     kept = run.Discoveries(world.run)
-    chunks = {2: [place(1, 32, (JUNK, 1)), place(7, 0, (JUNK, 1))], 3: [place(8, 0, (JUNK, 1))],  # 3: a focused chunk's rows
-              4: [place(8, 16, (JUNK, 1)), place(9, 0, (JUNK, 1))], 6: [place(9, 0), place(10, 0)], 8: [place(10, 16), repr(BEATEN)]}
+    chunks = {2: [place(1, 32), place(7, 0)], 3: [place(8, 0)],  # 3: a focused chunk's rows
+              4: [place(8, 16), place(9, 0)], 6: [place(9, 0), place(10, 0)], 8: [place(10, 16), repr(BEATEN)]}
     for chunk, found in chunks.items():
         rows = run.saves_rows(world.run)
-        if chunk == 6:
-            world.junk_leaves_the_item_list()
         world.found(world.run, chunk, [(text, 0, None) for text in found])
         assert bool(run.confirmed_wins(world.run, rows)) == (chunk == 8) and not run.confirmed_wins(world.run, run.saves_rows(world.run))
         if chunk % 2 == 0:
             del read[:]
             new = kept.new_in(chunk, False)
-            assert len(read) == {2: 4, 4: 3, 6: 9, 8: 2}[chunk], (chunk, read)  # the whole run at first and at 6; at 4 the focused chunk's row too
+            assert len(read) == {2: 4, 4: 3, 6: 2, 8: 2}[chunk], (chunk, read)  # the whole run at first; at 4 the focused chunk's row too
             assert new == run.Discoveries(world.run).new_in(chunk, False), chunk
             assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 

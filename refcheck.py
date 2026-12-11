@@ -26,7 +26,9 @@ import states
 # 2026-12-07: workers key places by value; hash() collided cells -1 and -2 (Josh accepted): -> 404 d358cedbd898fe8d.
 # 2026-12-07: places carry their item set; the same 404 saves, places spelled with ("items",): -> 404 8c716ba69c62eeab.
 # 2026-12-11, one choice rule: the push front draws by the archive's weights instead of least-tried first: -> 215 cb99502709b5cca1.
-REFERENCE = "215 saves cb99502709b5cca1"
+# 2026-12-11, items are held, not part of the place; new = a spot not yet seen with this item set: -> 215 9d6fd54362d6657a
+# (the same 215 saves, places spelled without ("items",); refA picks up no item).
+REFERENCE = "215 saves 9d6fd54362d6657a"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

@@ -129,28 +129,25 @@ def saves_rows(run_id):
 
 
 class Discoveries:
-    """What each chunk found new to the run: rooms, and with count_records each record too, as the run holds them now
-    (places.read: spelled as found, a room found again after a byte left the item list counted as new). It keeps what
-    the run found and reads only the rows added since its last look: every place of the run, read again at each chunk,
-    took a minute and a half at gen17's 19M rows. A changed item list (or count_records) spells every place anew:
-    then, as at its first look, it reads the whole run."""
+    """What each chunk found new to the run: rooms, and with count_records each record too. It keeps what the run found
+    and reads only the rows added since its last look: every place of the run, read again at each chunk, took a minute
+    and a half at gen17's 19M rows. A changed count_records counts every place anew: then, as at its first look, it
+    reads the whole run."""
 
     def __init__(self, run_id):
-        self.run_id, self.spelling, self.known, self.rows = run_id, None, set(), 0
+        self.run_id, self.count_records, self.known, self.rows = run_id, None, set(), 0
 
     def new_in(self, chunk, count_records):
         """The discoveries of chunk (just written: the run's last rows) that no other chunk made."""
         import places
-        from go_explore import item_list
         connection = connect()
-        items = item_list(connection, self.run_id)
-        if self.spelling != (items, count_records):
-            self.spelling, self.known, self.rows = (items, count_records), set(), 0
+        if self.count_records != count_records:
+            self.count_records, self.known, self.rows = count_records, set(), 0
         rows = saves_rows(self.run_id)
         found = {True: set(), False: set()}
         for in_chunk, text in connection.execute("SELECT DISTINCT chunk = ?, place FROM saves WHERE run = ? AND row >= ? AND row < ?",
                                                  (chunk, self.run_id, self.rows, rows)):
-            place = places.read(text, items)
+            place = places.read(text)
             found[bool(in_chunk)].add(tuple(place[:4]) if count_records and places.is_record(place) else places.room_of(place))
         new = found[True] - found[False] - self.known
         self.known, self.rows = self.known | found[True] | found[False], rows

@@ -29,7 +29,7 @@ import shared_places
 import game
 from metroid import kraid_dead, kraid_hp  # grading only (the per-try Kraid measurement): analyses, never steers
 from looks import screen_look
-from places import SCREEN, owned
+from places import SCREEN
 from progress import Progress
 
 
@@ -54,7 +54,6 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
-    item_bytes: str = ""  # "byte=value at the run's start[/counter step],..." (go_explore.items_with), relearned as the run goes: see item_part
 
 
 SCREEN_SIZE = (256, 240)  # px of one name table
@@ -147,32 +146,16 @@ def scroll_place(position):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
 
 
-@functools.lru_cache(maxsize=8)
-def _item_list(item_bytes):
-    """((byte, start value, counter step), ...) of an item list's text (go_explore.relearn_items)."""
-    fields = ((b, *rest.partition("/")[::2]) for b, _, rest in (e.partition("=") for e in item_bytes.split(",") if e))
-    return tuple((int(b), int(start), int(step or 0)) for b, start, step in fields)
-
-
-def item_part(memory, settings):
-    """(("items", (byte, value), ...),): the item bytes' current values where they differ from the run's start (so a byte
-    joining the list doesn't rename every save without it). Part of every scroll place and its room: a new item makes the
-    old map new again for the lineage holding it (Josh: re-exploring the whole map after an upgrade is a good idea; the
-    item-rooms race, FINDINGS "Recontextualization race, power-on"), and saves with different items are never compared."""
-    return (("items",) + tuple((b, owned(int(memory[b]), step)) for b, start, step in _item_list(settings.item_bytes) if int(memory[b]) != start),)
-
-
 def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0)) + player_part(values) + item_part(emulator.memory(state), settings))
+    return len(scroll_place((0, 0)) + player_part(values))
 
 
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history."""
-    return (scroll_place(emulator.scroll(state)) + player_part(player_values(emulator.view(state), settings))
-            + item_part(emulator.memory(state), settings))
+    return scroll_place(emulator.scroll(state)) + player_part(player_values(emulator.view(state), settings))
 
 
 @dataclass
@@ -195,7 +178,6 @@ class Segment:
     kraid_low: int = None  # grading only: the lowest real Kraid HP the try saw (metroid.kraid_hp), or None; kept saves lose damaged Kraids
     kraid_killed: bool = False  # grading only: Kraid was dead at some step
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
-    item_bytes: str = ""  # the item bytes its places are spelled with (Settings.item_bytes when it was sent)
 
 
 def supplies(memory, settings):
@@ -399,7 +381,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an
     # item byte that changes with no freeze after (a clock, a list that also records other events) is reported (in_play)
     # and leaves the list (hoard.item_bytes).
-    item_indices = np.array([b for b, _, _ in _item_list(settings.item_bytes)], np.int64)
+    item_indices = np.array(hoard.items_listed(settings.keep_more), np.int64)
     unexplained, in_play = {}, set()  # item byte -> step it changed with no freeze seen since; the reported ones
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     kraid_low, kraid_killed = None, False
@@ -503,13 +485,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
         values = player_values(memory, settings)
-        items = item_part(full_memory, settings)
         if settings.player_world:
             values, at = (), world_position(position, scroll, memory, settings)
         else:
             at = position
-        place = scroll_place(at) + player_part(values) + items
-        room = ("room",) + tuple(p // SCREEN for p in at) + items
+        place = scroll_place(at) + player_part(values)
+        room = ("room",) + tuple(p // SCREEN for p in at)
         length = start_path_length + step + 1
         held = supplies(memory, settings)
         new = place not in known and place not in found
@@ -578,7 +559,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.respawned_at = respawned_at
     segment.kraid_low, segment.kraid_killed = kraid_low, kraid_killed
     segment.in_play = sorted(in_play)
-    segment.item_bytes = settings.item_bytes
     return segment
 
 
@@ -622,8 +602,8 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, keep_more, item_bytes, anchor_updates = task
-        settings = dataclasses.replace(settings, keep_more=keep_more, item_bytes=item_bytes)  # item bytes: a short text per task, as new places carry their own item sets
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, keep_more, anchor_updates = task
+        settings = dataclasses.replace(settings, keep_more=keep_more)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
         for place, visit in updates:
@@ -664,7 +644,6 @@ class Explorers:
         # Per worker: the snapshot it holds, and the one it will hold after each task it was sent. A snapshot goes once
         # every worker holds a newer one: a worker still starting up may not have opened the one before.
         self._holding, self._after_task = [0] * count, [deque() for _ in range(count)]
-        self.item_bytes = settings.item_bytes
 
     def relearned(self, keep_more):
         """Workers hoard keep_more from their next task on, with a snapshot of the main process's rebuilt log."""
@@ -694,7 +673,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.keep_more, self.item_bytes, anchors))
+                                              self.keep_more, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

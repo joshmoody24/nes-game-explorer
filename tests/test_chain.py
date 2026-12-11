@@ -1,4 +1,4 @@
-"""Pieces once tested beside the in-run chain (chain.py, removed Dec 10): acquisitions, hoarding, item sets, the goal, run.py's guards."""
+"""Pieces once tested beside the in-run chain (chain.py, removed Dec 10): acquisitions, hoarding, item bytes, the goal, run.py's guards."""
 import json
 import pickle
 import subprocess
@@ -290,24 +290,6 @@ def test_a_ladder_counts_rungs_above_the_floor_and_stops_at_a_gap():
     assert ladder({}) == {"rungs": 0, "highest": 0, "gapless": 0, "frames at each rung": {}}
 
 
-def test_item_rooms_item_set_is_the_current_values_so_a_beam_swap_is_a_new_set():
-    import numpy as np
-    from explorers import Settings, item_part
-    from places import room_of
-    settings = Settings(item_bytes="4216=0,4218=0")
-    memory = np.zeros(5000, np.uint8)
-    memory[4216] = 0x80 | 0x10  # Ice Beam and the Morph Ball
-    ice = item_part(memory, settings)
-    memory[4216] = 0x40 | 0x10  # the Wave Beam replaced it: the byte went down, still a new set
-    wave = item_part(memory, settings)
-    assert ice == (("items", (4216, 0x90)),) and wave == (("items", (4216, 0x50)),)
-    place = lambda items: ("scroll", 3, 4, 50, 60) + items
-    assert room_of(place(ice)) != room_of(place(wave)) and room_of(place(ice)) == ("room", 3, 4) + ice
-    assert room_of(("record", room_of(place(ice)), 1035, 7)) == room_of(place(ice))
-    assert item_part(np.zeros(5000, np.uint8), settings) == (("items",),)  # holding only what the run started with
-    assert item_part(memory, Settings()) == (("items",),)  # no item bytes learned yet: every place holds the start's items
-
-
 def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     import numpy as np
     import hoard
@@ -319,20 +301,6 @@ def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     tally["away"] = {"a": np.array([0, 1, 1, 0, 0, 0, 0, 0], bool), "b": np.array([0, 1, 1, 0, 0, 0, 0, 0], bool)}
     freezes = [{1: 16, 2: 5}]  # one pickup's freeze raised both
     assert hoard.item_bytes(tally, freezes) == [1]
-
-
-def test_saves_with_different_item_sets_at_one_spot_are_both_kept():
-    """beats only compares saves at one place, and the item set is part of the place: a save holding the Wave Beam
-    doesn't knock out one holding the Ice Beam (or the Bombs one with fewer missiles)."""
-    from go_explore import Archive
-    archive = Archive()
-    archive.states = type("States", (list,), {"append": lambda self, blob, key: list.append(self, blob), "live": lambda self, i: True})()
-    spot = ("scroll", 3, 4, 50, 60)
-    ice, wave = spot + (("items", (4216, 0x90)),), spot + (("items", (4216, 0x50)),)
-    assert archive.offer(ice, bytes(100), (20.0,)) == "new"
-    assert archive.offer(wave, bytes(100), (5.0,)) == "new"  # fewer missiles, but another item set: not compared
-    assert archive.offer(spot + (("items", (4216, 0x90)),), bytes(100), (5.0,)) is None  # same set, fewer: beaten
-    assert sum(archive.active) == 2
 
 
 def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
@@ -348,27 +316,6 @@ def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
 
 
 
-def test_old_places_and_rooms_hold_the_starts_items_only_where_rooms_carry_item_sets():
-    from places import room_with_items, with_items
-    start = ("items",)
-    assert with_items(("scroll", 1, 2, 3, 4)) == ("scroll", 1, 2, 3, 4, start)
-    assert with_items(("record", ("room", 1, 2), 1035, 7)) == ("record", ("room", 1, 2, start), 1035, 7)
-    assert with_items(("record", ("room", 77), 1035, 7)) == ("record", ("room", 77), 1035, 7)  # a screen place's room: no item set
-    assert with_items(("scroll", 1, 2, 3, 4, ("items", (4216, 16)))) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
-    assert room_with_items(("room", 1, 2)) == ("room", 1, 2, start) and room_with_items(("room", 1, 2, start)) == ("room", 1, 2, start)
-
-
-def test_a_byte_leaving_the_item_list_no_longer_splits_places():
-    """A rebuild and a compaction project places spelled with an older item list onto the current one: a junk byte that
-    left the list (31) merges its places back into the map of the item set without it."""
-    from places import projected, projected_room
-    junk = ("items", (31, 25), (4216, 16))
-    assert projected(("scroll", 1, 2, 3, 4, junk), {4216: 0}) == ("scroll", 1, 2, 3, 4, ("items", (4216, 16)))
-    assert projected(("record", ("room", 1, 2, junk), 1035, 7), {4216: 0}) == ("record", ("room", 1, 2, ("items", (4216, 16))), 1035, 7)
-    assert projected(("scroll", 1, 2, 3, 4, ("items", (31, 25))), {}) == ("scroll", 1, 2, 3, 4, ("items",))
-    assert projected(("record", ("room", 77), 1035, 7), {}) == ("record", ("room", 77), 1035, 7)  # no item set: as is
-    assert projected_room(("room", 1, 2, junk), {4216: 0}) == ("room", 1, 2, ("items", (4216, 16)))
-
 def test_run_py_starts_only_in_a_memory_capped_scope(tmp_path):
     """An uncapped run that outgrows the machine takes it down; capped, only its scope goes."""
     import run as run_py
@@ -381,11 +328,9 @@ def test_run_py_starts_only_in_a_memory_capped_scope(tmp_path):
     assert run_py.unsafe_scope(scope, ram=32e9)  # a cap above the machine's memory caps nothing
 
 
-def test_a_child_run_spells_places_with_the_items_its_parent_picks_up_later(tmp_path):
+def test_a_child_run_lists_the_items_its_parent_picks_up_later(tmp_path):
     """gen17's chain archive kept the item list of the day it was made: three bytes its run picked up later never joined
-    it, so seeds holding those items were filed at the places of saves without them."""
-    from types import SimpleNamespace
-    from explorers import Settings
+    it."""
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "item list test")
     tally = tally_with_gained([4215, 4230], size=4300)
@@ -395,20 +340,15 @@ def test_a_child_run_spells_places_with_the_items_its_parent_picks_up_later(tmp_
     archive = facts.new_run(c, "its child", parent_run=run)
     with c:
         c.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (archive, zlib.compress(pickle.dumps(tally))))
-    assert go_explore.item_list(c, archive) == go_explore.item_list(c, run) == {4215: 0}
+    assert go_explore.item_list(c, archive) == go_explore.item_list(c, run) == [4215]
     with c:
         c.execute("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 2, 9, 4230, 2, 100)", (run,))
-    assert go_explore.item_list(c, run) == {4215: 0, 4230: 0}
-    assert go_explore.item_list(c, archive) == {4215: 0, 4230: 0}  # what a rebuild and a compaction project its places onto
-    # ... and what its explorer spells new places with: the same list, from the same function.
-    live = SimpleNamespace(tally=facts.tally(c, archive))
-    spelled = go_explore.relearn_items(live, Settings(), None, go_explore.acquisition_freezes(c, archive), set(), go_explore.inherited_items(c, archive))
-    assert spelled.item_bytes == "4215=0,4230=0"
+    assert go_explore.item_list(c, run) == go_explore.item_list(c, archive) == [4215, 4230]
 
 
 def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
     """A chain archive's item list only grew: a byte its run saw changing outside a pickup after the archive was made
-    stayed in the archive's own list, so the archive split its map by it and took the run's saves for places it didn't know."""
+    stayed in the archive's own list."""
     c = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(c, "item list test")
     tally = tally_with_gained([4215, 4230], size=4300)
