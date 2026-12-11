@@ -3,7 +3,8 @@ A save's strength: how much closer to progress what it holds puts it (Josh, Dec 
 from progress, read from what it holds and where it is; "a strong save 2/3 of the way to the frontier beats a weak save
 at the frontier"). The weights are learned from the run's own tries, never given: given ones would be one game's.
 
-Each try is one step from its start save: reward 1 if it found a new map place, then on to the last save it kept (or
+Each try is one step from its start save: reward 1 if it found a new place, a record included (Josh, Dec 11: a door
+is like a boss, so pushing it pays back the missiles spent on it), then on to the last save it kept (or
 back to its start); a try that died keeping nothing ends there. Least-squares TD (LSTD) fits closeness = a term per room
 + a weight per hoard list entry (amount / 255, so entries sit on the rooms' 0-1 scale). Strength is the entries' part
 only: choice.weights compares a save with the others at its place, by what they hold.

@@ -1086,7 +1086,7 @@ def learn_strength(archive, segment, start_held, last_kept, new_places):
     start = (room_of(archive.places[segment.start]), strength.held(*start_held))
     end = (room_of(archive.places[last_kept]), strength.held(archive.hoarded, archive.supplies[last_kept])) if last_kept is not None else (
         None if segment.died else start)
-    archive.learner.learn(start, any(not is_record(p) for p in new_places), end)
+    archive.learner.learn(start, bool(new_places), end)
 
 
 def take_order(explorer, argv):
