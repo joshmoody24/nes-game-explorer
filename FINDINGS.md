@@ -6107,3 +6107,11 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   - Through the door (entered map 7,5): R 4/12 but only 1 got the beam; P 1/12 (got it); favor-rich C+H 10/24 through,
     8 of those got it. Small numbers (8/10 vs 1/4, ~p 0.06), but a lead: favor-rich may help most after the door
     (keeping energy for the item room), something both weightings share.
+- Past-door autopsy (b10/b11, all 15 runs that entered map 7,5): energy is not it. Deaths past the door: 0 in 13 runs
+  (H-50 42, C-51 2). What differs is tries from past-door saves after entry: misses 1-48 (H-57 469), wins mostly
+  80-3600. After the first visit the run almost never returns (<=0.1% of the ~105K later tries).
+  - Why: with --push-better, 99.9% of all tries are push tries (pools ran 80-170 of ~110K tries per run). "Better"
+    finds keep refilling pushes, so pushes never end and the breadth pool never gets a turn. Ground is tried only
+    while a worker's push front is on it; when the front moves on, it's abandoned for good. So these runs are pure
+    depth with no coming back (core idea "give up / come back" is missing). Push-better without favor (P) is the
+    same: 1/12 here. Favor-rich changes which saves inside a front get the tries.
