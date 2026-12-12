@@ -6141,3 +6141,18 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   S-4 died with no output (likely the 8G cap on the two largest files). They can't change the verdict (needs 8 of 12).
   "Unseen pairs" counting looked better (0.75-0.95 in 5 runs), but the audit is right that it's circular.
   Read: ensemble disagreement on hashed RAM pairs is not a usable "new in a way that matters" signal as built.
+
+- **Audit (Dec 12, ~00:50 MST; m1race batch 1 running).** Top points, and what I'm doing about them:
+  (1) Learned value replaces the hand weights instead of nudging them: value/mean spans 0.05 to ~4.5, so most saves
+  sit at the floor (checked: V2's latest fit 10/50/90% = 0, 0, 0.29). Act after the race: soften (scale^a, or pull toward 1
+  where unsure), compared in short forks against a shuffled-scale placebo (audit's #6, also asked for last audit).
+  (2) Real bias: finds kept past the 50K window have no matching misses from that era, so old ground looks rich.
+  Act after the race: keep a random sample of all old tries (or weight old finds by the real find rate), with a test that
+  an exhausted region with old finds doesn't outrank a fresh one.
+  (3) The target counts a room again under every new item set; the score counts distinct rooms. Check offline after the
+  race what share of new places were repeats.
+  (4) m1race's room score mostly records whether a seed got stuck early (~95-101 rooms for every arm that broke out); it
+  can't answer "does it get farther". V can't do a full run yet: V1 hit the memory stop (checked: 6.1 GB, limit 5.9, at
+  about 212M frames, so it still grades), and the value is lost on a facts resume. Needed before any long run.
+  (5) The two voided launches were fair (stopped on memory/time bugs, not results); no more voids, grade as written.
+  Not acting on: nothing dropped; all of the above wait for the race to finish so m1race's code stays fixed.
