@@ -1091,6 +1091,8 @@ def explore_chunk(explorer, args, run_dir):
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    if learned_value is not None:
+        final["learned value"] = learned_value.summary()
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     if args.strength:

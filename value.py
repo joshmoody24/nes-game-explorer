@@ -30,7 +30,9 @@ ROUNDS = 100
 
 class Value:
     def __init__(self, discount, log=print):
+        """log: where fits are reported, besides summary() (a served explorer's own output is dropped)."""
         self.discount, self.log = discount, log
+        self.last_fit = None  # what the latest fit reported
         self.first = None  # the first remembered memory
         self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
         self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
@@ -105,6 +107,10 @@ class Value:
             out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
             return out
 
+    def summary(self):
+        return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()), "bytes": len(self.columns),
+                "latest fit": self.last_fit}
+
     def _has(self, row):
         return row < len(self.slot_of) and self.slot_of[row] >= 0
 
@@ -159,6 +165,7 @@ class Value:
         gain = booster.get_score(importance_type="total_gain")
         top = [int(self.columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         spread = np.percentile(values, [10, 50, 90]) / mean if len(values) else []
-        self.log(f"value fit {self.fits} on {len(tries)} tries in {time.perf_counter() - started:.0f}s: mean target "
+        self.last_fit = (f"fit {self.fits} on {len(tries)} tries in {time.perf_counter() - started:.0f}s: mean target "
                  f"{targets.mean():.3f}, mean value {mean:.3f}, live saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
                  f"{width} bytes, top memory bytes {top}")
+        self.log(f"value {self.last_fit}")
