@@ -29,6 +29,7 @@ FLOOR = 0.05  # of the mean value: a save the trees call worthless keeps a littl
 PARAMS = {"tree_method": "hist", "max_depth": 6, "eta": 0.1, "subsample": 0.8, "nthread": 2, "max_bin": 64,
           "objective": "reg:tweedie", "tweedie_variance_power": 1.5}
 ROUNDS = 100
+BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took GBs and killed every race run (Dec 11)
 
 
 class Value:
@@ -40,7 +41,6 @@ class Value:
         self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
         self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
         self.values = np.zeros(0)  # by slot: the current model's value, nan until predicted
-        self.stamp = np.zeros(0, np.int64)  # by slot: bumped when it takes a new save, so a late fit can't mislabel it
         self.slot_of = np.zeros(0, np.int32)  # by facts row: its slot, -1 for none (an array: choice looks up every live save)
         self.free = []
         self.model = None  # (booster, width it was fit on, mean value)
@@ -68,7 +68,6 @@ class Value:
                 self._grow_slots()
             slot = self.free.pop()
             self.data[slot], self.values[slot] = memory[self.columns], np.nan
-            self.stamp[slot] += 1
             self.slot_of[row] = slot
 
     def keep_only(self, rows):
@@ -92,12 +91,9 @@ class Value:
         self.since_fit += 1
         if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
-            with self.lock:
-                occupied = np.sort(self.slot_of[self.slot_of >= 0]).astype(np.int64)
-                oldest = self.tries[0][0]
-                training = [entry[1:] for entry in self.finds if entry[0] < oldest] + [entry[1:] for entry in self.tries]
-                snapshot = (training, self.data[occupied], occupied, self.stamp[occupied], self.model)
-            self.fitting = threading.Thread(target=self._fit_logged, args=snapshot, daemon=True)
+            oldest = self.tries[0][0]
+            training = [entry[1:] for entry in self.finds if entry[0] < oldest] + [entry[1:] for entry in self.tries]
+            self.fitting = threading.Thread(target=self._fit_logged, args=(training, self.model), daemon=True)
             self.fitting.start()
 
     def scale(self, rows):
@@ -113,7 +109,7 @@ class Value:
             known = slots >= 0
             missing = slots[known][np.isnan(self.values[slots[known]])]
             if len(missing):
-                self.values[missing] = booster.predict(xgboost.DMatrix(self.data[missing, :width]))
+                self.values[missing] = predict(booster, self.data[missing, :width])
             out = np.ones(len(rows))
             out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
             return out
@@ -129,13 +125,12 @@ class Value:
         return self.data[self.slot_of[row]].copy()
 
     def _grow_slots(self):
-        used = len(self.stamp)
+        used = len(self.values)
         grown = max(2 * used, 1024)
         data = np.zeros((grown, len(self.columns)), np.uint8)
         data[:used] = self.data
         self.data = data
         self.values = np.append(self.values, np.full(grown - used, np.nan))
-        self.stamp = np.append(self.stamp, np.zeros(grown - used, np.int64))
         self.free.extend(range(grown - 1, used - 1, -1))
 
     def _fit_logged(self, *snapshot):
@@ -146,9 +141,10 @@ class Value:
         finally:
             self.fitting = None
 
-    def _fit(self, tries, data, occupied, stamp, previous):
+    def _fit(self, tries, previous):
+        """Values are predicted lazily by scale, from each save's current memory, so the fit needs no copy of it."""
         started = time.perf_counter()
-        width = data.shape[1]
+        width = len(self.columns)
 
         def padded(vectors):
             out = np.tile(self.first[self.columns[:width]], (len(vectors), 1))
@@ -157,26 +153,45 @@ class Value:
             return out
 
         kept = padded([v for _, _, vectors in tries for v in vectors])
-        kept_values = (previous[0].predict(xgboost.DMatrix(kept[:, :previous[1]])) if previous and len(kept)
-                       else np.zeros(len(kept)))
+        kept_values = predict(previous[0], kept[:, :previous[1]]) if previous else np.zeros(len(kept))
         targets, k = [], 0
         for _, new, vectors in tries:
             targets.append(new + self.discount * max(kept_values[k:k + len(vectors)], default=0.0))
             k += len(vectors)
         targets = np.array(targets)
-        booster = xgboost.train(PARAMS, xgboost.DMatrix(padded([v for v, _, _ in tries]), targets), ROUNDS)
-        values = booster.predict(xgboost.DMatrix(data))
-        mean = max(float(values.mean()), 1e-6) if len(values) else 1.0
+        starts = padded([v for v, _, _ in tries])
+        booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
+        values = predict(booster, starts)
+        mean = max(float(values.mean()), 1e-6)
         with self.lock:
-            unchanged = self.stamp[occupied] == stamp
             self.values[:] = np.nan
-            self.values[occupied[unchanged]] = values[unchanged]
             self.model = (booster, width, mean)
             self.fits += 1
         gain = booster.get_score(importance_type="total_gain")
         top = [int(self.columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
-        spread = np.percentile(values, [10, 50, 90]) / mean if len(values) else []
+        spread = np.percentile(values, [10, 50, 90]) / mean
         self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, _ in tries)} found a new map place) in {time.perf_counter() - started:.0f}s: mean target "
-                 f"{targets.mean():.3f}, mean value {mean:.3f}, live saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
+                 f"{targets.mean():.3f}, mean value {mean:.3f}, tried saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
                  f"{width} bytes, top memory bytes {top}")
         self.log(f"value {self.last_fit}")
+
+
+def predict(booster, rows):
+    return np.concatenate([np.zeros(0, np.float32)] + [booster.predict(xgboost.DMatrix(rows[k:k + BATCH]))
+                                                        for k in range(0, len(rows), BATCH)])
+
+
+class Batches(xgboost.DataIter):
+    def __init__(self, rows, labels):
+        self.rows, self.labels, self.at = rows, labels, 0
+        super().__init__()
+
+    def next(self, input_data):
+        if self.at >= len(self.rows):
+            return False
+        input_data(data=self.rows[self.at:self.at + BATCH], label=self.labels[self.at:self.at + BATCH])
+        self.at += BATCH
+        return True
+
+    def reset(self):
+        self.at = 0
