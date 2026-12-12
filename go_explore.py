@@ -644,6 +644,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a push (choice.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--come-back", action="store_true", help="with --depth: only new places refill a push, and ended pushes' places become the unfinished pool (give up, come back later)")
     parser.add_argument("--push-better", action="store_true", help="with --depth: a save that got better at a known place starts or feeds a push, as a new place does (Josh, Dec 11)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: push tries that find no ground before the push ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -940,7 +941,7 @@ def explore_chunk(explorer, args, run_dir):
     ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
                else strength.Hoarded(GAME.rich_weights) if args.strength_handmade else strength.Depth() if args.strength_depth
                else strength.Random() if args.strength_random else None)
-    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking, args.push_better)
+    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking, args.push_better, args.come_back)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
