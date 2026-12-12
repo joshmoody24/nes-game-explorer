@@ -6367,3 +6367,10 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   model until it has MEMORY (50K) tries of its own. 147 tests pass. Next (m6): 6 fresh source runs, the facts copied
   after every chunk below 40 rooms, to fork value vs placebo from archives with a trained value just below the wall,
   using runs that later broke out as the positive control.
+
+- **km5 graded (Dec 12 ~15:05; thinkpad /tmp/km5 MARK.txt, RERUN_NOTE.txt).** 15-minute Kraid runs, all 12 done after
+  two reruns (the first runs died to my too-tight limits: 20-min time cap, then the 4.4 GB memory cap; 15-minute runs
+  keep ~170-330K saves). Lowest Kraid HP: L (one-number) [28, 44, 56, 67, 46, 42] mean 47.2; O (old choice)
+  [52, 35, 50, 42, 28, 38] mean 40.8. L minus O +6.3, p(L worse) 0.19: NEITHER. km4's "L keeps improving late"
+  pattern did not become an edge with more time. Both Kraid benches lean slightly toward O (+2.5, +6.3 HP), neither
+  significant: watch boss fights when the value is tested with a trained model. No kills in 28 runs.
