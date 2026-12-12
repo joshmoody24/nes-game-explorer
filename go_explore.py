@@ -22,6 +22,7 @@ import hashlib
 import facts
 import served
 from choice import Choice
+from value import Value
 from journal import Journal
 from routes import ROOT, Routes
 import json
@@ -90,6 +91,7 @@ class Archive:
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
+    learned_value: Value = None  # --value: carried across chunks in memory only (a resumed run starts it over)
     learner: strength.Learner = None  # --strength: what the run's tries taught it about strength, carried across chunks like the tally
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
@@ -644,6 +646,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a push (choice.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
+    parser.add_argument("--value", type=float, metavar="DISCOUNT", help="learned value (value.py) scales each save's weight; DISCOUNT: what a kept save's value counts in its parent's")
     parser.add_argument("--push-better", action="store_true", help="with --depth: a save that got better at a known place starts or feeds a push, as a new place does (Josh, Dec 11)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: push tries that find no ground before the push ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -937,10 +940,13 @@ def explore_chunk(explorer, args, run_dir):
     archive.generation = args.generation
     if args.strength:
         archive.learner = archive.learner or (strength.Learner.load(args.strength_from) if args.strength_from else strength.Learner())
+    if args.value is not None:
+        archive.learned_value = archive.learned_value or Value(args.value)
+    learned_value = archive.learned_value if args.value is not None else None
     ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
                else strength.Hoarded(GAME.rich_weights) if args.strength_handmade else strength.Depth() if args.strength_depth
                else strength.Random() if args.strength_random else None)
-    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking, args.push_better)
+    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking, args.push_better, learned_value)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -998,6 +1004,9 @@ def explore_chunk(explorer, args, run_dir):
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
+                kept_rows = []
+                if learned_value is not None and parent_memory is not None:
+                    learned_value.remember(segment.start, parent_memory)
                 last_kept, last_step = None, -1  # the save kept latest in the try (found lists places by first finding)
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
@@ -1016,6 +1025,9 @@ def explore_chunk(explorer, args, run_dir):
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
+                        kept_rows.append(len(archive.places) - 1)
+                        if learned_value is not None:
+                            learned_value.remember(len(archive.places) - 1, memory)
                         if start_path is not None:
                             kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
                         why = "the game is beaten" if place == BEATEN else grader.saw(memory, position, frames)
@@ -1040,6 +1052,8 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
                 better_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "better"]
                 choice.tried(worker_index, segment.start, new_places, segment.died, pool, better_places)
+                if learned_value is not None:
+                    learned_value.tried(segment.start, len(new_places), kept_rows)
                 if args.strength:
                     learn_strength(archive, segment, start_held, last_kept, new_places)
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, len(new_places), segment.died)

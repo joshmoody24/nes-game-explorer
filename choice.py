@@ -40,11 +40,13 @@ class Push:
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None, push_better=False):
+    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None, push_better=False,
+                 value=None):
         """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
         ends. focus_share, fade_power: see held_out and weights. strength: what ranks saves (strength.Learned
-        or strength.Random), or None."""
+        or strength.Random), or None. value: a learned value.Value that scales each save's weight, or None."""
         self.archive, self.depth, self.patience, self.fade_power, self.strength = archive, depth, patience, fade_power, strength
+        self.value = value
         self.push_better = push_better  # a save that got better at a known place is ground to push from, as a new place is
         self.pushes = [None] * workers
         self.ended = []  # tries each finished push ran
@@ -99,6 +101,8 @@ class Choice:
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         weights = weights * ((1 + archive.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
+        if self.value is not None:
+            weights = weights * self.value.scale(rows)
         return weights if self.strength is None else strengths.favor(weights, self.strength.of(archive, rows))
 
     def summary(self):
