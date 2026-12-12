@@ -6279,3 +6279,11 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   against ~220-260K new map saves, so records are about a tenth of the finds: not drowning the map. The rule is loose:
   the busiest counted measures include likely junk (byte 1573 in the start room, 761-1905 records). Kraid's HP byte
   would count. If m4race or km4 shows records soaking up tries, tightening this rule is the first fix.
+
+- **km4: the one-number code still fights Kraid (Dec 12 ~11:47; thinkpad /tmp/km4 MARK.txt).** From the stocked
+  Kraid save (299 energy, 2 tanks, Long Beam, 15 missiles), 8 seeds x 6 min x 4 workers per arm. Lowest real Kraid HP:
+  O (9868eeb, records pool + productivity + value on map places) [36, 11, 47, 45, 62, 32, 59, 50] mean 42.8;
+  L (one-number 5f5aeb1) [41, 67, 49, 40, 67, 48, 15, 35] mean 45.2. L minus O +2.5 HP, p(L worse) 0.40: NOT worse,
+  so dropping the records pool didn't cost boss attention. No kills either way. Pattern (not called): L's lows kept
+  falling after 10M frames in 3 of 8 seeds (to 15, 35, 40) while O's mostly stopped by 2-5M. km5 (15-min runs,
+  pre-registered) tests whether that turns into a real edge.
