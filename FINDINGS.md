@@ -6357,3 +6357,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   nothing for rung benches). With the value never beating its placebo in three tests, it still has to earn its place;
   a fair next test is where it has had time to learn: forks from a snapshot that carries a trained value (needs the
   value saved with the facts, the open "value lost on resume" item).
+
+- **The learned value survives restarts and forks (Dec 12 ~14:15; core a86dd4f).** Josh: the lack of learning in
+  the value tests points at the experiments more than the idea. Correction to my earlier wording: inside a run.py run
+  the value already carried from chunk to chunk (the served explorer keeps it in memory); it was lost at a process
+  restart (memory stops) and in every bench fork, so every fork test so far pitted an untrained value against its
+  placebo. Now value_models holds each run's latest model; a resume loads it and scores every live save at once (a
+  smoke run: a 458 KB model after 10 fits; the resumed chunk scored 24,169 saves in 1 s); a loaded value keeps its
+  model until it has MEMORY (50K) tries of its own. 147 tests pass. Next (m6): 6 fresh source runs, the facts copied
+  after every chunk below 40 rooms, to fork value vs placebo from archives with a trained value just below the wall,
+  using runs that later broke out as the positive control.
