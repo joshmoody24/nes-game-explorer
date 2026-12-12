@@ -95,7 +95,7 @@ class Archive:
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
     measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
-    records_per_measure: list = field(default_factory=list)  # per measure: records it has set
+    records_per_measure: list = field(default_factory=list)  # per measure: record values it has reached
     look_of: Column = field(default_factory=Column)
     look_ids: dict = field(default_factory=dict)
     look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
@@ -138,6 +138,7 @@ class Archive:
         its lineage passed through a respawn."""
         held = hoard.shared(held)
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
+        first_at_place = place not in self.known and place not in self.index
         if place in self.known:
             if beats(self.known[place], visit):
                 return None
@@ -167,7 +168,9 @@ class Archive:
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
-        if number >= 0 and inherited is None:
+        # A measure moves when it reaches new values: counting every save at a record place had a byte stuck at 0 in the
+        # start room (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit, Dec 12).
+        if number >= 0 and first_at_place:
             self.records_per_measure[number] += 1
         self.measure_of.append(number)
         # A room is active when a new map place is found there (grading looks for the furthest save in the latest active
@@ -264,6 +267,7 @@ def fold(folded, place, visit):
 
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 WORKERS = 18  # worker processes when --workers isn't given
+MOVING = 2  # a measure with over this many times the average measure's records is clearly moving
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
 
 
@@ -288,14 +292,14 @@ def directory_gigabytes(path, skip=()):
 
 
 def moving_measures(places):
-    """Record measures (room, byte) that are clearly moving (see clearly_moving)."""
-    return clearly_moving(Counter(measure(p) for p in places if p is not None and is_record(p)))
+    """Record measures (room, byte) that are clearly moving (see clearly_moving), by the record values they reached."""
+    return clearly_moving(Counter(measure(p) for p in set(places) if p is not None and is_record(p)))
 
 
 def clearly_moving(records):
-    """The measures in records (measure -> its records) over GAME.dominance times the average measure's records."""
+    """The measures in records (measure -> its records) over MOVING times the average measure's records."""
     average = sum(records.values()) / max(len(records), 1)
-    return {m for m, count in records.items() if count > GAME.dominance * average}
+    return {m for m, count in records.items() if count > MOVING * average}
 
 
 def record_frontier(places, newest_first, also_known=()):
