@@ -19,7 +19,7 @@ def test_a_pick_draws_live_saves_by_their_weights():
     choice = choice_over([A, B, C])
     choice.archive.times_chosen[0] = 10
     rng = np.random.default_rng(0)
-    rows = [choice.pick(rng)[0] for _ in range(300)]
+    rows = [choice.pick(rng)[0] for _ in range(100)]  # one set of weights: picks raise times_chosen
     assert rows.count(0) < rows.count(1)  # the more tried save weighs less
     for row in (0, 1):
         choice.archive.retire(row)
