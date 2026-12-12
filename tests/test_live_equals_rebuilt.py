@@ -157,6 +157,8 @@ def compare(explorer, connection, visits):
     for archive in (explorer.archive, served, rebuilt):
         assert counts_its_active_saves(archive)
     assert served.record_rows == rebuilt.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
+    measure_counts = lambda a: {m: a.records_per_measure[n] for m, n in a.measure_ids.items()}
+    assert measure_counts(explorer.archive) == measure_counts(served) == measure_counts(rebuilt)
     assert served.hoarded == rebuilt.hoarded and served.in_play == rebuilt.in_play == explorer.archive.in_play
     assert set(served.known) == set(rebuilt.known) and set(served.folded) == set(rebuilt.folded) and served.seen == rebuilt.seen
     mapped = {room_of(place) for place in served.folded if not is_record(place)}

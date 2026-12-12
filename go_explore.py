@@ -81,11 +81,11 @@ class Archive:
     saves_at: Column = field(default_factory=Column)  # place_numbers entry -> its active saves
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
-    # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
-    # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a better
-    # visit replacing a save is a new save: inferred from saves, every old room came to look new.
+    # Rooms in order of their latest new map place (oldest activity first): a new room joins the end, and so does an old
+    # room with a new map place. Its own record because a better visit replacing a save is a new save: inferred from
+    # saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
-    activity: int = 0  # meaningful finds so far (new places; records of moving measures)
+    activity: int = 0  # new map places so far
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
@@ -138,7 +138,6 @@ class Archive:
         its lineage passed through a respawn."""
         held = hoard.shared(held)
         visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
-        first_at_place = place not in self.known and place not in self.index
         if place in self.known:
             if beats(self.known[place], visit):
                 return None
@@ -163,15 +162,7 @@ class Archive:
         if number == len(self.saves_at):
             self.saves_at.append(0)
         self.saves_at[number] += 1
-        if is_record(place):
-            self.record_rows[place] += 1
-        number = self.measure_ids.setdefault(measure(place), len(self.measure_ids)) if is_record(place) else -1
-        if number == len(self.records_per_measure):
-            self.records_per_measure.append(0)
-        # A measure moves when it reaches new values: counting every save at a record place had a byte stuck at 0 in the
-        # start room (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit, Dec 12).
-        if number >= 0 and first_at_place:
-            self.records_per_measure[number] += 1
+        number = self.count_record(place) if is_record(place) else -1
         self.measure_of.append(number)
         # A room is active when a new map place is found there (grading looks for the furthest save in the latest active
         # rooms); records don't count: with generic places they come every few steps everywhere. A better visit to a
@@ -218,10 +209,29 @@ class Archive:
         self.fold(place, folded_as or visit)
         return "new" if new else "better"
 
+    def count_record(self, place):
+        """Notes a kept save at a record place; returns its measure's number. A measure moves when it reaches new values:
+        counting saves had a byte stuck at 0 (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit,
+        Dec 12). record_rows holds the run's whole history through a resume, so count_measures rebuilds from it."""
+        number = self.measure_ids.setdefault(measure(place), len(self.measure_ids))
+        if number == len(self.records_per_measure):
+            self.records_per_measure.append(0)
+        if self.record_rows[place] == 0:
+            self.records_per_measure[number] += 1
+        self.record_rows[place] += 1
+        return number
+
+    def count_measures(self):
+        """records_per_measure from record_rows: the record values each measure reached over the run."""
+        for place in self.record_rows:
+            self.measure_ids.setdefault(measure(place), len(self.measure_ids))
+        reached = Counter(measure(place) for place in self.record_rows)
+        self.records_per_measure = [reached[m] for m in self.measure_ids]
+
     def finds(self, places):
         """What the learned value counts in places just found: new map places, and records of a clearly moving measure (a
-        boss's health going down: moving_measures' rule). Other records don't count: as strength's reward they taught
-        that fewer missiles is better, since junk records pay while missiles are spent anywhere (ACK, Dec 11)."""
+        boss's health going down: clearly_moving). Other records don't count: junk records come every few steps
+        everywhere."""
         if not any(is_record(p) for p in places):
             return len(places)
         moving = clearly_moving(dict(enumerate(self.records_per_measure)))
@@ -542,6 +552,7 @@ def reoffer(archive, live, offer, parent_of, history_of, room_order, activity, r
     archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
     archive.activity = max(archive.activity, activity)
     archive.record_rows = record_rows
+    archive.count_measures()
 
 
 def offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):

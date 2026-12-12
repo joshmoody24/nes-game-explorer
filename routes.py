@@ -52,7 +52,7 @@ class Routes:
     def subtree(self, ids):
         """
         Only the routes ids use (and their beginnings), renumbered: (Routes, {old id: new id}). A route's parent is always
-        added before it, so keeping the original order keeps parents first. Without this every focused chunk copied, and
+        added before it, so keeping the original order keeps parents first. Without this every chunk copied, and
         every merge grafted, the whole tree: it doubled per cycle (a 264K-save archive took 22 GB).
         """
         needed = set()
