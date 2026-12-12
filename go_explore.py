@@ -174,9 +174,9 @@ class Archive:
         if number >= 0 and inherited is None:
             self.records_per_measure[number] += 1
         self.measure_of.append(number)
-        # A room is active when a new map place is found there. Records counted too (those of clearly moving
-        # measures): with generic places they come every few steps everywhere, so "latest finds" was close to random
-        # and focused chunks spread over the start corridor (audit, Dec 4). A better visit to a known place isn't new.
+        # A room is active when a new map place is found there; records don't count: with generic places they come every
+        # few steps everywhere, so "latest finds" was close to random and focused chunks spread over the start corridor
+        # (audit, Dec 4). A better visit to a known place isn't new.
         if inherited is None and number < 0:
             self.activity += 1
             self.room_order.pop(room_of(place), None)
