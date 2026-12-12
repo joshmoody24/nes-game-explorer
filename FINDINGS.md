@@ -6330,3 +6330,21 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   300-1200 steps back sits in the useful middle. Note: forkbench spreads seeds over the rungs named, so 2 forks per
   rung over 5 rungs needs 10 seeds (the first pilot ran only 2 forks). m5race (value vs placebo on r300/600/1200,
   pre-registered, /tmp/m5bench/MARK.txt) is running on it.
+
+- **Code review (Dec 12, ~13:30 MST; `core` ca0b180..84b4e25). Fixed in 7092851.** (1) Confirmed bug: a rebuild
+  (compacted, archive_from_facts) set record_rows to the run's whole history but recounted records_per_measure from
+  the kept saves only, so every chunk boundary cut a moving measure's count to its few kept values (Kraid's HP 51 ->
+  ~4, its weight ~160x lower) and the value's finds and pruning's "moving" used two different counts. Now one count:
+  a measure counts a value when its place first enters record_rows; count_measures rebuilds from it. A new
+  live == served == rebuilt check on the counts fails on 84b4e25 and passes now; 145 tests pass. (2) Confirmed: a
+  better visit at a pruned record place could make a measure with count 0, weight 0: fixed by (1). (3) Confirmed: old
+  bench.json files store "--fade-power 1" and won't fork on new code (old benches are disposable; not fixed).
+  Not fixed yet, worth doing: (4) every run now depends on the value's fit-thread timing (the same seed isn't
+  reproducible; refcheck likely too); (5) value slots are freed only at chunk start; (6) predicting all live saves
+  after each fit runs on the main thread inside pick. Stale comments (activity, focused chunks) fixed.
+  Note: tools/capped stops anything over 4 min without LONG; the unit test suite under load now takes ~6 min.
+- **km5 partly failed (Dec 12 ~13:30; thinkpad /tmp/km5).** 6 of 12 runs were killed mid-exploration by my
+  20-minute capped limit (too tight for 15-minute runs plus setup). The 6 that finished: L [44, 56, 67] mean 55.7,
+  O [52, 35, 38] mean 41.7, p(L worse) 0.099: at the line, but not callable with half the runs missing, and the
+  missing ones aren't missing at random. Rerunning the 6 killed seeds unchanged but for a 40-minute limit
+  (RERUN_NOTE.txt); the call waits for all 12.
