@@ -6167,3 +6167,11 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   briefly hold old + new arrays while a fit holds the old one (up to ~3x): part of the V memory work. (4) --push-better
   contradicts the Push docstring (better visits refill patience); flag is unused in m1race; note only. Quality notes
   (Pickups writes a module global, --strength-handmade silently falls back) left for the reorg.
+
+- **Value target vs re-walks (Dec 12 ~02:00, audit point 3; m1race batch 1 facts, up to 200M frames).** "New" counts a
+  (place, item set) pair, so a place seen again with a new item counts again. Sum of tries' new outcomes over distinct
+  places (map + record) seen: P1 1.76, G1 1.69, V1 1.46, P2 1.17, V2 1.16, G2 1.63. So at most ~30-40% of "new" outcomes
+  are repeats (the tries table doesn't split map from record, and record improvements also count), not "mostly" as the
+  audit guessed. Note a map place is a scroll position (~12K per broken-out run vs ~100 rooms), so the target already
+  rewards fine-grained progress; the room score is coarse. (A first try counting saves at old places gave 96-99%: wrong,
+  the archive keeps many saves per place.)
