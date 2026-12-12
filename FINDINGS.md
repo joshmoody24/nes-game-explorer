@@ -6134,3 +6134,10 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
      byte like a timer) before any verdict.
   6. Next test (expensive): pushes refilled only by new places, plus a way back to fronts that ended; one named
      comparison; a shuffled-strength placebo. Waiting on Josh.
+- **Value harness round 3 (thinkpad /tmp/MARK3.txt, harness3.py): FAIL.** Question: does ensemble disagreement point
+  at saves that just got a new item (Long Beam) and went back to old rooms? Value check passed: those saves found new
+  places more often in 9 of 10 scored runs, so they are worth favoring. MLP disagreement ranked them >= 0.8 in only 2
+  of 8 runs with a group (C-7 0.85, C-15 0.93 on 2 saves); others 0.02-0.67. B-30 and B-32 had no group. b4 R-2 and
+  S-4 died with no output (likely the 8G cap on the two largest files). They can't change the verdict (needs 8 of 12).
+  "Unseen pairs" counting looked better (0.75-0.95 in 5 runs), but the audit is right that it's circular.
+  Read: ensemble disagreement on hashed RAM pairs is not a usable "new in a way that matters" signal as built.
