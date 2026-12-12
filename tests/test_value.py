@@ -75,16 +75,24 @@ def test_a_failed_fit_is_logged_and_learning_goes_on(monkeypatch):
     assert v.fitting is None and "ZeroDivisionError" in logged[0]
 
 
-def test_finds_outlive_the_memory_of_other_tries(monkeypatch):
-    fast(monkeypatch, 10**9)
-    monkeypatch.setattr(value, "MEMORY", 5)
-    v = Value(0.9)
-    v.remember(0, np.array([0, 1], np.uint8))
-    v.remember(1, np.array([1, 1], np.uint8))
-    v.tried(1, 1, [])
-    for _ in range(10):
-        v.tried(0, 0, [])
-    assert len(v.tries) == 5 and [e[2] for e in v.finds] == [1]
+def test_ground_that_stopped_paying_doesnt_outrank_ground_that_pays_now(monkeypatch):
+    fast(monkeypatch, 6_500)
+    monkeypatch.setattr(value, "MEMORY", 500)
+    monkeypatch.setattr(value, "PAST", 500)
+    v = Value(0.9, log=lambda _: None)
+    done, fresh = 0, 1
+    v.remember(done, np.array([0, 1], np.uint8))
+    v.remember(fresh, np.array([1, 1], np.uint8))
+    rng = np.random.default_rng(1)
+    for _ in range(500):
+        v.tried(done, 1, [])  # paid well long ago
+    for _ in range(5_500):
+        v.tried(done, 0, [])  # then never again; these misses are all older than the window
+    for _ in range(500):
+        v.tried(fresh, int(rng.random() < 0.3), [])
+    finish(v)
+    assert v.fits == 1 and v.scale([fresh])[0] > 1.5 * v.scale([done])[0]
+    assert len(v.past) == 500 and len(v.tries) == 500
 
 
 def test_a_stretch_with_no_finds_keeps_the_prior_and_a_later_find_still_fits(monkeypatch):
@@ -105,13 +113,14 @@ def test_a_stretch_with_no_finds_keeps_the_prior_and_a_later_find_still_fits(mon
 def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monkeypatch):
     fast(monkeypatch, 10**9)
     monkeypatch.setattr(value, "MEMORY", 2)
+    monkeypatch.setattr(value, "PAST", 0)
     v = Value(0.9)
     v.remember(0, np.array([0, 1], np.uint8))
     v.remember(1, np.array([1, 1], np.uint8))
     v.tried(0, 0, [1])
     v.keep_only([0])
     v.remember(2, np.array([2, 1], np.uint8))
-    assert v.data[v.tries[0][3][0]].tolist() == [1]  # save 1's slot wasn't given to save 2
+    assert v.data[v.tries[0][2][0]].tolist() == [1]  # save 1's slot wasn't given to save 2
     v.tried(0, 0, [])
     v.tried(0, 0, [])  # the try naming save 1 leaves memory, freeing its slot
     v.remember(3, np.array([3, 1], np.uint8))

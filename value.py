@@ -21,9 +21,10 @@ import xgboost
 
 FIT_EVERY = 5_000
 MEMORY = 50_000
-# Tries that found a new map place, kept beyond MEMORY: late in a run under 1 try in 1,000 does, so MEMORY alone held a
-# few dozen (smoke run, Dec 11).
-FINDS = 20_000
+# A uniform sample of all tries older than MEMORY: late in a run under 1 try in 1,000 finds a new map place, so MEMORY
+# alone held a few dozen finds (smoke run, Dec 11). Keeping only the old finds made long-done ground look rich, since its
+# misses left and its finds stayed (audit, Dec 12).
+PAST = 20_000
 FLOOR = 0.05  # of the mean value: a save the trees call worthless keeps a little weight, as the prior is never certain
 # Tweedie: values stay positive (squared error went negative, and a mean near 0 let tree noise pick saves), and it suits
 # targets that are mostly exactly 0.
@@ -48,9 +49,10 @@ class Value:
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
-        self.tries = collections.deque()  # (number, start's slot, new map places, kept saves' slots), the last MEMORY
-        self.finds = collections.deque()  # the same, for the last FINDS tries that found a new map place
-        self.tried_count = 0
+        self.tries = collections.deque()  # (start's slot, new map places, kept saves' slots), the last MEMORY
+        self.past = []  # the same, a uniform sample of PAST of the tries that left tries
+        self.left = 0  # tries that left tries
+        self.rng = np.random.default_rng(0)
         self.since_fit = 0
         self.fitting = None
 
@@ -85,18 +87,16 @@ class Value:
     def tried(self, start, new_map_places, kept):
         if not self._has(start):
             return
-        entry = (self.tried_count, self.slot_of[start], new_map_places,
-                 np.array([self.slot_of[row] for row in kept if self._has(row)], np.int64))
-        self.tried_count += 1
+        entry = (self.slot_of[start], new_map_places, np.array([self.slot_of[row] for row in kept if self._has(row)], np.int64))
         with self.lock:
-            self._hold(self.tries, entry, MEMORY)
-            if new_map_places:
-                self._hold(self.finds, entry, FINDS)
+            self.tries.append(entry)
+            np.add.at(self.holds, slots_of([entry]), 1)
+            if len(self.tries) > MEMORY:
+                self._sample(self.tries.popleft())
         self.since_fit += 1
         if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
-            oldest = self.tries[0][0]
-            training = [entry[1:] for entry in self.finds if entry[0] < oldest] + [entry[1:] for entry in self.tries]
+            training = list(self.past) + list(self.tries)
             with self.lock:
                 held = slots_of(training)
                 np.add.at(self.holds, held, 1)
@@ -130,11 +130,17 @@ class Value:
     def _bytes(self, row):
         return self.data[self.slot_of[row]].copy()
 
-    def _hold(self, tries, entry, limit):
-        if len(tries) == limit:
-            self._release(slots_of([tries.popleft()[1:]]))
-        tries.append(entry)
-        np.add.at(self.holds, slots_of([entry[1:]]), 1)
+    def _sample(self, entry):
+        """Reservoir sampling: every try that ever left tries is equally likely to be in past; its hold moves with it."""
+        self.left += 1
+        k = len(self.past) if len(self.past) < PAST else int(self.rng.integers(self.left))
+        if k >= PAST:
+            self._release(slots_of([entry]))
+        elif k == len(self.past):
+            self.past.append(entry)
+        else:
+            self._release(slots_of([self.past[k]]))
+            self.past[k] = entry
 
     def _release(self, slots):
         np.subtract.at(self.holds, slots, 1)
