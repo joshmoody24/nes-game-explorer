@@ -17,7 +17,7 @@ def test_a_fork_resumes_a_snapshot_of_a_run():
     states.use(None)
     source = facts.run_named(connection, "test-snapshot-source")
     try:
-        forkbench.snapshot("test-snapshot", "test-snapshot-source", 0, "")
+        forkbench.snapshot("test-snapshot", "test-snapshot-source", "")
         bench = json.loads(open("runs/bench/test-snapshot/bench.json").read())
         live = lambda run: connection.execute("SELECT row, state FROM states WHERE run = ? ORDER BY row", (run,)).fetchall()
         assert live(bench["run"]) == live(source) and len(live(source)) > 100

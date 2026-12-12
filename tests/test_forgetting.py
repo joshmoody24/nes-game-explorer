@@ -32,7 +32,7 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
     spots = [("scroll", 0, 0, 3, 2), ("scroll", 0, 0, 4, 2)]
     places = fight + quiet + spots
     n = len(places)
-    kept = {places[i] for i in most_valuable(places, [0] * n, [0] * n, [0] * n, budget=8)}
+    kept = {places[i] for i in most_valuable(places, [0] * n, [0] * n, budget=8)}
     assert record(13) in kept and record(96) in kept  # the best fight survives however old
     assert all(spot in kept for spot in spots)
     assert all(q not in kept for q in quiet[1:])  # past the budget, quiet records go first
@@ -40,7 +40,7 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
 
 def test_pruning_keeps_everything_within_budget():
     places = [record(v) for v in range(5)] + [("scroll", 0, 0, 3, 2)]
-    assert most_valuable(places, [0] * 6, [0] * 6, [0] * 6, budget=100) == set(range(6))
+    assert most_valuable(places, [0] * 6, [0] * 6, budget=100) == set(range(6))
 
 
 def test_pruning_drops_map_saves_past_the_budget_but_keeps_a_moving_measures_extremes():
@@ -50,7 +50,7 @@ def test_pruning_drops_map_saves_past_the_budget_but_keeps_a_moving_measures_ext
     places = fight + quiet + spots
     n = len(places)
     children = [0] * (len(fight) + len(quiet)) + [k % 3 for k in range(30)]
-    kept = most_valuable(places, [0] * n, [1] * n, children, budget=20)
+    kept = most_valuable(places, [1] * n, children, budget=20)
     assert len(kept) == 20
     assert {record(13), record(96)} <= {places[i] for i in kept}  # the best fight survives
     first_spot = len(fight) + len(quiet)
