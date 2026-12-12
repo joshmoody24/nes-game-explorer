@@ -81,8 +81,24 @@ def test_finds_outlive_the_memory_of_other_tries(monkeypatch):
     v = Value(0.9)
     v.remember(0, np.array([0, 1], np.uint8))
     v.remember(1, np.array([1, 1], np.uint8))
-    v.tries = value.collections.deque(maxlen=5)
     v.tried(1, 1, [])
     for _ in range(10):
         v.tried(0, 0, [])
     assert len(v.tries) == 5 and [e[2] for e in v.finds] == [1]
+
+
+def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monkeypatch):
+    fast(monkeypatch, 10**9)
+    monkeypatch.setattr(value, "MEMORY", 2)
+    v = Value(0.9)
+    v.remember(0, np.array([0, 1], np.uint8))
+    v.remember(1, np.array([1, 1], np.uint8))
+    v.tried(0, 0, [1])
+    v.keep_only([0])
+    v.remember(2, np.array([2, 1], np.uint8))
+    assert v.data[v.tries[0][3][0]].tolist() == [1]  # save 1's slot wasn't given to save 2
+    v.tried(0, 0, [])
+    v.tried(0, 0, [])  # the try naming save 1 leaves memory, freeing its slot
+    v.remember(3, np.array([3, 1], np.uint8))
+    assert (v.holds >= 0).all() and v.holds[v.slot_of[3]] == 1 and v.holds[v.slot_of[0]] == 1 + 2
+    assert v.data[v.slot_of[3]].tolist() == [3]
