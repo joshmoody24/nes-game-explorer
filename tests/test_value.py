@@ -73,3 +73,16 @@ def test_a_failed_fit_is_logged_and_learning_goes_on(monkeypatch):
         v.tried(0, 1, [])
     finish(v)
     assert v.fitting is None and "ZeroDivisionError" in logged[0]
+
+
+def test_finds_outlive_the_memory_of_other_tries(monkeypatch):
+    fast(monkeypatch, 10**9)
+    monkeypatch.setattr(value, "MEMORY", 5)
+    v = Value(0.9)
+    v.remember(0, np.array([0, 1], np.uint8))
+    v.remember(1, np.array([1, 1], np.uint8))
+    v.tries = value.collections.deque(maxlen=5)
+    v.tried(1, 1, [])
+    for _ in range(10):
+        v.tried(0, 0, [])
+    assert len(v.tries) == 5 and [e[2] for e in v.finds] == [1]

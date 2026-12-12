@@ -20,6 +20,9 @@ import xgboost
 
 FIT_EVERY = 5_000
 MEMORY = 50_000
+# Tries that found a new map place, kept beyond MEMORY: late in a run under 1 try in 1,000 does, so MEMORY alone held a
+# few dozen (smoke run, Dec 11).
+FINDS = 20_000
 FLOOR = 0.05  # of the mean value: a save the trees call worthless keeps a little weight, as the prior is never certain
 # Tweedie: values stay positive (squared error went negative, and a mean near 0 let tree noise pick saves), and it suits
 # targets that are mostly exactly 0.
@@ -43,7 +46,9 @@ class Value:
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
-        self.tries = collections.deque(maxlen=MEMORY)  # (start's bytes, new map places, kept saves' bytes)
+        self.tries = collections.deque(maxlen=MEMORY)  # (number, start's bytes, new map places, kept saves' bytes)
+        self.finds = collections.deque(maxlen=FINDS)  # the same, for tries that found a new map place
+        self.tried_count = 0
         self.since_fit = 0
         self.fitting = None
 
@@ -79,13 +84,19 @@ class Value:
     def tried(self, start, new_map_places, kept):
         if not self._has(start):
             return
-        self.tries.append((self._bytes(start), new_map_places, [self._bytes(row) for row in kept if self._has(row)]))
+        entry = (self.tried_count, self._bytes(start), new_map_places, [self._bytes(row) for row in kept if self._has(row)])
+        self.tried_count += 1
+        self.tries.append(entry)
+        if new_map_places:
+            self.finds.append(entry)
         self.since_fit += 1
         if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
             with self.lock:
                 occupied = np.sort(self.slot_of[self.slot_of >= 0]).astype(np.int64)
-                snapshot = (list(self.tries), self.data[occupied], occupied, self.stamp[occupied], self.model)
+                oldest = self.tries[0][0]
+                training = [entry[1:] for entry in self.finds if entry[0] < oldest] + [entry[1:] for entry in self.tries]
+                snapshot = (training, self.data[occupied], occupied, self.stamp[occupied], self.model)
             self.fitting = threading.Thread(target=self._fit_logged, args=snapshot, daemon=True)
             self.fitting.start()
 
@@ -165,7 +176,7 @@ class Value:
         gain = booster.get_score(importance_type="total_gain")
         top = [int(self.columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         spread = np.percentile(values, [10, 50, 90]) / mean if len(values) else []
-        self.last_fit = (f"fit {self.fits} on {len(tries)} tries in {time.perf_counter() - started:.0f}s: mean target "
+        self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, _ in tries)} found a new map place) in {time.perf_counter() - started:.0f}s: mean target "
                  f"{targets.mean():.3f}, mean value {mean:.3f}, live saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
                  f"{width} bytes, top memory bytes {top}")
         self.log(f"value {self.last_fit}")
