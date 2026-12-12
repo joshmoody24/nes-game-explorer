@@ -6220,3 +6220,25 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   death. Which save to pick matters less than: keeping healthy saves at the frontier, and tries that make small
   progress inside the room. A value trained only on new map places can't help while nothing new is found. No long run
   launched: nothing earned it.
+
+- **Audit (Dec 12, ~08:00 MST; after m2race and its autopsy).** Top points, and what I'm doing about them:
+  1. The autopsy missed choice causes. (a) Fade + re-stamping: a replacing save takes the current generation, so
+     corridor re-saves look new. Checked (scratchpad m2/fade.py): stuck runs had only 0-1 stalls, so fade moves the
+     corridor's weight share by a few points at most (V1 48% -> 57%). Minor. (b) Focused chunks pick the rooms with
+     the latest new map place, which late in a stuck run are corridor rooms (32 corridor finds vs 5 shaft in V1's 2nd
+     half). Not yet measured. Note place-splitting alone gives the corridor ~50% of weight, yet it got 82-89% of tries,
+     so something else multiplies it: focus is the top suspect, then times_chosen/records/value.
+  2. "Value has no signal" is too strong: a spread of [0, 0, 0.01] means a few saves hold nearly all the value, and
+     its ~60 finds were mostly corridor, so V may have pulled tries to the corridor (V stuck 3/6). To check: refit on
+     V1's last tries offline, list rooms of the top-scaled saves.
+  3. The energy story rests on V1 and a probe with no positive control; tries_check's hold styles aren't the
+     explorer's. To check: poke energy up/down in a y7 save (diagnostic only) and probe from the real parent of each
+     run's first y6 find.
+  4. m2race ran with --depth 0 (pushes off), the setting without the known fix for this wall, and 6 seeds can't beat
+     a ~40% stuck coin flip. Suggests a y7-wall bench instead: forks from a stuck archive at ~25M frames, 12 x 15 min,
+     score reached y6; arms as-is / depth 1 / no fade / no focus / V vs P, and per-room weight split (one line in
+     weights()) as a challenge to the value direction.
+  5. Guards: pre-launch memory projection for V (V4 hit the memory stop again; value still lost on resume), dry-run
+     grade.py on empty/crashed facts, autopsies loop over all runs, probes ship with a positive control.
+  Acted on: stale comment at go_explore.py:178 fixed (core); fade checked (minor). Next: the offline focus/value/
+  positive-control checks, then the y7-wall bench, which I'd adopt over more power-on races.
