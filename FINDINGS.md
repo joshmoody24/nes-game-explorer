@@ -6175,3 +6175,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   audit guessed. Note a map place is a scroll position (~12K per broken-out run vs ~100 rooms), so the target already
   rewards fine-grained progress; the room score is coarse. (A first try counting saves at old places gave 96-99%: wrong,
   the archive keeps many saves per place.)
+
+- **Stuck-at-start autopsy (Dec 12 ~02:20; m1race batch 1 facts; scratchpad m1/breakout.py, shaft.py).** "Stuck at 19
+  rooms" is not a missed exit: it is a slow climb of the first vertical shaft (area 0, map x=11, y 15 up to 2). Every
+  run climbs it; the fast ones go 6 screens in ~10M frames (G1 y12->6 in 13-27M, G2 19-23M, V1 10-22M), the stuck
+  ones take tens of millions of frames per screen (P2 y11->6 in 44-247M, V2 y11->7 in 24-159M, P1 in between). The
+  stuck runs spent 75-77% of their tries starting in the start corridor (y=14, x<11), fully explored long before, vs
+  25-40% for the fast ones; shaft tries 11-23% everywhere. V2 tried the frontier room (11,7) in 0.45% of its tries.
+  Read: the weak spot is choice spending tries on old, finished ground while a frontier sits one screen away, and once
+  a run falls into that it stays. Neither the hand weights nor the learned value (V2) pulled tries to the frontier.
+  This is what pushes (depth) fix when they catch it, and what any value or prior must get right first.
