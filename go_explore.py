@@ -270,12 +270,16 @@ def choice_group(place):
 
 
 def directory_gigabytes(path, skip=()):
-    """Disk used under path, each file once (a hard-linked snapshot counted twice pushed a run over the cap)."""
+    """Disk used under path, each file once (a hard-linked snapshot counted twice pushed a run over the cap). Other runs
+    write under path meanwhile, so a file may vanish between listing and stat (it crashed m2race P4 at launch)."""
     sizes = {}
     for f in path.rglob("*"):
-        if f.is_file() and not f.is_symlink() and f.resolve() not in skip:
-            stat = f.stat()
-            sizes[(stat.st_dev, stat.st_ino)] = stat.st_size
+        try:
+            if f.is_file() and not f.is_symlink() and f.resolve() not in skip:
+                stat = f.stat()
+                sizes[(stat.st_dev, stat.st_ino)] = stat.st_size
+        except FileNotFoundError:
+            continue
     return sum(sizes.values()) / 1e9
 
 
