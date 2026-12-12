@@ -238,3 +238,7 @@ move to the bottom with the date.
   Josh's call to cut legacy systems. Every m2race arm already ran --depth 0, so today's runs choose exactly as before.
   This goes against the standing depth-first prior: from here, depth must come from the learned value (it already
   put 99.8% of its top saves past the shaft in V6). Old settings with --depth flags won't start on new code.
+- Dec 12: the map/records pool split and the productivity term removed, the value always on and counting moving
+  records (core 86758f4, merged after m4race: not clearly worse, 4/6 vs 3/6 reached 40 rooms; km4 Kraid tie). Also
+  84b4e25 (record measures counted by values reached), unit-tested and replayed offline, not raced. --value is gone:
+  old settings passing it won't start.

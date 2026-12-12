@@ -6307,3 +6307,19 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   5. Recurring: a third bench without a positive control (m3bench); memory stops censoring value runs (O1 at 82M).
   Acted on now: (1) offline check; no launch crashes in batch 2 (each run has its own facts file and folder).
   km5's MARK already states its one-sided direction.
+
+- **m4race graded (Dec 12 ~13:00; /tmp/m4race MARK.txt).** Frames to 40 rooms, 6 seeds per arm, 65 min per run:
+  L (one-number 86758f4): 60, 86, 117, 119M; censored 133, 157M. 4 of 6.
+  O (9868eeb, m2race V settings: focus, fade, pools, productivity): 25, 73, 106M; censored 128, 144, 148M. 3 of 6
+  (O1 memory-stopped at 82M after reaching).
+  PRIMARY "L clearly worse" (O sooner than L): z -0.25, p 0.60: NO. Per the plan, one-number merged into core.
+  As the audit said, 6 vs 6 can only catch a big loss (~35-40% power at a hazard ratio of 2), so this is a merge
+  policy, not proof the two are equal. Records started 38-51% of tries in L and 41-51% in O: no flood. Stuck runs
+  sit at 17-19 rooms in both arms (2 of 6 L, 3 of 6 O), the shaft wall again.
+- **Record measures counted by values reached (Dec 12 ~13:00; core 84b4e25, after m4race, not raced).** The archive
+  counted every non-dominated save at a record place: in m2race V6, byte 1573 in the start room had 1,910 saves at
+  one value (0) and ranked first, while Kraid's HP (km4 L7) had 62 saves at 51 values. Now a measure counts record
+  values it reached (records_per_measure, the records weight, the value's finds and pruning's moving_measures).
+  Replayed over m2race V1/V6, the value's counted records fall from ~24K to 3-5K per run (vs ~220K map finds), led
+  by enemy HP bytes 16 apart (1037, 1053, 1069, ...), the same kind as Kraid's 1035; 1573 no longer counts. A test
+  holds both controls (a stuck byte with 50 saves doesn't count, a falling HP does); it fails on the old rule.
