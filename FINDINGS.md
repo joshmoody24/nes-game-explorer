@@ -6096,3 +6096,7 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   unrelated (Spearman -0.24..0.48, top-10% overlap 0.00-0.45; crude barely tracks missiles). Since favor uses only rank
   order, they pick different saves, yet win about equally. Race b11 (random favor vs no favor, same seeds) tests whether
   favor-rich helps through supplies at all.
+- Door tries in b10 runs that never opened it (C-49/52/56, H-52/55, D-50/55): stocked saves within 64 px of the door
+  got only 4-224 tries over the whole 30M frames (vs 400-1300 in the runs that did open it, most made after opening).
+  Kept saves from door-room tries rarely show 5+ missiles spent (0-7 per run), and none of those went through. So
+  the misses are too few door tries from stocked saves, plus random inputs rarely spending all missiles on the door.
