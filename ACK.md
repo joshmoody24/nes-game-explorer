@@ -6,6 +6,11 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 12: focused chunks removed (core db17218), at Josh's call.** Focus (every other chunk, choose only in the 10% of
+  rooms with the latest finds) did the learned value's job as a hand rule that overrode it half the time; in m2race
+  stalls it sent 91-98% of tries to the start corridor and none to the frontier. It once beat whole-archive chunks
+  (Dec 4, with pushes on); that edge is given up for one picker. Chunks now number 0, 1, 2, ... The m3bench wall test
+  still measures it (launched before the removal, pinned to a8cd135).
 - **Dec 7 night: graph places (WL / bisimulation over the whole archive) not raced live.** Offline on two archives
   (14 and 46 real cells), refinement to the fixed point gives 12-62K places (one per few saves), every variant
   (sparse/dense graph, directions, conflict-only splits, coarse looks); refinement can only split, and the look is
