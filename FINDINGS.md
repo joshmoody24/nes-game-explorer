@@ -6088,3 +6088,11 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   - So no hidden signal to explain: the crude sum isn't better than missiles+energy. The bottleneck has moved from
     "get stocked saves to the door" (solved by H: 12/12 runs, hundreds of tries) to "what a try from there does":
     hundreds of random-input tries open the door only sometimes.
+- Correction (same day, offline on b10): the "bottleneck moved past the door" line above is wrong. Runs that ever
+  entered the room past the door (map 7,5): C 4/12, H 6/12, D 1/12; of those 11, 8 got the beam. The door is still the
+  wall. The door-try counts above were whole-run, mostly after the door had already opened. Every first entry came
+  from a door-room save holding 5-10 missiles that spent them all.
+- Why weights don't matter (Josh): not because the two score the same. Crude and handmade rank a run's saves almost
+  unrelated (Spearman -0.24..0.48, top-10% overlap 0.00-0.45; crude barely tracks missiles). Since favor uses only rank
+  order, they pick different saves, yet win about equally. Race b11 (random favor vs no favor, same seeds) tests whether
+  favor-rich helps through supplies at all.
