@@ -14,6 +14,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chunk_minutes    length of a chunk
     focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
+    seed             runs that differ only in this explore differently (default 0)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
     count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
@@ -109,14 +110,14 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
 def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
     """One chunk of the run: go_explore from the pinned code, on the run's long-lived explorer (served.py), which
     resumes the run from its facts when it starts (the first chunk: from the start state). Its folder (runs/<folder>)
-    keeps its small files. Returns its last metrics line. The chunk's number is also its seed: 2 per chunk number, the
-    focused one odd."""
+    keeps its small files. Returns its last metrics line. The chunk's number, offset by the settings' seed, is its seed: 2
+    per chunk number, the focused one odd."""
     extra = ["--minutes", str(settings["chunk_minutes"]), "--chunk", str(chunk)]
     if chunk > 0:
         extra += ["--resume", str(run_id)]
     if focus_share:
         extra += ["--focus-share", str(focus_share)]
-    command = go_explore_command(settings, folder, chunk, run_id, generation, *extra)
+    command = go_explore_command(settings, folder, settings.get("seed", 0) * 1_000_000 + chunk, run_id, generation, *extra)
     served.run(f"{folder.split('/')[0]}/main", command, code)  # the run's explorer stays up between chunks; stderr passes through
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
