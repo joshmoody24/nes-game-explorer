@@ -383,8 +383,7 @@ def run(name):
         found = len(discoveries.new_in(chunk, count_records))
         print(f"[{sha}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames | "
-              f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')} | "
-              f"pools {metrics.get('pools (tries, new places)')}", flush=True)
+              f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')}", flush=True)
         report(code, name)
         for old in older_folders(RUNS / name, chunk):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks

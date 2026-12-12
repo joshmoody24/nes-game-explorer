@@ -1,5 +1,6 @@
 """
-Learned value: how many new map places a try from a save finds, plus a discounted share of what the saves that try kept
+Learned value: how many finds (archive.finds: new map places, and records of a clearly moving measure) a try from a save
+makes, plus a discounted share of what the saves that try kept
 are worth (Josh, Dec 11: "predict whether an action makes getting to those states more likely"). Boosted trees on the
 save's raw memory, refit in the background every FIT_EVERY tries on the latest MEMORY tries, each fit's targets built
 from the previous fit's values, so worth flows back along the saves' tree a step per fit.
@@ -19,6 +20,7 @@ import traceback
 import numpy as np
 import xgboost
 
+DISCOUNT = 0.95  # what a kept save's value counts in its parent's (Josh)
 FIT_EVERY = 5_000
 MEMORY = 50_000
 # A uniform sample of all tries older than MEMORY: late in a run under 1 try in 1,000 finds a new map place, so MEMORY
@@ -38,7 +40,7 @@ BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took
 
 
 class Value:
-    def __init__(self, discount, log=print, shuffled=False):
+    def __init__(self, discount=DISCOUNT, log=print, shuffled=False):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
         shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values."""
         self.discount, self.log, self.shuffled = discount, log, shuffled
@@ -54,7 +56,7 @@ class Value:
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
-        self.tries = collections.deque()  # (start's slot, new map places, kept saves' slots), the last MEMORY
+        self.tries = collections.deque()  # (start's slot, finds, kept saves' slots), the last MEMORY
         self.past = []  # the same, a uniform sample of PAST of the tries that left tries
         self.left = 0  # tries that left tries
         self.rng = np.random.default_rng(0)
@@ -90,10 +92,10 @@ class Value:
             self._release(self.slot_of[dropped])
             self.slot_of[dropped] = -1
 
-    def tried(self, start, new_map_places, kept):
+    def tried(self, start, finds, kept):
         if not self._has(start):
             return
-        entry = (self.slot_of[start], new_map_places, np.array([self.slot_of[row] for row in kept if self._has(row)], np.int64))
+        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self._has(row)], np.int64))
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.holds, slots_of([entry]), 1)
@@ -191,7 +193,7 @@ class Value:
             k += len(slots)
         targets = np.array(targets)
         if not targets.any():  # Tweedie trees on all-zero targets predict nan, which then poisons every later fit
-            self.last_fit = f"fit skipped: none of {len(tries)} tries found a new map place or kept a save worth anything"
+            self.last_fit = f"fit skipped: none of {len(tries)} tries found anything or kept a save worth anything"
             return
         starts = np.array([start for start, _, _ in tries], np.int64)
         booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
@@ -205,14 +207,14 @@ class Value:
         gain = booster.get_score(importance_type="total_gain")
         top = [int(self.columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         spread = np.percentile(values, [10, 50, 90]) / mean
-        self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, _ in tries)} found a new map place) in {time.perf_counter() - started:.0f}s: mean target "
+        self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, _ in tries)} found something) in {time.perf_counter() - started:.0f}s: mean target "
                  f"{targets.mean():.3f}, mean value {mean:.3f}, tried saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
                  f"{width} bytes, top memory bytes {top}")
         self.log(f"value {self.last_fit}")
 
 
 def slots_of(tries):
-    """Every slot that (start, new map places, kept slots) tries name."""
+    """Every slot that (start, finds, kept slots) tries name."""
     return np.concatenate([np.array([start for start, _, _ in tries], np.int64)] + [slots for _, _, slots in tries])
 
 

@@ -64,8 +64,6 @@ class GameProfile:
     choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
     measure_momentum: float  # record saves weigh (records their measure has set) ** this
     novelty: float  # saves weigh 1 / (saves sharing their look) ** this
-    productivity: float  # saves weigh ((1 + saves their tries created) / (1 + times chosen)) ** this
-    share_floor: float  # each pool's least share of attention
     records_kept: int  # newest records kept per measure, besides its lowest and highest
     learn_keep_frames_per_save: int  # frames per live save between hoard relearns
     press_short: int  # contingency test: steps of a short press

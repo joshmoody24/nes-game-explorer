@@ -1,34 +1,36 @@
-"""Choice (choice.py): which save each worker tries next."""
+"""Choice (choice.py): which save each worker tries next; and what the learned value counts as a find."""
 import numpy as np
 
-from choice import Choice
+from choice import GAME, Choice
 from go_explore import Archive
 from states import Store
 
 A, B, C = ("scroll", 0, 0, 1, 1), ("scroll", 0, 0, 1, 0), ("scroll", 0, 0, 5, 5)
 
 
-def choice_over(places):
+def archive_of(places):
     archive = Archive(states=Store(None))
     for place in places:
         archive.offer(place, b"state", ())
-    return Choice(archive)
+    return archive
 
 
 def test_a_pick_draws_live_saves_by_their_weights():
-    choice = choice_over([A, B, C])
+    choice = Choice(archive_of([A, B, C]))
     choice.archive.times_chosen[0] = 10
     rng = np.random.default_rng(0)
-    rows = [choice.pick(rng)[0] for _ in range(100)]  # one set of weights: picks raise times_chosen
+    rows = [choice.pick(rng) for _ in range(100)]  # one set of weights: picks raise times_chosen
     assert rows.count(0) < rows.count(1)  # the more tried save weighs less
     for row in (0, 1):
         choice.archive.retire(row)
-    choice.cached_pools = None
-    assert {choice.pick(rng)[0] for _ in range(20)} == {2}
+    choice.cached = None
+    assert {choice.pick(rng) for _ in range(20)} == {2}
 
 
-def test_a_try_is_tallied_under_its_pool():
-    choice = choice_over([A])
-    choice.tried("all", [B, C])
-    choice.tried("all", [])
-    assert choice.summary() == {"pools (tries, new places)": {"all": [2, 2]}}
+def test_map_places_and_a_clearly_moving_measures_records_are_finds():
+    boss = [("record", ("room", 1, 1), 300, v) for v in range(10 * GAME.dominance, 0, -1)]
+    noise = [("record", ("room", 2, k), 400 + k, 5) for k in range(10)]  # one record each
+    archive = archive_of([A] + boss + noise)
+    assert archive.finds([B, C]) == 2
+    assert archive.finds([boss[-1]]) == 1
+    assert archive.finds([noise[0], B]) == 1

@@ -39,7 +39,7 @@ SUMMARIES_KEPT = 4
 WARM_EVERY_SECONDS = 30
 # The tries as columns of little-endian numbers, one after another (the page reads them as typed arrays): JSON of a
 # 1.2M-try run was 33 MB and 9 s.
-TRY_COLUMNS = (("try_cell", "<i4"), ("try_frames", "<u4"), ("try_new", "<u2"), ("try_pool", "u1"), ("try_died", "u1"))
+TRY_COLUMNS = (("try_cell", "<i4"), ("try_frames", "<u4"), ("try_new", "<u2"), ("try_died", "u1"))
 
 
 def version(run):

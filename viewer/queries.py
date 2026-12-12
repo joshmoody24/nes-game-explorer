@@ -126,15 +126,13 @@ def reference_fit(connection, run):
 
 def summary(connection, run):
     """The whole run in a few arrays: map cells with their end-of-run counts, when saves were found in each cell
-    (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, pool, frames when
+    (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, frames when
     chosen, new places, death."""
     runs = map_runs(connection, run)
     marks = ",".join("?" * len(runs))
-    pool_names = sorted(p for (p,) in connection.execute("SELECT DISTINCT coalesce(pool, '?') FROM tries WHERE run = ?", (run,)))
-    pool_code = ("CASE coalesce(pool, '?') " + " ".join(f"WHEN ? THEN {i}" for i in range(len(pool_names))) + " END") if pool_names else "0"
-    tries = numbers(connection.execute(f"""SELECT start, {pool_code}, coalesce(chosen_at_frames, 0), coalesce(new_places, 0),
-                                                  coalesce(died, 0) FROM tries WHERE run = ? ORDER BY try""", (*pool_names, run)), 5)
-    starts, pools, chosen_at, new_places, died = tries.T
+    tries = numbers(connection.execute("""SELECT start, coalesce(chosen_at_frames, 0), coalesce(new_places, 0),
+                                                 coalesce(died, 0) FROM tries WHERE run = ? ORDER BY try""", (run,)), 4)
+    starts, chosen_at, new_places, died = tries.T
     # found_by names a try of the save's own run: a source run's saves were there before the fork's first try.
     player_x, player_y = player_sql(connection)
     saves = numbers(connection.execute(f"""SELECT s.row, {player_x}, {player_y}, CASE WHEN s.run = ? THEN coalesce(s.found_by, -1) ELSE -1 END
@@ -160,14 +158,14 @@ def summary(connection, run):
     return {
         "reference": reference_fit(connection, run),
         "run": run, "source_run": runs[-1] if len(runs) > 1 else None, "tiles_run": runs[-1], "cell": CELL, "tries": len(tries),
-        "bucket_size": bucket_size, "pools": pool_names,
+        "bucket_size": bucket_size,
         "cells": {"x": cells[:, 0].tolist(), "y": cells[:, 1].tolist(),
                   "live": np.bincount(cell_of_save, live, len(cells)).astype(int).tolist(),
                   "retired": np.bincount(cell_of_save, ~live, len(cells)).astype(int).tolist(),
                   "game_over": np.bincount(cell_of_save, live & dead[row], len(cells)).astype(int).tolist()},
         "growth": {"cell": growth[:, 0].tolist(), "bucket": growth[:, 1].tolist(), "saves": growth_counts.tolist()},
         "try_cell": cell_of_row[np.where((starts >= 0) & (starts < rows), starts, rows)].astype(np.int32),
-        "try_pool": pools.astype(np.uint8), "try_frames": np.minimum(chosen_at, 2**32 - 1).astype(np.uint32),
+        "try_frames": np.minimum(chosen_at, 2**32 - 1).astype(np.uint32),
         "try_new": np.minimum(new_places, 2**16 - 1).astype(np.uint16), "try_died": died.astype(np.uint8),
     }
 
@@ -215,6 +213,6 @@ def save(connection, run, row):
     children = dict(connection.execute("SELECT found_by, count(*) FROM saves WHERE run = ? AND parent = ? GROUP BY found_by",
                                        (run, row)))
     found[0]["tries_from"] = [{**t, "children": children.get(t["try"], 0)} for t in rows_of(connection.execute(
-        """SELECT try, pool, chosen_at_frames, frames_at_end, new_places, died FROM tries
+        """SELECT try, chosen_at_frames, frames_at_end, new_places, died FROM tries
            WHERE run = ? AND start = ? ORDER BY try""", (run, row)))]
     return found[0]

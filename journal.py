@@ -57,9 +57,9 @@ class Journal:
         self.next_try += 1
         return self.next_try - 1
 
-    def tried(self, number, start, pool, chosen_at, worker, frames_at_end=None, new_places=None, died=None):
+    def tried(self, number, start, chosen_at, worker, frames_at_end=None, new_places=None, died=None):
         """A try that ended (or, with no end, one the chunk ended before it finished)."""
-        self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], pool, self.frames(chosen_at),
+        self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], self.frames(chosen_at),
                                    None if frames_at_end is None else self.frames(frames_at_end), new_places,
                                    None if died is None else int(died), worker))
 

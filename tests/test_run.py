@@ -227,7 +227,7 @@ class World:
                 if beaten is not None:
                     c.execute("INSERT INTO retirements (run, row, at_frames) VALUES (?, ?, ?)", (run, beaten, at))
                     c.execute("DELETE FROM states WHERE run = ? AND row = ?", (run, beaten))
-            facts.append(c, "tries", {"run": [run], "try": [number], "chunk": [chunk], "start": [0], "pool": ["all"], "chosen_at_frames": [at - frames],
+            facts.append(c, "tries", {"run": [run], "try": [number], "chunk": [chunk], "start": [0], "chosen_at_frames": [at - frames],
                                       "frames_at_end": [at], "new_places": [len(finds)], "died": [0], "worker": [0]})
         facts.update_run(c, run, outcome={"chunk frames": frames, "chunk": chunk})
 

@@ -60,10 +60,6 @@
     <option value="retired">retired saves (end of run)</option>
   </select></label>
   <div class="legend" id="legend"></div><div class="row"><span>few</span><span id="legendMax"></span></div>
-  <label>Recent tries' dots by <select id="dots">
-    <option value="outcome">what they did</option>
-    <option value="pool">the pool they came from</option>
-  </select></label>
   <div class="row" id="dotLegend"></div>
   <label>Recent window: <span id="windowText" class="num"></span> tries <input id="window" type="range" min="1" max="5" step="0.1" value="3"></label>
   <label>Map brightness <input id="bright" type="range" min="0" max="1" step="0.05" value="0.7"></label>
@@ -90,7 +86,6 @@ const $ = id => document.getElementById(id);
 const canvas = $("map"), ctx = canvas.getContext("2d");
 const spark = $("spark"), sctx = spark.getContext("2d");
 const RAMP = ["#30123b", "#4145ab", "#2ab0f2", "#2ef19a", "#a8fa38", "#f8c932", "#f06b11", "#a71d03"];
-const POOL_COLOURS = ["#60a5fa", "#f472b6", "#34d399", "#fb923c", "#c084fc", "#facc15", "#22d3ee", "#a3e635"];
 const OUTCOME = { found: "#4ade80", died: "#f87171", nothing: "#6b7280" };
 $("legend").style.background = `linear-gradient(to right, ${RAMP.join(",")})`;
 
@@ -170,7 +165,7 @@ async function route() {
 }
 
 // The tries come packed (server.py TRY_COLUMNS): one little-endian column after another, read here as typed arrays.
-const TRY_COLUMNS = [["try_cell", Int32Array], ["try_frames", Uint32Array], ["try_new", Uint16Array], ["try_pool", Uint8Array], ["try_died", Uint8Array]];
+const TRY_COLUMNS = [["try_cell", Int32Array], ["try_frames", Uint32Array], ["try_new", Uint16Array], ["try_died", Uint8Array]];
 const TRY_BYTES = TRY_COLUMNS.reduce((n, [, Kind]) => n + Kind.BYTES_PER_ELEMENT, 0);
 
 async function getSummary() {
@@ -279,12 +274,10 @@ function cellValues() {
 }
 
 const colour = fraction => RAMP[Math.min(RAMP.length - 1, Math.floor(fraction * RAMP.length))];
-const dotColour = k => $("dots").value === "pool" ? POOL_COLOURS[sum.try_pool[k] % POOL_COLOURS.length]
-  : sum.try_new[k] ? OUTCOME.found : sum.try_died[k] ? OUTCOME.died : OUTCOME.nothing;
+const dotColour = k => sum.try_new[k] ? OUTCOME.found : sum.try_died[k] ? OUTCOME.died : OUTCOME.nothing;
 
 function drawDotLegend() {
-  const entries = $("dots").value === "pool" ? sum.pools.map((p, i) => [p, POOL_COLOURS[i % POOL_COLOURS.length]])
-    : [["found something", OUTCOME.found], ["died", OUTCOME.died], ["nothing", OUTCOME.nothing]];
+  const entries = [["found something", OUTCOME.found], ["died", OUTCOME.died], ["nothing", OUTCOME.nothing]];
   $("dotLegend").innerHTML = entries.map(([name, c]) => `<span><span class="swatch" style="background:${c}"></span>${escape(name)}</span>`).join("");
 }
 
@@ -362,19 +355,16 @@ function draw() {
 function drawNow() {
   const k = t - 1, from = Math.max(0, t - windowSize()), recent = t - from;
   let found = 0, died = 0;
-  const pools = new Map();
   for (let i = from; i < t; i++) {
     if (sum.try_new[i]) found++;
     if (sum.try_died[i]) died++;
-    pools.set(sum.try_pool[i], (pools.get(sum.try_pool[i]) || 0) + 1);
   }
   const share = n => recent ? `${(100 * n / recent).toFixed(1)}%` : "–";
   $("now").innerHTML = `
     <dt>try</dt><dd class="num">${t.toLocaleString()} of ${sum.tries.toLocaleString()}</dd>
     ${k >= 0 ? `<dt>chosen at</dt><dd class="num">${frames(sum.try_frames[k])} frames</dd>
-    <dt>this try</dt><dd>${escape(sum.pools[sum.try_pool[k]])} pool · ${sum.try_new[k]} new places${sum.try_died[k] ? ` · <span class="died">died</span>` : ""}</dd>` : ""}
-    <dt>last ${recent.toLocaleString()} tries</dt><dd class="num"><span class="found">${share(found)} found</span> · <span class="died">${share(died)} died</span></dd>
-    <dt>their pools</dt><dd>${[...pools].sort((a, b) => b[1] - a[1]).map(([p, n]) => `${escape(sum.pools[p])} ${share(n)}`).join(" · ")}</dd>`;
+    <dt>this try</dt><dd>${sum.try_new[k]} new places${sum.try_died[k] ? ` · <span class="died">died</span>` : ""}</dd>` : ""}
+    <dt>last ${recent.toLocaleString()} tries</dt><dd class="num"><span class="found">${share(found)} found</span> · <span class="died">${share(died)} died</span></dd>`;
 }
 
 function drawSpark() {
@@ -463,8 +453,8 @@ async function showSave(row, center = false) {
       <dt>labels</dt><dd>${label(s)}</dd></dl>
     ${s.run !== sum.tiles_run ? `<div class="note">A fork's own save: no screenshot (forks keep no states).</div>`
       : s.retired ? "" : `<img id="shot" alt="screenshot of save ${s.row}" src="/api/shot?run=${s.run}&row=${s.row}">`}
-    ${s.tries_from.length ? `<table><tr><th>try</th><th>pool</th><th>chosen at</th><th>new</th><th>children</th><th></th></tr>${s.tries_from.slice(0, 200).map(x =>
-      `<tr class="pick" data-try="${x.try}"><td>${x.try}</td><td>${escape(x.pool)}</td><td>${frames(x.chosen_at_frames)}</td><td>${x.new_places ?? "–"}</td><td>${x.children}</td><td class="died">${x.died ? "died" : ""}</td></tr>`).join("")}</table>
+    ${s.tries_from.length ? `<table><tr><th>try</th><th>chosen at</th><th>new</th><th>children</th><th></th></tr>${s.tries_from.slice(0, 200).map(x =>
+      `<tr class="pick" data-try="${x.try}"><td>${x.try}</td><td>${frames(x.chosen_at_frames)}</td><td>${x.new_places ?? "–"}</td><td>${x.children}</td><td class="died">${x.died ? "died" : ""}</td></tr>`).join("")}</table>
       <div class="note">${s.tries_from.length > 200 ? "first 200 tries shown; " : ""}click a try to jump there</div>` : ""}`;
   if (s.parent !== null) $("parent").onclick = () => showSave(s.parent, true);
   if (s.replaces !== null) $("replaces").onclick = () => showSave(s.replaces, true);
@@ -502,7 +492,6 @@ $("play").onclick = () => togglePlay();
 $("speed").oninput = () => { $("speedText").textContent = `${speed().toLocaleString()} tries/s`; };
 $("window").oninput = () => { $("windowText").textContent = windowSize().toLocaleString(); dirty = true; };
 $("mode").onchange = $("bright").oninput = $("reference").onchange = $("referenceOpacity").oninput = () => { dirty = true; };
-$("dots").onchange = () => { if (sum) drawDotLegend(); dirty = true; };
 addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT" || !$("home").hidden) return;
   if (e.key === " ") { e.preventDefault(); togglePlay(); }
