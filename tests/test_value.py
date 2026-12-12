@@ -143,3 +143,33 @@ def test_the_placebo_hands_out_the_same_scales_in_a_fixed_random_order(monkeypat
     assert sorted(placebo.scale(rows)) == sorted(real.scale(rows))
     assert placebo.scale(rows).tolist() == placebo.scale(rows).tolist()
     assert placebo.scale(rows).tolist() != real.scale(rows).tolist()
+
+
+def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_its_own_tries(monkeypatch):
+    fast(monkeypatch, 400)
+    monkeypatch.setattr(value, "MEMORY", 2000)
+    v = Value(0.9, log=lambda _: None)
+    memory = {row: np.array([row, 7, 7, 7], np.uint8) for row in range(4)}
+    for row in range(4):
+        v.remember(row, memory[row])
+    plan = {0: (0, [1]), 1: (0, [2]), 2: (1, []), 3: (0, [])}
+    for _ in range(3):
+        for k in range(400):
+            v.tried(k % 4, *plan[k % 4])
+        finish(v)
+    loaded = Value.from_bytes(v.to_bytes(), log=lambda _: None)
+    for row in range(4):
+        loaded.remember(row, memory[row])
+    assert np.allclose(loaded.scale(range(4)), v.scale(range(4)))
+    for k in range(1600):  # fewer than MEMORY tries of its own: no fit replaces what it brought
+        loaded.tried(k % 4, *plan[k % 4])
+    finish(loaded)
+    assert loaded.fits == v.fits
+    for k in range(400):
+        loaded.tried(k % 4, *plan[k % 4])
+    finish(loaded)
+    assert loaded.fits == v.fits + 1
+
+
+def test_no_model_nothing_to_save():
+    assert Value(0.9).to_bytes() is None

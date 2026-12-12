@@ -90,7 +90,7 @@ class Archive:
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    learned_value: Value = None  # carried across chunks (compacted) in memory only; a resume from the facts starts it over
+    learned_value: Value = None  # carried across chunks (compacted); written with the facts, which a resume loads it from
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -497,6 +497,8 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     archive = Archive(states=Store(connection), run=fork or run, next_row=size)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = facts.tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
+    model = facts.value_model(connection, run)
+    archive.learned_value = model and Value.from_bytes(model)
     archive.in_play = facts.outside_pickups(connection, run)
     for look, origin in facts.anchors(connection, run):
         adopt_anchor(archive, look, origin)
@@ -947,9 +949,17 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play |= facts.outside_pickups(connection, run) or set()
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    archive.learned_value = archive.learned_value or Value(shuffled=args.value_shuffled)
-    archive.learned_value.keep_only(archive.rows[i] for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i))
+    archive.learned_value = archive.learned_value or Value()
     learned_value = archive.learned_value
+    learned_value.shuffled = args.value_shuffled
+    live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
+    learned_value.keep_only(archive.rows[i] for i in live)
+    if learned_value.model is not None:  # a loaded model: every live save is scored now, not given the median
+        started = time.perf_counter()
+        unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
+        for i in unseen:
+            learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
+        print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:

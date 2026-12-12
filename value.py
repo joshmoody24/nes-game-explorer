@@ -6,13 +6,17 @@ save's raw memory, refit in the background every FIT_EVERY tries on the latest M
 from the previous fit's values, so worth flows back along the saves' tree a step per fit.
 Choice scales each save's weight by its value over the mean: before the first fit every scale is 1, so the hand-made
 weights are the prior and learning only corrects them.
-Saves are keyed by their facts row, which survives compaction, so one Value lives through a run's chunks. Each save's
+Saves are keyed by their facts row, which survives compaction, so one Value lives through a run's chunks. Its model is
+also written with the facts (to_bytes), so a restart or a bench fork goes on from it (from_bytes); the tries it learned
+from are not, so a loaded value keeps its model until it has MEMORY tries of its own (a fit on its first FIT_EVERY
+would replace what it brought with what a few thousand tries show). Each save's
 memory sits once in a slot, held by its row until keep_only drops it and by every remembered try and running fit that
 names it; a slot no one holds is reused. Only the bytes that have ever differed from the first save's are kept: a byte
 never seen to differ holds the first save's value in every save so far, so adding it later loses nothing (a full run
 keeps up to 600K live saves; all 10 KB of each would be 6 GB).
 """
 import collections
+import io
 import threading
 import time
 import traceback
@@ -62,9 +66,34 @@ class Value:
         self.rng = np.random.default_rng(0)
         self.since_fit = 0
         self.fitting = None
+        self.tries_seen = 0
+        self.first_fit_after = 0  # tries seen before the first fit (a loaded value: MEMORY)
+
+    def to_bytes(self):
+        """The model and what reads saves for it, or None before the first fit."""
+        with self.lock:
+            if self.model is None:
+                return None
+            booster, width, mean = self.model
+            out = io.BytesIO()
+            np.savez(out, booster=np.frombuffer(booster.save_raw("ubj"), np.uint8), width=width, mean=mean, fits=self.fits,
+                     columns=self.columns, first=self.first)
+            return out.getvalue()
+
+    @classmethod
+    def from_bytes(cls, blob, **options):
+        saved = np.load(io.BytesIO(blob))
+        value = cls(**options)
+        booster = xgboost.Booster()
+        booster.load_model(bytearray(saved["booster"].tobytes()))
+        value.model = (booster, int(saved["width"]), float(saved["mean"]))
+        value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]
+        value.data = np.zeros((0, len(value.columns)), np.uint8)
+        value.first_fit_after = MEMORY
+        return value
 
     def remember(self, row, memory):
-        if self._has(row):
+        if self.knows(row):
             return
         with self.lock:
             if row >= len(self.slot_of):
@@ -93,16 +122,17 @@ class Value:
             self.slot_of[dropped] = -1
 
     def tried(self, start, finds, kept):
-        if not self._has(start):
+        if not self.knows(start):
             return
-        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self._has(row)], np.int64))
+        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64))
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.holds, slots_of([entry]), 1)
             if len(self.tries) > MEMORY:
                 self._sample(self.tries.popleft())
         self.since_fit += 1
-        if self.since_fit >= FIT_EVERY and self.fitting is None:
+        self.tries_seen += 1
+        if self.since_fit >= FIT_EVERY and self.fitting is None and self.tries_seen >= self.first_fit_after:
             self.since_fit = 0
             training = list(self.past) + list(self.tries)
             with self.lock:
@@ -113,7 +143,7 @@ class Value:
 
     def scale(self, rows):
         """Each save's value over the mean, floored and softened, by facts row. Saves not remembered get the median of the
-        rest, so after a resume (which starts learning over) untouched old saves aren't favored; all get 1 before a fit."""
+        rest, so they aren't favored; all get 1 before a fit."""
         if self.model is None:
             return np.ones(len(rows))
         with self.lock:
@@ -137,7 +167,7 @@ class Value:
         return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()),
                 "saves held": int((self.holds > 0).sum()), "bytes": len(self.columns), "latest fit": self.last_fit}
 
-    def _has(self, row):
+    def knows(self, row):
         return row < len(self.slot_of) and self.slot_of[row] >= 0
 
     def _bytes(self, row):
