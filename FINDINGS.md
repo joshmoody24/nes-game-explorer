@@ -6260,3 +6260,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
      y7 save at energy 1 dies in 100% of tries.
   Read: the clearest fixable cause is focus starving the frontier during a stall. Next: the y7-wall bench (forks
   from a stuck archive), with arms as-is vs no focus vs depth 1, before any more value work.
+
+- **m3bench, the y7-wall fork bench (Dec 12, graded ~now; /tmp/m3bench MARK.txt, core a8cd135).** 36 forks from the
+  stuck V1 archive (19 rooms, stuck at y7), 30M frames each, 12 seeds per arm (plain depth 0, focus, depth 1).
+  Result: 0/36 through, and every fork's ladder was 0 (no fork climbed even 16 px above the snapshot's top).
+  Call 1 (focus starves): no difference, p 1.0. Call 2 (pushes help): no, p 1.0. By the plan: "neither", so look at
+  the tries themselves (deaths, energy), not at choice.
+  Caveat: this is a floor result, not evidence that focus and pushes don't matter. 1.08B frames from this archive never
+  climbed, while fresh m2race runs broke through in ~110-130M. The bench had no positive control (a snapshot that is
+  known to climb), so it could not have told the arms apart. The plainest read: this archive itself is a dead end
+  (its top y7 save is at energy 1 and dies on every try, see above), which fits "the wall is in the tries".
+  Next: a positive-control snapshot (a broken-out run a few saves before its first y6 save) before any rerun, and look
+  at energy/deaths at the y7 frontier. Focus is already removed (core db17218) at Josh's call, apart from this bench.
