@@ -56,7 +56,7 @@ def export(src, dst, run, rows):
         for k, row in enumerate(rows):
             save = dict(zip(cols, src.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()))
             facts.append(dst, "saves", {"run": [new], "row": [k], "chunk": [0], "place": [save["place"]], "x": [save["x"]], "y": [save["y"]],
-                                        "generation": [0], "tail": [facts.buttons(src, run, row)], "supplies": [save["supplies"]],
+                                        "tail": [facts.buttons(src, run, row)], "supplies": [save["supplies"]],
                                         "hoarding": [save["hoarding"]], "player_x": [save["player_x"]], "player_y": [save["player_y"]],
                                         "respawned": [save["respawned"]], "found_at_frames": [save["found_at_frames"]], "look": [save["look"]]})
             state = src.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()

@@ -2,19 +2,15 @@
 Old test beds on today's code: an export (checks/export_saves.py) from before items left the place (gen19 and older),
 which a resume refuses, as a new facts file. Each save's place is read again from its state and dead-reckoned camera
 (explorers.place_at), and its supplies under the hoard list today's listing gives the carried tally; the tally, states,
-labels, anchors and acquisitions stay as they were. Also an old closeness learner (branch closeness) as a strength
-learner (--strength-from): byte keys become hoard list entries ("4217"), so item bits ("4215&16") start unlearned.
+labels, anchors and acquisitions stay as they were.
 
 Usage: python -m checks.rebase_seed <old export> <new facts>
-       python -m checks.rebase_seed --learner <old closeness .npz> <new .npz>
 """
 import dataclasses
-import json
 import shutil
 import sys
 from pathlib import Path
 
-import numpy as np
 
 import facts
 import game
@@ -23,7 +19,6 @@ import hoard
 import states
 import workers
 from explorers import Settings, place_at, scroll_place, supplies
-from strength import Learner
 
 
 def rebase(connection, emulator, settings):
@@ -47,23 +42,7 @@ def rebase(connection, emulator, settings):
         print(f"run {run}: {len(rows)} saves rebased under hoard list {keep_more}", flush=True)
 
 
-def rebased_learner(path):
-    """An old closeness learner's sums as a strength Learner: ("byte", b) keys become ("entry", "b")."""
-    data = np.load(path)
-    learner = Learner()
-    keys = [("room", tuple(v)) if kind == "room" else ("entry", str(v)) for kind, v in json.loads(str(data["keys"]))]
-    learner.columns = {key: i for i, key in enumerate(keys)}
-    learner.A, learner.b, learner.tries = data["A"], data["b"], int(data["tries"])
-    learner.remembered = float(learner.tries)  # the ridge scales with it: 0 left the carried-in weights unregularized
-    learner.solve()
-    return learner
-
-
 def main(args):
-    if args[0] == "--learner":
-        rebased_learner(args[1]).save(args[2])
-        print(f"{args[1]} -> {args[2]}", flush=True)
-        return
     old, new = map(Path, args)
     assert not new.exists(), f"{new} exists"
     shutil.copyfile(old, new)

@@ -1,5 +1,4 @@
-"""checks/rebase_seed.py: an old export's places and supplies as today's code spells them, and an old learner's keys."""
-import json
+"""checks/rebase_seed.py: an old export's places and supplies as today's code spells them."""
 import pickle
 import zlib
 
@@ -10,7 +9,6 @@ import hoard
 import states
 from checks import rebase_seed
 from explorers import Settings
-from strength import Learner
 from test_live_equals_rebuilt import MEMORY, X, Y, Game
 
 OLD_PLACE = "('scroll', 0, 0, 4, 2, ('items', (4215, 1)))"
@@ -36,14 +34,3 @@ def test_an_old_export_gets_todays_place_and_hoard_list(tmp_path, monkeypatch):
     assert connection.execute("SELECT id, list FROM hoardings").fetchall() == [(0, "100,101")]
     assert hoard.held("100,101", connection.execute("SELECT supplies FROM saves").fetchone()[0]) == {"100": 7, "101": 0}
     states.use(None)
-
-
-def test_an_old_learner_keeps_its_byte_weights_under_entry_names(tmp_path):
-    old = tmp_path / "closeness.npz"
-    np.savez(old, A=np.eye(2), b=np.array([0.5, 0.25]), tries=10, keys=json.dumps([["room", ["room", 1, 1]], ["byte", 4217]]))
-    rebase_seed.main(["--learner", str(old), str(tmp_path / "strength.npz")])
-    learner = Learner.load(tmp_path / "strength.npz")
-    assert set(learner.columns) == {("room", ("room", 1, 1)), ("entry", "4217")}
-    weights = learner.entry_weights(["4217", "4215&16"]) * 255
-    assert weights[0] > 0.2 and weights[1] == 0
-    assert learner.remembered == 10  # the ridge scales with it

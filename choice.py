@@ -3,8 +3,7 @@ Choice: which save a worker tries next. Candidates come from one of two places:
   push      depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground
             keeps exploring there, like a weirdly persistent person at a hard part (see Push)
   pools     otherwise the archive's live saves, in pools that share attention by what they found lately (see pools)
-Both draw by the same weights(), so a new term in a save's worth reaches every pick (a learned strength once reached only
-one of two places that weighed saves).
+Both draw by the same weights(), so a new term in a save's worth reaches every pick.
 Choice reads the archive; the archive doesn't know about it.
 """
 from dataclasses import dataclass, field
@@ -12,7 +11,6 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import game
-import strength as strengths
 from places import is_record
 
 GAME = game.current()
@@ -40,12 +38,10 @@ class Push:
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, fade_power=0.0, strength=None, push_better=False,
-                 value=None):
+    def __init__(self, archive, workers, depth=1.0, patience=200, push_better=False, value=None):
         """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
-        ends. fade_power: see weights. strength: what ranks saves (strength.Learned
-        or strength.Random), or None. value: a learned value.Value that scales each save's weight, or None."""
-        self.archive, self.depth, self.patience, self.fade_power, self.strength = archive, depth, patience, fade_power, strength
+        ends. value: a learned value.Value that scales each save's weight, or None."""
+        self.archive, self.depth, self.patience = archive, depth, patience
         self.value = value
         self.push_better = push_better  # a save that got better at a known place is ground to push from, as a new place is
         self.pushes = [None] * workers
@@ -93,16 +89,12 @@ class Choice:
         weights = weights * records_set[archive.measure_of.view()[rows]] ** GAME.measure_momentum
         counts = np.append(np.array(archive.look_counts, float), 1.0)  # index -1 (no look): weight 1
         weights = weights * counts[archive.look_of.view()[rows]] ** -GAME.novelty
-        # Fading: each save's generation is the run's stall count when it was found. A stall turns attention to what's new
-        # without dropping the old (items left behind).
-        if self.fade_power:
-            weights = weights / (1 + archive.generation - archive.generations.view()[rows]) ** self.fade_power
         # Hill-climb what pays off: a save whose tries keep creating new saves stays hot; one tried often for nothing cools
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         weights = weights * ((1 + archive.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
         if self.value is not None:
             weights = weights * self.value.scale(archive.rows.view()[rows])
-        return weights if self.strength is None else strengths.favor(weights, self.strength.of(archive, rows))
+        return weights
 
     def summary(self):
         tally = {"pools (tries, new places)": dict(self.tally)}

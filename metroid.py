@@ -172,9 +172,6 @@ PROFILE = GameProfile(
     room_warmup_steps=500,
     dominance=2,  # a boss that heals still counts
     progress_records=3,  # junk bytes stop sooner
-    # Hand-picked resources (Josh, Dec 11: does a handcrafted favor-rich beat the plain sum?): missiles ($6879) most,
-    # then energy tanks and the hundreds of energy ($0107) and max missiles ($687A).
-    rich_weights={4217: 1.0, 263: 0.5, 4218: 0.5},
     rise_steps=3,
     choice_power=0.5,  # 0 and 1 were worse (FINDINGS "Search knob screen")
     measure_momentum=2,  # FINDINGS "--line-momentum P"

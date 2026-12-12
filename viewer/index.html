@@ -440,8 +440,8 @@ async function showCell(cx, cy) {
   $("cell").innerHTML = `<dl><dt>pixels</dt><dd>x ${cx * sum.cell}–${cx * sum.cell + sum.cell - 1}, y ${cy * sum.cell}–${cy * sum.cell + sum.cell - 1}</dd>
     <dt>saves</dt><dd>${cell.count.toLocaleString()} (${cell.live.toLocaleString()} live)</dd>
     <dt>tries</dt><dd>${cell.tries.toLocaleString()}: ${cell.new_places.toLocaleString()} new places, ${cell.deaths.toLocaleString()} died</dd></dl>
-    <table><tr><th>save</th><th>tries</th><th>new</th><th>died</th><th>children</th><th>gen</th><th>energy</th></tr>${saves.map(s =>
-    `<tr class="pick ${s.retired ? "retired" : ""}" data-row="${s.row}"><td>${s.row}</td><td>${s.tries}</td><td>${s.new_places}</td><td>${s.deaths}</td><td>${s.children}</td><td>${s.generation}</td><td>${s.energy ?? "–"}${s.game_mode === 4 ? " ✝" : ""}</td></tr>`).join("")}</table>
+    <table><tr><th>save</th><th>tries</th><th>new</th><th>died</th><th>children</th><th>energy</th></tr>${saves.map(s =>
+    `<tr class="pick ${s.retired ? "retired" : ""}" data-row="${s.row}"><td>${s.row}</td><td>${s.tries}</td><td>${s.new_places}</td><td>${s.deaths}</td><td>${s.children}</td><td>${s.energy ?? "–"}${s.game_mode === 4 ? " ✝" : ""}</td></tr>`).join("")}</table>
     <div class="note">${saves.length < cell.count ? `${saves.length} most tried shown; ` : ""}grey = retired, ✝ = game over</div>`;
   $("cell").querySelectorAll("tr.pick").forEach(tr => tr.onclick = () => showSave(+tr.dataset.row));
 }
@@ -459,7 +459,6 @@ async function showSave(row, center = false) {
       <dt>player at</dt><dd>${s.at_x}, ${s.at_y} <span class="note">(camera ${s.x}, ${s.y})</span></dd>
       <dt>found</dt><dd>${s.run !== run ? `in run #${s.run}, before this fork` : s.found_by !== null ? `by <a id="foundBy">try ${s.found_by}</a> at ${frames(s.found_at_frames)} frames` : "at the start"}</dd>
       <dt>parent</dt><dd>${s.parent === null ? "none" : `<a id="parent">${s.parent}</a>`}${s.replaces !== null ? ` · beat <a id="replaces">${s.replaces}</a>` : ""}</dd>
-      <dt>generation</dt><dd>${s.generation}</dd>
       <dt>tries from it</dt><dd>${s.tries}: ${s.new_places} new places, ${s.deaths} died, ${s.children} children</dd>
       <dt>labels</dt><dd>${label(s)}</dd></dl>
     ${s.run !== sum.tiles_run ? `<div class="note">A fork's own save: no screenshot (forks keep no states).</div>`

@@ -22,7 +22,7 @@ def run_with_saves(tmp_path, places):
     with connection:
         for row, place in enumerate(places):
             facts.append(connection, "saves", {"run": [run], "row": [row], "place": [repr(place)], "x": [0], "y": [0],
-                                               "generation": [0], "tail": [b"\x00" * (row + 1)],
+                                               "tail": [b"\x00" * (row + 1)],
                                                "supplies": [np.asarray((), "<f8").tobytes()], "look": [7], "found_at_frames": [row]})
             connection.execute("INSERT INTO states VALUES (?, ?, ?)", (run, row, states.pack(bytes(100))))
     return connection, run

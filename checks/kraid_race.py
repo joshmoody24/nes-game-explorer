@@ -36,7 +36,7 @@ path, arm, frames, seed, flags = sys.argv[1], sys.argv[2], float(sys.argv[3]), i
 c = facts.connect(path)
 states.use(c)
 seeds = facts.run_named(c, "oracle")
-settings = {"flags": [], "start_state": "cache/power-on.state", "fade_power": 1}
+settings = {"flags": [], "start_state": "cache/power-on.state"}
 started = time.time()
 name = f"kraid-race-{arm}-{seed}"
 measure_only = os.environ.get("MEASURE_ONLY")  # an arm already run: its facts are in the file

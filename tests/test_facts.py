@@ -61,7 +61,7 @@ def same_saves(a, b, rows, skip=()):
     look = lambda x, i: None if x.look_of[i] < 0 else list(x.look_ids)[x.look_of[i]]
     for name, f in {"place": lambda x, i: x.places[i], "supplies": lambda x, i: x.supplies[i], "state": lambda x, i: x.raw[i],
                     "route": lambda x, i: x.routes.buttons(x.paths[i]), "position": lambda x, i: x.positions[i],
-                    "style": lambda x, i: x.styles[i], "look": look, "generation": lambda x, i: x.generations[i],
+                    "style": lambda x, i: x.styles[i], "look": look,
                     "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 and x.active[x.parents[i]] else None,
                     **{name: (lambda x, i, name=name: getattr(x, name)[i]) for name in ("times_chosen", "children")}}.items():
         if name not in skip:

@@ -36,8 +36,6 @@ chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
-learners      the run's latest strength learner (strength.py), when it ran with --strength: like the tally, a running
-              sum over every try, replaced at each write.
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
 nothing behind, then folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file); run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
@@ -64,7 +62,7 @@ TABLES = {
     "experiments": {"id": "INTEGER PRIMARY KEY", "started_at": "TEXT", "question": "TEXT NOT NULL", "arms": "TEXT",
                     "result": "TEXT"},
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
-              "parent": "INTEGER", "replaces": "INTEGER", "generation": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
+              "parent": "INTEGER", "replaces": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
               "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER", "pool": "TEXT",
@@ -77,7 +75,6 @@ TABLES = {
     "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
-    "learners": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "learner": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
@@ -218,13 +215,6 @@ def tally(connection, run):
     import zlib
     found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
     return found and pickle.loads(zlib.decompress(found[0]))
-
-
-def learner(connection, run):
-    """The run's strength learner (strength.py), or None."""
-    from strength import Learner
-    found = connection.execute("SELECT learner FROM learners WHERE run = ?", (run,)).fetchone()
-    return found and Learner.from_bytes(found[0])
 
 
 def outside_pickups(connection, run):

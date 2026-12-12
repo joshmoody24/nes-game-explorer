@@ -9,7 +9,7 @@ A fork resumes the snapshot with the arm's options and runs until it has seen NE
 frame), which needs far fewer seeds than pass counts.
 
 Usage:
-  python forkbench.py snapshot <name> <run id or name, e.g. gen9> [--generation N] [--flags "..."]
+  python forkbench.py snapshot <name> <run id or name, e.g. gen9> [--flags "..."]
   python forkbench.py rung <name> <run id or name> --save <row> --step <K> [--flags "..."]
       a rung: the state K steps along a save's route, forked as a fresh run from that state (a ladder up a hard spot
       along a route known to get through: forks from a rung where plain gets through about half the time answer in
@@ -40,7 +40,7 @@ LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (Metroid'
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
 
-def snapshot(name, source, generation, flags):
+def snapshot(name, source, flags):
     """A frozen copy of a run's facts as they are now (the run may go on), as a run of its own: bench/<name>."""
     connection = facts.connect()
     source_run = facts.run_named(connection, source)
@@ -51,7 +51,7 @@ def snapshot(name, source, generation, flags):
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
     (bench / "rooms.json").write_text(json.dumps(rooms))
-    (bench / "bench.json").write_text(json.dumps({"source": source, "run": run, "generation": generation, "flags": flags,
+    (bench / "bench.json").write_text(json.dumps({"source": source, "run": run, "flags": flags,
                                                   "rooms": len(rooms)}, indent=1))
     print(f"snapshot {name}: run {run}, a copy of run {source_run}; {len(rooms)} rooms held")
 
@@ -78,7 +78,7 @@ def rung(name, source, save, step, flags, also_known=()):
     (bench / "start.state").write_bytes(emulator.save())
     (bench / "rooms.json").write_text(json.dumps(sorted(rooms)))
     (bench / "bench.json").write_text(json.dumps({"source": source, "source_run": source_run, "save": save, "step": step,
-                                                  "start_state": str(bench / "start.state"), "generation": 0, "flags": flags,
+                                                  "start_state": str(bench / "start.state"), "flags": flags,
                                                   "rooms": len(rooms)}, indent=1))
     print(f"rung {name}: step {step} of run {source_run} save {save}'s route; {len(rooms)} rooms seen on the way")
 
@@ -106,7 +106,7 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
     start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])]
     from run import go_explore_command
-    command = go_explore_command({"flags": []}, run, seed, run_id, bench["generation"], *start, "--workers", str(workers),
+    command = go_explore_command({"flags": []}, run, seed, run_id, *start, "--workers", str(workers),
                                  "--max-frames", str(int(frames)), "--minutes", "600", "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
                                  "--stop-new-rooms", str(new_rooms), "--ladder-px", str(LADDER_PX), *bench["flags"].split(), *options)
     with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
@@ -194,11 +194,10 @@ def main():
     parser.add_argument("command", choices=["snapshot", "rung", "race"])
     parser.add_argument("name")
     parser.add_argument("source", help="snapshot: the run or chunk; race: the arms file")
-    parser.add_argument("--generation", type=int, default=0)
     parser.add_argument("--save", type=int, help="rung: the save whose route to follow")
     parser.add_argument("--step", type=int, help="rung: how far along its route")
     parser.add_argument("--also-known", default="", help="rung: rooms 'area,y,x;...' a fork shouldn't count as new (the map row flickers to them without leaving, e.g. on the first shaft's door ledge)")
-    parser.add_argument("--flags", default="--fade-power 1", help="snapshot: options every fork runs with (the source run's)")
+    parser.add_argument("--flags", default="", help="snapshot: options every fork runs with (the source run's)")
     parser.add_argument("--seeds", default="1-8")
     parser.add_argument("--frames", type=float, default=20e6)
     parser.add_argument("--workers", type=int, default=4)
@@ -207,7 +206,7 @@ def main():
     parser.add_argument("--question", help="race: what the race asks, one plain sentence (default: from the arms)")
     args = parser.parse_args()
     if args.command == "snapshot":
-        snapshot(args.name, args.source, args.generation, args.flags)
+        snapshot(args.name, args.source, args.flags)
     elif args.command == "rung":
         also = [tuple(int(v) for v in room.split(",")) for room in args.also_known.split(";") if room]
         rung(args.name, args.source, args.save, args.step, args.flags, also)

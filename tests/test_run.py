@@ -1,5 +1,5 @@
 """run.py's memory guard (the last cycle's peak against a share of the scope's cap: above it a stop tools/supervise
-restarts unless restarts can't help), its wins, discoveries and stalls."""
+restarts unless restarts can't help), its wins and discoveries."""
 import json
 import re
 import zlib
@@ -95,7 +95,7 @@ def supervised(status):
 def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is_stuck(made_up_run, monkeypatch, capsys):
     """A restart's rebuild peaked at 75-90% of the cap in its first cycle: with no earlier cycle to project from the
     run stopped "before going over", which never counted as stuck, and restarted into the same stop for ever."""
-    def chunk(code, settings, folder, generation, chunk, run_id):
+    def chunk(code, settings, folder, chunk, run_id):
         with run.connect() as connection:
             facts.append(connection, "tries", {"run": [run_id], "try": [chunk], "chunk": [chunk]})
         return {"rooms": 1, "items": 0, "frames": 0, "places": 1}
@@ -117,7 +117,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 0
     status, state = start()
     assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 1 and "STUCK" in capsys.readouterr().out
-    assert set(state) == {"generation", "memory_stop_chunk"}
+    assert set(state) == {"memory_stop_chunk"}
 
 
 def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):
@@ -219,7 +219,7 @@ class World:
         with c:
             for row, (text, parent, beaten) in enumerate(finds, first):
                 facts.append(c, "saves", {"run": [run], "row": [row], "chunk": [chunk], "place": [text], "parent": [parent], "replaces": [beaten],
-                                          "route_from": [parent], "tail": [b"\x01"], "hoarding": [hoarding], "generation": [0], "look": [0],
+                                          "route_from": [parent], "tail": [b"\x01"], "hoarding": [hoarding], "look": [0],
                                           "supplies": [hoard.supplies_blob((float(missiles),), listed)], "found_at_frames": [at], "found_by": [number],
                                           "respawned": [0]})
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, zlib.compress(memory.tobytes())))
@@ -266,17 +266,6 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
             assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 
 
-def test_a_stall_is_two_declines_in_a_row_or_a_chunk_that_found_nothing():
-    """Any chunk finding fewer than the one before was a stall: with counts of 60-120K that is mostly noise, and each
-    one moved the run a generation on. found: the counts since the last stall, oldest first."""
-    assert run.stalled([0]) and run.stalled([90_000, 0])  # nothing found: at once
-    assert not run.stalled([90_000]) and not run.stalled([90_000, 80_000])  # one decline
-    assert run.stalled([90_000, 80_000, 70_000])
-    assert not run.stalled([90_000, 80_000, 85_000]) and not run.stalled([70_000, 90_000, 80_000])
-    assert not run.stalled([80_000, 80_000, 70_000])  # level, then one decline
-    assert run.stalled([60_000, 90_000, 80_000, 70_000])
-
-
 def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started, wins_stand, tmp_path, monkeypatch):
     """The render crashed or was killed part-way; the restart said "already beaten" and ended, the win without a video
     for good. The route comes from the facts (the winning save's buttons), not from a file a chunk left."""
@@ -309,6 +298,6 @@ def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started,
 
 
 def test_chunks_are_started_with_the_settings_flags():
-    command = run.go_explore_command({"flags": ["--workers", "2"]}, "test/c01", 1, 7, 0, "--chunk", "2")
-    assert command[3:] == ["test/c01", "--seed", "1", "--run-id", "7", "--workers", "2", "--generation", "0", "--chunk", "2",
+    command = run.go_explore_command({"flags": ["--workers", "2"]}, "test/c01", 1, 7, "--chunk", "2")
+    assert command[3:] == ["test/c01", "--seed", "1", "--run-id", "7", "--workers", "2", "--chunk", "2",
                            "--facts", str(facts.DATABASE)], command

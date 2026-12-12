@@ -178,7 +178,7 @@ def saves(connection, run, where, parameters=()):
     marks = ",".join("?" * len(runs))
     player_x, player_y = player_sql(connection)
     found = rows_of(connection.execute(f"""
-        SELECT s.run, s.row, s.place, s.x, s.y, {player_x} AS at_x, {player_y} AS at_y, s.parent, s.replaces, s.generation, s.found_by, s.found_at_frames,
+        SELECT s.run, s.row, s.place, s.x, s.y, {player_x} AS at_x, {player_y} AS at_y, s.parent, s.replaces, s.found_by, s.found_at_frames,
                l.area, l.map_y, l.map_x, l.energy, l.game_mode, r.row IS NOT NULL AS retired, r.at_frames AS retired_at_frames
         FROM saves s LEFT JOIN labels l ON l.run = s.run AND l.row = s.row
                      LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row

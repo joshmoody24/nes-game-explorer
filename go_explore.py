@@ -43,7 +43,6 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-import strength
 from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, place_of_state, place_width, sprite_look, supplies, world_position
 import game
 import grading
@@ -83,8 +82,8 @@ class Archive:
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
     # Rooms in order of their latest new place (oldest activity first): a new room joins the end, and so does an old room
-    # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a save's
-    # generation is restamped when a better visit replaces it; inferred from saves, every old room came to look new.
+    # where something new happened (a new record, e.g. a boss's health going lower). Its own record because a better
+    # visit replacing a save is a new save: inferred from saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # meaningful finds so far (new places; records of moving measures)
     known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
@@ -92,7 +91,6 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     learned_value: Value = None  # --value: carried across chunks (compacted) in memory only; a resume from the facts starts it over
-    learner: strength.Learner = None  # --strength: what the run's tries taught it about strength, carried across chunks like the tally
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -103,8 +101,6 @@ class Archive:
     look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
     look_counts: list = field(default_factory=list)
     updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
-    generations: Column = field(default_factory=Column)
-    generation: int = 0  # new saves' generation: the run's stall count (run.py; choice.py fades older ones)
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     run: int = None  # the run (facts.py) whose saves these are
@@ -192,7 +188,6 @@ class Archive:
         else:
             self.states.append(pack(state), (self.run, self.rows[index]))
         self.positions.append(position)
-        self.generations.append(self.generation)
         self.styles.append(style)
         self.times_chosen.append(0 if inherited is None else self.times_chosen[inherited])
         self.parents.append(parent)
@@ -314,7 +309,7 @@ def records_to_keep(records, value_of):
     return set(records[-GAME.records_kept:]) | {min(records, key=value_of), max(records, key=value_of)}
 
 
-def most_valuable(places, generations, times_chosen, children, budget, also_known=()):
+def most_valuable(places, times_chosen, children, budget, also_known=()):
     """
     Which saves keep their state: all of them while they fit the budget; past it, the least valuable go first.
     Never dropped: each moving measure's extremes and newest records (record_frontier). Dropped first: other records,
@@ -326,19 +321,19 @@ def most_valuable(places, generations, times_chosen, children, budget, also_know
     alive = [i for i, p in enumerate(places) if p is not None]
     if len(alive) <= budget:
         return set(alive)
-    newest_first = sorted(alive, key=lambda i: (generations[i], i), reverse=True)
+    newest_first = alive[::-1]
     keep = record_frontier(places, newest_first, also_known)
     rest = sorted((i for i in alive if i not in keep),
-                  key=lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i]), generations[i]), reverse=True)
+                  key=lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i])), reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def trimmed(places, generations, times_chosen, children, record_rows, budget):
+def trimmed(places, times_chosen, children, record_rows, budget):
     """The positions of live saves with a state that keep their state at a resume: the most_valuable within the budget.
     record_rows: {record place: rows the run ever kept there}; the rows not among these count toward which records move."""
     stateless = Counter(record_rows)
     stateless.subtract(p for p in places if is_record(p))
-    return most_valuable(places, generations, times_chosen, children, budget, [p for p, n in stateless.items() for _ in range(n)])
+    return most_valuable(places, times_chosen, children, budget, [p for p, n in stateless.items() for _ in range(n)])
 
 
 def acquisition_freezes(connection, *runs):
@@ -462,13 +457,12 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
         return inherited[chain[0]] if chain else inherited[row]
     history = {row: [a + b for a, b in zip(counts(row), inherited_of(row))] for row in candidates}
 
-    generation = {row: g for row, g in connection.execute("SELECT row, generation FROM saves WHERE run = ?", (run,)) if row in history}
     is_candidate = np.zeros(size, bool)
     is_candidate[candidates] = True
     # Pruned and retired saves count only toward which records move (record_frontier): their record places, each once per row.
     per_place = np.bincount(place_id[exists], minlength=len(places))
     record_rows = Counter({places[i]: int(per_place[i]) for i in np.flatnonzero(per_place).tolist() if is_record(places[i])})
-    kept = trimmed([place_of(row) for row in candidates], [generation[row] for row in candidates], [history[row][0] for row in candidates],
+    kept = trimmed([place_of(row) for row in candidates], [history[row][0] for row in candidates],
                    [history[row][1] for row in candidates], record_rows, keep_saves)
     live = [row for k, row in enumerate(candidates) if k in kept]
     live_set = set(live)
@@ -476,7 +470,6 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     archive = Archive(states=Store(connection), run=fork or run, next_row=size)  # a fork's own saves after all of run's
     archive.hoarded = current
     archive.tally = facts.tally(connection, run) or hoard.new_tally(emulator.memory(emulator.save()))
-    archive.learner = facts.learner(connection, run)
     archive.in_play = facts.outside_pickups(connection, run)
     for look, origin in facts.anchors(connection, run):
         adopt_anchor(archive, look, origin)
@@ -542,7 +535,6 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
     state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
     held = held_under(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoard.entries(hoardings.get(s["hoarding"], current)),
                       hoard.entries(current), lambda: supplies(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
-    archive.generation = s["generation"]
     look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
     # Folded as a rebuild folds it: its stored supplies carried list by list from its own to the latest.
     folded_as = (carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
@@ -568,13 +560,12 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
     room_order, activity = {room: found for room, found in old.room_order.items() if room in mapped}, old.activity
     candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
     rows = [old.rows[i] for i in candidates]
-    kept = trimmed([old.places[i] for i in candidates], [old.generations[i] for i in candidates],
+    kept = trimmed([old.places[i] for i in candidates],
                    [old.times_chosen[i] for i in candidates], [old.children[i] for i in candidates], old.record_rows, keep_saves)
     live = [i for k, i in enumerate(candidates) if k in kept]
     archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
     archive.hoarded = old.hoarded
     archive.tally = tally
-    archive.learner = facts.learner(connection, old.run) or old.learner
     archive.learned_value = old.learned_value
     for look, origin in facts.anchors(connection, old.run):
         adopt_anchor(archive, look, origin)
@@ -582,7 +573,6 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
     archive.retired_rows += [row for k, row in enumerate(rows) if k not in kept]
 
     def offer(i):
-        archive.generation = old.generations[i]
         look = old.look_list[old.look_of[i]] if old.look_of[i] >= 0 else sprite_look(emulator.view(old.state(i)))
         if archive.offer(old.places[i], None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
                          stored=old.states.keys[i], look=look, supersede=False, row=old.rows[i], respawned=old.respawned[i]):
@@ -662,8 +652,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen (grading.Grader); no checkpoints (a throwaway fork, forkbench.py)")
     parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
-    parser.add_argument("--fade-power", type=float, default=0.0, help="a visit found g generations ago weighs 1 / (1 + g) ** this")
-    parser.add_argument("--generation", type=int, default=0, help="the generation new visits get (run.py raises it at each stall)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
@@ -671,13 +659,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
-    strengths = parser.add_mutually_exclusive_group()
-    strengths.add_argument("--strength", action="store_true", help="saves strong for their place by weights learned from the run's tries get more picks (strength.py)")
-    strengths.add_argument("--strength-hoarded", action="store_true", help="saves holding more of what the run hoards get more picks, no learning (strength.Hoarded)")
-    strengths.add_argument("--strength-handmade", action="store_true", help="--strength-hoarded with the game profile's hand-picked rich_weights (diagnostic)")
-    strengths.add_argument("--strength-depth", action="store_true", help="the placebo for --strength-hoarded: favor deeper saves (longer routes)")
-    strengths.add_argument("--strength-random", action="store_true", help="the control for --strength: the same reweighting by a fixed random strength per save")
-    parser.add_argument("--strength-from", help="with --strength: a saved learner (strength.Learner.save) to start from when the run has none of its own")
     for setting in dataclasses.fields(Settings):
         flag = "--" + setting.name.replace("_", "-")
         if isinstance(setting.default, bool):
@@ -942,17 +923,11 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play |= facts.outside_pickups(connection, run) or set()
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    archive.generation = args.generation
-    if args.strength:
-        archive.learner = archive.learner or (strength.Learner.load(args.strength_from) if args.strength_from else strength.Learner())
     if args.value is not None:
         archive.learned_value = archive.learned_value or Value(args.value, shuffled=args.value_shuffled)
         archive.learned_value.keep_only(archive.rows[i] for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i))
     learned_value = archive.learned_value if args.value is not None else None
-    ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
-               else strength.Hoarded(GAME.rich_weights) if args.strength_handmade else strength.Depth() if args.strength_depth
-               else strength.Random() if args.strength_random else None)
-    choice = Choice(archive, args.workers, args.depth, args.patience, args.fade_power, ranking, args.push_better, learned_value)
+    choice = Choice(archive, args.workers, args.depth, args.patience, args.push_better, learned_value)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -971,7 +946,7 @@ def explore_chunk(explorer, args, run_dir):
 
     def assign(worker_index):
         index, pool = choice.pick(worker_index, rng)
-        start_paths[worker_index].append((archive.paths[index], pool, index, journal.choose(), frames, (archive.hoarded, archive.supplies[index])))
+        start_paths[worker_index].append((archive.paths[index], pool, index, journal.choose(), frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
@@ -1002,7 +977,7 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     adopt_anchor(archive, look, origin)
                 gaps.extend(segment.gaps)
-                start_path, pool, _, number, chosen_at, start_held = start_paths[worker_index].popleft()
+                start_path, pool, _, number, chosen_at = start_paths[worker_index].popleft()
                 outcomes = []  # what offer made of each find
                 if segment.watched:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
@@ -1013,7 +988,6 @@ def explore_chunk(explorer, args, run_dir):
                 kept_rows = []
                 if learned_value is not None and parent_memory is not None:
                     learned_value.remember(archive.rows[segment.start], parent_memory)
-                last_kept, last_step = None, -1  # the save kept latest in the try (found lists places by first finding)
                 for place, (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
@@ -1025,8 +999,6 @@ def explore_chunk(explorer, args, run_dir):
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
                                                   position=position, respawned=respawned))
                     if outcomes[-1]:
-                        if length > last_step:
-                            last_kept, last_step = len(archive.places) - 1, length
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
@@ -1060,8 +1032,6 @@ def explore_chunk(explorer, args, run_dir):
                 choice.tried(worker_index, segment.start, new_places, segment.died, pool, better_places)
                 if learned_value is not None:
                     learned_value.tried(archive.rows[segment.start], sum(not is_record(p) for p in new_places), kept_rows)
-                if args.strength:
-                    learn_strength(archive, segment, start_held, last_kept, new_places)
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -1085,7 +1055,7 @@ def explore_chunk(explorer, args, run_dir):
                 last_log = now
     explorers.close()
     for queue in start_paths:  # chosen, but the chunk ended first
-        for _, pool, start, number, chosen_at, _ in queue:
+        for _, pool, start, number, chosen_at in queue:
             journal.tried(number, start, pool, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     if not args.fork:
@@ -1099,24 +1069,12 @@ def explore_chunk(explorer, args, run_dir):
         final["learned value"] = learned_value.summary()
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
-    if args.strength:
-        entries = hoard.listed(archive.hoarded)
-        final["strength (tries, weight per entry)"] = [archive.learner.tries, dict(zip(entries, (archive.learner.entry_weights(entries) * 255).round(2).tolist()))]
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
                        "goal passed": (run_dir / "goal.steps").exists()} | (grader.fork_outcome() if args.stop_new_rooms else {})
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
-
-
-def learn_strength(archive, segment, start_held, last_kept, new_places):
-    """One try for the strength learner: from its start save (start_held: the hoard list and supplies it had when chosen,
-    since a retired save's supplies aren't recomputed at a relearn) to the last save it kept."""
-    start = (room_of(archive.places[segment.start]), strength.held(*start_held))
-    end = (room_of(archive.places[last_kept]), strength.held(archive.hoarded, archive.supplies[last_kept])) if last_kept is not None else (
-        None if segment.died else start)
-    archive.learner.learn(start, any(not is_record(p) for p in new_places), end)
 
 
 def take_order(explorer, argv):
