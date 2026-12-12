@@ -6195,3 +6195,28 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   made 163-274M frames in 2h vs 322-346M for G/P). Read: learned value as built at 3e69891 (lopsided scales, biased
   old finds) hurt. Fixes since (6b54373 reservoir sample, cde98c7 softened scales + median for unseen, 9868eeb shuffled
   placebo) go to m2race (V vs P vs placebo S, time to 40 rooms, log-rank).
+
+- **m2race graded (Dec 12 ~07:20; /tmp/m2race MARK.txt, code 9868eeb, 65 min per run). PRIMARY V sooner than P: FAIL
+  (log-rank z 0.07, p 0.47).** Frames to the 40th map room (M; censored runs at their last frame): V 33, 114, 119 hit;
+  138, 149, 171 censored. S (placebo) 110, 110, 138, 164 hit; 157, 174 censored. P 119, 122, 132 hit; 138, 171
+  censored, and P4 crashed at launch (go_explore's disk-size check stat'ed a file in V4's run folder while it was being
+  moved: a race between runs sharing runs/), counted censored at 0 as MARK says. V vs S p 0.58, S vs P p 0.51. V4 is
+  the one big outlier (40 rooms by 33M, 99 rooms, then stopped on memory at a 7.2 GB peak). grade.py crashed on P4's
+  empty facts (corridor share None); fixed to read 0, nothing else changed.
+  Stuck in the first shaft (18-19 rooms at the end): V 3/6, S 2/6, P 2/5. That rate, not the arm, decides the score.
+- **Why the stuck runs stay stuck (m2race facts; scratchpad m2/where.py, frontier.py, newness.py, topsaves.py).**
+  1. Nothing pays anywhere. Second half of V1: 32 new map places from the start corridor and 5 from the shaft, from
+     ~280K tries. The learned value's last fits in stuck runs saw ~60 finds in 70K tries and spread [0, 0, 0.01] of the
+     mean: there was no signal to learn, so it can't move tries to the frontier.
+  2. The corridor holds most of the ground: ~8K live map places (scroll position x item set) of ~12K, so choice,
+     which splits a place's weight over its saves, still sends it 82-89% of tries. (Its saves keep growing too, 236K
+     re-saves of known places in V1's second half, but choice divides those out.)
+  3. The wall is one step: shaft room y7 -> y6. Stuck V1 reached y7 at 23M and never left; runs that broke out took
+     up to 60M frames at that step. Probe (checks.tries_check, 2000 tries x 400 steps from saves): V1's highest y7
+     saves are doomed (energy 1: 100% die); the best y7 saves of runs that broke out (energy 10-24) still reach y6 in
+     0-0.1% of single tries and die in 9-60%. From y8, V1's energy-1 save reached y7 24% of the time. Stuck runs reached
+     y7 with energy 1-3; broken-out ones with 10-24.
+  Read: the stall is a hard multi-try climb at y7 where most tries die, made worse when the run's saves there are near
+  death. Which save to pick matters less than: keeping healthy saves at the frontier, and tries that make small
+  progress inside the room. A value trained only on new map places can't help while nothing new is found. No long run
+  launched: nothing earned it.
