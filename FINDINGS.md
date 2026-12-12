@@ -6100,3 +6100,10 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   got only 4-224 tries over the whole 30M frames (vs 400-1300 in the runs that did open it, most made after opening).
   Kept saves from door-room tries rarely show 5+ missiles spent (0-7 per run), and none of those went through. So
   the misses are too few door tries from stocked saves, plus random inputs rarely spending all missiles on the door.
+- Result (b11race, 2026-12-11, same seeds 49-60 as b10, all --push-better): random favor R 1/12 (0.53M), no favor P
+  1/12 (13.71M). Fixed calls: favor-rich (X+C+H 14/36) beats R, p=0.047 Fisher, so **supplies matter**. Same-seed only
+  (C+H 7/24) vs R: p=0.16, not shown. Added after launch, time-to-Long-Beam log-rank: X+C+H > R p=0.043, X+C+H >
+  all commit-only P+B p=0.009, R > P p=0.50. Random favor = no favor: concentration alone isn't the benefit.
+  - Through the door (entered map 7,5): R 4/12 but only 1 got the beam; P 1/12 (got it); favor-rich C+H 10/24 through,
+    8 of those got it. Small numbers (8/10 vs 1/4, ~p 0.06), but a lead: favor-rich may help most after the door
+    (keeping energy for the item room), something both weightings share.
