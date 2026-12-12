@@ -10,6 +10,12 @@ def fast(monkeypatch, fit_every):
     monkeypatch.setattr(value, "PARAMS", value.PARAMS | {"nthread": 1})
 
 
+def finish(v):
+    fitting = v.fitting  # a fit may end (and clear it) at any moment
+    if fitting is not None:
+        fitting.join()
+
+
 def test_before_a_fit_every_scale_is_one():
     v = Value(0.95)
     v.remember(10, np.zeros(8, np.uint8))
@@ -26,7 +32,7 @@ def test_worth_flows_back_from_kept_saves(monkeypatch):
     for _ in range(3):
         for k in range(400):
             v.tried(k % 4, *plan[k % 4])
-        v.fitting.join()
+        finish(v)
     scale = v.scale([0, 1, 2, 3])
     assert scale[2] > scale[1] > scale[0] > scale[3]  # three fits: worth has reached save 0, two steps back
     assert (scale > 0).all()
@@ -39,7 +45,7 @@ def test_saves_never_remembered_keep_the_prior_after_a_fit(monkeypatch):
     v.remember(1, np.array([1, 1], np.uint8))
     for k in range(100):
         v.tried(k % 2, k % 2, [])
-    v.fitting.join()
+    finish(v)
     assert v.scale([0, 1, 50])[2] == 1.0
 
 
@@ -65,5 +71,5 @@ def test_a_failed_fit_is_logged_and_learning_goes_on(monkeypatch):
     v.remember(0, np.array([0, 1], np.uint8))
     for _ in range(10):
         v.tried(0, 1, [])
-    v.fitting.join()
+    finish(v)
     assert v.fitting is None and "ZeroDivisionError" in logged[0]
