@@ -57,7 +57,7 @@ def test_only_bytes_that_ever_changed_are_kept_and_forgotten_saves_free_their_sl
     v.remember(2, np.array([5, 6, 5, 9], np.uint8))  # a byte first seen to change later: older saves get the first value
     assert v.columns.tolist() == [1, 3] and v._bytes(0).tolist() == [5, 5] and v._bytes(1).tolist() == [6, 5]
     v.keep_only([0, 2])
-    assert set(v.slot_of) == {0, 2}
+    assert np.flatnonzero(v.slot_of >= 0).tolist() == [0, 2]
     slots_before = len(v.stamp)
     v.remember(7, np.array([5, 7, 5, 9], np.uint8))
     assert v._bytes(7).tolist() == [7, 9] and len(v.stamp) == slots_before

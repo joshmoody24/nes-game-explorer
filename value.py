@@ -36,7 +36,7 @@ class Value:
         self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
         self.values = np.zeros(0)  # by slot: the current model's value, nan until predicted
         self.stamp = np.zeros(0, np.int64)  # by slot: bumped when it takes a new save, so a late fit can't mislabel it
-        self.slot_of = {}  # facts row -> slot
+        self.slot_of = np.zeros(0, np.int32)  # by facts row: its slot, -1 for none (an array: choice looks up every live save)
         self.free = []
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
@@ -46,9 +46,11 @@ class Value:
         self.fitting = None
 
     def remember(self, row, memory):
-        if row in self.slot_of:
+        if self._has(row):
             return
         with self.lock:
+            if row >= len(self.slot_of):
+                self.slot_of = np.append(self.slot_of, np.full(max(row + 1, 2 * len(self.slot_of), 1024) - len(self.slot_of), -1, np.int32))
             if self.first is None:
                 self.first = memory.copy()
             fresh = np.setdiff1d(np.flatnonzero(memory != self.first), self.columns, assume_unique=True)
@@ -64,20 +66,23 @@ class Value:
 
     def keep_only(self, rows):
         """Forget every save but these facts rows (a chunk's live saves): their memory is all choice will ask about."""
-        keep = set(int(row) for row in rows)
+        keep = np.zeros(len(self.slot_of), bool)
+        rows = np.fromiter(rows, np.int64)
+        keep[rows[rows < len(keep)]] = True
         with self.lock:
-            for row in [row for row in self.slot_of if row not in keep]:
-                self.free.append(self.slot_of.pop(row))
+            dropped = np.flatnonzero((self.slot_of >= 0) & ~keep)
+            self.free.extend(self.slot_of[dropped].tolist())
+            self.slot_of[dropped] = -1
 
     def tried(self, start, new_map_places, kept):
-        if start not in self.slot_of:
+        if not self._has(start):
             return
-        self.tries.append((self._bytes(start), new_map_places, [self._bytes(row) for row in kept if row in self.slot_of]))
+        self.tries.append((self._bytes(start), new_map_places, [self._bytes(row) for row in kept if self._has(row)]))
         self.since_fit += 1
         if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
             with self.lock:
-                occupied = np.array(sorted(self.slot_of.values()), np.int64)
+                occupied = np.sort(self.slot_of[self.slot_of >= 0]).astype(np.int64)
                 snapshot = (list(self.tries), self.data[occupied], occupied, self.stamp[occupied], self.model)
             self.fitting = threading.Thread(target=self._fit_logged, args=snapshot, daemon=True)
             self.fitting.start()
@@ -88,7 +93,10 @@ class Value:
             return np.ones(len(rows))
         with self.lock:
             booster, width, mean = self.model
-            slots = np.array([self.slot_of.get(int(row), -1) for row in rows], np.int64)
+            rows = np.asarray(rows, np.int64)
+            slots = np.full(len(rows), -1, np.int64)
+            inside = rows < len(self.slot_of)
+            slots[inside] = self.slot_of[rows[inside]]
             known = slots >= 0
             missing = slots[known][np.isnan(self.values[slots[known]])]
             if len(missing):
@@ -96,6 +104,9 @@ class Value:
             out = np.ones(len(rows))
             out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
             return out
+
+    def _has(self, row):
+        return row < len(self.slot_of) and self.slot_of[row] >= 0
 
     def _bytes(self, row):
         return self.data[self.slot_of[row]].copy()
