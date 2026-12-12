@@ -6242,3 +6242,21 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
      grade.py on empty/crashed facts, autopsies loop over all runs, probes ship with a positive control.
   Acted on: stale comment at go_explore.py:178 fixed (core); fade checked (minor). Next: the offline focus/value/
   positive-control checks, then the y7-wall bench, which I'd adopt over more power-on races.
+
+- **Audit follow-up checks (Dec 12 ~08:40; m2race facts; scratchpad m2/chunks.py, parentsave.py, refit.py).**
+  1. Focus aims stuck runs at the corridor: CONFIRMED. Chunks alternate normal/focused (c00, f00, ...). V1's focused
+     chunks started 91%, 93%, 98% of tries in the corridor and 0.0% in shaft y<=8; its normal chunks 76-78% and
+     0.7-2.5%. P3 and S4 the same pattern (focused 62-97% corridor, 0.0% shaft top). The focus picks rooms by latest
+     new map place, and in a stuck run the rare finds come from the corridor, so half the run's time never reaches the
+     frontier. P1 broke out in a late chunk once focus moved (corridor 31%, then 4%).
+  2. The value pulling tries to the corridor: NOT SUPPORTED at run end. Refit offline (race's value.py, 4 fits on the
+     last 50K tries, a place counted new only at its first save): stuck V1/V3 had 3-4 finds, so every save sits at
+     the floor scale (0.22) and value weight share = save share. So "no signal" holds for the end of stuck runs. In
+     V6 (broke out) the value put 99.8% of its top 1% on new rooms past the shaft: it points at the frontier when there
+     is one. (My first refit counted re-finds as new and showed a corridor tilt: wrong count, discarded.)
+  3. Probe positive control: FAILED, so the probe can't judge the y7 step. From the nearest stored ancestor of each
+     broken-out run's first y6 save (P1 4 saves back, S2 6, V6 15), single tries reach y6 in 0-0.1%. The climb is a
+     chain of saves, so one-try odds say nothing about whether a stuck run's saves are "worse". What stands: V1's top
+     y7 save at energy 1 dies in 100% of tries.
+  Read: the clearest fixable cause is focus starving the frontier during a stall. Next: the y7-wall bench (forks
+  from a stuck archive), with arms as-is vs no focus vs depth 1, before any more value work.
