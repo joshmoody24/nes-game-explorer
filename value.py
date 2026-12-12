@@ -38,14 +38,16 @@ BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took
 
 
 class Value:
-    def __init__(self, discount, log=print):
-        """log: where fits are reported, besides summary() (a served explorer's own output is dropped)."""
-        self.discount, self.log = discount, log
+    def __init__(self, discount, log=print, shuffled=False):
+        """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
+        shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values."""
+        self.discount, self.log, self.shuffled = discount, log, shuffled
         self.last_fit = None  # what the latest fit reported
         self.first = None  # the first remembered memory
         self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
         self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
         self.values = np.zeros(0)  # by slot: the current model's value, nan until predicted
+        self.key = np.zeros(0)  # by slot: a random number, the placebo's ranking
         self.holds = np.zeros(0, np.int32)  # by slot: its row, remembered tries and running fits naming it; 0 = free
         self.slot_of = np.zeros(0, np.int32)  # by facts row: its slot, -1 for none (an array: choice looks up every live save)
         self.free = []
@@ -75,6 +77,7 @@ class Value:
                 self._grow_slots()
             slot = self.free.pop()
             self.data[slot], self.values[slot], self.holds[slot] = memory[self.columns], np.nan, 1
+            self.key[slot] = self.rng.random()
             self.slot_of[row] = slot
 
     def keep_only(self, rows):
@@ -122,6 +125,8 @@ class Value:
             self.values[missing] = predict(booster, self.data, missing, width)
             out = np.ones(len(rows))
             out[known] = (np.maximum(self.values[slots[known]], FLOOR * mean) / mean) ** SOFTEN
+            if self.shuffled:
+                out[np.flatnonzero(known)[np.argsort(self.key[slots[known]])]] = np.sort(out[known])
             if known.any():
                 out[~known] = np.median(out[known])
             return out
@@ -161,6 +166,7 @@ class Value:
         self.data = data
         self.values = np.append(self.values, np.full(grown - used, np.nan))
         self.holds = np.append(self.holds, np.zeros(grown - used, np.int32))
+        self.key = np.append(self.key, np.zeros(grown - used))
         self.free.extend(range(grown - 1, used - 1, -1))
 
     def _fit_logged(self, training, held, data, previous):

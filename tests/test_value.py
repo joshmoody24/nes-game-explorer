@@ -128,3 +128,18 @@ def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monke
     v.remember(3, np.array([3, 1], np.uint8))
     assert (v.holds >= 0).all() and v.holds[v.slot_of[3]] == 1 and v.holds[v.slot_of[0]] == 1 + 2
     assert v.data[v.slot_of[3]].tolist() == [3]
+
+
+def test_the_placebo_hands_out_the_same_scales_in_a_fixed_random_order(monkeypatch):
+    fast(monkeypatch, 400)
+    real, placebo = Value(0.9, log=lambda _: None), Value(0.9, log=lambda _: None, shuffled=True)
+    for v in (real, placebo):
+        for row in range(20):
+            v.remember(row, np.array([row, 7], np.uint8))
+        for k in range(400):
+            v.tried(k % 20, int(k % 20 >= 10), [])
+        finish(v)
+    rows = list(range(20))
+    assert sorted(placebo.scale(rows)) == sorted(real.scale(rows))
+    assert placebo.scale(rows).tolist() == placebo.scale(rows).tolist()
+    assert placebo.scale(rows).tolist() != real.scale(rows).tolist()

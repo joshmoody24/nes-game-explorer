@@ -648,6 +648,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a push (choice.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--value", type=float, metavar="DISCOUNT", help="learned value (value.py) scales each save's weight; DISCOUNT: what a kept save's value counts in its parent's")
+    parser.add_argument("--value-shuffled", action="store_true", help="placebo for --value: its scales handed to saves in a fixed random order")
     parser.add_argument("--push-better", action="store_true", help="with --depth: a save that got better at a known place starts or feeds a push, as a new place does (Josh, Dec 11)")
     parser.add_argument("--patience", type=int, default=200, help="with --depth: push tries that find no ground before the push ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -942,7 +943,7 @@ def explore_chunk(explorer, args, run_dir):
     if args.strength:
         archive.learner = archive.learner or (strength.Learner.load(args.strength_from) if args.strength_from else strength.Learner())
     if args.value is not None:
-        archive.learned_value = archive.learned_value or Value(args.value)
+        archive.learned_value = archive.learned_value or Value(args.value, shuffled=args.value_shuffled)
         archive.learned_value.keep_only(archive.rows[i] for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i))
     learned_value = archive.learned_value if args.value is not None else None
     ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
