@@ -101,3 +101,8 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
 - **Dec 6: gen16 passed the red door in a full generic run (no hand steps).** Chain step 5 (archive 484, chain-v4
   018c21c, before the floor fix) reached (5,7) at 453.3M archive frames (1,014 saves) and (5,6) beyond (107), and the
   archive picked up the Long Beam (4216 = 20) in the same step. Bombs (4216 = 17) came in step 4.
+- **Dec 12: the learned value beat its placebo for the first time (m6race, pre-registered).** Forks from 5 runs'
+  last archives before they broke out of the first shaft, each carrying the value trained on its own run (core
+  a86dd4f, value saved with the facts): trained value 40/40 through, the same model with its scores shuffled 36/40;
+  rate x1.63 (95% 1.04-2.54), one-sided p 0.022; median ~5.4M vs ~9.7M frames. Three earlier tests had pitted an
+  untrained value (lost at every fork) against its placebo.

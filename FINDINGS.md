@@ -6382,3 +6382,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   measure by values reached, so junk counters with many saves at one value no longer get records ** 2 weight, and
   the map gets the tries. Other day-to-day differences (load, seeds) aren't ruled out: to be confirmed by a
   pre-registered race (current core vs 86758f4) after m6race.
+
+- **m6race graded: a trained value beats its placebo (Dec 12 ~17:30; unit /tmp/m6 MARK.txt, core a86dd4f).** Forks
+  from each m6 source run's last archive before 40 rooms, with the value trained on that run. Pilot gate (value, 2
+  forks, 25M): 5 snapshots 2/2, m6s3-c01 (17 rooms) 0/2 and dropped by the rule. Race forks only (8 per arm per
+  snapshot): value 40/40 through in 300M frames, placebo (--value-shuffled: the same model's scores handed out in a
+  fixed random order) 36/40 in 440M. Rate x1.63 (95% 1.04-2.54); conditional Poisson one-sided p 0.022 -> VALUE HELPS.
+  Median frames to through ~5.4M vs ~9.7M. Note: the pooled script as first run also counted the 12 pilot forks
+  (value only, kept by a gate on value passing): p 0.076 then; the MARK's call is on race forks, recomputed in
+  scratchpad m6/race_only.py. Caveats: 2 of 5 snapshots already held 36-37 rooms (closer to through); the value
+  never refit inside a fork (under MEMORY tries), so this is the trained model alone. Josh's read held: the earlier
+  nulls were untrained values. MILESTONES updated.
