@@ -6156,3 +6156,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   about 212M frames, so it still grades), and the value is lost on a facts resume. Needed before any long run.
   (5) The two voided launches were fair (stopped on memory/time bugs, not results); no more voids, grade as written.
   Not acting on: nothing dropped; all of the above wait for the race to finish so m1race's code stays fixed.
+
+- **Code review (Dec 12, ~01:10 MST; `core` e3f7748..3e69891). Fixed in ca0b180.** (1) Confirmed bug: a value fit whose
+  targets are all zero (a fresh Value whose first 5,000 tries find nothing: after a facts resume, in a fork, or in a
+  stall) made Tweedie trees predict nan; the model was kept, every later fit failed on it, and every remembered save
+  dropped out of choice. Reproduced with the reviewer's probe; now skipped with a finiteness assert, plus a test. m1race
+  was not hit (checked: no nan in any V run's metrics; no V run restarted). Refcheck not rerun: it doesn't use --value.
+  (2) Saves the Value never saw scale at 1, ~20x a typical remembered save, so after a resume untouched old saves win.
+  Left for the post-race rework with the audit's softening and "keep the value across resumes". (3) Slot growth can
+  briefly hold old + new arrays while a fit holds the old one (up to ~3x): part of the V memory work. (4) --push-better
+  contradicts the Push docstring (better visits refill patience); flag is unused in m1race; note only. Quality notes
+  (Pickups writes a module global, --strength-handmade silently falls back) left for the reorg.
