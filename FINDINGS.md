@@ -6348,3 +6348,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   O [52, 35, 38] mean 41.7, p(L worse) 0.099: at the line, but not callable with half the runs missing, and the
   missing ones aren't missing at random. Rerunning the 6 killed seeds unchanged but for a 40-minute limit
   (RERUN_NOTE.txt); the call waits for all 12.
+
+- **m5race graded (Dec 12 ~13:55; unit /tmp/m5bench MARK.txt, core 84b4e25).** Value vs shuffled placebo on rungs
+  300/600/1200 steps before m4L4's first y6 save, 24 forks per arm, 20M frames. Value through 15/24 (times 2.9-19.5M),
+  placebo 13/24 (5.1-19.0M); placebo's rate vs value x0.74 (95% 0.36-1.53). Call: NEITHER. The value isn't shown to
+  help on this wall in a fresh fork, as the MARK warned it might not (a fresh fork fits only a few times in 20M
+  frames). The bench itself worked (both arms ~55-60% through, gapless ladder always 0 on rungs: that column means
+  nothing for rung benches). With the value never beating its placebo in three tests, it still has to earn its place;
+  a fair next test is where it has had time to learn: forks from a snapshot that carries a trained value (needs the
+  value saved with the facts, the open "value lost on resume" item).
