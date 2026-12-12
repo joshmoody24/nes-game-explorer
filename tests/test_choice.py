@@ -100,34 +100,3 @@ def test_a_save_that_got_better_starts_a_push_only_with_push_better():
         choice.tried(0, 0, [], False, "map", better_places=["somewhere"])
         push = choice.pushes[0]
         assert (push.places if push else None) == expected
-
-
-def test_with_come_back_better_saves_start_a_push_but_only_new_places_refill_it():
-    archive = Archive(states=Store(None))
-    archive.offer(A, b"state", ())
-    choice = Choice(archive, workers=1, patience=2, push_better=True, come_back=True)
-    choice.tried(0, 0, [], False, "all", better_places=[A])
-    assert push_of(choice).places == [A]
-    choice.tried(0, 0, [], False, DEPTH, better_places=[A])
-    assert push_of(choice).misses_left == 1
-    choice.tried(0, 0, [B], False, DEPTH)
-    assert push_of(choice).misses_left == 2
-
-
-def test_with_come_back_an_ended_push_leaves_its_places_in_the_unfinished_pool():
-    choice = Choice(choice_over([A, B], patience=1).archive, workers=1, patience=1, come_back=True)
-    choice.tried(0, 0, [A], False, "all")
-    choice.tried(0, 0, [], False, DEPTH)
-    assert push_of(choice) is None and list(choice.unfinished) == [A]
-    pools = {name: members.tolist() for name, _, members, _ in choice._pools()}
-    assert pools == {"all": [1], "unfinished": [0]}
-    rng = np.random.default_rng(0)
-    assert {choice.pick(0, rng)[1] for _ in range(50)} == {"all", "unfinished"}
-
-
-def test_without_come_back_an_ended_push_leaves_nothing_behind():
-    choice = choice_over([A], patience=1)
-    choice.tried(0, 0, [A], False, "all")
-    choice.tried(0, 0, [], False, DEPTH)
-    assert push_of(choice) is None and not choice.unfinished
-    assert [name for name, *_ in choice._pools()] == ["all"]

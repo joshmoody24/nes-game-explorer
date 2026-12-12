@@ -2,8 +2,7 @@
 Choice: which save a worker tries next. Candidates come from one of two places:
   push      depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground
             keeps exploring there, like a weirdly persistent person at a hard part (see Push)
-  pools     otherwise the archive's live saves, in pools that share attention by what they found lately (see pools);
-            with come_back, the fronts of ended pushes are a pool of their own (Josh: give up, come back later)
+  pools     otherwise the archive's live saves, in pools that share attention by what they found lately (see pools)
 Both draw by the same weights(), so a new term in a save's worth reaches every pick (a learned strength once reached only
 one of two places that weighed saves).
 Choice reads the archive; the archive doesn't know about it.
@@ -41,16 +40,12 @@ class Push:
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None, push_better=False,
-                 come_back=False):
+    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None, push_better=False):
         """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
         ends. focus_share, fade_power: see held_out and weights. strength: what ranks saves (strength.Learned
-        or strength.Random), or None. come_back: better saves start pushes but only new places refill them, and
-        ended pushes' places become the unfinished pool."""
+        or strength.Random), or None."""
         self.archive, self.depth, self.patience, self.fade_power, self.strength = archive, depth, patience, fade_power, strength
         self.push_better = push_better  # a save that got better at a known place is ground to push from, as a new place is
-        self.come_back = come_back
-        self.unfinished = {}  # with come_back: places of ended pushes, in the order they ended
         self.pushes = [None] * workers
         self.ended = []  # tries each finished push ran
         self.ends = {}  # why pushes ended -> how many
@@ -76,10 +71,8 @@ class Choice:
         tally[0] += 1
         tally[1] += len(new_places)
         if self.depth:
-            better = list(better_places) if self.push_better else []
-            # Refilled by better saves, pushes never ended and the pools got 0.1% of tries (FINDINGS Dec 11 past-door autopsy).
-            refills = list(new_places) + ([] if self.come_back else better)
-            self._push_tried(worker, pool == DEPTH, list(new_places) + better, refills, self.archive.places[start], died)
+            ground = list(new_places) + (list(better_places) if self.push_better else [])
+            self._push_tried(worker, pool == DEPTH, ground, self.archive.places[start], died)
         if pool != DEPTH:  # a push isn't a pool: crediting it faded the pools' learned shares
             self._credit(pool, len(new_places))
 
@@ -131,11 +124,10 @@ class Choice:
             return None
         return np.array(rows)
 
-    def _push_tried(self, worker, from_push, ground, refills, start, died):
+    def _push_tried(self, worker, from_push, ground, start, died):
         """A person stops retrying a spot that keeps killing them: in gen8's first chunk 86% of push tries died, at newest
         finds made in the moments before a death (FINDINGS "Death traps")."""
         ground = [place for place in ground if not is_record(place)]
-        refills = [place for place in refills if not is_record(place)]
         push = self.pushes[worker]
         if push is None:
             if ground:
@@ -146,7 +138,6 @@ class Choice:
         push.tries += 1
         if ground:
             push.places = (push.places + [p for p in dict.fromkeys(ground) if p not in push.places])[-GAME.push_front:]
-        if refills:
             push.misses_left = self.patience
         else:
             push.misses_left -= 1
@@ -163,8 +154,6 @@ class Choice:
     def _end(self, worker, why):
         self.ends[why] = self.ends.get(why, 0) + 1
         self.ended.append(self.pushes[worker].tries)
-        if self.come_back:
-            self.unfinished |= dict.fromkeys(self.pushes[worker].places)
         self.pushes[worker] = None
 
     def _from_pools(self, rng):
@@ -189,7 +178,6 @@ class Choice:
         weigh by weights(). Returns [(name, share, member rows, weights over them summing to 1)], shares summing to 1.
           records   records: per-room records number in the hundreds of thousands, and in one pool with map saves
                     they took ~90% of attention
-          unfinished  with come_back, saves at the places of ended pushes
           map       every other save (all: records and map saves together, until the archive holds both)
         """
         archive = self.archive
@@ -200,12 +188,8 @@ class Choice:
         if self.held_out is not None:
             alive[:len(self.held_out)] &= ~self.held_out
         record = (archive.measure_of.view() >= 0) & alive  # a record has a measure
-        unfinished = np.zeros(len(alive), bool)
-        unfinished[[row for place in self.unfinished for row in archive.index.get(place, [])]] = True
-        unfinished &= alive & ~record
-        rest = alive & ~record & ~unfinished
-        kinds = [("records", record), ("map", rest)] if record.any() and rest.any() else [("all", rest | record)]
-        pools = [(name, np.flatnonzero(mask)) for name, mask in kinds + [("unfinished", unfinished)] if mask.any()]
+        kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
+        pools = [(name, np.flatnonzero(mask)) for name, mask in kinds]
         names = [name for name, _ in pools]
         pools = [(name, self._learned_share(name, names), members, weights[members] / weights[members].sum()) for name, members in pools]
         total = sum(share for _, share, _, _ in pools)
