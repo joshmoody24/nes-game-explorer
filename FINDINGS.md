@@ -6374,3 +6374,11 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   [52, 35, 50, 42, 28, 38] mean 40.8. L minus O +6.3, p(L worse) 0.19: NEITHER. km4's "L keeps improving late"
   pattern did not become an edge with more time. Both Kraid benches lean slightly toward O (+2.5, +6.3 HP), neither
   significant: watch boss fights when the value is tested with a trained model. No kills in 28 runs.
+
+- **m6 source runs: 6 of 6 past the shaft (Dec 12 ~15:10; /tmp/m6, core a86dd4f; NOT a pre-registered race).**
+  Frames to 40 rooms: 28, 31, 34, 59, 67, 79M (all 6; 65-min runs, 6 at once, m4race settings). Against m4race
+  that morning: L (86758f4, before the two record-count fixes) 4/6 at 60-119M, O (old choice) 3/6 at 25-106M.
+  Record saves started ~21% of tries (m4race: ~38-51% in both arms). Likely cause: 84b4e25/7092851 count a record
+  measure by values reached, so junk counters with many saves at one value no longer get records ** 2 weight, and
+  the map gets the tries. Other day-to-day differences (load, seeds) aren't ruled out: to be confirmed by a
+  pre-registered race (current core vs 86758f4) after m6race.
