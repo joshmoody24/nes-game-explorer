@@ -234,3 +234,7 @@ move to the bottom with the date.
   --generation, run.py's stall count, the saves' generation column) removed (core 025024b), at Josh's call. Old run
   settings or bench.json with fade_power / --fade-power / --strength flags won't start on new code. Next to fold into
   the value: the map/records pool bandit, the productivity term, pushes.
+- Dec 12: depth pushes removed (core 1b18535: Push, --depth, --patience, --push-better, push_front, death_trap), at
+  Josh's call to cut legacy systems. Every m2race arm already ran --depth 0, so today's runs choose exactly as before.
+  This goes against the standing depth-first prior: from here, depth must come from the learned value (it already
+  put 99.8% of its top saves past the shaft in V6). Old settings with --depth flags won't start on new code.
