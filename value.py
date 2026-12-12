@@ -26,6 +26,9 @@ MEMORY = 50_000
 # misses left and its finds stayed (audit, Dec 12).
 PAST = 20_000
 FLOOR = 0.05  # of the mean value: a save the trees call worthless keeps a little weight, as the prior is never certain
+# Scales are (value / mean) ** SOFTEN: at 1 they ran from the floor to ~4.5x and buried most saves, overriding the hand
+# weights they were meant to correct (audit, Dec 12). A first guess; the forks after m1race test it.
+SOFTEN = 0.5
 # Tweedie: values stay positive (squared error went negative, and a mean near 0 let tree noise pick saves), and it suits
 # targets that are mostly exactly 0.
 PARAMS = {"tree_method": "hist", "max_depth": 6, "eta": 0.1, "subsample": 0.8, "nthread": 2, "max_bin": 64,
@@ -104,7 +107,8 @@ class Value:
             self.fitting.start()
 
     def scale(self, rows):
-        """Each save's value over the mean, floored, by facts row; 1 for saves not remembered or before the first fit."""
+        """Each save's value over the mean, floored and softened, by facts row. Saves not remembered get the median of the
+        rest, so after a resume (which starts learning over) untouched old saves aren't favored; all get 1 before a fit."""
         if self.model is None:
             return np.ones(len(rows))
         with self.lock:
@@ -117,7 +121,9 @@ class Value:
             missing = slots[known][np.isnan(self.values[slots[known]])]
             self.values[missing] = predict(booster, self.data, missing, width)
             out = np.ones(len(rows))
-            out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
+            out[known] = (np.maximum(self.values[slots[known]], FLOOR * mean) / mean) ** SOFTEN
+            if known.any():
+                out[~known] = np.median(out[known])
             return out
 
     def summary(self):

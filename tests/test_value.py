@@ -38,15 +38,17 @@ def test_worth_flows_back_from_kept_saves(monkeypatch):
     assert (scale > 0).all()
 
 
-def test_saves_never_remembered_keep_the_prior_after_a_fit(monkeypatch):
+def test_saves_never_remembered_get_a_typical_scale_after_a_fit(monkeypatch):
     fast(monkeypatch, 100)
     v = Value(0.9, log=lambda _: None)
-    v.remember(0, np.array([0, 1], np.uint8))
-    v.remember(1, np.array([1, 1], np.uint8))
-    for k in range(100):
-        v.tried(k % 2, k % 2, [])
+    for row in range(3):
+        v.remember(row, np.array([row, 1], np.uint8))
+    for k in range(99):
+        v.tried(k % 3, int(k % 3 > 0), [])
+    v.tried(0, 0, [])
     finish(v)
-    assert v.scale([0, 1, 50])[2] == 1.0
+    scale = v.scale([0, 1, 2, 50])
+    assert scale[0] < scale[1] and scale[3] == np.median(scale[:3])
 
 
 def test_only_bytes_that_ever_changed_are_kept_and_forgotten_saves_free_their_slot():
