@@ -6078,3 +6078,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     commit-to-improvements supplies the patience: the record pair (7/12).
   - For the design: "one learner + priors" stands, but the prior carries first-time breakthroughs and learning refines
     afterwards. The b10 race (crude vs handcrafted vs depth favor-rich) is in effect choosing the prior.
+- Result (b10race, graded 2026-12-11): **Neither** call fired. Long Beam: C (crude) 3/12, H (handcrafted) 4/12,
+  D (depth placebo) 1/12. Fisher H>C p=0.50, C>H p=0.81, D>H p=0.98. Times: C 0.34-2.47M, H 1.00-2.70M, D 3.33M.
+  - The record shrank: C got 7/12 in b9 but 3/12 here (same code path, new seeds). Pooled C 10/24 vs push-better
+    alone 5/24 is p=0.11, so favor-rich's added value over push-better is now not significant. b9's 7/12 was partly luck.
+  - Door autopsy (stocked = >=5 missiles, within 64 px of the door; tries from those, whole run): median tries C ~140,
+    H ~280, D ~20 (3 D runs never had a stocked door save). Handcrafting doubles door attention but not door wins
+    (H57 581 tries, H59 403, no beam). Depth favor is worse than either: it ranks long routes, not supplies.
+  - So no hidden signal to explain: the crude sum isn't better than missiles+energy. The bottleneck has moved from
+    "get stocked saves to the door" (solved by H: 12/12 runs, hundreds of tries) to "what a try from there does":
+    hundreds of random-input tries open the door only sometimes.
