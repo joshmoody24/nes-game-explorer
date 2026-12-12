@@ -180,8 +180,6 @@ PROFILE = GameProfile(
     share_floor=0.05,  # FINDINGS "Learned pool shares"
     records_kept=2,
     learn_keep_frames_per_save=250,  # 50 let the list flip-flop on gen6 (FINDINGS "Speed late in a run")
-    push_front=8,
-    death_trap=3,
     press_short=3,
     press_long=6,
 )

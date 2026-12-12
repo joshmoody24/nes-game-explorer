@@ -78,5 +78,5 @@ def test_saves_at_one_spot_holding_different_items_share_its_place_in_choice():
     for place, items in ((SPOT, LONG_BEAM), (SPOT, ICE_BEAM), (ELSEWHERE, LONG_BEAM)):
         offer(a, place, items)
     assert a.place_of[0] == a.place_of[1] != a.place_of[2]
-    weights = Choice(a, workers=1).weights(np.arange(3))
+    weights = Choice(a).weights(np.arange(3))
     assert weights[0] == weights[1] == weights[2] / 2

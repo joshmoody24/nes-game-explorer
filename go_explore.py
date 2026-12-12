@@ -640,11 +640,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--depth", type=float, default=1.0, help="chance a worker with a push (choice.py) tries from it instead of the archive (depth-first: Josh; MILESTONES)")
     parser.add_argument("--value", type=float, metavar="DISCOUNT", help="learned value (value.py) scales each save's weight; DISCOUNT: what a kept save's value counts in its parent's")
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for --value: its scales handed to saves in a fixed random order")
-    parser.add_argument("--push-better", action="store_true", help="with --depth: a save that got better at a known place starts or feeds a push, as a new place does (Josh, Dec 11)")
-    parser.add_argument("--patience", type=int, default=200, help="with --depth: push tries that find no ground before the push ends")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -927,7 +924,7 @@ def explore_chunk(explorer, args, run_dir):
         archive.learned_value = archive.learned_value or Value(args.value, shuffled=args.value_shuffled)
         archive.learned_value.keep_only(archive.rows[i] for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i))
     learned_value = archive.learned_value if args.value is not None else None
-    choice = Choice(archive, args.workers, args.depth, args.patience, args.push_better, learned_value)
+    choice = Choice(archive, learned_value)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -941,11 +938,11 @@ def explore_chunk(explorer, args, run_dir):
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (path, pool, start, try number, frames when chosen, (hoard list, start's supplies)) per queued task
+    # (path, pool, start, try number, frames when chosen) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
-        index, pool = choice.pick(worker_index, rng)
+        index, pool = choice.pick(rng)
         start_paths[worker_index].append((archive.paths[index], pool, index, journal.choose(), frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
@@ -1028,8 +1025,7 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
-                better_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "better"]
-                choice.tried(worker_index, segment.start, new_places, segment.died, pool, better_places)
+                choice.tried(pool, new_places)
                 if learned_value is not None:
                     learned_value.tried(archive.rows[segment.start], sum(not is_record(p) for p in new_places), kept_rows)
                 journal.tried(number, segment.start, pool, chosen_at, worker_index, frames, len(new_places), segment.died)

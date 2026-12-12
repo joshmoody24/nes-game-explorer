@@ -1,13 +1,8 @@
 """
-Choice: which save a worker tries next. Candidates come from one of two places:
-  push      depth over breadth (Josh: breadth looks fast at first, then stalls): a worker whose try found new ground
-            keeps exploring there, like a weirdly persistent person at a hard part (see Push)
-  pools     otherwise the archive's live saves, in pools that share attention by what they found lately (see pools)
-Both draw by the same weights(), so a new term in a save's worth reaches every pick.
+Choice: which save a worker tries next. The archive's live saves sit in pools that share attention by what they found
+lately (see _pools); inside a pool a save is drawn by its weights().
 Choice reads the archive; the archive doesn't know about it.
 """
-from dataclasses import dataclass, field
-
 import numpy as np
 
 import game
@@ -18,70 +13,37 @@ GAME = game.current()
 # as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
 SHARE_MEMORY = 20_000  # a try's result counts for about this many tries (a few minutes on the unit)
-DEPTH = "depth"  # a push try's pool name, as tries are journaled
-
-
-@dataclass
-class Push:
-    """
-    A worker's front: the last GAME.push_front map places its tries found (records aren't ground). Keeping every find
-    instead grew each push into a second breadth search of 6,500-8,300 places (FINDINGS "Depth chains vs fake novelty").
-    A push try that finds nothing costs one of its misses; finding new ground refills them. Only new places start or
-    refill a push: better visits (a shorter route, a byte up) are cheap from a snapshot's long routes and kept pushes
-    alive forever (audit, Dec 4 ~23:50). Only the push's own tries change it: an archive try that finds something
-    elsewhere doesn't take it over (audit, Dec 4 ~22:00).
-    """
-    places: list  # in the order found
-    misses_left: int
-    tries: int = 0
-    deaths: dict = field(default_factory=dict)  # place -> push tries from it that died finding nothing
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, push_better=False, value=None):
-        """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
-        ends. value: a learned value.Value that scales each save's weight, or None."""
-        self.archive, self.depth, self.patience = archive, depth, patience
-        self.value = value
-        self.push_better = push_better  # a save that got better at a known place is ground to push from, as a new place is
-        self.pushes = [None] * workers
-        self.ended = []  # tries each finished push ran
-        self.ends = {}  # why pushes ended -> how many
+    def __init__(self, archive, value=None):
+        """value: a learned value.Value that scales each save's weight, or None."""
+        self.archive, self.value = archive, value
         self.cached_pools = None  # (archive size, pools with running sums, uses)
         self.pool_results = {}  # pool -> [recent tries, recent new places], fading (see tried)
         self.tally = {}  # pool -> [tries, new places] since the chunk began: where attention went and what it found
 
-    def pick(self, worker, rng):
-        """The save worker tries next, and its pool: from its push with chance depth, else from the pools."""
-        front = self._front(worker) if self.depth else None
-        if front is not None and rng.random() < self.depth:
-            index, pool = int(front[cumulative_of(self.weights(front)).searchsorted(rng.random(), side="right")]), DEPTH
-        else:
-            index, pool = self._from_pools(rng)
+    def pick(self, rng):
+        """The save to try next, and its pool."""
+        index, pool = self._from_pools(rng)
         self.archive.times_chosen[index] += 1
         return index, pool
 
-    def tried(self, worker, start, new_places, died, pool, better_places=()):
-        """worker's try from save start (picked from pool) found new_places and better saves at better_places, as the
-        archive keys them; died: it ended in a game over."""
+    def tried(self, pool, new_places):
+        """A try from a save picked from pool found new_places."""
         tally = self.tally.setdefault(pool, [0, 0])
         tally[0] += 1
         tally[1] += len(new_places)
-        if self.depth:
-            ground = list(new_places) + (list(better_places) if self.push_better else [])
-            self._push_tried(worker, pool == DEPTH, ground, self.archive.places[start], died)
-        if pool != DEPTH:  # a push isn't a pool: crediting it faded the pools' learned shares
-            self._credit(pool, len(new_places))
+        self._credit(pool, len(new_places))
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, its measure
-        moving, recent, its tries paying, strong. Only live rows: rows are never removed, so weighing every row ever kept grew
+        moving, its tries paying, valued. Only live rows: rows are never removed, so weighing every row ever kept grew
         with the run's whole history."""
         archive = self.archive
         times_chosen = archive.times_chosen.view()[rows]
         place_of = archive.place_of.view()[rows]
-        # Saves at the same place share its weight, counted over the whole archive so a push front and the archive's
-        # pools weigh a save alike.
+        # Saves at the same place share its weight.
         weights = 1 / (1 + times_chosen) ** GAME.choice_power / np.maximum(archive.saves_at.view()[place_of], 1)
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
@@ -97,55 +59,7 @@ class Choice:
         return weights
 
     def summary(self):
-        tally = {"pools (tries, new places)": dict(self.tally)}
-        if not self.depth:
-            return tally
-        live = [push for push in self.pushes if push is not None]
-        ended = sorted(self.ended)
-        return tally | {"pushes ended": len(ended), "median tries per ended push": ended[len(ended) // 2] if ended else None,
-                        "longest push": max([push.tries for push in live] + ended, default=0),
-                        "live push places": sum(len(push.places) for push in live), "pushes ended by": dict(self.ends)}
-
-    def _front(self, worker):
-        """The live rows of worker's push, or None (no push, or none of its places has a live save: it ends)."""
-        push = self.pushes[worker]
-        if push is None:
-            return None
-        rows = [row for place in push.places for row in self.archive.index.get(place, [])
-                if self.archive.active[row] and self.archive.states.live(row)]
-        if not rows:
-            self._end(worker, "no live saves")
-            return None
-        return np.array(rows)
-
-    def _push_tried(self, worker, from_push, ground, start, died):
-        """A person stops retrying a spot that keeps killing them: in gen8's first chunk 86% of push tries died, at newest
-        finds made in the moments before a death (FINDINGS "Death traps")."""
-        ground = [place for place in ground if not is_record(place)]
-        push = self.pushes[worker]
-        if push is None:
-            if ground:
-                self.pushes[worker] = Push(list(dict.fromkeys(ground))[-GAME.push_front:], self.patience)
-            return
-        if not from_push:
-            return
-        push.tries += 1
-        if ground:
-            push.places = (push.places + [p for p in dict.fromkeys(ground) if p not in push.places])[-GAME.push_front:]
-            push.misses_left = self.patience
-        else:
-            push.misses_left -= 1
-            if died and start in push.places:
-                push.deaths[start] = push.deaths.get(start, 0) + 1
-                if push.deaths[start] >= GAME.death_trap:
-                    push.places = [p for p in push.places if p != start]
-            if push.misses_left <= 0 or not push.places:
-                self._end(worker, "patience" if push.misses_left <= 0 else "death traps")
-
-    def _end(self, worker, why):
-        self.ends[why] = self.ends.get(why, 0) + 1
-        self.ended.append(self.pushes[worker].tries)
-        self.pushes[worker] = None
+        return {"pools (tries, new places)": dict(self.tally)}
 
     def _from_pools(self, rng):
         """A pool by its share of attention, then a save in it by its weight there. Pools take time proportional to the
