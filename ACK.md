@@ -230,3 +230,7 @@ move to the bottom with the date.
 - **Dec 11: records as strength's reward is dropped (7d7256a, reverted in c55cc63).** Replayed offline, it taught the
   learner that fewer missiles is better (11 of 12 runs), because junk records pay while missiles are spent anywhere.
   Your door-as-boss idea needs a cleaner "I'm pushing something" signal than today's records.
+- Dec 12: strength (strength.py, its 5 flags, the learners table, metroid rich_weights) and fade (--fade-power,
+  --generation, run.py's stall count, the saves' generation column) removed (core 025024b), at Josh's call. Old run
+  settings or bench.json with fade_power / --fade-power / --strength flags won't start on new code. Next to fold into
+  the value: the map/records pool bandit, the productivity term, pushes.
