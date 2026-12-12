@@ -102,7 +102,7 @@ class Choice:
         # (stepping stones to a breakthrough are saves whose tries keep creating saves, FINDINGS 2026-11-27).
         weights = weights * ((1 + archive.children.view()[rows]) / (1 + times_chosen)) ** GAME.productivity
         if self.value is not None:
-            weights = weights * self.value.scale(rows)
+            weights = weights * self.value.scale(archive.rows.view()[rows])
         return weights if self.strength is None else strengths.favor(weights, self.strength.of(archive, rows))
 
     def summary(self):
