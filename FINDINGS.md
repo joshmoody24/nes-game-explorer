@@ -6115,3 +6115,22 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
     while a worker's push front is on it; when the front moves on, it's abandoned for good. So these runs are pure
     depth with no coming back (core idea "give up / come back" is missing). Push-better without favor (P) is the
     same: 1/12 here. Favor-rich changes which saves inside a front get the tries.
+- **Audit (Dec 11, ~18:50 MST; after b11 and the past-door autopsy).** Top points, and what I'm doing about them:
+  1. "Supplies matter" (b11) is not supported. Only the pooled 14/36 passed (p=0.047). That pool includes b9's 7/12,
+     the result that started this line (winner's curse) and a different commit. Same-seed 7/24 vs R: p=0.16. Getting
+     through the door: favor 10/24 vs R 4/12 (p=0.46), no difference. The gap is all after the door (8/10 vs 1/4,
+     p=0.095, a split picked after looking). **Accepted:** the b11 entry above is withdrawn as a verdict. What b11 shows:
+     favor-rich does not open the door better than a random reshuffle. Every MARK now names exactly one comparison,
+     on fresh data only.
+  2. The R placebo may bury fresh saves (fixed hash, rank share squared). **Checked offline:** it doesn't for past-door
+     saves. Median favor weight is 0.21-0.28 vs 0.25 for all saves (R-49/51/54/60), so R's poor after-door showing isn't
+     this. A shuffled-real-strength placebo is still the better design next time.
+  3. "Push-better is the broken part" overstates it. Plain runs are already 75-95% push tries, and push-better is what
+     made the door work (b8). What's missing in both is a way back after a push ends. **Accepted.**
+  4. Log-rank was added after launch and run on pooled arms with mixed commits: exploratory only, not confirmation.
+     Seeds aren't true pairs. **Accepted;** log-rank is the primary call from the next MARK on.
+  5. Harness round 3: the "unseen pairs" comparison is circular (the group holds a never-seen value by definition).
+     Groups are small or empty, and R-2 crashed. **Accepted:** add a negative control (a fresh value in an irrelevant
+     byte like a timer) before any verdict.
+  6. Next test (expensive): pushes refilled only by new places, plus a way back to fronts that ended; one named
+     comparison; a shuffled-strength placebo. Waiting on Josh.
