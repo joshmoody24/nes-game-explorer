@@ -109,7 +109,8 @@ class Value:
             known = slots >= 0
             missing = slots[known][np.isnan(self.values[slots[known]])]
             if len(missing):
-                self.values[missing] = predict(booster, self.data[missing, :width])
+                for k in range(0, len(missing), BATCH):
+                    self.values[missing[k:k + BATCH]] = predict(booster, self.data[missing[k:k + BATCH], :width])
             out = np.ones(len(rows))
             out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
             return out
