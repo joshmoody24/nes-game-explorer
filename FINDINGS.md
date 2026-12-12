@@ -6185,3 +6185,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   Read: the weak spot is choice spending tries on old, finished ground while a frontier sits one screen away, and once
   a run falls into that it stays. Neither the hand weights nor the learned value (V2) pulled tries to the frontier.
   This is what pushes (depth) fix when they catch it, and what any value or prior must get right first.
+
+- **m1race graded (Dec 12 ~03:20; MARK.txt + MARK2/3, code 3e69891). PRIMARY V > G: FAIL.** Map rooms by 200M frames:
+  G 91, 94, 42, 91 (mean 80); P 96, 19, 88, 87 (72); V 88, 19, 19, and V4 stopped on memory at 163M frames with 91
+  rooms (so at most 91; mean at most 54). grade.py's assert fired on V4 as MARK2 said it would; reported, not fixed up.
+  No permutation needed: even V4's best case leaves V's mean far under G's. Secondary: V under P; P vs G no difference.
+  Getting stuck in the first shaft (19-42 rooms) hit G 1/4, P 1/4, V 2/4. Shaft times (batch 2, shaft.py): every run
+  climbs eventually; tries from the start corridor 37-69%. V is also slower per frame (V1/V4 stopped on memory; V
+  made 163-274M frames in 2h vs 322-346M for G/P). Read: learned value as built at 3e69891 (lopsided scales, biased
+  old finds) hurt. Fixes since (6b54373 reservoir sample, cde98c7 softened scales + median for unseen, 9868eeb shuffled
+  placebo) go to m2race (V vs P vs placebo S, time to 40 rooms, log-rank).
