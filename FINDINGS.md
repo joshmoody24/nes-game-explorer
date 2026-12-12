@@ -6323,3 +6323,10 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   Replayed over m2race V1/V6, the value's counted records fall from ~24K to 3-5K per run (vs ~220K map finds), led
   by enemy HP bytes 16 apart (1037, 1053, 1069, ...), the same kind as Kraid's 1035; 1573 no longer counts. A test
   holds both controls (a stuck byte with 50 saves doesn't count, a falling HP does); it fails on the old rule.
+
+- **A wall bench with a positive control (Dec 12 ~13:05; unit /tmp/m5bench, core 84b4e25).** Rungs along m4L4's route
+  to its first y6 save (forkbench rung), plain forks, 10M frames, through = 5 new rooms: 50 steps before y6 2/2,
+  130 3/3, 300 1/3, 600 0/2, 1200 1/2. The bench registers passes (unlike m3bench's stuck archive, 0/36), and
+  300-1200 steps back sits in the useful middle. Note: forkbench spreads seeds over the rungs named, so 2 forks per
+  rung over 5 rungs needs 10 seeds (the first pilot ran only 2 forks). m5race (value vs placebo on r300/600/1200,
+  pre-registered, /tmp/m5bench/MARK.txt) is running on it.
