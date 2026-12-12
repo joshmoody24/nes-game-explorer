@@ -5,7 +5,7 @@ the credits without edited RAM; the current work is removing the remaining hand-
 same method can run on other games.
 
 - `go_explore.py`, `explorers.py`: the explorer (archive of save states, random tries, keep rules).
-- `choice.py`: which save to try next (one rule: attention weights, depth pushes, focus).
+- `choice.py`: which save to try next (one rule: attention weights, depth pushes).
 - `grading.py`: how far a run got by Metroid's own measures (rooms, the furthest save, a fork's ladder), read from the
   facts and kept saves, never by the search; `checks/kraid_race.py` grades Kraid fights from tries' `watch.jsonl`.
 - `bench.py`: hard spots ("walls") from the winning route, each a start save and a success test.

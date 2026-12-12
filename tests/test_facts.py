@@ -1,6 +1,6 @@
 """
 A run's facts (facts.py) rebuild the archive go_explore held when a chunk ended, over a chain as run.py makes it: a
-chunk, a focused chunk, and a chunk resuming the whole run from its facts.
+chunk, and a chunk resuming the whole run from its facts.
 """
 import os
 import shutil
@@ -13,12 +13,10 @@ import go_explore
 import states
 from emulator import Emulator
 from explorers import ROM, Settings, supplies
-from places import room_of
 
 FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1"]
 CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn
-         ("test-facts-f0", ["--max-frames", "400000", "--workers", "2", "--seed", "2", "--chunk", "1", "--resume", "1", "--focus-share", "0.3"]),
-         ("test-facts-c1", ["--max-frames", "400000", "--workers", "2", "--seed", "3", "--chunk", "2", "--resume", "1"])]
+         ("test-facts-c1", ["--max-frames", "400000", "--workers", "2", "--seed", "3", "--chunk", "1", "--resume", "1"])]
 
 
 @pytest.fixture(scope="module")
@@ -84,23 +82,9 @@ def test_a_chunk_is_rebuilt_exactly(chain):
     assert rebuilt.tally["steps"] == ended.tally["steps"] and np.array_equal(rebuilt.tally["up"], ended.tally["up"])
 
 
-def test_a_focused_chunk_chooses_from_a_share_of_the_rooms(chain):
-    """A focused chunk keeps the whole run, as the facts say, and tries only saves in the share of rooms with the latest
-    finds (or saves it found)."""
+def test_a_chunk_resumes_the_whole_run(chain):
     archives, connection = chain
-    (whole, _, _), (focused, rebuilt, _) = archives[0], archives[1]
-    same_rows(live_rows(rebuilt), live_rows(focused))
-    same_saves(focused, rebuilt, live_rows(focused))
-    row_of = {row: i for i, row in enumerate(whole.rows)}
-    starts = {room_of(whole.places[row_of[start]]) for start, in connection.execute("SELECT start FROM tries WHERE chunk = 1") if start in row_of}
-    held = {room_of(p) for i, p in enumerate(whole.places) if whole.active[i] and whole.states.live(i)}
-    assert 0 < len(starts) <= len(held) - int(len(held) * 0.7) < len(held)
-
-
-def test_a_chunk_after_a_focused_one_resumes_the_whole_run(chain):
-    archives, connection = chain
-    ended, rebuilt, with_state = archives[2]
-    assert {row for row in ended.rows if row > max(archives[0][0].rows)} & set(archives[1][0].rows)  # the focused chunk's finds
+    ended, rebuilt, with_state = archives[1]
     same_rows(live_rows(rebuilt), live_rows(ended))
     same_saves(ended, rebuilt, live_rows(ended))
     live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}

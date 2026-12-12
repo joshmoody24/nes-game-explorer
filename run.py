@@ -1,6 +1,5 @@
 """
-The full run, as one program: chunks of go_explore, each resuming the last, with a focused chunk after each, a
-progress line and best-so-far video after each, and a final video when the run passes its goal.
+The full run, as one program: chunks of go_explore, each resuming the last, a progress line and best-so-far video after each, and a final video when the run passes its goal.
 
     python run.py <name> [settings.json]     start, or continue from the last complete chunk (same command)
 
@@ -12,7 +11,6 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     flags            go_explore flags for every chunk
     start_state      the state every save's path starts from
     chunk_minutes    length of a chunk
-    focus_share      after each chunk, a focused chunk from the saves in this share of rooms by latest find (0: none)
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
     seed             runs that differ only in this explore differently (default 0)
     fade_power       saves g stalls old weigh 1 / (1 + g) ** this (go_explore --fade-power)
@@ -25,7 +23,7 @@ rebuilt from the facts). Stopped so again at its first main chunk after such a s
 The run's own state (the stall generation, its facts run id, the chunk of its last stop for memory) is
 kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
-(runs/<name>/cNN, fNN) only keeps small files (metrics, the furthest save, the goal's steps).
+(runs/<name>/cNN) only keeps small files (metrics, the furthest save, the goal's steps).
 """
 import fcntl
 import json
@@ -107,16 +105,13 @@ def go_explore_command(settings, folder, seed, run_id, generation, *extra):
     return command + list(extra) + ["--facts", str(facts.DATABASE)]
 
 
-def explore(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
+def explore(code, settings, folder, generation, chunk, run_id):
     """One chunk of the run: go_explore from the pinned code, on the run's long-lived explorer (served.py), which
     resumes the run from its facts when it starts (the first chunk: from the start state). Its folder (runs/<folder>)
-    keeps its small files. Returns its last metrics line. The chunk's number, offset by the settings' seed, is its seed: 2
-    per chunk number, the focused one odd."""
+    keeps its small files. Returns its last metrics line. The chunk's number, offset by the settings' seed, is its seed."""
     extra = ["--minutes", str(settings["chunk_minutes"]), "--chunk", str(chunk)]
     if chunk > 0:
         extra += ["--resume", str(run_id)]
-    if focus_share:
-        extra += ["--focus-share", str(focus_share)]
     command = go_explore_command(settings, folder, settings.get("seed", 0) * 1_000_000 + chunk, run_id, generation, *extra)
     served.run(f"{folder.split('/')[0]}/main", command, code)  # the run's explorer stays up between chunks; stderr passes through
     if chunks_done(run_id) != chunk:
@@ -191,8 +186,8 @@ def facts_run(name, state, state_path):
 
 
 def older_folders(folder, number):
-    """The run's chunk folders (cNN, fNN) numbered below number."""
-    return [old for old in folder.glob("[cf][0-9]*") if old.is_dir() and old.name[1:].isdigit() and int(old.name[1:]) < number]
+    """The run's chunk folders (cNN) numbered below number."""
+    return [old for old in folder.glob("c[0-9]*") if old.is_dir() and old.name[1:].isdigit() and int(old.name[1:]) < number]
 
 
 def leftovers(name, processes):
@@ -319,9 +314,8 @@ def stalled(found):
 def memory_stop_status(last_stop_chunk, chunk):
     """The exit status of a stop for memory with the run's facts written up to chunk, its last such stop at
     last_stop_chunk (None: its first). Stopped again at the first main chunk since, the run is stuck: memory that grows
-    with the facts comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit. Main
-    chunks go by their numbers (two chunk numbers each: run), whatever focused chunks ran around them."""
-    return MEMORY_STUCK if last_stop_chunk is not None and chunk // 2 - last_stop_chunk // 2 <= 1 else MEMORY_STOP
+    with the facts comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit."""
+    return MEMORY_STUCK if last_stop_chunk is not None and chunk - last_stop_chunk <= 1 else MEMORY_STOP
 
 
 def noted(state, state_path, **changes):
@@ -392,25 +386,16 @@ def run(name):
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
-        number, focused = divmod(chunk, 2)
-        if focused and not settings.get("focus_share"):
-            chunk, number, focused = chunk + 1, number + 1, 0
-            noted_code(run_id, chunk, sha)
-        folder = f"{name}/{'f' if focused else 'c'}{number:02d}"
+        folder = f"{name}/c{chunk:02d}"
         shutil.rmtree(RUNS / folder, ignore_errors=True)  # what a crash left of this chunk
-        metrics = explore(code, settings, folder, state["generation"], chunk, run_id, settings.get("focus_share", 0) if focused else 0)
+        metrics = explore(code, settings, folder, state["generation"], chunk, run_id)
         if confirmed_wins(run_id, rows_before):
             return finish(code, name, settings, run_id)
-        if focused:
-            # Logged like a chunk: gen8 and gen9 climbed the first shaft in focused chunks nobody saw (audit, Dec 4 ~19:30).
-            print(f"[{sha}] focused chunk {number}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
-                  f"{metrics['frames'] / 1e6:.0f}M frames | pools {metrics.get('pools (tries, new places)')}", flush=True)
-            continue
         count_records = settings.get("count_records", False)
         found = len(discoveries.new_in(chunk, count_records))
         found_since_stall = [*found_since_stall[-2:], found]
         stall = stalled(found_since_stall)
-        print(f"[{sha}] chunk {number}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
+        print(f"[{sha}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames{' | stall' if stall else ''} | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')} | "
               f"pools {metrics.get('pools (tries, new places)')}", flush=True)
@@ -422,7 +407,7 @@ def run(name):
             print(f"  generation {state['generation']}", flush=True)
         if stall:
             found_since_stall = []
-        for old in older_folders(RUNS / name, number):  # the facts hold the run: older chunks' folders only keep small files
+        for old in older_folders(RUNS / name, chunk):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
             if (old / "metrics.jsonl").exists():
                 shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")

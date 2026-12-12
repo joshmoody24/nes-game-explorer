@@ -95,7 +95,7 @@ def supervised(status):
 def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is_stuck(made_up_run, monkeypatch, capsys):
     """A restart's rebuild peaked at 75-90% of the cap in its first cycle: with no earlier cycle to project from the
     run stopped "before going over", which never counted as stuck, and restarted into the same stop for ever."""
-    def chunk(code, settings, folder, generation, chunk, run_id, focus_share=0.0):
+    def chunk(code, settings, folder, generation, chunk, run_id):
         with run.connect() as connection:
             facts.append(connection, "tries", {"run": [run_id], "try": [chunk], "chunk": [chunk]})
         return {"rooms": 1, "items": 0, "frames": 0, "places": 1}
@@ -116,7 +116,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     status, state = start()
     assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 0
     status, state = start()
-    assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 2 and "STUCK" in capsys.readouterr().out
+    assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 1 and "STUCK" in capsys.readouterr().out
     assert set(state) == {"generation", "memory_stop_chunk"}
 
 
@@ -134,16 +134,12 @@ def test_a_second_stop_for_memory_at_the_first_main_chunk_after_the_last_ends_th
     assert "exit" in supervised(run.MEMORY_STUCK) and "restarting" not in supervised(run.MEMORY_STUCK)
 
 
-def test_stuck_counts_main_chunks_whatever_ran_around_them():
+def test_stuck_counts_chunks_since_the_last_stop():
     """Counted in cycles of the restarted process (at most one: stuck), a restart whose first cycle was a chain step on
-    its own and its second the chunk stopped "after two cycles": restarted for ever, a step and a chunk each time.
-    Chunks are numbered two per main chunk, the odd one its focused chunk (run.run)."""
+    its own and its second the chunk stopped "after two cycles": restarted for ever, a step and a chunk each time."""
     assert run.memory_stop_status(None, 40) == run.MEMORY_STOP  # the run's first stop for memory
-    assert run.memory_stop_status(4, 4) == run.memory_stop_status(4, 5) == run.MEMORY_STUCK  # nothing, or a focused chunk
-    assert run.memory_stop_status(4, 6) == run.MEMORY_STUCK  # stopped after a chunk: then a focused one, a chunk
-    assert run.memory_stop_status(5, 7) == run.MEMORY_STUCK  # stopped after a focused chunk: then a chunk, a focused one
-    assert run.memory_stop_status(4, 7) == run.MEMORY_STUCK  # a focused chunk, a chunk, a focused one
-    assert run.memory_stop_status(4, 8) == run.memory_stop_status(5, 8) == run.MEMORY_STOP  # two chunks
+    assert run.memory_stop_status(4, 4) == run.memory_stop_status(4, 5) == run.MEMORY_STUCK  # no chunk, or one
+    assert run.memory_stop_status(4, 6) == run.MEMORY_STOP  # two chunks
 
 
 def test_chunks_since_the_last_stop_for_memory_count_across_a_crash(started):
@@ -248,15 +244,15 @@ def test_a_record_found_again_is_no_discovery(tmp_path, monkeypatch):
 
 def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, wins_stand, monkeypatch):
     """Every place of the run was read again at each chunk (a minute and a half at gen17's 19M rows), and every row's
-    place for the win at each boundary. Reading only new rows finds what reading them all finds, also after a focused
-    chunk's rows in between."""
+    place for the win at each boundary. Reading only new rows finds what reading them all finds, also with rows of a chunk
+    between two looks."""
     import places
     world = World(facts.connect(tmp_path / "facts.sqlite"))
     monkeypatch.setattr(run, "connect", lambda: world.c)
     read = []
     monkeypatch.setattr(places, "read", lambda text, read_place=places.read: read.append(text) or read_place(text))
     kept = run.Discoveries(world.run)
-    chunks = {2: [place(1, 32), place(7, 0)], 3: [place(8, 0)],  # 3: a focused chunk's rows
+    chunks = {2: [place(1, 32), place(7, 0)], 3: [place(8, 0)],  # 3: not looked at
               4: [place(8, 16), place(9, 0)], 6: [place(9, 0), place(10, 0)], 8: [place(10, 16), repr(BEATEN)]}
     for chunk, found in chunks.items():
         rows = run.saves_rows(world.run)
@@ -265,7 +261,7 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
         if chunk % 2 == 0:
             del read[:]
             new = kept.new_in(chunk, False)
-            assert len(read) == {2: 4, 4: 3, 6: 2, 8: 2}[chunk], (chunk, read)  # the whole run at first; at 4 the focused chunk's row too
+            assert len(read) == {2: 4, 4: 3, 6: 2, 8: 2}[chunk], (chunk, read)  # the whole run at first; at 4 chunk 3's row too
             assert new == run.Discoveries(world.run).new_in(chunk, False), chunk
             assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 

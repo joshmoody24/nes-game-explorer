@@ -153,7 +153,7 @@ def test_stop_ends_a_real_supervised_run_and_leaves_nothing_of_it(tmp_path):
     for inputs in ("roms", "cache"):
         (checkout / inputs).symlink_to(repo / inputs)
     (checkout / "settings.json").write_text(json.dumps({"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.15,
-                                                        "focus_share": 0, "flags": ["--workers", "2"]}))
+                                                        "flags": ["--workers", "2"]}))
 
     def of_the_run():
         """{pid: argv} of the processes working in the checkout."""

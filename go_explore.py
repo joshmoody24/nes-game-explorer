@@ -174,9 +174,9 @@ class Archive:
         if number >= 0 and inherited is None:
             self.records_per_measure[number] += 1
         self.measure_of.append(number)
-        # A room is active when a new map place is found there; records don't count: with generic places they come every
-        # few steps everywhere, so "latest finds" was close to random and focused chunks spread over the start corridor
-        # (audit, Dec 4). A better visit to a known place isn't new.
+        # A room is active when a new map place is found there (grading looks for the furthest save in the latest active
+        # rooms); records don't count: with generic places they come every few steps everywhere. A better visit to a
+        # known place isn't new.
         if inherited is None and number < 0:
             self.activity += 1
             self.room_order.pop(room_of(place), None)
@@ -670,7 +670,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
-    parser.add_argument("--focus-share", type=float, default=0.0, help="choose only from the saves in this share of rooms by latest find, and what the chunk finds (a focused chunk, run.py; choice.held_out)")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     strengths = parser.add_mutually_exclusive_group()
     strengths.add_argument("--strength", action="store_true", help="saves strong for their place by weights learned from the run's tries get more picks (strength.py)")
@@ -953,7 +952,7 @@ def explore_chunk(explorer, args, run_dir):
     ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
                else strength.Hoarded(GAME.rich_weights) if args.strength_handmade else strength.Depth() if args.strength_depth
                else strength.Random() if args.strength_random else None)
-    choice = Choice(archive, args.workers, args.depth, args.patience, args.focus_share, args.fade_power, ranking, args.push_better, learned_value)
+    choice = Choice(archive, args.workers, args.depth, args.patience, args.fade_power, ranking, args.push_better, learned_value)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)

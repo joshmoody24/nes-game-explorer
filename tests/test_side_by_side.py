@@ -18,7 +18,7 @@ import pytest
 import facts
 
 NAME = f"test-side-by-side-{os.getpid()}"
-SETTINGS = {"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.15, "focus_share": 0, "flags": ["--workers", "2"],
+SETTINGS = {"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.15, "flags": ["--workers", "2"],
             "purpose": "kill -9 crash test"}
 
 

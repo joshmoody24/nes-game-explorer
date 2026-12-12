@@ -138,8 +138,7 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
 
 
 def scroll_place(position):
-    """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records, room order and
-    focused chunks count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
+    """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records and room order count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
 
 

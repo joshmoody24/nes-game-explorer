@@ -117,11 +117,11 @@ def test_a_value_of_zero_is_no_acquisition():
 
 def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
     import run as run_py
-    for name in ("c01", "f02", "c09"):
+    for name in ("c01", "c02", "c09"):
         (tmp_path / name).mkdir()
     (tmp_path / "metrics").mkdir()
-    assert sorted(p.name for p in run_py.older_folders(tmp_path, 5)) == ["c01", "f02"]
-    processes = {11: ["python", "-u", "go_explore.py", "gen14/c03", "--seed", "3"], 13: ["python", "-u", "go_explore.py", "gen14/f03"],
+    assert sorted(p.name for p in run_py.older_folders(tmp_path, 5)) == ["c01", "c02"]
+    processes = {11: ["python", "-u", "go_explore.py", "gen14/c03", "--seed", "3"], 13: ["python", "-u", "go_explore.py", "gen14/c04"],
                  14: ["python", "-u", "go_explore.py", "gen15/c01"], 15: ["vim", "gen14/c03"]}
     assert run_py.leftovers("gen14", processes) == [11, 13]
 

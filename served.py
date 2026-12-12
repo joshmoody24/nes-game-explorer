@@ -16,7 +16,7 @@ import time
 import traceback
 from contextlib import contextmanager
 
-ORDER_FLAGS = ("--seed", "--chunk", "--minutes", "--max-frames", "--generation", "--focus-share", "--resume")
+ORDER_FLAGS = ("--seed", "--chunk", "--minutes", "--max-frames", "--generation", "--resume")
 OWNER_POLL_SECONDS = 5
 
 

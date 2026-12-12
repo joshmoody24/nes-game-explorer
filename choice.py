@@ -13,7 +13,7 @@ import numpy as np
 
 import game
 import strength as strengths
-from places import is_record, room_of
+from places import is_record
 
 GAME = game.current()
 # Choices between recomputing the pools' weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -40,10 +40,10 @@ class Push:
 
 
 class Choice:
-    def __init__(self, archive, workers, depth=1.0, patience=200, focus_share=0.0, fade_power=0.0, strength=None, push_better=False,
+    def __init__(self, archive, workers, depth=1.0, patience=200, fade_power=0.0, strength=None, push_better=False,
                  value=None):
         """depth: the chance a worker with a push tries from it. patience: push tries that find no ground before the push
-        ends. focus_share, fade_power: see held_out and weights. strength: what ranks saves (strength.Learned
+        ends. fade_power: see weights. strength: what ranks saves (strength.Learned
         or strength.Random), or None. value: a learned value.Value that scales each save's weight, or None."""
         self.archive, self.depth, self.patience, self.fade_power, self.strength = archive, depth, patience, fade_power, strength
         self.value = value
@@ -51,7 +51,6 @@ class Choice:
         self.pushes = [None] * workers
         self.ended = []  # tries each finished push ran
         self.ends = {}  # why pushes ended -> how many
-        self.held_out = held_out(archive, focus_share)
         self.cached_pools = None  # (archive size, pools with running sums, uses)
         self.pool_results = {}  # pool -> [recent tries, recent new places], fading (see tried)
         self.tally = {}  # pool -> [tries, new places] since the chunk began: where attention went and what it found
@@ -120,9 +119,8 @@ class Choice:
         push = self.pushes[worker]
         if push is None:
             return None
-        # A place new for its item set also holds the run's older saves: a focused chunk holds those out here too.
         rows = [row for place in push.places for row in self.archive.index.get(place, [])
-                if self.archive.active[row] and self.archive.states.live(row) and not self._held_out(row)]
+                if self.archive.active[row] and self.archive.states.live(row)]
         if not rows:
             self._end(worker, "no live saves")
             return None
@@ -151,9 +149,6 @@ class Choice:
                     push.places = [p for p in push.places if p != start]
             if push.misses_left <= 0 or not push.places:
                 self._end(worker, "patience" if push.misses_left <= 0 else "death traps")
-
-    def _held_out(self, row):
-        return self.held_out is not None and row < len(self.held_out) and self.held_out[row]
 
     def _end(self, worker, why):
         self.ends[why] = self.ends.get(why, 0) + 1
@@ -189,8 +184,6 @@ class Choice:
         weights = np.zeros(len(archive.places))
         weights[live] = self.weights(live)
         alive = weights > 0
-        if self.held_out is not None:
-            alive[:len(self.held_out)] &= ~self.held_out
         record = (archive.measure_of.view() >= 0) & alive  # a record has a measure
         kinds = [("records", record), ("map", alive & ~record)] if record.any() and (alive & ~record).any() else [("all", alive)]
         pools = [(name, np.flatnonzero(mask)) for name, mask in kinds]
@@ -212,18 +205,6 @@ class Choice:
         pool alive: what pays rarely (a boss fight, in the records) may matter most."""
         rate = {n: (self.pool_results.get(n, [0, 0])[1] + 1) / (self.pool_results.get(n, [0, 0])[0] + 1) for n in names}
         return GAME.share_floor + (1 - GAME.share_floor * len(names)) * rate[name] / sum(rate.values())
-
-
-def held_out(archive, share):
-    """The focus filter: the saves a focused chunk (run.py) doesn't choose, by index (those added since are chosen). It
-    chooses only from the live saves in this share of rooms by latest find (archive.room_order), counting rooms that hold
-    live saves, and from the saves it finds. 0: none held out."""
-    if not share:
-        return None
-    held = {room_of(archive.places[i]) for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)}
-    rooms = [r for r in held if r not in archive.room_order] + [r for r in archive.room_order if r in held]  # rooms without a new place: oldest
-    focused = set(rooms[int(len(rooms) * (1 - share)):])
-    return np.array([room_of(p) not in focused for p in archive.places])
 
 
 def cumulative_of(weights):
