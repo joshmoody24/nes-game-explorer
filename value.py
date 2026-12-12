@@ -172,10 +172,14 @@ class Value:
             targets.append(new + self.discount * max(kept_values[k:k + len(slots)], default=0.0))
             k += len(slots)
         targets = np.array(targets)
+        if not targets.any():  # Tweedie trees on all-zero targets predict nan, which then poisons every later fit
+            self.last_fit = f"fit skipped: none of {len(tries)} tries found a new map place or kept a save worth anything"
+            return
         starts = np.array([start for start, _, _ in tries], np.int64)
         booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
         values = predict(booster, data, starts, width)
         mean = max(float(values.mean()), 1e-6)
+        assert np.isfinite(values).all(), f"fit {self.fits + 1} predicted non-finite values; keeping the last model"
         with self.lock:
             self.values[:] = np.nan
             self.model = (booster, width, mean)

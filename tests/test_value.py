@@ -87,6 +87,21 @@ def test_finds_outlive_the_memory_of_other_tries(monkeypatch):
     assert len(v.tries) == 5 and [e[2] for e in v.finds] == [1]
 
 
+def test_a_stretch_with_no_finds_keeps_the_prior_and_a_later_find_still_fits(monkeypatch):
+    fast(monkeypatch, 200)
+    v = Value(0.9, log=lambda _: None)
+    for row in range(50):
+        v.remember(row, np.array([row, 7], np.uint8))
+    for k in range(200):
+        v.tried(k % 50, 0, [(k + 1) % 50])
+    finish(v)
+    assert v.model is None and v.scale([0, 1]).tolist() == [1.0, 1.0]
+    for k in range(200):
+        v.tried(k % 50, int(k == 0), [(k + 1) % 50])
+    finish(v)
+    assert v.fits == 1 and np.isfinite(v.scale(list(range(50)))).all()
+
+
 def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monkeypatch):
     fast(monkeypatch, 10**9)
     monkeypatch.setattr(value, "MEMORY", 2)
