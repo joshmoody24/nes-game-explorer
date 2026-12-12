@@ -941,7 +941,8 @@ def explore_chunk(explorer, args, run_dir):
     if args.strength:
         archive.learner = archive.learner or (strength.Learner.load(args.strength_from) if args.strength_from else strength.Learner())
     if args.value is not None:
-        archive.learned_value = archive.learned_value or Value(args.value)
+        archive.learned_value = archive.learned_value or Value(
+            args.value, lambda row: bool(archive.active[row]) and archive.states.live(row))
     learned_value = archive.learned_value if args.value is not None else None
     ranking = (strength.Learned(archive.learner) if args.strength else strength.Hoarded() if args.strength_hoarded
                else strength.Hoarded(GAME.rich_weights) if args.strength_handmade else strength.Depth() if args.strength_depth

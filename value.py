@@ -5,6 +5,9 @@ raw memory, refit in the background every FIT_EVERY tries on the latest MEMORY t
 previous fit's values, so worth flows back along the saves' tree a step per fit.
 Choice scales each save's weight by its value over the mean: before the first fit every scale is 1, so the hand-made
 weights are the prior and learning only corrects them.
+Memory is kept only for live saves, and only the bytes that have ever differed from the first save's: a byte never seen
+to differ holds the first save's value in every save so far, so adding it later loses nothing (a full run keeps up to
+600K live saves; all 10 KB of each would be 6 GB).
 """
 import collections
 import threading
@@ -21,32 +24,53 @@ ROUNDS = 100
 
 
 class Value:
-    def __init__(self, discount, log=print):
-        self.discount, self.log = discount, log
-        self.memory = np.zeros((0, 0), np.uint8)  # by archive row; zeros until remembered
-        self.known = np.zeros(0, bool)
-        self.values = np.zeros(0)  # by row, nan where the current model hasn't predicted it yet
-        self.model = None  # (booster, columns, mean value)
-        self.lock = threading.Lock()  # values and model change together, from the fitting thread
-        self.tries = collections.deque(maxlen=MEMORY)  # (start row, new places, rows kept)
+    def __init__(self, discount, is_live, log=print):
+        """is_live(row): whether the archive still holds that save (its memory is dropped once it doesn't)."""
+        self.discount, self.is_live, self.log = discount, is_live, log
+        self.first = None  # the first remembered memory
+        self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
+        self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
+        self.values = np.zeros(0)  # by slot: the current model's value, nan until predicted
+        self.stamp = np.zeros(0, np.int64)  # by slot: bumped when it takes a new save, so a late fit can't mislabel it
+        self.slot_of = np.zeros(0, np.int64)  # by archive row: its slot, -1 for none
+        self.free = []
+        self.model = None  # (booster, width it was fit on, mean value)
+        self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
+        self.tries = collections.deque(maxlen=MEMORY)  # (start's bytes, new places, kept saves' bytes)
         self.since_fit = 0
         self.fitting = None
 
     def remember(self, row, memory):
-        if row >= len(self.known):
-            with self.lock:
-                self._grow(row, len(memory))
-        if not self.known[row]:
-            self.memory[row], self.known[row] = memory, True
+        if row < len(self.slot_of) and self.slot_of[row] >= 0:
+            return
+        with self.lock:
+            if self.first is None:
+                self.first = memory.copy()
+            fresh = np.setdiff1d(np.flatnonzero(memory != self.first), self.columns, assume_unique=True)
+            if len(fresh):
+                self.columns = np.append(self.columns, fresh)
+                self.data = np.hstack([self.data, np.tile(self.first[fresh], (len(self.data), 1))])
+            if row >= len(self.slot_of):
+                self.slot_of = np.append(self.slot_of, np.full(max(row + 1, 2 * len(self.slot_of), 1024) - len(self.slot_of), -1))
+            if not self.free:
+                self._grow_slots()
+            slot = self.free.pop()
+            self.data[slot], self.values[slot] = memory[self.columns], np.nan
+            self.stamp[slot] += 1
+            self.slot_of[row] = slot
 
     def tried(self, start, new_places, kept):
-        if start >= len(self.known) or not self.known[start]:
+        if not self._remembered(start):
             return
-        self.tries.append((start, new_places, tuple(row for row in kept if self.known[row])))
+        self.tries.append((self._bytes(start), new_places, [self._bytes(row) for row in kept if self._remembered(row)]))
         self.since_fit += 1
         if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
-            self.fitting = threading.Thread(target=self._fit, args=(list(self.tries), self.memory, self.model), daemon=True)
+            self._forget_retired()
+            with self.lock:
+                occupied = np.sort(self.slot_of[self.slot_of >= 0])
+                snapshot = (list(self.tries), self.data[occupied], occupied, self.stamp[occupied], self.model)
+            self.fitting = threading.Thread(target=self._fit, args=snapshot, daemon=True)
             self.fitting.start()
 
     def scale(self, rows):
@@ -55,48 +79,69 @@ class Value:
             return np.ones(len(rows))
         rows = np.asarray(rows)
         with self.lock:
-            model = self.model
-            known = rows < len(self.known)
-            known[known] &= self.known[rows[known]]
-            missing = rows[known][np.isnan(self.values[rows[known]])]
+            booster, width, mean = self.model
+            slots = np.full(len(rows), -1)
+            inside = rows < len(self.slot_of)
+            slots[inside] = self.slot_of[rows[inside]]
+            known = slots >= 0
+            missing = slots[known][np.isnan(self.values[slots[known]])]
             if len(missing):
-                self.values[missing] = predict(model, self.memory[missing])
+                self.values[missing] = booster.predict(xgboost.DMatrix(self.data[missing, :width]))
             out = np.ones(len(rows))
-            out[known] = np.maximum(self.values[rows[known]], FLOOR * model[2]) / model[2]
+            out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
             return out
 
-    def _grow(self, row, width):
-        grown = max(row + 1, 2 * len(self.known), 1024)
-        memory = np.zeros((grown, width), np.uint8)
-        if self.memory.size:
-            memory[:len(self.memory)] = self.memory
-        self.memory = memory
-        self.known = np.append(self.known, np.zeros(grown - len(self.known), bool))
-        self.values = np.append(self.values, np.full(grown - len(self.values), np.nan))
+    def _remembered(self, row):
+        return row < len(self.slot_of) and self.slot_of[row] >= 0
 
-    def _fit(self, tries, memory, previous):
-        started = time.perf_counter()
-        kept_rows = np.array(sorted({row for _, _, kept in tries for row in kept}), np.int64)
-        kept_values = predict(previous, memory[kept_rows]) if previous and len(kept_rows) else np.zeros(len(kept_rows))
-        value_of = dict(zip(kept_rows.tolist(), kept_values.tolist()))
-        targets = np.array([new + self.discount * max((value_of[row] for row in kept), default=0.0) for _, new, kept in tries])
-        x = memory[np.array([start for start, _, _ in tries])]
-        columns = np.flatnonzero(x.min(0) != x.max(0))
-        booster = xgboost.train(PARAMS, xgboost.DMatrix(x[:, columns], targets), ROUNDS)
-        rows = np.flatnonzero(self.known[:len(memory)])
-        values = predict((booster, columns, 1.0), memory[rows])
-        mean = max(float(values.mean()), 1e-6)
+    def _bytes(self, row):
+        return self.data[self.slot_of[row]].copy()
+
+    def _grow_slots(self):
+        used = len(self.stamp)
+        grown = max(2 * used, 1024)
+        data = np.zeros((grown, len(self.columns)), np.uint8)
+        data[:used] = self.data
+        self.data = data
+        self.values = np.append(self.values, np.full(grown - used, np.nan))
+        self.stamp = np.append(self.stamp, np.zeros(grown - used, np.int64))
+        self.free.extend(range(grown - 1, used - 1, -1))
+
+    def _forget_retired(self):
+        rows = np.flatnonzero(self.slot_of >= 0)
+        retired = [row for row in rows.tolist() if not self.is_live(row)]
         with self.lock:
-            fresh = np.full(len(self.values), np.nan)
-            fresh[rows] = values
-            self.values, self.model = fresh, (booster, columns, mean)
+            self.free.extend(self.slot_of[retired].tolist())
+            self.slot_of[retired] = -1
+
+    def _fit(self, tries, data, occupied, stamp, previous):
+        started = time.perf_counter()
+        width = data.shape[1]
+
+        def padded(vectors):
+            out = np.tile(self.first[self.columns[:width]], (len(vectors), 1))
+            for k, v in enumerate(vectors):
+                out[k, :len(v)] = v[:width]
+            return out
+
+        kept = padded([v for _, _, vectors in tries for v in vectors])
+        kept_values = (previous[0].predict(xgboost.DMatrix(kept[:, :previous[1]])) if previous and len(kept)
+                       else np.zeros(len(kept)))
+        targets, k = [], 0
+        for _, new, vectors in tries:
+            targets.append(new + self.discount * max(kept_values[k:k + len(vectors)], default=0.0))
+            k += len(vectors)
+        targets = np.array(targets)
+        booster = xgboost.train(PARAMS, xgboost.DMatrix(padded([v for v, _, _ in tries]), targets), ROUNDS)
+        values = booster.predict(xgboost.DMatrix(data))
+        mean = max(float(values.mean()), 1e-6) if len(values) else 1.0
+        with self.lock:
+            unchanged = self.stamp[occupied] == stamp
+            self.values[:] = np.nan
+            self.values[occupied[unchanged]] = values[unchanged]
+            self.model = (booster, width, mean)
         gain = booster.get_score(importance_type="total_gain")
-        top = [int(columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
+        top = [int(self.columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         self.log(f"value fit on {len(tries)} tries in {time.perf_counter() - started:.0f}s: mean target {targets.mean():.3f}, "
-                 f"mean value {mean:.3f}, {len(columns)} bytes, top bytes {top}")
+                 f"mean value {mean:.3f}, {width} bytes, top memory bytes {top}")
         self.fitting = None
-
-
-def predict(model, memory):
-    booster, columns, _ = model
-    return booster.predict(xgboost.DMatrix(memory[:, columns]))
