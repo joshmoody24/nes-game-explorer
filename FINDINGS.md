@@ -6287,3 +6287,23 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   so dropping the records pool didn't cost boss attention. No kills either way. Pattern (not called): L's lows kept
   falling after 10M frames in 3 of 8 seeds (to 15, 35, 40) while O's mostly stopped by 2-5M. km5 (15-min runs,
   pre-registered) tests whether that turns into a real edge.
+
+- **Audit (Dec 12, ~12:50 MST; m4race batch 2 and km5 running, core 5f5aeb1).** Top points, and what I'm doing:
+  1. Dropping the pools could bring back the record flood (records weigh records_per_measure ** 2, nothing caps
+     them now, and the value also pays for moving records). CHECKED at once, offline (scratchpad m4/recshare.py):
+     share of tries started from record saves per 10M frames, m4race batch 1-2 so far. L (one-number) starts 44-85%
+     and falls to 23-53% late; O (old) runs 31-62% throughout. No flood in 65-minute runs. Still to do: a test
+     that a synthetic junk measure can't take more than half the weight (the pools' guard, lost with them).
+  2. The clearly_moving rule is loose and self-feeding (2x the run-wide average; junk byte 1573 counts), and
+     GAME.dominance now means two things (2:1 direction lead in explorers.py, 2x the average count here). Next:
+     tighten with controls (Kraid's HP byte must count, 1573 must not); give the find rule its own constant.
+  3. m4race (6 vs 6) has ~35-40% power at a hazard ratio of 2: a non-significant result is a merge policy (Josh
+     accepted a small cost), not the finding "L not worse". Will be written up that way. O vs L also differ in ~5
+     things at once, so a loss couldn't name a cause.
+  4. Challenge: the learned value has never beaten its shuffled placebo (m1race fail; m2race V vs S p 0.58). Before
+     leaning on it further, race L against L --value-shuffled on a bench with a positive control (a broken-out run's
+     snapshot a few saves before y6), not from power-on. Also: nothing now reacts to long find-less stalls (pushes
+     and pools gone, the value is flat then, and it restarts empty on resume).
+  5. Recurring: a third bench without a positive control (m3bench); memory stops censoring value runs (O1 at 82M).
+  Acted on now: (1) offline check; no launch crashes in batch 2 (each run has its own facts file and folder).
+  km5's MARK already states its one-sided direction.
