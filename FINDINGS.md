@@ -6272,3 +6272,10 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   (its top y7 save is at energy 1 and dies on every try, see above), which fits "the wall is in the tries".
   Next: a positive-control snapshot (a broken-out run a few saves before its first y6 save) before any rerun, and look
   at energy/deaths at the y7 frontier. Focus is already removed (core db17218) at Josh's call, apart from this bench.
+
+- **What one-number's value counts as a find (Dec 12 ~11:00, offline, m2race facts; scratchpad m2/moving.py).** The
+  value now counts a new record when its measure is clearly moving (more than 2x the average measure's records, the
+  pruning rule). Replayed over V1, V6 and P1's new saves in order: 49-66% of new records would count (23-25K per run),
+  against ~220-260K new map saves, so records are about a tenth of the finds: not drowning the map. The rule is loose:
+  the busiest counted measures include likely junk (byte 1573 in the start room, 761-1905 records). Kraid's HP byte
+  would count. If m4race or km4 shows records soaking up tries, tightening this rule is the first fix.
