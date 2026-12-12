@@ -5,8 +5,9 @@ save's raw memory, refit in the background every FIT_EVERY tries on the latest M
 from the previous fit's values, so worth flows back along the saves' tree a step per fit.
 Choice scales each save's weight by its value over the mean: before the first fit every scale is 1, so the hand-made
 weights are the prior and learning only corrects them.
-Saves are keyed by their facts row, which survives compaction, so one Value lives through a run's chunks. Memory is kept
-only for saves still live at the last keep_only, and only the bytes that have ever differed from the first save's: a byte
+Saves are keyed by their facts row, which survives compaction, so one Value lives through a run's chunks. Each save's
+memory sits once in a slot, held by its row until keep_only drops it and by every remembered try and running fit that
+names it; a slot no one holds is reused. Only the bytes that have ever differed from the first save's are kept: a byte
 never seen to differ holds the first save's value in every save so far, so adding it later loses nothing (a full run
 keeps up to 600K live saves; all 10 KB of each would be 6 GB).
 """
@@ -41,13 +42,14 @@ class Value:
         self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
         self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
         self.values = np.zeros(0)  # by slot: the current model's value, nan until predicted
+        self.holds = np.zeros(0, np.int32)  # by slot: its row, remembered tries and running fits naming it; 0 = free
         self.slot_of = np.zeros(0, np.int32)  # by facts row: its slot, -1 for none (an array: choice looks up every live save)
         self.free = []
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
-        self.tries = collections.deque(maxlen=MEMORY)  # (number, start's bytes, new map places, kept saves' bytes)
-        self.finds = collections.deque(maxlen=FINDS)  # the same, for tries that found a new map place
+        self.tries = collections.deque()  # (number, start's slot, new map places, kept saves' slots), the last MEMORY
+        self.finds = collections.deque()  # the same, for the last FINDS tries that found a new map place
         self.tried_count = 0
         self.since_fit = 0
         self.fitting = None
@@ -67,7 +69,7 @@ class Value:
             if not self.free:
                 self._grow_slots()
             slot = self.free.pop()
-            self.data[slot], self.values[slot] = memory[self.columns], np.nan
+            self.data[slot], self.values[slot], self.holds[slot] = memory[self.columns], np.nan, 1
             self.slot_of[row] = slot
 
     def keep_only(self, rows):
@@ -77,23 +79,28 @@ class Value:
         keep[rows[rows < len(keep)]] = True
         with self.lock:
             dropped = np.flatnonzero((self.slot_of >= 0) & ~keep)
-            self.free.extend(self.slot_of[dropped].tolist())
+            self._release(self.slot_of[dropped])
             self.slot_of[dropped] = -1
 
     def tried(self, start, new_map_places, kept):
         if not self._has(start):
             return
-        entry = (self.tried_count, self._bytes(start), new_map_places, [self._bytes(row) for row in kept if self._has(row)])
+        entry = (self.tried_count, self.slot_of[start], new_map_places,
+                 np.array([self.slot_of[row] for row in kept if self._has(row)], np.int64))
         self.tried_count += 1
-        self.tries.append(entry)
-        if new_map_places:
-            self.finds.append(entry)
+        with self.lock:
+            self._hold(self.tries, entry, MEMORY)
+            if new_map_places:
+                self._hold(self.finds, entry, FINDS)
         self.since_fit += 1
         if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
             oldest = self.tries[0][0]
             training = [entry[1:] for entry in self.finds if entry[0] < oldest] + [entry[1:] for entry in self.tries]
-            self.fitting = threading.Thread(target=self._fit_logged, args=(training, self.model), daemon=True)
+            with self.lock:
+                held = slots_of(training)
+                np.add.at(self.holds, held, 1)
+            self.fitting = threading.Thread(target=self._fit_logged, args=(training, held, self.data, self.model), daemon=True)
             self.fitting.start()
 
     def scale(self, rows):
@@ -108,22 +115,31 @@ class Value:
             slots[inside] = self.slot_of[rows[inside]]
             known = slots >= 0
             missing = slots[known][np.isnan(self.values[slots[known]])]
-            if len(missing):
-                for k in range(0, len(missing), BATCH):
-                    self.values[missing[k:k + BATCH]] = predict(booster, self.data[missing[k:k + BATCH], :width])
+            self.values[missing] = predict(booster, self.data, missing, width)
             out = np.ones(len(rows))
             out[known] = np.maximum(self.values[slots[known]], FLOOR * mean) / mean
             return out
 
     def summary(self):
-        return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()), "bytes": len(self.columns),
-                "latest fit": self.last_fit}
+        return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()),
+                "saves held": int((self.holds > 0).sum()), "bytes": len(self.columns), "latest fit": self.last_fit}
 
     def _has(self, row):
         return row < len(self.slot_of) and self.slot_of[row] >= 0
 
     def _bytes(self, row):
         return self.data[self.slot_of[row]].copy()
+
+    def _hold(self, tries, entry, limit):
+        if len(tries) == limit:
+            self._release(slots_of([tries.popleft()[1:]]))
+        tries.append(entry)
+        np.add.at(self.holds, slots_of([entry[1:]]), 1)
+
+    def _release(self, slots):
+        np.subtract.at(self.holds, slots, 1)
+        unique = np.unique(slots)
+        self.free.extend(unique[self.holds[unique] == 0].tolist())
 
     def _grow_slots(self):
         used = len(self.values)
@@ -132,37 +148,33 @@ class Value:
         data[:used] = self.data
         self.data = data
         self.values = np.append(self.values, np.full(grown - used, np.nan))
+        self.holds = np.append(self.holds, np.zeros(grown - used, np.int32))
         self.free.extend(range(grown - 1, used - 1, -1))
 
-    def _fit_logged(self, *snapshot):
+    def _fit_logged(self, training, held, data, previous):
+        """data: the slots' memory when the fit began; the slots it reads are held, so no new save overwrites them."""
         try:
-            self._fit(*snapshot)
+            self._fit(training, data, previous)
         except Exception:
             self.log(f"value fit failed, learning goes on from the last model:\n{traceback.format_exc()}")
         finally:
+            with self.lock:
+                self._release(held)
             self.fitting = None
 
-    def _fit(self, tries, previous):
-        """Values are predicted lazily by scale, from each save's current memory, so the fit needs no copy of it."""
+    def _fit(self, tries, data, previous):
         started = time.perf_counter()
-        width = len(self.columns)
-
-        def padded(vectors):
-            out = np.tile(self.first[self.columns[:width]], (len(vectors), 1))
-            for k, v in enumerate(vectors):
-                out[k, :len(v)] = v[:width]
-            return out
-
-        kept = padded([v for _, _, vectors in tries for v in vectors])
-        kept_values = predict(previous[0], kept[:, :previous[1]]) if previous else np.zeros(len(kept))
+        width = data.shape[1]
+        kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots in tries])
+        kept_values = predict(previous[0], data, kept, previous[1]) if previous else np.zeros(len(kept))
         targets, k = [], 0
-        for _, new, vectors in tries:
-            targets.append(new + self.discount * max(kept_values[k:k + len(vectors)], default=0.0))
-            k += len(vectors)
+        for _, new, slots in tries:
+            targets.append(new + self.discount * max(kept_values[k:k + len(slots)], default=0.0))
+            k += len(slots)
         targets = np.array(targets)
-        starts = padded([v for v, _, _ in tries])
-        booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
-        values = predict(booster, starts)
+        starts = np.array([start for start, _, _ in tries], np.int64)
+        booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
+        values = predict(booster, data, starts, width)
         mean = max(float(values.mean()), 1e-6)
         with self.lock:
             self.values[:] = np.nan
@@ -177,20 +189,25 @@ class Value:
         self.log(f"value {self.last_fit}")
 
 
-def predict(booster, rows):
-    return np.concatenate([np.zeros(0, np.float32)] + [booster.predict(xgboost.DMatrix(rows[k:k + BATCH]))
-                                                        for k in range(0, len(rows), BATCH)])
+def slots_of(tries):
+    """Every slot that (start, new map places, kept slots) tries name."""
+    return np.concatenate([np.array([start for start, _, _ in tries], np.int64)] + [slots for _, _, slots in tries])
+
+
+def predict(booster, data, slots, width):
+    return np.concatenate([np.zeros(0, np.float32)] + [booster.predict(xgboost.DMatrix(data[slots[k:k + BATCH], :width]))
+                                                        for k in range(0, len(slots), BATCH)])
 
 
 class Batches(xgboost.DataIter):
-    def __init__(self, rows, labels):
-        self.rows, self.labels, self.at = rows, labels, 0
+    def __init__(self, data, slots, labels):
+        self.data, self.slots, self.labels, self.at = data, slots, labels, 0
         super().__init__()
 
     def next(self, input_data):
-        if self.at >= len(self.rows):
+        if self.at >= len(self.slots):
             return False
-        input_data(data=self.rows[self.at:self.at + BATCH], label=self.labels[self.at:self.at + BATCH])
+        input_data(data=self.data[self.slots[self.at:self.at + BATCH]], label=self.labels[self.at:self.at + BATCH])
         self.at += BATCH
         return True
 
