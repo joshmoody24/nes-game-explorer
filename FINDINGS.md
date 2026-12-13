@@ -6464,3 +6464,20 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   finds from the start behaves. -> m9race.
 - **m9race launched (Dec 13 00:14; unit /tmp/m9race MARK.txt).** Full runs from power-on, m7 settings, seeds 31-36:
   M (4d3ab33 --finds-map-only) vs N (4d3ab33 plain). PRIMARY: M reaches 40 rooms sooner, one-sided log-rank p < 0.10.
+- **Audit (Dec 13, ~00:50 MST; m8race, its autopsy, m9race running).** Top points, and what I'm doing:
+  1. m9's grader and code: checked. grade.py reads m9 files, arms M/N, PRIMARY M vs N (dry run worked, on batch 1:
+     I saw partial numbers mid-race, noted in /tmp/m9race/MARK_ADDENDUM.txt); runs log [4d3ab33] and M's command
+     carries --finds-map-only. (launched.txt shows core-I's HEAD; runs pin their code through settings.)
+  2. Pre-commit m9's reading by mechanism: done in MARK_ADDENDUM.txt (corridor share 20-60M, value scale corridor vs
+     shaft; null with unchanged corridor share = "lever not pulled"). MARK said ~00:40, really 00:14: noted there.
+  3. Confirmed in code: value._fit targets finds + 0.95 x MAX of the kept saves' predicted values; a max over many
+     noisy predictions is biased up where tries keep many saves (the corridor). Next offline (after m9): refit on
+     N22/m8s3 tries with map-only targets, max vs mean over kept, and score corridor vs shaft.
+  4. Direction challenge (for Josh): a plain per-map-room frontier term (each room's new-map-places per try, with an
+     optimism bonus; Josh's "optimism value") instead of more tuning of the byte-trained value at this wall; gate it
+     offline (does (0,11,9) get >= 10% of the weight?) and race it with the never-run flat-scale arm.
+  5. Guard: before a race, each arm must (a) move the weight share offline, (b) be able to act in a fork, (c) leave
+     the baseline 1/4-3/4 through in the pilot. m8 failed (a) for two arms and (b) for mapfinds, knowably in advance
+     (value.py's docstring says a loaded model stays for MEMORY tries). Adopted as practice; a check script later.
+  Also: m8's "mapfinds and nomomentum lean right" overstated it: n22 was at the ceiling and s3 at the floor, so the
+  lean came from s1 alone. Noise.
