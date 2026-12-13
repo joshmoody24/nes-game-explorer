@@ -6651,7 +6651,7 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   part of the game). Bigger levers: more workers per run (races use 4 of the unit's 24 threads) and the main process's
   ~36 KB per save.
 
-- **Code review (Dec 13, ~13:40 MST; a86dd4f..9ebc969 on pick-log). Fixed in 0baac1f.** (1) Confirmed bug: each chunk
+- **Code review (Dec 13, ~13:30 MST; a86dd4f..9ebc969 on pick-log). Fixed in 0baac1f.** (1) Confirmed bug: each chunk
   makes a new Choice whose weighing count starts again, while the --value-data writer lives across chunks, so later
   chunks' weighings reused earlier numbers and the judge would join tries to the wrong weighing's sample. Now the
   writer numbers weighings itself. (2) Confirmed: the logged hand terms' times chosen counted the pick itself (+1 vs
