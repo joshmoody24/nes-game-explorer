@@ -40,3 +40,17 @@ def test_map_places_and_a_clearly_moving_measures_records_are_finds():
     assert archive.finds([stuck[0]]) == 0
     assert archive.finds([noise[0], B]) == 1
     assert archive.records_per_measure[archive.measure_ids[(("room", 0, 0), 1573)]] == 1
+
+
+def test_room_share_splits_a_rooms_weight_over_its_places():
+    archive = archive_of([A, B, C, ("scroll", 1, 0, 9, 9)])  # A, B, C in room (0, 0); one place in room (1, 0)
+    live = np.arange(4)
+    plain = Choice(archive).weights(live)
+    shared = Choice(archive, room_share=True).weights(live)
+    assert np.allclose(shared, plain / [3, 3, 3, 1])
+
+
+def test_finds_map_only_drops_records():
+    archive = archive_of([A] + [("record", ("room", 1, 1), 300, v) for v in range(20, 0, -1)])
+    archive.finds_map_only = True
+    assert archive.finds([B, ("record", ("room", 1, 1), 300, 0)]) == 1

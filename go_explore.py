@@ -91,6 +91,7 @@ class Archive:
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     learned_value: Value = None  # carried across chunks (compacted); written with the facts, which a resume loads it from
+    finds_map_only: bool = False  # m8race arm (--finds-map-only)
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
@@ -232,8 +233,8 @@ class Archive:
         """What the learned value counts in places just found: new map places, and records of a clearly moving measure (a
         boss's health going down: clearly_moving). Other records don't count: junk records come every few steps
         everywhere."""
-        if not any(is_record(p) for p in places):
-            return len(places)
+        if not any(is_record(p) for p in places) or self.finds_map_only:
+            return sum(not is_record(p) for p in places)
         moving = clearly_moving(dict(enumerate(self.records_per_measure)))
         return sum(not is_record(p) or self.measure_ids[measure(p)] in moving for p in places)
 
@@ -671,6 +672,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
+    parser.add_argument("--finds-map-only", action="store_true", help="m8race arm: the learned value counts only new map places as finds, no records")
+    parser.add_argument("--measure-momentum", type=float, help="m8race arm: records ** this in choice (default the game's)")
+    parser.add_argument("--room-share", action="store_true", help="m8race arm: a room's places share one weight in choice")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -960,7 +964,9 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value)
+    choice = Choice(archive, learned_value, **({} if args.measure_momentum is None else {"momentum": args.measure_momentum}),
+                    room_share=args.room_share)
+    archive.finds_map_only = args.finds_map_only
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)

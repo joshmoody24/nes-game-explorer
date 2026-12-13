@@ -5,6 +5,7 @@ Choice reads the archive; the archive doesn't know about it.
 import numpy as np
 
 import game
+from places import room_of
 
 GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -13,9 +14,11 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, value=None):
-        """value: a learned value.Value that scales each save's weight, or None."""
-        self.archive, self.value = archive, value
+    def __init__(self, archive, value=None, momentum=GAME.measure_momentum, room_share=False):
+        """value: a learned value.Value that scales each save's weight, or None. momentum, room_share: m8race arms
+        (FINDINGS "m7 weight split"): records ** momentum; a room's places share one weight."""
+        self.archive, self.value, self.momentum, self.room_share = archive, value, momentum, room_share
+        self.room_of_group = np.zeros(0, np.int64)
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
     def pick(self, rng):
@@ -47,12 +50,28 @@ class Choice:
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         records_set = np.append(np.array(archive.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-        weights = weights * records_set[archive.measure_of.view()[rows]] ** GAME.measure_momentum
+        weights = weights * records_set[archive.measure_of.view()[rows]] ** self.momentum
+        if self.room_share:
+            rooms = self.rooms_of_groups()
+            saves_at = archive.saves_at.view()
+            places_in_room = np.bincount(rooms[: len(saves_at)][saves_at[: len(rooms)] > 0], minlength=rooms.max() + 1)
+            weights = weights / np.maximum(places_in_room[rooms[place_of]], 1)
         counts = np.append(np.array(archive.look_counts, float), 1.0)  # index -1 (no look): weight 1
         weights = weights * counts[archive.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None:
             weights = weights * self.value.scale(archive.rows.view()[rows])
         return weights
+
+    def rooms_of_groups(self):
+        """A room number for each choice group (archive.place_numbers), extended as groups are added."""
+        groups = self.archive.place_numbers
+        if len(self.room_of_group) < len(groups):
+            numbers = {}
+            rooms = np.zeros(len(groups), np.int64)
+            for group, number in groups.items():
+                rooms[number] = numbers.setdefault(room_of(group), len(numbers))
+            self.room_of_group = rooms
+        return self.room_of_group
 
 
 def cumulative_of(weights):
