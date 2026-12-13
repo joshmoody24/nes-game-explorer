@@ -6584,3 +6584,17 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   offline gain (AUC 0.73 -> 0.78) didn't become faster exploration in C. Caveats: C and O ran with the blank kept-save
   context bug (fixed in kept-context 0290a68) and C ran ~25% slower (fixed in ef31af8), so C isn't a clean test of the
   value with hand terms. -> --value-only parked (ACK). --value-context not merged.
+- **Pick-odds log built, and an offline judge of whole choice rules (Dec 13 ~10:10; pick-log 9ebc969; scratchpad
+  judge.py).** --value-data now also logs each pick's odds (from choice's cumulative weights, O(1) per pick) and, per
+  weighing, a uniform sample of 64 live saves with their odds, hand terms and memory. A rule's odds for any save are
+  estimated as its weight / (live x its mean weight over the sample); its map finds per try as sum(finds x r) / sum(r),
+  r = new odds / logged odds, with the effective number of tries as a warning. 6-min smoke run clean; live x mean
+  sample odds = 0.98 (should be 1). On the smoke data, dropping the place share scores 0.017 finds per try vs 0.050
+  logged, the m10 arm O failure, but on only ~53 effective tries. Still one step: it judges which saves get tried, not
+  how the archive grows from them. Next: rules with the learned value refit forward in time.
+- **m11race launched (Dec 13 ~10:20; unit /tmp/m11race MARK.txt, MARK_ADDENDUM.txt).** Josh's choice after m10: keep
+  "divide by saves at the place" as the one rule outside the value; the value with the other hand terms as inputs
+  replaces the rest (kept-context ddc0601 --value-context --value-only). Pilot gate passed (thinkpad, seed 61, 30 min):
+  corridor share at 20-60M P 16% vs N 55% (m10's O was 88-98%), rooms 70 vs 45. Race: N vs P, seeds 71-78, 65 min,
+  primary one-sided log-rank p < 0.10; seeds 71-76 on the unit 4 at a time, 77-78 on the thinkpad; both arms log
+  pick odds (9ebc969), so the race doubles as data for the judge. Grade ~13:45.
