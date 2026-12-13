@@ -252,3 +252,6 @@ move to the bottom with the date.
   value-context and kept-context (which also has two fixes: kept saves' context, and a per-pick slowdown). Core is
   unchanged. "Move the hand terms into the value" isn't dropped, but the value can't replace "divide by saves at the
   place" as it is: it scores a try, not a place.
+- **Dec 13: m11race, the learned value alone (--value-context --value-only, place share kept) not shown sooner than
+  the hand formula (p 0.123; 8/8 vs 6/8 out of the first shaft).** Not merged; flags stay temporary. Both arms go
+  into the 3-hour depth shake-down instead of another first-shaft race.

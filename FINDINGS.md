@@ -6662,3 +6662,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   within the part order; subtract the pick from times chosen). Suspected, not acted on: a reused weighing's odds ignore
   saves retired since (small); the uniform sample and live count skip weight-0 saves (matters for rules that weigh
   them); cached value predictions keep the context from first scoring until the next fit.
+
+- **m11race graded: the value alone (with the place share) is not shown (Dec 13 ~13:45; unit /tmp/m11race MARK.txt,
+  grade.txt; code 9ebc969).** Frames to the 40th map room, 8 seeds per arm (71-76 unit, 77-78 thinkpad, both arms
+  each). N reached 6 of 8: 31, 39, 44, 64, 71, 130M; N76 (17 rooms) and N77 (19) never left the shaft. P (--value-context
+  --value-only) reached 8 of 8: 37, 38, 49, 51, 53, 74, 83, 112M. PRIMARY P sooner: one-sided p 0.123 (bar 0.10): not
+  shown. SECONDARY censored at 125M: 8 vs 5, p 0.123. Corridor share at 20-60M: P 25-65%, N 17-79%; the pilot's 16%
+  was one seed. Reading: P never stuck but its fast runs were not faster than N's; rooms at the end similar (P 71-110,
+  N 85-110 without the stuck two). Per the audit, a first-shaft race can't say which goes deeper. --value-only and
+  --value-context stay temporary (ACK); next is the shake-down: both arms run 3 h to measure depth.
