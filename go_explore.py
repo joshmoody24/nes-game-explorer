@@ -992,7 +992,7 @@ def explore_chunk(explorer, args, run_dir):
         if choice.chosen_context is not None:
             contexts[number] = choice.chosen_context
         if data:
-            data.choose(number, archive, index)
+            data.choose(number, archive, index, choice, learned_value)
         start_paths[worker_index].append((archive.paths[index], index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)

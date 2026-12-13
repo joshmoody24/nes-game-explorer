@@ -20,6 +20,8 @@ class Choice:
         reach it only as its context."""
         self.archive, self.value, self.value_only = archive, value, value_only
         self.chosen_context = None  # the last pick's context, with a value that reads one
+        self.chosen_odds = None  # the chance the last pick had of being drawn
+        self.weighed = 0  # times the weights were recomputed: picks with the same count were drawn from the same odds
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
     def pick(self, rng):
@@ -31,11 +33,14 @@ class Choice:
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
-        index = int(rows[cumulative.searchsorted(rng.random(), side="right")])
+            self.weighed += 1
+        position = int(cumulative.searchsorted(rng.random(), side="right"))
+        index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
             self.cached = None
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
+        self.chosen_odds = float(cumulative[position] - (cumulative[position - 1] if position else 0.0))
         if self.value is not None and self.value.context_size:
             self.chosen_context = self.context([index])[0]  # as weights() saw it, for the value to learn from
             self.value.stale(self.archive.rows[index])
@@ -74,6 +79,12 @@ class Choice:
         return np.column_stack([archive.times_chosen.view()[rows], archive.saves_at.view()[archive.place_of.view()[rows]],
                                 entries(archive.look_counts, looks), entries(archive.records_per_measure, measures),
                                 measures >= 0]).astype(np.float32)
+
+
+    def live_odds(self):
+        """The live saves the last pick was drawn from (archive indices), and each one's chance of being drawn."""
+        _, rows, cumulative, _ = self.cached
+        return rows, np.diff(cumulative, prepend=0.0)
 
 
 def entries(values, index):
