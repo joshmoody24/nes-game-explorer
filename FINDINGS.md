@@ -6598,3 +6598,30 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   corridor share at 20-60M P 16% vs N 55% (m10's O was 88-98%), rooms 70 vs 45. Race: N vs P, seeds 71-78, 65 min,
   primary one-sided log-rank p < 0.10; seeds 71-76 on the unit 4 at a time, 77-78 on the thinkpad; both arms log
   pick odds (9ebc969), so the race doubles as data for the judge. Grade ~13:45.
+
+- **Kit detection from byte change rates, offline (Dec 13 ~12:10; scratchpad slowbytes.py, openbytes.py on unit
+  /tmp/m11race/vd m11N71, m11P72; Metroid's item bytes used only to grade).** Josh: a save's kit should be detected or
+  learned, not hand-coded, on a spectrum from rare discrete changes to frequent ones. (1) Change rate from a try's start
+  to its kept saves alone: the kit bytes rank 32-86 of 3,288; ~80 bytes that blip and snap back are rarer. (2) "Rare
+  and lasting" (share of saves off the commonest value / change rate): energy tanks #1 in both runs, missile capacity
+  #3 / #26, items #31 / #10; the pickup log (4230-4236) and door/object bytes sit among them. (3) "Opens new rooms":
+  across the run it is confounded with progress (items x3.3, but a door byte x2.6, low energy x1.7); within the same
+  start room it is too thin on 1-hour logs (71-118 rooms, 1-3 pickups): N71's top two are missile capacity and tanks,
+  P72 shows nothing. Not validated; needs long-run logs with real pickups (audit: report recall at top 50 there).
+
+- **Speed and memory, rough (Dec 13 ~12:45).** Raw emulator on one laptop core: 43.6K frames/s run only, 40.3K with
+  save + memory() every step; a state is 21 KB. Race workers ~10K frames/s each (m10 N ~40K with 4 workers), so ~3/4 of
+  a worker's time is our per-step code; workers not profiled since the reorganization. Main process 4.8 GB at 134K
+  saves (~36 KB a save). Next: py-spy a worker.
+
+- **Audit (Dec 13, ~13:00 MST; m11race running, kit and button probes).** (1) The 40-room metric can't show the
+  regression Josh worries about (gen16-19: ~231 rooms, bombs, Long Beam, Ice Beam, Kraid's room; never re-tested on
+  current code): run current core 2-3 h at gen19-like settings and compare rooms/items per hour; if far behind, bisect
+  the Dec 10-12 removals (depth pushes were cut with no depth test). -> Agreed: this is the shake-down before the long
+  run, after m11. (2) m11 alone shouldn't decide a merge: one pilot seed, P differs from N in several ways, corridor
+  share only shows leaving the start; print the secondary and rooms at 60M, then wall benches before merging. Checked:
+  thinkpad seeds 77-78 ran both arms. -> Acting. (3) Validate the judge on m11: reweight N's logs to P's rule and P's to
+  N's; if they disagree it can't be trusted. -> Next offline step. (4) Kit detection is weaker than it reads (above).
+  (5) Button learning: "fire right" may be a state-free habit. -> Done: added a control arm (fire right 70%, else
+  random) to the Kraid button test. Also: print frames/s per worker in race headers and flag a drop below 70% of the
+  last baseline (-> with the worker profile).
