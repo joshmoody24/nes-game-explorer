@@ -44,10 +44,12 @@ BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took
 
 
 class Value:
-    def __init__(self, discount=DISCOUNT, log=print, shuffled=False):
+    def __init__(self, discount=DISCOUNT, log=print, shuffled=False, context_size=0):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
-        shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values."""
-        self.discount, self.log, self.shuffled = discount, log, shuffled
+        shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values.
+        context_size: numbers choice knows about a save when it chooses it (Choice.context: times chosen, saves sharing its
+        place, ...), read beside its memory; 0 for memory alone. A kept save's context is unknown when it is kept (nan)."""
+        self.discount, self.log, self.shuffled, self.context_size = discount, log, shuffled, context_size
         self.last_fit = None  # what the latest fit reported
         self.first = None  # the first remembered memory
         self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
@@ -60,7 +62,7 @@ class Value:
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
-        self.tries = collections.deque()  # (start's slot, finds, kept saves' slots), the last MEMORY
+        self.tries = collections.deque()  # (start's slot, finds, kept saves' slots, start's context), the last MEMORY
         self.past = []  # the same, a uniform sample of PAST of the tries that left tries
         self.left = 0  # tries that left tries
         self.rng = np.random.default_rng(0)
@@ -77,13 +79,13 @@ class Value:
             booster, width, mean = self.model
             out = io.BytesIO()
             np.savez(out, booster=np.frombuffer(booster.save_raw("ubj"), np.uint8), width=width, mean=mean, fits=self.fits,
-                     columns=self.columns, first=self.first)
+                     columns=self.columns, first=self.first, context_size=self.context_size)
             return out.getvalue()
 
     @classmethod
     def from_bytes(cls, blob, **options):
         saved = np.load(io.BytesIO(blob))
-        value = cls(**options)
+        value = cls(**options, context_size=int(saved["context_size"]) if "context_size" in saved else 0)
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
         value.model = (booster, int(saved["width"]), float(saved["mean"]))
@@ -121,10 +123,12 @@ class Value:
             self._release(self.slot_of[dropped])
             self.slot_of[dropped] = -1
 
-    def tried(self, start, finds, kept):
+    def tried(self, start, finds, kept, context=None):
+        """context: the start's Choice.context when it was chosen (with context_size)."""
         if not self.knows(start):
             return
-        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64))
+        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64),
+                 np.asarray(context if context is not None else np.full(self.context_size, np.nan), np.float32))
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.holds, slots_of([entry]), 1)
@@ -141,9 +145,10 @@ class Value:
             self.fitting = threading.Thread(target=self._fit_logged, args=(training, held, self.data, self.model), daemon=True)
             self.fitting.start()
 
-    def scale(self, rows):
+    def scale(self, rows, context=None):
         """Each save's value over the mean, floored and softened, by facts row. Saves not remembered get the median of the
-        rest, so they aren't favored; all get 1 before a fit."""
+        rest, so they aren't favored; all get 1 before a fit. context: the rows' Choice.context (with context_size); a
+        save's value is kept until its context changes (stale) or the next fit."""
         if self.model is None:
             return np.ones(len(rows))
         with self.lock:
@@ -153,8 +158,9 @@ class Value:
             inside = rows < len(self.slot_of)
             slots[inside] = self.slot_of[rows[inside]]
             known = slots >= 0
-            missing = slots[known][np.isnan(self.values[slots[known]])]
-            self.values[missing] = predict(booster, self.data, missing, width)
+            unscored = np.flatnonzero(known)[np.isnan(self.values[slots[known]])]
+            self.values[slots[unscored]] = predict(booster, self.data, slots[unscored], width,
+                                                   None if context is None else np.asarray(context, np.float32)[unscored], self.context_size)
             out = np.ones(len(rows))
             out[known] = (np.maximum(self.values[slots[known]], FLOOR * mean) / mean) ** SOFTEN
             if self.shuffled:
@@ -162,6 +168,11 @@ class Value:
             if known.any():
                 out[~known] = np.median(out[known])
             return out
+
+    def stale(self, row):
+        """Row's context changed (choice chose it): score it again when next asked."""
+        if self.knows(row):
+            self.values[self.slot_of[row]] = np.nan
 
     def summary(self):
         return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()),
@@ -215,19 +226,21 @@ class Value:
     def _fit(self, tries, data, previous):
         started = time.perf_counter()
         width = data.shape[1]
-        kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots in tries])
-        kept_values = predict(previous[0], data, kept, previous[1]) if previous else np.zeros(len(kept))
+        kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots, _ in tries])
+        kept_values = predict(previous[0], data, kept, previous[1], None, self.context_size) if previous else np.zeros(len(kept))
         targets, k = [], 0
-        for _, new, slots in tries:
+        for _, new, slots, _ in tries:
             targets.append(new + self.discount * max(kept_values[k:k + len(slots)], default=0.0))
             k += len(slots)
         targets = np.array(targets)
         if not targets.any():  # Tweedie trees on all-zero targets predict nan, which then poisons every later fit
             self.last_fit = f"fit skipped: none of {len(tries)} tries found anything or kept a save worth anything"
             return
-        starts = np.array([start for start, _, _ in tries], np.int64)
-        booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
-        values = predict(booster, data, starts, width)
+        starts = np.array([start for start, *_ in tries], np.int64)
+        context = np.array([c for *_, c in tries], np.float32).reshape(len(tries), self.context_size)
+        booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets, context if self.context_size else None),
+                                                                max_bin=PARAMS["max_bin"]), ROUNDS)
+        values = predict(booster, data, starts, width, context if self.context_size else None, self.context_size)
         mean = max(float(values.mean()), 1e-6)
         assert np.isfinite(values).all(), f"fit {self.fits + 1} predicted non-finite values; keeping the last model"
         with self.lock:
@@ -235,33 +248,46 @@ class Value:
             self.model = (booster, width, mean)
             self.fits += 1
         gain = booster.get_score(importance_type="total_gain")
-        top = [int(self.columns[int(name[1:])]) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
+        names = [str(int(c)) for c in self.columns[:width]] + [f"context {k}" for k in range(self.context_size)]
+        top = [names[int(name[1:])] for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         spread = np.percentile(values, [10, 50, 90]) / mean
-        self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, _ in tries)} found something) in {time.perf_counter() - started:.0f}s: mean target "
+        self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, *_ in tries)} found something) in {time.perf_counter() - started:.0f}s: mean target "
                  f"{targets.mean():.3f}, mean value {mean:.3f}, tried saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
                  f"{width} bytes, top memory bytes {top}")
         self.log(f"value {self.last_fit}")
 
 
 def slots_of(tries):
-    """Every slot that (start, finds, kept slots) tries name."""
-    return np.concatenate([np.array([start for start, _, _ in tries], np.int64)] + [slots for _, _, slots in tries])
+    """Every slot that (start, finds, kept slots, context) tries name."""
+    return np.concatenate([np.array([start for start, *_ in tries], np.int64)] + [slots for _, _, slots, _ in tries])
 
 
-def predict(booster, data, slots, width):
-    return np.concatenate([np.zeros(0, np.float32)] + [booster.predict(xgboost.DMatrix(data[slots[k:k + BATCH], :width]))
-                                                        for k in range(0, len(slots), BATCH)])
+def features(data, slots, width, context, context_size):
+    """What the trees read: the slots' memory bytes, then their context (nan where unknown)."""
+    memory = data[slots, :width]
+    if not context_size:
+        return memory
+    return np.hstack([memory.astype(np.float32), context if context is not None else np.full((len(slots), context_size), np.nan, np.float32)])
+
+
+def predict(booster, data, slots, width, context=None, context_size=0):
+    return np.concatenate([np.zeros(0, np.float32)] + [
+        booster.predict(xgboost.DMatrix(features(data, slots[k:k + BATCH], width, None if context is None else context[k:k + BATCH], context_size)))
+        for k in range(0, len(slots), BATCH)])
 
 
 class Batches(xgboost.DataIter):
-    def __init__(self, data, slots, labels):
-        self.data, self.slots, self.labels, self.at = data, slots, labels, 0
+    def __init__(self, data, slots, labels, context=None):
+        self.data, self.slots, self.labels, self.context, self.at = data, slots, labels, context, 0
         super().__init__()
 
     def next(self, input_data):
         if self.at >= len(self.slots):
             return False
-        input_data(data=self.data[self.slots[self.at:self.at + BATCH]], label=self.labels[self.at:self.at + BATCH])
+        part = slice(self.at, self.at + BATCH)
+        context_size = 0 if self.context is None else self.context.shape[1]
+        input_data(data=features(self.data, self.slots[part], self.data.shape[1], None if self.context is None else self.context[part], context_size),
+                   label=self.labels[part])
         self.at += BATCH
         return True
 

@@ -21,7 +21,7 @@ import hashlib
 
 import facts
 import served
-from choice import Choice
+from choice import CONTEXT_SIZE, Choice
 from value import Value
 from journal import Journal
 from routes import ROOT, Routes
@@ -671,6 +671,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
+    parser.add_argument("--value-context", action="store_true", help="temporary (value-context race): the learned value also reads choice's context of a save (Choice.context)")
+    parser.add_argument("--value-only", action="store_true", help="temporary (value-context race): once the value has a model, it alone weighs saves")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -949,7 +951,7 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play |= facts.outside_pickups(connection, run) or set()
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    archive.learned_value = archive.learned_value or Value()
+    archive.learned_value = archive.learned_value or Value(context_size=CONTEXT_SIZE if args.value_context else 0)
     learned_value = archive.learned_value
     learned_value.shuffled = args.value_shuffled
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
@@ -960,7 +962,8 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value)
+    choice = Choice(archive, learned_value, value_only=args.value_only)
+    contexts = {}  # try number -> its start's context when chosen (a value that reads one)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -979,7 +982,10 @@ def explore_chunk(explorer, args, run_dir):
 
     def assign(worker_index):
         index = choice.pick(rng)
-        start_paths[worker_index].append((archive.paths[index], index, journal.choose(), frames))
+        number = journal.choose()
+        if choice.chosen_context is not None:
+            contexts[number] = choice.chosen_context
+        start_paths[worker_index].append((archive.paths[index], index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
@@ -1060,7 +1066,7 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
-                learned_value.tried(archive.rows[segment.start], archive.finds(new_places), kept_rows)
+                learned_value.tried(archive.rows[segment.start], archive.finds(new_places), kept_rows, contexts.pop(number, None))
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:

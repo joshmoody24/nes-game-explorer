@@ -40,3 +40,21 @@ def test_map_places_and_a_clearly_moving_measures_records_are_finds():
     assert archive.finds([stuck[0]]) == 0
     assert archive.finds([noise[0], B]) == 1
     assert archive.records_per_measure[archive.measure_ids[(("room", 0, 0), 1573)]] == 1
+
+
+def test_context_is_what_choice_knows_besides_memory():
+    archive = archive_of([A, B, ("record", ("room", 1, 1), 300, 5)])
+    archive.times_chosen[0] = 4
+    context = Choice(archive).context([0, 2])
+    assert context.tolist()[0][:2] == [4, 1] and context[0][4] == 0
+    assert context[1][3] == 1 and context[1][4] == 1  # a record: its measure has set 1 record
+
+
+def test_value_only_weighs_saves_by_the_value_alone_once_it_has_a_model():
+    class Fixed:
+        context_size, model = 0, "a model"
+        def scale(self, rows, context=None):
+            return np.arange(1, len(rows) + 1, dtype=float)
+    archive = archive_of([A, B, C])
+    archive.times_chosen[0] = 99
+    assert Choice(archive, Fixed(), value_only=True).weights(np.arange(3)).tolist() == [1, 2, 3]

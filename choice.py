@@ -10,12 +10,15 @@ GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
 # as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
+CONTEXT_SIZE = 5  # Choice.context's columns
 
 
 class Choice:
-    def __init__(self, archive, value=None):
-        """value: a learned value.Value that scales each save's weight, or None."""
-        self.archive, self.value = archive, value
+    def __init__(self, archive, value=None, value_only=False):
+        """value: a learned value.Value that scales each save's weight, or None. value_only (temporary, value-context race):
+        once the value has a model, a save's weight is its scale alone; the hand terms reach it only as its context."""
+        self.archive, self.value, self.value_only = archive, value, value_only
+        self.chosen_context = None  # the last pick's context, with a value that reads one
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
     def pick(self, rng):
@@ -32,6 +35,9 @@ class Choice:
             self.cached = None
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
+        if self.value is not None and self.value.context_size:
+            self.chosen_context = self.context([index])[0]  # as weights() saw it, for the value to learn from
+            self.value.stale(self.archive.rows[index])
         self.archive.times_chosen[index] += 1
         return index
 
@@ -51,8 +57,22 @@ class Choice:
         counts = np.append(np.array(archive.look_counts, float), 1.0)  # index -1 (no look): weight 1
         weights = weights * counts[archive.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None:
-            weights = weights * self.value.scale(archive.rows.view()[rows])
+            scale = self.value.scale(archive.rows.view()[rows], self.context(rows) if self.value.context_size else None)
+            weights = scale if self.value_only and self.value.model is not None else weights * scale
         return weights
+
+    def context(self, rows):
+        """What choice knows about saves rows besides their memory, for the value to read (value.Value context_size =
+        CONTEXT_SIZE): times chosen, saves sharing the place, saves sharing the look, records the measure has set
+        (0: not a record), and whether it is a record."""
+        archive = self.archive
+        rows = np.asarray(rows, np.int64)
+        measures = archive.measure_of.view()[rows]
+        looks = archive.look_of.view()[rows]
+        records = np.append(np.array(archive.records_per_measure, float), 0.0)
+        counts = np.append(np.array(archive.look_counts, float), 0.0)
+        return np.column_stack([archive.times_chosen.view()[rows], archive.saves_at.view()[archive.place_of.view()[rows]],
+                                counts[looks], records[measures], measures >= 0]).astype(np.float32)
 
 
 def cumulative_of(weights):

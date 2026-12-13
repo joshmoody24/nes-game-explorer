@@ -177,3 +177,24 @@ def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_i
 def test_no_model_nothing_to_save():
     assert Value(0.9).to_bytes() is None
 
+
+
+def test_a_value_with_context_tells_apart_saves_with_the_same_memory(monkeypatch):
+    fast(monkeypatch, 400)
+    v = Value(0.9, log=lambda _: None, context_size=2)
+    for row in range(2):
+        v.remember(row, np.array([5, 7, 7], np.uint8))  # the same memory
+    v.remember(2, np.array([6, 7, 7], np.uint8))
+    fresh, worn = np.array([0, 1], np.float32), np.array([50, 1], np.float32)  # chosen 0 times vs 50 times
+    for k in range(800):
+        if k % 2:
+            v.tried(0, 1, [], fresh)  # tries from a fresh save find something
+        else:
+            v.tried(1, 0, [], worn)
+    finish(v)
+    scale = v.scale([0, 1], np.stack([fresh, worn]))
+    assert scale[0] > scale[1]
+    v.stale(0)
+    assert np.isnan(v.values[v.slot_of[0]])
+    loaded = Value.from_bytes(v.to_bytes(), log=lambda _: None)
+    assert loaded.context_size == 2
