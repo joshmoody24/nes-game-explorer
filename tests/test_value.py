@@ -198,3 +198,25 @@ def test_a_value_with_context_tells_apart_saves_with_the_same_memory(monkeypatch
     assert np.isnan(v.values[v.slot_of[0]])
     loaded = Value.from_bytes(v.to_bytes(), log=lambda _: None)
     assert loaded.context_size == 2
+
+
+def test_a_kept_save_is_valued_with_its_context_when_kept(monkeypatch):
+    """Two starts keep saves with the same memory, one fresh and one worn: only their context says which is worth more."""
+    fast(monkeypatch, 400)
+    v = Value(0.9, log=lambda _: None, context_size=2)
+    same = np.array([5, 7, 7], np.uint8)
+    for row in range(2):
+        v.remember(row, same)
+    for row in (2, 3):
+        v.remember(row, np.array([6, 7, 7], np.uint8))
+    fresh, worn = np.array([0, 1], np.float32), np.array([50, 1], np.float32)
+    keeps_fresh, keeps_worn = np.array([1, 0], np.float32), np.array([2, 0], np.float32)
+    for k in range(1600):
+        kept = 10 + k
+        v.remember(kept, same)
+        tries = [(0, 1, [], fresh, None), (1, 0, [], worn, None),  # what a fresh vs a worn save with this memory finds
+                 (2, 0, [kept], keeps_fresh, [fresh]), (3, 0, [kept], keeps_worn, [worn])]
+        v.tried(*tries[k % 4])
+        finish(v)  # the kept saves' worth comes from the previous fit, so each must happen
+    scale = v.scale([2, 3], np.stack([keeps_fresh, keeps_worn]))
+    assert scale[0] > 2 * scale[1]

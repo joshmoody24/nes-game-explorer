@@ -1024,7 +1024,7 @@ def explore_chunk(explorer, args, run_dir):
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
-                kept_rows = []
+                kept_indices = []  # every save this try kept, for the learned value
                 if parent_memory is not None:
                     learned_value.remember(archive.rows[segment.start], parent_memory)
                 for place, (state, length, held, position, look) in segment.found.items():
@@ -1042,8 +1042,8 @@ def explore_chunk(explorer, args, run_dir):
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
-                        kept_rows.append(archive.rows[len(archive.places) - 1])
-                        learned_value.remember(kept_rows[-1], memory)
+                        kept_indices.append(len(archive.places) - 1)
+                        learned_value.remember(archive.rows[kept_indices[-1]], memory)
                         if start_path is not None:
                             kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
                         why = "the game is beaten" if place == BEATEN else grader.saw(memory, position, frames)
@@ -1066,7 +1066,8 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
-                learned_value.tried(archive.rows[segment.start], archive.finds(new_places), kept_rows, contexts.pop(number, None))
+                learned_value.tried(archive.rows[segment.start], archive.finds(new_places), [archive.rows[i] for i in kept_indices],
+                                    contexts.pop(number, None), choice.context(kept_indices) if learned_value.context_size else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:

@@ -48,7 +48,7 @@ class Value:
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
         shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values.
         context_size: numbers choice knows about a save when it chooses it (Choice.context: times chosen, saves sharing its
-        place, ...), read beside its memory; 0 for memory alone. A kept save's context is unknown when it is kept (nan)."""
+        place, ...), read beside its memory; 0 for memory alone."""
         self.discount, self.log, self.shuffled, self.context_size = discount, log, shuffled, context_size
         self.last_fit = None  # what the latest fit reported
         self.first = None  # the first remembered memory
@@ -62,7 +62,7 @@ class Value:
         self.model = None  # (booster, width it was fit on, mean value)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
-        self.tries = collections.deque()  # (start's slot, finds, kept saves' slots, start's context), the last MEMORY
+        self.tries = collections.deque()  # (start's slot, finds, kept saves' slots, start's context, kept saves' context), the last MEMORY
         self.past = []  # the same, a uniform sample of PAST of the tries that left tries
         self.left = 0  # tries that left tries
         self.rng = np.random.default_rng(0)
@@ -123,12 +123,16 @@ class Value:
             self._release(self.slot_of[dropped])
             self.slot_of[dropped] = -1
 
-    def tried(self, start, finds, kept, context=None):
-        """context: the start's Choice.context when it was chosen (with context_size)."""
+    def tried(self, start, finds, kept, context=None, kept_context=None):
+        """context: the start's Choice.context when it was chosen; kept_context: the kept saves' Choice.context when kept,
+        a row each (with context_size)."""
         if not self.knows(start):
             return
-        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64),
-                 np.asarray(context if context is not None else np.full(self.context_size, np.nan), np.float32))
+        known = [k for k, row in enumerate(kept) if self.knows(row)]
+        context = np.full(self.context_size, np.nan) if context is None else context
+        kept_context = np.full((len(kept), self.context_size), np.nan) if kept_context is None else kept_context
+        entry = (self.slot_of[start], finds, np.array([self.slot_of[kept[k]] for k in known], np.int64),
+                 np.asarray(context, np.float32), np.asarray(kept_context, np.float32).reshape(len(kept), self.context_size)[known])
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.holds, slots_of([entry]), 1)
@@ -226,10 +230,12 @@ class Value:
     def _fit(self, tries, data, previous):
         started = time.perf_counter()
         width = data.shape[1]
-        kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots, _ in tries])
-        kept_values = predict(previous[0], data, kept, previous[1], None, self.context_size) if previous else np.zeros(len(kept))
+        kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots, *_ in tries])
+        kept_context = np.concatenate([np.zeros((0, self.context_size), np.float32)] + [c for *_, c in tries])
+        kept_values = (predict(previous[0], data, kept, previous[1], kept_context if self.context_size else None, self.context_size)
+                       if previous else np.zeros(len(kept)))
         targets, k = [], 0
-        for _, new, slots, _ in tries:
+        for _, new, slots, *_ in tries:
             targets.append(new + self.discount * max(kept_values[k:k + len(slots)], default=0.0))
             k += len(slots)
         targets = np.array(targets)
@@ -237,7 +243,7 @@ class Value:
             self.last_fit = f"fit skipped: none of {len(tries)} tries found anything or kept a save worth anything"
             return
         starts = np.array([start for start, *_ in tries], np.int64)
-        context = np.array([c for *_, c in tries], np.float32).reshape(len(tries), self.context_size)
+        context = np.array([c for *_, c, _ in tries], np.float32).reshape(len(tries), self.context_size)
         booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets, context if self.context_size else None),
                                                                 max_bin=PARAMS["max_bin"]), ROUNDS)
         values = predict(booster, data, starts, width, context if self.context_size else None, self.context_size)
@@ -258,8 +264,8 @@ class Value:
 
 
 def slots_of(tries):
-    """Every slot that (start, finds, kept slots, context) tries name."""
-    return np.concatenate([np.array([start for start, *_ in tries], np.int64)] + [slots for _, _, slots, _ in tries])
+    """Every slot that (start, finds, kept slots, context, kept context) tries name."""
+    return np.concatenate([np.array([start for start, *_ in tries], np.int64)] + [slots for _, _, slots, *_ in tries])
 
 
 def features(data, slots, width, context, context_size):
