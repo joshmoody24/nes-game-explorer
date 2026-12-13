@@ -6532,3 +6532,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   weighs saves). refcheck unchanged, 150 tests pass, 5-min smoke fits 11 times with context among the top inputs.
 - **m10race launched (Dec 13 ~04:35, starts when vd51-53 end ~04:45; unit /tmp/m10race MARK.txt).** 8 seeds x 3 arms
   from power-on: N plain, C --value-context, O --value-context --value-only. PRIMARY C vs N and O vs N, Holm at 0.10.
+- **Value training data, full runs offline (Dec 13 ~06:10; thinkpad /tmp/vdd, vd51-53 complete: 2.14M tries, 21
+  windows).** Same test as above on full data. Top-10% share of the tries that found a new map place, and AUC:
+    hand formula alone: 16%, AUC 0.59
+    value on memory (today), kept max: 36%, AUC 0.73
+    value on memory + hand terms, kept max: 44%, 0.78; kept mean: 41%, 0.78; no kept term: 41%, 0.78
+  Hand terms as inputs win in each run alone (AUC vd51 0.75->0.78, vd52 0.74->0.79, vd53 0.70->0.76). The kept term
+  doesn't change the next-try score, as expected: this test only scores the next try, so it can't tell whether the
+  kept (future) term helps. Speed note for m10race: arm C (value-context x hand formula) runs ~30K fps vs ~40K for N
+  and O at batch 1; frames-to-40-rooms corrects for speed, but the 65-min cap gives C ~27% fewer frames before
+  censoring. Cause not yet known (O runs the same value code at full speed).
