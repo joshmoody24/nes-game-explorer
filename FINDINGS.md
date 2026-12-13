@@ -6639,3 +6639,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   resample). Reading: ~1,000 positives and a "hit soon" label mostly learn where Samus is, not what to press; the
   15x was the pool's states. Not a test of the idea at scale: needs far more hits (the explorer's own records give
   them), and a label that compares actions in the same state.
+
+- **Worker profile (Dec 13 ~13:30; laptop, worktree 9ebc969, power-on, 4 workers, one 10-min chunk, py-spy 50 Hz raw;
+  scratchpad profW.txt, profworkers.py).** 72,962 tries, 19.5M frames: ~8-9K frames/s per worker. Worker time:
+  Emulator.run 54% (48% the try's own step, explorers.py:544; probes and beaten checks under 2%), our per-step Python
+  ~35% (Records.step 7%, explore's own lines 6%, keep_unless_beaten/beats/supplies ~6%, numpy unique/intersect ~5%,
+  Pickups/ItemsInPlay ~4%, MemoryView.take 3%), ~9% not in explore (waiting, startup). So trimming our code alone is
+  worth at most ~1.6x. Open: a bare loop of the same emulator calls from power-on runs 33K frames/s per process with 4
+  at once (scratchpad kb/embench.py), but inside workers the step's Emulator.run implies ~17K: a 2x gap not explained
+  yet (hypotheses: CPU contention with the main process and py-spy; frames counted only for finished tries; a slower
+  part of the game). Bigger levers: more workers per run (races use 4 of the unit's 24 threads) and the main process's
+  ~36 KB per save.
