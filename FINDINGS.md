@@ -6542,3 +6542,22 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   kept (future) term helps. Speed note for m10race: arm C (value-context x hand formula) runs ~30K fps vs ~40K for N
   and O at batch 1; frames-to-40-rooms corrects for speed, but the 65-min cap gives C ~27% fewer frames before
   censoring. Cause not yet known (O runs the same value code at full speed).
+- **Audit (Dec 13, ~07:00 MST; m10race batch 2 running, py-spy profile of C vs O on the thinkpad).** Top points, and
+  what I'm doing:
+  1. The value's future term ran on blank context in C and O: value._fit predicted kept saves with context=None (all
+     nan), but trained only on rows with context, so kept saves went down branches never trained. Confirmed in code.
+     m10 tests next-try worth only. -> Fixed: kept-context 0290a68 (each kept save's Choice.context when kept rides in
+     the try's entry; a test where only the kept save's context tells the starts apart: 0.90 vs ~0). Full suite and
+     smoke run to follow; it goes in before any merge of --value-context.
+  2. The offline test favors the value over the hand formula: every vd try was picked by hand x value, which cuts the
+     hand formula's spread among picked starts (its AUC fell 0.68 -> 0.59 with more data). The clean result is bytes +
+     hand (0.78) over bytes alone (0.73); "the value beats the hand formula" is not shown. Arm C was never tested
+     offline. -> Noted; next data run logs each pick's probability (rec. 4).
+  3. The 65-min cap tilts m10 against C (~25% fewer fps). -> Done: grade.py prints a SECONDARY readout censoring every
+     run at the smallest last frame, labeled as added after the mid-race peeks.
+  4. O drops "divide by saves at the place": the value predicts per try, so a crowded place could hog tries.
+     -> The pre-registered corridor readout will show it; if O loses, an offline place-share check on vd data next.
+  5. Log each pick's probability in value_data, so offline tests can reweight and compare whole choice rules (could
+     replace most 8x3 races). -> Will do with the next data run.
+  Still open from 00:50: the guard-check script. (The per-room frontier term was dropped: Josh preferred fixing the
+  value, Dec 13.)
