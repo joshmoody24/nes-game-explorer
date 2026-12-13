@@ -50,11 +50,12 @@ def test_context_is_what_choice_knows_besides_memory():
     assert context[1][3] == 1 and context[1][4] == 1  # a record: its measure has set 1 record
 
 
-def test_value_only_weighs_saves_by_the_value_alone_once_it_has_a_model():
+def test_value_only_weighs_saves_by_the_value_shared_at_their_place_once_it_has_a_model():
     class Fixed:
         context_size, model = 0, "a model"
         def scale(self, rows, context=None):
             return np.arange(1, len(rows) + 1, dtype=float)
     archive = archive_of([A, B, C])
     archive.times_chosen[0] = 99
-    assert Choice(archive, Fixed(), value_only=True).weights(np.arange(3)).tolist() == [1, 2, 3]
+    archive.saves_at[archive.place_of[2]] = 3
+    assert Choice(archive, Fixed(), value_only=True).weights(np.arange(3)).tolist() == [1, 2, 1]
