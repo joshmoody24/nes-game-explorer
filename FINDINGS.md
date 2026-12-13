@@ -6502,3 +6502,11 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   a weak null, not "lever not pulled". Each arm again had one run stuck at 17-18 rooms. M33 hit a memory stop after
   it was through; all others ended at the 65-min limit. Next: the offline refit (max vs mean vs none over kept saves,
   with and without hand terms as inputs), queued on the unit.
+- **Offline value refit on N22: no answer, the data was too thin (Dec 13 ~02:45; scratchpad refit.py, unit
+  /tmp/m7probe/refit_n22.out).** Only saves still holding a state in the facts have memory (85K of 617K), so only
+  161K of 466K tries could be used, nearly all late in the run from the start corridor: 0.0007-0.0010 map finds per
+  try, 13 finds in 34K held-out tries. Every variant (kept max/mean/none x bytes / bytes + hand terms) predicted ~0
+  for nearly every save (median value/mean 0.00-0.01); held-out rank correlations -0.04 to +0.08 are noise. "Times
+  tried" was the top hand input when given. Says nothing either way about the max bias or hand terms as inputs. A real
+  test needs tries from where finds happen, with the memory of their start and kept saves (retired saves' states
+  are gone from the facts).
