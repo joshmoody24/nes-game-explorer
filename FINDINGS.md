@@ -6394,7 +6394,7 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   never refit inside a fork (under MEMORY tries), so this is the trained model alone. Josh's read held: the earlier
   nulls were untrained values. MILESTONES updated.
 
-- **m7race graded: the record-count fix gets runs out of the first shaft sooner (Dec 12 ~19:45; unit /tmp/m7race
+- **m7race graded: the record-count fix gets runs out of the first shaft sooner (Dec 12 ~18:30; unit /tmp/m7race
   MARK.txt).** Pre-registered, seeds 21-26 from power-on, 65-min runs. Frames to 40 rooms: N (core a86dd4f, record
   values counted) 37, 42, 45, 55, 70M + one stuck at 17 rooms (censored 124M); B (86758f4, before the fix) 50, 58,
   100, 114, 134M + one stuck at 17 rooms (censored 128M). Log-rank z 1.33, one-sided p 0.092 -> PASS (bar 0.10, so
@@ -6404,7 +6404,7 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   it was through. MILESTONES updated.
 
 - **m7race autopsy: the two runs stuck at 17 rooms (N22, B24) are the slow tail of the shaft wall, not a new bug
-  (Dec 12 ~20:10; scratchpad stuck17*.py, run on unit /tmp/m7race).** Both reached the shaft (0,11,14) by ~16M like
+  (Dec 12 ~18:45; scratchpad stuck17*.py, run on unit /tmp/m7race).** Both reached the shaft (0,11,14) by ~16M like
   the passing runs, then climbed one shaft room per ~20-40M (passing runs: ~2-5M). Tries 20-60M frames from the
   start corridor (9 rooms, (0,1..10,14)): N22 75%, B24 84%; N21 36%, B26 55%. The corridor holds ~1,100 scroll and
   ~7,000 record places in every run and keeps minting ~800-1,300 new places per 20M frames forever (records spread
