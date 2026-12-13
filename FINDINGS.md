@@ -6440,3 +6440,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   "clearly moving", so their records count as finds and the value learns the corridor is productive (the 08:00
   audit's "clearly_moving is loose and self-feeding"). Measured causes, in order: place count (corridor majority before
   anything else), records ** 2 and novelty pushing corridor records 0.5% -> 22%, and a value trained on record finds.
+
+- **m8race graded: none of the three weight fixes is shown (Dec 13 ~00:10; unit /tmp/m8 MARK.txt, core weight-arms
+  4d3ab33).** Forks from 3 archives below the first shaft's breakout (m7N22 final, m6s3 c01, m6s1 c01), each with its
+  trained value; through = 3 new rooms in 30M frames; 6 race forks per arm per snapshot. Pilot (seed 1): s1 4/4,
+  n22 3/4, s3 1/4, all kept. Through: asis 10/18 (2.30 per 100M frames), mapfinds (--finds-map-only) 13/18 (3.12),
+  nomomentum (--measure-momentum 0) 13/18 (3.05), roomshare 10/18 (2.12). Stratified log-rank vs asis, one-sided:
+  mapfinds p 0.215, nomomentum p 0.372, roomshare p 0.767 (two-sided 0.47): Holm -> none HELPS. Per snapshot: n22 is
+  easy for every arm but roomshare (asis 6/6 at 16-23M; roomshare 3/6); s3 is the real wall (asis 0/6, each other arm
+  1/6); s1 asis 4/6, every other arm 6/6. Through times bunch at 14-30M against a 30M budget, so the bench separates
+  little. Read: no big lever among these three; mapfinds and nomomentum lean the right way (+3 forks each, not
+  significant), roomshare leans wrong on n22. The arms stay on the unmerged weight-arms branch (ACK).

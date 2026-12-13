@@ -242,3 +242,7 @@ move to the bottom with the date.
   records (core 86758f4, merged after m4race: not clearly worse, 4/6 vs 3/6 reached 40 rooms; km4 Kraid tie). Also
   84b4e25 (record measures counted by values reached), unit-tested and replayed offline, not raced. --value is gone:
   old settings passing it won't start.
+
+- **Dec 13: weight-arms branch parked (m8race null).** --finds-map-only, --measure-momentum 0 and --room-share didn't
+  beat current choice on forks from 3 stuck-at-shaft archives (FINDINGS "m8race"). Core is unchanged; the flags live
+  only on branch weight-arms. Leaning right but unproven: map-only finds and no records ** 2 (13/18 vs 10/18 each).
