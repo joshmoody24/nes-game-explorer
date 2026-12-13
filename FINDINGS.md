@@ -6402,3 +6402,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   meant to. Each arm had one run stuck in the start corridor at 17 rooms (78-87% of tries from the corridor): a
   separate failure worth an autopsy. All other runs ended at the 65-min limit (exit 143); B26 hit a memory stop after
   it was through. MILESTONES updated.
+
+- **m7race autopsy: the two runs stuck at 17 rooms (N22, B24) are the slow tail of the shaft wall, not a new bug
+  (Dec 12 ~20:10; scratchpad stuck17*.py, run on unit /tmp/m7race).** Both reached the shaft (0,11,14) by ~16M like
+  the passing runs, then climbed one shaft room per ~20-40M (passing runs: ~2-5M). Tries 20-60M frames from the
+  start corridor (9 rooms, (0,1..10,14)): N22 75%, B24 84%; N21 36%, B26 55%. The corridor holds ~1,100 scroll and
+  ~7,000 record places in every run and keeps minting ~800-1,300 new places per 20M frames forever (records spread
+  over hundreds of bytes). Choice splits weight per place (records grouped per room) with a slow decay
+  (1/sqrt(1 + times chosen)), so the region with more places gets more tries: whichever run gets an early climb wins,
+  the others stay with the corridor. The value should cut corridor saves (their tries find nothing) but its lever is
+  soft: scale = sqrt(value / mean) floored at 0.05 of the mean, so at most ~0.22x. Open: does the trained value rank
+  corridor saves low already (then the lever is too weak), or not (then it hasn't learned it)?
