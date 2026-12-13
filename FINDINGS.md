@@ -6451,3 +6451,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   1/6); s1 asis 4/6, every other arm 6/6. Through times bunch at 14-30M against a 30M budget, so the bench separates
   little. Read: no big lever among these three; mapfinds and nomomentum lean the right way (+3 forks each, not
   significant), roomshare leans wrong on n22. The arms stay on the unmerged weight-arms branch (ACK).
+
+- **m8 hard start autopsy: the arms barely moved the tries, so m8race was a weak test (Dec 13 ~00:30; scratchpad
+  m8/climb.py and weightsplit.py on unit /tmp/m8).** At m8s3 (the real wall), every arm's forks still started 73-78%
+  of tries in the start corridor (roomshare 78%) and ~1-2% from the shaft's top room (0,11,9), where tries die 25-50% of
+  the time and 4-7% find any new place. Weight split of the m8s3 snapshot (55% of places in the corridor): one per
+  place 55/45, x tried 62/38, x records ** 2 62/38, x look novelty 73/27 (shaft saves share looks more: novelty median
+  0.07 vs 0.125 in the corridor), x value 75/25 (value again rates corridor higher: median 0.31 vs the 0.22 floor).
+  Roomshare (rooms = scroll screens) gives the corridor 80%: its screens hold fewer places each. And --finds-map-only
+  could not act in a fork: the loaded value was trained on record finds and stays until the fork has 50K tries of its
+  own, about half a fork. So m8 says the three switches don't help as forks; it doesn't say how a value trained on map
+  finds from the start behaves. -> m9race.
+- **m9race launched (Dec 13 00:14; unit /tmp/m9race MARK.txt).** Full runs from power-on, m7 settings, seeds 31-36:
+  M (4d3ab33 --finds-map-only) vs N (4d3ab33 plain). PRIMARY: M reaches 40 rooms sooner, one-sided log-rank p < 0.10.
