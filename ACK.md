@@ -246,3 +246,9 @@ move to the bottom with the date.
 - **Dec 13: weight-arms branch parked (m8race null).** --finds-map-only, --measure-momentum 0 and --room-share didn't
   beat current choice on forks from 3 stuck-at-shaft archives (FINDINGS "m8race"). Core is unchanged; the flags live
   only on branch weight-arms. Leaning right but unproven: map-only finds and no records ** 2 (13/18 vs 10/18 each).
+- **Dec 13: --value-only parked, --value-context not merged (m10race).** The value alone (hand terms only as its
+  inputs) was clearly worse: 1 of 8 runs reached 40 rooms vs 7 of 8, with ~90% of tries from the start corridor. The
+  value reading hand terms beside the hand formula (--value-context) tied plain. Both flags live only on branches
+  value-context and kept-context (which also has two fixes: kept saves' context, and a per-pick slowdown). Core is
+  unchanged. "Move the hand terms into the value" isn't dropped, but the value can't replace "divide by saves at the
+  place" as it is: it scores a try, not a place.

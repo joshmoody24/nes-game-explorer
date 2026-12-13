@@ -6571,3 +6571,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   The thinkpad didn't reproduce the slowdown (old and new both 22M frames per 10-min chunk; it isn't oversubscribed
   like the unit), so the speedup isn't shown end to end; timed alone, one pick's context read went from 1.3 ms (50K
   looks) / 5.4 ms (200K) to ~0.001 ms.
+- **m10race: the value reading choice's hand terms doesn't help; the value alone collapses into the start corridor
+  (Dec 13 ~09:15; unit /tmp/m10race grade.txt, MARK.txt, MARK_ADDENDUM.txt; core 0e5a643).** 8 seeds from power-on,
+  frames to the 40th map room (censored at the last frame):
+    N plain:                          7 of 8 reached; [36, 37, 46, 48, 64, 96, 109, >152]M
+    C --value-context (hand x value): 7 of 8; [30, 38, 48, 61, 64, 70, 75, >118]M. C vs N z 0.26, p 0.397: not shown
+    O --value-context --value-only:   1 of 8; [128, >121..>148]M. O vs N z -3.21, two-sided p 0.001: clearly WORSE
+  Secondary (every run censored at 101M, added after peeks): C 7 vs N 6 reached, p 0.32; O 0 vs N 6.
+  Share of tries from the start corridor at 20-60M frames: O 88-98%, C median 66%, N median 55%.
+  Read: dropping the hand formula's "divide by saves at the place" lets the crowded corridor take nearly every try,
+  as the 07:00 audit warned: the value predicts worth per try, and a place with 1000 saves gets ~1000x the share. The
+  offline gain (AUC 0.73 -> 0.78) didn't become faster exploration in C. Caveats: C and O ran with the blank kept-save
+  context bug (fixed in kept-context 0290a68) and C ran ~25% slower (fixed in ef31af8), so C isn't a clean test of the
+  value with hand terms. -> --value-only parked (ACK). --value-context not merged.
