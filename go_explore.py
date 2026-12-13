@@ -954,7 +954,7 @@ def explore_chunk(explorer, args, run_dir):
     learned_value.shuffled = args.value_shuffled
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
-    if learned_value.model is not None:  # a loaded model: every live save is scored now, not given the median
+    if learned_value.model is not None:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()
         unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
         for i in unseen:

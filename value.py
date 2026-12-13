@@ -84,7 +84,7 @@ class Value:
     def from_bytes(cls, blob, **options):
         saved = np.load(io.BytesIO(blob))
         value = cls(**options)
-        booster = xgboost.Booster()
+        booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
         value.model = (booster, int(saved["width"]), float(saved["mean"]))
         value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]

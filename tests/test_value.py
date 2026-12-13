@@ -1,4 +1,6 @@
 """Learned value (value.py): trees on memory, worth flowing back from kept saves."""
+import json
+
 import numpy as np
 
 import value
@@ -161,6 +163,7 @@ def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_i
     for row in range(4):
         loaded.remember(row, memory[row])
     assert np.allclose(loaded.scale(range(4)), v.scale(range(4)))
+    assert json.loads(loaded.model[0].save_config())["learner"]["generic_param"]["nthread"] == str(value.PARAMS["nthread"])
     for k in range(1600):  # fewer than MEMORY tries of its own: no fit replaces what it brought
         loaded.tried(k % 4, *plan[k % 4])
     finish(loaded)
@@ -173,3 +176,4 @@ def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_i
 
 def test_no_model_nothing_to_save():
     assert Value(0.9).to_bytes() is None
+
