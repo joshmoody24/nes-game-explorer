@@ -6481,3 +6481,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
      (value.py's docstring says a loaded model stays for MEMORY tries). Adopted as practice; a check script later.
   Also: m8's "mapfinds and nomomentum lean right" overstated it: n22 was at the ceiling and s3 at the floor, so the
   lean came from s1 alone. Noise.
+- **Code review (Dec 13, ~01:30 MST; `core` 84b4e25..a86dd4f and weight-arms 4d3ab33).** (1) Confirmed bug: a value
+  loaded from the facts predicted on every core (save_raw drops nthread: trained 2, loaded 0, checked): forks and
+  restarts oversubscribed the unit. Fixed on core (Booster(params=nthread)), test in the save/load test (fails
+  without the fix). The chunk-start scoring comment corrected. (2) Confirmed: m8race's mapfinds arm never refit (each
+  fork's fits count unchanged first to last metrics line, all 20 forks checked), so m8's mapfinds is INVALID, not a
+  null; nomomentum and roomshare stand as nulls. (3) m9race valid as far as the code goes: the flag is set every
+  chunk, changes only the value's finds, arm N equals a86dd4f; no m9 run restarted mid-run (no "resumed" lines).
+  Even after a refit, targets bootstrap from the previous model, so a parent's record-trained values fade only
+  slowly: race arms that change the value's targets start from power-on. 7092851: nothing found. Untested: a model
+  through journal -> copy_run -> archive_from_facts. Quality notes on the temporary flags left for when they're
+  merged or deleted after m9.
