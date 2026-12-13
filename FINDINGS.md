@@ -6515,3 +6515,20 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   and choice's hand terms, plus each save's memory (value_data.py; refcheck unchanged, smoke test complete). Offline
   test (scratchpad refit2.py): forward in time, fit on 50K tries, score the next 10K tries' starts; AUC and top-10%
   lift for "found a new map place", corridor vs shaft+ scores; kept max/mean/none x bytes / bytes + hand terms.
+- **Value training data, offline (Dec 13 ~04:20; scratchpad refit2.py on unit /tmp/vd vd41-43).** The first data runs
+  were OOM-killed at 7 GB after 23-33 min (value_data buffered full memories for 20K tries, ~600 MB; fixed in 70747ee:
+  the value's columns only, parts of 5K; rerun as vd51-53). Their partial data (930K tries, 3 runs) still served:
+  forward in time, fit on 50K tries, score the next 10K tries' starts, 10 windows. Share of the tries that found a new
+  map place falling in the top 10% of scored starts (chance 10%), and AUC:
+    value on memory (today), kept max: 28%, AUC 0.725; kept mean: 28%, 0.736; no kept term: 27%, 0.706
+    hand formula alone (choice without the value): 34%, AUC 0.683
+    value on memory + choice's hand terms as inputs, kept max: 45%, AUC 0.772; kept mean: 46%, 0.775
+  (A first run of the last rows read 11-12%: my harness scored new saves with blank hand terms while training on filled
+  ones; scored as choice would at choosing time, 45%.) Read: the max-over-kept bias doesn't matter much here; giving
+  the value choice's hand terms as inputs is the big gain, and beats the hand formula. Going forward in time the value
+  ranks shaft+ above the corridor (median 0.19 vs 0.07 of the mean), unlike N22's record-trained model.
+  -> core value-context 0e5a643: --value-context (the value reads Choice.context: times chosen, saves at the place,
+  saves sharing the look, records of the measure, record or not) and --value-only (once fitted, the value alone
+  weighs saves). refcheck unchanged, 150 tests pass, 5-min smoke fits 11 times with context among the top inputs.
+- **m10race launched (Dec 13 ~04:35, starts when vd51-53 end ~04:45; unit /tmp/m10race MARK.txt).** 8 seeds x 3 arms
+  from power-on: N plain, C --value-context, O --value-context --value-only. PRIMARY C vs N and O vs N, Holm at 0.10.
