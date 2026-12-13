@@ -40,6 +40,23 @@ def test_each_try_and_each_saves_memory_is_written_once(tmp_path):
     assert np.load(tmp_path / "part_1.npz")["rows"].tolist() == []
 
 
+def test_weighings_stay_distinct_across_chunks_and_hand_terms_are_as_the_pick_saw_them(tmp_path):
+    archive = Archive(states=Store(None))
+    archive.offer(A, b"state", ())
+    value = Value(log=lambda _: None)
+    value.remember(0, np.array([0, 7], np.uint8))
+    data, rng = ValueData(tmp_path), np.random.default_rng(0)
+    for number in range(2):  # each chunk makes a new Choice, whose weighed count starts again
+        choice = Choice(archive)
+        start = choice.pick(rng)
+        data.choose(number, archive, start, choice, value)
+        data.tried(number, start, [], [], 0, value)
+    data.flush(value)
+    part = np.load(tmp_path / "part_0.npz")
+    assert part["weighings"].tolist() == [1, 2] and part["weighing"].tolist() == [1, 2]
+    assert part["hand"][:, 0].tolist() == [0, 1] and part["sample_hand"][:, 0].tolist() == [0, 1]
+
+
 def test_a_save_kept_before_a_byte_first_changed_holds_the_first_saves_byte_there(tmp_path):
     archive = Archive(states=Store(None))
     archive.offer(A, b"state", ())

@@ -955,6 +955,9 @@ def explore_chunk(explorer, args, run_dir):
     explorer.chunks += 1
     archive.learned_value = archive.learned_value or Value(context_size=CONTEXT_SIZE if args.value_context else 0)
     learned_value = archive.learned_value
+    # A model loaded from the facts brings its own context size: a resumed run would silently drop or keep context
+    assert learned_value.context_size == (CONTEXT_SIZE if args.value_context else 0), \
+        f"the loaded value reads {learned_value.context_size} context columns, but --value-context is {args.value_context}"
     learned_value.shuffled = args.value_shuffled
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)

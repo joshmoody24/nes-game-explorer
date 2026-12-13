@@ -22,6 +22,13 @@ PART_TRIES = 5_000
 SAMPLE = 64
 
 
+def context_before_pick(choice, rows, picked):
+    """choice.context(rows) as the pick of picked saw it: pick counts the pick in times_chosen (column 0) before it returns."""
+    context = choice.context(rows)
+    context[:, 0] -= np.asarray(rows) == picked
+    return context
+
+
 class ValueData:
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -29,7 +36,8 @@ class ValueData:
         self.part = len(list(self.folder.glob("part_*.npz")))
         self.chosen = {}  # try number -> (hand terms, odds, weighing) when chosen
         self.written = set()
-        self.weighed = None
+        self.weighed = None  # (the Choice, its weighed count) last sampled: each chunk makes a new Choice counting from 0
+        self.weighing = 0  # this log's own weighing number, unique across chunks
         self.rng = np.random.default_rng(0)
         self._clear()
 
@@ -38,14 +46,16 @@ class ValueData:
 
     def choose(self, number, archive, index, choice, learned_value):
         """Call after choice.pick returned index (before the next pick)."""
-        if choice.weighed != self.weighed:
-            self.weighed = choice.weighed
+        if self.weighed is None or self.weighed[0] is not choice or self.weighed[1] != choice.weighed:
+            self.weighed = (choice, choice.weighed)
+            self.weighing += 1
             live, odds = choice.live_odds()
             sample = self.rng.choice(len(live), min(SAMPLE, len(live)), replace=False)
-            self.weighings.append((choice.weighed, len(live), archive.rows.view()[live[sample]], odds[sample], choice.context(live[sample])))
+            self.weighings.append((self.weighing, len(live), archive.rows.view()[live[sample]], odds[sample],
+                                   context_before_pick(choice, live[sample], index)))
             for row in archive.rows.view()[live[sample]]:
                 self._remember(int(row), learned_value)
-        self.chosen[number] = (choice.context([index])[0], choice.chosen_odds, choice.weighed)
+        self.chosen[number] = (context_before_pick(choice, [index], index)[0], choice.chosen_odds, self.weighing)
 
     def _remember(self, row, learned_value):
         if row not in self.written and row not in self.memories and learned_value.knows(row):
