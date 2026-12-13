@@ -104,8 +104,8 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
 - **Dec 12: the learned value beat its placebo for the first time (m6race, pre-registered).** Forks from 5 runs'
   last archives before they broke out of the first shaft, each carrying the value trained on its own run (core
   a86dd4f, value saved with the facts): trained value 40/40 through, the same model with its scores shuffled 36/40;
-  rate x1.63 (95% 1.04-2.54), one-sided p 0.022; median ~5.4M vs ~9.7M frames. Three earlier tests had pitted an
+  rate x1.63 (95% 1.04-2.54), one-sided p 0.022; median ~5.4M vs ~9.7M frames. The script as first written also pooled the pilot forks: p 0.076; log-rank stratified by snapshot (audit): p 0.002. Placebo, not a flat no-value arm. Three earlier tests had pitted an
   untrained value (lost at every fork) against its placebo.
-- **Dec 12: counting a record measure by the values it reaches got runs out of the first shaft about twice as fast
+- **(Tentative: one 6 vs 6 race at p 0.092.) Dec 12: counting a record measure by the values it reaches got runs out of the first shaft about twice as fast
   (m7race, pre-registered).** Core a86dd4f against 86758f4, 6 seeds each from power-on: 5/6 each past 40 rooms,
   medians ~50M vs ~107M frames, log-rank one-sided p 0.092 (bar 0.10). Junk counters stopped taking ~40-50% of tries.

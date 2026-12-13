@@ -6411,5 +6411,21 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   over hundreds of bytes). Choice splits weight per place (records grouped per room) with a slow decay
   (1/sqrt(1 + times chosen)), so the region with more places gets more tries: whichever run gets an early climb wins,
   the others stay with the corridor. The value should cut corridor saves (their tries find nothing) but its lever is
-  soft: scale = sqrt(value / mean) floored at 0.05 of the mean, so at most ~0.22x. Open: does the trained value rank
+  soft: scale = sqrt(value / mean) floored at 0.05 of the mean, so it cuts a save to ~0.22x at most (no cap upward:
+  20x the mean gives 4.5x; corrected after the 18:50 audit). Open: does the trained value rank
   corridor saves low already (then the lever is too weak), or not (then it hasn't learned it)?
+
+- **Audit (Dec 12, ~18:50 MST; after m6race, m7race and the stuck-17 autopsy, core a86dd4f).** Top points, and what
+  I'm doing:
+  1. m6race's placebo (shuffled scales, 0.22-4.5x) isn't "no value": it adds noise that may hurt on its own, and the
+     pilot gate dropped the one snapshot truly at the wall. Done: log-rank stratified by snapshot over the race forks,
+     z 2.87, one-sided p 0.002 (scratchpad m6/stratified.py); MILESTONES now gives the pooled-with-pilots p 0.076 too.
+     Proposed: a flat-scale arm (value present, every scale 1) on the same 5 snapshots.
+  2. m7race p 0.092 at 6 vs 6 is a merge decision: MILESTONES entry marked tentative. Done.
+  3. The autopsy's "lever capped" was half right (no upward cap): fixed above. The likely real cause is weight per
+     area (place count x records ** 2 x novelty) against a sqrt-softened value. Proposed next (cheap, offline): split
+     the choice weight by region and by term for N22 vs N21 at a few chunk boundaries, and score corridor vs shaft
+     saves with N22's saved value. Then fix the measured term on a slow-tail bench (snapshots from N22/B24 at ~30M,
+     through = 1-2 new rooms), with per-room weight sharing raced against stronger value scaling.
+  4. Guards: grade scripts filter by the MARK's seed range and run on pilot output before the race; MARKs name the
+     placebo and the "off" arm separately; project memory and time before setting caps. Adopted as practice.
