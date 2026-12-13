@@ -6491,4 +6491,5 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   Even after a refit, targets bootstrap from the previous model, so a parent's record-trained values fade only
   slowly: race arms that change the value's targets start from power-on. 7092851: nothing found. Untested: a model
   through journal -> copy_run -> archive_from_facts. Quality notes on the temporary flags left for when they're
-  merged or deleted after m9.
+  merged or deleted after m9. refcheck: refA 819 saves a8372ed99a379394 at a86dd4f, twice, and at 810ce09 (no
+  change); its REFERENCE (215 saves) had gone stale with the one-number choice, updated. Tests 147 passed.
