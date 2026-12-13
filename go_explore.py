@@ -671,6 +671,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
+    parser.add_argument("--value-data", help="temporary: write what the learned value trains on to this folder (value_data.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -861,6 +862,7 @@ class Explorer:
     archive: Archive
     conventions: str = None
     chunks: int = 0  # chunks explored
+    value_data: object = None  # --value-data's writer (value_data.py), kept across chunks
 
 
 def player_settings(emulator, game_start, settings):
@@ -961,6 +963,10 @@ def explore_chunk(explorer, args, run_dir):
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value)
+    if args.value_data and explorer.value_data is None:
+        from value_data import ValueData
+        explorer.value_data = ValueData(args.value_data)
+    data = explorer.value_data
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -979,7 +985,10 @@ def explore_chunk(explorer, args, run_dir):
 
     def assign(worker_index):
         index = choice.pick(rng)
-        start_paths[worker_index].append((archive.paths[index], index, journal.choose(), frames))
+        number = journal.choose()
+        if data:
+            data.choose(number, archive, index)
+        start_paths[worker_index].append((archive.paths[index], index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
 
@@ -1060,7 +1069,10 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
-                learned_value.tried(archive.rows[segment.start], archive.finds(new_places), kept_rows)
+                finds = archive.finds(new_places)
+                learned_value.tried(archive.rows[segment.start], finds, kept_rows)
+                if data:
+                    data.tried(number, archive.rows[segment.start], kept_rows, new_places, finds, learned_value)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -1091,6 +1103,8 @@ def explore_chunk(explorer, args, run_dir):
         recordings.save(run_dir / "trajectories.npz")
     written = time.perf_counter()
     journal.write(frames)
+    if data:
+        data.flush()
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
