@@ -6567,3 +6567,7 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   entry. The list grows with the run, and C holds 2-3x O's live saves (90-140K vs 20-40K), so C pays most; N never
   calls context. -> kept-context ef31af8: read only the needed entries. Checking: full tests, then old vs new arm C side
   by side for 35 min.
+  Check (~08:20): kept-context ef31af8 passes the full suite (151) and runs clean as arm C for 35 min on the thinkpad.
+  The thinkpad didn't reproduce the slowdown (old and new both 22M frames per 10-min chunk; it isn't oversubscribed
+  like the unit), so the speedup isn't shown end to end; timed alone, one pick's context read went from 1.3 ms (50K
+  looks) / 5.4 ms (200K) to ~0.001 ms.
