@@ -6650,3 +6650,15 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   yet (hypotheses: CPU contention with the main process and py-spy; frames counted only for finished tries; a slower
   part of the game). Bigger levers: more workers per run (races use 4 of the unit's 24 threads) and the main process's
   ~36 KB per save.
+
+- **Code review (Dec 13, ~13:40 MST; a86dd4f..9ebc969 on pick-log). Fixed in 0baac1f.** (1) Confirmed bug: each chunk
+  makes a new Choice whose weighing count starts again, while the --value-data writer lives across chunks, so later
+  chunks' weighings reused earlier numbers and the judge would join tries to the wrong weighing's sample. Now the
+  writer numbers weighings itself. (2) Confirmed: the logged hand terms' times chosen counted the pick itself (+1 vs
+  what the pick saw). Now taken as the pick saw them. New test fails before, passes after. (3) Confirmed: a value
+  loaded from the facts keeps its own context size, so a resumed --value-context run would silently drop context.
+  Now asserted at each chunk. Suite 154 passed; refcheck unchanged (819 saves a8372ed99a379394). m11race runs
+  9ebc969: its logs carry (1) and (2); both can be repaired offline (weighing numbers restart when they go down
+  within the part order; subtract the pick from times chosen). Suspected, not acted on: a reused weighing's odds ignore
+  saves retired since (small); the uniform sample and live count skip weight-0 saves (matters for rules that weigh
+  them); cached value predictions keep the context from first scoring until the next fit.
