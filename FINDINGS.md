@@ -6510,3 +6510,8 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   tried" was the top hand input when given. Says nothing either way about the max bias or hand terms as inputs. A real
   test needs tries from where finds happen, with the memory of their start and kept saves (retired saves' states
   are gone from the facts).
+- **Value training data runs launched (Dec 13 ~03:05; unit /tmp/vd, core value-data a300472 = core + temporary
+  --value-data).** Three 65-min runs from power-on (seeds 41-43, m7 settings) write each try's start/kept rows, finds,
+  and choice's hand terms, plus each save's memory (value_data.py; refcheck unchanged, smoke test complete). Offline
+  test (scratchpad refit2.py): forward in time, fit on 50K tries, score the next 10K tries' starts; AUC and top-10%
+  lift for "found a new map place", corridor vs shaft+ scores; kept max/mean/none x bytes / bytes + hand terms.
