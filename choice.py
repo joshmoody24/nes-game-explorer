@@ -69,10 +69,15 @@ class Choice:
         rows = np.asarray(rows, np.int64)
         measures = archive.measure_of.view()[rows]
         looks = archive.look_of.view()[rows]
-        records = np.append(np.array(archive.records_per_measure, float), 0.0)
-        counts = np.append(np.array(archive.look_counts, float), 0.0)
         return np.column_stack([archive.times_chosen.view()[rows], archive.saves_at.view()[archive.place_of.view()[rows]],
-                                counts[looks], records[measures], measures >= 0]).astype(np.float32)
+                                entries(archive.look_counts, looks), entries(archive.records_per_measure, measures),
+                                measures >= 0]).astype(np.float32)
+
+
+def entries(values, index):
+    """values[index] of a Python list, 0 where index is -1. Copying the whole list instead took a quarter of the main
+    process's time when called for every pick (it grows with the run)."""
+    return np.array([values[k] if k >= 0 else 0 for k in index.tolist()], float)
 
 
 def cumulative_of(weights):
