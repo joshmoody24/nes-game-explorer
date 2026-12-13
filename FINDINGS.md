@@ -6429,3 +6429,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
      through = 1-2 new rooms), with per-room weight sharing raced against stronger value scaling.
   4. Guards: grade scripts filter by the MARK's seed range and run on pilot output before the race; MARKs name the
      placebo and the "off" arm separately; project memory and time before setting caps. Adopted as practice.
+
+- **m7 weight split, measured (Dec 12 ~21:30; scratchpad weightsplit.py on unit /tmp/m7probe, a86dd4f worktree, N22's
+  facts copy).** N22's final archive rebuilt with the real code, its saved value loaded, Choice.weights split by term
+  (product checked against Choice.weights). 68,770 live saves, 87% in the start corridor. Share of total weight,
+  corridor / shaft-and-beyond, as each term is multiplied in: one weight per place 57/43; x tried 60/40; x records **
+  momentum 62/38 (one corridor measure, room 7 byte 1037 with 71 record values, weighs 5,041x); x look novelty 69/31;
+  x value 70/30 (tries 20-60M were 75/25). The value doesn't help: its scale is median 0.31 in the corridor and 0.22
+  (the floor) beyond it, i.e. it rates the corridor slightly HIGHER. Likely why: corridor measures like byte 1037 are
+  "clearly moving", so their records count as finds and the value learns the corridor is productive (the 08:00
+  audit's "clearly_moving is loose and self-feeding"). Measured causes, in order: place count (corridor majority before
+  anything else), records ** 2 and novelty pushing corridor records 0.5% -> 22%, and a value trained on record finds.
