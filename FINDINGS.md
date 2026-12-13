@@ -6493,3 +6493,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   through journal -> copy_run -> archive_from_facts. Quality notes on the temporary flags left for when they're
   merged or deleted after m9. refcheck: refA 819 saves a8372ed99a379394 at a86dd4f, twice, and at 810ce09 (no
   change); its REFERENCE (215 saves) had gone stale with the one-number choice, updated. Tests 147 passed.
+
+- **m9race graded: map-only finds not shown (Dec 13 ~02:35; unit /tmp/m9race MARK.txt + MARK_ADDENDUM.txt).** Frames
+  to 40 rooms: M (--finds-map-only) 33, 39, 46, 60, 123M + one censored at 125M (18 rooms); N (plain) 42, 45, 79,
+  105, 130M + one censored at 148M (17 rooms). Log-rank z 0.70, one-sided p 0.241: NOT SHOWN. Medians ~53M vs ~92M,
+  leaning M. Pre-committed readout, tries from the start corridor at 20-60M frames: M 56, 68, 29, 70, 19, 44% (mean
+  48%); N 71, 42, 74, 62, 38, 66% (mean 59%): the lever moved some (~11 points, untested), so per the addendum this is
+  a weak null, not "lever not pulled". Each arm again had one run stuck at 17-18 rooms. M33 hit a memory stop after
+  it was through; all others ended at the 65-min limit. Next: the offline refit (max vs mean vs none over kept saves,
+  with and without hand terms as inputs), queued on the unit.
