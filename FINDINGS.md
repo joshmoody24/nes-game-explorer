@@ -6561,3 +6561,9 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
      replace most 8x3 races). -> Will do with the next data run.
   Still open from 00:50: the guard-check script. (The per-room frontier term was dropped: Josh preferred fixing the
   value, Dec 13.)
+- **Why m10 arm C runs slow (Dec 13 ~07:30; py-spy on the thinkpad, arms C and O seed 61, chunk 0).** The main process
+  is the bottleneck in both (main thread ~90% busy; the fit thread is separate). Choice.context took ~23% of C's main
+  thread, nearly all in one line: np.array(archive.look_counts) copied the whole per-look list on every pick to read one
+  entry. The list grows with the run, and C holds 2-3x O's live saves (90-140K vs 20-40K), so C pays most; N never
+  calls context. -> kept-context ef31af8: read only the needed entries. Checking: full tests, then old vs new arm C side
+  by side for 35 min.
