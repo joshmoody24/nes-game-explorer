@@ -6625,3 +6625,17 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   (5) Button learning: "fire right" may be a state-free habit. -> Done: added a control arm (fire right 70%, else
   random) to the Kraid button test. Also: print frames/s per worker in race headers and flag a drop below 70% of the
   last baseline (-> with the worker profile).
+
+- **Learned buttons at Kraid, first probe: no skill shown (Dec 13 ~13:20; laptop, scratchpad kb/kraid_buttons.py,
+  train.py, evalpol.py; start = the stocked Kraid save, /tmp/kraid-ladder/arm-3.sqlite; Kraid HP graded with
+  metroid.kraid_hp).** Josh: learning to play is just predicting inputs along with the value. Data: a save-scum loop
+  (pool of the 20 lowest-HP saves, explorer-style holds) with random buttons, 6 seeds x 10 min, 8.5M steps, lowest HP
+  35-82, no kills; only ~1,000 steps followed by a hit within 15 steps. Model: XGBoost on system RAM + the action's
+  button bits -> hit within 15 steps; held-out seed AUC 0.938 vs 0.916 state only; best action most often "fire right".
+  Play in the loop: hits per sampled step ~15x random, but the lowest HP was no better (72/55/86 vs 52/69/68) and the
+  loop is flawed: random runs reach their low in the first ~3% of tries and stall on dead-end saves. Clean test, every
+  try from the same save, 300 steps, mean HP lost: random 0.88 / 0.92, model 0.93 / 0.70, fixed fire-right habit
+  (audit control) 0.26 / 0.25. The model is no better than random and its picks run ~6x slower (one predict per
+  resample). Reading: ~1,000 positives and a "hit soon" label mostly learn where Samus is, not what to press; the
+  15x was the pool's states. Not a test of the idea at scale: needs far more hits (the explorer's own records give
+  them), and a label that compares actions in the same state.
