@@ -6393,3 +6393,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   scratchpad m6/race_only.py. Caveats: 2 of 5 snapshots already held 36-37 rooms (closer to through); the value
   never refit inside a fork (under MEMORY tries), so this is the trained model alone. Josh's read held: the earlier
   nulls were untrained values. MILESTONES updated.
+
+- **m7race graded: the record-count fix gets runs out of the first shaft sooner (Dec 12 ~19:45; unit /tmp/m7race
+  MARK.txt).** Pre-registered, seeds 21-26 from power-on, 65-min runs. Frames to 40 rooms: N (core a86dd4f, record
+  values counted) 37, 42, 45, 55, 70M + one stuck at 17 rooms (censored 124M); B (86758f4, before the fix) 50, 58,
+  100, 114, 134M + one stuck at 17 rooms (censored 128M). Log-rank z 1.33, one-sided p 0.092 -> PASS (bar 0.10, so
+  thin). Medians ~50M vs ~107M. Record saves started ~20-26% of tries in N, 37-57% in B: the fix does what it was
+  meant to. Each arm had one run stuck in the start corridor at 17 rooms (78-87% of tries from the corridor): a
+  separate failure worth an autopsy. All other runs ended at the 65-min limit (exit 143); B26 hit a memory stop after
+  it was through. MILESTONES updated.
