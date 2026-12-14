@@ -6909,3 +6909,15 @@ records per measure, sent with each task) instead of a worker's accidental histo
   every arm (2 of 24 forks in 60M), and steering choice inside a place toward saves holding more doesn't change that.
   Next candidates, not yet tested: the dilution check (audit #4), a coarse kit level in the place key, and
   rebuilding the Dec 6 missile-floor hold.
+- **Audit #4 (dilution), checked offline from the facts** (scratchpad dilution2.py, also at /tmp/ar2/ on unit).
+  Tries started from any save in the door room (5,8), and passes found from them:
+  - dr1 (forks started armed in the door room): ~2000-3000 door tries per 60M, about 2% of all tries. Passes in
+    6 of 8 forks, about 13-16 per 1000 door tries where it passed.
+  - Big runs (rd2, ar1, ar2): when they reach the door room at all, they give it a similar number of tries (700-2000,
+    0.2-0.6%), but almost all of those are from unarmed saves, and there were 0 passes.
+  So the door room gets enough tries. What it lacks is an armed lineage there. In dr1 every door save descends from an
+  armed start, and a pass comes after a chain of saves that each spent some missiles (most passes come from saves
+  holding < 5). rd2O had 250 armed door saves and only 140 tries from them, against dr1's ~2500 from its armed lineage.
+  It's not the choice share of the room; it's that within the room, the armed lineage gets few tries. That points to
+  splitting places by kit (a coarse kit level in the place key) rather than tilt, since tilt didn't help (ar2). Not
+  built: it's a design call for Josh.
