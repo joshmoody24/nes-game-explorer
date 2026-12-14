@@ -6886,13 +6886,14 @@ records per measure, sent with each task) instead of a worker's accidental histo
   no arm arrived armed at the door (5,8) within 60M (C 0/2, O 0/2, G 0/2). Past the budget, only G got there:
   at 82M and 94M, while C and O ran up to 180M and never did. Two forks per arm, so this is a hint, not a result.
   Missiles-only (O) did nothing.
-- **G has an unexplained stall.** G944339-1 ran ~140 chunks of 0 frames each, and G944339-2 had chunks of 0 frames
-  too. Its tilt weights reach exp(21), so choice may keep picking saves whose tries end at once. Not checked yet. No
-  kit-tilt result can be trusted until it is.
+- **G's 0-frame chunks were not a bug: that is --stop-when working.** G's forks wrote goal.state (the red-door wall,
+  armed in (5,8)), and C's and O's never did. Once the wall was met (chunk 1, at 82M total), each new chunk met it again
+  within seconds and stopped. run.py has no idea the run is done, so it keeps starting chunks. The audit's guess about
+  exp(21) tilt weights doesn't apply.
 - **Audit recommendations:**
   1. Benches only through forkbench race or bench.py. Add a check that `--max-frames`/`--stop-when` inside run.py
      settings either fails or means per run. (Not done: code change, for Josh.)
-  2. Find the G 0-frame chunks (next).
+  2. Find the G 0-frame chunks: done, see above.
   3. Test records junk-filter rules offline over rb1's facts. A rule passes only if it keeps 927 (door counter) and
      drops the timer bytes 75/106/10/11. This gives Josh a table to pick from.
   4. Check whether the door wall is dilution. dr1 passes in a few M frames from door saves, but rd2O had 250 armed
