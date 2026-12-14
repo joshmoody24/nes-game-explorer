@@ -6710,3 +6710,13 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   bytes plus 80 and 976 (80 is $50, which this code uses as Metroid's map x: position, which the cheap filter's rate
   should drop; 976 unknown). Missiles barely register because a 300-step random replay rarely gets to use them (they
   matter at doors); longer replays or more plans would sharpen that. Cost: ~5 min on 6 laptop cores.
+  Longer replays (1,000 steps, 8 plans, 6 saves): 80 0.31, 976 0.28, items 0.19, energy 0.14, tanks 0.11, missiles
+  0.026 (4/6), missile capacity 0.012 (3/6); world-flag-like 1229/1670 and junk 41/83 exactly 0. Missiles stay small
+  (they matter at doors) but separate cleanly from 0.
+
+- **rd1 red-door bench launched (Dec 13 ~19:30; unit /tmp/rd1 MARK.txt; kit-tilt 47f2b2d).** Josh approved: tilt a
+  place's share toward saves holding more of the guessed kit (choice.place_shares: share = exp(3 x strength) over the
+  place's total; strength = mean over kit bytes of value / largest live value; kit bytes read from the learned value's
+  remembered memories; weaker saves keep some tries). From 4 armed sd1N81 saves at the foot of the climb (5 missiles,
+  19-30 energy), 2 seeds each, 15 min, 4 workers: C control, G the detected kit (7 bytes incl. 80 and 976), O missiles
+  only (oracle, diagnosis). Graded: past the door, armed save in the door room.
