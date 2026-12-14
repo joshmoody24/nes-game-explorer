@@ -73,7 +73,7 @@ class Choice:
     def place_shares(self, rows):
         """Each live save's share of its place. Equal by default. With a kit, tilted toward the saves holding the most at
         their place: for each kit byte a save holds as much of as any save at its place, its share is exp(kit_tilt) times
-        larger, so a weaker save keeps some tries (a kit is only a guess). By rank, not amount: tilting by held/largest,
+        larger, so a weaker save keeps some tries (a kit is only a guess). The top, not the amount: tilting by held/largest,
         5 missiles vs 4 (largest 7) was only 1.5x, and the red door needs 5 (FINDINGS, Dec 14)."""
         archive = self.archive
         places = archive.place_of.view()[rows]
