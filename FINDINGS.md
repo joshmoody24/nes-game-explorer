@@ -7008,3 +7008,14 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
     the upper shaft but not from armed lineages. Weighting armed saves harder, whether by tilt or by UCB, doesn't change
     that. Not yet known why (next: from the highest armed save, how often does a try climb a row vs from an unarmed save
     at the same spot). Facts were in /dev/shm and are deleted.
+
+- **Why armed saves don't climb: missiles are spent and refilled on the way, and climbers pass the door's row one
+  short (Dec 14 ~17:00; unit /tmp/uc1 climbtries.py, lineage.py on ar3 arm O facts).**
+  - Single tries (150 steps, held buttons) from saves at each fork's highest armed row almost never climb a row: armed
+    0 of 5760, unarmed 43 of 4800 (one fork). A climb is many tries long, so per-try rates can't compare them.
+  - Replaying routes (all matched their saves byte for byte): missiles (4217) swing along every climbing route, e.g.
+    5 -> 0 -> 2 -> 4 -> 5 (random SELECT + B fires them; enemy drops refill them; 5 is the most seen). The highest
+    saves pass the door's row (5) at column 11 holding 2-4 missiles: 944339-1 went up to row 3 with 4, then fired all 4
+    there. The door takes 5, so the arrival needs a full stock at row 5, not just "armed somewhere below".
+  - Reading: "keep the save with more missiles at each place" can't carry a full stock up a climb where nearly every
+    route spends some; the families that climb are the ones that spent. "Highest armed row" undersold progress.
