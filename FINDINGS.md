@@ -6817,3 +6817,18 @@ one-way test; and a byte's first change set its starting extremes, so the first 
 hits boss health records. Fix: compare with the value just before, in the same try (drops last_values). Test fails before.
 Suite 158 passed. **refA changed: 1184 saves (was 819)**, as records now fire more, so it needs a bench before merging:
 does the explorer now get through the red door, and does the extra records' noise cost elsewhere?
+
+## Dec 14 ~03:00: dr1 red-door bench: the explorer opens the door from an armed door-room save, old code too
+
+/tmp/dr1 on unit (MARK.txt written before launch). 4 armed (5 missiles) door-room starts from rd2O944339 x seeds 1,2;
+C = c8ff753, R = 60a9b89 (records fix); 10-min chunks (~36M frames each).
+- **C passed 6/8, R 7/8.** Primary call (R >= 3 more) not met. Passes are real: door counter 80, missiles 0, map (5,7).
+- Frames to first pass, paired by start and seed: R first in 6 of 8 pairs (R 0.1, 18.8, 6.2, 0.1, 0.1, 0.8, -, 2.0M;
+  C 0.3, 0.6, 13.6, -, 0.4, 5.3, 19.9, -). Suggestive, not the pre-registered call.
+- **Correction to 405f2d9:** "random play 0/450" was my probe's plain uniform random. The explorer, with its saves and
+  inherited button styles, opens the door from an armed door-room save. So the red door is not a button wall.
+- So the real wall is the one sd1 showed: in a big archive the door room is reached without missiles (sd1: all 15-19K
+  door-room saves held 0), or armed door saves get few tries (rd2O944339: 250 armed door saves, 1606 room tries, no pass
+  in its last 23M frames). Back to getting armed saves to the door and trying them: kit-tilt arm O did that once.
+- The records fix is still a real bug fix (one-way test, first hit). Whether it helps or hurts overall needs a general
+  bench; next: rb1 (C vs R from the rd1 shaft starts, 30 min).
