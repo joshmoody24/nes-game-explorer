@@ -6697,3 +6697,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   Remaining junk: one-way lasting bytes that look like world flags (1229, 1670, 1833, 1232-1239) and enemy-like bytes
   (83, 991, 1575, 1490). Next: the emulator as the world model (Josh asked about a learned one): edit a candidate byte in
   a save and replay the same buttons; kit changes what is reached everywhere, a world flag at one spot, junk not at all.
+
+- **Edit-and-replay: the emulator as the world model separates kit from junk (Dec 13 evening; laptop, scratchpad
+  kb/editreplay.py, kb/edit-*.txt).** Candidates: the top 40 of the merged gained/spent/calm rule on sd1N81's features,
+  7 junk controls, and the kit bytes. In each of 6 cached mid-game saves (armed-13-10, door-armed, after-ice-honest,
+  front-norfair-middle, after-kraid-honest, farmed-col10), the byte is set to 0, 255 and its value + 1, and the same 8
+  random button plans (300 steps, explorer holds) are replayed from the original and the edited state; score = 1 -
+  Jaccard of the 32-px cells reached (dead-reckoned camera + player spot). Deterministic, so any difference is caused by
+  the edit. Ranking: 80 (0.34, 5/6 states), 976 (0.28, 6/6), items (0.22, 6/6), tanks (0.14, 6/6), energy (263: 0.14,
+  6/6), missiles (0.009, 4/6), missile capacity (0.008, 3/6); every junk control, the world-flag-like bytes (1229, 1670,
+  1833, 1232-1239) and the enemy-like bytes score ~0. "Changed reach in at least 3 of 6 saves" keeps 7 bytes, all 5 kit
+  bytes plus 80 and 976 (80 is $50, which this code uses as Metroid's map x: position, which the cheap filter's rate
+  should drop; 976 unknown). Missiles barely register because a 300-step random replay rarely gets to use them (they
+  matter at doors); longer replays or more plans would sharpen that. Cost: ~5 min on 6 laptop cores.
