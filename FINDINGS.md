@@ -6784,3 +6784,17 @@ Auditor's top points, checked:
 
 Next: the red door is a button problem (pressing a short, exact sequence), so it's a test case for learned buttons
 (predict the presses that led to finds) or for saves holding more missiles. No new run until Josh weighs in.
+
+## Dec 14 ~01:40: the red door is a chain of small steps (door probes)
+
+Probes on rd2O944339's armed door-room saves (scratchpad kb/doorbytes.py, doorreset.py, doorchain.py):
+- **The door has a hit counter**: byte 927 goes 5,4,3,2,1 as each missile lands, then 80 when it opens.
+- **It doesn't reset**: after 3 hits it stays put through 60 s of idling and walking away and back within the room.
+- **Random play hits often**: 157/450 random tries from near-door saves lower it at least once (0/450 open the door).
+- **Chaining works**: a mini Go-Explore keeping the save with the most missiles at each counter value, trying from
+  a random kept save with random buttons, opened the door from **7 of 10** starts, after 11-286 tries (median ~50).
+  The 3 failures never got below counter 3 in 400 tries (likely missiles wasted early).
+- But the real explorer kept only **3** record saves of byte 927 in the door room in all of rd2O944339 (it watches
+  ~154 bytes there). So the general record rule ("a number setting new values is progress") is the right tool, and
+  something in how records are made or kept loses this one. Next: find where (record creation, the "clearly moving"
+  filter, compaction), with a test on these saves. Kit-tilt and learned buttons are not needed for this door.
