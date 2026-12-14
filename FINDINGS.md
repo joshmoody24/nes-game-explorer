@@ -7019,3 +7019,16 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
     there. The door takes 5, so the arrival needs a full stock at row 5, not just "armed somewhere below".
   - Reading: "keep the save with more missiles at each place" can't carry a full stock up a climb where nearly every
     route spends some; the families that climb are the ones that spent. "Highest armed row" undersold progress.
+
+- **The red door's real wall is one missile, picked up in the corridor (Dec 14 ~17:30; unit /tmp/uc1 refill.py,
+  arrivals.py, corridor.py, topup.py on ar3 facts).**
+  - All 3 arrivals (ar3 G998278-1, G998278-2, O914637-2) climbed column 11 holding 2-4 missiles, passed the door's row
+    to row 4, came back into the corridor (row 5, columns 9-10), and topped up to 5 there from an enemy drop before
+    entering (5,8). None was full on the climb.
+  - 5 of the 13 forks that never arrived had hundreds of saves in that corridor, (5,8) included, but none holding 5:
+    O944339-1 had ~800 live corridor saves at 4; others sat at 0 or 2.
+  - From 4-missile corridor saves, one try (300 steps) reaches 5 in 1 of 3,200 tries over 4 forks (0.03%) and fires a
+    missile in 26-42%. Tries spend missiles ~1,000x more often than they pick one up.
+  - Reading: "arrive armed" doesn't need missiles carried up the shaft; it needs one pickup at the door, which random
+    tries almost never get and often undo. Tilting choice toward saves holding more can't fix that by itself: the save
+    with 5 has to be made first. Earlier "highest armed row" results (ar3, uc1) measured the wrong thing.
