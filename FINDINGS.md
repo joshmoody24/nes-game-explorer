@@ -6943,3 +6943,18 @@ records per measure, sent with each task) instead of a worker's accidental histo
    the value's scale sit between share and tries. So rank's ~20x share may be only ~7x in tries. Firmed up by #2.
 5. Rank design points for Josh: each G byte adds a full e^3, so top-in-junk-bytes can beat top-in-missiles; and it is
    top-only (5 vs 2 is equal if some save there holds 7). Docstring now says "the top", not "rank".
+- **ar3 result (rank tilt, kit-rank 10be1fc): no help arriving armed.** Within 60M: O 1/8, G 2/8, against C 1/8
+  (ar1/ar2). The pre-registered call (>= 4/8) fails for both arms. Across ar2 and ar3, every arm sits at 1-2 of 8. The
+  door-room positive control couldn't run, because forks stop on arrival, so armed door saves never got tried. Run
+  instead over all places that mix missile counts (scratchpad topcheck.py): tries per 1M frames alive, the saves
+  holding their place's most missiles vs the rest:
+  - controls (ar2 C): 0.93x and 1.10x
+  - amount tilt (ar2 O): 1.20x
+  - rank tilt (ar3 O): 1.57x and 2.03x
+  - rank tilt with guessed kit (ar3 G): 1.36x
+  So rank tilt does act, but only ~2x in tries, against the ~20x in share it should give. Not yet known why. Candidates:
+  - the places in the facts aren't the places choice used (the place key is relearned during a run);
+  - top status changes over time (a save is top until one holding more arrives);
+  - the visit penalty and the value's scale even it out.
+  Finding out needs choice itself to log, at pick time, the share it gave top saves vs the rest. Reconstructing
+  it from facts can't separate these.
