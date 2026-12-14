@@ -6751,3 +6751,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   up when it is aimed at missiles; averaging over 7 guessed bytes gave missiles a seventh of it (the audit's dilution
   point). Changed: strength is now the sum over kit bytes (c8ff753, test). rd2 (/tmp/rd2 MARK.txt) reruns C/G/O for
   45 min from the same 4 starts.
+
+## Dec 13 ~22:25: rd2 invalid (memory); rerun as rd3
+
+rd2 (45-min red-door bench, c8ff753) did not produce a result. 9 of 12 forks ran out of their 7G cap (the journal shows
+OOM kills and ~7G peaks), so chunk 0 never wrote facts. 45-min runs hold ~3x rd1's saves, and 7G was sized for 15 min. The grader
+was also copied from rd1 and globbed rd1 files, so it printed nothing. With the glob fixed, the 3 forks that finished:
+C944339 highest armed row 11; O944339 (missiles-only tilt) **250 armed saves at the red door**, the first armed saves at the door
+in any run; O998278 row 9. One pair is suggestive, not a result. rd3 reruns all 12 at 12G, 3 at a time, 65-min timeout,
+with everything else the same (/tmp/rd3/MARK.txt, written before launch). Lesson: size the cap for the run's length.
