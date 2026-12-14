@@ -185,6 +185,22 @@ class Value:
     def knows(self, row):
         return row < len(self.slot_of) and self.slot_of[row] >= 0
 
+    def held(self, rows, addresses):
+        """The memory bytes at addresses (memory() indices) of saves rows, as remembered; 0 for a save not remembered.
+        A byte never seen to differ holds the first save's value."""
+        rows = np.asarray(rows, np.int64)
+        known = rows < len(self.slot_of)
+        slots = np.where(known, self.slot_of[np.where(known, rows, 0)], -1)
+        out = np.zeros((len(rows), len(addresses)), np.float32)
+        if self.first is None:
+            return out
+        with self.lock:
+            for k, address in enumerate(addresses):
+                column = np.flatnonzero(self.columns == address)
+                out[:, k] = self.data[slots, column[0]] if len(column) else self.first[address]
+        out[slots < 0] = 0
+        return out
+
     def _bytes(self, row):
         return self.data[self.slot_of[row]].copy()
 

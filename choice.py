@@ -14,11 +14,13 @@ CONTEXT_SIZE = 5  # Choice.context's columns
 
 
 class Choice:
-    def __init__(self, archive, value=None, value_only=False):
+    def __init__(self, archive, value=None, value_only=False, kit=(), kit_tilt=0.0):
         """value: a learned value.Value that scales each save's weight, or None. value_only (temporary, value-context race):
         once the value has a model, a save's weight is its scale shared among the saves at its place; the other hand terms
-        reach it only as its context."""
+        reach it only as its context. kit, kit_tilt (temporary, red-door bench): memory bytes guessed to be what a save
+        holds; a place's share goes more to the saves holding more of them (see place_shares)."""
         self.archive, self.value, self.value_only = archive, value, value_only
+        self.kit, self.kit_tilt = list(kit), kit_tilt
         self.chosen_context = None  # the last pick's context, with a value that reads one
         self.chosen_odds = None  # the chance the last pick had of being drawn
         self.weighed = 0  # times the weights were recomputed: picks with the same count were drawn from the same odds
@@ -55,7 +57,7 @@ class Choice:
         times_chosen = archive.times_chosen.view()[rows]
         # Saves at the same place share its weight: the value scores a try from a save, so without this a crowded place
         # takes nearly every try (m10race arm O).
-        place_share = 1 / np.maximum(archive.saves_at.view()[archive.place_of.view()[rows]], 1)
+        place_share = self.place_shares(rows)
         weights = 1 / (1 + times_chosen) ** GAME.choice_power * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
@@ -67,6 +69,19 @@ class Choice:
             scale = self.value.scale(archive.rows.view()[rows], self.context(rows) if self.value.context_size else None)
             weights = scale * place_share if self.value_only and self.value.model is not None else weights * scale
         return weights
+
+    def place_shares(self, rows):
+        """Each live save's share of its place. Equal by default. With a kit, tilted toward the saves holding more: a save's
+        strength is the mean over kit bytes of its value over the largest any live save holds, and its share is
+        exp(kit_tilt x strength) over its place's total, so a weaker save keeps some tries (a kit is only a guess)."""
+        archive = self.archive
+        places = archive.place_of.view()[rows]
+        if not self.kit or not self.kit_tilt or self.value is None:
+            return 1 / np.maximum(archive.saves_at.view()[places], 1)
+        held = self.value.held(archive.rows.view()[rows], self.kit)
+        strength = (held / np.maximum(held.max(axis=0), 1)).mean(axis=1)
+        tilt = np.exp(self.kit_tilt * strength)
+        return tilt / np.bincount(places, tilt)[places]
 
     def context(self, rows):
         """What choice knows about saves rows besides their memory, for the value to read (value.Value context_size =

@@ -673,6 +673,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--value-context", action="store_true", help="temporary (value-context race): the learned value also reads choice's context of a save (Choice.context)")
     parser.add_argument("--value-only", action="store_true", help="temporary (value-context race): once the value has a model, it alone weighs saves")
+    parser.add_argument("--kit", default="", help="temporary (red-door bench): memory() indices guessed to be what a save holds, comma-separated")
+    parser.add_argument("--kit-tilt", type=float, default=0.0, help="temporary (red-door bench): how strongly a place's share goes to saves holding more kit (choice.place_shares)")
     parser.add_argument("--value-data", help="temporary: write what the learned value trains on to this folder (value_data.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -967,7 +969,8 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, value_only=args.value_only)
+    choice = Choice(archive, learned_value, value_only=args.value_only,
+                    kit=[int(b) for b in args.kit.split(",") if b], kit_tilt=args.kit_tilt)
     contexts = {}  # try number -> its start's context when chosen (a value that reads one)
     if args.value_data and explorer.value_data is None:
         from value_data import ValueData

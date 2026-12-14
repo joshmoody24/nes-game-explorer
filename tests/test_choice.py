@@ -59,3 +59,15 @@ def test_value_only_weighs_saves_by_the_value_shared_at_their_place_once_it_has_
     archive.times_chosen[0] = 99
     archive.saves_at[archive.place_of[2]] = 3
     assert Choice(archive, Fixed(), value_only=True).weights(np.arange(3)).tolist() == [1, 2, 1]
+
+
+def test_a_kit_tilts_a_places_share_toward_the_save_holding_more_and_keeps_some_for_the_others():
+    from value import Value
+    archive = archive_of([A, B, C])
+    archive.place_of[1] = archive.place_of[0]  # A and B share a place; C is alone
+    value = Value(log=lambda _: None)
+    for row, missiles in ((0, 5), (1, 0), (2, 0)):
+        value.remember(row, np.array([7, missiles], np.uint8))
+    shares = Choice(archive, value, kit=[1], kit_tilt=np.log(4)).place_shares(np.arange(3))
+    assert np.allclose(shares, [0.8, 0.2, 1.0])  # tilt e^(log 4 x 1) = 4 vs 1 at A's place
+    assert np.allclose(Choice(archive, value).place_shares(np.arange(3)), [1, 1, 1])  # no kit: 1 / saves_at (1 each here)
