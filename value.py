@@ -192,13 +192,14 @@ class Value:
         out = np.zeros((len(rows), len(addresses)), np.float32)
         if self.first is None:  # nothing remembered yet (a fresh run's first picks)
             return out
+        slots = np.full(len(rows), -1)
         known = rows < len(self.slot_of)
-        slots = np.where(known, self.slot_of[np.where(known, rows, 0)], -1)
+        slots[known] = self.slot_of[rows[known]]
+        remembered = slots >= 0
         with self.lock:
             for k, address in enumerate(addresses):
                 column = np.flatnonzero(self.columns == address)
-                out[:, k] = self.data[slots, column[0]] if len(column) else self.first[address]
-        out[slots < 0] = 0
+                out[remembered, k] = self.data[slots[remembered], column[0]] if len(column) else self.first[address]
         return out
 
     def _bytes(self, row):

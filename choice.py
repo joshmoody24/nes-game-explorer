@@ -80,8 +80,12 @@ class Choice:
         if not self.kit or not self.kit_tilt or self.value is None:
             return 1 / np.maximum(archive.saves_at.view()[places], 1)
         held = self.value.held(archive.rows.view()[rows], self.kit)
-        strength = (held / np.maximum(held.max(axis=0), 1)).sum(axis=1)
-        tilt = np.exp(self.kit_tilt * strength)
+        log_tilt = self.kit_tilt * (held / np.maximum(held.max(axis=0), 1)).sum(axis=1, dtype=float)
+        # Less each place's largest before exp: a strong tilt overflowed (float32 past exp(88)) and a place's saves came
+        # out nan and 0, dropping out of picks.
+        largest = np.full(places.max() + 1, -np.inf)
+        np.maximum.at(largest, places, log_tilt)
+        tilt = np.exp(log_tilt - largest[places])
         return tilt / np.bincount(places, tilt)[places]
 
     def context(self, rows):

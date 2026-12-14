@@ -91,3 +91,22 @@ def test_each_kit_byte_tilts_on_its_own_so_a_guessed_extra_byte_does_not_dilute_
         value.remember(row, np.array([7, missiles, row % 2], np.uint8))  # byte 2: a guessed byte where B holds more
     shares = Choice(archive, value, kit=[1, 2], kit_tilt=np.log(4)).place_shares(np.arange(3))
     assert np.allclose(shares, [0.5, 0.5, 1.0])  # 4 x 1 vs 1 x 4: each byte's full tilt, not a quarter of it
+
+
+def test_a_strong_kit_tilt_keeps_every_place_pickable():
+    from value import Value
+    archive = archive_of([A, B, C])
+    archive.place_of[1] = archive.place_of[0]
+    value = Value(log=lambda _: None)
+    for row, held in ((0, 5), (1, 0), (2, 0)):
+        value.remember(row, np.full(8, held, np.uint8))
+    shares = Choice(archive, value, kit=list(range(1, 8)), kit_tilt=13.0).place_shares(np.arange(3))  # exp(91): past float32
+    assert np.isfinite(shares).all() and np.allclose(shares, [1, 0, 1], atol=1e-6)
+
+
+def test_a_loaded_value_that_remembers_no_save_yet_holds_nothing():
+    from value import Value
+    value = Value(log=lambda _: None)
+    value.first, value.columns = np.full(4, 9, np.uint8), np.array([1])  # as from_bytes sets them, before any remember
+    value.data = np.zeros((0, 1), np.uint8)
+    assert np.array_equal(value.held([0, 5], [1, 2]), np.zeros((2, 2)))
