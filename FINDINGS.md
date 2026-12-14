@@ -6921,3 +6921,11 @@ records per measure, sent with each task) instead of a worker's accidental histo
   It's not the choice share of the room; it's that within the room, the armed lineage gets few tries. That points to
   splitting places by kit (a coarse kit level in the place key) rather than tilt, since tilt didn't help (ar2). Not
   built: it's a design call for Josh.
+- **Why kit tilt didn't help (Josh asked).** Offline from rd2O944339's facts (scratchpad mixed.py, tiltcheck.py):
+  places do mix missile counts (201 of 250 armed door saves share a place with unarmed ones), so the tilt had something
+  to act on. But armed door saves got about the same tries as the unarmed saves sharing their place: 0.085 vs 0.075 per
+  1M frames alive (age-normalized). Cause: the tilt is linear in held/largest held. The largest was 7, and the
+  unarmed door saves mostly hold 2-4, so 5 vs 4 missiles is exp(3 x 1/7) = 1.5x, before the other weight terms.
+  The door needs a threshold (>= 5), and "more is a bit better" barely tells 5 from 4. Untested fixes: a much stronger
+  tilt (20: 5 vs 4 = 17x); per place, give most of the share to the saves holding the most (rank, not size); or
+  rebuild the Dec 6 hold (missile floors), which is a threshold by design.
