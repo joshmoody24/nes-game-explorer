@@ -6742,3 +6742,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   non-kit bytes (255 0.70, 80, 976, 4890, 773, 77; plus 262, energy's other digit). Recall 5/5, precision 5/11 (the
   hoard guess: 5 of 84-96). The extras likely include position and player state, which really do change where a replay
   goes; telling them from kit needs the cheap filter's rate (position changes all the time), not reach alone.
+
+- **rd1 graded: no arm passed the door in 15 min; missiles-only tilt lifts armed saves (Dec 13 ~21:50; unit /tmp/rd1
+  grade.txt, gradeb.txt).** PASSED and ARMED 0 in every arm (C 0/7, G 0/8, O 0/6; 3 forks invalid: the 17-min cap
+  killed them before their chunk wrote facts). Highest row an armed save reached on the climb (start row 14, door row
+  5): C [10,10,11,11,12,12,13]; G (7-byte guess, mean tilt) [7,10,10,11,12,12,12,13], no different; O (missiles only)
+  [6,8,9,9,10,11]: O above C in 38 of 42 pairs (not the pre-registered call). Reading: the tilt does move armed saves
+  up when it is aimed at missiles; averaging over 7 guessed bytes gave missiles a seventh of it (the audit's dilution
+  point). Changed: strength is now the sum over kit bytes (c8ff753, test). rd2 (/tmp/rd2 MARK.txt) reruns C/G/O for
+  45 min from the same 4 starts.
