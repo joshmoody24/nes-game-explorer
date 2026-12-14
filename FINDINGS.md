@@ -6682,3 +6682,18 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   armed-only chain archives, both removed Dec 10-11 (hold "in favour of strength", which was never rebuilt). The Dec 10
   strong-start note said it already: arriving at a known spot holding more does not count as progress. N spent its
   last 2 h adding 2 rooms.
+
+- **Kit detection, better filters (Dec 13 evening; scratchpad kitscore.py -> per-byte features of 6 runs' value-data
+  logs (sd1N81/P81 3 h, m11N71/N73/P72/P74 1 h), kitrules.py, kb/idle.py; Metroid's kit used only to grade: tanks,
+  items, missiles, missile capacity, energy).** Josh: the kit is always a guess; find a better rule for filtering the
+  noise. The run's own hoard list has 84-96 bytes, all 5 kit bytes plus ~80-90 others. Generic per-byte features, all
+  computable by a run: change rate start->kept, share of saves off the commonest value, direction (one-way = |up-down|
+  / changes, soft above 0.9 so a beam swap costs little), carries (same-room vs cross-room change rate, by the
+  explorer's own rooms), falls in small steps, and calm (never changes with no input, from 8 states x 150 idle steps).
+  Two lists, because the kit spans a spectrum: GAINED = lasting x one-way x carries finds tanks #0-16, missile capacity
+  #0-7, items #2-10 in all 6 runs. SPENT = falls in small steps x carried x calm finds missiles #1-18 in 5 of 6 runs
+  (#417 in a run that barely used them) and energy #39-317. Without calm the spent list was all clocks (41, 25, 1602
+  change on every idle step). Merged: 3-4 of 5 kit bytes in the top 20 in 5 of 6 runs (from ~84-96 candidates).
+  Remaining junk: one-way lasting bytes that look like world flags (1229, 1670, 1833, 1232-1239) and enemy-like bytes
+  (83, 991, 1575, 1490). Next: the emulator as the world model (Josh asked about a learned one): edit a candidate byte in
+  a save and replay the same buttons; kit changes what is reached everywhere, a world flag at one spot, junk not at all.
