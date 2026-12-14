@@ -72,14 +72,15 @@ class Choice:
 
     def place_shares(self, rows):
         """Each live save's share of its place. Equal by default. With a kit, tilted toward the saves holding more: a save's
-        strength is the mean over kit bytes of its value over the largest any live save holds, and its share is
-        exp(kit_tilt x strength) over its place's total, so a weaker save keeps some tries (a kit is only a guess)."""
+        strength is the sum over kit bytes of its value over the largest any live save holds, and its share is
+        exp(kit_tilt x strength) over its place's total, so a weaker save keeps some tries (a kit is only a guess). A sum,
+        not a mean: averaged over rd1's 7 guessed bytes, missiles got a seventh of the tilt and the arm did nothing."""
         archive = self.archive
         places = archive.place_of.view()[rows]
         if not self.kit or not self.kit_tilt or self.value is None:
             return 1 / np.maximum(archive.saves_at.view()[places], 1)
         held = self.value.held(archive.rows.view()[rows], self.kit)
-        strength = (held / np.maximum(held.max(axis=0), 1)).mean(axis=1)
+        strength = (held / np.maximum(held.max(axis=0), 1)).sum(axis=1)
         tilt = np.exp(self.kit_tilt * strength)
         return tilt / np.bincount(places, tilt)[places]
 

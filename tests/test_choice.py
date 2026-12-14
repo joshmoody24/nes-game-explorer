@@ -80,3 +80,14 @@ def test_a_kit_tilt_before_the_value_remembers_any_save_splits_places_evenly():
     assert np.allclose(shares, [1, 1, 1])
     choice = Choice(archive, Value(log=lambda _: None), kit=[1], kit_tilt=3.0)
     assert choice.pick(np.random.default_rng(0)) in (0, 1, 2)  # rd1's forks crashed here (Dec 13)
+
+
+def test_each_kit_byte_tilts_on_its_own_so_a_guessed_extra_byte_does_not_dilute_the_rest():
+    from value import Value
+    archive = archive_of([A, B, C])
+    archive.place_of[1] = archive.place_of[0]
+    value = Value(log=lambda _: None)
+    for row, missiles in ((0, 5), (1, 0), (2, 0)):
+        value.remember(row, np.array([7, missiles, row % 2], np.uint8))  # byte 2: a guessed byte where B holds more
+    shares = Choice(archive, value, kit=[1, 2], kit_tilt=np.log(4)).place_shares(np.arange(3))
+    assert np.allclose(shares, [0.5, 0.5, 1.0])  # 4 x 1 vs 1 x 4: each byte's full tilt, not a quarter of it
