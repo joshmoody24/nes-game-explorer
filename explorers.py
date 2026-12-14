@@ -377,12 +377,12 @@ class Records:
     """
 
     def __init__(self):
-        self.last_values = {}  # (room, byte) -> its value the last time it changed there
         self.room_changes = {}  # room -> (how often each byte changed there, steps watched)
         self.extremes = {}  # (room, byte) -> (lowest, highest, went down, went up, records)
 
-    def step(self, room, changed, changed_before, memory):
-        """The (byte, value) of each record set in room by a step that changed bytes changed (after changed_before)."""
+    def step(self, room, changed, changed_before, before, memory):
+        """The (byte, value) of each record set in room by a step that changed bytes changed (after changed_before) from
+        memory before to memory."""
         # Records need a room-sized grouping to pile up (GAME.progress_records per room): a place's screen, not its 16 px
         # cell (which split one room's records 600 ways and grew a change count per cell per worker).
         counts, seen = self.room_changes.get(room, (np.zeros(len(memory), np.int64), 0))
@@ -399,13 +399,13 @@ class Records:
         rare = isolated[counts[isolated] < GAME.room_rare_rate * seen] if seen > GAME.room_warmup_steps else []
         set_now = []
         for b in rare:
-            b, value = int(b), int(memory[b])
-            low, high, went_down, went_up, count = self.extremes.get((room, b), (value, value, 0, 0, 0))
+            b, value, last = int(b), int(memory[b]), int(before[b])
+            # The jump is from the value just before it in this try: a value remembered from another try (another start
+            # save) made a door's hit counter look like it went up as often as down, and lost its first hit.
+            low, high, went_down, went_up, count = self.extremes.get((room, b), (last, last, 0, 0, 0))
             # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever way
             # it jumps more (a boss that heals still counts; one-way-only would drop him).
-            last = self.last_values.get((room, b), value)
             went_down, went_up = went_down + (value < last), went_up + (value > last)
-            self.last_values[(room, b)] = value
             down = went_down > went_up
             one_way = max(went_down, went_up) >= GAME.dominance * min(went_down, went_up) + 1  # a clear lead, not a coin flip
             count += value < low or value > high
@@ -557,7 +557,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
             pickups.saw(fresh, full_memory)
-        previous_memory = full_memory
+        before, previous_memory = previous_memory, full_memory
         watched = watching(watched, GAME.watch(full_memory))
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
@@ -593,7 +593,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
-            for b, value in _records.step(room, changed, changed_before, full_memory):
+            for b, value in _records.step(room, changed, changed_before, before, full_memory):
                 if not unsure:
                     keep_unless_beaten(found, known, ("record", room, b, value), (state, length, held, tuple(position)))
     pickups.end(emulator, state, step)
