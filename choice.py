@@ -25,6 +25,10 @@ class Choice:
         self.chosen_odds = None  # the chance the last pick had of being drawn
         self.weighed = 0  # times the weights were recomputed: picks with the same count were drawn from the same odds
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
+        # Temporary (red-door bench): does the kit tilt reach the picks? See kit_report.
+        self.standing = None  # per live row of the last weighing: 1 top of a place mixing kit, 0 the rest there, -1 neither
+        self.kit_now = np.zeros(6)  # the last weighing's mean share and weight of top and rest saves, and their counts
+        self.kit_sums = np.zeros(8)  # kit_now summed over picks, then picks of top and of rest saves
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -36,6 +40,8 @@ class Choice:
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
             self.weighed += 1
+            if self.standing is not None:
+                self.standing = self.standing[weights > 0]
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
@@ -43,6 +49,10 @@ class Choice:
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
         self.chosen_odds = float(cumulative[position] - (cumulative[position - 1] if position else 0.0))
+        if self.standing is not None:
+            self.kit_sums[:6] += self.kit_now
+            if self.standing[position] >= 0:
+                self.kit_sums[7 - self.standing[position]] += 1
         if self.value is not None and self.value.context_size:
             self.chosen_context = self.context([index])[0]  # as weights() saw it, for the value to learn from
             self.value.stale(self.archive.rows[index])
@@ -68,7 +78,21 @@ class Choice:
         if self.value is not None:
             scale = self.value.scale(archive.rows.view()[rows], self.context(rows) if self.value.context_size else None)
             weights = scale * place_share if self.value_only and self.value.model is not None else weights * scale
+        if self.standing is not None:
+            top, rest = self.standing == 1, self.standing == 0
+            mean = lambda x, among: x[among].mean() if among.any() else 0.0
+            self.kit_now = np.array([mean(place_share, top), mean(place_share, rest), mean(weights, top), mean(weights, rest),
+                                     top.sum(), rest.sum()])
         return weights
+
+    def kit_report(self):
+        """How much more a top save got than one of the rest beside it, per save, at each stage: its share of its place,
+        its whole weight (after the visit count, value and the rest), and the picks it really got. Averaged over picks."""
+        share_top, share_rest, weight_top, weight_rest, n_top, n_rest, picks_top, picks_rest = self.kit_sums
+        ratio = lambda a, b: round(float(a / b), 2) if b else None
+        return {"share": ratio(share_top, share_rest), "weight": ratio(weight_top, weight_rest),
+                "picks": ratio(picks_top / n_top, picks_rest / n_rest) if n_top and n_rest else None,
+                "picks of top, rest": [int(picks_top), int(picks_rest)]}
 
     def place_shares(self, rows):
         """Each live save's share of its place. Equal by default. With a kit, tilted toward the saves holding the most at
@@ -78,6 +102,7 @@ class Choice:
         archive = self.archive
         places = archive.place_of.view()[rows]
         if not self.kit or not self.kit_tilt or self.value is None:
+            self.standing = None
             return 1 / np.maximum(archive.saves_at.view()[places], 1)
         held = self.value.held(archive.rows.view()[rows], self.kit)
         most = np.zeros((places.max() + 1, len(self.kit)), held.dtype)
@@ -87,6 +112,9 @@ class Choice:
         # out nan and 0, dropping out of picks.
         largest = np.full(places.max() + 1, -np.inf)
         np.maximum.at(largest, places, log_tilt)
+        least = np.full(places.max() + 1, np.inf)
+        np.minimum.at(least, places, log_tilt)
+        self.standing = np.where(least[places] < largest[places], (log_tilt == largest[places]).astype(int), -1)
         tilt = np.exp(log_tilt - largest[places])
         return tilt / np.bincount(places, tilt)[places]
 

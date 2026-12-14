@@ -115,6 +115,24 @@ def test_a_kit_tilt_goes_by_rank_so_one_more_missile_than_the_place_gets_the_ful
     assert np.allclose(shares, [0.8, 0.2, 1.0])  # by amount it was 5/7 vs 4/7: 4^(1/7), about 1.2x
 
 
+def test_the_kit_report_compares_a_top_save_with_the_rest_beside_it_at_share_weight_and_picks():
+    from value import Value
+    archive = archive_of([A, B, C])
+    archive.place_of[1] = archive.place_of[0]
+    value = Value(log=lambda _: None)
+    for row, missiles in ((0, 5), (1, 4), (2, 0)):  # C is alone at its place: neither top nor rest
+        value.remember(row, np.array([7, missiles], np.uint8))
+    choice = Choice(archive, value, kit=[1], kit_tilt=np.log(4))
+    rng = np.random.default_rng(0)
+    for _ in range(2000):
+        choice.pick(rng)
+    report = choice.kit_report()
+    assert report["share"] == 4.0 and 1 < report["weight"] < 4.0  # reweighed every 200 picks: the visit count evens it
+    top, rest = report["picks of top, rest"]
+    assert top + rest < 2000 and top > rest  # C's picks count for neither
+    assert 1 < report["picks"] < 4  # the visit count evens tries out as they pile up
+
+
 def test_a_loaded_value_that_remembers_no_save_yet_holds_nothing():
     from value import Value
     value = Value(log=lambda _: None)
