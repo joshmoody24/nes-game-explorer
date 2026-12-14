@@ -6992,3 +6992,19 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
   share and weight: the visit count, and the value's scale, which the log doesn't separate. Early in the run O was at
   6x picks; it fades as top saves pile up tries. The tilt reaches the picks, but at about a quarter of its share.
   Data was in /dev/shm and is deleted.
+
+- **uc1: Josh's UCB rule ties the old rule on the climb to the red door (Dec 14, 15:23-16:39; unit /tmp/uc1 MARK.txt;
+  code ucb e48d2da).** Both arms with the missiles-only rank tilt (--kit 4217 --kit-tilt 3). O: weight = 1/sqrt(1 +
+  tries) x value scale x place share. U (--ucb): weight = 90th percentile of Beta(10 p + found, 10 (1 - p) + tries -
+  found) x place share; p the value's guess of the chance a try finds something (a new place, or a save holding more
+  than the one it beats); a save holding more than the one it beats starts untried. rd1 starts 944339, 794427, 914637,
+  998278 x seeds 1, 2; 60M frames each.
+  - PRIMARY highest armed row (>= 5 missiles) on column 11, door at row 5: O [5, 6, 7, 7, 8, 8, 9, 11], U [5, 6, 7, 7,
+    8, 9, 9, 9]. U better: one-sided Mann-Whitney p 0.54 (bar 0.10). FAIL: a tie.
+  - SECONDARY arrivals: 0 of 8 each (ar3 O had 1 of 8).
+  - Pilot (3 min): top saves got 5.5x the picks of the rest of their place under U (kl1 O: ~3x); ~20% of tries "found
+    something", much of it more of a hoarded byte (24 hoarded, several junk).
+  - Reading: in most forks some save climbs higher than any armed save (any-save highest row 3-7), so the tries reach
+    the upper shaft but not from armed lineages. Weighting armed saves harder, whether by tilt or by UCB, doesn't change
+    that. Not yet known why (next: from the highest armed save, how often does a try climb a row vs from an unarmed save
+    at the same spot). Facts were in /dev/shm and are deleted.
