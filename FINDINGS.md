@@ -6671,3 +6671,14 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   was one seed. Reading: P never stuck but its fast runs were not faster than N's; rooms at the end similar (P 71-110,
   N 85-110 without the stuck two). Per the audit, a first-shaft race can't say which goes deeper. --value-only and
   --value-context stay temporary (ACK); next is the shake-down: both arms run 3 h to measure depth.
+
+- **sd1 depth shake-down: both arms stall at the red door with no missiles (Dec 13, 13:33-16:38; unit /tmp/sd1
+  MARK.txt; pick-log 0baac1f, seed 81, 8 workers, 3 h).** Survived: memory peak ~12 GB of 16.8, no errors, ended by
+  its time limit. N: 974M frames, 3.46M tries; P: 689M, 2.45M. Rooms held: N 89 (10 min) -> 146 (75 min) -> 148 at 3 h;
+  P 16 -> 106 (45 min) -> 141 (2 h) -> 141. Both: Morph Ball, 1 tank, missile capacity 5; no bombs, no bosses. Map
+  rooms of live saves: N 120, P 119. Both sit at the red-door room (5,8) (N 18,072 saves, P 15,239) and none got past
+  ((5,7): 0). From the value-data logs: every save logged in the door room holds 0 missiles (N 19,210, P 17,014), while
+  elsewhere 5-7 missiles are common. The door needs 5. This is the wall gen16 passed with hold (missile floors) and
+  armed-only chain archives, both removed Dec 10-11 (hold "in favour of strength", which was never rebuilt). The Dec 10
+  strong-start note said it already: arriving at a known spot holding more does not count as progress. N spent its
+  last 2 h adding 2 rooms.
