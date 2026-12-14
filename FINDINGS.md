@@ -7032,3 +7032,14 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
   - Reading: "arrive armed" doesn't need missiles carried up the shaft; it needs one pickup at the door, which random
     tries almost never get and often undo. Tilting choice toward saves holding more can't fix that by itself: the save
     with 5 has to be made first. Earlier "highest armed row" results (ar3, uc1) measured the wrong thing.
+
+- **The missile pickup at the red door: fewer SELECTs cut waste but not the wall; the hard part is making a drop
+  appear (Dec 14 ~18:00; unit /tmp/uc1 selectprobe.py, longprobe.py, before.py on ar3 facts).**
+  - From 56 corridor saves holding 4, tries as explorers press buttons (START left out, which earlier probes wrongly
+    included), SELECT actions at weight w: w 1: reached 5 in 1 of 2240, fired one in 34%; w 0.25: 1, 19%; w 0.05:
+    0, 10%; w 0: 0, 7%. 4x longer tries (1200 steps): 0 of 1120 at w 1 and w 0.05. Fewer SELECTs: idea 1 FAILS.
+  - The 3 arrivals' pickups (+1 or +2, at (5,9) or (5,10)): from the route's state 5 steps before, tries pick it up in
+    3-31%; 25 steps before 0-28%; 100+ steps before 0-1%. The drop is already on screen a few steps before; making
+    one appear (an enemy killed that drops missiles) is what's rare.
+  - Reading: the stepping stone is "a drop on screen", which holds the same supplies as the saves around it, so the
+    archive has no reason to keep it apart or push it (a shorter path to the same supplies replaces it).
