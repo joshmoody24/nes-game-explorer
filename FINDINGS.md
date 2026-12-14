@@ -6929,3 +6929,17 @@ records per measure, sent with each task) instead of a worker's accidental histo
   The door needs a threshold (>= 5), and "more is a bit better" barely tells 5 from 4. Untested fixes: a much stronger
   tilt (20: 5 vs 4 = 17x); per place, give most of the share to the saves holding the most (rank, not size); or
   rebuild the Dec 6 hold (missile floors), which is a threshold by design.
+
+## Audit (Dec 14 ~12:50; ar3 running)
+
+1. "Count door passes": a mix-up. --stop-when red-door fires on arriving armed in (5,8), not on passing. Not acted on.
+2. The pre-registered call (>= 4/8 vs C's 1/8) only catches a huge effect, and same-seed forks don't pair (4 workers
+   aren't repeatable). Use a measured number too: tries per 1M frames alive for armed vs unarmed door saves
+   (tiltcheck.py) on ar3's facts. This is also the positive control: if rank tilt really acts, armed saves should get
+   several times more tries. Acting: running it on every ar3 fork with door saves.
+3. Grader bug: a fork that stopped on arrival with its armed save not kept was marked INVALID. Fixed in
+   /tmp/ar3/grade.py (goal.state counts as arriving at the fork's last frame).
+4. The "too weak" explanation is from the formula (1.5x share). Measured was 1.13x in tries, and the visit penalty and
+   the value's scale sit between share and tries. So rank's ~20x share may be only ~7x in tries. Firmed up by #2.
+5. Rank design points for Josh: each G byte adds a full e^3, so top-in-junk-bytes can beat top-in-missiles; and it is
+   top-only (5 vs 2 is equal if some save there holds 7). Docstring now says "the top", not "rank".
