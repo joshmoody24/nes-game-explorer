@@ -6798,3 +6798,22 @@ Probes on rd2O944339's armed door-room saves (scratchpad kb/doorbytes.py, doorre
   ~154 bytes there). So the general record rule ("a number setting new values is progress") is the right tool, and
   something in how records are made or kept loses this one. Next: find where (record creation, the "clearly moving"
   filter, compaction), with a test on these saves. Kit-tilt and learned buttons are not needed for this door.
+
+## Code review (Dec 14 ~01:15) and the records fix
+
+Review of kit-tilt 47f2b2d..c8ff753 (choice.place_shares, Value.held):
+- **Confirmed, fixed (kit-tilt ed15d69):** the tilt's exp ran in float32 and overflowed past tilt ~12.7 with
+  7 bytes, so a place's saves came out nan and 0 and silently dropped out of picks. rd1-rd3 used tilt 3 (max exp(21)), so
+  no result was affected. Now each place's largest is subtracted before exp.
+- **Confirmed, fixed:** Value.held crashed on a loaded value that had not remembered any save (empty lookup table).
+- Not fixed (bench-only flags, likely parked): a save never remembered counts as holding 0 of every kit byte, which
+  matters for resumed forks without a model; no test runs the tilt through weights(); held's lock covers only half.
+- Suite 159 passed, refA unchanged.
+
+**Records bug (found from the door probes, branch records-per-try 60a9b89):** Records judged a byte's jump against its
+value *the last time it changed in that room in any try*, in the same worker. Starting a try from another save (door
+counter back at 5) counted as an upward jump, so the red door counter (byte 927) showed 80 down vs 52 up and failed the
+one-way test; and a byte's first change set its starting extremes, so the first hit (5 to 4) was never a new low. Also
+hits boss health records. Fix: compare with the value just before, in the same try (drops last_values). Test fails before.
+Suite 158 passed. **refA changed: 1184 saves (was 819)**, as records now fire more, so it needs a bench before merging:
+does the explorer now get through the red door, and does the extra records' noise cost elsewhere?
