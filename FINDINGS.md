@@ -6832,3 +6832,16 @@ C = c8ff753, R = 60a9b89 (records fix); 10-min chunks (~36M frames each).
   in its last 23M frames). Back to getting armed saves to the door and trying them: kit-tilt arm O did that once.
 - The records fix is still a real bug fix (one-way test, first hit). Whether it helps or hurts overall needs a general
   bench; next: rb1 (C vs R from the rd1 shaft starts, 30 min).
+
+## Dec 14 ~05:30: rb1, the records fix floods the archive with junk records; not merging
+
+/tmp/rb1 on unit (MARK written before launch): C = c8ff753 vs R = 60a9b89 from the rd1 starts, 30 min, 16G.
+- Primary/secondary calls: no. PASSED C 0/4, R 0/3; highest armed row C [8,8,11,11], R [10,11,12]. R998278 was
+  OOM-killed (INVALID; R's archives are bigger).
+- **Hurt:** R794427 reached 18 rooms vs C's 83 (others 86 vs 89, 88 vs 86).
+- Cause: R794427 kept **410K record saves vs C's 53K**, topped by low-RAM bytes (75, 106, 10, 11: timers/counters).
+  The cross-try comparison was a bug, but it acted as a junk filter: values from other tries made noisy bytes look
+  two-way, so they failed the one-way test. Judged within one try, a ticking timer is one-way and passes.
+- So: the door counter needs per-try jumps, and junk needs another filter. Open design question for Josh (e.g. judge
+  one-way-ness across tries' *starts* too, or require the record to persist / be rare across rooms). Branch
+  records-per-try stays unmerged.
