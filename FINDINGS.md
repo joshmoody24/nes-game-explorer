@@ -6987,3 +6987,8 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
     several rows higher (median ~6.5-7.5 vs 10) but mostly stall a row or two short within 60M.
   The pre-registered "arrived" call missed this. Next: a longer budget or a stronger tilt; the climb metric should be
   the primary call from now on.
+- **kl1 final (30M frames, start 944339, kit-rank d136b2b).** Top save vs the rest of its place, per save, over the
+  whole run: O share 12x, weight 3.9x, picks 3.1x; G share 29x, weight 11x, picks 9x. Most of the loss is between
+  share and weight: the visit count, and the value's scale, which the log doesn't separate. Early in the run O was at
+  6x picks; it fades as top saves pile up tries. The tilt reaches the picks, but at about a quarter of its share.
+  Data was in /dev/shm and is deleted.
