@@ -156,22 +156,37 @@ class Value:
         if self.model is None:
             return np.ones(len(rows))
         with self.lock:
-            booster, width, mean = self.model
-            rows = np.asarray(rows, np.int64)
-            slots = np.full(len(rows), -1, np.int64)
-            inside = rows < len(self.slot_of)
-            slots[inside] = self.slot_of[rows[inside]]
+            values, mean, slots = self._predicted(rows, context)
             known = slots >= 0
-            unscored = np.flatnonzero(known)[np.isnan(self.values[slots[known]])]
-            self.values[slots[unscored]] = predict(booster, self.data, slots[unscored], width,
-                                                   None if context is None else np.asarray(context, np.float32)[unscored], self.context_size)
             out = np.ones(len(rows))
-            out[known] = (np.maximum(self.values[slots[known]], FLOOR * mean) / mean) ** SOFTEN
+            out[known] = (np.maximum(values[known], FLOOR * mean) / mean) ** SOFTEN
             if self.shuffled:
                 out[np.flatnonzero(known)[np.argsort(self.key[slots[known]])]] = np.sort(out[known])
             if known.any():
                 out[~known] = np.median(out[known])
             return out
+
+    def predicted(self, rows, context=None):
+        """The model's value of saves rows (facts rows) as it is: nan for a save not remembered, and before a fit."""
+        if self.model is None:
+            return np.full(len(rows), np.nan)
+        with self.lock:
+            return self._predicted(rows, context)[0]
+
+    def _predicted(self, rows, context):
+        """predicted(), the model's mean value and the rows' slots (-1: not remembered), under the lock."""
+        booster, width, mean = self.model
+        rows = np.asarray(rows, np.int64)
+        slots = np.full(len(rows), -1, np.int64)
+        inside = rows < len(self.slot_of)
+        slots[inside] = self.slot_of[rows[inside]]
+        known = slots >= 0
+        unscored = np.flatnonzero(known)[np.isnan(self.values[slots[known]])]
+        self.values[slots[unscored]] = predict(booster, self.data, slots[unscored], width,
+                                               None if context is None else np.asarray(context, np.float32)[unscored], self.context_size)
+        out = np.full(len(rows), np.nan)
+        out[known] = self.values[slots[known]]
+        return out, mean, slots
 
     def stale(self, row):
         """Row's context changed (choice chose it): score it again when next asked."""

@@ -22,7 +22,7 @@ import hashlib
 import facts
 import served
 from choice import CONTEXT_SIZE, Choice
-from value import Value
+from value import DISCOUNT, Value
 from journal import Journal
 from routes import ROOT, Routes
 import json
@@ -81,6 +81,10 @@ class Archive:
     saves_at: Column = field(default_factory=Column)  # place_numbers entry -> its active saves
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     children: Column = field(default_factory=Column)  # saves each visit's tries created
+    # Temporary (--ucb): tries from each save that found something (found_something), and whether a save holding more
+    # than the one it beats starts with no tries instead of taking over the beaten one's. Neither survives a resume yet.
+    found: Column = field(default_factory=Column)
+    fresh_when_more: bool = False
     # Rooms in order of their latest new map place (oldest activity first): a new room joins the end, and so does an old
     # room with a new map place. Its own record because a better visit replacing a save is a new save: inferred from
     # saves, every old room came to look new.
@@ -154,6 +158,7 @@ class Archive:
         # dozen lists missed one: the novelty counts). It inherits the first beaten save's tries and children, so the
         # place's attention carries on as before; a new one starts afresh.
         inherited = beaten[0] if beaten and not new else None
+        counted_from = None if inherited is None or (self.fresh_when_more and self.supplies[inherited] != held) else inherited
         for i in beaten:
             self.retire(i)
         index = len(self.places)
@@ -183,9 +188,10 @@ class Archive:
             self.states.append(pack(state), (self.run, self.rows[index]))
         self.positions.append(position)
         self.styles.append(style)
-        self.times_chosen.append(0 if inherited is None else self.times_chosen[inherited])
+        self.times_chosen.append(0 if counted_from is None else self.times_chosen[counted_from])
+        self.found.append(0 if counted_from is None else self.found[counted_from])
         self.parents.append(parent)
-        self.children.append(0 if inherited is None else self.children[inherited])
+        self.children.append(0 if counted_from is None else self.children[counted_from])
         if parent >= 0:
             self.children[parent] += 1
         self.paths.append(path)
@@ -236,6 +242,11 @@ class Archive:
             return len(places)
         moving = clearly_moving(dict(enumerate(self.records_per_measure)))
         return sum(not is_record(p) or self.measure_ids[measure(p)] in moving for p in places)
+
+    def found_something(self, finds, kept):
+        """Whether a try found something (Josh, Dec 14: only tries that didn't should count against a save): finds, or
+        one of the saves it kept (indices) holds more than the save it beat. A shorter path to the same holdings isn't."""
+        return finds > 0 or any(self.replaces[i] >= 0 and self.supplies[i] != self.supplies[self.replaces[i]] for i in kept)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -675,6 +686,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-only", action="store_true", help="temporary (value-context race): once the value has a model, it alone weighs saves")
     parser.add_argument("--kit", default="", help="temporary (red-door bench): memory() indices guessed to be what a save holds, comma-separated")
     parser.add_argument("--kit-tilt", type=float, default=0.0, help="temporary (red-door bench): how strongly a place's share goes to saves holding more kit (choice.place_shares)")
+    parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--value-data", help="temporary: write what the learned value trains on to this folder (value_data.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -955,7 +967,11 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play |= facts.outside_pickups(connection, run) or set()
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    archive.learned_value = archive.learned_value or Value(context_size=CONTEXT_SIZE if args.value_context else 0)
+    if args.ucb and archive.learned_value is not None and archive.learned_value.discount:
+        archive.learned_value = None  # a loaded model predicts finds and what they lead to, not the chance of a find
+    archive.learned_value = archive.learned_value or Value(discount=0.0 if args.ucb else DISCOUNT,
+                                                           context_size=CONTEXT_SIZE if args.value_context else 0)
+    archive.fresh_when_more = args.ucb
     learned_value = archive.learned_value
     # A model loaded from the facts brings its own context size: a resumed run would silently drop or keep context
     assert learned_value.context_size == (CONTEXT_SIZE if args.value_context else 0), \
@@ -963,14 +979,14 @@ def explore_chunk(explorer, args, run_dir):
     learned_value.shuffled = args.value_shuffled
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
-    if learned_value.model is not None:  # every live save is scored, not given the median (after a load, all of them)
+    if learned_value.model is not None or args.ucb:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()
         unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value, value_only=args.value_only,
-                    kit=[int(b) for b in args.kit.split(",") if b], kit_tilt=args.kit_tilt)
+                    kit=[int(b) for b in args.kit.split(",") if b], kit_tilt=args.kit_tilt, ucb=args.ucb)
     contexts = {}  # try number -> its start's context when chosen (a value that reads one)
     if args.value_data and explorer.value_data is None:
         from value_data import ValueData
@@ -1083,7 +1099,9 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds = archive.finds(new_places)
                 kept_rows = [archive.rows[i] for i in kept_indices]
-                learned_value.tried(archive.rows[segment.start], finds, kept_rows,
+                found = archive.found_something(finds, kept_indices)
+                archive.found[segment.start] += found
+                learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds, kept_rows,
                                     contexts.pop(number, None), choice.context(kept_indices) if learned_value.context_size else None)
                 if data:
                     data.tried(number, archive.rows[segment.start], kept_rows, new_places, finds, learned_value)

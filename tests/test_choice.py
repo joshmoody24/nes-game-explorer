@@ -139,3 +139,45 @@ def test_a_loaded_value_that_remembers_no_save_yet_holds_nothing():
     value.first, value.columns = np.full(4, 9, np.uint8), np.array([1])  # as from_bytes sets them, before any remember
     value.data = np.zeros((0, 1), np.uint8)
     assert np.array_equal(value.held([0, 5], [1, 2]), np.zeros((2, 2)))
+
+
+def test_ucb_only_tries_that_found_nothing_pull_a_save_down_and_a_little_tried_save_stays_hopeful():
+    archive = archive_of([A, B, C])
+    for row, (tried, found) in enumerate(((20, 10), (20, 0), (0, 0))):
+        archive.times_chosen[row], archive.found[row] = tried, found
+    paying, fruitless, fresh = Choice(archive, ucb=True).weights(np.arange(3))
+    assert paying > fresh > fruitless  # the archive's rate, 11/42, is the guess for all three
+
+
+def test_ucb_reads_the_values_guess_of_a_saves_chance_beside_its_own_tries():
+    class Guess:
+        context_size, model = 0, "a model"
+        def predicted(self, rows, context=None):
+            return np.array([0.8, 0.05, np.nan])
+    archive = archive_of([A, B, C])
+    hopeful, doubtful, unknown = Choice(archive, Guess(), ucb=True).weights(np.arange(3))
+    assert hopeful > unknown > doubtful  # unknown: the archive's rate, 1/2 with no tries yet
+
+
+def test_a_save_holding_more_than_the_one_it_beats_starts_untried_with_fresh_when_more():
+    from explorers import Settings, supplies
+    settings = Settings(keep_more="4217")
+    def missiles(n):
+        memory = np.zeros(5000, np.uint8)
+        memory[4217] = n
+        return supplies(memory, settings)
+    def archive_holding(fresh):
+        archive = Archive(states=Store(None), fresh_when_more=fresh)
+        archive.hoarded = settings.keep_more
+        archive.offer(A, b"state", missiles(4))
+        archive.times_chosen[0], archive.found[0] = 5, 2
+        return archive
+    for fresh, expected in ((False, (5, 2)), (True, (0, 0))):
+        archive = archive_holding(fresh)
+        assert archive.offer(A, b"state", missiles(5)) == "better"
+        assert (archive.times_chosen[1], archive.found[1]) == expected
+        assert archive.found_something(0, [1])
+    archive = archive_holding(True)
+    shorter = archive.routes.add(-1, [0])  # the first save's path length is unknown: any route is shorter
+    assert archive.offer(A, b"state", missiles(4), path=shorter) == "better"  # the same holdings, shorter: holds no more
+    assert (archive.times_chosen[1], archive.found[1]) == (5, 2) and not archive.found_something(0, [1])
