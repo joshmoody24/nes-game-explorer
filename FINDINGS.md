@@ -6975,3 +6975,15 @@ scripts, which weaken today's numbers:
    "13-16 per 1000 door tries" is too high. The big runs' 0 still stands.
 Takeaway: from facts we can't tell whether rank tilt reaches its expected ~7x. Choice would have to log at pick time
 the share it gives top saves vs the rest. "The tilt doesn't change arrival" holds regardless (ar2, ar3).
+- **Rank tilt does carry missiles up the climb; arrival was too coarse to show it** (Dec 14 afternoon). Josh questioned
+  "favoring armed saves doesn't make a path that keeps them".
+  - Live log (kit-rank d136b2b, kl1 in /dev/shm): a top save gets 14x share, 8.5x weight and 6x picks vs the rest of
+    its place. So the tilt reaches the picks; topcheck's ~2x was its survivorship flaw.
+  - Missiles stay hoarded (4217 in 27 of 28 relearns), so armed saves are kept.
+  - Children of armed saves keep their missiles 98% of the time (ar2C914637-1, live saves; survivors only). So
+    spending is not the leak.
+  - Highest row an armed save reached on column 11 (the door is at row 5; scratchpad climb.py, live saves) in 60M:
+    C [5, 9, 9, 11, 11, 12], O [5, 6, 6, 6, 7, 8, 9, 10], G [4, 4, 6, 7, 8, 9, 9, 10]. So the tilt arms carry missiles
+    several rows higher (median ~6.5-7.5 vs 10) but mostly stall a row or two short within 60M.
+  The pre-registered "arrived" call missed this. Next: a longer budget or a stronger tilt; the climb metric should be
+  the primary call from now on.
