@@ -104,6 +104,17 @@ def test_a_strong_kit_tilt_keeps_every_place_pickable():
     assert np.isfinite(shares).all() and np.allclose(shares, [1, 0, 1], atol=1e-6)
 
 
+def test_a_kit_tilt_goes_by_rank_so_one_more_missile_than_the_place_gets_the_full_tilt():
+    from value import Value
+    archive = archive_of([A, B, C])
+    archive.place_of[1] = archive.place_of[0]
+    value = Value(log=lambda _: None)
+    for row, missiles in ((0, 5), (1, 4), (2, 7)):  # C, elsewhere, holds the most of any save
+        value.remember(row, np.array([7, missiles], np.uint8))
+    shares = Choice(archive, value, kit=[1], kit_tilt=np.log(4)).place_shares(np.arange(3))
+    assert np.allclose(shares, [0.8, 0.2, 1.0])  # by amount it was 5/7 vs 4/7: 4^(1/7), about 1.2x
+
+
 def test_a_loaded_value_that_remembers_no_save_yet_holds_nothing():
     from value import Value
     value = Value(log=lambda _: None)

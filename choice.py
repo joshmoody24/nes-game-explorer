@@ -71,16 +71,18 @@ class Choice:
         return weights
 
     def place_shares(self, rows):
-        """Each live save's share of its place. Equal by default. With a kit, tilted toward the saves holding more: a save's
-        strength is the sum over kit bytes of its value over the largest any live save holds, and its share is
-        exp(kit_tilt x strength) over its place's total, so a weaker save keeps some tries (a kit is only a guess). A sum,
-        not a mean: averaged over rd1's 7 guessed bytes, missiles got a seventh of the tilt and the arm did nothing."""
+        """Each live save's share of its place. Equal by default. With a kit, tilted toward the saves holding the most at
+        their place: for each kit byte a save holds as much of as any save at its place, its share is exp(kit_tilt) times
+        larger, so a weaker save keeps some tries (a kit is only a guess). By rank, not amount: tilting by held/largest,
+        5 missiles vs 4 (largest 7) was only 1.5x, and the red door needs 5 (FINDINGS, Dec 14)."""
         archive = self.archive
         places = archive.place_of.view()[rows]
         if not self.kit or not self.kit_tilt or self.value is None:
             return 1 / np.maximum(archive.saves_at.view()[places], 1)
         held = self.value.held(archive.rows.view()[rows], self.kit)
-        log_tilt = self.kit_tilt * (held / np.maximum(held.max(axis=0), 1)).sum(axis=1, dtype=float)
+        most = np.zeros((places.max() + 1, len(self.kit)), held.dtype)
+        np.maximum.at(most, places, held)
+        log_tilt = self.kit_tilt * (held >= most[places]).sum(axis=1, dtype=float)
         # Less each place's largest before exp: a strong tilt overflowed (float32 past exp(88)) and a place's saves came
         # out nan and 0, dropping out of picks.
         largest = np.full(places.max() + 1, -np.inf)
