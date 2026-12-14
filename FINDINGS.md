@@ -6855,3 +6855,25 @@ armed door-room save passing (Dec 6 door probe), and the tooling: bench.py WALLS
 Hand-copied bench scripts caused rd2's wrong grader glob and rd2/rd3's undersized caps. From now on benches use these.
 **ar1** (/tmp/ar1/MARK.txt, written before launch): C vs O (--kit 4217) vs G (7 guessed bytes), tilt 3, code ed15d69,
 rd1 starts x seeds 1-2, each fork `--stop-when red-door --max-frames 60e6`, 14G, 3 at a time. Score: arrivals armed.
+
+## Dec 14 ~06:30: leftover-state hunt (read-only agent, kit-tilt branch; lifetimes checked)
+
+Worker processes are spawned per chunk (go_explore.py:987, closed :1110), so every worker global lives one worker x
+one chunk, pooled over whatever start saves that worker happened to get. Ranked:
+1. Records.room_changes (explorers.py:381): which bytes are "rare" in a room depends on the worker's random mix of
+   lineages, and each chunk re-pays the 500-step warm-up in every room.
+2. Records.extremes (:382): record or not depends on what other lineages in this worker reached (Kraid HP 10 on A
+   hides a 12 on B); each new chunk's fresh workers re-set extremes, inflating records_per_measure (choice weight,
+   clearly_moving, finds). Load-bearing like last_values: the mixed history is the junk filter.
+3. Records.last_values (:380): the bug found Dec 14 (rb1: fixing it alone floods junk).
+4. _seen (:220): pickup candidates judged against every value the worker saw on any lineage; can miss a real pickup.
+   Load-bearing (per-try reset = many more freeze probes).
+5. go_explore `pending` acquisitions (:1024): confirmed by the next kept save from *any* lineage whose byte matches; not
+   saved, so dropped at chunk end.
+6. Choice.cached: weights reused for max(200, 0.1% of archive) picks; a top save can take ~1,000 picks in a row at 1M.
+Possible: _waits_end hides a win check per worker; per-worker anchors can snap one room to different origins;
+in_play only grows (one missed probe drops an item byte for good); Value.values keeps stale contexts; --serve and
+resume carry different state (test_serve checks only archive equality). Harmless: hoard/explorers caches, states
+packers, Known._last, journal route_owner, per-chunk seeds. Latent: emulator.memory(b"") silently reads the last state.
+Suggested direction (agent): judge records/pickups against an explicit reference (the archive's own extremes and
+records per measure, sent with each task) instead of a worker's accidental history. Not acted on: design for Josh.
