@@ -6899,3 +6899,6 @@ records per measure, sent with each task) instead of a worker's accidental histo
   4. Check whether the door wall is dilution. dr1 passes in a few M frames from door saves, but rd2O had 250 armed
      door saves and no pass in 23M. Compare the per-try pass chance. If it is the same, the problem is choice share,
      and a coarse kit level in the place key fits better than more tilt.
+- **ar2 launched (~07:45): ar1 done right.** Each fork is one go_explore process, so the 60M budget covers the whole
+  fork and --stop-when ends it. Same seeds as ar1's chunk 0, so ar1's 944339 forks count for their first 60M. The other
+  18 forks are 3 starts x 2 seeds x C/O/G. The plan is in /tmp/ar2/MARK.txt on unit. Expect it to finish around 12:00.
