@@ -71,3 +71,12 @@ def test_a_kit_tilts_a_places_share_toward_the_save_holding_more_and_keeps_some_
     shares = Choice(archive, value, kit=[1], kit_tilt=np.log(4)).place_shares(np.arange(3))
     assert np.allclose(shares, [0.8, 0.2, 1.0])  # tilt e^(log 4 x 1) = 4 vs 1 at A's place
     assert np.allclose(Choice(archive, value).place_shares(np.arange(3)), [1, 1, 1])  # no kit: 1 / saves_at (1 each here)
+
+
+def test_a_kit_tilt_before_the_value_remembers_any_save_splits_places_evenly():
+    from value import Value
+    archive = archive_of([A, B, C])
+    shares = Choice(archive, Value(log=lambda _: None), kit=[1], kit_tilt=3.0).place_shares(np.arange(3))
+    assert np.allclose(shares, [1, 1, 1])
+    choice = Choice(archive, Value(log=lambda _: None), kit=[1], kit_tilt=3.0)
+    assert choice.pick(np.random.default_rng(0)) in (0, 1, 2)  # rd1's forks crashed here (Dec 13)

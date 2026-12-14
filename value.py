@@ -189,11 +189,11 @@ class Value:
         """The memory bytes at addresses (memory() indices) of saves rows, as remembered; 0 for a save not remembered.
         A byte never seen to differ holds the first save's value."""
         rows = np.asarray(rows, np.int64)
+        out = np.zeros((len(rows), len(addresses)), np.float32)
+        if self.first is None:  # nothing remembered yet (a fresh run's first picks)
+            return out
         known = rows < len(self.slot_of)
         slots = np.where(known, self.slot_of[np.where(known, rows, 0)], -1)
-        out = np.zeros((len(rows), len(addresses)), np.float32)
-        if self.first is None:
-            return out
         with self.lock:
             for k, address in enumerate(addresses):
                 column = np.flatnonzero(self.columns == address)
