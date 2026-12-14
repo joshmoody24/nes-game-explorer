@@ -6760,3 +6760,27 @@ was also copied from rd1 and globbed rd1 files, so it printed nothing. With the 
 C944339 highest armed row 11; O944339 (missiles-only tilt) **250 armed saves at the red door**, the first armed saves at the door
 in any run; O998278 row 9. One pair is suggestive, not a result. rd3 reruns all 12 at 12G, 3 at a time, 65-min timeout,
 with everything else the same (/tmp/rd3/MARK.txt, written before launch). Lesson: size the cap for the run's length.
+
+## Audit (Dec 14 ~01:00) and the red-door probe
+
+Auditor's top points, checked:
+1. **rd3 invalid, and the failures follow the arm.** Kit forks keep ~2x the saves per try (G944339 0.27 live saves/try vs
+   C944339 0.14), so they hit the 12G cap: G794427, G914637, O794427, O944339 died without facts, while every C fork lived
+   (at 11.7-11.9 GiB, luck). "Missing, not loss" would have dropped exactly the tested forks. **Acted:** stopped rd3 at
+   ~00:55. Guard for any rd4: run the heaviest arm alone first and size the cap at 1.5x its peak; grade at equal frames
+   per start (G got 22% fewer frames than C in the same 45 min).
+2. **The door may be the wall, not arriving armed.** **Acted: probe** (scratchpad kb/doorprobe.py, on rd2O944339's 250
+   armed door-room saves, all holding exactly 5 missiles):
+   - random play like the explorer's (uniform actions, 0.7 repeat, 600 steps): **0/100 tries** from 10 random door
+     saves, **0/450** from 15 saves next to the door.
+   - script "SELECT, face left, fire B x10, walk left": 6/15 near-door saves pass (1/15 without SELECT: the
+     toggle matters; 0/15 when jumping while firing).
+   So an armed save at the door *can* pass, but random buttons essentially never do: it takes SELECT pressed an odd
+   number of times, then all 5 missiles hitting the door. Tilting choice toward armed saves cannot fix that.
+3. Kit-tilt's sum makes G's weights up to exp(21): it picks only the strongest save in a place, so "weaker saves keep
+   tries" no longer holds. Suggested instead: a coarse kit level in the place key (Go-Explore's cell idea). Not acted:
+   it does not help with point 2 either.
+4. Still open: missile-floor arm, judge validation. Grader: docstring says rd1, INVALID checks only "no tries".
+
+Next: the red door is a button problem (pressing a short, exact sequence), so it's a test case for learned buttons
+(predict the presses that led to finds) or for saves holding more missiles. No new run until Josh weighs in.
