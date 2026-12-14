@@ -6958,3 +6958,20 @@ records per measure, sent with each task) instead of a worker's accidental histo
   - the visit penalty and the value's scale even it out.
   Finding out needs choice itself to log, at pick time, the share it gave top saves vs the rest. Reconstructing
   it from facts can't separate these.
+
+## Code review (Dec 14 ~13:15)
+
+No bugs in code (kit-tilt ed15d69, kit-rank 10be1fc, records-per-try 60a9b89). The review found flaws in my analysis
+scripts, which weaken today's numbers:
+1. **topcheck/tiltcheck only see saves alive at the end (confirmed).** In ar3O944339-1 only 60K of 304K saves keep a
+   state, and they started only 79K of 225K tries. It also uses each save's final top status, not its status when
+   picked. A retired save's missile count isn't in the facts (`supplies` is empty), so this can't be fixed offline.
+2. **topcheck grouped record saves differently from choice (confirmed; fixed).** choice_group gives all of a room's
+   records one share. Regrouped, the ratios (top vs rest, tries per 1M frames alive) are: controls 0.81 and 0.86, rank O
+   1.17 and 2.06, rank G 1.14. So relative to control, rank tilt gives about 1.4-2.4x, not the ~7x expected.
+3. **Part of the 20x-vs-7x gap is the visit penalty (from the formula).** weight = share / (1+n)^0.5, so tries grow
+   like share^(2/3): 20x share gives ~7x tries at most.
+4. **dilution2 counted kept saves past the door, not tries (likely).** One passing try keeps several saves, so dr1's
+   "13-16 per 1000 door tries" is too high. The big runs' 0 still stands.
+Takeaway: from facts we can't tell whether rank tilt reaches its expected ~7x. Choice would have to log at pick time
+the share it gives top saves vs the rest. "The tilt doesn't change arrival" holds regardless (ar2, ar3).
