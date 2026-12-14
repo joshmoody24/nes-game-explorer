@@ -6733,3 +6733,12 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   with a cutoff fixed beforehand on other saves. -> Agreed, stated here. (4) A missile-floor arm (restore hold-like
   behaviour) would separate "tilt works" from "armed saves get through at all". -> Next if rd1b is null. (5) The 13:00
   judge validation (reweight N to P and back) is still not done.
+
+- **Edit-and-replay, held out with the cutoff fixed beforehand (Dec 13 ~20:20-20:40; laptop, scratchpad
+  kb/heldout-MARK.txt, kb/held-*.txt).** Audit 19:00 #3. Candidates from the other run (sd1P81's features), 6 saves not
+  used before (front-kraid-top, kraid-honest-e99m15, after-ridley-honest, lava-edge-farmed, chain-kraid-room,
+  after-kraid-brinstar), 300 steps x 8 plans, DETECTED = changes reach in >= 3 of 6 saves (written before running).
+  All 5 kit bytes detected, each in 6 of 6 saves (missiles 0.097 here: saves near Kraid use them). Also detected: 6
+  non-kit bytes (255 0.70, 80, 976, 4890, 773, 77; plus 262, energy's other digit). Recall 5/5, precision 5/11 (the
+  hoard guess: 5 of 84-96). The extras likely include position and player state, which really do change where a replay
+  goes; telling them from kit needs the cheap filter's rate (position changes all the time), not reach alone.
