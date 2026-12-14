@@ -6902,3 +6902,10 @@ records per measure, sent with each task) instead of a worker's accidental histo
 - **ar2 launched (~07:45): ar1 done right.** Each fork is one go_explore process, so the 60M budget covers the whole
   fork and --stop-when ends it. Same seeds as ar1's chunk 0, so ar1's 944339 forks count for their first 60M. The other
   18 forks are 3 starts x 2 seeds x C/O/G. The plan is in /tmp/ar2/MARK.txt on unit. Expect it to finish around 12:00.
+- **ar2 result: kit tilt does not help a save arrive armed at the red door.** Within 60M frames, arrivals (a save in
+  (5,8) holding >= 5 missiles): C 1/8 (at 59.6M), O 1/8 (at 49.4M), G 0/8. Both pre-registered calls fail (neither
+  arm beats C by >= 3). No fork was INVALID. After 60M, ar1's 944339 forks were the only ones to keep going, and there
+  only G arrived (82M, 94M). That is 2 forks with unequal budgets, so it shows nothing. So arriving armed is rare for
+  every arm (2 of 24 forks in 60M), and steering choice inside a place toward saves holding more doesn't change that.
+  Next candidates, not yet tested: the dilution check (audit #4), a coarse kit level in the place key, and
+  rebuilding the Dec 6 missile-floor hold.
