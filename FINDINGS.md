@@ -6720,3 +6720,16 @@ This matches Dec 9: pinning Kraid's HP as progress killed him 4 of 4, against 1 
   remembered memories; weaker saves keep some tries). From 4 armed sd1N81 saves at the foot of the climb (5 missiles,
   19-30 energy), 2 seeds each, 15 min, 4 workers: C control, G the detected kit (7 bytes incl. 80 and 976), O missiles
   only (oracle, diagnosis). Graded: past the door, armed save in the door room.
+
+- **Audit (Dec 13, ~19:00 MST; rd1 running).** (1) rd1's kit arms all crashed at the first pick: Value.held indexed an
+  empty slot_of before any save was remembered; the test had filled the value first. -> Confirmed (10 of 10 G/O logs);
+  fixed in bae5d87 with a test from an empty value that fails before; 3-min laptop smoke of G clean (50K frames/s);
+  G and O rerun as rd1b after C (MARK_ADDENDUM); the grader skips the crashed forks and marks forks with no tries
+  invalid. (2) rd1 design: C's pass rate is unknown (read C first; if C passes 0-1 of 8 the bar is a floor); 4 neighbouring
+  starts x 2 seeds is closer to 4 than 8 independent tries; 15 min may be too short to reach the door at all; G dilutes
+  missiles to 1 of 7 bytes, so G < O can be dilution, not a weak guess. -> Noted; C is graded first. (3) The edit-and-
+  replay cutoff ("changed reach in >= 3 of 6 saves") was chosen after seeing which bytes were kit, missiles and capacity
+  pass it narrowly (3-4 of 6), and the 6 test saves were hand-picked: the detection result is optimistic until rerun
+  with a cutoff fixed beforehand on other saves. -> Agreed, stated here. (4) A missile-floor arm (restore hold-like
+  behaviour) would separate "tilt works" from "armed saves get through at all". -> Next if rd1b is null. (5) The 13:00
+  judge validation (reweight N to P and back) is still not done.
