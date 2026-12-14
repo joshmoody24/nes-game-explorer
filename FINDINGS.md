@@ -6845,3 +6845,13 @@ C = c8ff753, R = 60a9b89 (records fix); 10-min chunks (~36M frames each).
 - So: the door counter needs per-try jumps, and junk needs another filter. Open design question for Josh (e.g. judge
   one-way-ness across tries' *starts* too, or require the record to persist / be rare across rooms). Branch
   records-per-try stays unmerged.
+
+## Dec 14 ~06:10: we had this already; ar1 launched on the existing wall tooling
+
+Grepping after rb1: the Dec 4-7 red-door work already had most of what Dec 13-14 rediscovered: door-room saves hold 0
+missiles (Dec 4 audit), the door counter $039F = 927 (Dec 7, kept as wanted; it resets on leaving the room), an
+armed door-room save passing (Dec 6 door probe), and the tooling: bench.py WALLS ("red-door": armed in (5,8);
+"long-beam"), go_explore --stop-when/--max-frames, forkbench.py race (equal frame budgets, crashes are errors).
+Hand-copied bench scripts caused rd2's wrong grader glob and rd2/rd3's undersized caps. From now on benches use these.
+**ar1** (/tmp/ar1/MARK.txt, written before launch): C vs O (--kit 4217) vs G (7 guessed bytes), tilt 3, code ed15d69,
+rd1 starts x seeds 1-2, each fork `--stop-when red-door --max-frames 60e6`, 14G, 3 at a time. Score: arrivals armed.
