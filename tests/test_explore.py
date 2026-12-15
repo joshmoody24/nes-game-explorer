@@ -19,3 +19,12 @@ def test_a_lost_try_keeps_no_room_stats(monkeypatch):
     explore(emulator, np.random.default_rng(0), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings))
     records = explorers._records
     assert records.room_changes == records.extremes == records.last_values == {}
+
+
+def test_a_try_runs_under_every_kind_rule():
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    state = open("cache/col11-bottom.state", "rb").read()
+    for name in explorers.KINDS:
+        settings = Settings(kind_by=name)
+        segment = explore(emulator, np.random.default_rng(0), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings))
+        assert segment.found

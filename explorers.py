@@ -644,7 +644,7 @@ KINDS = {
     "": lambda memory: 0,  # every save holding the same is a copy
     "look": sprite_look,  # a save with a dropped missile on screen isn't a copy of one without
     # Placebo: about as many kinds per spot as looks give (FINDINGS, Dec 14), unrelated to what's on screen.
-    "placebo": lambda memory: zlib.crc32(memory.tobytes()) % 8,
+    "placebo": lambda memory: zlib.crc32(memory.take(np.arange(0x800)).tobytes()) % 8,
 }
 
 
