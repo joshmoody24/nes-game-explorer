@@ -268,3 +268,7 @@ move to the bottom with the date.
   climb but named the missile byte by hand (--kit 4217) in every bench since Dec 13: a hand Metroid fact that should
   have stayed a one-off diagnostic. Direction (Josh): the learned value should learn hoarding itself (a prior is fine);
   the value's one-try-ahead target under --ucb (discount 0, my choice, unflagged) can't see it and gets its horizon back.
+- **Dec 15 ~01:20 correction of the correction: the tilt was not the climb; UCB's one-try value is the stall.** Highest
+  row reached on column 11 (door corridor row 5): ar2 C (no tilt, no --ucb, value discount 0.95) 2,3,4,4,5,9; ph1 U
+  (no tilt, --ucb, discount 0) 5,5,6,7,7,7,8,10. The audit (Dec 15 ~01:00) flagged the confound. The ~01:00 entry above
+  blamed deleting the tilt; that was wrong. --kit stays deleted (a hand byte).
