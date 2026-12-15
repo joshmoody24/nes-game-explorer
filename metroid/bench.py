@@ -1,7 +1,7 @@
 """
 The walls: hard spots of the winning route, each a start save and a success test (go_explore --stop-when).
 """
-from metroid.memory import CURRENT_MISSILES, MAP_X, MAP_Y, at, kraid_dead, ridley_dead
+from metroid.memory import CURRENT_MISSILES, MAP_X, MAP_Y, at, energy_of, kraid_dead, ridley_dead
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
@@ -53,6 +53,9 @@ WALLS = {
     # Carrying 5 missiles up the side shaft onto the bridge to the main one (the start is a snapshot): no run with the
     # old keep rule did it in 1.23B frames; R4 (robust keep) did well before 407M (FINDINGS Dec 15, fork race rk2).
     "armed-bridge":   (None, lambda v: armed(v) and cell(v) in {(7, 12), (7, 13)}),
+    # One step short of it: armed at (8,13) with energy to spare. C1 (old keep rule) had 284 armed saves there, none
+    # above 14 energy; R4 had 5,065, up to 98 (fork race rk2's endpoint, fixed before its forks ran).
+    "healthy-climb":  (None, lambda v: armed(v) and cell(v) == (8, 13) and energy_of(v) >= 30),
     # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
 }
