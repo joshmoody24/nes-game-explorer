@@ -28,3 +28,16 @@ def test_the_trees_keep_the_prior_against_data_that_says_otherwise():
     grid = np.column_stack([np.arange(10), np.full(10, 5)]).astype(float)
     values = booster.predict(xgboost.DMatrix(grid))
     assert np.all(np.diff(values) >= -1e-9)
+
+
+def test_a_loaded_value_fit_without_the_prior_refits_soon_under_it():
+    from value import FIT_EVERY, MEMORY, Value
+    value = Value(log=lambda *a: None)
+    value.model = ("booster", 2, 1.0)
+    value.first_fit_after = MEMORY  # as from_bytes leaves it
+    value.prefer(frozenset({4217}))
+    assert value.first_fit_after == 0 < FIT_EVERY
+    value.first_fit_after = MEMORY
+    value.trained_with = frozenset({4217})
+    value.prefer(frozenset({4217}))
+    assert value.first_fit_after == MEMORY

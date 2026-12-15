@@ -74,25 +74,31 @@ def test_value_trim_leaves_saves_the_value_has_not_scored():
     spot = ("scroll", 1, 1, 10, 10)
     for held in ((10, 5), (40, 3), (30, 4)):
         archive.offer(spot, b"", held)
-    assert value_trim(archive, Worth({0: 0.1}), 1) == 1
-    assert [bool(a) for a in archive.active.view()] == [False, True, True]
+    assert value_trim(archive, Worth({0: 0.9, 2: 0.1}), 1) == 1
+    assert [bool(a) for a in archive.active.view()] == [True, True, False]  # the unscored save takes no place of the few
 
 
-def test_the_refilled_share_counts_only_rooms_where_the_byte_is_held():
+def test_top_ups_count_only_in_rooms_where_the_byte_is_held():
     tally = hoard.new_tally(np.full(4, 50, np.uint8))
     base = np.full(4, 50, np.uint8)
     for room in range(300):
         hoard.count(tally, base, base, ("room", room, 0))
-    low, refill = base.copy(), base.copy()
-    low[1], refill[1] = 40, 45  # held away from 50 in rooms 0-9 only; topped up (40 -> 45) in rooms 0-9 and 50 -> 51 elsewhere
-    for room in range(10):
-        for _ in range(3):
-            hoard.count(tally, base, low, ("room", room, 0))
-        hoard.count(tally, low, refill, ("room", room, 0))
-    up = base.copy()
-    up[1] = 51
-    for room in range(10, 40):
-        hoard.count(tally, base, up, ("room", room, 0))
-    held = np.sum(list(tally["away"].values()), axis=0)[1]
-    both = np.sum([tally["refilled"][r] & m for r, m in tally["away"].items() if r in tally["refilled"]], axis=0)[1]
-    assert both <= held
+    used = base.copy()
+    used[1] = 49
+    for room in range(20):  # held (49, away from 50) and spent in rooms 0-19, never topped up there
+        for _ in range(5):
+            hoard.count(tally, base, used, ("room", room, 0))
+    up = used.copy()
+    up[1] = 50
+    for room in range(20, 60):  # topped up back to its start value elsewhere: there it isn't held
+        hoard.count(tally, used, up, ("room", room, 0))
+    assert hoard.learn(tally) == ("1",)
+    assert hoard.learn(tally, refill=True) == ()
+
+
+def test_the_refill_prior_refuses_a_tally_from_before_refill_counting():
+    tally = hoard.new_tally(np.full(4, 50, np.uint8))
+    tally.pop("refilled", None)
+    import pytest
+    with pytest.raises(SystemExit):
+        hoard.kinds(tally, refill=True)

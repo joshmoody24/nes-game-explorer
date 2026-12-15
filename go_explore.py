@@ -137,8 +137,9 @@ def value_trim(archive, value, few):
     if not crowded:
         return 0
     rows = [i for g in crowded for i in g]
-    worth = dict(zip(rows, np.nan_to_num(value.predicted(np.asarray(archive.rows.view())[rows]), nan=np.inf)))
-    pruned = [i for g in crowded for i in sorted(g, key=lambda i: -worth[i])[few:] if worth[i] < np.inf]
+    worth = dict(zip(rows, value.predicted(np.asarray(archive.rows.view())[rows])))
+    scored = [[i for i in g if np.isfinite(worth[i])] for g in crowded]  # unscored saves stay, and take no place of the few
+    pruned = [i for g in scored for i in sorted(g, key=lambda i: -worth[i])[few:]]
     for i in pruned:
         archive.prune(i)
     return len(pruned)
@@ -497,7 +498,7 @@ def explore_chunk(explorer, args, run_dir):
     pin_ucb(connection, run, args.ucb)
     learned_value = archive.learned_value
     learned_value.shuffled = args.value_shuffled
-    learned_value.more_is_better = hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset()
+    learned_value.prefer(hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset())
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
     if learned_value.model is not None or args.ucb:  # every live save is scored, not given the median (after a load, all of them)
@@ -629,7 +630,7 @@ def explore_chunk(explorer, args, run_dir):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=args.refill_prior)
                 journal.hoarding(archive.hoarded, frames, added)
-                learned_value.more_is_better = hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset()
+                learned_value.prefer(hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset())
                 learned_at = frames
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

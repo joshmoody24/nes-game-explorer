@@ -71,6 +71,7 @@ class Value:
         self.tries_seen = 0
         self.first_fit_after = 0  # tries seen before the first fit (a loaded value: MEMORY)
         self.more_is_better = frozenset()  # memory bytes the value may not fall as they rise (--monotone-prior)
+        self.trained_with = frozenset()  # the more_is_better the current model was fit under
 
     def to_bytes(self):
         """The model and what reads saves for it, or None before the first fit."""
@@ -80,7 +81,7 @@ class Value:
             booster, width, mean = self.model
             out = io.BytesIO()
             np.savez(out, booster=np.frombuffer(booster.save_raw("ubj"), np.uint8), width=width, mean=mean, fits=self.fits,
-                     columns=self.columns, first=self.first, chance=self.chance)
+                     columns=self.columns, first=self.first, chance=self.chance, more_is_better=sorted(self.trained_with))
             return out.getvalue()
 
     @classmethod
@@ -93,9 +94,17 @@ class Value:
         booster.load_model(bytearray(saved["booster"].tobytes()))
         value.model = (booster, int(saved["width"]), float(saved["mean"]))
         value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]
+        value.trained_with = frozenset(saved["more_is_better"].tolist()) if "more_is_better" in saved else frozenset()
         value.data = np.zeros((0, len(value.columns)), np.uint8)
         value.first_fit_after = MEMORY
         return value
+
+    def prefer(self, more_is_better):
+        """The bytes the value may not fall as they rise from now on. A loaded model fit under others refits after the next
+        FIT_EVERY tries, not after a whole MEMORY of them (code review, Dec 15: forks never refit under the prior)."""
+        self.more_is_better = more_is_better
+        if self.model is not None and more_is_better != self.trained_with:
+            self.first_fit_after = 0
 
     def remember(self, row, memory):
         if self.knows(row):
@@ -254,6 +263,7 @@ class Value:
         with self.lock:
             self.values[:] = np.nan
             self.model = (booster, width, mean)
+            self.trained_with = more_is_better
             self.fits += 1
         gain = booster.get_score(importance_type="total_gain")
         top = [str(int(self.columns[int(name[1:])])) for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]

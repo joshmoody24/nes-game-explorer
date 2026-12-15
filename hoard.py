@@ -274,7 +274,9 @@ def kinds(tally, refill=False):
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= profile.spent_ratio * up) & (up >= 1) & (small >= profile.small_share)
     if refill:
-        refilled = tally.get("refilled", {})
+        if "refilled" not in tally:  # counted only since Dec 15: an older run's resources would all fail and leave the list
+            raise SystemExit("--refill-prior: this run's tally predates refill counting; run it without the flag")
+        refilled = tally["refilled"]
         held_and_refilled = (np.sum([refilled[r] & m for r, m in tally["away"].items() if r in refilled], axis=0)
                              if refilled else np.zeros(len(up)))
         spent &= held_and_refilled >= REFILLED_SHARE * rooms  # counted only in rooms where it's held: a share, never > 1
