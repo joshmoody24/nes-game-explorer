@@ -17,7 +17,7 @@ SPOT, ELSEWHERE = ("scroll", 3, 4, 50, 60), ("scroll", 9, 9, 150, 150)
 def held(items, missiles=5):
     memory = np.zeros(5000, np.uint8)
     memory[ITEMS], memory[MISSILES] = items, missiles
-    return supplies(memory, SETTINGS), 100
+    return supplies(memory, SETTINGS), 100, 0
 
 
 def test_item_bytes_compare_as_sets_of_bits():
@@ -45,7 +45,7 @@ def listed_after_rises(values):
 def test_an_item_byte_seen_rising_by_counting_compares_as_a_number():
     settings = Settings(keep_more=listed_after_rises([0, 1, 2]))
     assert settings.keep_more == f"{ITEMS}&255"
-    tanks = lambda n: (supplies(np.where(np.arange(5000) == ITEMS, n, 0).astype(np.uint8), settings), 100)
+    tanks = lambda n: (supplies(np.where(np.arange(5000) == ITEMS, n, 0).astype(np.uint8), settings), 100, 0)
     assert beats(tanks(2), tanks(1)) and not beats(tanks(1), tanks(2))
 
 

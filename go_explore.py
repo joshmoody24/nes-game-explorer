@@ -74,6 +74,7 @@ class Archive:
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     supplies: list = field(default_factory=list)  # see explorers.supplies
+    kinds: list = field(default_factory=list)  # see explorers.kind
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
@@ -91,7 +92,7 @@ class Archive:
     # saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # new map places so far
-    known: dict = field(default_factory=dict)  # place -> (supplies, path length) of pruned history: see remember
+    known: dict = field(default_factory=dict)  # place -> (supplies, path length, kind) of pruned history: see remember
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
@@ -105,7 +106,7 @@ class Archive:
     look_ids: dict = field(default_factory=dict)
     look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
     look_counts: list = field(default_factory=list)
-    updates: list = field(default_factory=list)  # append-only (place, (supplies, path length)) log workers sync from
+    updates: list = field(default_factory=list)  # append-only (place, (supplies, path length, kind)) log workers sync from
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     run: int = None  # the run (facts.py) whose saves these are
@@ -121,6 +122,10 @@ class Archive:
     def path_length(self, i):
         return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
 
+    def visit(self, i):
+        """Save i as beats compares it."""
+        return self.supplies[i], self.path_length(i), self.kinds[i]
+
     def count_look(self, look):
         """One more save shows look: its number (-1 for none)."""
         if look is None:
@@ -134,27 +139,27 @@ class Archive:
         return number
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None,
-              respawned=False, folded_as=None):
+              respawned=False, folded_as=None, kind=0):
         """Keeps the visit unless one already kept there beats it. Returns "new" (a place not yet seen holding this item
         set), "better" or None. A new item makes the old map new again for the lineage holding it (Josh: re-exploring the
         whole map after an upgrade is a good idea; the item-rooms race, FINDINGS "Recontextualization race, power-on").
         A resumed save (stored) was seen already. It doesn't supersede older records (supersede=False): resume prunes by
         most_valuable instead. row: a resumed save's row in the run's facts (a new save gets the next one). respawned:
-        its lineage passed through a respawn."""
+        its lineage passed through a respawn. kind: see explorers.kind."""
         held = hoard.shared(held)
-        visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path])
+        visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path], kind)
         if place in self.known:
             if beats(self.known[place], visit):
                 return None
             del self.known[place]  # a better visit than the pruned one: a live save again (not a discovery)
         visits = self.index.get(place, [])
-        if any(self.active[i] and beats((self.supplies[i], self.path_length(i)), visit) for i in visits):
+        if any(self.active[i] and beats(self.visit(i), visit) for i in visits):
             return None
         sighting = (place, hoard.items_held(held, self.hoarded))
         new = stored is None and sighting not in self.seen
         if new:
             self.seen.add(sighting)
-        beaten = [i for i in visits if self.active[i] and beats(visit, (self.supplies[i], self.path_length(i)))]
+        beaten = [i for i in visits if self.active[i] and beats(visit, self.visit(i))]
         # A better visit is a new save; the ones it beats are retired, never overwritten (overwriting a save's row in a
         # dozen lists missed one: the novelty counts). It inherits the first beaten save's tries and children, so the
         # place's attention carries on as before; a new one starts afresh.
@@ -200,6 +205,7 @@ class Archive:
         self.paths.append(path)
         self.respawned.append(respawned)
         self.supplies.append(held)
+        self.kinds.append(kind)
         self.active.append(True)
         if supersede and is_record(place):
             # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
@@ -293,7 +299,7 @@ class Archive:
 def fold(folded, place, visit):
     """Another row at place: folded ({place: visit}) keeps the visit Archive.remember would."""
     if place not in folded or beats(visit, folded[place]):
-        folded[place] = (hoard.shared(visit[0]), visit[1])
+        folded[place] = (hoard.shared(visit[0]),) + tuple(visit[1:])
 
 
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
@@ -552,7 +558,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
         own = hoardings.get(hoarding, current)
         stored = hoard.stored_supplies(supplies_blob, own)
         archive.seen.add((place_of(row), hoard.items_held(stored, own)))
-        archive.fold(place_of(row), (carried_along(stored, hoardings, hoarding, listed), int(lengths[row])))
+        archive.fold(place_of(row), (carried_along(stored, hoardings, hoarding, listed), int(lengths[row]), 0))  # kind: --kind-by doesn't resume
     while listed is not None and listed < max(hoardings):
         archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
         listed += 1
@@ -589,7 +595,7 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
     look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
     # Folded as a rebuild folds it: its stored supplies carried list by list from its own to the latest.
     folded_as = (carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
-                 UNKNOWN_PATH_LENGTH if path is None else archive.routes.length[path])
+                 UNKNOWN_PATH_LENGTH if path is None else archive.routes.length[path], 0)
     if archive.offer(place, None, held, path=path, position=None if s["x"] is None else (s["x"], s["y"]), style=s["style"],
                      stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"]), folded_as=folded_as):
         return True
@@ -797,9 +803,9 @@ def carried_along(held, hoardings, first, last=None):
 
 
 def carried_visits(visits, old, new):
-    """{place: (supplies, path length)} under hoarded list old, under list new (carried)."""
+    """{place: (supplies, path length, kind)} under hoarded list old, under list new (carried)."""
     old, new = hoard.entries(old), hoard.entries(new)
-    return visits if old == new else {place: (hoard.shared(carried(held, old, new)), length) for place, (held, length) in visits.items()}
+    return visits if old == new else {place: (hoard.shared(carried(held, old, new)), length, alike) for place, (held, length, alike) in visits.items()}
 
 
 def carried(held, old, new):
@@ -871,7 +877,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
     if changed:
         settings = adopt_hoarded(archive, keep_more, settings, emulator)
         live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
-        archive.updates = [(archive.places[i], (archive.supplies[i], archive.path_length(i))) for i in live]
+        archive.updates = [(archive.places[i], archive.visit(i)) for i in live]
         explorers.relearned(keep_more)
     return settings, {"relearned": keep_more, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}
 
@@ -1068,7 +1074,7 @@ def explore_chunk(explorer, args, run_dir):
                 kept_indices = []  # every save this try kept, for the learned value
                 if parent_memory is not None:
                     learned_value.remember(archive.rows[segment.start], parent_memory)
-                for place, (state, length, held, position, look) in segment.found.items():
+                for (place, alike), (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = supplies(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
@@ -1077,7 +1083,7 @@ def explore_chunk(explorer, args, run_dir):
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
-                                                  position=position, respawned=respawned))
+                                                  position=position, respawned=respawned, kind=alike))
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
@@ -1106,7 +1112,7 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
-                new_places = [place for place, outcome in zip(segment.found, outcomes) if outcome == "new"]
+                new_places = [place for (place, _), outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds = archive.finds(new_places)
                 kept_rows = [archive.rows[i] for i in kept_indices]
                 found = archive.found_something(finds, kept_indices)
@@ -1196,6 +1202,8 @@ def main():
     args, settings = parse_arguments()
     if args.serve and (args.fork or args.stop_new_rooms or not args.run_id and not args.resume):
         raise SystemExit("--serve is for a run's chunks (--run-id or --resume), not forks")
+    if args.kind_by and (args.serve or args.resume):  # a rebuilt archive's saves are all of kind 0
+        raise SystemExit("--kind-by is for single forks: rebuilding an archive doesn't read kinds back")
     if args.ucb and (args.serve or args.resume):  # a rebuilt archive starts every save at found 0 (audit, Dec 14)
         raise SystemExit("--ucb is for single forks: neither the facts nor compaction keep tries that found something")
     explorer, run_dir = started(args, settings)

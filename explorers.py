@@ -51,6 +51,7 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
+    kind_by: str = ""  # temporary (keep-by-look bench): a KINDS name, see kind
 
 
 SCREEN_SIZE = (256, 240)  # px of one name table
@@ -163,8 +164,8 @@ def place_of_state(emulator, state, settings):
 
 @dataclass
 class Segment:
-    """What one stretch of random buttons found: {place: (state, path length from the start, supplies)} for
-    places that were new, or reached by a visit no kept visit beats (see beats)."""
+    """What one stretch of random buttons found: {(place, kind): (state, path length from the start, supplies, position)}
+    for places that were new, or reached by a visit no kept visit beats (see beats)."""
     start: int  # archive index it started from
     found: dict
     frames: int
@@ -205,11 +206,17 @@ def watching(ranges, values):
 
 def beats(a, b):
     """
-    Whether visit a = (supplies, path length) makes visit b unnecessary: a holds at least as much of
-    everything, and either more of something or the same with a path no longer.
+    Whether visit a = (supplies, path length, kind) makes visit b unnecessary: a holds at least as much of
+    everything, and either more of something or the same, of the same kind (see kind), with a path no longer.
     """
-    (held_a, length_a), (held_b, length_b) = a, b
-    return all(x >= y for x, y in zip(held_a, held_b)) and (held_a != held_b or length_a <= length_b)
+    (held_a, length_a, kind_a), (held_b, length_b, kind_b) = a, b
+    return all(x >= y for x, y in zip(held_a, held_b)) and (held_a != held_b or (kind_a == kind_b and length_a <= length_b))
+
+
+def kind(memory, settings):
+    """Which saves holding the same at a place are copies of each other, of which beats keeps the shortest path: those of
+    the same kind by settings.kind_by (KINDS)."""
+    return KINDS[settings.kind_by](memory)
 
 
 # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full
@@ -511,6 +518,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
     found, gaps = {}, []
+    found_places = set()
     previous_memory = None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
@@ -584,9 +592,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         held = supplies(memory, settings)
-        new = place not in known and place not in found
-        if not unsure:
-            keep_unless_beaten(found, known, place, (state, length, held, tuple(position)))
+        new = place not in known and place not in found_places
+        alike = kind(memory, settings)
+        if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
+            found_places.add(place)
         if new:
             gaps.append(stale + 1)
             stale = 0
@@ -595,11 +604,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
             for b, value in _records.step(room, changed, changed_before, full_memory):
                 if not unsure:
-                    keep_unless_beaten(found, known, ("record", room, b, value), (state, length, held, tuple(position)))
+                    keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
+        found[BEATEN, kind(emulator.view(state), settings)] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
@@ -612,12 +621,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     return segment
 
 
-def keep_unless_beaten(found, known, place, visit):
-    """A try keeps visit (state, length, held, position) at place unless a save the archive knows there, or one the try
-    already kept there, beats it."""
-    rivals = known.get(place, []) + ([(found[place][2], found[place][1])] if place in found else [])
-    if not any(beats(rival, (visit[2], visit[1])) for rival in rivals):
-        found[place] = visit
+def keep_unless_beaten(found, known, place, alike, visit):
+    """A try keeps visit (state, length, held, position) of kind alike at place unless a save the archive knows there, or
+    one of the same kind the try already kept there, beats it. Whether it kept it."""
+    rivals = known.get(place, []) + ([(found[place, alike][2], found[place, alike][1], alike)] if (place, alike) in found else [])
+    if any(beats(rival, (visit[2], visit[1], alike)) for rival in rivals):
+        return False
+    found[place, alike] = visit
+    return True
 
 
 SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
@@ -627,6 +638,14 @@ def sprite_look(memory):
     """What's on screen, as the set of visible sprite tiles: a boss's tiles appear nowhere else."""
     oam = memory.take(SPRITE_PAGE).reshape(64, 4)
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
+
+
+KINDS = {
+    "": lambda memory: 0,  # every save holding the same is a copy
+    "look": sprite_look,  # a save with a dropped missile on screen isn't a copy of one without
+    # Placebo: about as many kinds per spot as looks give (FINDINGS, Dec 14), unrelated to what's on screen.
+    "placebo": lambda memory: zlib.crc32(memory.tobytes()) % 8,
+}
 
 
 def worker(connection, settings, seed, index):
@@ -670,8 +689,8 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.keep_more = settings.keep_more
-        segment.found = {place: (state, length, held, position, sprite_look(emulator.view(state)))
-                         for place, (state, length, held, position) in segment.found.items()}
+        segment.found = {key: (state, length, held, position, sprite_look(emulator.view(state)))
+                         for key, (state, length, held, position) in segment.found.items()}
         if profile:
             profile.disable()
             if done % 100 == 0:

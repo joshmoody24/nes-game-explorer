@@ -11,7 +11,7 @@ def test_a_snapshot_and_what_follows_know_what_the_whole_log_says(tmp_path, monk
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     rng = np.random.default_rng(0)
     places = [("scroll", int(x), 0, int(y), 1) for x, y in rng.integers(0, 6, (40, 2))] + [("record", ("room", 1, 2), 4217, 3)]
-    log = [(places[rng.integers(len(places))], (tuple(float(v) for v in rng.integers(0, 3, 4)), int(rng.integers(1, 50)))) for _ in range(400)]
+    log = [(places[rng.integers(len(places))], (tuple(float(v) for v in rng.integers(0, 3, 4)), int(rng.integers(1, 50)), int(rng.integers(0, 2)))) for _ in range(400)]
     whole = {}
     for place, visit in log:
         whole[place] = [old for old in whole.get(place, []) if not beats(visit, old)] + [visit]
@@ -41,7 +41,7 @@ def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
     from explorers import Explorers, Settings
     explorers = Explorers(2, Settings(steps_per_segment=50), seed=1)
     start = open("cache/power-on.state", "rb").read()
-    updates = [(("scroll", k, 0, 0, 0), ((), 10)) for k in range(100)]
+    updates = [(("scroll", k, 0, 0, 0), ((), 10, 0)) for k in range(100)]
     try:
         for worker in range(2):
             explorers.send(worker, 0, start, 0, ("scroll", 0, 0, 0, 0), None, None, updates)
@@ -68,7 +68,7 @@ def test_places_and_records_keep_distinct_keys_the_same_in_every_process(tmp_pat
     assert len({shared_places.key(p) for p in places}) == len(places)
     assert shared_places.key(("record", ("room", 1, np.int64(2)), 1035, 7)) == shared_places.key(("record", ("room", 1, 2), 1035, 7))
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
-    known = shared_places.write([(p, ((1.0,), 5)) for p in places], "places")
+    known = shared_places.write([(p, ((1.0,), 5, 0)) for p in places], "places")
     # Another process (another string-hash seed) maps the snapshot and finds every place, and no unseen one.
     script = (f"import shared_places; from pathlib import Path; shared_places.ROOT = Path({str(tmp_path)!r}); "
               f"k = shared_places.Known(Path({str(known)!r})); places = {places!r}; "
@@ -86,7 +86,7 @@ def test_a_workers_added_visits_stay_small(tmp_path, monkeypatch):
     rng = np.random.default_rng(0)
     held = [tuple(float(v) for v in rng.integers(0, 6, 96)) for _ in range(40)]  # supplies repeat across saves
     places = [("scroll", x, y, 3, 4) for x in range(-30, 30) for y in range(100)]
-    visit = lambda: (held[rng.integers(len(held))], int(rng.integers(1, 10_000)))
+    visit = lambda: (held[rng.integers(len(held))], int(rng.integers(1, 10_000)), 0)
     known = shared_places.Known(shared_places.write([(place, visit()) for place in places], "test"))
     gc.collect()
     tracemalloc.start()

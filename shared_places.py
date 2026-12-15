@@ -46,7 +46,7 @@ def kept(visits, visit):
 
 
 def write(updates, name):
-    """The log updates [(place, (supplies, path length))] as a snapshot folder under ROOT named name; its path."""
+    """The log updates [(place, (supplies, path length, kind))] as a snapshot folder under ROOT named name; its path."""
     visits = {}
     for place, visit in updates:
         k = key(place)
@@ -54,14 +54,15 @@ def write(updates, name):
     keys = sorted(visits)
     flat = [visit for k in keys for visit in visits[k]]
     width = len(flat[0][0]) if flat else 0
-    assert all(len(held) == width for held, _ in flat), "a snapshot's supplies follow one hoard list"
+    assert all(len(held) == width for held, _, _ in flat), "a snapshot's supplies follow one hoard list"
     folder = ROOT / name
     temporary = ROOT / f"{name}.writing"
     temporary.mkdir()
     np.save(temporary / "keys.npy", np.array(keys, np.int64))
     np.save(temporary / "starts.npy", np.cumsum([0] + [len(visits[k]) for k in keys]).astype(np.int64))
-    np.save(temporary / "supplies.npy", np.array([held for held, _ in flat], float).reshape(len(flat), width))
-    np.save(temporary / "lengths.npy", np.array([length for _, length in flat], np.int64))
+    np.save(temporary / "supplies.npy", np.array([held for held, _, _ in flat], float).reshape(len(flat), width))
+    np.save(temporary / "lengths.npy", np.array([length for _, length, _ in flat], np.int64))
+    np.save(temporary / "kinds.npy", np.array([alike for _, _, alike in flat], np.int64))
     temporary.rename(folder)
     return str(folder)
 
@@ -84,8 +85,9 @@ class Known:
 
     def __init__(self, path=None):
         load = lambda name: np.load(os.path.join(path, name), mmap_mode="r")
-        self._keys, self._starts, self._supplies, self._lengths = (
-            (load("keys.npy"), load("starts.npy"), load("supplies.npy"), load("lengths.npy")) if path else (np.zeros(0, np.int64),) * 4)
+        self._keys, self._starts, self._supplies, self._lengths, self._kinds = (
+            (load("keys.npy"), load("starts.npy"), load("supplies.npy"), load("lengths.npy"), load("kinds.npy")) if path
+            else (np.zeros(0, np.int64),) * 5)
         self._added = {}
         self._last = (None, None)  # (place, its visits): a try asks about the same place step after step
 
@@ -95,7 +97,7 @@ class Known:
         at = int(self._keys.searchsorted(k))
         if at == len(self._keys) or self._keys[at] != k:
             return None
-        return [(tuple(self._supplies[i].tolist()), int(self._lengths[i])) for i in range(self._starts[at], self._starts[at + 1])]
+        return [(tuple(self._supplies[i].tolist()), int(self._lengths[i]), int(self._kinds[i])) for i in range(self._starts[at], self._starts[at + 1])]
 
     def _of(self, place):
         if self._last[0] != place:
@@ -106,7 +108,7 @@ class Known:
         k = key(place)
         # A worker adds every visit the chunk keeps, and keeps the snapshot's visits at those places beside them, each
         # read out as its own tuple of floats: shared, a visit costs its few pointers (175 of a worker's 410 MB over 2,000 tries).
-        self._added[k] = [(hoard.shared(held), length) for held, length in kept(self._visits(k) or [], visit)]
+        self._added[k] = [(hoard.shared(held), length, alike) for held, length, alike in kept(self._visits(k) or [], visit)]
         self._last = (None, None)
 
     def __contains__(self, place):
