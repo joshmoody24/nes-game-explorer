@@ -7200,3 +7200,10 @@ thinkpad, 24 pairs. Pre-registered in the session scratchpad (cb/MARK2.txt).
     missiles), not "carry missiles".
 - Open question for Josh: how the generic search should come to hold several spendables at once (Pareto keep already
   keeps such saves if any try makes one; nothing steers toward making one).
+- **hc1 (thinkpad, c6a7643, pre-registered):** 8 C1 saves on row 11 (cols 14-16) holding 5 missiles, 4 with energy
+  51-72 (H) and 4 with 11-13 (L), plain search, 20M frames, 2 seeds. Arrivals at the red door H 0/8, L 0/8, but
+  **uninformative**: from a fresh archive no fork even reached column 11 (they wandered 28-41 map cells; armed saves
+  reached (11,13) in 14/16). A fresh-archive fork can't redo in 20M frames what the run's archive took ~300M to map.
+  Benches for this wall need the run's own archive (resume a snapshot), not a lone start state.
+- pw1 at chunk 6 (~1h45m): C1 115 rooms (missile capacity 10), C2 114 (capacity 5); 1 and 0 new discoveries in the
+  last chunk: stalled below the red door, as gen9-gen15 were.
