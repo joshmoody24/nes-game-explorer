@@ -465,7 +465,9 @@ def explore_chunk(explorer, args, run_dir):
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
     archive.learned_value = archive.learned_value or Value(chance=args.ucb)
-    assert archive.learned_value.chance == args.ucb, "the run's value predicts a chance only under --ucb"
+    if archive.learned_value.chance != args.ucb:
+        raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
+                         f"a fork{' with' if args.ucb else ' without'} --ucb can't use it")
     archive.attention.fresh_when_more = args.ucb
     pin_ucb(connection, run, args.ucb)
     learned_value = archive.learned_value
@@ -540,7 +542,7 @@ def explore_chunk(explorer, args, run_dir):
                 kept_indices = []  # every save this try kept, for the learned value
                 if parent_memory is not None:
                     learned_value.remember(archive.rows[segment.start], parent_memory)
-                for (place, alike), (state, length, held, position, look) in segment.found.items():
+                for (place, alike), (state, length, held, position, look) in segment.found:
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = GAME.holds(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
@@ -578,7 +580,7 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
-                new_places = [place for (place, _), outcome in zip(segment.found, outcomes) if outcome == "new"]
+                new_places = [place for ((place, _), _), outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices)
                 learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
                                     [archive.rows[i] for i in kept_indices])

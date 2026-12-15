@@ -126,7 +126,7 @@ class Script:
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holds(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
-            start=task.start, found=found, frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
+            start=task.start, found=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
             acquired=acquired, watched=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)

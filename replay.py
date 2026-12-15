@@ -78,6 +78,12 @@ def replayed(connection, run, fork=None):
             listed = key
     if trying:
         credited(archive, *trying[1:])
+    # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
+    # ones whose states the facts still hold (code review, Dec 15).
+    live = {archive.rows[i] for i in range(len(archive.places)) if archive.active[i]}
+    stored = {row for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (run,))}
+    if live != stored:
+        raise Diverged(f"the replay keeps {len(live - stored)} saves the run retired and retired {len(stored - live)} it kept")
     archive.retired_rows.clear()  # in the facts already
     _load_the_rest(connection, run, archive)
     return archive

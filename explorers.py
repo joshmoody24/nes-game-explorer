@@ -126,10 +126,10 @@ def place_of_state(emulator, state, settings):
 
 @dataclass
 class Segment:
-    """What one stretch of random buttons found: {(place, kind): (state, path length from the start, supplies, position)}
-    for places that were new, or reached by a visit no kept visit beats (see keep.beats)."""
+    """What one stretch of random buttons found: ((place, kind), (state, path length from the start, supplies, position,
+    look)) for each visit no kept visit beats (see keep.beats), several at a place when none beats another."""
     start: int  # archive index it started from
-    found: dict
+    found: list
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
@@ -538,7 +538,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, GAME.kind(emulator.view(state), settings)] = (state, start_path_length + step + 1, GAME.holds(emulator.view(state), settings), tuple(position))
+        found[BEATEN, GAME.kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holds(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
@@ -553,12 +553,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
 
 def keep_unless_beaten(found, known, place, alike, find):
     """A try keeps find (state, length, held, position) of kind alike at place unless a save the archive knows there, or
-    one of the same kind the try already kept there, beats it. Whether it kept it."""
+    one the try already kept there, beats it; it drops the ones it kept there that find beats, as the archive would
+    (keep.kept). Whether it kept it."""
     visit = Visit(find[2], find[1], alike)
-    rivals = known.get(place, []) + ([Visit(found[place, alike][2], found[place, alike][1], alike)] if (place, alike) in found else [])
-    if any(beats(rival, visit) for rival in rivals):
+    mine = found.get((place, alike), [])
+    if any(beats(rival, visit) for rival in known.get(place, []) + [Visit(f[2], f[1], alike) for f in mine]):
         return False
-    found[place, alike] = find
+    found[place, alike] = [f for f in mine if not beats(visit, Visit(f[2], f[1], alike))] + [find]
     return True
 
 
@@ -603,8 +604,8 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.keep_more = settings.keep_more
-        segment.found = {key: (state, length, held, position, sprite_look(emulator.view(state)))
-                         for key, (state, length, held, position) in segment.found.items()}
+        segment.found = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
+                         for key, finds in segment.found.items() for state, length, held, position in finds]
         if profile:
             profile.disable()
             if done % 100 == 0:

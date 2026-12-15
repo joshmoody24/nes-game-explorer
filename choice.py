@@ -65,7 +65,7 @@ class Choice:
 
     def optimistic_chance(self, rows):
         """A hopeful guess of the chance a try from each save finds something (found_something): the value's
-        guess from its memory, counted as PRIOR_TRIES tries, plus the save's own tries; the OPTIMISM point of what that
+        guess from its memory, at the archive's rate, counted as PRIOR_TRIES tries, plus the save's own tries; the OPTIMISM point of what that
         leaves possible. Only tries that found nothing pull a save down, and a save little tried stays hopeful. Before
         the value has a model, or for a save it doesn't remember, the guess is the archive's rate so far."""
         archive, attention = self.archive, self.archive.attention
@@ -73,7 +73,11 @@ class Choice:
         live = archive.active.view()  # a beaten save's tries live on in the save that took them over
         rate = (attention.found.view()[live].sum() + 1) / (attention.times_chosen.view()[live].sum() + 2)
         guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows])
-        guess = np.clip(np.where(np.isnan(guess), rate, guess), 1e-6, 1 - 1e-6)
+        # The value is a chance over a save's whole future (value.target), the tries per try: the value ranks saves, the
+        # archive's rate sets the level (code review, Dec 15: unscaled, a little-tried save stayed ~3x too hopeful).
+        known = ~np.isnan(guess)
+        per_try = guess * rate / guess[known].mean() if known.any() else guess
+        guess = np.clip(np.where(known, per_try, rate), 1e-6, 1 - 1e-6)
         return scipy.special.betaincinv(PRIOR_TRIES * guess + found, PRIOR_TRIES * (1 - guess) + tried - found, OPTIMISM)
 
     def place_shares(self, rows):
