@@ -112,7 +112,7 @@ class Tries:
     def relearned(self, keep_more):
         self.keep_more = keep_more
 
-    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=(), plan=None):
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, keep_more=self.keep_more))
 
     def finished(self):

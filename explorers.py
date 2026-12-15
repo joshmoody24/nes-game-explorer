@@ -440,8 +440,10 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
-    """known: the archive's kept visits per place (shared_places.Known)."""
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None,
+            plan=None):
+    """known: the archive's kept visits per place (shared_places.Known). plan: buttons (indices into actions(True)) to
+    press instead of random ones, the whole try (a replay: replays.py)."""
     died = False
     emulator.load(start_state)
     pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.keep_more)
@@ -471,15 +473,17 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pressed = bytearray()
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    for step in range(length):
-        if rng.random() > repeat_probability:
+    start_button = len(buttons) - 1
+    for step in range(len(plan) if plan is not None else length):
+        if plan is None and rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
-        if press != action and not lost:
+        press = (plan[step] if plan is not None else
+                 start_button if presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action)  # START: see the idle check below
+        if press == start_button and not lost:
             lost_at = position
-        lost = lost or press != action
-        pickups.waiting = pickups.waiting if press == action else []
-        idle_steps = 0 if press != action else idle_steps
+        lost = lost or press == start_button
+        pickups.waiting = [] if press == start_button else pickups.waiting
+        idle_steps = 0 if press == start_button else idle_steps
         emulator.run(buttons[press], FRAMES_PER_STEP)
         pressed.append(press)
         state = emulator.save()
@@ -594,7 +598,7 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, keep_more, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, keep_more, anchor_updates, plan = task
         settings = dataclasses.replace(settings, keep_more=keep_more)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
@@ -602,7 +606,7 @@ def worker(connection, settings, seed, index):
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors, plan)
         segment.keep_more = settings.keep_more
         segment.found = {key: (state, length, held, position, sprite_look(emulator.view(state)))
                          for key, (state, length, held, position) in segment.found.items()}
@@ -649,10 +653,10 @@ class Explorers:
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._stale = [True] * self.count, False
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), plan=None):
         """
         updates is the main process's full, append-only log of (place, Visit) updates: shared with the
-        workers as a snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time.
+        workers as a snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. plan: see explore.
         """
         if self._stale:
             self._share(updates)
@@ -665,7 +669,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.keep_more, anchors))
+                                              self.keep_more, anchors, plan))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

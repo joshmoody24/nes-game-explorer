@@ -8,6 +8,7 @@ from grading import Rooms
 from history import History
 from keep import Kept, Visit, beats
 from records import Records
+from replays import Replays
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
@@ -56,9 +57,10 @@ class Archive:
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
+    replays: Replays = field(default_factory=Replays)
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log, self.replays
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -92,7 +94,7 @@ class Archive:
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, beaten)
         for watcher in self.watchers():
             watcher.kept(saved)
         if supersede:
@@ -100,7 +102,7 @@ class Archive:
                 self.retire(i)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, beaten):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -121,7 +123,8 @@ class Archive:
         self.supplies.append(visit.holds)
         self.kinds.append(visit.kind)
         self.active.append(True)
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look)
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, tuple(beaten),
+                    tuple(i for i in beaten if self.supplies[i] != visit.holds))
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""

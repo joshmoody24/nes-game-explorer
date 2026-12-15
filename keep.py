@@ -29,6 +29,8 @@ class Kept(NamedTuple):
     replaces: int  # the beaten save it takes the place of, in attention too (-1: none)
     holds_more: bool  # it holds more than the save it replaces (not just a shorter path)
     look: int  # what its screen shows (nes.sprite_look), or None
+    beaten: tuple  # the saves it beat (retired just before it was kept)
+    holds_more_than: tuple  # those of them it holds more than
 
 
 class Watcher:

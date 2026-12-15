@@ -439,6 +439,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
+    parser.add_argument("--push", action="store_true", help="temporary (push bench): a save holding more than saves it beats replays their tries' buttons from itself (replays.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -746,15 +747,15 @@ def explore_chunk(explorer, args, run_dir):
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (path, start, try number, frames when chosen) per queued task
+    # (path, start, try number, frames when chosen, whether a replay) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
-        index = choice.pick(rng)
+        index, plan = archive.replays.next(archive, frames) or (choice.pick(rng), None)
         number = journal.choose()
-        start_paths[worker_index].append((archive.paths[index], index, number, frames))
+        start_paths[worker_index].append((archive.paths[index], index, number, frames, plan is not None))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log, plan)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -783,7 +784,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     adopt_anchor(archive, look, origin)
                 gaps.extend(segment.gaps)
-                start_path, _, number, chosen_at = start_paths[worker_index].popleft()
+                start_path, _, number, chosen_at, replay = start_paths[worker_index].popleft()
+                archive.replays.frames += segment.frames if replay else 0
                 outcomes = []  # what offer made of each find
                 if segment.watched:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
@@ -835,9 +837,13 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for (place, _), outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds = archive.records.finds(new_places)
                 found = found_something(archive, finds, kept_indices)
-                archive.attention.found[archive.attention.heir(segment.start)] += found
-                learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
-                                    [archive.rows[i] for i in kept_indices])
+                if not replay:  # a replay's buttons weren't choice's to pick: its finds say nothing of the save's promise
+                    archive.attention.found[archive.attention.heir(segment.start)] += found
+                    learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
+                                        [archive.rows[i] for i in kept_indices])
+                # A known route: buttons that led to kept saves. Not from a save this very try beat: its routes were just replayed.
+                if args.push and (kept or replay) and archive.active[segment.start]:
+                    archive.replays.tried(segment.start, segment.actions if replay else segment.actions[:max(step for _, step, _ in kept) + 1])
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -861,7 +867,7 @@ def explore_chunk(explorer, args, run_dir):
                 last_log = now
     explorers.close()
     for queue in start_paths:  # chosen, but the chunk ended first
-        for _, start, number, chosen_at in queue:
+        for _, start, number, chosen_at, _ in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     if not args.fork:
@@ -872,6 +878,8 @@ def explore_chunk(explorer, args, run_dir):
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["learned value"] = learned_value.summary()
+    if args.push:
+        final["replays"] = {"frames": archive.replays.frames, "waiting": len(archive.replays.waiting)}
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     with open(run_dir / "metrics.jsonl", "a") as metrics:
@@ -921,6 +929,8 @@ def main():
         raise SystemExit("--kind-by is for single forks: rebuilding an archive doesn't read kinds back")
     if args.ucb and (args.serve or args.resume):  # a rebuilt archive starts every save at found 0 (audit, Dec 14)
         raise SystemExit("--ucb is for single forks: neither the facts nor compaction keep tries that found something")
+    if args.push and (args.serve or args.resume):
+        raise SystemExit("--push is for single forks: the facts don't keep the routes it replays")
     explorer, run_dir = started(args, settings)
     if args.serve:
         served.serve(args.serve, lambda argv: take_order(explorer, argv))
