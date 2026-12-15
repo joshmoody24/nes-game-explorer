@@ -176,3 +176,11 @@ def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_i
 
 def test_no_model_nothing_to_save():
     assert Value(0.9).to_bytes() is None
+
+
+def test_a_chance_value_counts_a_find_as_certain_and_otherwise_the_discounted_chance_onward():
+    from value import target
+    assert target(1, 0.7, chance=True) == 1
+    assert target(0, 0.95 * 0.6, chance=True) == 0.95 * 0.6
+    assert target(0, 1.4, chance=True) == 1  # a model's guess past 1 is still a chance
+    assert target(2, 0.5, chance=False) == 2.5

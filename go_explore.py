@@ -23,7 +23,7 @@ import facts
 import replay
 import served
 from choice import Choice, credited
-from value import DISCOUNT, Value
+from value import Value
 from journal import Journal
 from routes import ROOT
 import json
@@ -464,9 +464,8 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play |= facts.outside_pickups(connection, run) or set()
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    if args.ucb and archive.learned_value is not None and archive.learned_value.discount:
-        archive.learned_value = None  # a loaded model predicts finds and what they lead to, not the chance of a find
-    archive.learned_value = archive.learned_value or Value(discount=0.0 if args.ucb else DISCOUNT)
+    archive.learned_value = archive.learned_value or Value(chance=args.ucb)
+    assert archive.learned_value.chance == args.ucb, "the run's value predicts a chance only under --ucb"
     archive.attention.fresh_when_more = args.ucb
     pin_ucb(connection, run, args.ucb)
     learned_value = archive.learned_value

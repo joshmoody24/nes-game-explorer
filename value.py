@@ -44,10 +44,12 @@ BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took
 
 
 class Value:
-    def __init__(self, discount=DISCOUNT, log=print, shuffled=False):
+    def __init__(self, discount=DISCOUNT, log=print, shuffled=False, chance=False):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
-        shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values."""
-        self.discount, self.log, self.shuffled = discount, log, shuffled
+        shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values.
+        chance: finds are 0 or 1 and the value is the chance that a try or the saves it kept go on to find something
+        (choice.optimistic_chance needs a chance), discounted per step, instead of a discounted count."""
+        self.discount, self.log, self.shuffled, self.chance = discount, log, shuffled, chance
         self.last_fit = None  # what the latest fit reported
         self.first = None  # the first remembered memory
         self.columns = np.zeros(0, np.int64)  # memory bytes that have differed from first, in the order seen
@@ -77,7 +79,7 @@ class Value:
             booster, width, mean = self.model
             out = io.BytesIO()
             np.savez(out, booster=np.frombuffer(booster.save_raw("ubj"), np.uint8), width=width, mean=mean, fits=self.fits,
-                     columns=self.columns, first=self.first)
+                     columns=self.columns, first=self.first, chance=self.chance)
             return out.getvalue()
 
     @classmethod
@@ -85,7 +87,7 @@ class Value:
         saved = np.load(io.BytesIO(blob))
         context_size = int(saved["context_size"]) if "context_size" in saved else 0
         assert not context_size, f"the saved model also reads {context_size} context columns (--value-context, since deleted)"
-        value = cls(**options)
+        value = cls(**options, chance="chance" in saved and bool(saved["chance"]))
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
         value.model = (booster, int(saved["width"]), float(saved["mean"]))
@@ -236,7 +238,7 @@ class Value:
         kept_values = predict(previous[0], data, kept, previous[1]) if previous else np.zeros(len(kept))
         targets, k = [], 0
         for _, new, slots in tries:
-            targets.append(new + self.discount * max(kept_values[k:k + len(slots)], default=0.0))
+            targets.append(target(new, self.discount * max(kept_values[k:k + len(slots)], default=0.0), self.chance))
             k += len(slots)
         targets = np.array(targets)
         if not targets.any():  # Tweedie trees on all-zero targets predict nan, which then poisons every later fit
@@ -263,6 +265,12 @@ class Value:
 def slots_of(tries):
     """Every slot that (start, finds, kept slots) tries name."""
     return np.concatenate([np.array([start for start, *_ in tries], np.int64)] + [slots for _, _, slots in tries])
+
+
+def target(found, onward, chance):
+    """What a try was worth: what it found plus what the saves it kept are worth onward (discounted), or as a chance,
+    the chance that it or they find something."""
+    return 1 - (1 - found) * (1 - min(onward, 1.0)) if chance else found + onward
 
 
 def predict(booster, data, slots, width):
