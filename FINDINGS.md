@@ -7315,3 +7315,6 @@ Top recommendations, and what I did:
    for Josh to rule on.
 5. **R4's next wall** (stalled at 121 cells after the door): Bombs behind a second red door through Norfair lava
    (FINDINGS Dec 4). Next: R4's armed+healthy saves along the lava route, from its facts.
+- R4 toward Bombs (facts at ~1.17B): the Bombs door room (0,5,25) reached at 726M (2,932 saves, 438 armed, armed
+  energy max 46) and (0,5,24) beyond at 920M (255 saves, 185 armed); area 1 (Norfair) 29 cells, all with armed saves.
+  No Bombs yet. Slow progress, not a stall.
