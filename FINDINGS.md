@@ -7088,3 +7088,18 @@ Top recommendations (auditor, code and scripts read only), and what I did:
 10. uc1 can't support a verdict (n=8, live saves only, wrong metric, three changes at once). -> Agreed; uc1 is not
    evidence that UCB doesn't help.
 Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
+
+- **Audit follow-ups: tiles 20+36 are the item; fair tile rarity fails; the learned value finds drops by itself
+  (Dec 14 ~20:00; unit /tmp/uc1 pickwhere.py, fairrank.py, learnpick.py; real explorer tries throughout).**
+  - The item: in 152 of 153 pickups from saves showing tiles 20+36, those sprites vanished at the pickup.
+  - Tile rarity done fairly (whole fork, each save ranked by tile counts among earlier live saves of its room): the
+    rarest 5% hold drop saves at 4-7% vs a 2-5% base; recall 7-13%. Drops are common game-wide. Proposal A (rare tile)
+    FAILS; the corridor-window result was an artifact.
+  - Learned value: boosted trees (value.py's settings) on raw memory, labels from 16 real tries per save ("did
+    missiles rise"), ~2,800 saves per fork sampled over the whole game plus up to 300 drop saves. Trained on G998278-1,
+    O914637-2, G914637-2; tested on O944339-1 (a held-out start): AUC 0.96 for "rose"; its top 5% rose in 25.7% of
+    cases vs 1.8% base and show a drop in 54% vs 13%. Top bytes: 517 (sprite page), 4217 (missiles), 0, 1222, 149.
+  - Reading: the value under --ucb, whose target counts a counter rise as a find, can in principle single out drop
+    saves with no special code. Caveat: here every save got 16 labelled tries; in a run the value learns only from
+    tries actually run, far sparser. And drop saves must still survive the keep rule (a shorter path to the same
+    supplies replaces them).
