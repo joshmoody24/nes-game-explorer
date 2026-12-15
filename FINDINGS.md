@@ -7265,3 +7265,10 @@ Facts checks on C1 (diagnostic reads of 4217):
   (146-380 prunes) and the resume replayed it without divergence.
 - **rk1 running (unit):** R1, R2 from power-on with both flags, seeds 1-2, vs C1/C2's stalls. Primary: door opened by
   1.23B frames (MARK on the unit).
+- **rk1 relaunched as R3/R4 (ba8f611)** after R1/R2's first chunk showed history flags still hoarded (fix: under the
+  prior, a byte that goes up and stays counts only if a pickup raised it; refilled share 0.2). Hoard lists: 6-7
+  spendables (energy, missiles, 1574, 40, 769, 811, 1032) + item bits, vs ~85 before. Chunk 0: 110 and 108 rooms (C1:
+  95), ~70K live saves (C1: 147K). Value trim at chunk starts: 2.3K-10K prunes.
+- **First armed arrival at the red door in a hands-off run without hand help: R4, 384 saves holding 5+ missiles at
+  (5,8), first at 407M frames** (armed highest climb row 4). R3 at 469M: none yet, armed best climb row 9. Baseline at
+  equal-or-more frames: C1 0 by 1.23B (armed best row 11), C2 0 by ~0.8B. Door not opened yet (the primary).
