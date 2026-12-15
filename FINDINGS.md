@@ -7207,3 +7207,10 @@ thinkpad, 24 pairs. Pre-registered in the session scratchpad (cb/MARK2.txt).
   Benches for this wall need the run's own archive (resume a snapshot), not a lone start state.
 - pw1 at chunk 6 (~1h45m): C1 115 rooms (missile capacity 10), C2 114 (capacity 5); 1 and 0 new discoveries in the
   last chunk: stalled below the red door, as gen9-gen15 were.
+- **"Beats" never fires across lineages (C1, cell (11,14), newest hoard list).** The list has 129 entries; 34 vary
+  among saves in that one cell. Healthy armed saves (5 missiles, energy >= 50) beat unarmed ones on every entry in
+  **0 of 2,000** random pairs; the armed one holds less on a median of 4 entries (junk counters). So everything gated
+  on keep.beats is inert for the red-door trip: holds_more credit (found_something), Attention takeover, and the
+  parked --push (it replays a beaten save's tries from the save that beat it). It also keeps the Pareto front wide:
+  345K live saves at chunk 3. This, not the value, is why healthy armed saves never take over the unarmed route: the
+  value already ranks armed saves higher at the climb's foot (above).
