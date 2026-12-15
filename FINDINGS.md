@@ -7248,3 +7248,20 @@ Facts checks on C1 (diagnostic reads of 4217):
   (parent->child pairs span whole tries; energy and missiles change across rooms as often as junk, ratios 1.5-2.0).
 - pw1 at ~09:30 MST: A1 (--ammo-novelty) 620M frames, armed best climb row 13, 0 finds in its last chunk; C1 973M,
   armed best row 11, 0 finds. Neither opened the door.
+
+## Robust keep: the refill prior and the value trim (Dec 15 ~10:00-11:20; branch robust-keep 5df0cd5)
+
+- **Offline study (C1 facts + 10.7K replayed steps):** what separates player resources from the junk blocking
+  keep.beats. Per hoarded spendable: rooms where it was topped up in small steps / rooms where saves hold it: energy
+  0.74, missiles 0.84; the 15 blockers 0.00-0.16; but the timer 1574 0.79 (at parent->child level its resets look
+  small) and two unknowns (769 0.74, 76 0.38) also pass. Rejected: damage lift (misses missiles), fire lift (weak),
+  value across a room change (1.00 for everything), changes while idle (energy 0.42 vs enemy tables 0.47), "big
+  jumps" (clean at step level, washed out at the tally's parent->child level).
+- **Dropped metroid.ammo_companion** (Josh: cheating; branch no-ammo-rule 454d623). Missiles qualify unforced.
+- **--refill-prior:** a spendable is hoarded only if topped up in small steps in >= 0.3 of the rooms where it's held.
+- **--value-few 3:** at each chunk start, each place keeps its 3 most valued saves per holdings group (same items, same
+  spendables held or not), as a recorded prune; the replay repeats it. Backstop for junk that passes the prior (1574).
+- Smoke (thinkpad, 6 x 2-min chunks + a forced restart): the trim fired at every chunk start after the first fit
+  (146-380 prunes) and the resume replayed it without divergence.
+- **rk1 running (unit):** R1, R2 from power-on with both flags, seeds 1-2, vs C1/C2's stalls. Primary: door opened by
+  1.23B frames (MARK on the unit).
