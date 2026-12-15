@@ -7277,3 +7277,16 @@ Facts checks on C1 (diagnostic reads of 4217):
   side shaft and up column 11 hold energy up to 97-98 at every cell ((8,13): 5,065 armed, max 98; C1: 284, max 14),
   and ~60% of them replaced a save (keep.beats now fires): healthy armed saves carry the frontier, as the autopsy
   predicted. Which flag did it is open (leave-one-out next).
+
+## What the learned value learned (Dec 15 ~13:00; R4's newest model, scratchpad pw1/dissect.py, b4221.py, clock.py)
+
+- Ranks by total gain: energy 263 #1 (and its ones digit 262 #3: never on the hoard list), missiles 4217 #12 (C1:
+  #771 before any door), item byte 4216 #785; 852 of 3,309 bytes used; the top byte carries 4% (C1: 26%). Its
+  predictions barely correlate with area/map row/col/energy alone (|r| <= 0.1).
+- **Byte 4221 (0x107D) is the game's play clock**: +1 every 256 frames exactly while in play (mode 3), frozen
+  otherwise; 4222 is its high byte (r = -0.80 with 4221's wrap). The value uses it with r = -0.30: a lineage that got
+  here in less play time is rated higher. Its own learned stand-in for "shorter path / fresher branch"; not a
+  resource, no prior to extract.
+- Built from this: **--monotone-prior** (branch monotone-prior 48c273c, on robust-keep): the hoard list's spendables
+  and counters (not item bits) become xgboost monotone constraints, so more energy/missiles/tanks never lowers a
+  save's value, from the first fit (Josh: missiles counted for little until the door first paid for them).
