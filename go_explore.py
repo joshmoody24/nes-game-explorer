@@ -21,7 +21,7 @@ import hashlib
 
 import facts
 import served
-from choice import CONTEXT_SIZE, Choice
+from choice import Choice
 from value import DISCOUNT, Value
 from journal import Journal
 from routes import ROOT, Routes
@@ -698,12 +698,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
-    parser.add_argument("--value-context", action="store_true", help="temporary (value-context race): the learned value also reads choice's context of a save (Choice.context)")
-    parser.add_argument("--value-only", action="store_true", help="temporary (value-context race): once the value has a model, it alone weighs saves")
-    parser.add_argument("--kit", default="", help="temporary (red-door bench): memory() indices guessed to be what a save holds, comma-separated")
-    parser.add_argument("--kit-tilt", type=float, default=0.0, help="temporary (red-door bench): how strongly a place's share goes to saves holding more kit (choice.place_shares)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
-    parser.add_argument("--value-data", help="temporary: write what the learned value trains on to this folder (value_data.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="on resume from the facts, states kept for at most this many saves (most_valuable)")
@@ -894,7 +889,6 @@ class Explorer:
     archive: Archive
     conventions: str = None
     chunks: int = 0  # chunks explored
-    value_data: object = None  # --value-data's writer (value_data.py), kept across chunks
 
 
 def player_settings(emulator, game_start, settings):
@@ -985,13 +979,9 @@ def explore_chunk(explorer, args, run_dir):
     explorer.chunks += 1
     if args.ucb and archive.learned_value is not None and archive.learned_value.discount:
         archive.learned_value = None  # a loaded model predicts finds and what they lead to, not the chance of a find
-    archive.learned_value = archive.learned_value or Value(discount=0.0 if args.ucb else DISCOUNT,
-                                                           context_size=CONTEXT_SIZE if args.value_context else 0)
+    archive.learned_value = archive.learned_value or Value(discount=0.0 if args.ucb else DISCOUNT)
     archive.fresh_when_more = args.ucb
     learned_value = archive.learned_value
-    # A model loaded from the facts brings its own context size: a resumed run would silently drop or keep context
-    assert learned_value.context_size == (CONTEXT_SIZE if args.value_context else 0), \
-        f"the loaded value reads {learned_value.context_size} context columns, but --value-context is {args.value_context}"
     learned_value.shuffled = args.value_shuffled
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
@@ -1001,13 +991,7 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, value_only=args.value_only,
-                    kit=[int(b) for b in args.kit.split(",") if b], kit_tilt=args.kit_tilt, ucb=args.ucb)
-    contexts = {}  # try number -> its start's context when chosen (a value that reads one)
-    if args.value_data and explorer.value_data is None:
-        from value_data import ValueData
-        explorer.value_data = ValueData(args.value_data)
-    data = explorer.value_data
+    choice = Choice(archive, learned_value, ucb=args.ucb)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if probed:
         journal.outside(archive.in_play, 0)
@@ -1027,10 +1011,6 @@ def explore_chunk(explorer, args, run_dir):
     def assign(worker_index):
         index = choice.pick(rng)
         number = journal.choose()
-        if choice.chosen_context is not None:
-            contexts[number] = choice.chosen_context
-        if data:
-            data.choose(number, archive, index, choice, learned_value)
         start_paths[worker_index].append((archive.paths[index], index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
@@ -1047,8 +1027,7 @@ def explore_chunk(explorer, args, run_dir):
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len({items for _, items in archive.seen}), "item bytes": hoard.items_listed(archive.hoarded),
-                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]} \
-            | ({"kit tilt, top vs rest per save": choice.kit_report()} if choice.kit else {})
+                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
@@ -1114,13 +1093,10 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for (place, _), outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds = archive.finds(new_places)
-                kept_rows = [archive.rows[i] for i in kept_indices]
                 found = archive.found_something(finds, kept_indices)
                 archive.found[archive.heir(segment.start)] += found
-                learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds, kept_rows,
-                                    contexts.pop(number, None), choice.context(kept_indices) if learned_value.context_size else None)
-                if data:
-                    data.tried(number, archive.rows[segment.start], kept_rows, new_places, finds, learned_value)
+                learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
+                                    [archive.rows[i] for i in kept_indices])
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -1151,8 +1127,6 @@ def explore_chunk(explorer, args, run_dir):
         recordings.save(run_dir / "trajectories.npz")
     written = time.perf_counter()
     journal.write(frames)
-    if data:
-        data.flush(learned_value)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
