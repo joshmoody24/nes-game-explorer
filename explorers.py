@@ -52,6 +52,7 @@ class Settings:
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
     kind_by: str = ""  # temporary (keep-by-look bench): a nes.KINDS name, see GAME.kind
+    swarm: bool = False  # temporary (swarm bench): see swarm_allowed
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -457,7 +458,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    odds = np.exp(style - style.max())
+    odds = np.exp(style - style.max()) * (swarm_allowed(buttons[:choices], rng) if settings.swarm else 1)
     odds /= odds.sum()
     action = rng.choice(choices, p=odds)
     stale = 0
@@ -550,6 +551,17 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
     return segment
+
+
+SWARM_BUTTONS = [button_mask(name) for name in ("A", "B", "SELECT", "LEFT", "RIGHT", "UP", "DOWN")]
+
+
+def swarm_allowed(buttons, rng):
+    """Swarm testing (Groce et al. 2012): each try leaves out each button with chance 1/2 for its whole length, so some
+    tries never fire or never switch weapons: random play otherwise spends what it holds within a few steps. 1 for the
+    buttons a try may press, 0 for those using a left-out button (pressing nothing always stays)."""
+    left_out = sum(button for button in SWARM_BUTTONS if rng.random() < 0.5)
+    return np.array([not button & left_out for button in buttons], float)
 
 
 def keep_unless_beaten(found, known, place, alike, find):
