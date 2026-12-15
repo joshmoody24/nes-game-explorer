@@ -7043,3 +7043,20 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
     one appear (an enemy killed that drops missiles) is what's rare.
   - Reading: the stepping stone is "a drop on screen", which holds the same supplies as the saves around it, so the
     archive has no reason to keep it apart or push it (a shorter path to the same supplies replaces it).
+
+- **Farming checks at the red door: drops appear often; a save showing one is the stepping stone; hand steering helps
+  little (Dec 14 ~19:00; unit /tmp/uc1 fromdrop.py, farm.py-farm4.py on ar3 facts; diagnostics only).**
+  - Sprite tiles 20 and 36 together mark a drop: from live corridor saves showing them (1-4 missiles), 10.5% of tries
+    pick up a missile (411 of 3,900; one save 100 of 100); from saves not showing them, 0.2% (6 of 3,000). A failed
+    fork (O944339-1) kept 32 such saves, one at 4 missiles.
+  - From 56 corridor saves at 4 missiles not showing a drop (40 tries x 300 steps each): random tries (explorers'
+    buttons, no START) put a drop on screen in 16% of tries and pick up a missile in 0 of 2,240. Making drops isn't the
+    hard part; getting to one before it vanishes is.
+  - Hand button rules (Metroid-specific, diagnostic only), missiles rose / energy rose / fired one, of 2,240:
+    aim at the nearest enemy + tap beam, 10-30% random: 10 / - / 43-63%; plus walk to a visible drop: 11-16 /
+    63-101 / 43-63%; random but walk to a visible drop: 3 / 17 / 34%. At best 0.7% per try. The rule fires more
+    missiles, likely because some saves start in missile mode.
+  - Reading: the strongest lever found is a kept save with a drop on screen (50x), which Go-Explore can retry; the
+    archive doesn't single these out (whole-screen look not rare, same supplies). A per-tile novelty ("a sprite tile
+    rarely seen in this room") might. A hand steering rule gained little, so a learned button policy is unproven here,
+    not disproven: the rule may simply be poor.
