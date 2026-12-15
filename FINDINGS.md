@@ -7147,3 +7147,19 @@ Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
   code; times from the last progress line are coarse. Reading: from one corridor save plain search arrives about half
   the time within 5M; full runs failed there on how tries are spread, not on button pressing. Swarm dropped; push parked
   on its branch until runs reach the door.
+
+## Code review (Dec 15 ~02:45; reorg f040e20, push eba0c1f, swarm 286eb55)
+- Fixed (c6a7643, suite 139 passed, fingerprints unchanged):
+  (1) Confirmed, old: a try kept ONE find per place: a later visit that neither beat nor was beaten by the earlier
+  replaced it (5 missiles/30 energy lost to 4 missiles/99 energy), while the archive keeps every unbeaten save. The
+  worker now keeps what keep.kept keeps.
+  (2) Confirmed: --ucb's value (since fd84918 a whole-future chance) entered the Beta beside per-try counts: a
+  little-tried save stayed ~3x too hopeful (0.96 vs 0.31 at a 20% rate). The value now ranks, the archive's per-try rate
+  sets the level. cb1's UL arm ran fd84918, before this fix.
+  (3) A fork whose loaded value is the other kind stopped on an assert; now a SystemExit naming why.
+  (4) The replay now checks that its live saves are exactly those whose states the facts hold.
+- Being fixed (helper, test-first): (5) superseded records retire without History remembering them, so after a relearn
+  old record values come back as new; WorkerLog forgets pruned places at a relearn; History.kept pops a pruned visit
+  even when not beaten. (7) "new" decided in three places (Rooms.kept, History.first_sighting, the worker).
+- For push's merge (parked): replay tries counted as picks by replay.py; Replays.tries grows without bound.
+- Quality: holds_more written twice (archive, push); the labels schema hard-codes Metroid's "energy".
