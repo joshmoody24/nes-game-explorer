@@ -35,7 +35,7 @@ def rebuilt(connection, run, **options):
 def test_a_forks_own_saves_are_numbered_after_all_its_sources(tmp_path):
     connection, source = run_with_saves(tmp_path, [("scroll", row, 0, row * 16, 0) for row in range(3)])
     with connection:
-        connection.execute("INSERT INTO retirements VALUES (?, 2, 5)", (source,))
+        connection.execute("INSERT INTO retirements (run, row, at_frames) VALUES (?, 2, 5)", (source,))
         connection.execute("DELETE FROM states WHERE run = ? AND row = 2", (source,))
     fork = facts.new_run(connection, "fork", parent_run=source)
     archive = rebuilt(connection, source, fork=fork)

@@ -40,7 +40,7 @@ class Choice:
             self.cached = None
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
-        self.archive.attention.times_chosen[index] += 1
+        self.archive.attention.chosen(index)
         return index
 
     def weights(self, rows):
@@ -89,7 +89,7 @@ class Attention(Watcher):
     def __init__(self, fresh_when_more=False):
         """fresh_when_more (temporary, --ucb): a save holding more than the one it beats starts afresh too."""
         self.times_chosen, self.children = Column(), Column()  # children: saves its tries created
-        self.found = Column()  # tries that found something (found_something). Doesn't survive a resume yet.
+        self.found = Column()  # tries that found something (found_something)
         self.fresh_when_more = fresh_when_more
         self.took_over = {}  # save -> the save that beat it and took over its tries (see heir)
 
@@ -101,6 +101,9 @@ class Attention(Watcher):
             self.took_over[save.replaces] = save.index
         if save.parent >= 0:
             self.children[save.parent] += 1
+
+    def chosen(self, i, times=1):
+        self.times_chosen[i] += times
 
     def heir(self, i):
         """The save that now holds save i's tries: i, or the save that beat it and took them over (again and again).
@@ -114,6 +117,15 @@ def found_something(archive, finds, kept):
     """Whether a try found something (Josh, Dec 14: only tries that didn't should count against a save): finds, or
     one of the saves it kept (indices) holds more than the save it beat. A shorter path to the same holdings isn't."""
     return finds > 0 or any(archive.holds_more(i) for i in kept)
+
+
+def credited(archive, start, new_places, kept):
+    """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
+    value counts, whether it found something). Found something is credited to the save holding start's tries."""
+    finds = archive.records.finds(new_places)
+    found = found_something(archive, finds, kept)
+    archive.attention.found[archive.attention.heir(start)] += found
+    return finds, found
 
 
 def choice_group(place):

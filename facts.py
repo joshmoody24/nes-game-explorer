@@ -5,7 +5,7 @@ Every run's facts, in one SQLite file per machine (runs/explorer.sqlite): one ro
 runs          one per run: a chain (run.py) is one run however many chunks; a fork (forkbench.py) is one run.
               purpose is a plain sentence saying why it ran; start_kind is power-on, state file or run; parent_run is
               the run it resumed or forked from; experiment and arm say which race it was part of; outcome (JSON) is
-              filled when it ends (a chain: after each chunk).
+              filled when it ends (a chain: after each chunk). ucb: whether its chunks ran --ucb (all must agree).
 experiments   one per forkbench race: the question, the arms (JSON {arm: options}), the result once done.
 saves         one per save the archive kept, in the order found. row numbers a save within its run (parent, replaces,
               start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
@@ -17,16 +17,19 @@ saves         one per save the archive kept, in the order found. row numbers a s
               resumed try restarts from); player_x, player_y is the player's world position (nes.world_position,
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
+              kind: GAME.kind (saves holding the same are copies only when of the same kind); NULL in rows before Dec 14: 0.
               A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
               source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
               own saves after them, so its tries' start, parent and replaces name either, never ambiguously.
 tries         one per try, numbered in the order chosen. frames_at_end and new_places are NULL for a try the run
               ended before it finished (it was still chosen: times chosen counts it).
-retirements   a save beaten at its place, superseded as a record, or pruned at a resume: no longer explored from.
+retirements   a save beaten at its place, superseded as a record, or pruned between chunks: no longer explored from.
 labels        a grading lens from the game's RAM (GameProfile.labels), for the viewer; never read by the explorer.
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
-hoardings     each list of hoarded bytes the run used (GAME.holds), from when.
+hoardings     each list of hoarded bytes the run used (GAME.holds), from when. added: what each save live then held of
+              the entries the list added (read from its state), in row order, float64, zlib: a replay can't read
+              those states (replay.py).
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
@@ -59,21 +62,21 @@ DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
 TABLES = {
     "runs": {"id": "INTEGER PRIMARY KEY", "name": "TEXT", "started_at": "TEXT", "machine": "TEXT", "code": "TEXT",
              "settings": "TEXT", "purpose": "TEXT NOT NULL", "start_kind": "TEXT", "start_detail": "TEXT",
-             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT"},
+             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT", "ucb": "INTEGER"},
     "experiments": {"id": "INTEGER PRIMARY KEY", "started_at": "TEXT", "question": "TEXT NOT NULL", "arms": "TEXT",
                     "result": "TEXT"},
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",
               "parent": "INTEGER", "replaces": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
-              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER"},
+              "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER", "kind": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER"},
-    "retirements": {"run": "INTEGER", "row": "INTEGER", "at_frames": "INTEGER"},
+    "retirements": {"run": "INTEGER", "row": "INTEGER", "at_frames": "INTEGER", "chunk": "INTEGER"},
     "labels": {"run": "INTEGER", "row": "INTEGER", "area": "INTEGER", "map_y": "INTEGER", "map_x": "INTEGER",
                "energy": "INTEGER", "game_mode": "INTEGER"},
     "states": {"run": "INTEGER", "row": "INTEGER", "state": "BLOB"},
-    "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT"},
+    "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT", "chunk": "INTEGER", "added": "BLOB"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
     "value_models": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "model": "BLOB"},

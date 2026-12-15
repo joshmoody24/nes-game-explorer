@@ -97,8 +97,8 @@ def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
     _, connection = chain
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     archive = go_explore.archive_from_facts(connection, 1, Settings(), emulator)
-    settings = go_explore.adopt_hoarded(archive, "1,2:-1,4217,263", Settings(), emulator)
-    settings = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
+    settings, _ = go_explore.adopt_hoarded(archive, "1,2:-1,4217,263", Settings(), emulator)
+    settings, _ = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             assert archive.supplies[i] == holds(emulator.view(archive.state(i)), settings)

@@ -1,4 +1,6 @@
 """History: what the run kept beyond its live saves, so a place it has been isn't news again."""
+import math
+
 import hoard
 from keep import Watcher, beats
 
@@ -39,3 +41,20 @@ class History(Watcher):
         """Another row kept at place: folded keeps the visit remember would."""
         if place not in self.folded or beats(visit, self.folded[place]):
             self.folded[place] = visit._replace(holds=hoard.shared(visit.holds))
+
+    def rehoard(self, old, new):
+        """Pruned history under hoard list new, from list old (carried)."""
+        self.known, self.folded = carried_visits(self.known, old, new), carried_visits(self.folded, old, new)
+
+
+def carried_visits(visits, old, new):
+    """{place: Visit} under hoarded list old, under list new (carried)."""
+    old, new = hoard.entries(old), hoard.entries(new)
+    return visits if old == new else {place: visit._replace(holds=hoard.shared(carried(visit.holds, old, new))) for place, visit in visits.items()}
+
+
+def carried(held, old, new):
+    """Pruned history's supplies under hoarded list old, under list new: values for bytes still listed and +inf for new
+    ones (all-inf made every pruned place unbeatable, even by a save holding more of an old byte; code review, Dec 4)."""
+    value = dict(zip(old, held))
+    return tuple(value.get(e, math.inf) for e in new)

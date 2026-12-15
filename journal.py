@@ -6,6 +6,7 @@ facts behind and its redo starts clean. Frames, tries and save rows carry on fro
 import pickle
 import zlib
 
+import numpy as np
 
 import facts
 import game
@@ -45,12 +46,14 @@ class Journal:
         """The run's frame count, from this chunk's (None: not known)."""
         return None if frames is None else self.base_frames + frames
 
-    def hoarding(self, hoarded, frames):
-        """The list of hoarded bytes new saves' supplies follow from now on."""
+    def hoarding(self, hoarded, frames, added=None):
+        """The list of hoarded bytes new saves' supplies follow from now on; added: what the archive's live saves held of
+        the entries it added (go_explore.adopt_hoarded), None for a run's first list."""
         if hoarded != self.hoarded:
             self.hoarding_id = 0 if self.hoarding_id is None else self.hoarding_id + 1
             self.hoarded = hoarded
-            self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded))
+            blob = None if added is None else zlib.compress(np.asarray(added, "<f8").tobytes())
+            self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded, self.chunk, blob))
 
     def choose(self):
         """A try's number, when it is chosen."""
@@ -73,7 +76,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             route_from, tail, hoard.supplies_blob(a.supplies[i], a.hoarded), self.hoarding_id,
-            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i])))
+            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.kinds[i]))
         if self.fork:
             return
         if memory is None:
@@ -109,7 +112,7 @@ class Journal:
     def taken(self, frames):
         """Retirements and anchors since the last call."""
         a = self.archive
-        self.rows["retirements"] += [(self.run, row, self.frames(frames)) for row in a.retired_rows]
+        self.rows["retirements"] += [(self.run, row, self.frames(frames), self.chunk) for row in a.retired_rows]
         a.retired_rows.clear()
         self.rows["anchors"] += [(self.run, look, repr(origin), self.frames(frames)) for look, origin in a.anchor_log[self.anchors_taken:]]
         self.anchors_taken = len(a.anchor_log)
@@ -133,7 +136,7 @@ class Journal:
                                             + f") VALUES ({', '.join('?' * len(names))})", rows)
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
-                self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
+                self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, *_ in self.rows["retirements"]))
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                     (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
             model = a.learned_value and a.learned_value.to_bytes()

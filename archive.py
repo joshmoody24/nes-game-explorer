@@ -1,6 +1,8 @@
 """The archive: every save worth keeping by the keep rule (keep.beats), and the watchers it tells what it kept and retired."""
 from dataclasses import dataclass, field
 
+import numpy as np
+
 import hoard
 from choice import Attention, Crowds, Looks
 from column import Column
@@ -43,7 +45,7 @@ class Archive:
     next_row: int = 0
     replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
-    hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
+    hoarded: str = ""  # the current keep_more list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     learned_value: Value = None  # carried across chunks (compacted); written with the facts, which a resume loads it from
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
@@ -136,3 +138,18 @@ class Archive:
         self.states.free(i)
         for watcher in self.watchers():
             watcher.retired(i)
+
+    def rehoard(self, keep_more, added):
+        """Makes keep_more the hoard list: every live save's supplies follow it, since beats() compares supplies position by
+        position. added: each live save's values of the entries keep_more adds (read from its state, go_explore.adopt_hoarded;
+        from the facts, replay.py). Workers resync from the live saves' visits."""
+        old = {e: k for k, e in enumerate(hoard.entries(self.hoarded))}
+        new = hoard.entries(keep_more)
+        live = np.flatnonzero(self.active.view()).tolist()
+        added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
+        for i, values in zip(live, added.tolist()):
+            values = iter(values)
+            self.supplies[i] = hoard.shared(tuple(self.supplies[i][old[e]] if e in old else next(values) for e in new))
+        self.history.rehoard(self.hoarded, keep_more)
+        self.hoarded = keep_more
+        self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live]
