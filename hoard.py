@@ -40,11 +40,17 @@ def byte(entry):
 
 
 COUNTER = 255  # the mask of an item byte listed whole
+AMMO = "ammo"  # "byte&ammo": ammo (see ammo), held whole; holding some is part of a save's item set (temporary, --ammo-novelty)
 
 
 def mask(entry):
     """The bits of its byte an entry reads: a held item bit reads as its bit's value, a whole byte up to 255."""
-    return int(entry.partition(":")[0].partition("&")[2] or 255)
+    bits = entry.partition(":")[0].partition("&")[2]
+    return COUNTER if bits in ("", AMMO) else int(bits)
+
+
+def is_ammo(entry):
+    return entry.partition(":")[0].endswith("&" + AMMO)
 
 
 def item_entries(b, counter=False):
@@ -76,15 +82,22 @@ def item_entries_listed(keep_more):
 
 @functools.lru_cache(maxsize=8)
 def _item_entries(keep_more):
-    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e)
+    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e and not is_ammo(e))
+
+
+@functools.lru_cache(maxsize=8)
+def _ammo_entries(keep_more):
+    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if is_ammo(e))
 
 
 _item_sets = {}
 
 
 def items_held(held, keep_more):
-    """The items a save holds (its supplies under keep_more): (entry, value) of its item entries that aren't 0."""
-    found = frozenset((e, held[k]) for k, e in _item_entries(keep_more) if held[k])
+    """The items a save holds (its supplies under keep_more): (entry, value) of its item entries that aren't 0, and
+    (entry, True) of its ammo entries that aren't 0: carrying ammo somewhere is news, how much isn't."""
+    found = frozenset([(e, held[k]) for k, e in _item_entries(keep_more) if held[k]]
+                      + [(e, True) for k, e in _ammo_entries(keep_more) if held[k]])
     return _item_sets.setdefault(found, found)
 
 
@@ -178,11 +191,13 @@ def held(keep_more, blob):
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
-def listing(tally, freezes, items=()):
+def listing(tally, freezes, items=(), ammo_novelty=False):
     """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries)."""
+    (items, see item_entries); with ammo_novelty, its ammo bytes as "byte&ammo"."""
+    carried = ammo(tally, freezes) - set(items) if ammo_novelty else set()
     return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items))
-                    for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
+                    for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else
+                              (f"{b}&{AMMO}",) if int(b) in carried else (b,)))
 
 
 def seen_dropping(tally):

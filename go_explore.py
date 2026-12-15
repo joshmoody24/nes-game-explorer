@@ -209,6 +209,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
+    parser.add_argument("--ammo-novelty", action="store_true", help="temporary (ammo bench): holding some of each ammo byte (hoard.ammo) is part of a save's item set, so carrying ammo somewhere is news (hoard.items_held)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -334,13 +335,13 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), in_play=(), inherited=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), in_play=(), inherited=(), ammo_novelty=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with). When the
     list changes, the archive adopts it and workers resync from a rebuilt log. Returns the settings, what happened (for
     the metrics log) and the values adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    keep_more = hoard.listing(archive.tally, freezes, items)
+    keep_more = hoard.listing(archive.tally, freezes, items, ammo_novelty=ammo_novelty)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoarded):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
@@ -595,7 +596,8 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
-                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited)
+                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
+                                                      ammo_novelty=args.ammo_novelty)
                 journal.hoarding(archive.hoarded, frames, added)
                 learned_at = frames
                 if event:
