@@ -7180,3 +7180,23 @@ thinkpad, 24 pairs. Pre-registered in the session scratchpad (cb/MARK2.txt).
 - Highest row, D2 vs UL2: 11-6 for D2 (two-sided p ~0.33). No winner.
 - Decision (per MARK2's rule, with no winner → the simpler arm): the power-on run pw1 uses the default settings.
   Cost: --ucb gets no long-run test in pw1.
+
+## pw1 power-on runs and the armed-climb autopsy (Dec 15 ~03:35-06:00; reorg 93039b3, default settings)
+
+- Launch note: one giant chunk (`--minutes 100000`) buffers every fact in memory until the chunk ends (journal.write);
+  D1 reached 14 GB in 30 min. Relaunched as C1/C2 through run.py/supervise (15-minute chunks): ~4 GB between chunks.
+- After 4 chunks (~1 h, ~370M frames each): C1 115 rooms (missile tank, 1 energy tank), C2 110 rooms (no missile
+  tank). Both climbed column 11 to row 1 and sit in the red-door corridor with ~20K saves there, **every one holding 0
+  missiles** (diagnostic, missile byte read by hand for grading only). C1's chunk 3 found 0 new places.
+- Autopsy on C1 (diagnostics in the session scratchpad pw1/armedvalue.py, armedtries.py):
+  - The learned value already prefers armed saves at the climb's foot: cell (12,11) armed median 0.015 vs unarmed
+    0.006; (11,13) 0.012 vs 0.005. Higher up the run's other cells, no difference.
+  - Tries from column 11: armed ~2,700 vs unarmed ~180,000 (1.5%). Rows 13-15: armed tries climb as often as unarmed
+    (6.5% vs 6.4%) and keep their missiles (22 of 2,696 climbed but lost them).
+  - Row 12 is the wall for armed saves: 0 of 306 armed tries got higher vs 1,173 of 14,770 unarmed (8%). Armed saves
+    there hold median energy 6 (max 22) vs unarmed 20 (max 98), and 26% of their tries die vs 8%.
+  - So: the missile trip drains energy and no lineage ever refills energy while holding missiles. The value points
+    at armed saves, but those are nearly dead. The missing step is "hold both" (farm energy without spending
+    missiles), not "carry missiles".
+- Open question for Josh: how the generic search should come to hold several spendables at once (Pareto keep already
+  keeps such saves if any try makes one; nothing steers toward making one).
