@@ -263,3 +263,8 @@ move to the bottom with the date.
 - **Dec 14: --kind-by look dropped as a candidate (lk1: 0/7 arrivals vs 1/8, 2-3x the saves, a third slower, 2x the
   memory).** The kind slot in the game profile stays (default: all alike). The flag stays on reorg until the flag
   cleanup (step 3) removes it with --ucb's verdict.
+- **Dec 15 correction: deleting --kit-tilt lost the climb.** On reorg (no tilt), ph1's forks topped out at map row 7-9
+  and never reached the red-door corridor (row 5); tilted forks (ar3, lk1) reached rows 3-5. The tilt worked on the
+  climb but named the missile byte by hand (--kit 4217) in every bench since Dec 13: a hand Metroid fact that should
+  have stayed a one-off diagnostic. Direction (Josh): the learned value should learn hoarding itself (a prior is fine);
+  the value's one-try-ahead target under --ucb (discount 0, my choice, unflagged) can't see it and gets its horizon back.
