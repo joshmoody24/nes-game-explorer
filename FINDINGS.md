@@ -7214,3 +7214,30 @@ thinkpad, 24 pairs. Pre-registered in the session scratchpad (cb/MARK2.txt).
   parked --push (it replays a beaten save's tries from the save that beat it). It also keeps the Pareto front wide:
   345K live saves at chunk 3. This, not the value, is why healthy armed saves never take over the unarmed route: the
   value already ranks armed saves higher at the climb's foot (above).
+
+## Audit (Dec 15 ~06:50; after the pw1 autopsy, A1 running)
+
+Top recommendations, and what I did:
+1. A1 (--ammo-novelty) is paid for the graded event (first armed save per cell, (5,8) included): **primary changed to
+   "door opened"**, armed-at-door secondary, compared at equal frames. Done (unit MARK).
+2. --ammo-novelty uses metroid.ammo_companion (a missile detector fit to one game) to decide what's news: **A1 is a
+   diagnostic, never a baseline.** Done (MARK). The trade-off (a second "armed" copy of the map after the pickup) is
+   now written there.
+3. A failure of A1 can't separate "missiles aren't the wall" from "energy blocks too"; a stronger test resumes C1's
+   stalled archive with/without the flag plus a placebo arm (random non-ammo byte), 3-4 seeds. Not done yet (needs a
+   big resume; see memory "unit crash on big resume").
+4. Free facts checks (done, below): energy along the armed route, and respawns.
+5. Guards: every MARK gets a positive-control arm that must reach the tested regime in a dry run (cb1, ph1, sw1, hc1
+   never did); graders cut at equal frames. Adopted from now on.
+
+Facts checks on C1 (diagnostic reads of 4217):
+- **Every armed save at column 11's foot came by dying**: (14,11), (13,11), (12,11) armed saves are 100% respawned
+  (a continue keeps missiles, restarts at ~30 energy; ~6 at the foot). No walking armed save reaches column 11.
+- The two shafts join only through a bridge at row 7 ((7,12)). Walking armed saves climb column 13 from the missile
+  rooms: (11,13) median energy 16, ..., **(8,13) 284 armed saves, energy median 11, max 14; none ever at (7,13),
+  (7,12) or anywhere on column 11 above row 12.** Unarmed saves fill those cells (24,699 at (7,13)), having come down.
+- So the wall is climbing column 13 armed with energy left; healthy armed saves (energy up to 97 on row 11) never
+  replace the drained ones on the way because keep.beats can't fire across the junk hoard list (above). Same wall
+  as gen9 ("up column 13 to row 9 at best", Dec 5).
+- Also C1 stopped for memory at chunk 9 (exit 5: facts on /dev/shm count toward the scope). Caps raised to 22G for
+  C1 (resumed) and A1 (set in place).
