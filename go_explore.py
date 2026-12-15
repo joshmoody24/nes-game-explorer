@@ -285,7 +285,8 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     old = set(hoard.entries(archive.hoarded))
     added = [k for k, e in enumerate(hoard.entries(keep_more)) if e not in old]
     live = np.flatnonzero(archive.active.view()).tolist()
-    values = [[GAME.holds(emulator.memory(archive.state(i)), settings)[k] for k in added] for i in live] if added else [[] for _ in live]
+    read = lambda i: GAME.holds(emulator.memory(archive.state(i)), settings)
+    values = [[held[k] for k in added] for held in map(read, live)] if added else [[] for _ in live]
     archive.rehoard(keep_more, values)
     return settings, values
 
