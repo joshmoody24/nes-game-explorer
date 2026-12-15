@@ -7163,3 +7163,20 @@ Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
   even when not beaten. (7) "new" decided in three places (Rooms.kept, History.first_sighting, the worker).
 - For push's merge (parked): replay tries counted as picks by replay.py; Replays.tries grows without bound.
 - Quality: holds_more written twice (archive, push); the labels schema hard-codes Metroid's "energy".
+
+## cb2: climb-step bench, learned value vs placebo vs default (Dec 15 ~04:00; reorg c6a7643)
+
+Same 8 stalled climb saves (rows 7-9 on column 11), 20M frames each, seeds 1-2 on the unit and seed 3 on the
+thinkpad, 24 pairs. Pre-registered in the session scratchpad (cb/MARK2.txt).
+
+| arm | reached row <= 5 | arrived at red door |
+|---|---|---|
+| D2 default (no --ucb) | 6/24 | 0 |
+| UL2 --ucb, learned chance value | 5/24 | 0 |
+| US2 --ucb, shuffled value (placebo) | 2/24 | 0 |
+
+- Highest row, UL2 vs placebo: unit 6-5, thinkpad 2-2. **The learned value did not beat the placebo** (primary
+  test fails). With only ~4 value refits in 20M frames, this bench can't show what the value does over a long run.
+- Highest row, D2 vs UL2: 11-6 for D2 (two-sided p ~0.33). No winner.
+- Decision (per MARK2's rule, with no winner → the simpler arm): the power-on run pw1 uses the default settings.
+  Cost: --ucb gets no long-run test in pw1.
