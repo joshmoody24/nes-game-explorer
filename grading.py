@@ -56,10 +56,6 @@ class Rooms(Watcher):
             self.order.pop(room_of(save.place), None)
             self.order[room_of(save.place)] = self.activity
 
-    def remembered(self, place):
-        """A place known from pruned history (History.remember): its room joins the end, if new."""
-        self.order.setdefault(room_of(place), len(self.order))
-
 
 class Grader:
     """Sees each save a chunk keeps: the rooms they stand in, a fork's ladder (each --ladder-px step higher than any save

@@ -9,7 +9,7 @@ import hoard
 import states
 from checks import rebase_seed
 from explorers import Settings
-from test_live_equals_rebuilt import MEMORY, X, Y, Game
+from test_replayed_equals_live import MEMORY, X, Y, Game
 
 OLD_PLACE = "('scroll', 0, 0, 4, 2, ('items', (4215, 1)))"
 

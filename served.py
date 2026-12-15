@@ -1,6 +1,6 @@
 """
 Long-lived explorers. go_explore --serve keeps its archive in memory and explores one chunk per order, so a chunk
-doesn't rebuild the archive from the facts: that read every row the run ever wrote, and took about half of gen16's
+doesn't replay the archive from the facts (replay.py): that reads every row the run ever wrote, and took about half of gen16's
 time by its end. An order is the chunk's go_explore command line. A server takes only orders that match its own
 command apart from the per-chunk flags (ORDER_FLAGS) and that run its code; for any other, it quits and run() starts a
 new one, which resumes from the facts as after a crash.
@@ -78,7 +78,7 @@ def _order(name, command, cwd, log, starting=None):
 
 def serve(name, take):
     """Takes orders on name, each by take(its command's arguments), until the owner is gone, an order isn't this
-    server's (it quits so run() starts the right one) or one fails (it quits: a rebuild from the facts starts clean)."""
+    server's (it quits so run() starts the right one) or one fails (it quits: a replay of the facts starts clean)."""
     mine = identity(sys.argv, os.getcwd())
     owner = int(os.environ.get("EXPLORER_OWNER") or os.getppid())
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:

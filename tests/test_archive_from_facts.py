@@ -1,16 +1,13 @@
-"""Archives rebuilt from a run's facts (go_explore.archive_from_facts), from a few hand-made saves."""
-import os
+"""Archives replayed from a run's facts (replay.py), from a few hand-made saves."""
 import sqlite3
 
 import numpy as np
 import pytest
 
 import facts
-import go_explore
 import states
-from emulator import Emulator
-from explorers import ROM, Settings
 from journal import Journal
+from replay import Diverged, replayed
 
 OLD_ROOM, NEW_ROOM = ("scroll", 0, 0, 1, 1), ("scroll", 5, 0, 81, 1)
 
@@ -20,34 +17,39 @@ def run_with_saves(tmp_path, places):
     states.use(connection)
     run = facts.new_run(connection, "test")
     with connection:
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [""], "chunk": [0]})
         for row, place in enumerate(places):
-            facts.append(connection, "saves", {"run": [run], "row": [row], "place": [repr(place)], "x": [0], "y": [0],
-                                               "tail": [b"\x00" * (row + 1)],
-                                               "supplies": [np.asarray((), "<f8").tobytes()], "look": [7], "found_at_frames": [row]})
-            connection.execute("INSERT INTO states VALUES (?, ?, ?)", (run, row, states.pack(bytes(100))))
+            facts.append(connection, "saves", {"run": [run], "row": [row], "chunk": [0], "place": [repr(place)], "x": [0], "y": [0],
+                                               "tail": [b"\x00" * (row + 1)], "hoarding": [0], "supplies": [b""], "look": [7],
+                                               "found_at_frames": [row]})
+            connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, states.pack(bytes(100))))
     return connection, run
-
-
-def rebuilt(connection, run, **options):
-    return go_explore.archive_from_facts(connection, run, Settings(), Emulator(os.environ["QUICKNES_CORE"], ROM), **options)
 
 
 def test_a_forks_own_saves_are_numbered_after_all_its_sources(tmp_path):
     connection, source = run_with_saves(tmp_path, [("scroll", row, 0, row * 16, 0) for row in range(3)])
     with connection:
-        connection.execute("INSERT INTO retirements (run, row, at_frames) VALUES (?, 2, 5)", (source,))
+        facts.append(connection, "retirements", {"run": [source], "row": [2], "at_frames": [5], "chunk": [1]})
         connection.execute("DELETE FROM states WHERE run = ? AND row = 2", (source,))
     fork = facts.new_run(connection, "fork", parent_run=source)
-    archive = rebuilt(connection, source, fork=fork)
+    archive = replayed(connection, source, fork=fork)
+    assert not archive.active[2] and archive.history.known  # a pruning, done again
     Journal(connection, fork, 0, archive, None, fork=True, adopt=False)
     archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=0, look=7)
     assert archive.rows[-1] == 3
     states.use(None)
 
 
+def test_a_replay_that_does_otherwise_than_the_run_fails_loudly(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, OLD_ROOM])  # the same visit twice: the run can't have kept both
+    with pytest.raises(Diverged):
+        replayed(connection, run)
+    states.use(None)
+
+
 def test_two_saves_on_one_row_fail_loudly(tmp_path):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
-    archive = rebuilt(connection, run)
+    archive = replayed(connection, run)
     journal = Journal(connection, run, 1, archive, None)
     archive.next_row = 1  # a numbering bug
     archive.offer(("scroll", 9, 0, 144, 0), bytes(100), (), parent=0, look=7)
@@ -60,11 +62,20 @@ def test_two_saves_on_one_row_fail_loudly(tmp_path):
 def test_a_respawned_lineage_is_written_respawned(tmp_path):
     """The flag was set after journal.save had written the row: every save of the unit's runs read 0."""
     connection, run = run_with_saves(tmp_path, [OLD_ROOM])
-    archive = rebuilt(connection, run)
+    archive = replayed(connection, run)
     journal = Journal(connection, run, 1, archive, None)
     archive.offer(NEW_ROOM, bytes(100), (), parent=0, look=7, respawned=True)
     journal.save(len(archive.places) - 1, 0, memory=np.zeros(0x10000, np.uint8))
     journal.write(0)
     assert connection.execute("SELECT respawned FROM saves WHERE run = ? AND row = ?", (run, archive.rows[-1])).fetchone() == (1,)
-    assert rebuilt(connection, run).respawned[-1]
+    assert replayed(connection, run).respawned[-1]
+    states.use(None)
+
+
+def test_facts_from_before_replays_fail_loudly(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM])
+    with connection:
+        connection.execute("UPDATE hoardings SET chunk = NULL")
+    with pytest.raises(SystemExit):
+        replayed(connection, run)
     states.use(None)

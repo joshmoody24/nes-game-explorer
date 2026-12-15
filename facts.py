@@ -43,7 +43,7 @@ value_models  the run's latest learned value model (value.py), replaced at each 
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
 nothing behind, then folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file); run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
-(rebuilds the archive), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
+(replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
 for the lock instead of failing.
 """
 import json

@@ -1,12 +1,14 @@
 """
-The general rule behind tests/test_serve.py: whatever happened to a run, the archive a served explorer holds
-(compacted) is the one a rebuild from the facts gives. Seeded random sequences of what has broken it: chunks whose
-finds change the item list (a pickup; a byte seen changing outside one) and the hoard list, kills mid-chunk and
-restarts, under a budget of states small enough to trim.
+A resume replays the run's facts through the same Archive the run used (replay.py): whatever happened to a run, the
+archive replayed from its facts is the one its explorer holds, save by save and place by place, watchers and all.
+Seeded random sequences of what has broken resumes before: chunks whose finds change the item list (a pickup; a byte
+seen changing outside one) and the hoard list, saves of several kinds (--kind-by), records that supersede older ones,
+kills mid-chunk and restarts, under a budget of states small enough to prune, with and without --ucb.
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
 import shutil
+from collections import Counter
 from types import SimpleNamespace
 
 import numpy as np
@@ -14,23 +16,49 @@ import pytest
 
 import facts
 import go_explore
-from archive import Archive
 import hoard
-from nes import holds
-import places
 import states
+from archive import Archive
+from column import Column
 from explorers import Settings
+from nes import holds
+from replay import replayed
 from routes import ROOT
-from places import is_record, room_of
-from test_facts import same_rows, same_saves
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTE = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), 300
-NAME, KEEP = "test-live-equals-rebuilt", "60"
+NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-VISITS_BY_FOLD_ORDER = "the visit folded at a place depends on the order its rows are folded in once the hoard list changed between them"
-RECORD_ROOMS_BY_MEMORY = "a room holding only records is ordered by when it was first remembered"
+COVERED = Counter()  # what the seeds' sequences went through, summed: test_the_seeds_cover_what_broke_resumes
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
+
+
+def described(archive):
+    """Everything the archive holds and its watchers count, by name: per-save lists (routes as their buttons, states
+    unpacked), dicts in their order."""
+    plain = lambda v: list(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
+    out = {name: plain(getattr(archive, name)) for name in (
+        "places", "parents", "supplies", "kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
+        "replaces", "retired_rows", "hoarded", "anchors", "anchor_log", "in_play")}
+    out["routes"] = [None if p is None else archive.routes.buttons(p) for p in archive.paths]
+    out["path lengths"] = [archive.path_length(i) for i in range(len(archive.places))]
+    out["states"] = [archive.state(i) for i in range(len(archive.places))]
+    out["tally steps"] = archive.tally["steps"]
+    for watcher in archive.watchers():
+        out |= {f"{type(watcher).__name__}.{name}": plain(value) for name, value in vars(watcher).items()}
+    return out
+
+
+def assert_same_archive(live, replay):
+    """live and replay hold the same, or the first difference is named."""
+    a, b = described(live), described(replay)
+    for name in a:
+        if a[name] != b[name]:
+            if isinstance(a[name], list) and isinstance(b[name], list):
+                k = next((k for k, (x, y) in enumerate(zip(a[name], b[name])) if x != y), min(len(a[name]), len(b[name])))
+                raise AssertionError(f"{name} differs first at {k} of {len(a[name])} (live) / {len(b[name])} (replayed): "
+                                     f"live {a[name][k:k + 1]!r:.500}, replayed {b[name][k:k + 1]!r:.500}")
+            raise AssertionError(f"{name} differs: live {a[name]!r:.500}, replayed {b[name]!r:.500}")
 
 
 class Killed(Exception):
@@ -79,7 +107,8 @@ class Script:
             memory[b] = np.clip(int(memory[b]) + self.rng.integers(-1, 2), 0, 9)
 
     def tried(self, task):
-        """What a try from task found: saves a few steps on, some holding a new item or other supplies, some records."""
+        """What a try from task found: saves a few steps on, some holding a new item or other supplies, some records,
+        each of one of two kinds."""
         rng = self.rng
         settings = Settings(keep_more=task.keep_more)
         memory, found, acquired = np.frombuffer(task.state, np.uint8), {}, []
@@ -94,7 +123,8 @@ class Script:
                 acquired.append((b, int(memory[b])))
             place = (("record", ("room", int(x) // 4, 0), RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
                      ("scroll", int(x) // 4, 0, int(x), int(y)))
-            found[place, 0] = (memory.tobytes(), task.path_length + step + 1, holds(memory, settings), (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
+            found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holds(memory, settings),
+                                                     (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, found=found, frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
@@ -130,59 +160,7 @@ class Tries:
         pass
 
 
-def fold_order_matters(connection):
-    """The places whose rows aren't all under one hoard list: where VISITS_BY_FOLD_ORDER applies."""
-    lists = {}
-    for text, hoarding in connection.execute("SELECT DISTINCT place, hoarding FROM saves WHERE run = 1"):
-        lists.setdefault(places.read(text), set()).add(hoarding)
-    return {place for place, hoardings in lists.items() if len(hoardings) > 1}
-
-
-def counts_its_active_saves(archive):
-    """Crowds.saves_at holds each place's active saves, as choice weighs them."""
-    active, crowds = np.flatnonzero(archive.active.view()), archive.crowds
-    expected = np.bincount(crowds.place_of.view()[active], minlength=len(crowds.saves_at))
-    return list(crowds.saves_at.view()) == list(expected)
-
-
-def compare(explorer, connection, visits):
-    """The served archive, compacted, against the run rebuilt from the facts: the same saves, places, records and known
-    places, and the rooms holding map places in the same order; with visits, also the same visit folded at every place
-    and every room in the same order, but for the two known causes (an expected failure; any other difference fails)."""
-    served = go_explore.compacted(explorer.archive, connection, explorer.settings, explorer.emulator, int(KEEP))
-    rebuilt = go_explore.archive_from_facts(connection, 1, explorer.settings, explorer.emulator, keep_saves=int(KEEP))
-    for archive in (served, rebuilt):
-        archive.raw = [archive.state(i) for i in range(len(archive.places))]
-    same_rows(served.rows, rebuilt.rows)
-    same_saves(served, rebuilt, list(served.rows))
-    assert list(served.active) == list(rebuilt.active)
-    for archive in (explorer.archive, served, rebuilt):
-        assert counts_its_active_saves(archive)
-    assert served.records.record_rows == rebuilt.records.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
-    measure_counts = lambda a: {m: a.records.records_per_measure[n] for m, n in a.records.measure_ids.items()}
-    assert measure_counts(explorer.archive) == measure_counts(served) == measure_counts(rebuilt)
-    assert served.hoarded == rebuilt.hoarded and served.in_play == rebuilt.in_play == explorer.archive.in_play
-    old, new = served.history, rebuilt.history
-    assert set(old.known) == set(new.known) and set(old.folded) == set(new.folded) and old.seen == new.seen
-    mapped = {room_of(place) for place in old.folded if not is_record(place)}
-    assert [room for room in served.rooms.order if room in mapped] == [room for room in rebuilt.rooms.order if room in mapped]
-    if visits:
-        differing = {place for place in old.folded if old.folded[place] != new.folded[place] or old.known.get(place) != new.known.get(place)}
-        assert differing <= fold_order_matters(connection), f"visits differ at places under one hoard list: {differing - fold_order_matters(connection)}"
-        if differing:
-            pytest.xfail(VISITS_BY_FOLD_ORDER)
-        if list(served.rooms.order) != list(rebuilt.rooms.order):  # only by rooms holding no map place: those are held to one order above
-            pytest.xfail(RECORD_ROOMS_BY_MEMORY)
-    return served
-
-
-def restarted(connection, settings, game, start):
-    """The run's explorer as a new process starts it: its archive rebuilt from the facts."""
-    archive = go_explore.archive_from_facts(connection, 1, settings, game, keep_saves=int(KEEP))
-    return go_explore.Explorer(connection, game, settings, 1, 1, start, archive)
-
-
-def begun(script, database, monkeypatch, segments=40, keep=KEEP):
+def begun(script, database, monkeypatch, ucb):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = set(ITEM_BYTES)
@@ -190,10 +168,10 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     monkeypatch.setattr(hoard, "listing", lambda tally, freezes, items=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
-    facts.new_run(connection, "live equals rebuilt")
+    facts.new_run(connection, "replayed equals live")
     states.use(connection)
-    order = lambda chunk: [NAME, "--segments", str(segments), "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", keep, "--facts", str(database)]
+    order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else [])
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -203,21 +181,21 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 
-def ended(connection):
-    states.use(None)
-    connection.close()
-    shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
+@pytest.fixture
+def counting_prunes(monkeypatch):
+    prune = Archive.prune
+    monkeypatch.setattr(Archive, "prune", lambda archive, i: (COVERED.update(["prunes"]), prune(archive, i)))
 
 
-def played(seed, database, monkeypatch, visits):
-    """One seed's sequence; after each chunk the served archive must be the one the facts rebuild."""
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, counting_prunes):
     script = Script(seed)
-    explorer, connection, order = begun(script, database, monkeypatch)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch, ucb=seed % 2)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
-        compare(explorer, connection, visits)
+        assert_same_archive(explorer.archive, replayed(connection, 1))
         for _ in range(STEPS):
             steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
             if steps[-1] == "restart":
@@ -225,25 +203,25 @@ def played(seed, database, monkeypatch, visits):
             else:
                 chunk += 1
                 script.tries_until_kill = int(rng.integers(0, 40)) if steps[-1] == "kill" else None
-                explorer = explorer or restarted(connection, settings, game, start)  # a new process starts with its order
+                # A new process resumes the run before its order, as started() does.
+                explorer = explorer or go_explore.Explorer(connection, game, settings, 1, 1, start, go_explore.resumed(connection, 1, int(KEEP)))
                 try:
                     go_explore.take_order(explorer, order(chunk))
                 except Killed:
                     explorer = None
             if explorer:
-                compare(explorer, connection, visits)
+                assert_same_archive(explorer.archive, replayed(connection, 1))
+        COVERED.update({"ucb": seed % 2, "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+                        "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
     finally:
-        ended(connection)
+        states.use(None)
+        connection.close()
+        shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
 
 
-@pytest.mark.parametrize("seed", SEEDS)
-def test_the_served_archive_is_the_one_the_facts_rebuild(seed, tmp_path, monkeypatch):
-    played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=False)
-
-
-@pytest.mark.parametrize("seed", SEEDS)
-def test_the_served_archive_folds_the_visits_the_facts_rebuild(seed, tmp_path, monkeypatch):
-    """An expected failure only where a known cause explains it (compare)."""
-    played(seed, tmp_path / "facts.sqlite", monkeypatch, visits=True)
+def test_the_seeds_cover_what_broke_resumes():
+    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind and ran
+    --ucb (run after them)."""
+    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries")), COVERED

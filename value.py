@@ -6,7 +6,7 @@ save's raw memory, refit in the background every FIT_EVERY tries on the latest M
 from the previous fit's values, so worth flows back along the saves' tree a step per fit.
 Choice scales each save's weight by its value over the mean: before the first fit every scale is 1, so the hand-made
 weights are the prior and learning only corrects them.
-Saves are keyed by their facts row, which survives compaction, so one Value lives through a run's chunks. Its model is
+Saves are keyed by their facts row, which a resume keeps, so one Value lives through a run's chunks. Its model is
 also written with the facts (to_bytes), so a restart or a bench fork goes on from it (from_bytes); the tries it learned
 from are not, so a loaded value keeps its model until it has MEMORY tries of its own (a fit on its first FIT_EVERY
 would replace what it brought with what a few thousand tries show). Each save's

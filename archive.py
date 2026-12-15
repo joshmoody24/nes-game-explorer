@@ -6,6 +6,7 @@ import numpy as np
 import hoard
 from choice import Attention, Crowds, Looks
 from column import Column
+from explorers import anchored
 from grading import Rooms
 from history import History
 from keep import Kept, Visit, beats
@@ -15,7 +16,7 @@ from shared_places import WorkerLog
 from states import Store, pack, unpack
 from value import Value
 
-UNKNOWN_PATH_LENGTH = 10**9  # ranks a resumed place, whose path is unknown, below any place with one
+UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
 
 
 @dataclass
@@ -47,7 +48,7 @@ class Archive:
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     hoarded: str = ""  # the current keep_more list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    learned_value: Value = None  # carried across chunks (compacted); written with the facts, which a resume loads it from
+    learned_value: Value = None  # carried across chunks; written with the facts, which a resume loads it from
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
@@ -76,20 +77,19 @@ class Archive:
         """Whether save i holds more than the save it replaced (not just a shorter path to the same)."""
         return self.replaces[i] >= 0 and self.supplies[i] != self.supplies[self.replaces[i]]
 
-    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None,
+    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
               respawned=False, kind=0):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
-        A resumed save (stored) was seen already. It doesn't supersede older records (supersede=False): resume prunes by
-        most_valuable instead. row: a resumed save's row in the run's facts (a new save gets the next one). respawned:
-        its lineage passed through a respawn. kind: see GAME.kind."""
+        stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
+        packed and it gets the next row. respawned: its lineage passed through a respawn. kind: see GAME.kind."""
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), kind)
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(self.active[i] and beats(self.visit(i), visit) for i in here):
             return None
-        new = stored is None and self.history.first_sighting(place, hoard.items_held(held, self.hoarded))
+        new = self.history.first_sighting(place, hoard.items_held(held, self.hoarded))
         beaten = [i for i in here if self.active[i] and beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
@@ -97,9 +97,8 @@ class Archive:
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces)
         for watcher in self.watchers():
             watcher.kept(saved)
-        if supersede:
-            for i in self.records.superseded(saved):
-                self.retire(i)
+        for i in self.records.superseded(saved):
+            self.retire(i)
         return "new" if new else "better"
 
     def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces):
@@ -111,7 +110,7 @@ class Archive:
         self.replaces.append(replaces)
         self.index.setdefault(place, []).append(index)
         self.places.append(place)
-        if stored is not None:  # (run, row): a resumed save's state, already in the facts
+        if stored is not None:
             self.states.refer(stored)
         else:
             self.states.append(pack(state), (self.run, self.rows[index]))
@@ -138,6 +137,19 @@ class Archive:
         self.states.free(i)
         for watcher in self.watchers():
             watcher.retired(i)
+
+    def prune(self, i):
+        """Retires save i to keep the archive within a budget (go_explore.trim). Its visit stays known (History.remember):
+        finding its place again isn't news unless better."""
+        self.retire(i)
+        self.history.remember(self.places[i], self.visit(i))
+
+    def adopt_anchor(self, look, origin):
+        """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a
+        screen from the one kept (it saw the look before syncing), stays ambiguous."""
+        entry = anchored(self.anchors, look, origin)
+        if entry:
+            self.anchor_log.append(entry)
 
     def rehoard(self, keep_more, added):
         """Makes keep_more the hoard list: every live save's supplies follow it, since beats() compares supplies position by

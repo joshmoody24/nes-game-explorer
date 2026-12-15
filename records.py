@@ -18,7 +18,7 @@ def clearly_moving(records):
 
 def records_to_keep(records, value_of):
     """
-    The one rule for which of a measure's records (oldest first) keep their state, during a chunk and at resume: its
+    The one rule for which of a measure's records (oldest first) keep their state, as they come and when pruning: its
     lowest and highest (the progress so far, whichever way it runs) and its GAME.records_kept newest (the newest work).
     By age alone, Kraid's best fight was thrown away four times: a chunk's workers judge records only against what
     they have seen, so newer records can be worse ones.
@@ -28,14 +28,14 @@ def records_to_keep(records, value_of):
 
 class Records(Watcher):
     """Each measure's records: how many values it has reached (a measure reaching many is moving), and which of its records
-    a chunk still keeps (superseded)."""
+    the run still keeps (superseded)."""
 
     def __init__(self):
         self.measure_of = Column()  # per save: its measure's number (-1: not a record)
         self.measure_ids = {}  # measure (room, byte) -> number
         self.records_per_measure = []  # per measure: record values it has reached
-        self.record_rows = Counter()  # record place -> rows ever kept there (trimmed)
-        self.records_of_measure = {}  # measure -> (save, value) of its records this chunk keeps, oldest first
+        self.record_rows = Counter()  # record place -> rows ever kept there
+        self.records_of_measure = {}  # measure -> (save, value) of its records the run keeps, oldest first
 
     def kept(self, save):
         self.measure_of.append(self.count(save.place) if is_record(save.place) else -1)
@@ -43,7 +43,7 @@ class Records(Watcher):
     def count(self, place):
         """Notes a kept save at a record place; returns its measure's number. A measure moves when it reaches new values:
         counting saves had a byte stuck at 0 (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit,
-        Dec 12). record_rows holds the run's whole history through a resume, so recount rebuilds from it."""
+        Dec 12)."""
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids))
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
@@ -52,13 +52,10 @@ class Records(Watcher):
         self.record_rows[place] += 1
         return number
 
-    def recount(self, record_rows):
-        """records_per_measure from record_rows (a rebuilt run's): the record values each measure reached over the run."""
-        self.record_rows = record_rows
-        for place in record_rows:
-            self.measure_ids.setdefault(measure(place), len(self.measure_ids))
-        reached = Counter(measure(place) for place in record_rows)
-        self.records_per_measure = [reached[m] for m in self.measure_ids]
+    def moving(self):
+        """The measures clearly moving (clearly_moving) by the record values they reached over the run."""
+        moving = clearly_moving(dict(enumerate(self.records_per_measure)))
+        return {m for m, number in self.measure_ids.items() if number in moving}
 
     def superseded(self, save):
         """The older records of save's measure that save leaves unneeded (the archive retires them). A record is the
@@ -83,5 +80,5 @@ class Records(Watcher):
         everywhere."""
         if not any(is_record(p) for p in places):
             return len(places)
-        moving = clearly_moving(dict(enumerate(self.records_per_measure)))
-        return sum(not is_record(p) or self.measure_ids[measure(p)] in moving for p in places)
+        moving = self.moving()
+        return sum(not is_record(p) or measure(p) in moving for p in places)
