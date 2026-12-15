@@ -1,8 +1,9 @@
 """--kind-by look: saves holding the same at a place are copies only when they show the same sprite look (explorers.kind)."""
 import numpy as np
 
-from explorers import SPRITE_PAGE, Settings, beats, keep_unless_beaten, kind
+from explorers import SPRITE_PAGE, Settings, keep_unless_beaten, kind
 from go_explore import Archive
+from keep import Visit, beats
 from states import Store
 
 A = ("scroll", 3, 4, 50, 60)
@@ -25,8 +26,8 @@ def test_a_dropped_item_on_screen_makes_another_kind_only_by_look():
 
 
 def test_holding_the_same_a_shorter_path_beats_only_its_own_kind_and_holding_more_beats_every_kind():
-    assert beats(((4,), 10, 7), ((4,), 20, 7)) and not beats(((4,), 10, 7), ((4,), 20, 8))
-    assert beats(((5,), 30, 7), ((4,), 20, 8)) and not beats(((4,), 20, 8), ((5,), 30, 7))
+    assert beats(Visit((4,), 10, 7), Visit((4,), 20, 7)) and not beats(Visit((4,), 10, 7), Visit((4,), 20, 8))
+    assert beats(Visit((5,), 30, 7), Visit((4,), 20, 8)) and not beats(Visit((4,), 20, 8), Visit((5,), 30, 7))
 
 
 def test_the_archive_keeps_a_save_of_each_kind_until_one_holding_more_comes():
@@ -45,7 +46,7 @@ def test_a_try_keeps_one_visit_per_kind_at_a_place():
     assert keep_unless_beaten(found, {}, A, 1, ("s", 10, (4,), (0, 0)))
     assert not keep_unless_beaten(found, {}, A, 1, ("s", 11, (4,), (0, 0)))
     assert keep_unless_beaten(found, {}, A, 2, ("s", 12, (4,), (0, 0)))
-    assert not keep_unless_beaten(found, {A: [((4,), 3, 2)]}, A, 2, ("s", 13, (4,), (0, 0)))  # the archive's shorter copy
+    assert not keep_unless_beaten(found, {A: [Visit((4,), 3, 2)]}, A, 2, ("s", 13, (4,), (0, 0)))  # the archive's shorter copy
     assert sorted(found) == [(A, 1), (A, 2)]
 
 

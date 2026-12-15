@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 import hoard
+from keep import Visit, kept
 
 ROOT = Path("/dev/shm")
 
@@ -39,30 +40,24 @@ def _canonical(part):
     return part
 
 
-def kept(visits, visit):
-    """The visits kept at a place when visit joins those: the ones it doesn't beat, and it (as the archive keeps them)."""
-    from explorers import beats
-    return [old for old in visits if not beats(visit, old)] + [visit]
-
-
 def write(updates, name):
-    """The log updates [(place, (supplies, path length, kind))] as a snapshot folder under ROOT named name; its path."""
+    """The log updates [(place, Visit)] as a snapshot folder under ROOT named name; its path."""
     visits = {}
     for place, visit in updates:
         k = key(place)
         visits[k] = kept(visits.get(k, []), visit)
     keys = sorted(visits)
     flat = [visit for k in keys for visit in visits[k]]
-    width = len(flat[0][0]) if flat else 0
-    assert all(len(held) == width for held, _, _ in flat), "a snapshot's supplies follow one hoard list"
+    width = len(flat[0].holds) if flat else 0
+    assert all(len(visit.holds) == width for visit in flat), "a snapshot's supplies follow one hoard list"
     folder = ROOT / name
     temporary = ROOT / f"{name}.writing"
     temporary.mkdir()
     np.save(temporary / "keys.npy", np.array(keys, np.int64))
     np.save(temporary / "starts.npy", np.cumsum([0] + [len(visits[k]) for k in keys]).astype(np.int64))
-    np.save(temporary / "supplies.npy", np.array([held for held, _, _ in flat], float).reshape(len(flat), width))
-    np.save(temporary / "lengths.npy", np.array([length for _, length, _ in flat], np.int64))
-    np.save(temporary / "kinds.npy", np.array([alike for _, _, alike in flat], np.int64))
+    np.save(temporary / "supplies.npy", np.array([visit.holds for visit in flat], float).reshape(len(flat), width))
+    np.save(temporary / "lengths.npy", np.array([visit.path_length for visit in flat], np.int64))
+    np.save(temporary / "kinds.npy", np.array([visit.kind for visit in flat], np.int64))
     temporary.rename(folder)
     return str(folder)
 
@@ -97,7 +92,7 @@ class Known:
         at = int(self._keys.searchsorted(k))
         if at == len(self._keys) or self._keys[at] != k:
             return None
-        return [(tuple(self._supplies[i].tolist()), int(self._lengths[i]), int(self._kinds[i])) for i in range(self._starts[at], self._starts[at + 1])]
+        return [Visit(tuple(self._supplies[i].tolist()), int(self._lengths[i]), int(self._kinds[i])) for i in range(self._starts[at], self._starts[at + 1])]
 
     def _of(self, place):
         if self._last[0] != place:
@@ -108,7 +103,7 @@ class Known:
         k = key(place)
         # A worker adds every visit the chunk keeps, and keeps the snapshot's visits at those places beside them, each
         # read out as its own tuple of floats: shared, a visit costs its few pointers (175 of a worker's 410 MB over 2,000 tries).
-        self._added[k] = [(hoard.shared(held), length, alike) for held, length, alike in kept(self._visits(k) or [], visit)]
+        self._added[k] = [Visit(hoard.shared(held), length, kind) for held, length, kind in kept(self._visits(k) or [], visit)]
         self._last = (None, None)
 
     def __contains__(self, place):

@@ -43,9 +43,10 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, beats, place_of_state, place_width, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, place_of_state, place_width, sprite_look, supplies, world_position
 import game
 import grading
+from keep import Visit, beats
 from places import is_record, measure, read, room_of, value
 import states
 from states import Store, pack, unpack
@@ -61,7 +62,7 @@ RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz (train
 @dataclass
 class Archive:
     """
-    Visits worth keeping: for each place, every visit that no other visit there beats (see explorers.beats).
+    Visits worth keeping: for each place, every visit that no other visit there beats (see keep.beats).
     Rows are only ever added: a visit that beats kept ones is a new row, and the beaten rows are retired (others refer
     to saves by row), never overwritten.
     """
@@ -92,7 +93,7 @@ class Archive:
     # saves, every old room came to look new.
     room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
     activity: int = 0  # new map places so far
-    known: dict = field(default_factory=dict)  # place -> (supplies, path length, kind) of pruned history: see remember
+    known: dict = field(default_factory=dict)  # place -> the Visit of pruned history: see remember
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
@@ -106,7 +107,7 @@ class Archive:
     look_ids: dict = field(default_factory=dict)
     look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
     look_counts: list = field(default_factory=list)
-    updates: list = field(default_factory=list)  # append-only (place, (supplies, path length, kind)) log workers sync from
+    updates: list = field(default_factory=list)  # append-only (place, Visit) log workers sync from
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
     records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
     run: int = None  # the run (facts.py) whose saves these are
@@ -124,7 +125,7 @@ class Archive:
 
     def visit(self, i):
         """Save i as beats compares it."""
-        return self.supplies[i], self.path_length(i), self.kinds[i]
+        return Visit(self.supplies[i], self.path_length(i), self.kinds[i])
 
     def count_look(self, look):
         """One more save shows look: its number (-1 for none)."""
@@ -147,7 +148,7 @@ class Archive:
         most_valuable instead. row: a resumed save's row in the run's facts (a new save gets the next one). respawned:
         its lineage passed through a respawn. kind: see explorers.kind."""
         held = hoard.shared(held)
-        visit = (held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path], kind)
+        visit = Visit(held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path], kind)
         if place in self.known:
             if beats(self.known[place], visit):
                 return None
@@ -299,7 +300,7 @@ class Archive:
 def fold(folded, place, visit):
     """Another row at place: folded ({place: visit}) keeps the visit Archive.remember would."""
     if place not in folded or beats(visit, folded[place]):
-        folded[place] = (hoard.shared(visit[0]),) + tuple(visit[1:])
+        folded[place] = visit._replace(holds=hoard.shared(visit.holds))
 
 
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
@@ -558,7 +559,7 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
         own = hoardings.get(hoarding, current)
         stored = hoard.stored_supplies(supplies_blob, own)
         archive.seen.add((place_of(row), hoard.items_held(stored, own)))
-        archive.fold(place_of(row), (carried_along(stored, hoardings, hoarding, listed), int(lengths[row]), 0))  # kind: --kind-by doesn't resume
+        archive.fold(place_of(row), Visit(carried_along(stored, hoardings, hoarding, listed), int(lengths[row]), 0))  # kind: --kind-by doesn't resume
     while listed is not None and listed < max(hoardings):
         archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
         listed += 1
@@ -594,8 +595,8 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
                       hoard.entries(current), lambda: supplies(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
     look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
     # Folded as a rebuild folds it: its stored supplies carried list by list from its own to the latest.
-    folded_as = (carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
-                 UNKNOWN_PATH_LENGTH if path is None else archive.routes.length[path], 0)
+    folded_as = Visit(carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
+                      UNKNOWN_PATH_LENGTH if path is None else archive.routes.length[path], 0)
     if archive.offer(place, None, held, path=path, position=None if s["x"] is None else (s["x"], s["y"]), style=s["style"],
                      stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"]), folded_as=folded_as):
         return True
@@ -798,9 +799,9 @@ def carried_along(held, hoardings, first, last=None):
 
 
 def carried_visits(visits, old, new):
-    """{place: (supplies, path length, kind)} under hoarded list old, under list new (carried)."""
+    """{place: Visit} under hoarded list old, under list new (carried)."""
     old, new = hoard.entries(old), hoard.entries(new)
-    return visits if old == new else {place: (hoard.shared(carried(held, old, new)), length, alike) for place, (held, length, alike) in visits.items()}
+    return visits if old == new else {place: visit._replace(holds=hoard.shared(carried(visit.holds, old, new))) for place, visit in visits.items()}
 
 
 def carried(held, old, new):

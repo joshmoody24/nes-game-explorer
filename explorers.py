@@ -24,6 +24,7 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
+from keep import Visit, beats
 import shared_places
 
 import game
@@ -39,7 +40,7 @@ ROM = GAME.rom
 class Settings:
     steps_per_segment: int = 50
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
-    # play spends. Each place keeps every visit that no other visit beats on all of them (see beats), so
+    # play spends. Each place keeps every visit that no other visit beats on all of them (see keep.beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
     # keeps just the shortest path.
     keep_more: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
@@ -165,7 +166,7 @@ def place_of_state(emulator, state, settings):
 @dataclass
 class Segment:
     """What one stretch of random buttons found: {(place, kind): (state, path length from the start, supplies, position)}
-    for places that were new, or reached by a visit no kept visit beats (see beats)."""
+    for places that were new, or reached by a visit no kept visit beats (see keep.beats)."""
     start: int  # archive index it started from
     found: dict
     frames: int
@@ -202,15 +203,6 @@ def _hoarded_columns(keep_more):
 def watching(ranges, values):
     """ranges ({name: (lowest, highest)}) widened to hold values (GAME.watch's)."""
     return ranges | {k: (min(v, ranges[k][0]), max(v, ranges[k][1])) if k in ranges else (v, v) for k, v in values.items()}
-
-
-def beats(a, b):
-    """
-    Whether visit a = (supplies, path length, kind) makes visit b unnecessary: a holds at least as much of
-    everything, and either more of something or the same, of the same kind (see kind), with a path no longer.
-    """
-    (held_a, length_a, kind_a), (held_b, length_b, kind_b) = a, b
-    return all(x >= y for x, y in zip(held_a, held_b)) and (held_a != held_b or (kind_a == kind_b and length_a <= length_b))
 
 
 def kind(memory, settings):
@@ -621,13 +613,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     return segment
 
 
-def keep_unless_beaten(found, known, place, alike, visit):
-    """A try keeps visit (state, length, held, position) of kind alike at place unless a save the archive knows there, or
+def keep_unless_beaten(found, known, place, alike, find):
+    """A try keeps find (state, length, held, position) of kind alike at place unless a save the archive knows there, or
     one of the same kind the try already kept there, beats it. Whether it kept it."""
-    rivals = known.get(place, []) + ([(found[place, alike][2], found[place, alike][1], alike)] if (place, alike) in found else [])
-    if any(beats(rival, (visit[2], visit[1], alike)) for rival in rivals):
+    visit = Visit(find[2], find[1], alike)
+    rivals = known.get(place, []) + ([Visit(found[place, alike][2], found[place, alike][1], alike)] if (place, alike) in found else [])
+    if any(beats(rival, visit) for rival in rivals):
         return False
-    found[place, alike] = visit
+    found[place, alike] = find
     return True
 
 
@@ -736,7 +729,7 @@ class Explorers:
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
         """
-        updates is the main process's full, append-only log of (place, (supplies, path length)) updates: shared with the
+        updates is the main process's full, append-only log of (place, Visit) updates: shared with the
         workers as a snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time.
         """
         if self._stale:

@@ -3,7 +3,7 @@ The explorer's words, and the functions that read them out of a place. Places ar
 plain data and work as dictionary keys; these functions are the only code that knows their layout.
 
 save      a game state plus the buttons that reached it from the start state
-place     where a save is, not what it holds: saves at the same place compete (explorers.beats)
+place     where a save is, not what it holds: saves at the same place compete (keep.beats)
 room      a place's coarse part (see room_of): a record's room, else the place's first three fields
 supplies  what a save holds (see explorers.supplies): spendable things (missiles, energy), and its items bit by bit
           (hoard.item_entries). Of two saves at one place, the one holding at least as much of everything is kept

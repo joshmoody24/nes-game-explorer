@@ -1,5 +1,5 @@
 """
-Which memory bytes are worth hoarding (keep_more, see explorers.supplies and beats), learned from a tally of every
+Which memory bytes are worth hoarding (keep_more, see explorers.supplies and keep.beats), learned from a tally of every
 save the run has kept: a fact log of how each byte changed from a save's parent to it, and in which rooms saves held
 a byte away from its value at the run's start. The list is a view of the tally, recomputed as the run goes.
 
