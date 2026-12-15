@@ -53,14 +53,6 @@ class GameProfile:
     long_try_factor: int
     player_axes: dict  # contingency test: {axis name: (button mask one way, the other way)}
 
-    # Hoarding: which bytes are supplies (hoard.py)
-    rare: float  # a gained byte changes on at most this share of parent -> child steps
-    one_way: float  # ... with at least this share of its changes the same way
-    spent_ratio: float  # a spendable drops at least this many times as often as it is refilled
-    small: int  # a change this size or less is a small step
-    small_share: float  # a spendable's changes are nearly all small steps
-    min_rooms: int  # rooms whose saves hold the byte away from its start value
-
     # Search (go_explore.py)
     beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
@@ -79,6 +71,15 @@ class GameProfile:
     press_short: int  # contingency test: steps of a short press
     press_long: int  # ... and of a long one
 
+    # Hoarding: which bytes are supplies (hoard.py). General shape rules with rough cutoffs, defaults for any game (Josh,
+    # Dec 15): items are gained rarely and kept; spendables move in small steps, spent more often than refilled. A game
+    # overrides one only with a reason that isn't "so its own byte passes".
+    rare: float = 0.01  # a gained byte changes on at most this share of parent -> child steps
+    one_way: float = 0.9  # ... with at least this share of its changes the same way
+    spent_ratio: float = 2  # a spendable drops at least this many times as often as it is refilled
+    small: int = 16  # a change this size or less is a small step (relative to a byte's 255)
+    small_share: float = 0.99  # a spendable's changes are nearly all small steps
+    min_rooms: int = 2  # rooms whose saves hold the byte away from its start value (one room's slot isn't a supply)
 
 
 @functools.lru_cache(maxsize=None)

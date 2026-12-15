@@ -52,12 +52,6 @@ PROFILE = GameProfile(
     long_try_share=0.1,  # pauses (an item jingle, a door) can outlast a normal try
     long_try_factor=4,
     player_axes={"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)},  # A jumps: Metroid's up
-    rare=0.01,  # Metroid's items, tanks, capacity
-    one_way=0.9,
-    spent_ratio=2,  # missiles and energy
-    small=16,  # Metroid's energy and missile steps
-    small_share=0.99,  # of gen6's 442 bytes passing the rest, 20 pass this
-    min_rooms=2,  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
     # One entry isn't enough: the items byte 4216 sits 14 bytes before the log's pointer 4230, so a pickup that leaves it
     # at 14 + the pointer looks like an entry behind it (16 -> 18 would, were the High Jump Boots the second pickup).
     # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
