@@ -274,3 +274,8 @@ move to the bottom with the date.
   blamed deleting the tilt; that was wrong. --kit stays deleted (a hand byte).
 - **Dec 15: --swarm dropped (qb1: 7/24 vs 12/24 from corridor starts); --push parked on branch push (qb1 tie 11-12/24;
   ph1 runs never reached the corridor).** Push may help carry refills once runs reach the door; retest then.
+
+- **Dec 15 (~10:00): dropped metroid.ammo_companion and --ammo-novelty (branch no-ammo-rule 's head; ammo-novelty
+  a82a6b1 parked).** Josh: the companion rule ("ammo filled in a pickup freeze to the same value as a gained byte") is
+  too specific and cheating, and sees only the first missile pickup (enemy drops refill with no freeze). A1 (which
+  rested on it) stopped; it had stalled anyway (armed best climb row 13). Missiles still make the hoard list unforced.
