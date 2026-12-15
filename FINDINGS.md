@@ -7290,3 +7290,28 @@ Facts checks on C1 (diagnostic reads of 4217):
 - Built from this: **--monotone-prior** (branch monotone-prior 48c273c, on robust-keep): the hoard list's spendables
   and counters (not item bits) become xgboost monotone constraints, so more energy/missiles/tanks never lowers a
   save's value, from the first fit (Josh: missiles counted for little until the door first paid for them).
+
+## Audit (Dec 15 ~13:00; rk1 done, M1 and L2 running)
+
+Top recommendations, and what I did:
+1. **"Robust keep caused the door" isn't solid:** the primary is 1 of 2 opened (R3 censored at 1160M), not 2 of 2;
+   the baseline code (93039b3) still had the ammo rule; flags bundled; same seeds don't pair (15-min wall-clock chunks
+   aren't reproducible); R1/R2 -> R3/R4 and 0.3 -> 0.2 were forking paths. MILESTONES corrected. Done.
+2. **Offline mechanism checks** (done):
+   - Refill share fixed to count only rooms where the byte is held (811 scored 1.20; commit 23c99a4, test). Sweep on
+     R3/R4 tallies: resources and look-alikes 0.62-0.97, every other spent byte <= 0.14, so any share 0.2-0.5 lists
+     the same bytes (the 0.3 -> 0.2 change only mattered in the first chunk). Still passes: 1574 (timer), 40, 769, and
+     bytes held in 3-5 rooms (811, 775).
+   - On C1's own live saves under a refill-style list (items + 263, 4217, 40, 769, 1574): healthy armed beat drained
+     armed 14-20% of pairs at (11,14), (11,13), (10,13) (old list 0-1%); healthy armed beat unarmed 23-39% (0%). The
+     prior alone unblocks beats partly; the look-alikes block the rest, which is what the trim backstops.
+3. **n=1 can't separate M1 or L2 from R3/R4** (log-time spread ~0.64; ~8-13 runs per arm for a 2x effect). The design
+   that can: forks from a shared pre-wall snapshot, 6+ per arm (refill only / trim only / trim with a shuffled value /
+   monotone on-off), endpoint an armed save at (7,12) or (8,13) with energy >= 50. Planned next; M1 and L2 run on as
+   demos only.
+4. **Guardrails:** --monotone-prior forces "more is better" on every counter on the list, including the timer 1574 and
+   unknowns 40/769 (cost, now stated). few = 3 is untested and the trim is permanent. The Metroid profile thresholds
+   (small 16, small_share 0.99, spent_ratio 2, rare 0.01, min_rooms 2) were tuned to Metroid answers and steer search:
+   for Josh to rule on.
+5. **R4's next wall** (stalled at 121 cells after the door): Bombs behind a second red door through Norfair lava
+   (FINDINGS Dec 4). Next: R4's armed+healthy saves along the lava route, from its facts.
