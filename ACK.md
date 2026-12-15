@@ -255,3 +255,8 @@ move to the bottom with the date.
 - **Dec 13: m11race, the learned value alone (--value-context --value-only, place share kept) not shown sooner than
   the hand formula (p 0.123; 8/8 vs 6/8 out of the first shaft).** Not merged; flags stay temporary. Both arms go
   into the 3-hour depth shake-down instead of another first-shaft race.
+- **Dec 14: five settled options deleted on branch reorg (216ad8b; Josh's call during the codebase review).**
+  --value-context and --value-only (m10: tied / clearly worse; m11: not shown), --kit and --kit-tilt (ar2, ar3: no
+  more arrivals at the red door; note "rank tilt does carry missiles up the climb" stood, and the running lk1 race still
+  uses --kit-tilt 3 in every arm), --value-data (collection done). --value-shuffled stays as a permanent placebo tool.
+  If any idea comes back, it starts from the old branches, not from flags.
