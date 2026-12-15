@@ -165,7 +165,7 @@ def begun(script, database, monkeypatch, ucb):
     game = Game()
     listed = set(ITEM_BYTES)
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
-    monkeypatch.setattr(hoard, "listing", lambda tally, freezes, items=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
+    monkeypatch.setattr(hoard, "listing", lambda tally, freezes, items=(), refill=False: ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")

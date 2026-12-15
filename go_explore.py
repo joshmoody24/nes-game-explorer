@@ -122,6 +122,28 @@ def trim(archive, budget):
             archive.prune(i)
 
 
+def value_trim(archive, value, few):
+    """Prunes all but the few most valued live saves of each holdings group (hoard.holdings_group) at each place, between
+    chunks, so junk on the hoard list can't keep a worse save alive by vetoing keep.beats (FINDINGS Dec 15). A policy like
+    trim: its retirements go to the facts and a replay does them again. Record places and saves the value hasn't scored
+    are left alone. Returns how many it pruned."""
+    groups = {}
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        place = archive.places[i]
+        if not is_record(place):
+            key = (place, archive.kinds[i], hoard.holdings_group(archive.supplies[i], archive.hoarded))
+            groups.setdefault(key, []).append(i)
+    crowded = [g for g in groups.values() if len(g) > few]
+    if not crowded:
+        return 0
+    rows = [i for g in crowded for i in g]
+    worth = dict(zip(rows, np.nan_to_num(value.predicted(np.asarray(archive.rows.view())[rows]), nan=np.inf)))
+    pruned = [i for g in crowded for i in sorted(g, key=lambda i: -worth[i])[few:] if worth[i] < np.inf]
+    for i in pruned:
+        archive.prune(i)
+    return len(pruned)
+
+
 def resumed(connection, run, keep_saves, fork=None):
     """run's archive replayed from its facts, trimmed to keep_saves. fork: see replay.replayed."""
     archive = replay.replayed(connection, run, fork)
@@ -209,6 +231,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
+    parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in most rooms where it's held (hoard.kinds)")
+    parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -334,16 +358,16 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), in_play=(), inherited=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), in_play=(), inherited=(), refill=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with). When the
     list changes, the archive adopts it and workers resync from a rebuilt log. Returns the settings, what happened (for
     the metrics log) and the values adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    keep_more = hoard.listing(archive.tally, freezes, items)
+    keep_more = hoard.listing(archive.tally, freezes, items, refill=refill)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoarded):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
-    if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally)}:
+    if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally, refill=refill)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
@@ -482,6 +506,11 @@ def explore_chunk(explorer, args, run_dir):
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value, ucb=args.ucb)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
+    if args.value_few and learned_value.model is not None:
+        started = time.perf_counter()
+        pruned = value_trim(archive, learned_value, args.value_few)
+        journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
+        print(f"value trim: {pruned} saves pruned, {args.value_few} kept per holdings group at a place, in {time.perf_counter() - started:.0f}s", flush=True)
     if probed:
         journal.outside(archive.in_play, 0)
     rng = np.random.default_rng(args.seed)
@@ -595,7 +624,8 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
-                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited)
+                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
+                                                      refill=args.refill_prior)
                 journal.hoarding(archive.hoarded, frames, added)
                 learned_at = frames
                 if event:

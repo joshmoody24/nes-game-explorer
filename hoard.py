@@ -79,6 +79,16 @@ def _item_entries(keep_more):
     return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e)
 
 
+@functools.lru_cache(maxsize=8)
+def _spendable_entries(keep_more):
+    return tuple(k for k, e in enumerate(entries(keep_more)) if "&" not in e)
+
+
+def holdings_group(held, keep_more):
+    """Which saves hold alike enough to compete on worth alone: the same items, and some (or none) of each spendable."""
+    return items_held(held, keep_more), tuple(bool(held[k]) for k in _spendable_entries(keep_more))
+
+
 _item_sets = {}
 
 
@@ -106,17 +116,21 @@ def count(tally, parent, child, room):
         tally.setdefault("cleared", np.zeros(len(child), np.int64))  # tallies made before Dec 11 lack it
         tally["cleared"] += (child > parent) & ((child & parent) != parent)
         tally["steps"] += 1
+        topped_up = (child > parent) & (child.astype(np.int16) - parent <= game.current().small)
+        tally.setdefault("refilled", {})  # tallies made before Dec 15 lack it
+        refilled = tally["refilled"].get(room)
+        tally["refilled"][room] = topped_up if refilled is None else refilled | topped_up
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def learn(tally, keep=()):
+def learn(tally, keep=(), refill=False):
     """keep_more entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired)."""
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
-    _, gained, spent = kinds(tally)
+    _, gained, spent = kinds(tally, refill)
     up, down = tally["up"], tally["down"]
     qualifies = gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
@@ -178,10 +192,10 @@ def held(keep_more, blob):
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
-def listing(tally, freezes, items=()):
+def listing(tally, freezes, items=(), refill=False):
     """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries)."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items))
+    (items, see item_entries). refill: see kinds."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 
@@ -229,8 +243,14 @@ def why_not_listed(tally, byte):
             "rooms": rooms, "gained": bool(gained[byte]), "spent": bool(spent[byte]), "moved with": twins}
 
 
-def kinds(tally):
-    """(how often each byte changes per step, the gained ones, the spent ones)."""
+# A resource is topped up in small steps in most rooms where saves hold it (energy 0.74, missiles 0.84 in C1); junk that
+# passes the other tests rarely is (15 bytes blocking keep.beats: at most 0.16; FINDINGS Dec 15).
+REFILLED_SHARE = 0.3
+
+
+def kinds(tally, refill=False):
+    """(how often each byte changes per step, the gained ones, the spent ones). refill (temporary, --refill-prior): a
+    spent byte must also have been topped up in small steps in REFILLED_SHARE of the rooms where saves held it."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
@@ -245,4 +265,7 @@ def kinds(tally):
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= profile.spent_ratio * up) & (up >= 1) & (small >= profile.small_share)
+    if refill:
+        refilled = np.sum(list(tally.get("refilled", {}).values()), axis=0) if tally.get("refilled") else np.zeros(len(up))
+        spent &= refilled >= REFILLED_SHARE * rooms
     return rate, gained, spent
