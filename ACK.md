@@ -272,3 +272,5 @@ move to the bottom with the date.
   row reached on column 11 (door corridor row 5): ar2 C (no tilt, no --ucb, value discount 0.95) 2,3,4,4,5,9; ph1 U
   (no tilt, --ucb, discount 0) 5,5,6,7,7,7,8,10. The audit (Dec 15 ~01:00) flagged the confound. The ~01:00 entry above
   blamed deleting the tilt; that was wrong. --kit stays deleted (a hand byte).
+- **Dec 15: --swarm dropped (qb1: 7/24 vs 12/24 from corridor starts); --push parked on branch push (qb1 tie 11-12/24;
+  ph1 runs never reached the corridor).** Push may help carry refills once runs reach the door; retest then.

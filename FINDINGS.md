@@ -7140,3 +7140,10 @@ Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
   so push had nothing to carry. Offline first (push_check.py): replays from the stronger save landed in the child's
   room 86%, holding more 45%, ~86 frames per improved child; the mechanism works, it wasn't the bottleneck. Branch push
   eba0c1f. Grader once read push's replay-frames figure as the fork's frames (fixed).
+- **qb1 door-step bench: neither --swarm nor --push helps from a corridor save holding 4 (Dec 15 00:05-02:10; thinkpad
+  /dev/shm/qb MARK.txt, gradeqb.py; swarm 286eb55, push eba0c1f; all --ucb, no tilt).** 8 corridor starts (from 2
+  forks that never arrived) x 3 seeds, 5M frames: U 12/24 arrived; H: arrived 11/24, median frames inf; S 7/24. Paired sign tests: push
+  sooner 7 / later 10 (p 0.83), swarm 6 / 9 (p 0.85). All 64 forks exited 0. Caveats (audit): seeds don't pair across
+  code; times from the last progress line are coarse. Reading: from one corridor save plain search arrives about half
+  the time within 5M; full runs failed there on how tries are spread, not on button pressing. Swarm dropped; push parked
+  on its branch until runs reach the door.
