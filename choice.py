@@ -96,7 +96,8 @@ class Choice:
         the value has a model, or for a save it doesn't remember, the guess is the archive's rate so far."""
         archive = self.archive
         tried, found = archive.times_chosen.view()[rows], archive.found.view()[rows]
-        rate = (archive.found.view().sum() + 1) / (archive.times_chosen.view().sum() + 2)
+        live = archive.active.view()  # a beaten save's tries live on in the save that took them over
+        rate = (archive.found.view()[live].sum() + 1) / (archive.times_chosen.view()[live].sum() + 2)
         guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows])
         guess = np.clip(np.where(np.isnan(guess), rate, guess), 1e-6, 1 - 1e-6)
         return scipy.special.betaincinv(PRIOR_TRIES * guess + found, PRIOR_TRIES * (1 - guess) + tried - found, OPTIMISM)

@@ -85,6 +85,7 @@ class Archive:
     # than the one it beats starts with no tries instead of taking over the beaten one's. Neither survives a resume yet.
     found: Column = field(default_factory=Column)
     fresh_when_more: bool = False
+    took_over: dict = field(default_factory=dict)  # save -> the save that beat it and took over its tries (see heir)
     # Rooms in order of their latest new map place (oldest activity first): a new room joins the end, and so does an old
     # room with a new map place. Its own record because a better visit replacing a save is a new save: inferred from
     # saves, every old room came to look new.
@@ -190,6 +191,8 @@ class Archive:
         self.styles.append(style)
         self.times_chosen.append(0 if counted_from is None else self.times_chosen[counted_from])
         self.found.append(0 if counted_from is None else self.found[counted_from])
+        if counted_from is not None:
+            self.took_over[counted_from] = index
         self.parents.append(parent)
         self.children.append(0 if counted_from is None else self.children[counted_from])
         if parent >= 0:
@@ -242,6 +245,13 @@ class Archive:
             return len(places)
         moving = clearly_moving(dict(enumerate(self.records_per_measure)))
         return sum(not is_record(p) or self.measure_ids[measure(p)] in moving for p in places)
+
+    def heir(self, i):
+        """The save that now holds save i's tries: i, or the save that beat it and took them over (again and again).
+        A try's find is credited there: a save beaten while a try from it ran had passed its tries on already."""
+        while i in self.took_over:
+            i = self.took_over[i]
+        return i
 
     def found_something(self, finds, kept):
         """Whether a try found something (Josh, Dec 14: only tries that didn't should count against a save): finds, or
@@ -1100,7 +1110,7 @@ def explore_chunk(explorer, args, run_dir):
                 finds = archive.finds(new_places)
                 kept_rows = [archive.rows[i] for i in kept_indices]
                 found = archive.found_something(finds, kept_indices)
-                archive.found[segment.start] += found
+                archive.found[archive.heir(segment.start)] += found
                 learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds, kept_rows,
                                     contexts.pop(number, None), choice.context(kept_indices) if learned_value.context_size else None)
                 if data:
@@ -1186,6 +1196,8 @@ def main():
     args, settings = parse_arguments()
     if args.serve and (args.fork or args.stop_new_rooms or not args.run_id and not args.resume):
         raise SystemExit("--serve is for a run's chunks (--run-id or --resume), not forks")
+    if args.ucb and (args.serve or args.resume):  # a rebuilt archive starts every save at found 0 (audit, Dec 14)
+        raise SystemExit("--ucb is for single forks: neither the facts nor compaction keep tries that found something")
     explorer, run_dir = started(args, settings)
     if args.serve:
         served.serve(args.serve, lambda argv: take_order(explorer, argv))
