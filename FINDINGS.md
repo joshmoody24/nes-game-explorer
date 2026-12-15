@@ -7356,3 +7356,17 @@ Noted, not fixed: B4 holdings_group splits on any plain hoard byte held or not (
 B5 replay event order relies on Journal.__init__ logging only hoarding 0 (no failure today); quality: misleading
 "hoarded only because acquired" log under the prior, three hand-synced entry classifications in hoard.py,
 REFILLED_SHARE belongs with the GameProfile thresholds.
+
+## R4 at the Bombs: the frontier is starved of tries (Dec 15 ~16:40; facts at ~1.8B frames)
+
+- R4's frontier is the left edge of (0,5,24)/(0,5,25) (armed saves stop at x ~5,524). Armed saves there have energy
+  up to 94 (median 46): resources are not the wall this time.
+- Of 6.8M tries in the run, **245** started from armed saves at that edge (0.004%); 18% of them found new places and
+  none died (run-wide about 1.5% of tries find anything). The rest of (5,24)/(5,25): 12K tries, 10% found new.
+- Only 27 live saves remain in (5,24) (value trim, 3 per group per place); ~380K live saves elsewhere share the
+  attention. Choice weight = 1/(1+tried)^p x place share x value^0.5, and the value's spread is weak (10/50/90%
+  of value/mean 0.02/0.15/1.5) and not reliably pointed at the frontier (value dissection above): the frontier gets
+  what any long-mined spot gets.
+- Implication: the next wall is attention to the productive frontier, a choice/value problem, not a keep-rule one.
+  Candidates: a save's own observed find rate (UCB, --ucb, lost cb2 when the value was a one-try chance), a stronger
+  value tilt once the value is fixed (quiet inputs + era), or credit that decays with a place's mined-out-ness.
