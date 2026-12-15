@@ -7318,3 +7318,27 @@ Top recommendations, and what I did:
 - R4 toward Bombs (facts at ~1.17B): the Bombs door room (0,5,25) reached at 726M (2,932 saves, 438 armed, armed
   energy max 46) and (0,5,24) beyond at 920M (255 saves, 185 armed); area 1 (Norfair) 29 cells, all with armed saves.
   No Bombs yet. Slow progress, not a stall.
+
+## Value dissection (Dec 15 ~15:00; R4's newest model; subagent, scripts in the session scratchpad va/)
+
+- **It mostly memorizes.** Refits on 300K tries rebuilt from the facts: held-out deviance barely beats a constant
+  (time split 1.125 vs 1.236; unseen map cells 1.527 vs 1.533). Rank correlation train 0.08 vs held-out 0.01-0.02.
+  It still ranks somewhat: its top 10% of saves earn 2.1-2.6x the mean (a 4-input labels model: 3.5x).
+- **Only energy carries held-out signal** (shuffling 263 costs +2.2% deviance); shuffling 13 of the top 30 bytes
+  *improves* held-out error (RNG, frame timers, object slots: e.g. 45/46 change ~25 times per 100 frames; 784, 989,
+  1601 take nearly all 256 values within a cell).
+- **The clock (4221) is a splitter, not knowledge:** clock replaced by noise does as well or better held out; the
+  tries' real earnings vs clock within a cell are +0.035 while the model's link is -0.20. "Stuck lineage" not
+  supported; "older save from when the ground was fresh" partly (+0.48 with found time within a cell).
+- **It ranks fuller saves lower:** on 3,000 real saves, raising energy lowers the value in 99% (by ~45%), missiles
+  0 -> 10 in 93%; within a cell armed beats unarmed in only 43% of pairs, healthy beats drained 40%. Causes: a real
+  but tiny one-try pattern (drained saves find 0.054 vs 0.045 per try, they sit near enemies and new ground) blown up
+  by the model (data -0.005, model -0.13), plus an era confound: the 20K uniform PAST sample supplies 69% of the
+  training window's finds (6.6% vs 1.5% find rate) from an early era when saves had low energy, no missiles, low
+  clocks and respawn flags, so "looks early" gets paid for old finds.
+- Suggestions: (1) keep --monotone-prior (energy's free shape is backwards); (2) drop noise-like columns by a general
+  rule (change rate or within-cell cardinality), or a per-fit held-out permutation check; (3) fix the training mix
+  (weight PAST down, or give "how far into the run" as an input set to now when predicting).
+- Implication for rk1: the door came with a value that is weak and partly backwards. The keep-rule change (refill
+  prior) is the better-supported cause; the value trim may help mainly by thinning the archive (audit), which the
+  fork race (trim-only arm) can check.
