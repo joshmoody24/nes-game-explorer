@@ -7241,3 +7241,10 @@ Facts checks on C1 (diagnostic reads of 4217):
   as gen9 ("up column 13 to row 9 at best", Dec 5).
 - Also C1 stopped for memory at chunk 9 (exit 5: facts on /dev/shm count toward the scope). Caps raised to 22G for
   C1 (resumed) and A1 (set in place).
+- **What blocks "beats" (C1, (11,14), healthy armed vs unarmed, 2,000 pairs):** the armed save holds less on 1574 in
+  72% of pairs, on the group 1232-1239 in 33%, on 1833 30%, 1867 27%, 801/802/1836 27%, and energy (263) 24% (a fair
+  block). Single-entry blocks are rare (1574: 35, 1386: 17, 263: 7). So no one junk byte is the problem: a fix needs a
+  general rule for which hoarded bytes "beats" compares. Tried offline and rejected: "persists across a room change"
+  (parent->child pairs span whole tries; energy and missiles change across rooms as often as junk, ratios 1.5-2.0).
+- pw1 at ~09:30 MST: A1 (--ammo-novelty) 620M frames, armed best climb row 13, 0 finds in its last chunk; C1 973M,
+  armed best row 11, 0 finds. Neither opened the door.
