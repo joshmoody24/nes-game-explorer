@@ -50,6 +50,9 @@ WALLS = {
     # Both the Bombs and the Long Beam (item rooms test): from a Long Beam holder without the Bombs, in Norfair.
     "bombs-and-long-beam": ("cache/start-long-beam.state", lambda v: (int(v[at(0x6878)]) & 0x05) == 0x05),
     "long-beam-door": ("cache/door-armed.state", lambda v: int(v[at(0x6878)]) & 0x04),
+    # Carrying 5 missiles up the side shaft onto the bridge to the main one (the start is a snapshot): no run with the
+    # old keep rule did it in 1.23B frames; R4 (robust keep) did well before 407M (FINDINGS Dec 15, fork race rk2).
+    "armed-bridge":   (None, lambda v: armed(v) and cell(v) in {(7, 12), (7, 13)}),
     # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
 }
