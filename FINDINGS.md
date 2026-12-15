@@ -7060,3 +7060,6 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
     archive doesn't single these out (whole-screen look not rare, same supplies). A per-tile novelty ("a sprite tile
     rarely seen in this room") might. A hand steering rule gained little, so a learned button policy is unproven here,
     not disproven: the rule may simply be poor.
+  - Per-tile rarity singles them out (raretile.py): ranking live corridor saves by their rarest sprite tile's count
+    among those saves, drop saves rank at median 0-14% from the top in 6 forks; in 4 of 6 every drop save is in the
+    rarest 5% (G914637-2: 8 of 37, O944339-1: 6 of 32).
