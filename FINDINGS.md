@@ -7120,3 +7120,23 @@ Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
   - Mishap: scp'ing a longer one.sh over the running one made three forks' bash resume mid-line after their run
     (exit 127, logs clobbered); their facts were intact and hold no corridor save with 5.
   - Reading: the kind slot (GameProfile.kind) stays as the plug-in seam; --kind-by look is dropped as a candidate.
+
+## Audit (Dec 15 ~01:00; after lk1, sw1, ph1, qb1 running)
+- (1) "Deleting kit tilt lost the climb" confounded tilt with --ucb's one-try value: every non-climbing run was --ucb
+  at discount 0. Checked from the facts: highest row on column 11, ar2 C (no tilt, no --ucb, discount 0.95) 2,3,4,4,5,9;
+  ph1 U (no tilt, --ucb) 5,5,6,7,7,7,8,10. Acted: ACK corrected; the --ucb value got its horizon back (fd84918).
+- (2) Option A's offline check (family finds within N tries) was biased (forks stop on arrival; tilt inflated armed
+  lineages; live saves only) and N would be a second definition of worth. Acted: dropped the check; adopted the audit's
+  target instead: 1 - (1 - found)(1 - discount x best kept save's chance), one fit, no N.
+- (3) sw1 can't give a verdict (metric changed after launch, 30M < typical arrival, cap near peak); ph1 can't separate
+  push from none (neither arm reached the corridor); qb1 tests the door step, which is easy alone, while full runs fail
+  on how tries are spread. Acted: climb-step bench cb1 measures the real stall; graders refuse crashed forks and are
+  dry-run on known outcomes first; MARKs name same-commit, same-machine baselines.
+- (4) --ucb had never won but was used by habit; push/swarm results logged below. Not yet acted: "count door passes"
+  (carried since Dec 14 12:50).
+- **sw1 (swarm, thinkpad, 30M frames, --ucb, no tilt): 0/8 vs 0/8, no verdict** (budget below typical arrival times;
+  swarm archives smaller, 20-31K vs 23-50K live saves; same speed). Unit-tested --swarm on branch swarm 286eb55.
+- **ph1 (push, unit, 60M, --ucb, no tilt): 0/8 vs 0/8; neither arm reached the corridor** (top rows U 5-10, H 6-10),
+  so push had nothing to carry. Offline first (push_check.py): replays from the stronger save landed in the child's
+  room 86%, holding more 45%, ~86 frames per improved child; the mechanism works, it wasn't the bottleneck. Branch push
+  eba0c1f. Grader once read push's replay-frames figure as the fork's frames (fixed).
