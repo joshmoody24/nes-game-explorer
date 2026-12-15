@@ -12,23 +12,6 @@ import facts
 import hoard
 
 
-def test_a_haul_is_the_ammo_pickups_gave():
-    """Missiles (4217) drop in small steps and came in a small freeze with capacity (4218, gained, never dropped); a timer
-    (25) drops too but rose in no such freeze; junk riding a big freeze with a permanent byte isn't ammo either."""
-    import hoard
-    tally = hoard.new_tally(np.zeros(4300, np.uint8))
-    tally["steps"] = 1000
-    tally["up"][[4217, 4218, 4230, 25, 30]] = 300, 3, 3, 400, 50
-    tally["down"][[4217, 25, 30]] = 249, 380, 40
-    tally["small"][[4217, 25, 30]] = 549, 780, 90
-    mask = np.isin(np.arange(4300), [4218, 4230])
-    tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
-    freezes = [{4217: 5, 4218: 5, 4230: 4}, {25: 3}, {30: 3, 4218: 5, **{b: 255 for b in range(500, 510)}}]
-    assert hoard.ammo(tally, freezes) == {4217}
-    assert hoard.acquired(tally, freezes) == {4217, 4218, 4230}
-    assert hoard.ammo(tally, [{4215: 1, 4218: 5}]) == set()  # an energy tank's pickup: no ammo, an empty haul
-
-
 def tally_with_gained(gained, size=4096):
     tally = hoard.new_tally(np.zeros(size, np.uint8))
     tally["steps"] = 1000

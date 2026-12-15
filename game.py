@@ -60,7 +60,6 @@ class GameProfile:
     small: int  # a change this size or less is a small step
     small_share: float  # a spendable's changes are nearly all small steps
     min_rooms: int  # rooms whose saves hold the byte away from its start value
-    ammo_companion: Callable  # (freeze {byte: value}, byte, gained-and-never-dropping mask) -> whether the pickup gave byte as ammo
 
     # Search (go_explore.py)
     beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START

@@ -200,23 +200,11 @@ def freezes_by_save(rows):
     return grouped
 
 
-def ammo(tally, freezes):
-    """
-    What the run can spend that pickups gave: bytes seen dropping in small steps, raised in a freeze (freezes: {byte:
-    value} of the bytes acquisitions raised together, explorers.watched_freeze) that the game's ammo_companion rule
-    accepts beside the freeze's bytes that are gained and never drop.
-    """
-    _, gained, _ = kinds(tally)
-    drops = seen_dropping(tally)
-    permanent = gained & ~drops
-    return {int(b) for f in freezes for b in f if drops[int(b)] and game.current().ammo_companion(f, b, permanent)}
-
-
 def acquired(tally, freezes):
     """Of the bytes the run's acquisitions raised ({byte: value} per freeze), those to keep hoarded for good: of the
-    gained kind, or ammo (its pickups' spendables). Screen and timer bytes a fresh worker saw rise are neither."""
+    gained kind. Screen and timer bytes a fresh worker saw rise aren't."""
     _, gained, _ = kinds(tally)
-    return {int(b) for f in freezes for b in f if gained[int(b)]} | ammo(tally, freezes)
+    return {int(b) for f in freezes for b in f if gained[int(b)]}
 
 
 def item_bytes(tally, freezes, in_play=()):

@@ -20,15 +20,6 @@ def start_game(emulator):
     raise RuntimeError(f"Game never reached play mode; $001E = {emulator.ram[GAME_MODE]}")
 
 
-def ammo_companion(freeze, byte, permanent):
-    """A pickup that gives room for 5 fills it: the ammo byte is raised to the same value as a gained byte of the same
-    freeze (missiles: 4217 = 5 with capacity 4218 = 5). On gen13's acquisitions and a near-missile test run only 4217
-    passes. Seen dropping alone kept 44 bytes (timers, screen bytes); with a gained byte in any freeze 4 (junk riding the
-    Morph Ball's 18-byte freeze); a freeze-size cap failed when the missile freeze itself had 22 bytes; no change-rate cap
-    kept 4217 without 24 junk bytes."""
-    return any(permanent[int(x)] and w == freeze[byte] for x, w in freeze.items() if x != byte)
-
-
 PROFILE = GameProfile(
     rom="roms/metroid.nes",
     start_game=start_game,
@@ -67,7 +58,6 @@ PROFILE = GameProfile(
     small=16,  # Metroid's energy and missile steps
     small_share=0.99,  # of gen6's 442 bytes passing the rest, 20 pass this
     min_rooms=2,  # 3 missed the Morph Ball in a run stalled before it, whose holders span 2 rooms
-    ammo_companion=ammo_companion,
     # One entry isn't enough: the items byte 4216 sits 14 bytes before the log's pointer 4230, so a pickup that leaves it
     # at 14 + the pointer looks like an entry behind it (16 -> 18 would, were the High Jump Boots the second pickup).
     # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
