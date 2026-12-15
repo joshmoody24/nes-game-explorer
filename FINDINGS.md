@@ -7272,3 +7272,8 @@ Facts checks on C1 (diagnostic reads of 4217):
 - **First armed arrival at the red door in a hands-off run without hand help: R4, 384 saves holding 5+ missiles at
   (5,8), first at 407M frames** (armed highest climb row 4). R3 at 469M: none yet, armed best climb row 9. Baseline at
   equal-or-more frames: C1 0 by 1.23B (armed best row 11), C2 0 by ~0.8B. Door not opened yet (the primary).
+- **R4 opened the red door at 475M frames** (first save at (5,7), parent at (5,8) with 21 energy; 1,461 past it by
+  645M; items 1 -> 2). R3 at 695M: no armed arrival, armed best climb row 8. Route check on R4: armed saves along the
+  side shaft and up column 11 hold energy up to 97-98 at every cell ((8,13): 5,065 armed, max 98; C1: 284, max 14),
+  and ~60% of them replaced a save (keep.beats now fires): healthy armed saves carry the frontier, as the autopsy
+  predicted. Which flag did it is open (leave-one-out next).

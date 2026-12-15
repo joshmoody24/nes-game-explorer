@@ -109,3 +109,10 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
 - **(Tentative: one 6 vs 6 race at p 0.092.) Dec 12: counting a record measure by the values it reaches got runs out of the first shaft about twice as fast
   (m7race, pre-registered).** Core a86dd4f against 86758f4, 6 seeds each from power-on: 5/6 each past 40 rooms,
   medians ~50M vs ~107M frames, log-rank one-sided p 0.092 (bar 0.10). Junk counters stopped taking ~40-50% of tries.
+- **Dec 15: a run opened the red door with no hand rules at all (rk1 R4, pre-registered; one run so far).** Robust
+  keep ba8f611 (`--refill-prior --value-few 3`), from power-on, hands-off, no game bytes named anywhere that steers
+  (the Metroid ammo rule deleted the same day). R4 brought missiles to the door at 407M frames and opened it at 475M
+  ((5,7), 1,414 saves; (5,6) at 481M). Baseline under the same code without the two flags: C1 0 by 1.23B frames, C2 0
+  by ~0.8B, both stalled below the door; gen16 (Dec 6) needed chain-v4's armed side archive. Why: with junk off the
+  hoard list, healthy armed saves beat drained ones up the side shaft ((8,13) armed energy max 98 vs C1's 14). R3
+  (seed 1) not yet. Not yet known which flag did it (leave-one-out pending).
