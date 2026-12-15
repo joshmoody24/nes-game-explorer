@@ -59,12 +59,11 @@ def same_rows(a, b):
 def same_saves(a, b, rows, skip=()):
     """a's and b's saves at these facts rows agree on everything a resume keeps (but skip)."""
     at_a, at_b = ({row: i for i, row in enumerate(x.rows)} for x in (a, b))
-    look = lambda x, i: None if x.look_of[i] < 0 else list(x.look_ids)[x.look_of[i]]
     for name, f in {"place": lambda x, i: x.places[i], "supplies": lambda x, i: x.supplies[i], "state": lambda x, i: x.raw[i],
                     "route": lambda x, i: x.routes.buttons(x.paths[i]), "position": lambda x, i: x.positions[i],
-                    "style": lambda x, i: x.styles[i], "look": look,
+                    "style": lambda x, i: x.styles[i], "look": lambda x, i: x.looks.of(i),
                     "parent": lambda x, i: x.rows[x.parents[i]] if x.parents[i] >= 0 and x.active[x.parents[i]] else None,
-                    **{name: (lambda x, i, name=name: getattr(x, name)[i]) for name in ("times_chosen", "children")}}.items():
+                    **{name: (lambda x, i, name=name: getattr(x.attention, name)[i]) for name in ("times_chosen", "children")}}.items():
         if name not in skip:
             differing = {row: (f(a, at_a[row]), f(b, at_b[row])) for row in rows if f(a, at_a[row]) != f(b, at_b[row])}
             assert not differing, f"{name} differs at {len(differing)} rows: {repr(list(differing.items())[:3])[:2000]}"

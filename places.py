@@ -8,7 +8,7 @@ room      a place's coarse part (see room_of): a record's room, else the place's
 supplies  what a save holds (see GAME.holds): spendable things (missiles, energy), and its items bit by bit
           (hoard.item_entries). Of two saves at one place, the one holding at least as much of everything is kept
 new       a save at a place not yet seen holding its item set: a new item makes the whole map new again
-          (go_explore.Archive.offer)
+          (archive.Archive.offer)
 measure   a memory byte watched in one room: (room, byte)
 record    the place of a new value of a measure: ("record", room, byte, value)
 """

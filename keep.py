@@ -18,3 +18,24 @@ def beats(a, b):
 def kept(visits, visit):
     """The visits kept at a place when visit joins those: the ones it doesn't beat, and it."""
     return [old for old in visits if not beats(visit, old)] + [visit]
+
+
+class Kept(NamedTuple):
+    """What the archive tells its watchers when it keeps a save."""
+    index: int  # the save's position in the archive
+    place: tuple
+    visit: Visit
+    parent: int  # the save whose try found it (-1: none)
+    replaces: int  # the beaten save it takes the place of, in attention too (-1: none)
+    holds_more: bool  # it holds more than the save it replaces (not just a shorter path)
+    look: int  # what its screen shows (nes.sprite_look), or None
+
+
+class Watcher:
+    """Something that follows the archive's saves as they are kept and retired (Archive's watchers)."""
+
+    def kept(self, save):
+        pass
+
+    def retired(self, i):
+        pass

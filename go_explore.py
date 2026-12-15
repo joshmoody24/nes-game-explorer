@@ -21,10 +21,10 @@ import hashlib
 
 import facts
 import served
-from choice import Choice
+from choice import Choice, found_something
 from value import DISCOUNT, Value
 from journal import Journal
-from routes import ROOT, Routes
+from routes import ROOT
 import json
 import shutil
 import signal
@@ -33,12 +33,10 @@ import sys
 import time
 
 from collections import Counter, deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-
-from column import Column
 
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
@@ -46,274 +44,24 @@ import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, place_of_state, place_width
 import game
 import grading
-from keep import Visit, beats
+from keep import Visit
+from archive import UNKNOWN_PATH_LENGTH, Archive
+from records import clearly_moving, records_to_keep
 from nes import sprite_look, world_position
 from places import is_record, measure, read, room_of, value
 import states
-from states import Store, pack, unpack
+from states import Store, unpack
 
 GAME = game.current()
 RUNS = Path("runs")
-UNKNOWN_PATH_LENGTH = 10**9  # ranks a resumed place, whose path is unknown, below any place with one
 MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
 RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz (training data, see experience.py)
 
 
-@dataclass
-class Archive:
-    """
-    Visits worth keeping: for each place, every visit that no other visit there beats (see keep.beats).
-    Rows are only ever added: a visit that beats kept ones is a new row, and the beaten rows are retired (others refer
-    to saves by row), never overwritten.
-    """
-    places: list = field(default_factory=list)
-    states: Store = None  # each save's packed state (states.py), b"" once retired
-    times_chosen: Column = field(default_factory=Column)
-    parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
-    # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
-    # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
-    routes: Routes = field(default_factory=Routes)
-    supplies: list = field(default_factory=list)  # see GAME.holds
-    kinds: list = field(default_factory=list)  # see GAME.kind
-    active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
-    index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
-    place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
-    place_of: Column = field(default_factory=Column)  # each visit's place_numbers entry, kept as visits are added
-    saves_at: Column = field(default_factory=Column)  # place_numbers entry -> its active saves
-    positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
-    children: Column = field(default_factory=Column)  # saves each visit's tries created
-    # Temporary (--ucb): tries from each save that found something (found_something), and whether a save holding more
-    # than the one it beats starts with no tries instead of taking over the beaten one's. Neither survives a resume yet.
-    found: Column = field(default_factory=Column)
-    fresh_when_more: bool = False
-    took_over: dict = field(default_factory=dict)  # save -> the save that beat it and took over its tries (see heir)
-    # Rooms in order of their latest new map place (oldest activity first): a new room joins the end, and so does an old
-    # room with a new map place. Its own record because a better visit replacing a save is a new save: inferred from
-    # saves, every old room came to look new.
-    room_order: dict = field(default_factory=dict)  # room -> number of the latest find there (see activity)
-    activity: int = 0  # new map places so far
-    known: dict = field(default_factory=dict)  # place -> the Visit of pruned history: see remember
-    respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
-    hoarded: str = ""  # the current keep_more list (relearn_keep); every live save's supplies follow it
-    tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    learned_value: Value = None  # carried across chunks (compacted); written with the facts, which a resume loads it from
-    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
-    anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
-    measure_of: Column = field(default_factory=Column)  # per visit: its record measure's number (-1: not a record)
-    measure_ids: dict = field(default_factory=dict)  # record measure (room, byte) -> number
-    records_per_measure: list = field(default_factory=list)  # per measure: record values it has reached
-    look_of: Column = field(default_factory=Column)
-    look_ids: dict = field(default_factory=dict)
-    look_list: list = field(default_factory=list)  # look_ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
-    look_counts: list = field(default_factory=list)
-    updates: list = field(default_factory=list)  # append-only (place, Visit) log workers sync from
-    styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
-    records_of_measure: dict = field(default_factory=dict)  # (room, byte) -> indices of its records, oldest first
-    run: int = None  # the run (facts.py) whose saves these are
-    rows: Column = field(default_factory=Column)  # each save's row in its run's facts
-    next_row: int = 0
-    replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
-    retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
-    in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
-    record_rows: Counter = field(default_factory=Counter)  # record place -> rows ever kept there (trimmed)
-    folded: dict = field(default_factory=dict)  # place -> the visit remember keeps of every row ever kept there, in row order (compacted)
-    seen: set = field(default_factory=set)  # (place, item set) of every row ever kept (see offer)
-
-    def path_length(self, i):
-        return UNKNOWN_PATH_LENGTH if self.paths[i] is None else self.routes.length[self.paths[i]]
-
-    def visit(self, i):
-        """Save i as beats compares it."""
-        return Visit(self.supplies[i], self.path_length(i), self.kinds[i])
-
-    def count_look(self, look):
-        """One more save shows look: its number (-1 for none)."""
-        if look is None:
-            return -1
-        number = self.look_ids.setdefault(look, len(self.look_ids))
-        if number == len(self.look_list):
-            self.look_list.append(look)
-        if number == len(self.look_counts):
-            self.look_counts.append(0)
-        self.look_counts[number] += 1
-        return number
-
-    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, supersede=True, row=None,
-              respawned=False, folded_as=None, kind=0):
-        """Keeps the visit unless one already kept there beats it. Returns "new" (a place not yet seen holding this item
-        set), "better" or None. A new item makes the old map new again for the lineage holding it (Josh: re-exploring the
-        whole map after an upgrade is a good idea; the item-rooms race, FINDINGS "Recontextualization race, power-on").
-        A resumed save (stored) was seen already. It doesn't supersede older records (supersede=False): resume prunes by
-        most_valuable instead. row: a resumed save's row in the run's facts (a new save gets the next one). respawned:
-        its lineage passed through a respawn. kind: see GAME.kind."""
-        held = hoard.shared(held)
-        visit = Visit(held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path], kind)
-        if place in self.known:
-            if beats(self.known[place], visit):
-                return None
-            del self.known[place]  # a better visit than the pruned one: a live save again (not a discovery)
-        visits = self.index.get(place, [])
-        if any(self.active[i] and beats(self.visit(i), visit) for i in visits):
-            return None
-        sighting = (place, hoard.items_held(held, self.hoarded))
-        new = stored is None and sighting not in self.seen
-        if new:
-            self.seen.add(sighting)
-        beaten = [i for i in visits if self.active[i] and beats(visit, self.visit(i))]
-        # A better visit is a new save; the ones it beats are retired, never overwritten (overwriting a save's row in a
-        # dozen lists missed one: the novelty counts). It inherits the first beaten save's tries and children, so the
-        # place's attention carries on as before; a new one starts afresh.
-        inherited = beaten[0] if beaten and not new else None
-        counted_from = None if inherited is None or (self.fresh_when_more and self.supplies[inherited] != held) else inherited
-        for i in beaten:
-            self.retire(i)
-        index = len(self.places)
-        number = self.place_numbers.setdefault(choice_group(place), len(self.place_numbers))
-        self.place_of.append(number)
-        if number == len(self.saves_at):
-            self.saves_at.append(0)
-        self.saves_at[number] += 1
-        number = self.count_record(place) if is_record(place) else -1
-        self.measure_of.append(number)
-        # A room is active when a new map place is found there (grading looks for the furthest save in the latest active
-        # rooms); records don't count: with generic places they come every few steps everywhere. A better visit to a
-        # known place isn't new.
-        if inherited is None and number < 0:
-            self.activity += 1
-            self.room_order.pop(room_of(place), None)
-            self.room_order[room_of(place)] = self.activity
-        self.look_of.append(self.count_look(look))
-        self.rows.append(self.next_row if row is None else row)
-        self.next_row = max(self.next_row, self.rows[index] + 1)
-        self.replaces.append(-1 if inherited is None else inherited)
-        self.index.setdefault(place, []).append(index)
-        self.places.append(place)
-        if stored is not None:  # (run, row): a resumed save's state, already in the facts
-            self.states.refer(stored)
-        else:
-            self.states.append(pack(state), (self.run, self.rows[index]))
-        self.positions.append(position)
-        self.styles.append(style)
-        self.times_chosen.append(0 if counted_from is None else self.times_chosen[counted_from])
-        self.found.append(0 if counted_from is None else self.found[counted_from])
-        if counted_from is not None:
-            self.took_over[counted_from] = index
-        self.parents.append(parent)
-        self.children.append(0 if counted_from is None else self.children[counted_from])
-        if parent >= 0:
-            self.children[parent] += 1
-        self.paths.append(path)
-        self.respawned.append(respawned)
-        self.supplies.append(held)
-        self.kinds.append(kind)
-        self.active.append(True)
-        if supersede and is_record(place):
-            # A record is the stepping stone at the edge of a measure's progress; once newer records of the same measure
-            # exist, older ones have done their job (they were ~2/3 of a late archive): retire all but records_to_keep.
-            records = self.records_of_measure.setdefault(measure(place), [])
-            records[:] = [index if i == inherited else i for i in records]
-            if inherited is None:
-                records.append(index)
-            if len(records) > GAME.records_kept:
-                kept = records_to_keep(records, lambda i: value(self.places[i]))
-                for old in records:
-                    if old not in kept:
-                        self.retire(old)
-                records[:] = [i for i in records if i in kept]
-        self.updates.append((place, visit))
-        self.fold(place, folded_as or visit)
-        return "new" if new else "better"
-
-    def count_record(self, place):
-        """Notes a kept save at a record place; returns its measure's number. A measure moves when it reaches new values:
-        counting saves had a byte stuck at 0 (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit,
-        Dec 12). record_rows holds the run's whole history through a resume, so count_measures rebuilds from it."""
-        number = self.measure_ids.setdefault(measure(place), len(self.measure_ids))
-        if number == len(self.records_per_measure):
-            self.records_per_measure.append(0)
-        if self.record_rows[place] == 0:
-            self.records_per_measure[number] += 1
-        self.record_rows[place] += 1
-        return number
-
-    def count_measures(self):
-        """records_per_measure from record_rows: the record values each measure reached over the run."""
-        for place in self.record_rows:
-            self.measure_ids.setdefault(measure(place), len(self.measure_ids))
-        reached = Counter(measure(place) for place in self.record_rows)
-        self.records_per_measure = [reached[m] for m in self.measure_ids]
-
-    def finds(self, places):
-        """What the learned value counts in places just found: new map places, and records of a clearly moving measure (a
-        boss's health going down: clearly_moving). Other records don't count: junk records come every few steps
-        everywhere."""
-        if not any(is_record(p) for p in places):
-            return len(places)
-        moving = clearly_moving(dict(enumerate(self.records_per_measure)))
-        return sum(not is_record(p) or self.measure_ids[measure(p)] in moving for p in places)
-
-    def heir(self, i):
-        """The save that now holds save i's tries: i, or the save that beat it and took them over (again and again).
-        A try's find is credited there: a save beaten while a try from it ran had passed its tries on already."""
-        while i in self.took_over:
-            i = self.took_over[i]
-        return i
-
-    def found_something(self, finds, kept):
-        """Whether a try found something (Josh, Dec 14: only tries that didn't should count against a save): finds, or
-        one of the saves it kept (indices) holds more than the save it beat. A shorter path to the same holdings isn't."""
-        return finds > 0 or any(self.replaces[i] >= 0 and self.supplies[i] != self.supplies[self.replaces[i]] for i in kept)
-
-    def state(self, i):
-        """Save i's state, raw (b"" once retired)."""
-        return unpack(self.states[i]) if self.states.live(i) else b""
-
-    def retire(self, i):
-        """Save i is no longer chosen and its state is freed; its row stays (others refer to saves by row)."""
-        if self.active[i] and self.look_of[i] >= 0:
-            self.look_counts[self.look_of[i]] -= 1
-        self.look_of[i] = -1  # a retired save shows nothing: its look's count can reach 0, and 0 ** -novelty is infinite
-        if self.active[i]:
-            self.retired_rows.append(self.rows[i])
-            self.saves_at[self.place_of[i]] -= 1
-        self.active[i] = False
-        self.states.free(i)
-
-    def remember(self, place, visit):
-        """
-        A place known without a state to explore from (pruned history), kept in the known table: finding it again isn't
-        new unless better. As full save rows these were 3.4M of 3.56M entries and most of a 39 s resume. Not announced to
-        workers (each would catch up on millions); the archive turns away their finds here.
-        """
-        if any(self.active[i] for i in self.index.get(place, [])):
-            return  # already known by a live visit
-        if place not in self.known or beats(visit, self.known[place]):
-            self.known[place] = visit
-        self.room_order.setdefault(room_of(place), len(self.room_order))
-
-    def fold(self, place, visit):
-        """Another row kept at place: folded follows it by remember's rule."""
-        fold(self.folded, place, visit)
-
-
-def fold(folded, place, visit):
-    """Another row at place: folded ({place: visit}) keeps the visit Archive.remember would."""
-    if place not in folded or beats(visit, folded[place]):
-        folded[place] = visit._replace(holds=hoard.shared(visit.holds))
-
-
 KEEP_SAVES = 1_000_000  # on resume, states kept for at most this many saves, the least valuable dropped (see most_valuable)
 WORKERS = 18  # worker processes when --workers isn't given
-MOVING = 2  # a measure with over this many times the average measure's records is clearly moving
 PREFETCH = 2  # tasks queued per worker, so workers don't wait on the main process (+2.6%)
-
-
-def choice_group(place):
-    """What choice.py splits weight over: a room's record places count as one place, so
-    progress inside a fight is explored without crowding out the map."""
-    return place[:2] if is_record(place) else place
 
 
 def directory_gigabytes(path, skip=()):
@@ -335,12 +83,6 @@ def moving_measures(places):
     return clearly_moving(Counter(measure(p) for p in set(places) if p is not None and is_record(p)))
 
 
-def clearly_moving(records):
-    """The measures in records (measure -> its records) over MOVING times the average measure's records."""
-    average = sum(records.values()) / max(len(records), 1)
-    return {m for m, count in records.items() if count > MOVING * average}
-
-
 def record_frontier(places, newest_first, also_known=()):
     """Saves each clearly moving measure must keep (see records_to_keep)."""
     moving = moving_measures(list(places) + list(also_known))
@@ -353,16 +95,6 @@ def record_frontier(places, newest_first, also_known=()):
     for newest_members_first in records.values():
         keep |= records_to_keep(newest_members_first[::-1], lambda i: value(places[i]))
     return keep
-
-
-def records_to_keep(records, value_of):
-    """
-    The one rule for which of a measure's records (oldest first) keep their state, during a chunk and at resume: its
-    lowest and highest (the progress so far, whichever way it runs) and its GAME.records_kept newest (the newest work).
-    By age alone, Kraid's best fight was thrown away four times: a chunk's workers judge records only against what
-    they have seen, so newer records can be worse ones.
-    """
-    return set(records[-GAME.records_kept:]) | {min(records, key=value_of), max(records, key=value_of)}
 
 
 def most_valuable(places, times_chosen, children, budget, also_known=()):
@@ -579,7 +311,7 @@ def reoffer(archive, live, offer, parent_of, history_of, room_order, activity, r
             continue
         new_index[key] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(parent_of(key), -1)
-        archive.times_chosen[-1], archive.children[-1] = history_of(key)
+        archive.attention.times_chosen[-1], archive.attention.children[-1] = history_of(key)
     archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
     archive.activity = max(archive.activity, activity)
     archive.record_rows = record_rows
@@ -620,7 +352,7 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
     candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
     rows = [old.rows[i] for i in candidates]
     kept = trimmed([old.places[i] for i in candidates],
-                   [old.times_chosen[i] for i in candidates], [old.children[i] for i in candidates], old.record_rows, keep_saves)
+                   [old.attention.times_chosen[i] for i in candidates], [old.attention.children[i] for i in candidates], old.record_rows, keep_saves)
     live = [i for k, i in enumerate(candidates) if k in kept]
     archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
     archive.hoarded = old.hoarded
@@ -632,13 +364,14 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
     archive.retired_rows += [row for k, row in enumerate(rows) if k not in kept]
 
     def offer(i):
-        look = old.look_list[old.look_of[i]] if old.look_of[i] >= 0 else sprite_look(emulator.view(old.state(i)))
+        shown = old.looks.of(i)
+        look = sprite_look(emulator.view(old.state(i))) if shown is None else shown
         if archive.offer(old.places[i], None, old.supplies[i], path=renumbered.get(old.paths[i]), position=old.positions[i], style=old.styles[i],
                          stored=old.states.keys[i], look=look, supersede=False, row=old.rows[i], respawned=old.respawned[i]):
             return True
         archive.retired_rows.append(old.rows[i])
         return False
-    reoffer(archive, live, offer, lambda i: old.parents[i], lambda i: (old.times_chosen[i], old.children[i]), room_order, activity, old.record_rows)
+    reoffer(archive, live, offer, lambda i: old.parents[i], lambda i: (old.attention.times_chosen[i], old.attention.children[i]), room_order, activity, old.record_rows)
     archive.folded, archive.seen, archive.in_play = old.folded, old.seen, old.in_play
     for place, visit in old.folded.items():  # first kept first, as the rebuild's rows come
         archive.remember(place, visit)
@@ -982,7 +715,7 @@ def explore_chunk(explorer, args, run_dir):
     if args.ucb and archive.learned_value is not None and archive.learned_value.discount:
         archive.learned_value = None  # a loaded model predicts finds and what they lead to, not the chance of a find
     archive.learned_value = archive.learned_value or Value(discount=0.0 if args.ucb else DISCOUNT)
-    archive.fresh_when_more = args.ucb
+    archive.attention.fresh_when_more = args.ucb
     learned_value = archive.learned_value
     learned_value.shuffled = args.value_shuffled
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
@@ -1095,8 +828,8 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for (place, _), outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds = archive.finds(new_places)
-                found = archive.found_something(finds, kept_indices)
-                archive.found[archive.heir(segment.start)] += found
+                found = found_something(archive, finds, kept_indices)
+                archive.attention.found[archive.attention.heir(segment.start)] += found
                 learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
                                     [archive.rows[i] for i in kept_indices])
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)

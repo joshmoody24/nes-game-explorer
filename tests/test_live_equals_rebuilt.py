@@ -14,6 +14,7 @@ import pytest
 
 import facts
 import go_explore
+from archive import Archive
 import hoard
 from nes import holds
 import places
@@ -138,10 +139,10 @@ def fold_order_matters(connection):
 
 
 def counts_its_active_saves(archive):
-    """Archive.saves_at holds each place's active saves, as choice weighs them."""
-    active = np.flatnonzero(archive.active.view())
-    expected = np.bincount(archive.place_of.view()[active], minlength=len(archive.saves_at))
-    return list(archive.saves_at.view()) == list(expected)
+    """Crowds.saves_at holds each place's active saves, as choice weighs them."""
+    active, crowds = np.flatnonzero(archive.active.view()), archive.crowds
+    expected = np.bincount(crowds.place_of.view()[active], minlength=len(crowds.saves_at))
+    return list(crowds.saves_at.view()) == list(expected)
 
 
 def compare(explorer, connection, visits):
@@ -194,7 +195,7 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
                            "--keep-saves", keep, "--facts", str(database)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
-    archive = go_explore.Archive(states=states.Store(connection), run=1)
+    archive = Archive(states=states.Store(connection), run=1)
     archive.hoarded = settings.keep_more
     archive.tally = hoard.new_tally(game.memory(start))
     archive.offer(("scroll", 0, 0, 0, 0), start, holds(game.memory(start), settings), path=archive.routes.add(ROOT, b""))

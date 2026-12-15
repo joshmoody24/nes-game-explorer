@@ -66,7 +66,6 @@ class Journal:
     def save(self, i, frames, found_by=None, memory=None, player=(None, None)):
         """Archive row i, just added; player: its player's world position."""
         a = self.archive
-        number = a.look_of[i]
         position = a.positions[i] or (None, None)
         row = a.rows[i]
         route_from, tail = self._route(i)
@@ -74,7 +73,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             route_from, tail, hoard.supplies_blob(a.supplies[i], a.hoarded), self.hoarding_id,
-            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i])))
+            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i])))
         if self.fork:
             return
         if memory is None:

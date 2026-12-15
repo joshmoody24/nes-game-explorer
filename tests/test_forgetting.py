@@ -1,5 +1,7 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
-from go_explore import Archive, most_valuable, records_to_keep
+from archive import Archive
+from go_explore import most_valuable
+from records import records_to_keep
 from states import Store
 
 KRAID = (2, 29, 8)

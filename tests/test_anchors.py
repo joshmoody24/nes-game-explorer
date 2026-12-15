@@ -1,5 +1,6 @@
 """Room anchors (explorers.recognise): a look's first sighting places later ones, unless the look turns out ambiguous."""
-from go_explore import Archive, adopt_anchor
+from archive import Archive
+from go_explore import adopt_anchor
 
 
 def test_a_workers_far_first_sighting_makes_the_look_ambiguous_for_all():

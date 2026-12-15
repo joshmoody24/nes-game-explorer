@@ -2,7 +2,7 @@
 import numpy as np
 
 from explorers import Settings, keep_unless_beaten
-from go_explore import Archive
+from archive import Archive
 from keep import Visit, beats
 from nes import SPRITE_PAGE, kind
 from states import Store
