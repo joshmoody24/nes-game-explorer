@@ -1,9 +1,10 @@
-"""--kind-by look: saves holding the same at a place are copies only when they show the same sprite look (explorers.kind)."""
+"""--kind-by look: saves holding the same at a place are copies only when they show the same sprite look (GAME.kind)."""
 import numpy as np
 
-from explorers import SPRITE_PAGE, Settings, keep_unless_beaten, kind
+from explorers import Settings, keep_unless_beaten
 from go_explore import Archive
 from keep import Visit, beats
+from nes import SPRITE_PAGE, kind
 from states import Store
 
 A = ("scroll", 3, 4, 50, 60)

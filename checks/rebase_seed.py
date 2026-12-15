@@ -1,7 +1,7 @@
 """
 Old test beds on today's code: an export (checks/export_saves.py) from before items left the place (gen19 and older),
 which a resume refuses, as a new facts file. Each save's place is read again from its state and dead-reckoned camera
-(explorers.place_at), and its supplies under the hoard list today's listing gives the carried tally; the tally, states,
+(GAME.place), and its supplies under the hoard list today's listing gives the carried tally; the tally, states,
 labels, anchors and acquisitions stay as they were.
 
 Usage: python -m checks.rebase_seed <old export> <new facts>
@@ -18,7 +18,8 @@ import go_explore
 import hoard
 import states
 import workers
-from explorers import Settings, place_at, scroll_place, supplies
+from explorers import Settings
+from nes import scroll_place
 
 
 def rebase(connection, emulator, settings):
@@ -32,9 +33,9 @@ def rebase(connection, emulator, settings):
             assert blob is not None and x is not None, f"run {run} row {row}: a place needs a state and a camera to be read again"
             state = states.unpack(blob)
             memory = emulator.memory(state)
-            place = place_at((x, y), emulator.scroll(state), memory, settings)
+            place = game.current().place((x, y), emulator.scroll(state), memory, settings)
             assert player_x is None or place == scroll_place((player_x, player_y)), f"run {run} row {row}: {place} is not where the export put the player ({player_x}, {player_y})"
-            rows.append((repr(place), hoard.supplies_blob(supplies(memory, listed), keep_more), run, row))
+            rows.append((repr(place), hoard.supplies_blob(game.current().holds(memory, listed), keep_more), run, row))
         with connection:
             connection.execute("DELETE FROM hoardings WHERE run = ?", (run,))
             connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (run, keep_more))

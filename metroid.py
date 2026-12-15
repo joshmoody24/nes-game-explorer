@@ -2,6 +2,7 @@
 
 from emulator import button_mask
 from game import GameProfile
+import nes
 
 PLAYING = 3  # values of the main routine index $001E; picking up an item briefly switches to 9 (wait timer)
 GAME_OVER = 4
@@ -137,6 +138,9 @@ PROFILE = GameProfile(
     game_over=game_over,
     watch=watch,
     labels=labels,
+    place=nes.place,
+    holds=nes.holds,
+    kind=nes.kind,
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,
     settle_steps=3,  # Metroid's room loads

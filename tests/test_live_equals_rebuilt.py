@@ -15,9 +15,10 @@ import pytest
 import facts
 import go_explore
 import hoard
+from nes import holds
 import places
 import states
-from explorers import Settings, supplies
+from explorers import Settings
 from routes import ROOT
 from places import is_record, room_of
 from test_facts import same_rows, same_saves
@@ -92,7 +93,7 @@ class Script:
                 acquired.append((b, int(memory[b])))
             place = (("record", ("room", int(x) // 4, 0), RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
                      ("scroll", int(x) // 4, 0, int(x), int(y)))
-            found[place, 0] = (memory.tobytes(), task.path_length + step + 1, supplies(memory, settings), (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
+            found[place, 0] = (memory.tobytes(), task.path_length + step + 1, holds(memory, settings), (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, found=found, frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
@@ -196,7 +197,7 @@ def begun(script, database, monkeypatch, segments=40, keep=KEEP):
     archive = go_explore.Archive(states=states.Store(connection), run=1)
     archive.hoarded = settings.keep_more
     archive.tally = hoard.new_tally(game.memory(start))
-    archive.offer(("scroll", 0, 0, 0, 0), start, supplies(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
+    archive.offer(("scroll", 0, 0, 0, 0), start, holds(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 

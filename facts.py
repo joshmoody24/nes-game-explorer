@@ -14,7 +14,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               children of (go_explore Archive.offer). supplies are one byte per entry of hoarding (the list in hoardings; hoard.supplies_blob).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
               whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a
-              resumed try restarts from); player_x, player_y is the player's world position (explorers.world_position,
+              resumed try restarts from); player_x, player_y is the player's world position (nes.world_position,
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
               A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
@@ -26,7 +26,7 @@ tries         one per try, numbered in the order chosen. frames_at_end and new_p
 retirements   a save beaten at its place, superseded as a record, or pruned at a resume: no longer explored from.
 labels        a grading lens from the game's RAM (metroid.py), for the viewer; never read by the explorer.
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
-hoardings     each list of hoarded bytes the run used (explorers.supplies), from when.
+hoardings     each list of hoarded bytes the run used (GAME.holds), from when.
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:

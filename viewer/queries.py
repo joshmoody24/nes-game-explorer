@@ -5,7 +5,7 @@ import json
 
 import numpy as np
 
-from explorers import BLOCK
+from nes import BLOCK
 from metroid import GAME_OVER
 
 CELL = 16

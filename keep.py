@@ -4,9 +4,9 @@ from typing import NamedTuple
 
 class Visit(NamedTuple):
     """What the keep rule compares about a save."""
-    holds: tuple  # what it holds of each hoarded byte (explorers.supplies)
+    holds: tuple  # what it holds of each hoarded byte (GAME.holds)
     path_length: int
-    kind: int  # saves holding the same are copies only when of the same kind (explorers.kind)
+    kind: int  # saves holding the same are copies only when of the same kind (GAME.kind)
 
 
 def beats(a, b):

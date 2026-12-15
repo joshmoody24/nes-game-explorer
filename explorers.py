@@ -10,7 +10,6 @@ import atexit
 import dataclasses
 from collections import deque
 import cProfile
-import functools
 import os
 import queue
 import threading
@@ -25,11 +24,11 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
+from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 import shared_places
 
 import game
 from looks import screen_look
-from places import SCREEN
 
 
 GAME = game.current()
@@ -52,39 +51,14 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
-    kind_by: str = ""  # temporary (keep-by-look bench): a KINDS name, see kind
+    kind_by: str = ""  # temporary (keep-by-look bench): a nes.KINDS name, see GAME.kind
 
 
-SCREEN_SIZE = (256, 240)  # px of one name table
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
 
 
-# Places are dead reckoning: the camera's moves (hardware scroll, see Emulator.scroll) added up since the start, in
-# BLOCK-pixel blocks, plus where the player is on screen in steps of PLAYER_STEP. BLOCK must divide 32 so a place plus
-# the current scroll pins down the exact position again.
-BLOCK = 16
-PLAYER_STEP = 32
-
-
-def player_values(memory, settings):
-    return tuple(int(memory[int(b)]) for b in settings.player_bytes.split(",") if b)
-
-
-def world_position(camera, scroll, memory, settings):
-    """The player's position in the world: the dead-reckoned camera plus where the player is on screen."""
-    on_screen = [int(memory[int(b)]) for b in settings.player_bytes.split(",") if b][:2]
-    if settings.player_x_scrolled:
-        scrolled = [True, not settings.player_y_screen]
-        on_screen = [(v - s) % r if on else v for v, s, r, on in zip(on_screen, scroll, SCREEN_SIZE, scrolled)]
-    return tuple(c + o for c, o in zip(camera, on_screen + [0] * (2 - len(on_screen))))
-
-
-def player_part(values):
-    return tuple(v // PLAYER_STEP for v in values)
-
-
 def travelled(start_place, scroll):
-    """Where dead reckoning starts a try: the exact position its start place stands for (see BLOCK)."""
+    """Where dead reckoning starts a try: the exact position its start place stands for (see nes.BLOCK)."""
     if start_place[0] != "scroll":
         return scroll
     return tuple(b * BLOCK + s % BLOCK for b, s in zip(start_place[3:5], scroll))
@@ -139,18 +113,6 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
     return position, False
 
 
-def scroll_place(position):
-    """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records and room order count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
-    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
-
-
-def place_at(position, scroll, memory, settings):
-    """The place of a save in play: its dead-reckoned camera position, the scroll and its memory."""
-    if settings.player_world:
-        return scroll_place(world_position(position, scroll, memory, settings))
-    return scroll_place(position) + player_part(player_values(memory, settings))
-
-
 def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
@@ -183,32 +145,9 @@ class Segment:
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
 
 
-def supplies(memory, settings):
-    """What a state holds of each hoarded byte (see keep_more: spendable things like missiles and energy), divided by its
-    scale."""
-    indices, masks, scales = _hoarded_columns(settings.keep_more)
-    return tuple(((memory.take(indices) & masks) / scales).tolist())
-
-
-@functools.lru_cache(maxsize=4)
-def _hoarded_columns(keep_more):
-    """keep_more parsed once, for reading all its bytes at once: one by one, with the list parsed each time, supplies
-    took 30 us at 111 bytes (now 2-7 us), on every worker step and for every live save at a relearn."""
-    entries = hoard.entries(keep_more)
-    masks = [hoard.mask(e) for e in entries]
-    return (np.array([hoard.byte(e) for e in entries], np.int64), np.array(masks, np.uint8),
-            np.array(hoard.scale_list(keep_more)))
-
-
 def watching(ranges, values):
     """ranges ({name: (lowest, highest)}) widened to hold values (GAME.watch's)."""
     return ranges | {k: (min(v, ranges[k][0]), max(v, ranges[k][1])) if k in ranges else (v, v) for k, v in values.items()}
-
-
-def kind(memory, settings):
-    """Which saves holding the same at a place are copies of each other, of which beats keeps the shortest path: those of
-    the same kind by settings.kind_by (KINDS)."""
-    return KINDS[settings.kind_by](memory)
 
 
 # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full
@@ -580,12 +519,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 respawned_at = step
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
-        place = place_at(position, scroll, memory, settings)
+        place = GAME.place(position, scroll, memory, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
-        held = supplies(memory, settings)
+        held = GAME.holds(memory, settings)
         new = place not in known and place not in found_places
-        alike = kind(memory, settings)
+        alike = GAME.kind(memory, settings)
         if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
             found_places.add(place)
         if new:
@@ -600,7 +539,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, kind(emulator.view(state), settings)] = (state, start_path_length + step + 1, supplies(emulator.view(state), settings), tuple(position))
+        found[BEATEN, GAME.kind(emulator.view(state), settings)] = (state, start_path_length + step + 1, GAME.holds(emulator.view(state), settings), tuple(position))
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
@@ -622,23 +561,6 @@ def keep_unless_beaten(found, known, place, alike, find):
         return False
     found[place, alike] = find
     return True
-
-
-SPRITE_PAGE = np.arange(0x200, 0x300)  # the OAM copy most NES games DMA from page 2: y, tile, attributes, x per sprite
-
-
-def sprite_look(memory):
-    """What's on screen, as the set of visible sprite tiles: a boss's tiles appear nowhere else."""
-    oam = memory.take(SPRITE_PAGE).reshape(64, 4)
-    return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
-
-
-KINDS = {
-    "": lambda memory: 0,  # every save holding the same is a copy
-    "look": sprite_look,  # a save with a dropped missile on screen isn't a copy of one without
-    # Placebo: about as many kinds per spot as looks give (FINDINGS, Dec 14), unrelated to what's on screen.
-    "placebo": lambda memory: zlib.crc32(memory.take(np.arange(0x800)).tobytes()) % 8,
-}
 
 
 def worker(connection, settings, seed, index):

@@ -1,5 +1,5 @@
 """
-Which memory bytes are worth hoarding (keep_more, see explorers.supplies and keep.beats), learned from a tally of every
+Which memory bytes are worth hoarding (keep_more, see GAME.holds and keep.beats), learned from a tally of every
 save the run has kept: a fact log of how each byte changed from a save's parent to it, and in which rooms saves held
 a byte away from its value at the run's start. The list is a view of the tally, recomputed as the run goes.
 
@@ -17,8 +17,6 @@ import functools
 import numpy as np
 
 import game
-
-GAME = game.current()
 
 
 def entries(keep_more):
@@ -104,7 +102,7 @@ def count(tally, parent, child, room):
         parent = np.asarray(parent)
         tally["up"] += child > parent
         tally["down"] += child < parent
-        tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= GAME.small)
+        tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= game.current().small)
         tally.setdefault("cleared", np.zeros(len(child), np.int64))  # tallies made before Dec 11 lack it
         tally["cleared"] += (child > parent) & ((child & parent) != parent)
         tally["steps"] += 1
@@ -132,7 +130,7 @@ def learn(tally, keep=()):
 
 
 def supplies_blob(held, keep_more):
-    """A save's supplies (explorers.supplies, under hoard list keep_more) as stored: the memory values as bytes, one
+    """A save's supplies (GAME.holds, under hoard list keep_more) as stored: the memory values as bytes, one
     each, when every one is a whole number 0-255 (always, so far: float64 made supplies 75% of gen16's 22 GB of saves),
     else float64 each."""
     scale = scale_list(keep_more)
@@ -176,7 +174,7 @@ def shared(held):
 
 
 def held(keep_more, blob):
-    """{byte: amount} of a save's stored supplies (explorers.supplies) under the hoard list keep_more."""
+    """{byte: amount} of a save's stored supplies (GAME.holds) under the hoard list keep_more."""
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
@@ -191,7 +189,7 @@ def seen_dropping(tally):
     """Bytes the run has seen drop in small steps (nearly all changes small), like ammo; kinds()'s
     spent kind also wants them dropping far more often than rising. An existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
     small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
-    return (tally["down"] > 0) & (small >= GAME.small_share)
+    return (tally["down"] > 0) & (small >= game.current().small_share)
 
 
 def freezes_by_save(rows):
@@ -211,7 +209,7 @@ def ammo(tally, freezes):
     _, gained, _ = kinds(tally)
     drops = seen_dropping(tally)
     permanent = gained & ~drops
-    return {int(b) for f in freezes for b in f if drops[int(b)] and GAME.ammo_companion(f, b, permanent)}
+    return {int(b) for f in freezes for b in f if drops[int(b)] and game.current().ammo_companion(f, b, permanent)}
 
 
 def acquired(tally, freezes):
@@ -249,13 +247,14 @@ def kinds(tally):
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
     rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(up))
-    seen = rooms >= GAME.min_rooms
-    gained = seen & (rate <= GAME.rare) & (up > down) & (one_way >= GAME.one_way)  # items, tanks, capacity: go up and stay
+    profile = game.current()
+    seen = rooms >= profile.min_rooms
+    gained = seen & (rate <= profile.rare) & (up > down) & (one_way >= profile.one_way)  # items, tanks, capacity: go up and stay
     # Spendables (missiles, energy): spent in many small drops, refilled now and then. More is better, as with
     # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held
     # none (the Nov 24 wall, again in gen5 and gen6; audit, Dec 4 ~11:00).
     small = tally["small"] / np.maximum(up + down, 1)
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
-    spent = seen & (down >= GAME.spent_ratio * up) & (up >= 1) & (small >= GAME.small_share)
+    spent = seen & (down >= profile.spent_ratio * up) & (up >= 1) & (small >= profile.small_share)
     return rate, gained, spent

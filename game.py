@@ -20,6 +20,11 @@ class GameProfile:
     watch: Callable  # memory -> {name: number}: values graders follow over each try (go_explore's watch.jsonl); never steers
     labels: Callable  # memory -> (area, map y, map x, energy, game mode): a save's labels row, for graders and the viewer
 
+    # How this game describes a save; NES defaults in nes.py
+    place: Callable  # (position, scroll, memory, settings) -> where a save is: saves at one place compete (keep.beats)
+    holds: Callable  # (memory, settings) -> what a save holds of each hoarded byte
+    kind: Callable  # (memory, settings) -> which saves holding the same are copies of each other
+
     # Dead reckoning (explorers.py)
     cut: int  # pixels: a camera move bigger than this in one step is a jump (a room loading), not travel
     settle_steps: int  # steps without a camera jump before a room load counts as over; also steps still that make a stop
@@ -79,5 +84,5 @@ def load(name):
 
 def current():
     """The run's game: run.py names it in the run settings ("game") and passes it on to its chunks in EXPLORER_GAME.
-    Loaded on first use, not at import: the game module imports this one."""
+    A module the game module imports (nes.py and what it imports) calls this at use, not at import."""
     return load(os.environ.get("EXPLORER_GAME", "metroid"))

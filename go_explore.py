@@ -43,10 +43,11 @@ from column import Column
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, place_of_state, place_width, sprite_look, supplies, world_position
+from explorers import BEATEN, NOTHING_SEEN, ROM, anchored, brings, noted, Explorers, Settings, place_of_state, place_width
 import game
 import grading
 from keep import Visit, beats
+from nes import sprite_look, world_position
 from places import is_record, measure, read, room_of, value
 import states
 from states import Store, pack, unpack
@@ -74,8 +75,8 @@ class Archive:
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
-    supplies: list = field(default_factory=list)  # see explorers.supplies
-    kinds: list = field(default_factory=list)  # see explorers.kind
+    supplies: list = field(default_factory=list)  # see GAME.holds
+    kinds: list = field(default_factory=list)  # see GAME.kind
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     place_numbers: dict = field(default_factory=dict)  # place -> a small number, for counting visits per place
@@ -146,7 +147,7 @@ class Archive:
         whole map after an upgrade is a good idea; the item-rooms race, FINDINGS "Recontextualization race, power-on").
         A resumed save (stored) was seen already. It doesn't supersede older records (supersede=False): resume prunes by
         most_valuable instead. row: a resumed save's row in the run's facts (a new save gets the next one). respawned:
-        its lineage passed through a respawn. kind: see explorers.kind."""
+        its lineage passed through a respawn. kind: see GAME.kind."""
         held = hoard.shared(held)
         visit = Visit(held, UNKNOWN_PATH_LENGTH if path is None else self.routes.length[path], kind)
         if place in self.known:
@@ -592,7 +593,7 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
     run, row, current = s["run"], s["row"], archive.hoarded
     state = lambda: unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()[0])
     held = held_under(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoard.entries(hoardings.get(s["hoarding"], current)),
-                      hoard.entries(current), lambda: supplies(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
+                      hoard.entries(current), lambda: GAME.holds(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
     look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
     # Folded as a rebuild folds it: its stored supplies carried list by list from its own to the latest.
     folded_as = Visit(carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
@@ -780,7 +781,7 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
         kept = [position[e] for e in new]
         recompute = lambda i: tuple(archive.supplies[i][k] for k in kept)
     else:
-        recompute = lambda i: supplies(emulator.memory(archive.state(i)), settings)
+        recompute = lambda i: GAME.holds(emulator.memory(archive.state(i)), settings)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             archive.supplies[i] = hoard.shared(recompute(i))
@@ -963,7 +964,7 @@ def started(args, settings):
         archive.hoarded = settings.keep_more
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, supplies(memory, settings), path=archive.routes.add(ROOT, b""))
+        archive.offer(place_of_state(emulator, start, settings), start, GAME.holds(memory, settings), path=archive.routes.add(ROOT, b""))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
 
 
@@ -1056,7 +1057,7 @@ def explore_chunk(explorer, args, run_dir):
                     learned_value.remember(archive.rows[segment.start], parent_memory)
                 for (place, alike), (state, length, held, position, look) in segment.found.items():
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
-                        held = supplies(emulator.memory(state), settings)
+                        held = GAME.holds(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
                         segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)

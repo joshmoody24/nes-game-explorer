@@ -12,7 +12,8 @@ import facts
 import go_explore
 import states
 from emulator import Emulator
-from explorers import ROM, Settings, supplies
+from explorers import ROM, Settings
+from nes import holds
 
 FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1"]
 CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn
@@ -101,4 +102,4 @@ def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
     settings = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
-            assert archive.supplies[i] == supplies(emulator.view(archive.state(i)), settings)
+            assert archive.supplies[i] == holds(emulator.view(archive.state(i)), settings)
