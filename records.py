@@ -58,9 +58,9 @@ class Records(Watcher):
         return {m for m, number in self.measure_ids.items() if number in moving}
 
     def superseded(self, save):
-        """The older records of save's measure that save leaves unneeded (the archive retires them). A record is the
-        stepping stone at the edge of a measure's progress; once newer records of the same measure exist, older ones have
-        done their job (they were ~2/3 of a late archive): all but records_to_keep."""
+        """The older records of save's measure that save leaves unneeded (the archive prunes them: found again, one
+        isn't news). A record is the stepping stone at the edge of a measure's progress; once newer records of the same
+        measure exist, older ones have done their job (they were ~2/3 of a late archive): all but records_to_keep."""
         if not is_record(save.place):
             return []
         records = self.records_of_measure.setdefault(measure(save.place), [])

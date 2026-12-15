@@ -94,14 +94,14 @@ class Archive:
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new)
         for watcher in self.watchers():
             watcher.kept(saved)
         for i in self.records.superseded(saved):
-            self.retire(i)
+            self.prune(i)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -122,7 +122,7 @@ class Archive:
         self.supplies.append(visit.holds)
         self.kinds.append(visit.kind)
         self.active.append(True)
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look)
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -139,8 +139,9 @@ class Archive:
             watcher.retired(i)
 
     def prune(self, i):
-        """Retires save i to keep the archive within a budget (go_explore.trim). Its visit stays known (History.remember):
-        finding its place again isn't news unless better."""
+        """Retires save i though nothing beats it: to keep the archive within a budget (go_explore.trim), or a record
+        superseded (Records.superseded). Its visit stays known (History.remember): finding its place again isn't news
+        unless better."""
         self.retire(i)
         self.history.remember(self.places[i], self.visit(i))
 
@@ -154,7 +155,7 @@ class Archive:
     def rehoard(self, keep_more, added):
         """Makes keep_more the hoard list: every live save's supplies follow it, since beats() compares supplies position by
         position. added: each live save's values of the entries keep_more adds (read from its state, go_explore.adopt_hoarded;
-        from the facts, replay.py). Workers resync from the live saves' visits."""
+        from the facts, replay.py). Workers resync from the live saves' visits and pruned history."""
         old = {e: k for k, e in enumerate(hoard.entries(self.hoarded))}
         new = hoard.entries(keep_more)
         live = np.flatnonzero(self.active.view()).tolist()
@@ -164,4 +165,4 @@ class Archive:
             self.supplies[i] = hoard.shared(tuple(self.supplies[i][old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoarded, keep_more)
         self.hoarded = keep_more
-        self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live]
+        self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()

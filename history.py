@@ -2,17 +2,17 @@
 import math
 
 import hoard
-from keep import Watcher, beats
+from keep import Watcher, beats, kept
 
 
 class History(Watcher):
     def __init__(self):
-        self.known = {}  # place -> the Visit of pruned history: see remember
+        self.known = {}  # place -> the unbeaten Visits of pruned history: see remember
         self.seen = set()  # (place, item set) of every new save (see first_sighting)
 
     def beats(self, place, visit):
         """Whether pruned history at place beats visit: the archive turns it away."""
-        return place in self.known and beats(self.known[place], visit)
+        return any(beats(old, visit) for old in self.known.get(place, ()))
 
     def first_sighting(self, place, items):
         """Whether no save at place has held this item set before; from now on one has. A new item makes the old map
@@ -24,15 +24,23 @@ class History(Watcher):
         return True
 
     def kept(self, save):
-        self.known.pop(save.place, None)  # a better visit than the pruned one: a live save again
+        unbeaten = [old for old in self.known.get(save.place, ()) if not beats(save.visit, old)]
+        if unbeaten:
+            self.known[save.place] = unbeaten
+        else:
+            self.known.pop(save.place, None)
 
     def remember(self, place, visit):
         """
         A place known without a state to explore from (a pruned save, Archive.prune), kept in the known table: finding
         it again isn't new unless better.
         """
-        if place not in self.known or beats(visit, self.known[place]):
-            self.known[place] = visit
+        if not self.beats(place, visit):
+            self.known[place] = kept(self.known.get(place, []), visit)
+
+    def visits(self):
+        """(place, Visit) of all pruned history."""
+        return [(place, visit) for place, visits in self.known.items() for visit in visits]
 
     def rehoard(self, old, new):
         """Pruned history under hoard list new, from list old (carried)."""
@@ -40,9 +48,10 @@ class History(Watcher):
 
 
 def carried_visits(visits, old, new):
-    """{place: Visit} under hoarded list old, under list new (carried)."""
+    """{place: [Visit]} under hoarded list old, under list new (carried)."""
     old, new = hoard.entries(old), hoard.entries(new)
-    return visits if old == new else {place: visit._replace(holds=hoard.shared(carried(visit.holds, old, new))) for place, visit in visits.items()}
+    return visits if old == new else {place: [visit._replace(holds=hoard.shared(carried(visit.holds, old, new))) for visit in at]
+                                      for place, at in visits.items()}
 
 
 def carried(held, old, new):

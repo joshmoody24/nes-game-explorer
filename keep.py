@@ -29,6 +29,7 @@ class Kept(NamedTuple):
     replaces: int  # the beaten save it takes the place of, in attention too (-1: none)
     holds_more: bool  # it holds more than the save it replaces (not just a shorter path)
     look: int  # what its screen shows (nes.sprite_look), or None
+    new: bool  # the first save at its place holding its item set (History.first_sighting)
 
 
 class Watcher:

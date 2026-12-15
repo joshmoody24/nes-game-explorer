@@ -49,9 +49,8 @@ class Rooms(Watcher):
         self.activity = 0  # new map places so far
 
     def kept(self, save):
-        # Records don't count: with generic places they come every few steps everywhere. A better visit to a known
-        # place isn't new.
-        if save.replaces < 0 and not is_record(save.place):
+        # Records don't count: with generic places they come every few steps everywhere.
+        if save.new and not is_record(save.place):
             self.activity += 1
             self.order.pop(room_of(save.place), None)
             self.order[room_of(save.place)] = self.activity
