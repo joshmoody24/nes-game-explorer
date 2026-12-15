@@ -7063,3 +7063,28 @@ the share it gives top saves vs the rest. "The tilt doesn't change arrival" hold
   - Per-tile rarity singles them out (raretile.py): ranking live corridor saves by their rarest sprite tile's count
     among those saves, drop saves rank at median 0-14% from the top in 6 forks; in 4 of 6 every drop save is in the
     rarest 5% (G914637-2: 8 of 37, O944339-1: 6 of 32).
+
+## Audit (Dec 14 ~18:50; after the red-door probes)
+
+Top recommendations (auditor, code and scripts read only), and what I did:
+1. The probes' tries weren't the explorer's (300 steps, keep 0.9; real: 50 steps, 200 in 10%, keep 0.90-0.99), so
+   absolute rates (drops in 16% of tries, firing in 26-42%) are per ~6 real tries. -> Reran fromdrop with real tries,
+   per fork (fromdrop2.py): saves showing tiles 20+36 pick up a missile in 1.6-26% of tries (4 fork groups; most of it
+   from a few saves, many drop saves 0), saves not showing them 1 of 4,000. The stepping-stone result holds, lumpy.
+2. The steering rule mixed coordinates: 0x30D/0x30E don't match Samus's on-screen sprites (coords.py, 12 saves). ->
+   Confirmed. "Hand steering gains little" is not evidence about learned steering; withdrawn as such.
+3. Missile mode at save start: $010E = 1 in 1 of 12 corridor saves, exactly the one where B taps spent missiles. ->
+   Confirmed; future probes split by it.
+4. "Tiles 20+36 = drop" rests on 3 pickups and few distinct drop events. -> Partly addressed by (1); still open: check
+   the pickup happens where the sprite was.
+5. Tile rarity was ranked after the fact in a 3-cell window; online, rare tiles include explosions and missiles in
+   flight. -> Open: rerank over the whole room with only what was known at each save's creation, report precision.
+6. Proposal A must keep drop saves (a shorter path to the same supplies replaces them), with a hand oracle as positive
+   control, a shuffled placebo, a fast mark from corridor saves, held-out starts, and the push strength fixed before.
+   -> Needs Josh.
+7-9. UCB bugs: a find from a save beaten mid-try went to the retired save; found is lost on compaction/resume; the
+   archive-wide rate double-counted inherited tries. -> Fixed on branch ucb (Archive.heir; --ucb refuses --serve and
+   --resume; rate over live saves).
+10. uc1 can't support a verdict (n=8, live saves only, wrong metric, three changes at once). -> Agreed; uc1 is not
+   evidence that UCB doesn't help.
+Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
