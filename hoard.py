@@ -132,7 +132,9 @@ def learn(tally, keep=(), refill=False):
         return tuple(str(b) for b in sorted(keep))
     _, gained, spent = kinds(tally, refill)
     up, down = tally["up"], tally["down"]
-    qualifies = gained | spent
+    # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
+    # flags (doors opened, rooms cleared) go up and stay too, and blocked keep.beats in C1 (FINDINGS Dec 15).
+    qualifies = spent if refill else gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
@@ -243,9 +245,9 @@ def why_not_listed(tally, byte):
             "rooms": rooms, "gained": bool(gained[byte]), "spent": bool(spent[byte]), "moved with": twins}
 
 
-# A resource is topped up in small steps in most rooms where saves hold it (energy 0.74, missiles 0.84 in C1); junk that
-# passes the other tests rarely is (15 bytes blocking keep.beats: at most 0.16; FINDINGS Dec 15).
-REFILLED_SHARE = 0.3
+# A resource is topped up in small steps in most rooms where saves hold it (energy 0.74, missiles 0.84 late in C1, but
+# missiles 0.32 an hour into R1); junk that passes the other tests rarely is (blockers in C1: at most 0.16; FINDINGS Dec 15).
+REFILLED_SHARE = 0.2
 
 
 def kinds(tally, refill=False):

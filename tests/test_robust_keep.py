@@ -28,6 +28,21 @@ def test_the_refill_prior_keeps_a_spendable_topped_up_where_held_and_drops_one_t
     assert hoard.learn(tally, refill=True) == ("1",)
 
 
+def test_with_the_refill_prior_a_byte_that_goes_up_and_stays_counts_only_if_a_pickup_raised_it():
+    tally = hoard.new_tally(np.zeros(4, np.uint8))
+    plain = np.zeros(4, np.uint8)
+    for room in range(300):
+        hoard.count(tally, plain, plain, ("room", room, 0))
+    item, flag = plain.copy(), plain.copy()
+    item[1], flag[2] = 16, 1  # 1: an item, raised in a pickup; 2: a flag (a door opened), raised by nothing picked up
+    for room in (0, 1, 2):
+        hoard.count(tally, plain, item, ("room", room, 0))
+    for room in (3, 4, 5):
+        hoard.count(tally, plain, flag, ("room", room, 0))
+    assert hoard.learn(tally, {1}) == ("1", "2")
+    assert hoard.learn(tally, {1}, refill=True) == ("1",)
+
+
 class Worth:
     """A stand-in value: each facts row's worth."""
 
