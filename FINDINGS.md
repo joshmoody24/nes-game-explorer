@@ -7342,3 +7342,17 @@ Top recommendations, and what I did:
 - Implication for rk1: the door came with a value that is weak and partly backwards. The keep-rule change (refill
   prior) is the better-supported cause; the value trim may help mainly by thinning the archive (audit), which the
   fork race (trim-only arm) can check.
+
+## Code review (Dec 15 ~15:30; 93039b3..monotone-prior)
+
+Fixed (commit on monotone-prior; tests 140 pass, refcheck refA 819 a8372ed99a379394 unchanged):
+- B1 (confirmed): --refill-prior on a tally from before Dec 15 silently dropped energy and missiles; now refuses.
+- B2 (confirmed in code): a loaded value waited MEMORY (50K) tries before refitting, so forks and resumes would
+  never fit under --monotone-prior (the fork race's monotone arm would have played the unconstrained model). The
+  model now records the set it was fit under; a different set refits after FIT_EVERY tries.
+- B3 (confirmed): value_trim let unscored saves take places of the few, pushing out the best scored save.
+- Tests that passed with the feature broken: the refill-share test (rewritten through learn), the trim test.
+Noted, not fixed: B4 holdings_group splits on any plain hoard byte held or not (timer 1574 doubles groups; design);
+B5 replay event order relies on Journal.__init__ logging only hoarding 0 (no failure today); quality: misleading
+"hoarded only because acquired" log under the prior, three hand-synced entry classifications in hoard.py,
+REFILLED_SHARE belongs with the GameProfile thresholds.
