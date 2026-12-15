@@ -283,22 +283,31 @@ def archive_from_facts(connection, run, settings, emulator, fork=None, keep_save
     # Every row folded as the run kept it, under its own hoard list, carried to each later list in turn as the run
     # relearned (adopt_hoarded): the same visits a long-lived explorer's archive folds (compacted), and seen with the
     # items it held. Streamed: one row's supplies at a time.
-    archive.folded, listed = {}, min(hoardings, default=None)
+    history = archive.history
+    history.folded, listed = {}, min(hoardings, default=None)
     for row, hoarding, supplies_blob in connection.execute("SELECT row, hoarding, supplies FROM saves WHERE run = ? ORDER BY row", (run,)):
         while hoarding is not None and listed is not None and listed < hoarding:
-            archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
+            history.folded = carried_visits(history.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
             listed += 1
         # A row under an older list than the fold's (a chain step's join numbered after a relearn) is carried up to it.
         own = hoardings.get(hoarding, current)
         stored = hoard.stored_supplies(supplies_blob, own)
-        archive.seen.add((place_of(row), hoard.items_held(stored, own)))
-        archive.fold(place_of(row), Visit(carried_along(stored, hoardings, hoarding, listed), int(lengths[row]), 0))  # kind: --kind-by doesn't resume
+        history.seen.add((place_of(row), hoard.items_held(stored, own)))
+        history.fold(place_of(row), Visit(carried_along(stored, hoardings, hoarding, listed), int(lengths[row]), 0))  # kind: --kind-by doesn't resume
     while listed is not None and listed < max(hoardings):
-        archive.folded = carried_visits(archive.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
+        history.folded = carried_visits(history.folded, hoardings.get(listed, ""), hoardings.get(listed + 1, hoardings.get(listed, "")))
         listed += 1
-    for place, visit in archive.folded.items():  # the known places: those without a live save, first kept first
-        archive.remember(place, visit)
+    remember(archive, history.folded)
     return archive
+
+
+def remember(archive, folded):
+    """The places in folded ({place: visit}, first kept first) without a live save, known as pruned history
+    (History.remember); their rooms join the room order if new."""
+    for place, visit in folded.items():
+        if not any(archive.active[i] for i in archive.index.get(place, [])):
+            archive.history.remember(place, visit)
+            archive.rooms.remembered(place)
 
 
 def reoffer(archive, live, offer, parent_of, history_of, room_order, activity, record_rows):
@@ -312,10 +321,10 @@ def reoffer(archive, live, offer, parent_of, history_of, room_order, activity, r
         new_index[key] = len(archive.places) - 1
         archive.parents[-1] = new_index.get(parent_of(key), -1)
         archive.attention.times_chosen[-1], archive.attention.children[-1] = history_of(key)
-    archive.room_order = room_order | {room: found for room, found in archive.room_order.items() if room not in room_order}
-    archive.activity = max(archive.activity, activity)
-    archive.record_rows = record_rows
-    archive.count_measures()
+    rooms = archive.rooms
+    rooms.order = room_order | {room: found for room, found in rooms.order.items() if room not in room_order}
+    rooms.activity = max(rooms.activity, activity)
+    archive.records.recount(record_rows)
 
 
 def offer_saved(archive, connection, s, place, path, hoardings, settings, emulator):
@@ -327,11 +336,8 @@ def offer_saved(archive, connection, s, place, path, hoardings, settings, emulat
     held = held_under(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoard.entries(hoardings.get(s["hoarding"], current)),
                       hoard.entries(current), lambda: GAME.holds(emulator.memory(state()), dataclasses.replace(settings, keep_more=current)))
     look = s["look"] if s["look"] is not None else sprite_look(emulator.view(state()))  # the start save has none
-    # Folded as a rebuild folds it: its stored supplies carried list by list from its own to the latest.
-    folded_as = Visit(carried_along(hoard.stored_supplies(s["supplies"], hoardings.get(s["hoarding"], current)), hoardings, s["hoarding"]),
-                      UNKNOWN_PATH_LENGTH if path is None else archive.routes.length[path], 0)
     if archive.offer(place, None, held, path=path, position=None if s["x"] is None else (s["x"], s["y"]), style=s["style"],
-                     stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"]), folded_as=folded_as):
+                     stored=(run, row), look=look, supersede=False, row=row, respawned=bool(s["respawned"])):
         return True
     archive.retired_rows.append(row)
     return False
@@ -347,12 +353,12 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
     tally = facts.tally(connection, old.run) or old.tally
     # Rooms holding a map place keep their order. One holding only records has no place in it (a rebuild adds those
     # last, as remembered).
-    mapped = {room_of(place) for place in old.folded if not is_record(place)}
-    room_order, activity = {room: found for room, found in old.room_order.items() if room in mapped}, old.activity
+    mapped = {room_of(place) for place in old.history.folded if not is_record(place)}
+    room_order, activity = {room: found for room, found in old.rooms.order.items() if room in mapped}, old.rooms.activity
     candidates = [i for i in range(len(old.places)) if old.active[i] and old.states.live(i)]
     rows = [old.rows[i] for i in candidates]
     kept = trimmed([old.places[i] for i in candidates],
-                   [old.attention.times_chosen[i] for i in candidates], [old.attention.children[i] for i in candidates], old.record_rows, keep_saves)
+                   [old.attention.times_chosen[i] for i in candidates], [old.attention.children[i] for i in candidates], old.records.record_rows, keep_saves)
     live = [i for k, i in enumerate(candidates) if k in kept]
     archive = Archive(states=Store(connection), run=old.run, next_row=old.next_row)
     archive.hoarded = old.hoarded
@@ -371,10 +377,9 @@ def compacted(old, connection, settings, emulator, keep_saves=KEEP_SAVES):
             return True
         archive.retired_rows.append(old.rows[i])
         return False
-    reoffer(archive, live, offer, lambda i: old.parents[i], lambda i: (old.attention.times_chosen[i], old.attention.children[i]), room_order, activity, old.record_rows)
-    archive.folded, archive.seen, archive.in_play = old.folded, old.seen, old.in_play
-    for place, visit in old.folded.items():  # first kept first, as the rebuild's rows come
-        archive.remember(place, visit)
+    reoffer(archive, live, offer, lambda i: old.parents[i], lambda i: (old.attention.times_chosen[i], old.attention.children[i]), room_order, activity, old.records.record_rows)
+    archive.history.folded, archive.history.seen, archive.in_play = old.history.folded, old.history.seen, old.in_play
+    remember(archive, old.history.folded)  # first kept first, as the rebuild's rows come
     return archive
 
 
@@ -518,7 +523,8 @@ def adopt_hoarded(archive, keep_more, settings, emulator):
     for i in range(len(archive.places)):
         if archive.active[i] and archive.states.live(i):
             archive.supplies[i] = hoard.shared(recompute(i))
-    archive.known, archive.folded = (carried_visits(visits, archive_list, keep_more) for visits in (archive.known, archive.folded))
+    history = archive.history
+    history.known, history.folded = (carried_visits(visits, archive_list, keep_more) for visits in (history.known, history.folded))
     return settings
 
 
@@ -607,7 +613,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
     if changed:
         settings = adopt_hoarded(archive, keep_more, settings, emulator)
         live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
-        archive.updates = [(archive.places[i], archive.visit(i)) for i in live]
+        archive.worker_log.updates = [(archive.places[i], archive.visit(i)) for i in live]
         explorers.relearned(keep_more)
     return settings, {"relearned": keep_more, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}
 
@@ -748,7 +754,7 @@ def explore_chunk(explorer, args, run_dir):
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -761,7 +767,7 @@ def explore_chunk(explorer, args, run_dir):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "item sets": len({items for _, items in archive.seen}), "item bytes": hoard.items_listed(archive.hoarded),
+                "item sets": len({items for _, items in archive.history.seen}), "item bytes": hoard.items_listed(archive.hoarded),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
@@ -827,7 +833,7 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for (place, _), outcome in zip(segment.found, outcomes) if outcome == "new"]
-                finds = archive.finds(new_places)
+                finds = archive.records.finds(new_places)
                 found = found_something(archive, finds, kept_indices)
                 archive.attention.found[archive.attention.heir(segment.start)] += found
                 learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,

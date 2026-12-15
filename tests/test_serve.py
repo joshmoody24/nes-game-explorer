@@ -25,9 +25,9 @@ def compare(explorer, connection):
         archive.raw = [archive.state(i) for i in range(len(archive.places))]
     same_rows(served.rows, rebuilt.rows)
     same_saves(served, rebuilt, list(served.rows))
-    assert list(served.room_order) == list(rebuilt.room_order)
-    assert served.known == rebuilt.known and served.folded == rebuilt.folded
-    assert served.record_rows == rebuilt.record_rows
+    assert list(served.rooms.order) == list(rebuilt.rooms.order)
+    assert served.history.known == rebuilt.history.known and served.history.folded == rebuilt.history.folded
+    assert served.records.record_rows == rebuilt.records.record_rows
     assert served.in_play == rebuilt.in_play == explorer.archive.in_play is not None  # bytes outside pickups: never probed again
     assert served.hoarded == rebuilt.hoarded and served.anchors == rebuilt.anchors
     assert served.tally["steps"] == rebuilt.tally["steps"]

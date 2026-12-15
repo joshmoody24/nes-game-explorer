@@ -158,19 +158,20 @@ def compare(explorer, connection, visits):
     assert list(served.active) == list(rebuilt.active)
     for archive in (explorer.archive, served, rebuilt):
         assert counts_its_active_saves(archive)
-    assert served.record_rows == rebuilt.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
-    measure_counts = lambda a: {m: a.records_per_measure[n] for m, n in a.measure_ids.items()}
+    assert served.records.record_rows == rebuilt.records.record_rows and sorted(served.retired_rows) == sorted(rebuilt.retired_rows)
+    measure_counts = lambda a: {m: a.records.records_per_measure[n] for m, n in a.records.measure_ids.items()}
     assert measure_counts(explorer.archive) == measure_counts(served) == measure_counts(rebuilt)
     assert served.hoarded == rebuilt.hoarded and served.in_play == rebuilt.in_play == explorer.archive.in_play
-    assert set(served.known) == set(rebuilt.known) and set(served.folded) == set(rebuilt.folded) and served.seen == rebuilt.seen
-    mapped = {room_of(place) for place in served.folded if not is_record(place)}
-    assert [room for room in served.room_order if room in mapped] == [room for room in rebuilt.room_order if room in mapped]
+    old, new = served.history, rebuilt.history
+    assert set(old.known) == set(new.known) and set(old.folded) == set(new.folded) and old.seen == new.seen
+    mapped = {room_of(place) for place in old.folded if not is_record(place)}
+    assert [room for room in served.rooms.order if room in mapped] == [room for room in rebuilt.rooms.order if room in mapped]
     if visits:
-        differing = {place for place in served.folded if served.folded[place] != rebuilt.folded[place] or served.known.get(place) != rebuilt.known.get(place)}
+        differing = {place for place in old.folded if old.folded[place] != new.folded[place] or old.known.get(place) != new.known.get(place)}
         assert differing <= fold_order_matters(connection), f"visits differ at places under one hoard list: {differing - fold_order_matters(connection)}"
         if differing:
             pytest.xfail(VISITS_BY_FOLD_ORDER)
-        if list(served.room_order) != list(rebuilt.room_order):  # only by rooms holding no map place: those are held to one order above
+        if list(served.rooms.order) != list(rebuilt.rooms.order):  # only by rooms holding no map place: those are held to one order above
             pytest.xfail(RECORD_ROOMS_BY_MEMORY)
     return served
 

@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 import hoard
-from keep import Visit, kept
+from keep import Visit, Watcher, kept
 
 ROOT = Path("/dev/shm")
 
@@ -73,6 +73,16 @@ def remove_orphans(prefix):
         pid = folder.name[len(prefix) + 1:].split("-")[0]
         if pid.isdigit() and not Path(f"/proc/{pid}").exists():
             remove(folder)
+
+
+class WorkerLog(Watcher):
+    """The append-only (place, Visit) log of kept saves that workers sync from (write)."""
+
+    def __init__(self):
+        self.updates = []
+
+    def kept(self, save):
+        self.updates.append((save.place, save.visit))
 
 
 class Known:

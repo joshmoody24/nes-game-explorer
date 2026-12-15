@@ -76,8 +76,8 @@ def test_a_chunk_is_rebuilt_exactly(chain):
     assert connection.execute("SELECT count(*) FROM tries WHERE frames_at_end IS NULL").fetchone()[0] > 0  # unfinished
     same_rows(live_rows(rebuilt), live_rows(ended))
     same_saves(ended, rebuilt, live_rows(ended))
-    assert list(rebuilt.room_order) == list(ended.room_order)
-    assert set(rebuilt.known) == set(ended.known)
+    assert list(rebuilt.rooms.order) == list(ended.rooms.order)
+    assert set(rebuilt.history.known) == set(ended.history.known)
     assert rebuilt.hoarded == ended.hoarded and rebuilt.anchors == ended.anchors
     assert rebuilt.tally["steps"] == ended.tally["steps"] and np.array_equal(rebuilt.tally["up"], ended.tally["up"])
 

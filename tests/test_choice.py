@@ -35,11 +35,11 @@ def test_map_places_and_a_clearly_moving_measures_records_are_finds():
     for k, place in enumerate(stuck):
         archive.offer(place, b"state", (k, 49 - k))  # supplies none of the others beats: all kept
     assert len(archive.index[stuck[0]]) == 50
-    assert archive.finds([B, C]) == 2
-    assert archive.finds([boss[-1]]) == 1
-    assert archive.finds([stuck[0]]) == 0
-    assert archive.finds([noise[0], B]) == 1
-    assert archive.records_per_measure[archive.measure_ids[(("room", 0, 0), 1573)]] == 1
+    assert archive.records.finds([B, C]) == 2
+    assert archive.records.finds([boss[-1]]) == 1
+    assert archive.records.finds([stuck[0]]) == 0
+    assert archive.records.finds([noise[0], B]) == 1
+    assert archive.records.records_per_measure[archive.records.measure_ids[(("room", 0, 0), 1573)]] == 1
 
 
 def test_ucb_only_tries_that_found_nothing_pull_a_save_down_and_a_little_tried_save_stays_hopeful():

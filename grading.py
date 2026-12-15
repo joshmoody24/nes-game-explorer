@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 
 import game
-from places import room_of
+from keep import Watcher
+from places import is_record, room_of
 
 GAME = game.current()
 
@@ -36,6 +37,28 @@ def ladder(rungs):
     frames = {int(k): v for k, v in rungs.items()}
     return {"rungs": len(above), "highest": above[-1] + 1 if above else 0, "gapless": top,
             "frames at each rung": {k: frames[k] for k in above}}
+
+
+class Rooms(Watcher):
+    """Rooms in order of their latest new map place (oldest activity first): a new room joins the end, and so does an old
+    room with a new map place. Its own record because a better visit replacing a save is a new save: inferred from
+    saves, every old room came to look new."""
+
+    def __init__(self):
+        self.order = {}  # room -> number of the latest find there (see activity)
+        self.activity = 0  # new map places so far
+
+    def kept(self, save):
+        # Records don't count: with generic places they come every few steps everywhere. A better visit to a known
+        # place isn't new.
+        if save.replaces < 0 and not is_record(save.place):
+            self.activity += 1
+            self.order.pop(room_of(save.place), None)
+            self.order[room_of(save.place)] = self.activity
+
+    def remembered(self, place):
+        """A place known from pruned history (History.remember): its room joins the end, if new."""
+        self.order.setdefault(room_of(place), len(self.order))
 
 
 class Grader:
@@ -82,7 +105,7 @@ def save_furthest(run_dir, archive, emulator):
     rooms with the latest finds (where the frontier is). Also the rooms live saves hold, so a stall shows where it is.
     Small files, since loading a big checkpoint starved readers. Returns how far it got, or None with no candidates.
     """
-    frontier = set(list(archive.room_order)[-FRONTIER_ROOMS:])
+    frontier = set(list(archive.rooms.order)[-FRONTIER_ROOMS:])
     live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]

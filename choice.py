@@ -55,8 +55,8 @@ class Choice:
         weights = (self.optimistic_chance(rows) if self.ucb else 1 / (1 + times_chosen) ** GAME.choice_power) * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
-        records_set = np.append(np.array(archive.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-        weights = weights * records_set[archive.measure_of.view()[rows]] ** GAME.measure_momentum
+        records_set = np.append(np.array(archive.records.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
+        weights = weights * records_set[archive.records.measure_of.view()[rows]] ** GAME.measure_momentum
         counts = np.append(np.array(archive.looks.counts, float), 1.0)  # index -1 (no look): weight 1
         weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None and not self.ucb:
