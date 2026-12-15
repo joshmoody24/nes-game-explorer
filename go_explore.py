@@ -232,6 +232,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
+    parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -496,6 +497,7 @@ def explore_chunk(explorer, args, run_dir):
     pin_ucb(connection, run, args.ucb)
     learned_value = archive.learned_value
     learned_value.shuffled = args.value_shuffled
+    learned_value.more_is_better = hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset()
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
     if learned_value.model is not None or args.ucb:  # every live save is scored, not given the median (after a load, all of them)
@@ -627,6 +629,7 @@ def explore_chunk(explorer, args, run_dir):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=args.refill_prior)
                 journal.hoarding(archive.hoarded, frames, added)
+                learned_value.more_is_better = hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset()
                 learned_at = frames
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

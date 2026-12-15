@@ -84,6 +84,12 @@ def _spendable_entries(keep_more):
     return tuple(k for k, e in enumerate(entries(keep_more)) if "&" not in e)
 
 
+def more_is_better(keep_more):
+    """The memory bytes a hoard list says are better higher: its spendables and counters (tanks, capacity), not its
+    item bits (one beam can replace another)."""
+    return frozenset(byte(e) for e in entries(keep_more) if mask(e) == COUNTER)
+
+
 def holdings_group(held, keep_more):
     """Which saves hold alike enough to compete on worth alone: the same items, and some (or none) of each spendable."""
     return items_held(held, keep_more), tuple(bool(held[k]) for k in _spendable_entries(keep_more))

@@ -70,6 +70,7 @@ class Value:
         self.fitting = None
         self.tries_seen = 0
         self.first_fit_after = 0  # tries seen before the first fit (a loaded value: MEMORY)
+        self.more_is_better = frozenset()  # memory bytes the value may not fall as they rise (--monotone-prior)
 
     def to_bytes(self):
         """The model and what reads saves for it, or None before the first fit."""
@@ -142,7 +143,7 @@ class Value:
             with self.lock:
                 held = slots_of(training)
                 np.add.at(self.holds, held, 1)
-            self.fitting = threading.Thread(target=self._fit_logged, args=(training, held, self.data, self.model), daemon=True)
+            self.fitting = threading.Thread(target=self._fit_logged, args=(training, held, self.data, self.model, self.more_is_better), daemon=True)
             self.fitting.start()
 
     def scale(self, rows):
@@ -220,10 +221,10 @@ class Value:
         self.key = np.append(self.key, np.zeros(grown - used))
         self.free.extend(range(grown - 1, used - 1, -1))
 
-    def _fit_logged(self, training, held, data, previous):
+    def _fit_logged(self, training, held, data, previous, more_is_better):
         """data: the slots' memory when the fit began; the slots it reads are held, so no new save overwrites them."""
         try:
-            self._fit(training, data, previous)
+            self._fit(training, data, previous, more_is_better)
         except Exception:
             self.log(f"value fit failed, learning goes on from the last model:\n{traceback.format_exc()}")
         finally:
@@ -231,7 +232,7 @@ class Value:
                 self._release(held)
             self.fitting = None
 
-    def _fit(self, tries, data, previous):
+    def _fit(self, tries, data, previous, more_is_better=frozenset()):
         started = time.perf_counter()
         width = data.shape[1]
         kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots in tries])
@@ -245,7 +246,8 @@ class Value:
             self.last_fit = f"fit skipped: none of {len(tries)} tries found anything or kept a save worth anything"
             return
         starts = np.array([start for start, *_ in tries], np.int64)
-        booster = xgboost.train(PARAMS, xgboost.QuantileDMatrix(Batches(data, starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
+        booster = xgboost.train(fit_params(self.columns[:width], more_is_better),
+                                xgboost.QuantileDMatrix(Batches(data, starts, targets), max_bin=PARAMS["max_bin"]), ROUNDS)
         values = predict(booster, data, starts, width)
         mean = max(float(values.mean()), 1e-6)
         assert np.isfinite(values).all(), f"fit {self.fits + 1} predicted non-finite values; keeping the last model"
@@ -271,6 +273,15 @@ def target(found, onward, chance):
     """What a try was worth: what it found plus what the saves it kept are worth onward (discounted), or as a chance,
     the chance that it or they find something."""
     return 1 - (1 - found) * (1 - min(onward, 1.0)) if chance else found + onward
+
+
+def fit_params(columns, more_is_better):
+    """PARAMS, and when some of the columns' memory bytes are more_is_better, a prior the trees must keep: the value never
+    falls as one of those rises (Josh, Dec 15: missiles counted for little until the red door first paid for them)."""
+    if not more_is_better:
+        return PARAMS
+    rises = [int(int(b) in more_is_better) for b in columns]
+    return PARAMS | ({"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"} if any(rises) else {})
 
 
 def predict(booster, data, slots, width):
