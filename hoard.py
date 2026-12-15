@@ -251,8 +251,8 @@ def why_not_listed(tally, byte):
             "rooms": rooms, "gained": bool(gained[byte]), "spent": bool(spent[byte]), "moved with": twins}
 
 
-# A resource is topped up in small steps in most rooms where saves hold it (energy 0.74, missiles 0.84 late in C1, but
-# missiles 0.32 an hour into R1); junk that passes the other tests rarely is (blockers in C1: at most 0.16; FINDINGS Dec 15).
+# A resource is topped up in small steps in most rooms where saves hold it (late in R3/R4: energy, missiles 0.74-0.87;
+# every other spent byte at most 0.14, so any share from 0.2 to 0.5 lists the same; missiles were 0.32 an hour into R1).
 REFILLED_SHARE = 0.2
 
 
@@ -274,6 +274,8 @@ def kinds(tally, refill=False):
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= profile.spent_ratio * up) & (up >= 1) & (small >= profile.small_share)
     if refill:
-        refilled = np.sum(list(tally.get("refilled", {}).values()), axis=0) if tally.get("refilled") else np.zeros(len(up))
-        spent &= refilled >= REFILLED_SHARE * rooms
+        refilled = tally.get("refilled", {})
+        held_and_refilled = (np.sum([refilled[r] & m for r, m in tally["away"].items() if r in refilled], axis=0)
+                             if refilled else np.zeros(len(up)))
+        spent &= held_and_refilled >= REFILLED_SHARE * rooms  # counted only in rooms where it's held: a share, never > 1
     return rate, gained, spent

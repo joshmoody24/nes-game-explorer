@@ -76,3 +76,23 @@ def test_value_trim_leaves_saves_the_value_has_not_scored():
         archive.offer(spot, b"", held)
     assert value_trim(archive, Worth({0: 0.1}), 1) == 1
     assert [bool(a) for a in archive.active.view()] == [False, True, True]
+
+
+def test_the_refilled_share_counts_only_rooms_where_the_byte_is_held():
+    tally = hoard.new_tally(np.full(4, 50, np.uint8))
+    base = np.full(4, 50, np.uint8)
+    for room in range(300):
+        hoard.count(tally, base, base, ("room", room, 0))
+    low, refill = base.copy(), base.copy()
+    low[1], refill[1] = 40, 45  # held away from 50 in rooms 0-9 only; topped up (40 -> 45) in rooms 0-9 and 50 -> 51 elsewhere
+    for room in range(10):
+        for _ in range(3):
+            hoard.count(tally, base, low, ("room", room, 0))
+        hoard.count(tally, low, refill, ("room", room, 0))
+    up = base.copy()
+    up[1] = 51
+    for room in range(10, 40):
+        hoard.count(tally, base, up, ("room", room, 0))
+    held = np.sum(list(tally["away"].values()), axis=0)[1]
+    both = np.sum([tally["refilled"][r] & m for r, m in tally["away"].items() if r in tally["refilled"]], axis=0)[1]
+    assert both <= held
