@@ -10,7 +10,7 @@ from pathlib import Path
 from emulator import Emulator
 from explorers import ROM
 from states import unpack
-from metroid import PLAYING
+import game
 
 SCREEN = (256, 240)
 LAYOUT = 2  # tiles.json's layout: 2 since saves.x, saves.y are read as the camera (1 took them for the player)
@@ -81,7 +81,7 @@ class Pictures:
                     SELECT *, ROW_NUMBER() OVER (PARTITION BY sx, sy ORDER BY abs(x - sx * {w}) + abs(y - sy * {h})) AS rank
                     FROM (SELECT s.row, s.x, s.y, {square_x} AS sx, {square_y} AS sy
                           FROM saves s JOIN labels l ON l.run = s.run AND l.row = s.row JOIN states t ON t.run = s.run AND t.row = s.row
-                          WHERE s.run = ? AND s.row > ? AND l.game_mode = {PLAYING} AND s.x IS NOT NULL))
+                          WHERE s.run = ? AND s.row > ? AND l.game_mode = {game.current().playing_mode} AND s.x IS NOT NULL))
                 WHERE rank = 1""", (run, seen)).fetchall()
             drawn = {tuple(t["square"]) for t in tiles}
             folder = index.parent / "tiles"

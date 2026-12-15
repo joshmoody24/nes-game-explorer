@@ -6,7 +6,7 @@ Read-only: don't edit files, run explorations or anything CPU-heavy, or touch ot
 specific; generic advice is useless.
 
 Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, the scoring code (`compare.py`,
-`bench.py`, `checks/milestones.py`), and the experiment scripts in `/home/josh/.claude/jobs/f912d5ce/tmp/` (and
+`metroid/bench.py`, `checks/milestones.py`), and the experiment scripts in `/home/josh/.claude/jobs/f912d5ce/tmp/` (and
 `sd/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
 
 Report (under ~800 words, ranked by impact):

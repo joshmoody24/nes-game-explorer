@@ -1,5 +1,5 @@
 """
-Grading: how far a run got by Metroid's own measures (its map, items, bosses), never shown to the explorer. It reads
+Grading: how far a run got by the game's own measures (GameProfile's grading pieces), never shown to the explorer. It reads
 the facts and the archive after a chunk, except for what a Grader sees of each kept save as the chunk goes: a fork keeps
 no states or labels, so its ladder and new rooms can't be read afterwards, and --stop-when and --stop-new-rooms stop the
 run on what it sees (run control, not search).
@@ -7,13 +7,20 @@ run on what it sees (run control, not search).
 import json
 from pathlib import Path
 
-from bench import WALLS
-from metroid import PLAYING, progress_key, room
+import game
 from places import room_of
+
+GAME = game.current()
 
 FRONTIER_ROOMS = 10  # rooms with the latest finds the furthest save is picked from
 FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
 LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole Metroid screen (15 rungs) mustn't score as a climb
+
+
+def room(memory):
+    """The room (area, map y, map x) a save stands in, by its labels; None out of play."""
+    area, map_y, map_x, _, mode = GAME.labels(memory)
+    return (area, map_y, map_x) if mode == GAME.playing_mode else None
 
 
 def ladder(rungs):
@@ -50,7 +57,7 @@ class Grader:
             self.rooms.add(here)
         if self.ladder_top is not None and position is not None and position[1] < self.ladder_top:
             self.rungs.setdefault((self.ladder_top - position[1]) // self.ladder_px, frames)
-        if self.stop_when and WALLS[self.stop_when][1](memory):
+        if self.stop_when and GAME.walls[self.stop_when][1](memory):
             return f"--stop-when {self.stop_when} passed"
         if self.stop_new_rooms and self.through_at is None and len(self.rooms - self.known_rooms) >= self.stop_new_rooms:
             self.through_at = frames
@@ -66,12 +73,12 @@ def rooms(connection, run, live_only=False):
     """Every room (area, map y, map x) a save of run stood in in play, by its labels; live_only: saves holding a state."""
     live = " AND row IN (SELECT row FROM states WHERE run = ?)" if live_only else ""
     return sorted(set(connection.execute(f"SELECT area, map_y, map_x FROM labels WHERE run = ? AND game_mode = ?{live}",
-                                         (run, PLAYING, run) if live_only else (run, PLAYING)).fetchall()))
+                                         (run, GAME.playing_mode, run) if live_only else (run, GAME.playing_mode)).fetchall()))
 
 
 def save_furthest(run_dir, archive, emulator):
     """
-    The save furthest along by progress_key, for run_progress.py's line and best-so-far video: candidates from the
+    The save furthest along by GAME.progress, for run_progress.py's line and best-so-far video: candidates from the
     rooms with the latest finds (where the frontier is). Also the rooms live saves hold, so a stall shows where it is.
     Small files, since loading a big checkpoint starved readers. Returns how far it got, or None with no candidates.
     """
@@ -79,11 +86,10 @@ def save_furthest(run_dir, archive, emulator):
     live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
-    scored = [(progress_key(emulator.memory(archive.state(i))), i) for i in candidates]
+    scored = [(GAME.progress(emulator.memory(archive.state(i))), i) for i in candidates]
     if not scored:
         return None
-    key, index = max(scored)
-    furthest = dict(zip(("bosses", "items", "energy tanks", "missile capacity"), key))
+    furthest, index = max(scored, key=lambda s: (tuple(s[0].values()), s[1]))
     steps = bytes(archive.routes.buttons(archive.paths[index]))
     held = {}
     for i in live:

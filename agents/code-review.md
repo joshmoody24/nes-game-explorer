@@ -10,7 +10,7 @@ Look for, most important first:
 1. Bugs: wrong results, hidden coupling (e.g. place tuple layouts parsed in several files), resume/checkpoint
    mismatches, determinism breaks (unstable sorts, set/dict order, machine-dependent floats), frame/step accounting,
    main/worker races, options silently ignored, caches that grow without bound.
-2. Quality: duplication, dead code, misleading names/comments, Metroid knowledge outside `metroid.py` and hand
+2. Quality: duplication, dead code, misleading names/comments, Metroid knowledge outside `metroid/` and hand
    places, unexplained magic numbers.
 
 Report a ranked list: file:line, what's wrong, a concrete failure scenario, confidence (confirmed / likely /

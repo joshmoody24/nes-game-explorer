@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 import facts
-from metroid import at, energy_of
+from metroid.memory import at, energy_of
 
 TANKS = 0x6877
 

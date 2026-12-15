@@ -1,8 +1,8 @@
 """
 Race at Kraid: one go_explore run resumed from exported saves (an "oracle" run, as checks.oracle_red_door exports),
 for <frames> or 9 minutes. Reports (grading bytes, reported only):
-- from the per-try log (runs/<run folder>/watch.jsonl, metroid.watch's values over each try, written by go_explore): the
-  lowest real Kraid HP (metroid.kraid_hp, only in his room) any try saw by each frame count, the final lowest, the frames
+- from the per-try log (runs/<run folder>/watch.jsonl, metroid.grading.watch's values over each try, written by go_explore): the
+  lowest real Kraid HP (metroid.memory.kraid_hp, only in his room) any try saw by each frame count, the final lowest, the frames
   reached and the first kill (Kraid dead at the end of a try that began with him alive). Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
   an unspent save at the same place and its state is deleted.
 - from the kept saves: the lowest HP and any kill among them, missiles and energy at the first save inside Kraid's room,
@@ -14,7 +14,6 @@ Environment: KRAID_WORKERS (default 22), KRAID_MINUTES (default 9).
 """
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -25,7 +24,7 @@ import facts
 import hoard
 import states
 import workers
-from metroid import GAME_MODE, KRAID_ROOM, energy_of, kraid_hp, kraid_dead
+from metroid.memory import GAME_MODE, KRAID_ROOM, kraid_hp, kraid_dead
 from checks.kraid_lib import log_folders, route_from_seed, strength
 from run import go_explore_command
 

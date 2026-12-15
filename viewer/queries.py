@@ -5,8 +5,8 @@ import json
 
 import numpy as np
 
+import game
 from nes import BLOCK
-from metroid import GAME_OVER
 
 CELL = 16
 TIMELINE_BUCKETS = 500
@@ -141,7 +141,7 @@ def summary(connection, run):
     rows = int(row.max()) + 1 if len(row) else 0
     retired, dead = np.zeros(rows, bool), np.zeros(rows, bool)
     for flags, sql in ((retired, f"SELECT row FROM retirements WHERE run IN ({marks})"),
-                       (dead, f"SELECT row FROM labels WHERE run IN ({marks}) AND game_mode = {GAME_OVER}")):
+                       (dead, f"SELECT row FROM labels WHERE run IN ({marks}) AND game_mode = {game.current().game_over_mode}")):
         found = column(connection, sql, runs)
         flags[found[found < rows]] = True
 

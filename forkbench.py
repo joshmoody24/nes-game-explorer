@@ -36,7 +36,7 @@ import facts
 import grading
 
 RUNS = Path("runs")
-LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (Metroid's tiles)
+LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (an NES metatile)
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
 
@@ -60,7 +60,6 @@ def rung(name, source, save, step, flags, also_known=()):
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
     from explorers import ROM
-    from metroid import room
     connection = facts.connect()
     source_run = facts.run_named(connection, source)
     path = facts.buttons(connection, source_run, save)[:step]
@@ -70,7 +69,7 @@ def rung(name, source, save, step, flags, also_known=()):
     rooms = set()  # every room the route saw on the way, counted per step as a fork's own count is
     for action in path:
         emulator.run(buttons[action], FRAMES_PER_STEP)
-        if (here := room(emulator.memory())) is not None:
+        if (here := grading.room(emulator.memory())) is not None:
             rooms.add(here)
     rooms |= set(also_known)
     bench = RUNS / "bench" / name

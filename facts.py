@@ -24,7 +24,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
 tries         one per try, numbered in the order chosen. frames_at_end and new_places are NULL for a try the run
               ended before it finished (it was still chosen: times chosen counts it).
 retirements   a save beaten at its place, superseded as a record, or pruned at a resume: no longer explored from.
-labels        a grading lens from the game's RAM (metroid.py), for the viewer; never read by the explorer.
+labels        a grading lens from the game's RAM (GameProfile.labels), for the viewer; never read by the explorer.
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
 hoardings     each list of hoarded bytes the run used (GAME.holds), from when.
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.

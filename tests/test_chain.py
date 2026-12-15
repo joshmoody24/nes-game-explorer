@@ -153,7 +153,7 @@ def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, c
 
 def test_real_kraid_hp_skips_the_fake_kraid():
     """Grading only. A type-0C enemy at y=104 with 16 HP is a fake Kraid; the real one has 96 HP, lower on screen."""
-    from metroid import kraid_hp
+    from metroid.memory import kraid_hp
     memory = np.zeros(0x500, np.uint8)
     memory[0x74], memory[0x4F], memory[0x50] = 0x12, 29, 8  # Kraid's room
     memory[0x400], memory[0x408], memory[0x40B] = 104, 0x0C, 16  # slot 0: the fake
@@ -166,7 +166,8 @@ def test_real_kraid_hp_skips_the_fake_kraid():
 
 def test_a_try_watches_kraids_lowest_hp_and_his_death_in_his_room():
     from explorers import watching
-    from metroid import KRAID_STATUE, at, watch
+    from metroid.grading import watch
+    from metroid.memory import KRAID_STATUE, at
     memory = np.zeros(0x2000, np.uint8)
     assert watch(memory) == {}  # outside his room
     memory[0x74], memory[0x4F], memory[0x50] = 0x12, 29, 8

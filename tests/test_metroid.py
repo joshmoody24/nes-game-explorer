@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from metroid import KRAID_STATUE, RIDLEY_STATUE, at, kraid_dead, progress_key, ridley_dead
+from metroid.grading import progress
+from metroid.memory import KRAID_STATUE, RIDLEY_STATUE, at, kraid_dead, ridley_dead
 
 
 def memory_with(**statues):
@@ -17,7 +18,7 @@ def memory_with(**statues):
 def test_a_boss_stays_dead_once_his_statue_is_raised(value):
     assert kraid_dead(memory_with(kraid=value)) and not ridley_dead(memory_with(kraid=value))
     assert ridley_dead(memory_with(ridley=value)) and not kraid_dead(memory_with(ridley=value))
-    assert progress_key(memory_with(kraid=value, ridley=value))[0] == 2
+    assert progress(memory_with(kraid=value, ridley=value))["bosses"] == 2
 
 
 def test_no_boss_is_dead_at_the_start():

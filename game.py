@@ -1,8 +1,8 @@
 """
-What the generic explorer needs to know about one game, and every number that was tuned on it: a game module (metroid.py)
+What the generic explorer needs to know about one game, and every number that was tuned on it: a game package (metroid/)
 supplies a GameProfile with the values, each noting what it was tuned on. The explorer modules read the active profile,
-current(), and hold no game knowledge of their own. Pieces that only grade a run (never change what it does) may stay where
-they are; everything here changes what the run does, and is on the list to be learned or removed.
+current(), and hold no game knowledge of their own. Apart from the grading pieces, everything here changes what the run
+does, and is on the list to be learned or removed.
 """
 import functools
 import importlib
@@ -19,6 +19,12 @@ class GameProfile:
     game_over: Callable  # system RAM -> whether the game is over (a try that reaches it died)
     watch: Callable  # memory -> {name: number}: values graders follow over each try (go_explore's watch.jsonl); never steers
     labels: Callable  # memory -> (area, map y, map x, energy, game mode): a save's labels row, for graders and the viewer
+
+    # Grading: how far a run got by the game's own measures; never steers
+    playing_mode: int  # the labels' game mode during play: a save in play stands in the room (area, map y, map x)
+    game_over_mode: int  # the labels' game mode once the game is over
+    progress: Callable  # memory -> {measure: count}: how far along a save is, compared in this order (higher is further)
+    walls: dict  # {name: (start state file, memory -> whether a save got past)}: the hard spots go_explore --stop-when names
 
     # How this game describes a save; NES defaults in nes.py
     place: Callable  # (position, scroll, memory, settings) -> where a save is: saves at one place compete (keep.beats)

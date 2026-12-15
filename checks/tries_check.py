@@ -12,11 +12,11 @@ from multiprocessing import get_context
 
 import numpy as np
 
-from metroid import map_place
+from metroid.memory import map_place
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
-from metroid import GAME_MODE, GAME_OVER, energy_of
+from metroid.memory import GAME_MODE, GAME_OVER, energy_of
 
 STEPS = int(os.environ.get("STEPS", 100))
 STYLES = {"normal holds (keep 0.9)": (0.9, 0.0, 0.0), "long holds (keep 0.90-0.99)": (0.99, 0.09, 0.0),

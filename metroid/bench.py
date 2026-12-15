@@ -1,7 +1,7 @@
 """
 The walls: hard spots of the winning route, each a start save and a success test (go_explore --stop-when).
 """
-from metroid import CURRENT_MISSILES, MAP_X, MAP_Y, at, kraid_dead, ridley_dead
+from metroid.memory import CURRENT_MISSILES, MAP_X, MAP_Y, at, kraid_dead, ridley_dead
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))

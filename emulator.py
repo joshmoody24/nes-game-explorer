@@ -74,7 +74,7 @@ class Emulator:
     the same process would share it.
     """
 
-    def __init__(self, core_path, rom_path, scratch_dir="/tmp/metroid-explorer", shim_path=None):
+    def __init__(self, core_path, rom_path, scratch_dir="/tmp/nes-explorer", shim_path=None):
         os.makedirs(scratch_dir, exist_ok=True)
         self._scratch_dir = ctypes.c_char_p(scratch_dir.encode())
         self._buttons = 0

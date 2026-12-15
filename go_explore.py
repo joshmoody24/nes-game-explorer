@@ -1,5 +1,5 @@
 """
-Go-Explore on Metroid: keep an archive with one save state per distinct place, repeatedly restore a
+Go-Explore on an NES game (game.py): keep an archive with one save state per distinct place, repeatedly restore a
 rarely-chosen one and press random buttons from there, and add any new places found.
 Places are generic: the player's position in the world, tracked from the scroll hardware (see explorers.Settings).
 
@@ -707,7 +707,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen (grading.Grader); no checkpoints (a throwaway fork, forkbench.py)")
-    parser.add_argument("--stop-when", help="a bench.py wall name: stop as soon as a new save passes that wall's success test")
+    parser.add_argument("--stop-when", help="a wall name (GameProfile.walls): stop as soon as a new save passes that wall's success test")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
