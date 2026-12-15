@@ -2,7 +2,7 @@
 A resume replays the run's facts through the same Archive the run used (replay.py): whatever happened to a run, the
 archive replayed from its facts is the one its explorer holds, save by save and place by place, watchers and all.
 Seeded random sequences of what has broken resumes before: chunks whose finds change the item list (a pickup; a byte
-seen changing outside one) and the hoard list, saves of several kinds (--kind-by), records that supersede older ones,
+seen changing outside one) and the hoard list, saves of several kinds (GameProfile.kind), records that supersede older ones,
 kills mid-chunk and restarts, under a budget of states small enough to prune, with and without --ucb.
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.

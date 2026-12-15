@@ -1,29 +1,10 @@
-"""--kind-by look: saves holding the same at a place are copies only when they show the same sprite look (GAME.kind)."""
-import numpy as np
-
-from explorers import Settings, keep_unless_beaten
+"""Kinds (GameProfile.kind): saves holding the same at a place compete (the shortest path wins) only within one kind."""
+from explorers import keep_unless_beaten
 from archive import Archive
 from keep import Visit, beats
-from nes import SPRITE_PAGE, kind
 from states import Store
 
 A = ("scroll", 3, 4, 50, 60)
-
-
-def screen(*tiles):
-    memory = np.zeros(0x800, np.uint8)
-    oam = np.full((64, 4), 0xEF, np.uint8)  # every sprite parked off screen
-    for k, tile in enumerate(tiles):
-        oam[k] = (100, tile, 0, 8 * k)
-    memory[SPRITE_PAGE] = oam.ravel()
-    return memory
-
-
-def test_a_dropped_item_on_screen_makes_another_kind_only_by_look():
-    samus, with_drop = screen(1, 2), screen(1, 2, 20, 36)
-    assert kind(samus, Settings()) == kind(with_drop, Settings()) == 0
-    assert kind(samus, Settings(kind_by="look")) != kind(with_drop, Settings(kind_by="look"))
-    assert kind(screen(1, 2), Settings(kind_by="look")) == kind(screen(2, 1, 1), Settings(kind_by="look"))  # a set of tiles
 
 
 def test_holding_the_same_a_shorter_path_beats_only_its_own_kind_and_holding_more_beats_every_kind():
@@ -49,8 +30,3 @@ def test_a_try_keeps_one_visit_per_kind_at_a_place():
     assert keep_unless_beaten(found, {}, A, 2, ("s", 12, (4,), (0, 0)))
     assert not keep_unless_beaten(found, {A: [Visit((4,), 3, 2)]}, A, 2, ("s", 13, (4,), (0, 0)))  # the archive's shorter copy
     assert sorted(found) == [(A, 1), (A, 2)]
-
-
-def test_every_kind_rule_gives_one_kind_to_one_memory():
-    for name in ("", "look", "placebo"):
-        assert kind(screen(1, 2), Settings(kind_by=name)) == kind(screen(1, 2), Settings(kind_by=name))

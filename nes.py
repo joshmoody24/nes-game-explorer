@@ -3,7 +3,6 @@ What is true of any NES game: the picture chip's screen, the sprite page most ga
 a game describes a save (game.GameProfile's place, holds and kind), read from its memory.
 """
 import functools
-import zlib
 
 import numpy as np
 
@@ -74,15 +73,8 @@ def sprite_look(memory):
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
 
 
-KINDS = {
-    "": lambda memory: 0,  # every save holding the same is a copy
-    "look": sprite_look,  # a save with a dropped missile on screen isn't a copy of one without
-    # Placebo: about as many kinds per spot as looks give (FINDINGS, Dec 14), unrelated to what's on screen.
-    "placebo": lambda memory: zlib.crc32(memory.take(np.arange(0x800)).tobytes()) % 8,
-}
-
-
 def kind(memory, settings):
-    """Which saves holding the same at a place are copies of each other, of which keep.beats keeps the shortest path:
-    those of the same kind by settings.kind_by (KINDS)."""
-    return KINDS[settings.kind_by](memory)
+    """Which saves holding the same at a place are copies of each other, of which keep.beats keeps the shortest path: on
+    the NES all of them. Keeping one per sprite look (a dropped missile on screen) didn't help at the red door and cost
+    2-3x the saves (FINDINGS lk1, Dec 14)."""
+    return 0
