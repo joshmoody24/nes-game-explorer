@@ -7103,3 +7103,20 @@ Carried over: count door passes (Dec 14 12:50 #1) still not acted on.
     saves with no special code. Caveat: here every save got 16 labelled tries; in a run the value learns only from
     tries actually run, far sparser. And drop saves must still survive the keep rule (a shorter path to the same
     supplies replaces them).
+- **lk1: keeping one save per sprite look doesn't get the explorer through the red door; it costs 2-3x the saves (Dec 14
+  21:20-23:45; unit /tmp/lk1 MARK.txt, grade.py; code ucb 91c4e0f, all arms --ucb --kit 4217 --kit-tilt 3).**
+  - Arms: U today's keep rule; L --kind-by look (saves holding the same at a place are copies only with the same set of
+    visible sprite tiles); P --kind-by placebo (a hash of system RAM mod 8: about as many extra saves, unrelated to the
+    screen). rd1 starts x seeds, 60M frames, stop at the red door armed.
+  - Stopped early at 8/7/7 forks (Josh wanted speed; the power check said n=12 only shows a ~4x effect).
+  - Arrivals: U 1/8 (914637-1 at 42.7M), L 0/7, P 0/7. No other fork ever kept a corridor save holding 5.
+  - Cost: live saves U 29-39K, L 53-136K, P 92-121K; frames/s U ~76K, L ~51K, P ~47K; memory peak U ~5.5G, L/P ~11.7G.
+  - Offline first (keeplog/keeppairs/poolsim, unit /tmp/uc1): the path rule threw out 97.7% of visits showing a drop,
+    26% only for a shorter path; those thrown-out drop saves picked up 4.1% vs 0.4% for the kept one, and the value
+    would have kept them (3.8%). A random pool of 4-8 kept a drop save in busy spots only 25-54%; one-per-look 100% at
+    4.4x the saves. Real but small: it didn't turn into arrivals.
+  - Grading note: missile drops never show as acquisitions (no freeze), so corridor pickups were read from saves rows'
+    supplies (5+ missiles in row 5, columns 8-10). In ar3 and lk1 that only ever happened in forks that arrived.
+  - Mishap: scp'ing a longer one.sh over the running one made three forks' bash resume mid-line after their run
+    (exit 127, logs clobbered); their facts were intact and hold no corridor save with 5.
+  - Reading: the kind slot (GameProfile.kind) stays as the plug-in seam; --kind-by look is dropped as a candidate.

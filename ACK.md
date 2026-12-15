@@ -260,3 +260,6 @@ move to the bottom with the date.
   more arrivals at the red door; note "rank tilt does carry missiles up the climb" stood, and the running lk1 race still
   uses --kit-tilt 3 in every arm), --value-data (collection done). --value-shuffled stays as a permanent placebo tool.
   If any idea comes back, it starts from the old branches, not from flags.
+- **Dec 14: --kind-by look dropped as a candidate (lk1: 0/7 arrivals vs 1/8, 2-3x the saves, a third slower, 2x the
+  memory).** The kind slot in the game profile stays (default: all alike). The flag stays on reorg until the flag
+  cleanup (step 3) removes it with --ucb's verdict.
