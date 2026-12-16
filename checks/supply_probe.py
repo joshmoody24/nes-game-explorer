@@ -43,7 +43,7 @@ def spend_sites(connection, run, hoard_list):
 def reached(emulator, settings, state, seed):
     segment = explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0,
                       place_of_state(emulator, state, settings), emulator.scroll(state))
-    return {place for (place, _), _ in segment.candidates}, segment.frames
+    return set(segment.candidates), segment.frames  # keys: each new place (with its kind) the try kept a visit at
 
 
 def _site(task):
