@@ -55,7 +55,7 @@ class Worth:
 
 def test_value_trim_keeps_the_few_most_valued_of_each_holdings_group_at_a_place():
     archive = Archive(states=Store(None))
-    archive.hoarded = "263,4217"
+    archive.hoard_list = "263,4217"
     spot, elsewhere = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
     # Armed saves (4217 > 0) at spot hold different energy and junk-free supplies that none beats outright: kept by
     # beats, trimmed by worth. The unarmed one is in another group and the save elsewhere is alone: both stay.
@@ -70,7 +70,7 @@ def test_value_trim_keeps_the_few_most_valued_of_each_holdings_group_at_a_place(
 
 def test_value_trim_leaves_saves_the_value_has_not_scored():
     archive = Archive(states=Store(None))
-    archive.hoarded = "263,4217"
+    archive.hoard_list = "263,4217"
     spot = ("scroll", 1, 1, 10, 10)
     for held in ((10, 5), (40, 3), (30, 4)):
         archive.offer(spot, b"", held)

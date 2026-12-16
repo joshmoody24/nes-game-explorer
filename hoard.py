@@ -1,5 +1,5 @@
 """
-Which memory bytes are worth hoarding (keep_more, see GAME.holds and keep.beats), learned from a tally of every
+Which memory bytes are worth hoarding (hoard_list, see GAME.holds and keep.beats), learned from a tally of every
 save the run has kept: a fact log of how each byte changed from a save's parent to it, and in which rooms saves held
 a byte away from its value at the run's start. The list is a view of the tally, recomputed as the run goes.
 
@@ -19,19 +19,19 @@ import numpy as np
 import game
 
 
-def entries(keep_more):
+def entries(hoard_list):
     """A hoard list's entries ("byte" or "byte:scale")."""
-    return [e for e in keep_more.split(",") if e and e != "none"]
+    return [e for e in hoard_list.split(",") if e and e != "none"]
 
 
-def scale_list(keep_more):
+def scale_list(hoard_list):
     """Each entry's scale, in list order (duplicates kept): how supplies line up with a hoard list."""
-    return [float(scale or 1) for _, _, scale in (e.partition(":") for e in entries(keep_more))]
+    return [float(scale or 1) for _, _, scale in (e.partition(":") for e in entries(hoard_list))]
 
 
-def listed(keep_more):
+def listed(hoard_list):
     """A hoard list's entries without their scales, as the texts supplies are keyed by."""
-    return [e.partition(":")[0] for e in entries(keep_more)]
+    return [e.partition(":")[0] for e in entries(hoard_list)]
 
 
 def byte(entry):
@@ -64,43 +64,43 @@ def item_listing(tally, items):
     return tuple(e for b in sorted(items) for e in item_entries(b, is_counter(tally, b)))
 
 
-def items_listed(keep_more):
+def items_listed(hoard_list):
     """The item bytes a hoard list lists."""
-    return sorted({byte(e) for _, e in _item_entries(keep_more)})
+    return sorted({byte(e) for _, e in _item_entries(hoard_list)})
 
 
-def item_entries_listed(keep_more):
+def item_entries_listed(hoard_list):
     """A hoard list's item entries, in list order."""
-    return tuple(e for _, e in _item_entries(keep_more))
+    return tuple(e for _, e in _item_entries(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
-def _item_entries(keep_more):
-    return tuple((k, e) for k, e in enumerate(entries(keep_more)) if "&" in e)
+def _item_entries(hoard_list):
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e)
 
 
 @functools.lru_cache(maxsize=8)
-def _spendable_entries(keep_more):
-    return tuple(k for k, e in enumerate(entries(keep_more)) if "&" not in e)
+def _spendable_entries(hoard_list):
+    return tuple(k for k, e in enumerate(entries(hoard_list)) if "&" not in e)
 
 
-def more_is_better(keep_more):
+def more_is_better(hoard_list):
     """The memory bytes a hoard list says are better higher: its spendables and counters (tanks, capacity), not its
     item bits (one beam can replace another)."""
-    return frozenset(byte(e) for e in entries(keep_more) if mask(e) == COUNTER)
+    return frozenset(byte(e) for e in entries(hoard_list) if mask(e) == COUNTER)
 
 
-def holdings_group(held, keep_more):
+def holdings_group(held, hoard_list):
     """Which saves hold alike enough to compete on worth alone: the same items, and some (or none) of each spendable."""
-    return items_held(held, keep_more), tuple(bool(held[k]) for k in _spendable_entries(keep_more))
+    return items_held(held, hoard_list), tuple(bool(held[k]) for k in _spendable_entries(hoard_list))
 
 
 _item_sets = {}
 
 
-def items_held(held, keep_more):
-    """The items a save holds (its supplies under keep_more): (entry, value) of its item entries that aren't 0."""
-    found = frozenset((e, held[k]) for k, e in _item_entries(keep_more) if held[k])
+def items_held(held, hoard_list):
+    """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
+    found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
 
 
@@ -131,7 +131,7 @@ def count(tally, parent, child, room):
 
 
 def learn(tally, keep, refill):
-    """keep_more entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
+    """hoard_list entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired)."""
     if tally is None or not tally["steps"]:
@@ -152,11 +152,11 @@ def learn(tally, keep, refill):
     return tuple(str(b) for b in sorted(chosen))
 
 
-def supplies_blob(held, keep_more):
-    """A save's supplies (GAME.holds, under hoard list keep_more) as stored: the memory values as bytes, one
+def supplies_blob(held, hoard_list):
+    """A save's supplies (GAME.holds, under hoard list hoard_list) as stored: the memory values as bytes, one
     each, when every one is a whole number 0-255 (always, so far: float64 made supplies 75% of gen16's 22 GB of saves),
     else float64 each."""
-    scale = scale_list(keep_more)
+    scale = scale_list(hoard_list)
     assert len(held) == len(scale), f"{len(held)} supplies under a hoard list of {len(scale)} entries"
     values = np.asarray(held, float) * np.array(scale)
     whole = np.rint(values)
@@ -165,12 +165,12 @@ def supplies_blob(held, keep_more):
     return np.asarray(held, "<f8").tobytes()
 
 
-def stored_supplies(blob, keep_more):
+def stored_supplies(blob, hoard_list):
     """A save's supplies from their stored blob (supplies_blob), either form: one byte per entry (memory values, divided
     by the entries' scales) or float64 per entry (rows written before Dec 6)."""
     if not blob:
         return ()
-    scale = scale_list(keep_more)
+    scale = scale_list(hoard_list)
     if len(blob) == len(scale):
         return tuple((np.frombuffer(blob, np.uint8) / np.array(scale)).tolist())
     return tuple(np.frombuffer(blob, "<f8").tolist())
@@ -196,13 +196,13 @@ def shared(held):
         return _shared.setdefault(own, own)
 
 
-def held(keep_more, blob):
-    """{byte: amount} of a save's stored supplies (GAME.holds) under the hoard list keep_more."""
-    return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
+def held(hoard_list, blob):
+    """{byte: amount} of a save's stored supplies (GAME.holds) under the hoard list hoard_list."""
+    return dict(zip(listed(hoard_list), stored_supplies(blob, hoard_list)))
 
 
-def listing(tally, freezes, items, refill):
-    """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
+def hoard_list(tally, freezes, items, refill):
+    """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
     (items, see item_entries). refill: see kinds."""
     return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))

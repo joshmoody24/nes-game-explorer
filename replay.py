@@ -42,7 +42,7 @@ def replayed(connection, run, fork=None):
     row = facts.run_row(connection, run)
     archive.attention.fresh_when_more = bool(json.loads(row["policy"])["ucb"] if row["policy"] else row["ucb"])
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
-    archive.hoarded, listed = lists[0], 0
+    archive.hoard_list, listed = lists[0], 0
     picks = np.zeros(size, np.int64)
     for start, times in connection.execute("SELECT start, count(*) FROM tries WHERE run = ? GROUP BY start", (run,)):
         picks[start] = times

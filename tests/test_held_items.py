@@ -12,7 +12,7 @@ from states import Store
 
 ITEMS, MISSILES = 4216, 4217
 LONG_BEAM, ICE_BEAM = 0x04, 0x80
-SETTINGS = Settings(keep_more=",".join(hoard.item_entries(ITEMS) + (str(MISSILES),)))
+SETTINGS = Settings(hoard_list=",".join(hoard.item_entries(ITEMS) + (str(MISSILES),)))
 SPOT, ELSEWHERE = ("scroll", 3, 4, 50, 60), ("scroll", 9, 9, 150, 150)
 
 
@@ -29,9 +29,9 @@ def test_item_bytes_compare_as_sets_of_bits():
 
 
 def test_item_bytes_are_listed_bit_by_bit_and_read_back_as_item_sets():
-    assert hoard.items_listed(SETTINGS.keep_more) == [ITEMS]
-    assert hoard.items_held(held(LONG_BEAM | ICE_BEAM).holds, SETTINGS.keep_more) == {(f"{ITEMS}&{LONG_BEAM}", LONG_BEAM), (f"{ITEMS}&{ICE_BEAM}", ICE_BEAM)}
-    assert hoard.items_held(held(0).holds, SETTINGS.keep_more) == frozenset()
+    assert hoard.items_listed(SETTINGS.hoard_list) == [ITEMS]
+    assert hoard.items_held(held(LONG_BEAM | ICE_BEAM).holds, SETTINGS.hoard_list) == {(f"{ITEMS}&{LONG_BEAM}", LONG_BEAM), (f"{ITEMS}&{ICE_BEAM}", ICE_BEAM)}
+    assert hoard.items_held(held(0).holds, SETTINGS.hoard_list) == frozenset()
 
 
 def listed_after_rises(values):
@@ -41,12 +41,12 @@ def listed_after_rises(values):
         memories = [np.zeros(5000, np.uint8) for _ in range(2)]
         memories[0][ITEMS], memories[1][ITEMS] = parent, child
         hoard.count(tally, *memories, ("room", 0, 0))
-    return hoard.listing(tally, [], [ITEMS], False)
+    return hoard.hoard_list(tally, [], [ITEMS], False)
 
 
 def test_an_item_byte_seen_rising_by_counting_compares_as_a_number():
-    settings = Settings(keep_more=listed_after_rises([0, 1, 2]))
-    assert settings.keep_more == f"{ITEMS}&255"
+    settings = Settings(hoard_list=listed_after_rises([0, 1, 2]))
+    assert settings.hoard_list == f"{ITEMS}&255"
     tanks = lambda n: Visit(holds(np.where(np.arange(5000) == ITEMS, n, 0).astype(np.uint8), settings), 100, 0)
     assert beats(tanks(2), tanks(1)) and not beats(tanks(1), tanks(2))
 
@@ -57,7 +57,7 @@ def test_an_item_byte_seen_rising_only_by_new_bits_compares_as_a_set():
 
 def archive():
     archive = Archive(states=Store(None))
-    archive.hoarded = SETTINGS.keep_more
+    archive.hoard_list = SETTINGS.hoard_list
     return archive
 
 

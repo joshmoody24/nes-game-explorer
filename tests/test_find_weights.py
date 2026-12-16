@@ -9,7 +9,7 @@ SCREEN_A1, SCREEN_A2, SCREEN_B = ("scroll", 1, 1, 17, 17), ("scroll", 1, 1, 18, 
 
 def archive():
     a = Archive(states=Store(None))
-    a.hoarded = "4217"
+    a.hoard_list = "4217"
     return a
 
 

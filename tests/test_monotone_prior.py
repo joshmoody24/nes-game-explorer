@@ -7,8 +7,8 @@ from value import PARAMS, Inputs, fit_params
 
 
 def test_more_is_better_is_the_spendables_and_counters_not_the_item_bits():
-    keep_more = ",".join((*hoard.item_entries(4216), "4215&255", "263", "4217"))
-    assert hoard.more_is_better(keep_more) == {4215, 263, 4217}
+    hoard_list = ",".join((*hoard.item_entries(4216), "4215&255", "263", "4217"))
+    assert hoard.more_is_better(hoard_list) == {4215, 263, 4217}
 
 
 def test_fit_params_constrain_only_the_columns_that_are_better_higher():

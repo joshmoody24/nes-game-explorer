@@ -25,8 +25,8 @@ from nes import scroll_place
 def rebase(connection, emulator, settings):
     """Rewrites a copy of an old export in place: every save's place and supplies, under one hoard list per run."""
     for (run,) in connection.execute("SELECT id FROM runs").fetchall():
-        keep_more = hoard.listing(facts.tally(connection, run), go_explore.acquisition_freezes(connection, run), go_explore.item_list(connection, run), refill=False)
-        listed = dataclasses.replace(settings, keep_more=keep_more)
+        hoard_list = hoard.hoard_list(facts.tally(connection, run), go_explore.acquisition_freezes(connection, run), go_explore.item_list(connection, run), refill=False)
+        listed = dataclasses.replace(settings, hoard_list=hoard_list)
         rows = []
         for row, x, y, player_x, player_y, blob in connection.execute(
                 "SELECT s.row, s.x, s.y, s.player_x, s.player_y, t.state FROM saves s LEFT JOIN states t USING (run, row) WHERE s.run = ?", (run,)).fetchall():
@@ -35,12 +35,12 @@ def rebase(connection, emulator, settings):
             memory = emulator.memory(state)
             place = game.current().place((x, y), emulator.scroll(state), memory, settings)
             assert player_x is None or place == scroll_place((player_x, player_y)), f"run {run} row {row}: {place} is not where the export put the player ({player_x}, {player_y})"
-            rows.append((repr(place), hoard.supplies_blob(game.current().holds(memory, listed), keep_more), run, row))
+            rows.append((repr(place), hoard.supplies_blob(game.current().holds(memory, listed), hoard_list), run, row))
         with connection:
             connection.execute("DELETE FROM hoardings WHERE run = ?", (run,))
-            connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (run, keep_more))
+            connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (run, hoard_list))
             connection.executemany("UPDATE saves SET place = ?, supplies = ?, hoarding = 0 WHERE run = ? AND row = ?", rows)
-        print(f"run {run}: {len(rows)} saves rebased under hoard list {keep_more}", flush=True)
+        print(f"run {run}: {len(rows)} saves rebased under hoard list {hoard_list}", flush=True)
 
 
 def main(args):

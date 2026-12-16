@@ -39,7 +39,7 @@ def described(archive):
     plain = lambda v: list(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
     out = {name: plain(getattr(archive, name)) for name in (
         "places", "parents", "supplies", "copy_kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
-        "replaces", "retired_rows", "hoarded", "anchors", "anchor_log", "in_play")}
+        "replaces", "retired_rows", "hoard_list", "anchors", "anchor_log", "in_play")}
     out["routes"] = [None if p is None else archive.routes.buttons(p) for p in archive.paths]
     out["path lengths"] = [archive.path_length(i) for i in range(len(archive.places))]
     out["states"] = [archive.state(i) for i in range(len(archive.places))]
@@ -110,7 +110,7 @@ class Script:
         """What a try from task found: saves a few steps on, some holding a new item or other supplies, some records,
         each of one of two kinds."""
         rng = self.rng
-        settings = Settings(keep_more=task.keep_more)
+        settings = Settings(hoard_list=task.hoard_list)
         memory, found, acquired = np.frombuffer(task.state, np.uint8), {}, []
         steps = int(rng.integers(0, 4))
         for step in range(steps):
@@ -127,7 +127,7 @@ class Script:
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
-            start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
+            start_checksum=0, died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
             acquired=acquired, watched=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
@@ -136,14 +136,14 @@ class Tries:
     """Stands in for explorers.Explorers: the tasks it is sent come back, one at a time and in turn, as the script's tries."""
 
     def __init__(self, script, count, settings):
-        self.script, self.count, self.keep_more = script, count, settings.keep_more
+        self.script, self.count, self.hoard_list = script, count, settings.hoard_list
         self.tasks, self.turn = [[] for _ in range(count)], 0
 
-    def relearned(self, keep_more):
-        self.keep_more = keep_more
+    def relearned(self, hoard_list):
+        self.hoard_list = hoard_list
 
     def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
-        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, keep_more=self.keep_more))
+        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))
 
     def finished(self):
         script = self.script
@@ -165,7 +165,7 @@ def begun(script, database, monkeypatch, ucb):
     game = Game()
     listed = set(ITEM_BYTES)
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
-    monkeypatch.setattr(hoard, "listing", lambda tally, freezes, items=(), refill=False: ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
+    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False: ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")
@@ -175,7 +175,7 @@ def begun(script, database, monkeypatch, ucb):
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
-    archive.hoarded = settings.keep_more
+    archive.hoard_list = settings.hoard_list
     archive.tally = hoard.new_tally(game.memory(start))
     archive.offer(("scroll", 0, 0, 0, 0), start, holds(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order

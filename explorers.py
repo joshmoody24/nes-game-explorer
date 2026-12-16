@@ -42,7 +42,7 @@ class Settings:
     # play spends. Each place keeps every visit that no other visit beats on all of them (see keep.beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
     # keeps just the shortest path.
-    keep_more: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
+    hoard_list: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
     player_per_axis: int = 1  # how many controller-driven bytes per direction contingency picks (copies add places)
@@ -140,7 +140,7 @@ class Segment:
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
-    keep_more: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
+    hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
@@ -416,8 +416,8 @@ class ItemsInPlay:
     leaves the list (hoard.item_bytes).
     """
 
-    def __init__(self, keep_more):
-        self.indices = np.array(hoard.items_listed(keep_more), np.int64)
+    def __init__(self, hoard_list):
+        self.indices = np.array(hoard.items_listed(hoard_list), np.int64)
         self.unexplained, self.in_play, self.probe_frames = {}, set(), 0  # item byte -> step it changed with no freeze seen since
 
     def step(self, emulator, state, step, changed):
@@ -447,7 +447,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     """known: the archive's kept visits per place (shared_places.Known)."""
     died = False
     emulator.load(start_state)
-    pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.keep_more)
+    pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.hoard_list)
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
@@ -599,8 +599,8 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, keep_more, anchor_updates = task
-        settings = dataclasses.replace(settings, keep_more=keep_more)
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates = task
+        settings = dataclasses.replace(settings, hoard_list=hoard_list)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
         for place, visit in updates:
@@ -608,7 +608,7 @@ def worker(connection, settings, seed, index):
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
-        segment.keep_more = settings.keep_more
+        segment.hoard_list = settings.hoard_list
         segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
         if profile:
@@ -634,7 +634,7 @@ class Explorers:
         self._updates_sent = [0] * count
         self._anchors_sent = [0] * count
         self.count = count
-        self.keep_more = settings.keep_more
+        self.hoard_list = settings.hoard_list
         shared_places.remove_orphans(SNAPSHOTS)
         atexit.register(self._remove_snapshots)  # /dev/shm is memory: an explorer stopped mid-chunk mustn't leave them
         self._snapshots, self._stale, self._unshared = {}, True, [False] * count  # snapshot number -> path
@@ -642,9 +642,9 @@ class Explorers:
         # every worker holds a newer one: a worker still starting up may not have opened the one before.
         self._holding, self._after_task = [0] * count, [deque() for _ in range(count)]
 
-    def relearned(self, keep_more):
-        """Workers hoard keep_more from their next task on, with a snapshot of the main process's rebuilt log."""
-        self.keep_more = keep_more
+    def relearned(self, hoard_list):
+        """Workers hoard hoard_list from their next task on, with a snapshot of the main process's rebuilt log."""
+        self.hoard_list = hoard_list
         self._stale = True
 
     def _share(self, updates):
@@ -670,7 +670,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.keep_more, anchors))
+                                              self.hoard_list, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

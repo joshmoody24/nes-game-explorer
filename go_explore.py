@@ -124,7 +124,7 @@ def trim(archive, budget):
 
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
-    return Inputs(hoard.more_is_better(archive.hoarded) if policy.monotone_prior else frozenset(), policy.value_context)
+    return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_context)
 
 
 def value_trim(archive, value, few):
@@ -136,7 +136,7 @@ def value_trim(archive, value, few):
     for i in np.flatnonzero(archive.active.view()).tolist():
         place = archive.places[i]
         if not is_record(place):
-            key = (place, archive.copy_kinds[i], hoard.holdings_group(archive.supplies[i], archive.hoarded))
+            key = (place, archive.copy_kinds[i], hoard.holdings_group(archive.supplies[i], archive.hoard_list))
             groups.setdefault(key, []).append(i)
     crowded = [g for g in groups.values() if len(g) > few]
     if not crowded:
@@ -308,19 +308,19 @@ LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was on
 # with the archive: frames per live save between relearns, keeping the cost a small, steady share of a chunk.
 
 
-def adopt_hoarded(archive, keep_more, settings, emulator):
-    """Makes keep_more the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds from each live
+def adopt_hoarded(archive, hoard_list, settings, emulator):
+    """Makes hoard_list the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds from each live
     save's state; a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Returns the settings under it
     and the values read, which the facts keep: a replay can't read the states of saves retired since."""
-    settings = dataclasses.replace(settings, keep_more=keep_more)
-    if keep_more == archive.hoarded:
+    settings = dataclasses.replace(settings, hoard_list=hoard_list)
+    if hoard_list == archive.hoard_list:
         return settings, None
-    old = set(hoard.entries(archive.hoarded))
-    added = [k for k, e in enumerate(hoard.entries(keep_more)) if e not in old]
+    old = set(hoard.entries(archive.hoard_list))
+    added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
     live = np.flatnonzero(archive.active.view()).tolist()
     read = lambda i: GAME.holds(emulator.memory(archive.state(i)), settings)
     values = [[held[k] for k in added] for held in map(read, live)] if added else [[] for _ in live]
-    archive.rehoard(keep_more, values)
+    archive.rehoard(hoard_list, values)
     return settings, values
 
 
@@ -373,20 +373,20 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     the metrics log) and the values adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    keep_more = hoard.listing(archive.tally, freezes, items, refill=refill)
-    if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoarded):
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill)
+    if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
-    if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
+    if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
-    changed = keep_more != archive.hoarded
-    left = leaving(archive.hoarded, keep_more, archive.tally, acquired)
+    changed = hoard_list != archive.hoard_list
+    left = leaving(archive.hoard_list, hoard_list, archive.tally, acquired)
     if left:
         print(left, file=sys.stderr, flush=True)
-    settings, added = adopt_hoarded(archive, keep_more, settings, emulator)
+    settings, added = adopt_hoarded(archive, hoard_list, settings, emulator)
     if changed:
-        explorers.relearned(keep_more)
-    return settings, {"relearned": keep_more, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
+        explorers.relearned(hoard_list)
+    return settings, {"relearned": hoard_list, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
 
 @dataclass
 class Explorer:
@@ -471,7 +471,7 @@ def started(args, settings):
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
     else:
         archive = Archive(states=Store(connection), run=run)
-        archive.hoarded = settings.keep_more
+        archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, GAME.holds(memory, settings), path=archive.routes.add(ROOT, b""))
@@ -513,7 +513,7 @@ def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
-    settings = dataclasses.replace(explorer.settings, keep_more=archive.hoarded)
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list)
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = changed_while_idle(emulator, start)
@@ -578,7 +578,7 @@ def explore_chunk(explorer, args, run_dir):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
-                "item sets": len({items for _, items in archive.history.seen}), "item bytes": hoard.items_listed(archive.hoarded),
+                "item sets": len({items for _, items in archive.history.seen}), "item bytes": hoard.items_listed(archive.hoard_list),
                 "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
@@ -606,7 +606,7 @@ def explore_chunk(explorer, args, run_dir):
                 if parent_memory is not None:
                     learned_value.remember(archive.rows[segment.start], parent_memory)
                 for (place, alike), (state, length, held, position, look) in segment.candidates:
-                    if segment.keep_more != settings.keep_more:  # explored before a relearn
+                    if segment.hoard_list != settings.hoard_list:  # explored before a relearn
                         held = GAME.holds(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
@@ -641,7 +641,7 @@ def explore_chunk(explorer, args, run_dir):
                     journal.outside(outside, frames)
                     in_play |= outside
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
-                                               != hoard.item_entries_listed(archive.hoarded)):
+                                               != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
@@ -660,7 +660,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior)
-                journal.hoarding(archive.hoarded, frames, added)
+                journal.hoarding(archive.hoard_list, frames, added)
                 learned_value.prefer(value_inputs(archive, policy))
                 learned_at = frames
                 if event:

@@ -42,7 +42,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
     from states import Store
     archive = Archive(states=Store(None))
     spot, other = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
-    archive.hoarded = "263,4217"
+    archive.hoard_list = "263,4217"
     for place, held in ((spot, (1, 0)), (spot, (0, 1)), (other, (1, 1))):  # neither save at spot beats the other
         archive.offer(place, b"", held)
     archive.attention.chosen(0, 4)

@@ -28,13 +28,13 @@ class Journal:
         self.base_frames = facts.frames_so_far(connection, run)
         self.next_try = query("SELECT coalesce(max(try) + 1, 0) FROM tries WHERE run = ?")
         first_new_row = query("SELECT coalesce(max(row) + 1, 0) FROM saves WHERE run = ?")
-        self.hoarding_id, self.hoarded = facts.latest_hoarding(connection, run)
-        self.hoarded = self.hoarded if self.hoarding_id is not None else None
+        self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
+        self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
         self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
         self.unlabeled = []
         self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
-        self.hoarding(archive.hoarded, 0)
+        self.hoarding(archive.hoard_list, 0)
         # Saves already in the archive that this run's facts don't hold: the start state, another run's resumed saves.
         for i in range(len(archive.places) if adopt else 0):
             if archive.rows[i] >= first_new_row:
@@ -49,9 +49,9 @@ class Journal:
     def hoarding(self, hoarded, frames, added=None):
         """The list of hoarded bytes new saves' supplies follow from now on; added: what the archive's live saves held of
         the entries it added (go_explore.adopt_hoarded), None for a run's first list."""
-        if hoarded != self.hoarded:
+        if hoarded != self.hoard_list:
             self.hoarding_id = 0 if self.hoarding_id is None else self.hoarding_id + 1
-            self.hoarded = hoarded
+            self.hoard_list = hoarded
             blob = None if added is None else zlib.compress(np.asarray(added, "<f8").tobytes())
             self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded, self.chunk, blob))
 
@@ -75,7 +75,7 @@ class Journal:
         self.rows["saves"].append((
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
-            route_from, tail, hoard.supplies_blob(a.supplies[i], a.hoarded), self.hoarding_id,
+            route_from, tail, hoard.supplies_blob(a.supplies[i], a.hoard_list), self.hoarding_id,
             a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i]))
         if self.fork:
             return

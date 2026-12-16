@@ -46,7 +46,7 @@ class Archive:
     next_row: int = 0
     replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
-    hoarded: str = ""  # the current keep_more list (rehoard); every live save's supplies follow it
+    hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     learned_value: Value = None  # carried across chunks; written with the facts, which a resume loads it from
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
@@ -89,7 +89,7 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(self.active[i] and beats(self.visit(i), visit) for i in here):
             return None
-        new = self.history.first_sighting(place, hoard.items_held(held, self.hoarded))
+        new = self.history.first_sighting(place, hoard.items_held(held, self.hoard_list))
         beaten = [i for i in here if self.active[i] and beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
@@ -152,17 +152,17 @@ class Archive:
         if entry:
             self.anchor_log.append(entry)
 
-    def rehoard(self, keep_more, added):
-        """Makes keep_more the hoard list: every live save's supplies follow it, since beats() compares supplies position by
-        position. added: each live save's values of the entries keep_more adds (read from its state, go_explore.adopt_hoarded;
+    def rehoard(self, hoard_list, added):
+        """Makes hoard_list the hoard list: every live save's supplies follow it, since beats() compares supplies position by
+        position. added: each live save's values of the entries hoard_list adds (read from its state, go_explore.adopt_hoarded;
         from the facts, replay.py). Workers resync from the live saves' visits and pruned history."""
-        old = {e: k for k, e in enumerate(hoard.entries(self.hoarded))}
-        new = hoard.entries(keep_more)
+        old = {e: k for k, e in enumerate(hoard.entries(self.hoard_list))}
+        new = hoard.entries(hoard_list)
         live = np.flatnonzero(self.active.view()).tolist()
         added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
         for i, values in zip(live, added.tolist()):
             values = iter(values)
             self.supplies[i] = hoard.shared(tuple(self.supplies[i][old[e]] if e in old else next(values) for e in new))
-        self.history.rehoard(self.hoarded, keep_more)
-        self.hoarded = keep_more
+        self.history.rehoard(self.hoard_list, hoard_list)
+        self.hoard_list = hoard_list
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()

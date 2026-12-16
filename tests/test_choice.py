@@ -63,14 +63,14 @@ def test_ucb_reads_the_values_guess_of_a_saves_chance_beside_its_own_tries():
 def test_a_save_holding_more_than_the_one_it_beats_starts_untried_with_fresh_when_more():
     from explorers import Settings
     from nes import holds
-    settings = Settings(keep_more="4217")
+    settings = Settings(hoard_list="4217")
     def missiles(n):
         memory = np.zeros(5000, np.uint8)
         memory[4217] = n
         return holds(memory, settings)
     def archive_holding(fresh):
         archive = Archive(states=Store(None), attention=Attention(fresh_when_more=fresh))
-        archive.hoarded = settings.keep_more
+        archive.hoard_list = settings.hoard_list
         archive.offer(A, b"state", missiles(4))
         archive.attention.times_chosen[0], archive.attention.found[0] = 5, 2
         return archive
@@ -88,10 +88,10 @@ def test_a_save_holding_more_than_the_one_it_beats_starts_untried_with_fresh_whe
 def test_a_find_from_a_save_beaten_while_its_try_ran_is_credited_to_the_save_that_took_over_its_tries():
     from explorers import Settings
     from nes import holds
-    settings = Settings(keep_more="4217")
+    settings = Settings(hoard_list="4217")
     memory = np.zeros(5000, np.uint8)
     archive = Archive(states=Store(None), attention=Attention(fresh_when_more=True))
-    archive.hoarded = settings.keep_more
+    archive.hoard_list = settings.hoard_list
     archive.offer(A, b"state", holds(memory, settings))
     archive.attention.times_chosen[0] = 3
     shorter = archive.routes.add(-1, [0])

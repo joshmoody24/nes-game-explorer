@@ -27,7 +27,7 @@ def test_an_old_export_gets_todays_place_and_hoard_list(tmp_path, monkeypatch):
         connection.execute("INSERT INTO states (run, row, state) VALUES (?, 0, ?)", (run, states.pack(memory.tobytes())))
         connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(hoard.new_tally(memory)))))
     listed = []
-    monkeypatch.setattr(hoard, "listing", lambda tally, freezes, items, refill: listed.append(tally["steps"]) or "100,101")
+    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items, refill: listed.append(tally["steps"]) or "100,101")
     rebase_seed.rebase(connection, Game(), Settings(player_bytes=f"{X},{Y}"))
     assert listed == [0]  # from the export's own tally
     assert connection.execute("SELECT place, hoarding FROM saves").fetchall() == [("('scroll', 0, 0, 4, 2)", 0)]

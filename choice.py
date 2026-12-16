@@ -136,7 +136,7 @@ def new_rooms(archive, new_places, kept):
     fresh = set(new_places)
     first = archive.history.room_first
     return sum(1 for i in kept if archive.places[i] in fresh and not is_record(archive.places[i]) and
-               first.get((room_of(archive.places[i]), hoard.items_held(archive.supplies[i], archive.hoarded))) == archive.places[i])
+               first.get((room_of(archive.places[i]), hoard.items_held(archive.supplies[i], archive.hoard_list))) == archive.places[i])
 
 
 def group_totals(archive):
