@@ -7492,3 +7492,6 @@ progress. The full-run evidence stands: door openings old keep rule 0/2, refill 
   counters instead of whole-archive sums, flag-reach tests.
 - K1/U1/K0 at ~1 h: K1 373M frames, 117 cells, armed best climb row 9; U1 305M, 106 cells, row 10; K0 (thinkpad)
   90 rooms at chunk 2. No door yet.
+- K runs at ~2 h (80451ce): K1 (context + find weights, seed 1) 308 armed saves at the red door, first at 695M, door
+  not yet open, armed climb row 1; U1 (context + ucb, seed 1) 559M, armed best row 8; K0 (context, thinkpad, seed 1)
+  296M, row 13. Earlier armed arrivals without context: R4 407M, R3 1005M, L2 1012M: K1 is within that spread.
