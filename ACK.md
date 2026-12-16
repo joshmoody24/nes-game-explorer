@@ -283,3 +283,6 @@ move to the bottom with the date.
 - **Dec 15 (~20:00): dropped --value-era and --quiet-inputs (branch prune-flags).** Era: held-out deviance -43% on
   unseen cells (its "as of now" prediction breaks the value's scale) and the full arm with it went 0/3 in rk2's grid 3;
   quiet inputs: about neutral held out. Josh: prune the trivial flags.
+- **Dec 15 night: 64 px default reverted to 16 px** (your call, undone on evidence). From power-on, same code and
+  seed, ~85M frames: 64 px 15 rooms vs 16 px 42; V1/W1 stuck in the first corridor at 64 px. --place-grain stays
+  for experiments. Also stopped: V1, W1 (64 px), K1, U1, K0 (void: look-ahead bug).
