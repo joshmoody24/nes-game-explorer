@@ -7639,3 +7639,17 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   with live saves weighs the same, saves split it by their usual weights. On S2's final archive: door cell 0.05% ->
   0.28%, records 75% -> 62%, Kraid's lair 36.6% -> 35.2%. Pair on the unit: Q2 (quiet records, seed 3) vs RS2 (quiet
   records + room share, seed 3). S3b stopped at 122 rooms (chunk ~20).
+
+## Audit (Dec 16 ~13:00; Q2 vs RS2, room share, Kraid grading)
+
+- **One run per arm will be decided at the red door, not by room share.** At ~600M frames 2 of 4 runs on this recipe had
+  opened it (S2, Q1), 2 hadn't (S3b, Q2: 114 rooms at 592M). Compare Q2/RS2 only on frames after each one's first
+  door-cell (2,29,9) save. Better test: snapshot Q1 at Kraid's door and fork with/without the change, 3 seeds each.
+- **Room share likely helps arriving but caps the fight**: every screen gets 1/R, which cancels record momentum between
+  rooms (Kraid's HP records are what momentum pushes) and leaves the value only within-room ordering. "Room" is a
+  256-px screen, not a game room (the door cell's saves span 3 screens). Josh: not elegant; the scaling problem needs a
+  frontier signal that doesn't grow with the archive. Kept running as one data point; direction is age as a value input.
+- **The bench kill may not be the value's doing** (~3 fits in 4.2M frames): MILESTONES reworded; needs a shuffled-value
+  placebo bench (3 seeds each) before claiming it.
+- Grading: kraid_near.py rewritten (WAL-safe backup copy, door and room columns, docstring right); the bench wall
+  "kraid-fight" starts one room east of Kraid; README says "to Kraid's room" for older runs, to re-check.
