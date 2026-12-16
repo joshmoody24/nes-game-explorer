@@ -7669,3 +7669,9 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   adding place age lifts the youngest tenth's rank 53rd -> 74th percentile; Kraid's door saves rank 74th-82nd under
   every model. The live value's weak say comes from its use (all memory, square-rooted, per-save multiplied).
   Next (Josh: "fixing that and unsoftening seems like the right call"): narrow inputs + age, value at full strength.
+- **Value fix launched (Dec 16 ~13:50).** value-age branch f32f0b9: place age in the context (saves made since the
+  place was first found) with a younger-is-never-worse prior; --value-full (no square root); with --value-narrow. Smoke:
+  age is the top input, onward share 63%; half of tried saves scored near the floor (strong focus: watch rooms vs Q at
+  equal frames). Pair on the unit: Q2 (quiet records, seed 3) vs VA2 (+ value fix, seed 3); VA1 on the laptop (seed 4,
+  6 workers); Q1 on the thinkpad (seed 1, furthest: a candidate snapshot at Kraid's door). RS2 stopped (room share
+  superseded).
