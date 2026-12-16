@@ -20,11 +20,11 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
     for row in range(1, 4001):
         value.remember(row, memory)
         rich = row % 2 == 0
-        context = np.array([5, 3 if rich else 0, 50, 30 if rich else 1, 4], np.float32)
+        context = np.array([50, 30 if rich else 1, 4], np.float32)
         tries.append((value.slot_of[row], float(rng.poisson(1.0 if rich else 0.05)), np.zeros(0, np.int64), context))
     for inputs in (Inputs(), Inputs(context=True)):
         value._fit(tries, value.data, None, inputs)
-        rich, poor = (np.array([[5, f, 50, p, 4]], np.float32) for f, p in ((3, 30), (0, 1)))
+        rich, poor = (np.array([[50, p, 4]], np.float32) for p in (30, 1))
         value.remember(9001, memory)
         value.values[:] = np.nan
         a = value.predicted([9001], rich)[0]
@@ -49,7 +49,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
     archive.chosen(1, 2)
     credit(archive, 1, True)
     got = context(archive, [0, 1, 2])
-    assert got.tolist() == [[4, 0, 6, 1, 2], [2, 1, 6, 1, 2], [0, 0, 0, 0, 1]]
+    assert got.tolist() == [[6, 1, 2], [6, 1, 2], [0, 0, 1]]
 
 
 @pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS})), Inputs(context=True)])
@@ -63,15 +63,52 @@ def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
         memory = np.zeros(32, np.uint8)
         memory[0], memory[LOOKS], memory[NOISE] = 9, rng.integers(1, 3), rng.integers(256)
         value.remember(row, memory)
-        context = np.array([row % 7, row % 3, 50, 9, 4], np.float32)
+        context = np.array([40 + row % 7, row % 3, 4], np.float32)
         tries.append((value.slot_of[row], float(rng.poisson(0.5 if memory[LOOKS] == 1 else 0.2)), np.zeros(0, np.int64), context))
     value._fit(tries, value.data, None, inputs)
     loaded = Value.from_bytes(value.to_bytes(), log=lambda *a: None)
     assert loaded.model.inputs == inputs
-    probe = np.array([[3, 1, 50, 9, 4]], np.float32)
+    probe = np.array([[43, 1, 4]], np.float32)
     memory = np.zeros(32, np.uint8)
     memory[0], memory[LOOKS], memory[NOISE] = 9, 1, 40
     for v in (value, loaded):
         v.remember(5000, memory)
         v.values[:] = np.nan
     assert np.allclose(value.predicted([5000], probe), loaded.predicted([5000], probe))
+
+
+def test_worth_flows_back_from_kept_saves_judged_on_their_context():
+    """A try that found nothing itself but kept a save the last model rates highly is worth that save's discounted value,
+    judged on the kept save's own context (K1 dissection, Dec 15: kept saves were predicted without one, near 0, and
+    the value saw one step ahead)."""
+    rng = np.random.default_rng(2)
+    value = Value(chance=False, log=lambda *a: None)
+    value.remember(0, np.zeros(32, np.uint8))
+    memory = np.zeros(32, np.uint8)
+    memory[0] = 9
+    rich, poor = np.array([50, 30, 4], np.float32), np.array([50, 0, 4], np.float32)
+    first = []
+    for row in range(1, 2001):
+        value.remember(row, memory)
+        first.append((value.slot_of[row], float(rng.poisson(1.0 if row % 2 else 0.01)), np.zeros(0, np.int64), rich if row % 2 else poor))
+    value._fit(first, value.data, None, Inputs(context=True))
+    previous = value.model
+    starts = []
+    for row in range(3001, 4001):  # find nothing themselves; each kept a save (row - 1000) in a rich group
+        value.remember(row, memory)
+        starts.append(row)
+    def onward(kept_context):
+        tries = [(value.slot_of[row], 0.0, np.array([value.slot_of[row - 2000 + 1 - (row % 2)]], np.int64), poor, kept_context)
+                 for row in starts]
+        value._fit(tries, value.data, previous, Inputs(context=True))
+        value.values[:] = np.nan
+        return value.predicted([starts[0]], poor[None])[0]
+    assert onward(rich[None]) > 5 * onward(poor[None])  # the kept save's own group decides what it passes back
+
+
+def test_the_health_line_warns_when_the_look_ahead_is_dead():
+    from value import Model, signal_health
+    last = Model(None, 1, 0.5, Inputs())
+    assert "WARNING" in signal_health(np.array([1.0, 0.0]), np.array([0.0, 0.0]), np.array([0.0]), last)
+    assert "WARNING" not in signal_health(np.array([1.0, 0.5]), np.array([0.0, 0.5]), np.array([0.5]), last)
+    assert "WARNING" not in signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None)  # no last model yet

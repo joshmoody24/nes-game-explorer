@@ -15,7 +15,6 @@ GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
 # as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
-PRIOR_TRIES = 10  # how many tries the value's guess of a save's chance counts as, beside its own (Josh, Dec 14)
 OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, not the middle
 
 
@@ -70,7 +69,7 @@ class Choice:
 
     def optimistic_chance(self, rows):
         """A hopeful guess of the chance a try from each save finds something (found_something): the value's
-        guess from its memory, at the archive's rate, counted as PRIOR_TRIES tries, plus the save's own tries; the OPTIMISM point of what that
+        guess from its memory, at the archive's rate, counted as prior_tries (measured from how much saves really differ), plus the save's own tries; the OPTIMISM point of what that
         leaves possible. Only tries that found nothing pull a save down, and a save little tried stays hopeful. Before
         the value has a model, or for a save it doesn't remember, the guess is the archive's rate so far."""
         archive, attention = self.archive, self.archive.attention
@@ -83,7 +82,8 @@ class Choice:
         known = ~np.isnan(guess)
         per_try = guess * rate / guess[known].mean() if known.any() else guess
         guess = np.clip(np.where(known, per_try, rate), 1e-6, 1 - 1e-6)
-        return scipy.special.betaincinv(PRIOR_TRIES * guess + found, PRIOR_TRIES * (1 - guess) + tried - found, OPTIMISM)
+        strength = prior_tries(attention.times_chosen.view()[live], attention.found.view()[live])
+        return scipy.special.betaincinv(strength * guess + found, strength * (1 - guess) + tried - found, OPTIMISM)
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -135,21 +135,66 @@ def new_rooms(archive, new_places, kept):
 
 
 def context(archive, rows):
-    """What the archive knows of saves rows that their memory can't say (value.Inputs.context): each one's tries and
-    tries that found something, its group's (Crowds), and its group's live saves."""
-    attention, crowds = archive.attention, archive.crowds
-    rows = np.asarray(rows, np.int64)
-    groups = crowds.group_of.view()[rows]
-    return np.column_stack([attention.times_chosen.view()[rows], attention.found.view()[rows], crowds.tried_at.view()[groups],
-                            crowds.found_at.view()[groups], crowds.saves_at.view()[groups]]).astype(np.float32)
+    """What the archive knows of saves rows that their memory can't say (value.Inputs.context): their choice group's
+    tries, tries that found something, and live saves (Crowds). Not a save's own tries: choice already weighs those, and
+    as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
+    crowds = archive.crowds
+    groups = crowds.group_of.view()[np.asarray(rows, np.int64)]
+    return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups],
+                            crowds.saves_at.view()[groups]]).astype(np.float32)
+
+
+# A save's tries before its own find rate says something about it, beyond luck.
+WELL_TRIED = 20
+PRIOR_LIMITS = (1.0, 1000.0)
+
+
+def prior_tries(tried, found):
+    """How many tries a prior guess of a save's chance is worth (Josh, Dec 15: measured, not a fixed 10): from saves tried
+    WELL_TRIED times or more, how much their find rates differ beyond what luck alone spreads them by. Saves that
+    really differ little make the prior strong (their own few tries say little); saves that differ a lot make it weak.
+    The concentration of a beta distribution with that mean and spread (method of moments), within PRIOR_LIMITS."""
+    tried, found = np.asarray(tried, float), np.asarray(found, float)
+    well = tried >= WELL_TRIED
+    if well.sum() < 2:
+        return PRIOR_LIMITS[1] ** 0.5
+    rates = found[well] / tried[well]
+    mean = rates.mean()
+    luck = np.mean(mean * (1 - mean) / tried[well])
+    real = rates.var() - luck
+    if real <= 0 or not 0 < mean < 1:
+        return PRIOR_LIMITS[1]
+    return float(np.clip(mean * (1 - mean) / real - 1, *PRIOR_LIMITS))
+
+
+class FindRates:
+    """How often tries have found each kind of thing (new spots, new rooms, moving records) in this run so far, and so
+    what each is worth (--find-weights): its surprise, the log of tries per find of its kind. A kind that turns up
+    everywhere (late in R4, records: ~1% of tries, mostly clocks) weighs little; a new room weighs most; and the weights
+    follow the run as map novelty dries up (Josh, Dec 15: measured, not fixed ratios). A live statistic: a resume starts
+    it afresh."""
+
+    def __init__(self):
+        self.tries = 0
+        self.found = {"spot": 0, "room": 0, "record": 0}
+
+    def weighed(self, counts):
+        """counts ({kind: how many this try found}) weighed by surprise, then added to the rates."""
+        worth = sum(n * np.log((self.tries + 2) / (self.found[kind] + 1)) for kind, n in counts.items())
+        self.tries += 1
+        for kind, n in counts.items():
+            self.found[kind] += bool(n)
+        return worth
 
 
 def credited(archive, start, new_places, kept, *, weighted):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
     value counts, whether it found something). Found something is credited to the save holding start's tries.
-    weighted: see records.finds."""
-    finds = archive.records.finds(new_places, new_rooms(archive, new_places, kept) if weighted else 0, weighted)
-    found = found_something(archive, finds, kept)
+    weighted (--find-weights): finds are weighed by their kind's surprise (FindRates)."""
+    spots, records = archive.records.counted(new_places)
+    finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, new_places, kept), "record": records})
+             if weighted else spots + records)
+    found = found_something(archive, spots + records, kept)
     credit(archive, start, found)
     return finds, found
 

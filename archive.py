@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import hoard
-from choice import Attention, Crowds, Looks
+from choice import FindRates, Attention, Crowds, Looks
 from column import Column
 from explorers import anchored
 from grading import Rooms
@@ -38,6 +38,7 @@ class Archive:
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
+    find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None

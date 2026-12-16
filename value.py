@@ -180,12 +180,16 @@ class Value:
         if self.knows(row):
             self.values[self.slot_of[row]] = np.nan
 
-    def tried(self, start, finds, kept, context=None):
-        """context: the start's choice.context just before it was chosen (with Inputs.context)."""
+    def tried(self, start, finds, kept, context=None, kept_context=None):
+        """context: the start's choice.context just before it was chosen; kept_context: each kept save's when the try
+        ended, so the worth it passes back is judged on what the value reads (Inputs.context; without it the kept saves
+        were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15)."""
         if not self.knows(start):
             return
-        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64),
-                 None if context is None else np.asarray(context, np.float32))
+        known = [k for k, row in enumerate(kept) if self.knows(row)]
+        entry = (self.slot_of[start], finds, np.array([self.slot_of[kept[k]] for k in known], np.int64),
+                 None if context is None else np.asarray(context, np.float32),
+                 np.full((len(known), CONTEXT), np.nan, np.float32) if kept_context is None else np.asarray(kept_context, np.float32)[known])
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.slot_users, slots_of([entry]), 1)
@@ -295,12 +299,16 @@ class Value:
         width = data.shape[1]
         columns = self.columns[:width]
         kept = np.concatenate([np.zeros(0, np.int64)] + [slots for _, _, slots, *_ in tries])
-        kept_values = predict(previous, columns, data, kept) if previous else np.zeros(len(kept))
-        targets, k = [], 0
+        kept_contexts = np.concatenate([np.zeros((0, CONTEXT), np.float32)] + [
+            entry[4] if len(entry) > 4 else np.full((len(entry[2]), CONTEXT), np.nan, np.float32) for entry in tries])
+        kept_values = predict(previous, columns, data, kept, kept_contexts) if previous else np.zeros(len(kept))
+        targets, onwards, k = [], [], 0
         for _, new, slots, *_ in tries:
-            targets.append(target(new, self.discount * max(kept_values[k:k + len(slots)], default=0.0), self.chance))
+            onwards.append(self.discount * max(kept_values[k:k + len(slots)], default=0.0))
+            targets.append(target(new, onwards[-1], self.chance))
             k += len(slots)
         targets = np.array(targets)
+        health = signal_health(targets, np.array(onwards), kept_values, previous)
         if not targets.any():  # Tweedie trees on all-zero targets predict nan, which then poisons every later fit
             self.last_fit = f"fit skipped: none of {len(tries)} tries found anything or kept a save worth anything"
             return
@@ -322,8 +330,22 @@ class Value:
         spread = np.percentile(values, [10, 50, 90]) / mean
         self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, *_ in tries)} found something) in {time.perf_counter() - started:.0f}s: mean target "
                  f"{targets.mean():.3f}, mean value {mean:.3f}, tried saves' value/mean at 10/50/90% {np.round(spread, 2).tolist()}, "
-                 f"{width} bytes, top memory bytes {top}")
+                 f"{width} bytes, top memory bytes {top}; {health}")
         self.log(f"value {self.last_fit}")
+
+
+# Below this share of the target from the saves a try kept, the value sees about one step ahead: a warning, not an error.
+ONWARD_ALIVE = 0.01
+
+
+def signal_health(targets, onwards, kept_values, previous):
+    """The value's learning signal in one line (Josh, Dec 15: its look-ahead broke silently, twice): the share of the
+    targets that comes from the kept saves' worth, and their mean worth beside the last model's mean. A warning when a
+    last model exists and the onward share is about 0."""
+    share = float(onwards.sum() / max(targets.sum(), 1e-12))
+    kept_mean = float(kept_values.mean()) if len(kept_values) else 0.0
+    line = f"onward share {share:.1%}, kept saves' mean value {kept_mean:.4f}" + (f" vs model mean {previous.mean:.4f}" if previous else "")
+    return ("WARNING: the value sees about one step ahead: " + line) if previous and share < ONWARD_ALIVE else line
 
 
 def slots_of(tries):
@@ -345,7 +367,7 @@ def fit_params(columns, inputs):
     return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"} if any(rises) else PARAMS
 
 
-CONTEXT = 5  # choice.context's columns
+CONTEXT = 3  # choice.context's columns
 
 
 def extras(inputs, contexts):

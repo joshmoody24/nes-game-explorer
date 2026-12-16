@@ -7,10 +7,6 @@ from keep import Watcher
 from places import is_record, measure, value
 
 GAME = game.current()
-# R4 late in its run (FINDINGS Dec 15): moving records credited ~1% of tries (mostly the play clock and frame counters,
-# in 100+ rooms each), new map places 0.13%, new rooms far fewer: the value learned from clocks ticking.
-ROOM_WEIGHT = 10
-RECORD_WEIGHT = 0.1
 MOVING = 2  # a measure with over this many times the average measure's records is clearly moving
 
 
@@ -78,12 +74,13 @@ class Records(Watcher):
         records[:] = [r for r in records if r in kept]
         return outdated
 
-    def finds(self, places, new_rooms=0, weighted=False):
+    def finds(self, places):
         """What the learned value counts in places just found: new map places, and records of a clearly moving measure (a
         boss's health going down: clearly_moving). Other records don't count: junk records come every few steps
-        everywhere. weighted (--find-weights): a new room counts ROOM_WEIGHT more, a moving record RECORD_WEIGHT."""
+        everywhere."""
+        return sum(self.counted(places))
+
+    def counted(self, places):
+        """(new map places, records of a clearly moving measure) among places just found."""
         moving = self.moving() if any(is_record(p) for p in places) else set()
-        if not weighted:
-            return sum(not is_record(p) or measure(p) in moving for p in places)
-        return (sum(not is_record(p) for p in places) + RECORD_WEIGHT * sum(is_record(p) and measure(p) in moving for p in places)
-                + ROOM_WEIGHT * new_rooms)
+        return sum(not is_record(p) for p in places), sum(is_record(p) and measure(p) in moving for p in places)

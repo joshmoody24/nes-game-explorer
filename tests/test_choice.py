@@ -47,7 +47,7 @@ def test_ucb_only_tries_that_found_nothing_pull_a_save_down_and_a_little_tried_s
     for row, (tried, found) in enumerate(((20, 10), (20, 0), (0, 0))):
         archive.attention.times_chosen[row], archive.attention.found[row] = tried, found
     paying, fruitless, fresh = Choice(archive, ucb=True).weights(np.arange(3))
-    assert paying > fresh > fruitless  # the archive's rate, 11/42, is the guess for all three
+    assert paying > fruitless and fresh > fruitless  # how hopeful a fresh save is depends on the measured prior
 
 
 def test_ucb_reads_the_values_guess_of_a_saves_chance_beside_its_own_tries():

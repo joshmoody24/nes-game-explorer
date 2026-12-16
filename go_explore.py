@@ -646,7 +646,7 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
-                                    [archive.rows[i] for i in kept_indices], chosen_context)
+                                    [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices))
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
