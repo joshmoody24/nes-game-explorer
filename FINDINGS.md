@@ -7514,3 +7514,20 @@ progress. The full-run evidence stands: door openings old keep rule 0/2, refill 
   AUC 0.847 vs all memory 0.810; armed saves at the red door 56th vs 44th percentile (50 tries). For "found anything"
   (clock records included) memory wins 0.588 vs 0.554. Josh: light inputs first, the bitter lesson only at a wall.
 - Runs: V2 (K1 flags, fixed value, 16 px) and S2 (+ supply rules) on the unit; N2 (+ narrow value) on the thinkpad.
+
+## Audit (Dec 16 ~00:50; V2/S2 on the unit, N2 on the thinkpad)
+
+Top points, and what I did:
+- **Supply rules ratcheted junk on** (fixed, cc56242): junk was judged again but a "supply" verdict stuck, and the
+  button rule had no significance test. 769 was junk 5x in S2 and "supply" in N2. Now Fisher's exact test on two
+  separate samples, both verdicts judged again at 2x. On R4, 10 seeds: missiles/energy supplies 10/10, 1574/769/40
+  junk 10/10. Also fixed: acquired non-item bytes skipped the rules (N2's counters 1337/1349/1350); a junk byte's
+  twin could stand in for it unjudged; the poke probe leaked worker state between paired tries.
+- **The 119-room plateau is the red door** (checked): R4 had 117 cells before opening it; V2 has 119, all but the
+  room behind the door. The wall is still arriving armed; the value work aims at it.
+- **N2 vs S2 is confounded** (machine, 4 vs 9 workers, context 3 -> 7 columns adds place to every context run, hoard
+  list differs, fits per frame ~2x). V2 vs S2 is clean but n = 1. To do: a same-host narrow pair on current code, with
+  a shuffled-value placebo arm.
+- **Health line can be fooled** (to do): new kept saves look like untried groups, so "untried group = good" alone
+  gives a high onward share. Add a shuffled-memory onward share as a placebo line.
+- **Verdicts and FindRates are live-only** (to do): a restart re-judges everything. Store verdicts as facts.
