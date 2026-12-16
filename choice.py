@@ -8,7 +8,8 @@ import scipy.special
 import game
 from column import Column
 from keep import Watcher
-from places import is_record
+import hoard
+from places import is_record, room_of
 
 GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -127,6 +128,14 @@ def found_something(archive, finds, kept):
     return finds > 0 or any(archive.holds_more(i) for i in kept)
 
 
+def new_rooms(archive, new_places, kept):
+    """How many of the saves kept (indices) at new_places were the first to reach their room holding their item set."""
+    fresh = set(new_places)
+    first = archive.history.room_first
+    return sum(1 for i in kept if archive.places[i] in fresh and not is_record(archive.places[i]) and
+               first.get((room_of(archive.places[i]), hoard.items_held(archive.supplies[i], archive.hoarded))) == archive.places[i])
+
+
 def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (value.Inputs.context): each one's tries and
     tries that found something, its place's (all saves there, ever), and its place's live saves."""
@@ -140,10 +149,11 @@ def context(archive, rows):
                             np.bincount(place_of, found, count)[places], crowds.saves_at.view()[places]]).astype(np.float32)
 
 
-def credited(archive, start, new_places, kept):
+def credited(archive, start, new_places, kept, weighted=False):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
-    value counts, whether it found something). Found something is credited to the save holding start's tries."""
-    finds = archive.records.finds(new_places)
+    value counts, whether it found something). Found something is credited to the save holding start's tries.
+    weighted: see records.finds."""
+    finds = archive.records.finds(new_places, new_rooms(archive, new_places, kept) if weighted else 0, weighted)
     found = found_something(archive, finds, kept)
     archive.attention.found[archive.attention.heir(start)] += found
     return finds, found

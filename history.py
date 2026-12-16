@@ -3,12 +3,14 @@ import math
 
 import hoard
 from keep import Watcher, beats, kept
+from places import is_record, room_of
 
 
 class History(Watcher):
     def __init__(self):
         self.known = {}  # place -> the unbeaten Visits of pruned history: see remember
         self.seen = set()  # (place, item set) of every new save (see first_sighting)
+        self.room_first = {}  # (room, item set) -> the map place that first reached it (a new room: records.finds)
 
     def beats(self, place, visit):
         """Whether pruned history at place beats visit: the archive turns it away."""
@@ -21,6 +23,8 @@ class History(Watcher):
         if (place, items) in self.seen:
             return False
         self.seen.add((place, items))
+        if not is_record(place):
+            self.room_first.setdefault((room_of(place), items), place)
         return True
 
     def kept(self, save):
