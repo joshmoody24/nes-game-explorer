@@ -7682,3 +7682,26 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   Young map places pay 30-100x the rest, and their share shrinks as the archive grows (Josh's scaling point, measured);
   young record places pay no better than old ones. Place age alone lumps both young kinds together. Candidate
   refinements: a map-or-record input for the value, and a target of new map places plus rarity-weighted records.
+
+## Dec 16 afternoon: value targets, records, drift window, attention structure (offline on S2 unless noted)
+
+- **Value targets** (one-step models, 400K tries, last 80K held out; inputs holdings + place + age + is-record): AUC for
+  new map places / young map percentile / young record percentile / door percentile: today's any-find 0.793/39/44/74;
+  map + rarity records 0.772/44/50/80; map + records from non-drifting measures 0.771/43/52/81; map only 0.828/51/43/82.
+  Records swamp map finds by count (583K record places vs tens of thousands of map places), so per-level rarity can't
+  balance them. Built (record-budget c8870ba, untested in a run): --record-budget, a record earns the share of its byte's
+  range (of 256) it newly covers in its measure (each measure worth at most one map place).
+- **No-input window** (one live save per screen, 2 s settle, game over stops a window): play clock flagged in 21% of
+  rooms at 1 s, 54% at 3 s, 76% from 5 s; enemy hit-point bytes 0% to 10 s (1% at 30 s); Kraid's hit points never
+  (bench save in his room). 5 s chosen (Josh guessed 3-5): --quiet-records now tests each measure once that way.
+- **Kraid heals on re-entry**: 20/20 leave-and-return cases back to 96.
+- **Attention fixes vs S2's final archive** (choice weights rebuilt in S2's code): Kraid's door cell 0.035-0.05% as run;
+  coarse old places (one unit per screen for places older than 10K-1M saves): 0.04-0.06%; auto-focus (power on the
+  weights to hit 500-20,000 effective saves): 0.016-0.054%, worse as focus rises. At S2's end the door is old (found at
+  1134M, run ended 2.35B) and young places are all records: place age reads "found recently", not "frontier", and
+  focus amplifies what the weights already like. Missing: a frontier signal that doesn't fade (open neighbours,
+  unreached space beyond), to discuss with Josh.
+- **Kraid bench baseline** (value-age f32f0b9, quiet records, 4 workers, 15 min, from beside his room, missiles
+  zeroed): 0 kills in 4 seeds (25-36M frames each); with this morning's 1 of 2, about 1 in 6.
+- Runs: Q2 (quiet records, seed 3) through the red door by chunk 20 (159 rooms); VA2 (value fix, seed 3) at the
+  plateau, 119 rooms at chunk 8; Q1 flat at 120; VA1 stopped (laptop needed for Josh's work and offline checks).
