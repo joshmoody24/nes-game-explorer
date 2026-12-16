@@ -7387,3 +7387,9 @@ REFILLED_SHARE belongs with the GameProfile thresholds.
   retired saves, targets built from its own rolling models, the PAST sample). Unresolved.
 - Reading: the value learns "this spot has been paying off" from the spot's own tries, but doesn't generalize from
   what saves look like. That is a per-place (or per-save) observed find rate, which choice could use directly.
+- **The ceiling is low: tries are mostly luck** (scratchpad vc/ceiling.py, R4's 6.8M tries in time order, scored on
+  the last third, 5.1% found something). A save's own past find rate (shrunk to the run's rate): AUC 0.60, top-10%
+  lift 1.65x; its place's: 0.59, 1.69x; both: 0.59, 1.72x. The RAM-only refits' lift (1.8-2.5x) is as good or better:
+  the value isn't failing, the target is noisy. Track record and RAM say different things; the Dec 13 offline test
+  combined them (--value-context: AUC 0.73 -> 0.78, top-10% share 36% -> 44%). Next (Josh): context as value inputs,
+  recorded per try as it was when the try was made.
