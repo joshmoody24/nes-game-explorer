@@ -1,0 +1,285 @@
+"""
+Choice: which save a worker tries next, drawn from the archive's live saves by their weights().
+Choice reads the archive; the archive doesn't know about it.
+"""
+import numpy as np
+import scipy.special
+
+import game
+from column import Column
+from keep import Watcher
+import hoard
+from places import is_record, room_of
+
+GAME = game.current()
+# Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
+# as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
+WEIGHTS_REUSE = 200
+OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, not the middle
+
+
+class Choice:
+    def __init__(self, archive, value=None, ucb=False):
+        """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
+        and the value's scale give way to optimistic_chance."""
+        self.archive, self.value, self.ucb = archive, value, ucb
+        self.cached = None  # (archive size, live rows, their cumulative weights, uses)
+        self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
+
+    def pick(self, rng):
+        """The save to try next. The weights take time proportional to the archive, so they are reused for
+        WEIGHTS_REUSE choices while it grows under 1%."""
+        size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
+        if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
+            live = np.flatnonzero(self.archive.active.view())
+            weights = self.weights(live)
+            rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
+            size, uses = len(self.archive.places), 0
+        position = int(cumulative.searchsorted(rng.random(), side="right"))
+        index = int(rows[position])
+        if not self.archive.states.live(index):  # retired since the weights were computed: recompute
+            self.cached = None
+            return self.pick(rng)
+        self.cached = (size, rows, cumulative, uses + 1)
+        self.chosen_context = context(self.archive, [index])[0]
+        self.archive.chosen(index)
+        if self.value is not None:
+            # The context is the group's: one pick changes it for every save in the group (code review Dec 16).
+            crowds = self.archive.crowds
+            group = np.flatnonzero(crowds.group_of.view() == crowds.group_of[index])
+            self.value.stale(np.asarray(self.archive.rows.view())[group])
+        return index
+
+    def weights(self, rows):
+        """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, its measure
+        moving, valued. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
+        history."""
+        archive = self.archive
+        times_chosen = archive.attention.times_chosen.view()[rows]
+        # Saves at the same place share its weight: the value scores a try from a save, so without this a crowded place
+        # takes nearly every try (m10race arm O).
+        place_share = self.place_shares(rows)
+        weights = (self.optimistic_chance(rows) if self.ucb else 1 / (1 + times_chosen) ** GAME.choice_power) * place_share
+        # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
+        # and stopped is likely noise.
+        records_set = np.append(np.array(archive.records.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
+        weights = weights * records_set[archive.records.measure_of.view()[rows]] ** GAME.measure_momentum
+        counts = np.append(np.array(archive.looks.counts, float), 1.0)  # index -1 (no look): weight 1
+        weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
+        if self.value is not None and not self.ucb:
+            weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
+        return weights
+
+    def optimistic_chance(self, rows):
+        """A hopeful guess of the chance a try from each save finds something (found_something): the value's
+        guess from its memory, at the archive's rate, counted as prior_tries (measured from how much saves really differ), plus the save's own tries; the OPTIMISM point of what that
+        leaves possible. Only tries that found nothing pull a save down, and a save little tried stays hopeful. Before
+        the value has a model, or for a save it doesn't remember, the guess is the archive's rate so far."""
+        archive, attention = self.archive, self.archive.attention
+        tried, found = attention.times_chosen.view()[rows], attention.found.view()[rows]
+        live = archive.active.view()  # a beaten save's tries live on in the save that took them over
+        rate = (attention.found.view()[live].sum() + 1) / (attention.times_chosen.view()[live].sum() + 2)
+        guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows], context(archive, rows))
+        # The value is a chance over a save's whole future (value.target), the tries per try: the value ranks saves, the
+        # archive's rate sets the level (code review, Dec 15: unscaled, a little-tried save stayed ~3x too hopeful).
+        known = ~np.isnan(guess)
+        per_try = guess * rate / guess[known].mean() if known.any() else guess
+        guess = np.clip(np.where(known, per_try, rate), 1e-6, 1 - 1e-6)
+        strength = prior_tries(attention.times_chosen.view()[live], attention.found.view()[live])
+        return scipy.special.betaincinv(strength * guess + found, strength * (1 - guess) + tried - found, OPTIMISM)
+
+    def place_shares(self, rows):
+        """Each live save's share of its place: equal."""
+        crowds = self.archive.crowds
+        return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.view()[rows]], 1)
+
+
+class Attention(Watcher):
+    """The tries each save has had and what they found. A save that beats another holding the same takes over its tries,
+    so the place's attention carries on as before; a save at a new place starts afresh."""
+
+    def __init__(self):
+        self.times_chosen, self.children = Column(), Column()  # children: saves its tries created
+        self.found = Column()  # tries that found something (found_something)
+        self.took_over = {}  # save -> the save that beat it and took over its tries (see heir)
+
+    def kept(self, save):
+        takes_over = save.inherits
+        for counts in (self.times_chosen, self.found, self.children):
+            counts.append(counts[save.replaces] if takes_over else 0)
+        if takes_over:
+            self.took_over[save.replaces] = save.index
+        if save.parent >= 0:
+            self.children[save.parent] += 1
+
+    def chosen(self, i, times=1):
+        self.times_chosen[i] += times
+
+    def heir(self, i):
+        """The save that now holds save i's tries: i, or the save that beat it and took them over (again and again).
+        A try's find is credited there: a save beaten while a try from it ran had passed its tries on already."""
+        while i in self.took_over:
+            i = self.took_over[i]
+        return i
+
+
+def found_something(archive, finds, kept):
+    """Whether a try found something (Josh, Dec 14: only tries that didn't should count against a save): finds, or
+    one of the saves it kept (indices) holds more than the save it beat. A shorter path to the same holdings isn't."""
+    return finds > 0 or any(archive.holds_more(i) for i in kept)
+
+
+def new_rooms(archive, new_places, kept):
+    """How many of the saves kept (indices) at new_places were the first to reach their room holding their item set."""
+    fresh = set(new_places)
+    first = archive.history.room_first
+    # Distinct rooms: two saves kept at one new place (neither beating the other) are one new room (code review Dec 16).
+    return len({key for i in kept if archive.places[i] in fresh and not is_record(archive.places[i])
+                for key in [(room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))]
+                if first.get(key) == archive.places[i]})
+
+
+def context(archive, rows):
+    """What the archive knows of saves rows that their memory can't say (value.Inputs.context): their choice group's
+    tries, tries that found something, and live saves (Crowds); and where they are (place_numbers). Not a save's own tries: choice already weighs those, and
+    as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
+    crowds = archive.crowds
+    rows = np.asarray(rows, np.int64)
+    groups = crowds.group_of.view()[rows]
+    return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
+                            place_numbers(archive, rows)]).astype(np.float32)
+
+
+def place_numbers(archive, rows):
+    """Each save's screen and spot in it (a scroll place's four numbers; unknown for other places)."""
+    return np.array([archive.places[r][1:5] if archive.places[r][0] == "scroll" else (np.nan,) * 4 for r in rows],
+                    np.float32).reshape(len(rows), 4)
+
+
+# A save's tries before its own find rate says something about it, beyond luck.
+WELL_TRIED = 20
+PRIOR_LIMITS = (1.0, 1000.0)
+
+
+def prior_tries(tried, found):
+    """How many tries a prior guess of a save's chance is worth (Josh, Dec 15: measured, not a fixed 10): from saves tried
+    WELL_TRIED times or more, how much their find rates differ beyond what luck alone spreads them by. Saves that
+    really differ little make the prior strong (their own few tries say little); saves that differ a lot make it weak.
+    The concentration of a beta distribution with that mean and spread (method of moments), within PRIOR_LIMITS."""
+    tried, found = np.asarray(tried, float), np.asarray(found, float)
+    well = tried >= WELL_TRIED
+    if well.sum() < 2:
+        return PRIOR_LIMITS[1] ** 0.5
+    rates = found[well] / tried[well]
+    mean = rates.mean()
+    luck = np.mean(mean * (1 - mean) / tried[well])
+    real = rates.var() - luck
+    if real <= 0 or not 0 < mean < 1:
+        return PRIOR_LIMITS[1]
+    return float(np.clip(mean * (1 - mean) / real - 1, *PRIOR_LIMITS))
+
+
+class FindRates:
+    """How often tries have found each kind of thing (new spots, new rooms, moving records) in this run so far, and so
+    what each is worth (--find-weights): its surprise, the log of tries per find of its kind. A kind that turns up
+    everywhere (late in R4, records: ~1% of tries, mostly clocks) weighs little; a new room weighs most; and the weights
+    follow the run as map novelty dries up (Josh, Dec 15: measured, not fixed ratios). A live statistic: a resume starts
+    it afresh."""
+
+    def __init__(self):
+        self.tries = 0
+        self.found = {"spot": 0, "room": 0, "record": 0}
+
+    def weighed(self, counts):
+        """counts ({kind: how many this try found}) weighed by surprise, then added to the rates."""
+        worth = sum(n * np.log((self.tries + 2) / (self.found[kind] + 1)) for kind, n in counts.items())
+        self.tries += 1
+        for kind, n in counts.items():
+            self.found[kind] += bool(n)
+        return worth
+
+
+def credited(archive, start, new_places, kept, *, weighted):
+    """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
+    value counts, whether it found something). Found something is credited to the save holding start's tries.
+    weighted (--find-weights): finds are weighed by their kind's surprise (FindRates)."""
+    spots, records = archive.records.counted(new_places)
+    finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, new_places, kept), "record": records})
+             if weighted else spots + records)
+    found = found_something(archive, spots + records, kept)
+    credit(archive, start, found)
+    return finds, found
+
+
+def credit(archive, start, found):
+    """A try from save start found something (or not): credited to the save holding start's tries. Live, after
+    credited decides; in a replay, as the facts say it was decided."""
+    heir = archive.attention.heir(start)
+    archive.attention.found[heir] += found
+    archive.crowds.found_at[archive.crowds.group_of[heir]] += found
+
+
+def choice_group(place):
+    """What choice splits weight over: a room's record places count as one place, so progress inside a fight is
+    explored without crowding out the map."""
+    return place[:2] if is_record(place) else place
+
+
+class Crowds(Watcher):
+    """Each choice group's live saves (they share its weight), and the tries started there and how many found something,
+    counted once per try (context reads them)."""
+
+    def __init__(self):
+        self.group_numbers = {}  # place -> a small number
+        self.group_of = Column()  # each save's group number
+        self.saves_at = Column()  # group number -> its live saves
+        self.tried_at = Column()  # group number -> tries started from its saves, ever
+        self.found_at = Column()  # group number -> those that found something
+
+    def kept(self, save):
+        number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
+        self.group_of.append(number)
+        if number == len(self.saves_at):
+            for counts in (self.saves_at, self.tried_at, self.found_at):
+                counts.append(0)
+        self.saves_at[number] += 1
+
+    def retired(self, i):
+        self.saves_at[self.group_of[i]] -= 1
+
+
+class Looks(Watcher):
+    """How many live saves show each look (nes.sprite_look): a rare look is worth trying (novelty)."""
+
+    def __init__(self):
+        self.look_of = Column()  # each save's look number; -1: none, or retired (a count can reach 0, and 0 ** -novelty is infinite)
+        self.ids = {}  # look -> its number
+        self.looks = []  # ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
+        self.counts = []  # look number -> live saves showing it
+
+    def kept(self, save):
+        if save.look is None:
+            self.look_of.append(-1)
+            return
+        number = self.ids.setdefault(save.look, len(self.ids))
+        if number == len(self.looks):
+            self.looks.append(save.look)
+            self.counts.append(0)
+        self.counts[number] += 1
+        self.look_of.append(number)
+
+    def retired(self, i):
+        if self.look_of[i] >= 0:
+            self.counts[self.look_of[i]] -= 1
+        self.look_of[i] = -1
+
+    def of(self, i):
+        """The look save i shows (None: none, or retired)."""
+        return None if self.look_of[i] < 0 else self.looks[self.look_of[i]]
+
+
+def cumulative_of(weights):
+    """What rng.choice(len(weights), p=weights) draws from, kept: rebuilt for every draw it took ~5 ms at 1M saves, most of
+    the main process's time while workers waited. searchsorted(rng.random(), side="right") on it gives the same draws."""
+    cumulative = np.cumsum(weights / weights.sum())
+    return cumulative / cumulative[-1]

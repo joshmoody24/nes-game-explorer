@@ -1,39 +1,31 @@
 """What the page shows, computed from the facts (facts.py). The map is cut into CELL-pixel squares; the timeline is a
 run's tries in the order chosen. A fork resumed from a snapshot draws its own saves over its source run's, whose rows its
 tries also start from."""
-import dataclasses
 import json
 
 import numpy as np
 
-from explorers import Settings, scroll_block
-from metroid import GAME_OVER
+import game
+from nes import BLOCK
 
 CELL = 16
 TIMELINE_BUCKETS = 500
 PAIR = 1 << 32  # two numbers in one: a * PAIR + b, b within +-PAIR / 2
-OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "items", "frames", "goal passed")
-
-
-def run_settings(connection, run):
-    config = json.loads(connection.execute("SELECT settings FROM runs WHERE id = ?", (run,)).fetchone()[0] or "{}")
-    return Settings(**{f.name: config[f.name] for f in dataclasses.fields(Settings) if f.name in config})
+OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "furthest", "frames", "goal passed")
 
 
 # A place's text, e.g. "('scroll', 3, -1, 52, -10)", read as the JSON list ["scroll", 3, -1, 52, -10].
 PLACE_AS_JSON = """('[' || replace(substr(s.place, 2, length(s.place) - 2), '''', '"') || ']')"""
 
 
-def player_sql(connection, run):
+def player_sql(connection):
     """SQL for a save's (s.) player world position. saves.x, saves.y is the camera (the screen's top-left), not the
     player: player_x, player_y when stored; else (older saves) the middle of its scroll place's cell, which was cut
     from that position; else (a record place) the middle of its camera's screen."""
-    settings = run_settings(connection, run)
-    block = scroll_block(settings) if settings.place_scheme.startswith("scroll:") else CELL
     stored = "player_x" in {r[1] for r in connection.execute("PRAGMA table_info(saves)")}
 
     def axis(name, index, middle):
-        guess = (f"CASE WHEN s.place LIKE '(''scroll''%' THEN json_extract({PLACE_AS_JSON}, '$[{index}]') * {block} + {block // 2} "
+        guess = (f"CASE WHEN s.place LIKE '(''scroll''%' THEN json_extract({PLACE_AS_JSON}, '$[{index}]') * {BLOCK} + {BLOCK // 2} "
                  f"ELSE s.{name} + {middle} END")
         return f"coalesce(s.player_{name}, {guess})" if stored else guess
     return axis("x", 3, 128), axis("y", 4, 120)
@@ -101,7 +93,7 @@ def reference_fit(connection, run):
     count = connection.execute(f"SELECT count(*) FROM labels WHERE run IN ({marks})", runs).fetchone()[0]
     if not count:
         return None
-    player_x, player_y = player_sql(connection, run)
+    player_x, player_y = player_sql(connection)
     every = max(1, count // REFERENCE_SAMPLE)
     found = numbers(connection.execute(f"""SELECT {player_x}, {player_y}, l.map_x, l.map_y FROM saves s
                                            JOIN labels l ON l.run = s.run AND l.row = s.row
@@ -134,24 +126,22 @@ def reference_fit(connection, run):
 
 def summary(connection, run):
     """The whole run in a few arrays: map cells with their end-of-run counts, when saves were found in each cell
-    (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, pool, frames when
+    (sparse, per timeline bucket of tries), and per try (numpy arrays, "try_" names): its start cell, frames when
     chosen, new places, death."""
     runs = map_runs(connection, run)
     marks = ",".join("?" * len(runs))
-    pool_names = sorted(p for (p,) in connection.execute("SELECT DISTINCT coalesce(pool, '?') FROM tries WHERE run = ?", (run,)))
-    pool_code = ("CASE coalesce(pool, '?') " + " ".join(f"WHEN ? THEN {i}" for i in range(len(pool_names))) + " END") if pool_names else "0"
-    tries = numbers(connection.execute(f"""SELECT start, {pool_code}, coalesce(chosen_at_frames, 0), coalesce(new_places, 0),
-                                                  coalesce(died, 0) FROM tries WHERE run = ? ORDER BY try""", (*pool_names, run)), 5)
-    starts, pools, chosen_at, new_places, died = tries.T
+    tries = numbers(connection.execute("""SELECT start, coalesce(chosen_at_frames, 0), coalesce(new_places, 0),
+                                                 coalesce(died, 0) FROM tries WHERE run = ? ORDER BY try""", (run,)), 4)
+    starts, chosen_at, new_places, died = tries.T
     # found_by names a try of the save's own run: a source run's saves were there before the fork's first try.
-    player_x, player_y = player_sql(connection, run)
+    player_x, player_y = player_sql(connection)
     saves = numbers(connection.execute(f"""SELECT s.row, {player_x}, {player_y}, CASE WHEN s.run = ? THEN coalesce(s.found_by, -1) ELSE -1 END
                                            FROM saves s WHERE s.run IN ({marks}) AND s.x IS NOT NULL""", (run, *runs)), 4)
     row, x, y, found_here = saves.T
     rows = int(row.max()) + 1 if len(row) else 0
     retired, dead = np.zeros(rows, bool), np.zeros(rows, bool)
     for flags, sql in ((retired, f"SELECT row FROM retirements WHERE run IN ({marks})"),
-                       (dead, f"SELECT row FROM labels WHERE run IN ({marks}) AND game_mode = {GAME_OVER}")):
+                       (dead, f"SELECT row FROM labels WHERE run IN ({marks}) AND game_mode = {game.current().game_over_mode}")):
         found = column(connection, sql, runs)
         flags[found[found < rows]] = True
 
@@ -168,14 +158,14 @@ def summary(connection, run):
     return {
         "reference": reference_fit(connection, run),
         "run": run, "source_run": runs[-1] if len(runs) > 1 else None, "tiles_run": runs[-1], "cell": CELL, "tries": len(tries),
-        "bucket_size": bucket_size, "pools": pool_names,
+        "bucket_size": bucket_size,
         "cells": {"x": cells[:, 0].tolist(), "y": cells[:, 1].tolist(),
                   "live": np.bincount(cell_of_save, live, len(cells)).astype(int).tolist(),
                   "retired": np.bincount(cell_of_save, ~live, len(cells)).astype(int).tolist(),
                   "game_over": np.bincount(cell_of_save, live & dead[row], len(cells)).astype(int).tolist()},
         "growth": {"cell": growth[:, 0].tolist(), "bucket": growth[:, 1].tolist(), "saves": growth_counts.tolist()},
         "try_cell": cell_of_row[np.where((starts >= 0) & (starts < rows), starts, rows)].astype(np.int32),
-        "try_pool": pools.astype(np.uint8), "try_frames": np.minimum(chosen_at, 2**32 - 1).astype(np.uint32),
+        "try_frames": np.minimum(chosen_at, 2**32 - 1).astype(np.uint32),
         "try_new": np.minimum(new_places, 2**16 - 1).astype(np.uint16), "try_died": died.astype(np.uint8),
     }
 
@@ -184,9 +174,9 @@ def saves(connection, run, where, parameters=()):
     """Saves of the run's map matching a condition on saves (s.), most tried first, with counts over the run's tries."""
     runs = map_runs(connection, run)
     marks = ",".join("?" * len(runs))
-    player_x, player_y = player_sql(connection, run)
+    player_x, player_y = player_sql(connection)
     found = rows_of(connection.execute(f"""
-        SELECT s.run, s.row, s.place, s.x, s.y, {player_x} AS at_x, {player_y} AS at_y, s.parent, s.replaces, s.generation, s.found_by, s.found_at_frames,
+        SELECT s.run, s.row, s.place, s.x, s.y, {player_x} AS at_x, {player_y} AS at_y, s.parent, s.replaces, s.found_by, s.found_at_frames,
                l.area, l.map_y, l.map_x, l.energy, l.game_mode, r.row IS NOT NULL AS retired, r.at_frames AS retired_at_frames
         FROM saves s LEFT JOIN labels l ON l.run = s.run AND l.row = s.row
                      LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row
@@ -206,7 +196,7 @@ def saves(connection, run, where, parameters=()):
 
 
 def saves_in_cell(connection, run, cx, cy, shown=60):
-    player_x, player_y = player_sql(connection, run)
+    player_x, player_y = player_sql(connection)
     x0, y0 = cx * CELL, cy * CELL
     # The player is on the camera's screen: that cheap test first, before reading places.
     found = saves(connection, run, f"s.x BETWEEN ? AND ? AND s.y BETWEEN ? AND ? AND {player_x} BETWEEN ? AND ? AND {player_y} BETWEEN ? AND ?",
@@ -223,6 +213,6 @@ def save(connection, run, row):
     children = dict(connection.execute("SELECT found_by, count(*) FROM saves WHERE run = ? AND parent = ? GROUP BY found_by",
                                        (run, row)))
     found[0]["tries_from"] = [{**t, "children": children.get(t["try"], 0)} for t in rows_of(connection.execute(
-        """SELECT try, pool, chosen_at_frames, frames_at_end, new_places, died FROM tries
+        """SELECT try, chosen_at_frames, frames_at_end, new_places, died FROM tries
            WHERE run = ? AND start = ? ORDER BY try""", (run, row)))]
     return found[0]

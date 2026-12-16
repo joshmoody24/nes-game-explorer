@@ -9,7 +9,7 @@ A fork resumes the snapshot with the arm's options and runs until it has seen NE
 frame), which needs far fewer seeds than pass counts.
 
 Usage:
-  python forkbench.py snapshot <name> <run id or name, e.g. gen9> [--generation N] [--flags "..."]
+  python forkbench.py snapshot <name> <run id or name, e.g. gen9> [--flags "..."]
   python forkbench.py rung <name> <run id or name> --save <row> --step <K> [--flags "..."]
       a rung: the state K steps along a save's route, forked as a fresh run from that state (a ladder up a hard spot
       along a route known to get through: forks from a rung where plain gets through about half the time answer in
@@ -27,37 +27,31 @@ import math
 import os
 import shutil
 import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 import facts
+import grading
 
 RUNS = Path("runs")
+LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (an NES metatile)
 NEW_ROOMS = 5  # more than the map row's flicker in a shaft can fake (gen7 sat at 14-17 rooms for 80M frames)
 
 
-def rooms_held(connection, run):
-    """Every room (area, map y, map x) a live save of run stands in, by the grading labels."""
-    from metroid import PLAYING
-    return sorted(set(connection.execute("SELECT area, map_y, map_x FROM labels WHERE run = ? AND game_mode = ? AND row IN "
-                                         "(SELECT row FROM states WHERE run = ?)", (run, PLAYING, run)).fetchall()))
-
-
-def snapshot(name, source, generation, flags):
+def snapshot(name, source, flags):
     """A frozen copy of a run's facts as they are now (the run may go on), as a run of its own: bench/<name>."""
     connection = facts.connect()
     source_run = facts.run_named(connection, source)
     run = facts.new_run(connection, f"fork-bench snapshot {name}: run {source} ({source_run}) as it was", name=f"bench/{name}",
                         start_kind="run", start_detail=f"a copy of run {source_run}", parent_run=source_run)
     facts.copy_run(connection, source_run, run)
-    rooms = rooms_held(connection, run)
+    rooms = grading.rooms(connection, run, live_only=True)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
     (bench / "rooms.json").write_text(json.dumps(rooms))
-    (bench / "bench.json").write_text(json.dumps({"source": source, "run": run, "generation": generation, "flags": flags,
+    (bench / "bench.json").write_text(json.dumps({"source": source, "run": run, "flags": flags,
                                                   "rooms": len(rooms)}, indent=1))
     print(f"snapshot {name}: run {run}, a copy of run {source_run}; {len(rooms)} rooms held")
 
@@ -66,7 +60,6 @@ def rung(name, source, save, step, flags, also_known=()):
     from controls import FRAMES_PER_STEP, actions
     from emulator import Emulator
     from explorers import ROM
-    from metroid import GAME_MODE, MAP_X, MAP_Y, PLAYING, area_of
     connection = facts.connect()
     source_run = facts.run_named(connection, source)
     path = facts.buttons(connection, source_run, save)[:step]
@@ -76,16 +69,15 @@ def rung(name, source, save, step, flags, also_known=()):
     rooms = set()  # every room the route saw on the way, counted per step as a fork's own count is
     for action in path:
         emulator.run(buttons[action], FRAMES_PER_STEP)
-        m = emulator.memory()
-        if m[GAME_MODE] == PLAYING:
-            rooms.add((area_of(m), int(m[MAP_Y]), int(m[MAP_X])))
+        if (here := grading.room(emulator.memory())) is not None:
+            rooms.add(here)
     rooms |= set(also_known)
     bench = RUNS / "bench" / name
     bench.mkdir(parents=True)
     (bench / "start.state").write_bytes(emulator.save())
     (bench / "rooms.json").write_text(json.dumps(sorted(rooms)))
     (bench / "bench.json").write_text(json.dumps({"source": source, "source_run": source_run, "save": save, "step": step,
-                                                  "start_state": str(bench / "start.state"), "generation": 0, "flags": flags,
+                                                  "start_state": str(bench / "start.state"), "flags": flags,
                                                   "rooms": len(rooms)}, indent=1))
     print(f"rung {name}: step {step} of run {source_run} save {save}'s route; {len(rooms)} rooms seen on the way")
 
@@ -96,9 +88,9 @@ def fork_run(connection, name, bench, arm, options, seed, experiment):
     found = bench.get("run") or bench.get("source_run") or connection.execute(
         "SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"bench/{name}", bench["source"].split("/")[0])).fetchone()[0]
     start = ("state file", bench["start_state"]) if "start_state" in bench else ("run", f"bench/{name} (snapshot of {bench['source']})")
-    return facts.new_run(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
-                         name=f"fork/{name}/{arm}-s{seed}", start_kind=start[0], start_detail=start[1], parent_run=found,
-                         experiment=experiment, arm=arm)
+    return facts.new_arm(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
+                         f"fork/{name}/{arm}-s{seed}", found, [*bench.get("flags", "").split(), *options],
+                         start_kind=start[0], start_detail=start[1], experiment=experiment, arm=arm)
 
 
 def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
@@ -111,16 +103,11 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     run_dir.parent.mkdir(parents=True, exist_ok=True)
     connection = facts.connect()
     run_id = fork_run(connection, name, bench, arm, options, seed, experiment)
-    # A snapshot from before the facts is a checkpoint folder (bench/<name>), resumed into a copy of its states.
-    start = (["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])] if "run" in bench
-             else ["--resume", f"bench/{name}"])
-    # A bench with a wall (reddoor.py) is passed at the wall, not by new rooms: a room count it can't reach keeps the
-    # fork's ways (no checkpoints, facts as a fork) without stopping it.
-    wall = ["--stop-when", bench["wall"], "--mark", bench["mark"], "--mark-floor", str(bench.get("floor", -1))] if "wall" in bench else []
-    command = [sys.executable, "-u", "go_explore.py", run, *start, "--run-id", str(run_id),
-               "--seed", str(seed), "--workers", str(workers), "--max-frames", str(int(frames)), "--minutes", "600",
-               "--generation", str(bench["generation"]), "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
-               "--stop-new-rooms", str(10 ** 9 if wall else new_rooms)] + wall + bench["flags"].split() + options
+    start = ["--start-state", bench["start_state"]] if "start_state" in bench else ["--resume", str(bench["run"])]
+    from run import go_explore_command
+    command = go_explore_command({"flags": []}, run, seed, run_id, *start, "--workers", str(workers),
+                                 "--max-frames", str(int(frames)), "--minutes", "600", "--known-rooms", str(RUNS / "bench" / name / "rooms.json"),
+                                 "--stop-new-rooms", str(new_rooms), "--ladder-px", str(LADDER_PX), *bench["flags"].split(), *options)
     with open(RUNS / f"fork/{name}/{arm}-s{seed}.log", "w") as log:
         exit_code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
     if exit_code:  # a crash isn't a fork that didn't get through (code review, Dec 4 afternoon)
@@ -130,15 +117,8 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
         raise RuntimeError(f"fork {run} left no outcome; see runs/fork/{name}/{arm}-s{seed}.log")
     outcome = json.loads(outcome)
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
-    if wall:
-        # The ladder: how high saves holding what the mark needs got (bench.SCORES), and when the mark was first passed.
-        watch = outcome["watch"]
-        ladder = {"rungs": len(watch["frames at each rung"]), "highest": watch["highest"], "gapless": watch["gapless"],
-                  "marked at frames": watch["marked at frames"]}
-        through = watch["passed at frames"] is not None
-        return watch["passed at frames"] if through else outcome["chunk frames"], through, [], ladder, run_id
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
-    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or {"rungs": 0, "highest": 0, "gapless": 0}, run_id
+    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or grading.ladder({}), run_id
 
 
 def rate_ratio(a, b):
@@ -170,7 +150,6 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
     tasks = [(arm, options, seed + 1000 * k, names[seed % len(names)]) for seed in seeds for k, (arm, options) in enumerate(arms)]
     results = {arm: [] for arm, _ in arms}
     ladders = {arm: [] for arm, _ in arms}
-    marks = {arm: [] for arm, _ in arms}  # frames when each fork first passed its bench's mark, if it has one
     highest = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 
@@ -178,17 +157,13 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         arm, options, seed, snapshot_name = task
         took, got, rooms, ladder, run_id = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms, experiment)
         results[arm].append((took, got))
-        ladders[arm].append(ladder.get("gapless", ladder["highest"]))  # gapless: one misfiled save can't score a climb
-        if "marked at frames" in ladder:
-            marks[arm].append(ladder["marked at frames"])
+        ladders[arm].append(ladder["gapless"])  # one misfiled save can't score a climb
         highest[arm].append(ladder["highest"])
         log.write(json.dumps({"code": code, "run": run_id, "experiment": experiment, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
                               "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
         log.flush()
-        marked = ladder.get("marked at frames")
         print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames, "
-              f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}"
-              + (f", marked at {marked / 1e6:.1f}M frames" if marked else ""), flush=True)
+              f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}", flush=True)
 
     with ThreadPoolExecutor(parallel) as pool:
         list(pool.map(one, tasks))
@@ -209,9 +184,6 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         summary.append(line)
     for arm in highest:
         summary.append(f"{arm:16} highest rung each {sorted(highest[arm])}")
-    for arm, marked in marks.items():
-        if marked:
-            summary.append(f"{arm:16} marked {sum(m is not None for m in marked)}/{len(marked)}, at {sorted(round(m / 1e6, 1) for m in marked if m is not None)}M frames")
     print("\n".join(summary), flush=True)
     facts.finish_experiment(facts.connect(), experiment, "\n".join(summary))
 
@@ -221,11 +193,10 @@ def main():
     parser.add_argument("command", choices=["snapshot", "rung", "race"])
     parser.add_argument("name")
     parser.add_argument("source", help="snapshot: the run or chunk; race: the arms file")
-    parser.add_argument("--generation", type=int, default=0)
     parser.add_argument("--save", type=int, help="rung: the save whose route to follow")
     parser.add_argument("--step", type=int, help="rung: how far along its route")
     parser.add_argument("--also-known", default="", help="rung: rooms 'area,y,x;...' a fork shouldn't count as new (the map row flickers to them without leaving, e.g. on the first shaft's door ledge)")
-    parser.add_argument("--flags", default="--fade-power 1", help="snapshot: options every fork runs with (the source run's)")
+    parser.add_argument("--flags", default="", help="snapshot: options every fork runs with (the source run's)")
     parser.add_argument("--seeds", default="1-8")
     parser.add_argument("--frames", type=float, default=20e6)
     parser.add_argument("--workers", type=int, default=4)
@@ -234,7 +205,7 @@ def main():
     parser.add_argument("--question", help="race: what the race asks, one plain sentence (default: from the arms)")
     args = parser.parse_args()
     if args.command == "snapshot":
-        snapshot(args.name, args.source, args.generation, args.flags)
+        snapshot(args.name, args.source, args.flags)
     elif args.command == "rung":
         also = [tuple(int(v) for v in room.split(",")) for room in args.also_known.split(";") if room]
         rung(args.name, args.source, args.save, args.step, args.flags, also)

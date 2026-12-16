@@ -1,6 +1,6 @@
 """
 The full run's progress: after each chunk, one line in runs/<chain>/progress.jsonl from the furthest save the chunk's
-checkpoint picked (go_explore.save_furthest), and, when it got further, a best-so-far video (videos/<chain>-best.mp4,
+checkpoint picked (grading.save_furthest), and, when it got further, a best-so-far video (videos/<chain>-best.mp4,
 an 8x timelapse from power-on) rendered on its own.
 
 Usage: python run_progress.py <chain> [--video]

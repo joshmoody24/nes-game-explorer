@@ -9,37 +9,32 @@ import zlib
 import numpy as np
 
 import facts
-from metroid import GAME_MODE, MAP_X, MAP_Y, area_of, energy_of
+import game
+import hoard
 from routes import ROOT
 
-
-def labels(memory):
-    return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
-
-
-def supplies_blob(held):
-    return np.asarray(held, "<f8").tobytes()
+GAME = game.current()
 
 
 class Journal:
     def __init__(self, connection, run, chunk, archive, emulator, fork=False, adopt=True):
-        """fork=True: a fork's journal (forkbench.py), small because the fork is thrown away: its tries and its own
-        saves, with no states, labels, retirements, anchors or tally. adopt=False: the saves already in the archive
-        aren't noted here (import_runs.py notes them itself; a fork's resumed saves are its source run's, see facts.py)."""
+        """fork=True: a fork's journal (forkbench.py), small because the fork is thrown away: its tries,
+        acquisitions, tally, the anchors it adopted (not those it resumed) and its own saves, with no states, labels or
+        retirements. adopt=False: the saves already
+        in the archive aren't noted here (a fork's resumed saves are its source run's, see facts.py)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
         self.fork = fork
         query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
-        self.base_frames = query("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?")
+        self.base_frames = facts.frames_so_far(connection, run)
         self.next_try = query("SELECT coalesce(max(try) + 1, 0) FROM tries WHERE run = ?")
         first_new_row = query("SELECT coalesce(max(row) + 1, 0) FROM saves WHERE run = ?")
-        self.hoarding_id = query("SELECT max(id) FROM hoardings WHERE run = ?")
-        self.hoarded = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = ?", (run, self.hoarding_id)).fetchone()
-        self.hoarded = self.hoarded and self.hoarded[0]
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors")}
+        self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
+        self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
         self.unlabeled = []
-        self.anchors_taken = 0
+        self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
-        self.hoarding(archive.hoarded, 0)
+        self.hoarding(archive.hoard_list, 0)
         # Saves already in the archive that this run's facts don't hold: the start state, another run's resumed saves.
         for i in range(len(archive.places) if adopt else 0):
             if archive.rows[i] >= first_new_row:
@@ -51,42 +46,51 @@ class Journal:
         """The run's frame count, from this chunk's (None: not known)."""
         return None if frames is None else self.base_frames + frames
 
-    def hoarding(self, hoarded, frames):
-        """The list of hoarded bytes new saves' supplies follow from now on."""
-        if hoarded != self.hoarded:
+    def hoarding(self, hoarded, frames, added=None):
+        """The list of hoarded bytes new saves' supplies follow from now on; added: what the archive's live saves held of
+        the entries it added (go_explore.adopt_hoarded), None for a run's first list."""
+        if hoarded != self.hoard_list:
             self.hoarding_id = 0 if self.hoarding_id is None else self.hoarding_id + 1
-            self.hoarded = hoarded
-            self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded))
+            self.hoard_list = hoarded
+            blob = None if added is None else zlib.compress(np.asarray(added, "<f8").tobytes())
+            self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded, self.chunk, blob))
 
     def choose(self):
         """A try's number, when it is chosen."""
         self.next_try += 1
         return self.next_try - 1
 
-    def tried(self, number, start, pool, chosen_at, worker, frames_at_end=None, new_places=None, died=None):
-        """A try that ended (or, with no end, one the chunk ended before it finished)."""
-        self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], pool, self.frames(chosen_at),
+    def tried(self, number, start, chosen_at, worker, frames_at_end=None, new_places=None, died=None, found=None):
+        """A try that ended (or, with no end, one the chunk ended before it finished); found: whether it found something
+        (choice.found_something), which a replay credits as it was decided."""
+        self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], self.frames(chosen_at),
                                    None if frames_at_end is None else self.frames(frames_at_end), new_places,
-                                   None if died is None else int(died), worker))
+                                   None if died is None else int(died), worker, None if found is None else int(found)))
 
     def save(self, i, frames, found_by=None, memory=None, player=(None, None)):
         """Archive row i, just added; player: its player's world position."""
         a = self.archive
-        number = a.look_of[i]
         position = a.positions[i] or (None, None)
         row = a.rows[i]
         route_from, tail = self._route(i)
         self.rows["saves"].append((
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
-            a.generations[i], route_from, tail, supplies_blob(a.supplies[i]), self.hoarding_id,
-            a.look_list[number] if number >= 0 else None, a.styles[i], self.frames(frames), found_by, *player))
+            route_from, tail, hoard.holdings_blob(a.holdings[i], a.hoard_list), self.hoarding_id,
+            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i])))
         if self.fork:
             return
         if memory is None:
             self.unlabeled.append(i)  # read from its state when written (a fork's resumed saves are never written)
         else:
-            self.rows["labels"].append((self.run, row, *labels(memory)))
+            self.rows["labels"].append((self.run, row, *GAME.labels(memory)))
+
+    def outside(self, changed, frames):
+        """Bytes seen changing outside a pickup (Archive.in_play): never item bytes, for the run's later chunks too."""
+        self.rows["outside_pickups"] += [(self.run, int(b), self.frames(frames)) for b in sorted(changed)]
+
+    def acquired(self, row, byte, value, frames):
+        self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))
 
     def _route(self, i):
         """(route_from, tail): save i's route is the route of the save at facts row route_from (NULL: the start) plus
@@ -109,20 +113,20 @@ class Journal:
     def taken(self, frames):
         """Retirements and anchors since the last call."""
         a = self.archive
-        self.rows["retirements"] += [(self.run, row, self.frames(frames)) for row in a.retired_rows]
+        self.rows["retirements"] += [(self.run, row, self.frames(frames), self.chunk) for row in a.retired_rows]
         a.retired_rows.clear()
         self.rows["anchors"] += [(self.run, look, repr(origin), self.frames(frames)) for look, origin in a.anchor_log[self.anchors_taken:]]
         self.anchors_taken = len(a.anchor_log)
 
     def write(self, frames):
-        """Everything gathered, the found saves' states (those still live) and the tally, in one transaction (a fork:
-        its tries, saves and hoarded lists only)."""
+        """Everything gathered, the found saves' states (those still live), and the tally, in one
+        transaction (a fork: its tries, saves, hoarded lists, acquisitions and tally only)."""
         a = self.archive
         self.taken(frames)
-        self.rows["labels"] += [(self.run, a.rows[i], *labels(self.emulator.memory(a.state(i))))
+        self.rows["labels"] += [(self.run, a.rows[i], *GAME.labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         columns = {table: list(facts.TABLES[table]) for table in self.rows}
-        written = ("saves", "tries", "hoardings") if self.fork else tuple(self.rows)
+        written = ("saves", "tries", "hoardings", "acquisitions", "anchors") if self.fork else tuple(self.rows)
         with self.connection:
             for table in written:
                 rows = self.rows[table]
@@ -133,9 +137,13 @@ class Journal:
                                             + f") VALUES ({', '.join('?' * len(names))})", rows)
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
-                self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, _ in self.rows["retirements"]))
-                self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
-                                        (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+                self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, *_ in self.rows["retirements"]))
+            self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
+                                    (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
+            model = a.learned_value and a.learned_value.to_bytes()
+            if model:
+                self.connection.execute("INSERT OR REPLACE INTO value_models (run, at_frames, model) VALUES (?, ?, ?)",
+                                        (self.run, self.frames(frames), model))
         facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()

@@ -23,7 +23,14 @@ import states
 # 2026-12-03 late night, grid places carry their screen again (room order and focus counted 16 px cells as rooms):
 # -> 744 982a085715a9133c (same saves, places spelled with the screen).
 # 2026-12-03 late night, hoarded bytes learned from a tally of every kept save (hoard.count): -> 508 c7bcb193d7739f16.
-REFERENCE = "590 saves 4dc6d22437a41c84"  # Dec 4: depth-first is the default (MILESTONES)
+# 2026-12-07: workers key places by value; hash() collided cells -1 and -2 (Josh accepted): -> 404 d358cedbd898fe8d.
+# 2026-12-07: places carry their item set; the same 404 saves, places spelled with ("items",): -> 404 8c716ba69c62eeab.
+# 2026-12-11, one choice rule: the push front draws by the archive's weights instead of least-tried first: -> 215 cb99502709b5cca1.
+# 2026-12-11, items are held, not part of the place; new = a spot not yet seen with this item set: -> 215 9d6fd54362d6657a
+# (the same 215 saves, places spelled without ("items",); refA picks up no item).
+# 2026-12-15, places were 64 px blocks by default (Josh: "64px seems like a good default"): -> 157 bf83ac4c27f976e3;
+# back to 16 px the same night (64 px reached 15 rooms vs 42 in 85M frames: the climb's small steps weren't kept).
+REFERENCE = "819 saves a8372ed99a379394"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

@@ -1,9 +1,12 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
-from go_explore import Archive, most_valuable, records_to_keep
+from archive import Archive
+from go_explore import most_productive
+from records import records_to_keep
 from states import Store
 
 KRAID = (2, 29, 8)
 HP = 1035
+FIGHT = (KRAID, HP)  # a measure moving clearly (Records.moving)
 
 
 def record(value):
@@ -25,14 +28,13 @@ def test_superseding_during_a_chunk_keeps_the_best_fight(tmp_path):
 
 
 def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
-    # Protection covers measures that clearly move (over DOMINANCE x the average records per measure); real archives
-    # have thousands of quiet measures, so a fight is one of those.
+    # Protection covers measures that clearly move; real archives have thousands of quiet measures.
     fight = [record(v) for v in [96, 90, 80, 70, 60, 50, 13, 40, 45, 55, 65, 75]]
     quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]  # one record each
     spots = [("scroll", 0, 0, 3, 2), ("scroll", 0, 0, 4, 2)]
     places = fight + quiet + spots
     n = len(places)
-    kept = {places[i] for i in most_valuable(places, [0] * n, [0] * n, [0] * n, budget=8)}
+    kept = {places[i] for i in most_productive(places, [0] * n, [0] * n, budget=8, moving={FIGHT})}
     assert record(13) in kept and record(96) in kept  # the best fight survives however old
     assert all(spot in kept for spot in spots)
     assert all(q not in kept for q in quiet[1:])  # past the budget, quiet records go first
@@ -40,4 +42,28 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
 
 def test_pruning_keeps_everything_within_budget():
     places = [record(v) for v in range(5)] + [("scroll", 0, 0, 3, 2)]
-    assert most_valuable(places, [0] * 6, [0] * 6, [0] * 6, budget=100) == set(range(6))
+    assert most_productive(places, [0] * 6, [0] * 6, budget=100, moving={FIGHT}) == set(range(6))
+
+
+def test_pruning_drops_map_saves_past_the_budget_but_keeps_a_moving_measures_extremes():
+    fight = [record(v) for v in [96, 90, 80, 70, 60, 50, 13, 40, 45, 55, 65, 75]]
+    quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]  # one record each: the fight is a moving measure beside them
+    spots = [("scroll", 0, 0, x, 2) for x in range(30)]
+    places = fight + quiet + spots
+    n = len(places)
+    children = [0] * (len(fight) + len(quiet)) + [k % 3 for k in range(30)]
+    kept = most_productive(places, [1] * n, children, budget=20, moving={FIGHT})
+    assert len(kept) == 20
+    assert {record(13), record(96)} <= {places[i] for i in kept}  # the best fight survives
+    first_spot = len(fight) + len(quiet)
+    dropped_spots = [k for k in range(30) if first_spot + k not in kept]
+    kept_spots = [k for k in range(30) if first_spot + k in kept]
+    assert dropped_spots and kept_spots and min(children[first_spot + k] for k in kept_spots) >= max(children[first_spot + k] for k in dropped_spots)
+    assert not any(len(fight) + k in kept for k in range(20))  # quiet records went before any map save
+
+
+def test_a_fight_moves_beside_quiet_measures():
+    archive = Archive(states=Store(None))
+    for place in [record(v) for v in [96, 90, 80, 70, 13]] + [("record", (0, 1, k), 5, 0) for k in range(20)]:
+        archive.offer(place, b"state", ())
+    assert archive.records.moving() == {FIGHT}

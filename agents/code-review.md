@@ -15,7 +15,7 @@ Look for, most important first:
    actively in every changed file (grep the rule's key comparison across the repo and branches). For each, name every
    copy, say how they already differ, and propose the one shared function. Don't wait for a drift to show; a second
    copy is enough.
-3. Quality: other duplication, dead code, misleading names/comments, Metroid knowledge outside `metroid.py` and hand
+3. Quality: other duplication, dead code, misleading names/comments, Metroid knowledge outside `metroid/` and hand
    places, unexplained magic numbers.
 
 Report a ranked list: file:line, what's wrong, a concrete failure scenario, confidence (confirmed / likely /

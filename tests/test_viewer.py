@@ -12,12 +12,12 @@ def tiny_facts(path):
     facts.append(connection, "saves", {"run": [run] * 3, "row": [0, 1, 2], "x": [-128, 0, -88], "y": [-120, 0, -120],
                                        "place": ["('scroll', 0, 0, 0, 0)", "('scroll', 0, 0, 9, 9)", "('record', ('room', 0, 0), 5, 1)"],
                                        "player_x": [None, 40, None], "player_y": [None, 0, None],
-                                       "parent": [None, 0, 1], "found_by": [None, 0, 2], "generation": [0, 0, 0]})
-    facts.append(connection, "tries", {"run": [run] * 3, "try": [0, 1, 2], "start": [0, 0, 1], "pool": ["map", "records", "depth"],
+                                       "parent": [None, 0, 1], "found_by": [None, 0, 2]})
+    facts.append(connection, "tries", {"run": [run] * 3, "try": [0, 1, 2], "start": [0, 0, 1],
                                        "chosen_at_frames": [0, 200, 400], "new_places": [1, 0, 1], "died": [0, 1, 0]})
     facts.append(connection, "saves", {"run": [fork], "row": [3], "x": [0], "y": [0], "player_x": [100], "player_y": [0], "parent": [2],
-                                       "found_by": [0], "generation": [0]})
-    facts.append(connection, "tries", {"run": [fork] * 2, "try": [0, 1], "start": [2, 3], "pool": ["map", "depth"]})
+                                       "found_by": [0]})
+    facts.append(connection, "tries", {"run": [fork] * 2, "try": [0, 1], "start": [2, 3]})
     connection.commit()
     return connection, run, fork
 
@@ -27,7 +27,6 @@ def test_summary_replays_tries_and_finds(tmp_path):
     summary = queries.summary(connection, run)
     assert summary["try_cell"].tolist() == [0, 0, 1]  # saves 1 and 2 share the 16 px cell at x 32-47
     assert list(zip(summary["cells"]["x"], summary["cells"]["y"])) == [(0, 0), (2, 0)]
-    assert [summary["pools"][p] for p in summary["try_pool"].tolist()] == ["map", "records", "depth"]
     assert summary["try_died"].tolist() == [0, 1, 0]
     assert sorted(zip(summary["growth"]["cell"], summary["growth"]["bucket"], summary["growth"]["saves"])) == [(0, 0, 1), (1, 0, 1), (1, 2, 1)]
 
