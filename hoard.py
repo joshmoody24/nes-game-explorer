@@ -84,16 +84,6 @@ def _spendable_entries(keep_more):
     return tuple(k for k, e in enumerate(entries(keep_more)) if "&" not in e)
 
 
-CHURN = 0.5  # noise bytes (RNG, frame timers, object slots) changed on 0.75-1.0 of R4's steps; energy 0.19-0.24, items 0
-
-
-def churning(tally):
-    """The memory bytes that change on most parent -> child steps by themselves: they describe the moment, not the save."""
-    if tally is None or not tally["steps"]:
-        return frozenset()
-    return frozenset(np.flatnonzero((tally["up"] + tally["down"]) > CHURN * tally["steps"]).tolist())
-
-
 def more_is_better(keep_more):
     """The memory bytes a hoard list says are better higher: its spendables and counters (tanks, capacity), not its
     item bits (one beam can replace another)."""

@@ -124,8 +124,7 @@ def trim(archive, budget):
 
 def value_inputs(archive, args):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and tally."""
-    return Inputs(hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset(),
-                  hoard.churning(archive.tally) if args.quiet_inputs else frozenset(), args.value_era, args.value_context)
+    return Inputs(hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset(), args.value_context)
 
 
 def value_trim(archive, value, few):
@@ -240,10 +239,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
-    parser.add_argument("--quiet-inputs", action="store_true", help="temporary: the learned value ignores bytes that change on most steps by themselves (hoard.churning)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: the learned value counts a new room ROOM_WEIGHT more and a moving record RECORD_WEIGHT (records.finds); not under --ucb, whose value predicts a chance")
     parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads what the archive knows of a save: its and its place's tries and finds, its place's saves (choice.context)")
-    parser.add_argument("--value-era", action="store_true", help="temporary: the learned value reads when each try was made and judges saves as of now (value.Inputs)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
