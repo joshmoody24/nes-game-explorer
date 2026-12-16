@@ -7602,3 +7602,9 @@ Top points, and what I did:
   >= 90% of 30 saves (24, 25, 45-47) and none sets records; the record bytes are enemy-state slots (1022, 1085, 1117,
   1101, 1069...) and the slow play clock 4221. Next (for Josh): credit map finds and records separately in choice and the
   value, or a place-age (frontier) share; either is one generic change, tested as a pair.
+- **The record flood is enemy countdowns (Dec 16 ~09:45).** S2's biggest record measures are enemy-slot bytes counting
+  down 250, 249, 248 ... in one room (1035, 1083, 1099, 1067 in rooms (10,-7), (10,-3), (12,-10), (4,10) ...): ~250
+  records each, one per tick. Direction doesn't separate them (one-way down 10K measures, both ways 40K, 87% of
+  record places). Proposal (not built, for Josh): a record counts only if the byte doesn't keep moving the same way
+  with no input from the record's save (one idle second: a countdown keeps falling, a boss's HP doesn't). Generic,
+  ~1 s of emulation per record. Alternatively credit map finds and records apart in choice and the value.
