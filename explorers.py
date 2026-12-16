@@ -363,17 +363,23 @@ class RecordSpotter:
 
 
 _records = RecordSpotter()
-IDLE_FRAMES = 60  # a second: an enemy countdown ticks within it; a boss's hit points don't fall without a shot
+IDLE_FRAMES = 60  # a second: an enemy countdown ticks many times within it
+# Changes in the idle second that make a countdown: a boss's hit points change once or twice then, from shots already in
+# flight (code review Dec 16: "keeps falling" dropped those, and kept a countdown at its floor or reloading).
+MOVES_ALONE = 4
 
 
 def keeps_going(emulator, state, b, value, down):
-    """Whether byte b goes on moving the way its record went (down or up) with no input from state: a countdown, not
-    progress. Leaves the emulator at state; returns (countdown, frames spent)."""
+    """Whether byte b keeps changing with no input from state: a countdown, not progress. Leaves the emulator at state;
+    returns (countdown, frames spent)."""
     emulator.load(state)
-    emulator.run(0, IDLE_FRAMES)
-    now = int(emulator.memory()[b])
+    changes, last = 0, value
+    for _ in range(IDLE_FRAMES):
+        emulator.run(0, 1)
+        now = int(emulator.memory()[b])
+        changes, last = changes + (now != last), now
     emulator.load(state)
-    return (now < value if down else now > value), IDLE_FRAMES
+    return changes >= MOVES_ALONE, IDLE_FRAMES
 
 
 class Pickups:

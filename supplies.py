@@ -111,26 +111,32 @@ class Verdicts:
     supplies: dict = field(default_factory=dict)  # byte -> saves made when judged
     junk: dict = field(default_factory=dict)
     doubted: set = field(default_factory=set)  # supplies judged junk once since they were last a supply
+    unsure: dict = field(default_factory=dict)  # bytes too few sites could judge, by saves made then: kept, judged again later
 
     def judge(self, emulator, settings, archive, candidates, rng):
         """The candidates (bytes) judged junk now; and lines saying what was judged. Junk takes a decided no: enough
-        reacting sites in both button samples, and zeroing it costing nothing; "can't tell" keeps a byte. A supply
+        spend sites in both button samples and few where presses differ (spent_by_a_button), and zeroing it costing
+        nothing; "can't tell" (too few sites) keeps a byte. A supply
         leaves only after two junk verdicts in a row (S3, Dec 16: too few sites per half read as no, and missiles left
         the list at 250M frames). Judged again when the saves ever made double: --keep-saves caps live saves."""
         made = len(archive.places)
         said = []
         for byte in sorted(set(candidates)):
-            judged = self.junk.get(byte, self.supplies.get(byte))
+            judged = self.junk.get(byte, self.supplies.get(byte, self.unsure.get(byte)))
             if judged is not None and made < 2 * judged:
                 continue
             sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])] if len(sites) >= 2 * MIN_SITES else [None]
+            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])]
             if all(halves) or needed(emulator, settings, sites, byte):
                 self.supplies[byte] = made
                 self.doubted.discard(byte)
                 self.junk.pop(byte, None)
                 said.append(f"{byte}: supply ({'a button spends it' if all(halves) else 'zeroing it costs screens or lives'})")
             elif None in halves:
+                # Can't tell keeps a byte, a junk one too, until the saves made double (code review Dec 16: it stayed
+                # junk and was probed again at every relearn).
+                self.junk.pop(byte, None)
+                self.unsure[byte] = made
                 said.append(f"{byte}: too few spend sites a button reacts at ({len(sites)} sites), kept until it can be judged")
             elif byte in self.supplies and byte not in self.doubted:
                 self.doubted.add(byte)
