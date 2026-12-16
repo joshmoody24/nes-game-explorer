@@ -7495,3 +7495,22 @@ progress. The full-run evidence stands: door openings old keep rule 0/2, refill 
 - K runs at ~2 h (80451ce): K1 (context + find weights, seed 1) 308 armed saves at the red door, first at 695M, door
   not yet open, armed climb row 1; U1 (context + ucb, seed 1) 559M, armed best row 8; K0 (context, thinkpad, seed 1)
   296M, row 13. Earlier armed arrivals without context: R4 407M, R3 1005M, L2 1012M: K1 is within that spread.
+
+## Dec 15 night: look-ahead bug, 64 px reverted, supply rules, narrow value
+
+- **Look-ahead bug (K1 dissection).** Under --value-context, kept saves were predicted without context, so the onward
+  term was ~0 and the value saw one step ahead. K1, U1, K0 (all context runs) are void for value questions. Fixed
+  (4df18f1): kept saves are judged on their own context; every fit logs the onward share and warns near 0.
+- **64 px places stall exploration.** Same code and seed from power-on, ~85M frames: 64 px reached 15 rooms, 16 px 42.
+  V1/W1 at 64 px held 16 and 9 cells after ~400M frames. The climb's small steps aren't kept. Default back to 16 px
+  (c29f23f). The offline 64 px check had measured storage only.
+- **Supply rules (supply-rules branch).** Josh: two kinds of supplies. Paired poke tests on R4 saves: judging by fine
+  places, the "timer" 1574 looked like a supply (drift) and energy didn't (deaths respawned elsewhere); by screens with
+  death as a loss, energy is clear (172 better / 0 worse, p 3e-52) and 1574, 40, 769, 811 show nothing. Missiles show
+  nothing at random spend sites (they only matter at doors), but a button spends them: B raises the drop rate 0.00 ->
+  0.85; no button does that for the others (START only pauses). "Rooms only entered right after spending": no use.
+  Rule: hoard a spendable if a button spends it OR zeroing it costs screens/lives; junk re-judged at 2x live saves.
+- **Narrow value (narrow-value branch).** R4 tries, predicting a new map place on held-out tries: hoarded bytes + place
+  AUC 0.847 vs all memory 0.810; armed saves at the red door 56th vs 44th percentile (50 tries). For "found anything"
+  (clock records included) memory wins 0.588 vs 0.554. Josh: light inputs first, the bitter lesson only at a wall.
+- Runs: V2 (K1 flags, fixed value, 16 px) and S2 (+ supply rules) on the unit; N2 (+ narrow value) on the thinkpad.
