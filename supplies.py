@@ -22,8 +22,8 @@ PAIRS = 4  # tries per site with the same buttons from the save and from it with
 SURE = 0.01
 
 
-def spend_sites(emulator, archive, byte, rng):
-    """Live saves whose live child holds less of byte: where it was spent."""
+def spend_sites(emulator, archive, byte, rng, wanted=SITES):
+    """Up to wanted live saves whose live child holds less of byte: where it was spent."""
     sites = []
     for child in rng.permutation(np.flatnonzero(archive.active.view()))[:EXAMINED]:
         parent = archive.parents[child]
@@ -31,7 +31,7 @@ def spend_sites(emulator, archive, byte, rng):
             before, after = archive.state(parent), archive.state(child)
             if emulator.view(before)[byte] > emulator.view(after)[byte]:
                 sites.append(before)
-                if len(sites) == SITES:
+                if len(sites) == wanted:
                     break
     return sites
 
@@ -67,29 +67,29 @@ def needed(emulator, settings, sites, byte):
     """True when tries from the saves reach more screens, or die less, than the same tries with the byte at 0."""
     import explorers
     from shared_places import Known
-    # The probe's tries stay the probe's: each worker-global a try reads or writes, else the first try of a pair
-    # changes what the second sees (audit Dec 16).
-    kept = explorers._records, explorers._seen, explorers._waits_end
-    try:
-        explorers._records, explorers._seen, explorers._waits_end = explorers.RecordSpotter(), None, set()
-        return _needed(emulator, settings, sites, byte, explorers, Known)
-    finally:
-        explorers._records, explorers._seen, explorers._waits_end = kept
-
-
-def _needed(emulator, settings, sites, byte, explorers, Known):
     better = worse = 0
     for state in sites:
         offset = emulator.state_offsets([byte])[0]
         zeroed = bytearray(state)
         zeroed[offset] = 0
         for seed in range(PAIRS):
-            held, without = (score(explorers.explore(emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0,
-                                                     explorers.place_of_state(emulator, s, settings), emulator.scroll(s)))
-                             for s in (state, bytes(zeroed)))
+            held, without = (score(alone(explorers, lambda: explorers.explore(
+                emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0, explorers.place_of_state(emulator, s, settings),
+                emulator.scroll(s)))) for s in (state, bytes(zeroed)))
             better += held > without
             worse += held < without
     return better > worse and binomtest(better, better + worse).pvalue < SURE
+
+
+def alone(explorers, try_):
+    """A probe try with fresh worker-globals, put back after: no try changes what the run's or the next probe's sees
+    (code review Dec 16: swapped once per byte, the held try of each pair leaked into the zeroed one)."""
+    kept = explorers._records, explorers._seen, explorers._waits_end
+    try:
+        explorers._records, explorers._seen, explorers._waits_end = explorers.RecordSpotter(), None, set()
+        return try_()
+    finally:
+        explorers._records, explorers._seen, explorers._waits_end = kept
 
 
 def score(segment):
@@ -115,13 +115,13 @@ class Verdicts:
             judged = self.junk.get(byte, self.supplies.get(byte))
             if judged is not None and live < 2 * judged:
                 continue
-            sites = spend_sites(emulator, archive, byte, rng)
+            sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
             if len(sites) < MIN_REACTING:
                 self.junk.pop(byte, None)
                 said.append(f"{byte}: {len(sites)} spend sites, kept until it can be judged")
                 continue
-            # Two samples must agree: 769 (DOWN spends it a little) passed one seed in 10 on R4 (audit Dec 16).
-            by_button = spent_by_a_button(emulator, sites, byte) and spent_by_a_button(emulator, spend_sites(emulator, archive, byte, rng), byte)
+            # Two disjoint samples must agree: 769 (DOWN spends it a little) passed one seed in 10 on R4 (audit Dec 16).
+            by_button = all(spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2]))
             if by_button or needed(emulator, settings, sites, byte):
                 self.supplies[byte] = live
                 self.junk.pop(byte, None)

@@ -52,6 +52,7 @@ class Inputs(NamedTuple):
     the place predicted new map places better than all of memory (AUC 0.847 vs 0.810, FINDINGS Dec 15)."""
     more_is_better: frozenset = frozenset()
     context: bool = False
+    narrow: bool = False
     only: frozenset = frozenset()
 
 
@@ -136,7 +137,8 @@ class Value:
     def from_bytes(cls, blob, **options):
         saved = np.load(io.BytesIO(blob))
         context_size = int(saved["context_size"]) if "context_size" in saved else 0
-        assert not context_size, f"the saved model also reads {context_size} context columns (--value-context, since deleted)"
+        if context_size:
+            raise SystemExit(f"the saved model reads {context_size} context columns in an older format: refit it")
         value = cls(**options, chance="chance" in saved and bool(saved["chance"]))
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
@@ -182,10 +184,11 @@ class Value:
             self._release(self.slot_of[dropped])
             self.slot_of[dropped] = -1
 
-    def stale(self, row):
-        """Save row's context changed (it was chosen): its value is predicted afresh when next asked."""
-        if self.knows(row):
-            self.values[self.slot_of[row]] = np.nan
+    def stale(self, rows):
+        """Saves rows' context changed (their group was chosen): their values are predicted afresh when next asked."""
+        rows = np.atleast_1d(np.asarray(rows, np.int64))
+        slots = self.slot_of[rows[rows < len(self.slot_of)]]
+        self.values[slots[slots >= 0]] = np.nan
 
     def tried(self, start, finds, kept, context=None, kept_context=None):
         """context: the start's choice.context just before it was chosen; kept_context: each kept save's when the try
@@ -384,7 +387,7 @@ def extras(inputs, contexts):
 
 def unread(columns, inputs):
     """Which of the columns' bytes the model may not read (Inputs.only), or None."""
-    return ~np.isin(columns, list(inputs.only)) if inputs.only else None
+    return ~np.isin(columns, list(inputs.only)) if inputs.narrow else None
 
 
 def read(extra, hidden=None):

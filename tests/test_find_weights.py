@@ -64,3 +64,12 @@ def test_a_coarser_grain_puts_nearby_spots_in_one_place():
     assert scroll_place(near) != scroll_place(far)
     assert scroll_place(near, 4) == scroll_place(far, 4)
     assert scroll_place(near, 4)[1:3] == scroll_place(near)[1:3]  # the screen (records' room) is the same at any grain
+
+
+def test_two_saves_kept_at_one_new_place_are_one_new_room():
+    from choice import new_rooms
+    a = archive()
+    a.hoard_list = "263,4217"
+    a.offer(SCREEN_A1, b"", (1, 0))
+    a.offer(SCREEN_A1, b"", (0, 1))  # neither beats the other: both kept
+    assert new_rooms(a, [SCREEN_A1], [0, 1]) == 1

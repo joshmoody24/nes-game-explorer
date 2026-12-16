@@ -125,7 +125,7 @@ def trim(archive, budget):
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_context,
-                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)) if policy.value_narrow else frozenset())
+                  policy.value_narrow, frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
 
 
 def value_trim(archive, value, few):
@@ -476,6 +476,11 @@ def started(args, settings):
         width = place_width(emulator, start, settings)
         widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
         assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
+        noted = facts.run_row(connection, resumed_run)["policy"]
+        if noted is not None and json.loads(noted).get("place_grain", 1) != settings.place_grain:
+            # Every grain gives places of one length: mixing them makes nearly every find "new" (code review Dec 16).
+            raise SystemExit(f"run {resumed_run}'s places are {json.loads(noted).get('place_grain', 1)} blocks wide; this chunk "
+                             f"asked for {settings.place_grain} (--place-grain): resume or fork with the same grain")
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it

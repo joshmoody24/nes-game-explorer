@@ -13,7 +13,7 @@ class Saves:
 
 
 def judged(monkeypatch, sites, by_button, needed):
-    monkeypatch.setattr(supplies, "spend_sites", lambda emulator, archive, byte, rng: sites)
+    monkeypatch.setattr(supplies, "spend_sites", lambda emulator, archive, byte, rng, wanted=30: sites)
     monkeypatch.setattr(supplies, "spent_by_a_button", lambda emulator, s, byte: by_button)
     monkeypatch.setattr(supplies, "needed", lambda emulator, settings, s, byte: needed)
 

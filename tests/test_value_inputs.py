@@ -124,7 +124,7 @@ def test_a_narrow_value_reads_only_the_hoarded_bytes():
         memory[5], memory[9] = rng.integers(0, 2), rng.integers(0, 2)  # 5 decides finds; 9 (hoarded) is noise
         value.remember(row, memory)
         tries.append((value.slot_of[row], float(rng.poisson(2.0 if memory[5] else 0.01)), np.zeros(0, np.int64), None))
-    value._fit(tries, value.data, None, Inputs(only=frozenset({9})))
+    value._fit(tries, value.data, None, Inputs(narrow=True, only=frozenset({9})))
     assert "'5'" not in value.last_fit.partition("top memory bytes")[2].partition("]")[0]
     rich, poor = (np.zeros(32, np.uint8) for _ in range(2))
     rich[5] = 1

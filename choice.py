@@ -44,7 +44,10 @@ class Choice:
         self.chosen_context = context(self.archive, [index])[0]
         self.archive.chosen(index)
         if self.value is not None:
-            self.value.stale(self.archive.rows[index])
+            # The context is the group's: one pick changes it for every save in the group (code review Dec 16).
+            crowds = self.archive.crowds
+            group = np.flatnonzero(crowds.group_of.view() == crowds.group_of[index])
+            self.value.stale(np.asarray(self.archive.rows.view())[group])
         return index
 
     def weights(self, rows):
@@ -130,8 +133,10 @@ def new_rooms(archive, new_places, kept):
     """How many of the saves kept (indices) at new_places were the first to reach their room holding their item set."""
     fresh = set(new_places)
     first = archive.history.room_first
-    return sum(1 for i in kept if archive.places[i] in fresh and not is_record(archive.places[i]) and
-               first.get((room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))) == archive.places[i])
+    # Distinct rooms: two saves kept at one new place (neither beating the other) are one new room (code review Dec 16).
+    return len({key for i in kept if archive.places[i] in fresh and not is_record(archive.places[i])
+                for key in [(room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))]
+                if first.get(key) == archive.places[i]})
 
 
 def context(archive, rows):
