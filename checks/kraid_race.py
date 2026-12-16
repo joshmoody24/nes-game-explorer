@@ -92,7 +92,7 @@ inside = c.execute("SELECT s.row, s.found_at_frames, s.hoarding, s.supplies FROM
 first = None
 if inside:
     row, at_frames, hoarding, blob = inside
-    held = hoard.held(lists.get(hoarding, ""), blob)
+    held = hoard.holdings_by_byte(lists.get(hoarding, ""), blob)
     first = {"at M frames": round((at_frames or 0) / 1e6, 2), "missiles": held.get("4217"), "energy": cell[row][3]}
 print(f"RACE {arm} seed {seed}: reached {reached / 1e6:.0f}M frames of {frames / 1e6:.0f}M asked, {time.time() - started:.0f}s, {len(found)} saves; "
       f"PER TRY: lowest real Kraid HP by M frames {tries_low}, final {final_low}, kill at {None if tries_kill is None else round(tries_kill / 1e6, 1)}M; "

@@ -31,7 +31,7 @@ PROFILE = GameProfile(
     progress=progress,
     walls=WALLS,
     place=nes.place,
-    holds=nes.holds,
+    holdings=nes.holdings,
     copy_kind=nes.copy_kind,
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,

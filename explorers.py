@@ -526,7 +526,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         place = GAME.place(position, scroll, memory, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
-        held = GAME.holds(memory, settings)
+        held = GAME.holdings(memory, settings)
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
         if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
@@ -543,7 +543,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holds(emulator.view(state), settings), tuple(position))]
+        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())

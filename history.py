@@ -54,7 +54,7 @@ class History(Watcher):
 def carried_visits(visits, old, new):
     """{place: [Visit]} under hoarded list old, under list new (carried)."""
     old, new = hoard.entries(old), hoard.entries(new)
-    return visits if old == new else {place: [visit._replace(holds=hoard.shared(carried(visit.holds, old, new))) for visit in at]
+    return visits if old == new else {place: [visit._replace(holdings=hoard.shared(carried(visit.holdings, old, new))) for visit in at]
                                       for place, at in visits.items()}
 
 

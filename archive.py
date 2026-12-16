@@ -34,7 +34,7 @@ class Archive:
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
-    supplies: list = field(default_factory=list)  # see GAME.holds
+    holdings: list = field(default_factory=list)  # see GAME.holdings
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
@@ -71,11 +71,11 @@ class Archive:
 
     def visit(self, i):
         """Save i as beats compares it."""
-        return Visit(self.supplies[i], self.path_length(i), self.copy_kinds[i])
+        return Visit(self.holdings[i], self.path_length(i), self.copy_kinds[i])
 
     def holds_more(self, i):
         """Whether save i holds more than the save it replaced (not just a shorter path to the same)."""
-        return self.replaces[i] >= 0 and self.supplies[i] != self.supplies[self.replaces[i]]
+        return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
               respawned=False, copy_kind=0):
@@ -119,7 +119,7 @@ class Archive:
         self.parents.append(parent)
         self.paths.append(path)
         self.respawned.append(respawned)
-        self.supplies.append(visit.holds)
+        self.holdings.append(visit.holdings)
         self.copy_kinds.append(visit.copy_kind)
         self.active.append(True)
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new)
@@ -162,7 +162,7 @@ class Archive:
         added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
         for i, values in zip(live, added.tolist()):
             values = iter(values)
-            self.supplies[i] = hoard.shared(tuple(self.supplies[i][old[e]] if e in old else next(values) for e in new))
+            self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         self.hoard_list = hoard_list
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()

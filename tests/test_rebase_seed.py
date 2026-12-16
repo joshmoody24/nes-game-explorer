@@ -32,5 +32,5 @@ def test_an_old_export_gets_todays_place_and_hoard_list(tmp_path, monkeypatch):
     assert listed == [0]  # from the export's own tally
     assert connection.execute("SELECT place, hoarding FROM saves").fetchall() == [("('scroll', 0, 0, 4, 2)", 0)]
     assert connection.execute("SELECT id, list FROM hoardings").fetchall() == [(0, "100,101")]
-    assert hoard.held("100,101", connection.execute("SELECT supplies FROM saves").fetchone()[0]) == {"100": 7, "101": 0}
+    assert hoard.holdings_by_byte("100,101", connection.execute("SELECT supplies FROM saves").fetchone()[0]) == {"100": 7, "101": 0}
     states.use(None)

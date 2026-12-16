@@ -136,7 +136,7 @@ def value_trim(archive, value, few):
     for i in np.flatnonzero(archive.active.view()).tolist():
         place = archive.places[i]
         if not is_record(place):
-            key = (place, archive.copy_kinds[i], hoard.holdings_group(archive.supplies[i], archive.hoard_list))
+            key = (place, archive.copy_kinds[i], hoard.holdings_group(archive.holdings[i], archive.hoard_list))
             groups.setdefault(key, []).append(i)
     crowded = [g for g in groups.values() if len(g) > few]
     if not crowded:
@@ -318,7 +318,7 @@ def adopt_hoarded(archive, hoard_list, settings, emulator):
     old = set(hoard.entries(archive.hoard_list))
     added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
     live = np.flatnonzero(archive.active.view()).tolist()
-    read = lambda i: GAME.holds(emulator.memory(archive.state(i)), settings)
+    read = lambda i: GAME.holdings(emulator.memory(archive.state(i)), settings)
     values = [[held[k] for k in added] for held in map(read, live)] if added else [[] for _ in live]
     archive.rehoard(hoard_list, values)
     return settings, values
@@ -474,7 +474,7 @@ def started(args, settings):
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, GAME.holds(memory, settings), path=archive.routes.add(ROOT, b""))
+        archive.offer(place_of_state(emulator, start, settings), start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
 
 
@@ -607,7 +607,7 @@ def explore_chunk(explorer, args, run_dir):
                     learned_value.remember(archive.rows[segment.start], parent_memory)
                 for (place, alike), (state, length, held, position, look) in segment.candidates:
                     if segment.hoard_list != settings.hoard_list:  # explored before a relearn
-                        held = GAME.holds(emulator.memory(state), settings)
+                        held = GAME.holdings(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
                         segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)

@@ -28,7 +28,7 @@ class GameProfile:
 
     # How this game describes a save; NES defaults in nes.py
     place: Callable  # (position, scroll, memory, settings) -> where a save is: saves at one place compete (keep.beats)
-    holds: Callable  # (memory, settings) -> what a save holds of each hoarded byte
+    holdings: Callable  # (memory, settings) -> what a save holds of each hoarded byte
     copy_kind: Callable  # (memory, settings) -> which saves holding the same are copies of each other
 
     # Dead reckoning (explorers.py)

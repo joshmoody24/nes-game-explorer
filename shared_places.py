@@ -48,14 +48,14 @@ def write(updates, name):
         visits[k] = kept(visits.get(k, []), visit)
     keys = sorted(visits)
     flat = [visit for k in keys for visit in visits[k]]
-    width = len(flat[0].holds) if flat else 0
-    assert all(len(visit.holds) == width for visit in flat), "a snapshot's supplies follow one hoard list"
+    width = len(flat[0].holdings) if flat else 0
+    assert all(len(visit.holdings) == width for visit in flat), "a snapshot's supplies follow one hoard list"
     folder = ROOT / name
     temporary = ROOT / f"{name}.writing"
     temporary.mkdir()
     np.save(temporary / "keys.npy", np.array(keys, np.int64))
     np.save(temporary / "starts.npy", np.cumsum([0] + [len(visits[k]) for k in keys]).astype(np.int64))
-    np.save(temporary / "supplies.npy", np.array([visit.holds for visit in flat], float).reshape(len(flat), width))
+    np.save(temporary / "supplies.npy", np.array([visit.holdings for visit in flat], float).reshape(len(flat), width))
     np.save(temporary / "lengths.npy", np.array([visit.path_length for visit in flat], np.int64))
     np.save(temporary / "kinds.npy", np.array([visit.copy_kind for visit in flat], np.int64))
     temporary.rename(folder)
@@ -90,7 +90,7 @@ class Known:
 
     def __init__(self, path=None):
         load = lambda name: np.load(os.path.join(path, name), mmap_mode="r")
-        self._keys, self._starts, self._supplies, self._lengths, self._kinds = (
+        self._keys, self._starts, self._holdings, self._lengths, self._copy_kinds = (
             (load("keys.npy"), load("starts.npy"), load("supplies.npy"), load("lengths.npy"), load("kinds.npy")) if path
             else (np.zeros(0, np.int64),) * 5)
         self._added = {}
@@ -102,7 +102,7 @@ class Known:
         at = int(self._keys.searchsorted(k))
         if at == len(self._keys) or self._keys[at] != k:
             return None
-        return [Visit(tuple(self._supplies[i].tolist()), int(self._lengths[i]), int(self._kinds[i])) for i in range(self._starts[at], self._starts[at + 1])]
+        return [Visit(tuple(self._holdings[i].tolist()), int(self._lengths[i]), int(self._copy_kinds[i])) for i in range(self._starts[at], self._starts[at + 1])]
 
     def _of(self, place):
         if self._last[0] != place:

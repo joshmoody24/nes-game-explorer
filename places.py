@@ -5,7 +5,7 @@ plain data and work as dictionary keys; these functions are the only code that k
 save      a game state plus the buttons that reached it from the start state
 place     where a save is, not what it holds: saves at the same place compete (keep.beats)
 room      a place's coarse part (see room_of): a record's room, else the place's first three fields
-supplies  what a save holds (see GAME.holds): spendable things (missiles, energy), and its items bit by bit
+holdings  what a save holds (see GAME.holdings; the facts column is supplies): spendable things (missiles, energy), and its items bit by bit
           (hoard.item_entries). Of two saves at one place, the one holding at least as much of everything is kept
 new       a save at a place not yet seen holding its item set: a new item makes the whole map new again
           (archive.Archive.offer)

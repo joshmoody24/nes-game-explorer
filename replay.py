@@ -111,7 +111,7 @@ def _offered(archive, fact, place, listed, run):
         raise Diverged(f"row {row} comes as save {len(archive.places)}: a run's rows are numbered 0, 1, 2, ...")
     begun = ROOT if route_from is None else archive.paths[route_from]
     path = None if fact["tail"] is None or begun is None else archive.routes.add(begun, fact["tail"])
-    outcome = archive.offer(place, None, hoard.stored_supplies(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
+    outcome = archive.offer(place, None, hoard.stored_holdings(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
                             path=path, position=None if fact["x"] is None else (fact["x"], fact["y"]), style=fact["style"],
                             stored=(run, row), look=fact["look"], row=row, respawned=bool(fact["respawned"]), copy_kind=fact["kind"] or 0)
     replaces = -1 if fact["replaces"] is None else fact["replaces"]

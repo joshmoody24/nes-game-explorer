@@ -21,7 +21,7 @@ import states
 from archive import Archive
 from column import Column
 from explorers import Settings
-from nes import holds
+from nes import holdings
 from replay import replayed
 from routes import ROOT
 
@@ -38,7 +38,7 @@ def described(archive):
     unpacked), dicts in their order."""
     plain = lambda v: list(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
     out = {name: plain(getattr(archive, name)) for name in (
-        "places", "parents", "supplies", "copy_kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
+        "places", "parents", "holdings", "copy_kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
         "replaces", "retired_rows", "hoard_list", "anchors", "anchor_log", "in_play")}
     out["routes"] = [None if p is None else archive.routes.buttons(p) for p in archive.paths]
     out["path lengths"] = [archive.path_length(i) for i in range(len(archive.places))]
@@ -123,7 +123,7 @@ class Script:
                 acquired.append((b, int(memory[b])))
             place = (("record", ("room", int(x) // 4, 0), RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
                      ("scroll", int(x) // 4, 0, int(x), int(y)))
-            found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holds(memory, settings),
+            found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
@@ -177,7 +177,7 @@ def begun(script, database, monkeypatch, ucb):
     archive = Archive(states=states.Store(connection), run=1)
     archive.hoard_list = settings.hoard_list
     archive.tally = hoard.new_tally(game.memory(start))
-    archive.offer(("scroll", 0, 0, 0, 0), start, holds(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
+    archive.offer(("scroll", 0, 0, 0, 0), start, holdings(game.memory(start), settings), path=archive.routes.add(ROOT, b""))
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 

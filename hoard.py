@@ -1,5 +1,5 @@
 """
-Which memory bytes are worth hoarding (hoard_list, see GAME.holds and keep.beats), learned from a tally of every
+Which memory bytes are worth hoarding (hoard_list, see GAME.holdings and keep.beats), learned from a tally of every
 save the run has kept: a fact log of how each byte changed from a save's parent to it, and in which rooms saves held
 a byte away from its value at the run's start. The list is a view of the tally, recomputed as the run goes.
 
@@ -152,8 +152,8 @@ def learn(tally, keep, refill):
     return tuple(str(b) for b in sorted(chosen))
 
 
-def supplies_blob(held, hoard_list):
-    """A save's supplies (GAME.holds, under hoard list hoard_list) as stored: the memory values as bytes, one
+def holdings_blob(held, hoard_list):
+    """A save's supplies (GAME.holdings, under hoard list hoard_list) as stored: the memory values as bytes, one
     each, when every one is a whole number 0-255 (always, so far: float64 made supplies 75% of gen16's 22 GB of saves),
     else float64 each."""
     scale = scale_list(hoard_list)
@@ -165,8 +165,8 @@ def supplies_blob(held, hoard_list):
     return np.asarray(held, "<f8").tobytes()
 
 
-def stored_supplies(blob, hoard_list):
-    """A save's supplies from their stored blob (supplies_blob), either form: one byte per entry (memory values, divided
+def stored_holdings(blob, hoard_list):
+    """A save's supplies from their stored blob (holdings_blob), either form: one byte per entry (memory values, divided
     by the entries' scales) or float64 per entry (rows written before Dec 6)."""
     if not blob:
         return ()
@@ -196,9 +196,9 @@ def shared(held):
         return _shared.setdefault(own, own)
 
 
-def held(hoard_list, blob):
-    """{byte: amount} of a save's stored supplies (GAME.holds) under the hoard list hoard_list."""
-    return dict(zip(listed(hoard_list), stored_supplies(blob, hoard_list)))
+def holdings_by_byte(hoard_list, blob):
+    """{byte: amount} of a save's stored supplies (GAME.holdings) under the hoard list hoard_list."""
+    return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
 def hoard_list(tally, freezes, items, refill):

@@ -31,7 +31,7 @@ def chosen(src, run, all_cells, rich_cells):
             rows.append(row)
             per_cell[(a, y, x)] = per_cell.get((a, y, x), 0) + 1
         elif (a, y, x) in rich_cells and live:
-            held = hoard.held(lists.get(hoarding, ""), blob)
+            held = hoard.holdings_by_byte(lists.get(hoarding, ""), blob)
             rich.setdefault((a, y, x), []).append((held.get("4217") or 0, held.get("263") or 0, row))
     for cell, saves in rich.items():
         saves.sort(reverse=True)

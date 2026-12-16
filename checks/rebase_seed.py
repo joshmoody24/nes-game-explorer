@@ -35,7 +35,7 @@ def rebase(connection, emulator, settings):
             memory = emulator.memory(state)
             place = game.current().place((x, y), emulator.scroll(state), memory, settings)
             assert player_x is None or place == scroll_place((player_x, player_y)), f"run {run} row {row}: {place} is not where the export put the player ({player_x}, {player_y})"
-            rows.append((repr(place), hoard.supplies_blob(game.current().holds(memory, listed), hoard_list), run, row))
+            rows.append((repr(place), hoard.holdings_blob(game.current().holdings(memory, listed), hoard_list), run, row))
         with connection:
             connection.execute("DELETE FROM hoardings WHERE run = ?", (run,))
             connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, ?)", (run, hoard_list))

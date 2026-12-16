@@ -1,6 +1,6 @@
 """
 What is true of any NES game: the picture chip's screen, the sprite page most games copy to it, and the defaults for how
-a game describes a save (game.GameProfile's place, holds and kind), read from its memory.
+a game describes a save (game.GameProfile's place, holdings and copy_kind), read from its memory.
 """
 import functools
 
@@ -47,7 +47,7 @@ def place(position, scroll, memory, settings):
     return scroll_place(position) + player_part(player_values(memory, settings))
 
 
-def holds(memory, settings):
+def holdings(memory, settings):
     """What a state holds of each hoarded byte (see hoard_list: spendable things like missiles and energy), divided by its
     scale."""
     indices, masks, scales = _hoarded_columns(settings.hoard_list)

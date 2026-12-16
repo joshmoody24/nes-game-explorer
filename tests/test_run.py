@@ -220,7 +220,7 @@ class World:
             for row, (text, parent, beaten) in enumerate(finds, first):
                 facts.append(c, "saves", {"run": [run], "row": [row], "chunk": [chunk], "place": [text], "parent": [parent], "replaces": [beaten],
                                           "route_from": [parent], "tail": [b"\x01"], "hoarding": [hoarding], "look": [0],
-                                          "supplies": [hoard.supplies_blob((float(missiles),), listed)], "found_at_frames": [at], "found_by": [number],
+                                          "supplies": [hoard.holdings_blob((float(missiles),), listed)], "found_at_frames": [at], "found_by": [number],
                                           "respawned": [0]})
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, zlib.compress(memory.tobytes())))
                 c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, 0, 0, ?, 0, 0)", (run, row, row))

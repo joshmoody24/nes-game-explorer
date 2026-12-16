@@ -51,9 +51,9 @@ def test_ammo_is_dropped_however_often_refilled():
 
 def test_supplies_are_stored_one_byte_each_and_old_rows_still_read():
     """Every sampled value is a whole number 0-255: float64 made supplies 75% of gen16's saves."""
-    blob = hoard.supplies_blob((5.0, 2.0, 0.0), "4217,263:5,4218")
-    assert blob == bytes([5, 10, 0]) and hoard.stored_supplies(blob, "4217,263:5,4218") == (5.0, 2.0, 0.0)
+    blob = hoard.holdings_blob((5.0, 2.0, 0.0), "4217,263:5,4218")
+    assert blob == bytes([5, 10, 0]) and hoard.stored_holdings(blob, "4217,263:5,4218") == (5.0, 2.0, 0.0)
     old = np.array([5.0, 2.0, 0.0], "<f8").tobytes()
-    assert hoard.stored_supplies(old, "4217,263:5,4218") == (5.0, 2.0, 0.0)
-    assert hoard.held("4217,263:5,4218", blob) == hoard.held("4217,263:5,4218", old) == {"4217": 5.0, "263": 2.0, "4218": 0.0}
-    assert hoard.supplies_blob((0.5,), "4217") == np.array([0.5], "<f8").tobytes()  # not whole: float64 as before
+    assert hoard.stored_holdings(old, "4217,263:5,4218") == (5.0, 2.0, 0.0)
+    assert hoard.holdings_by_byte("4217,263:5,4218", blob) == hoard.holdings_by_byte("4217,263:5,4218", old) == {"4217": 5.0, "263": 2.0, "4218": 0.0}
+    assert hoard.holdings_blob((0.5,), "4217") == np.array([0.5], "<f8").tobytes()  # not whole: float64 as before

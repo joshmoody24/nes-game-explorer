@@ -12,7 +12,7 @@ import go_explore
 import states
 from emulator import Emulator
 from explorers import ROM, Settings
-from nes import holds
+from nes import holdings
 from replay import replayed
 from test_replayed_equals_live import assert_same_archive
 
@@ -59,4 +59,4 @@ def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
     settings, _ = go_explore.adopt_hoarded(archive, "2:-1,263", settings, emulator)
     for i in range(len(archive.places)):
         if archive.active[i]:
-            assert archive.supplies[i] == holds(emulator.view(archive.state(i)), settings)
+            assert archive.holdings[i] == holdings(emulator.view(archive.state(i)), settings)
