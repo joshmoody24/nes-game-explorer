@@ -7547,3 +7547,15 @@ Top points, and what I did:
   deaths, so a missed death would count a respawn's screens as a gain. To check: whether the generic respawn flag
   catches what the mode byte does, so "died or respawned" could be the loss.
 - S2: 190 rooms at chunk 8. S3 (S2 recipe, current code, seed 2) started; V2 stopped (118 flat since ~350M).
+
+## Dec 16 ~05:50: S2 in Kraid's room, not yet a kill
+
+- S2 entered Kraid's fight cell (2,29,10) at 1183M frames, then stopped twice for memory (347K live saves, peak 15.0
+  vs 13.4 GB). Resumed 04:45 with --keep-saves 250000 and an 18G cap (S4, just started, stopped for room).
+- In Kraid's cell by 1474M: 1654 saves (253 live), but **at most 5 missiles held** (654 with 4, 469 with 5) while the
+  run's capacity reached 20: the lineages that took expansions aren't the ones that reached Kraid. Only 2222 tries
+  started there (~1-2% of the run's tries). Half its finds are record places (1099, 1651, 262...), some likely clocks.
+- Reading: the Kraid wall is the red-door wall one level deeper: arrive with more ammo and give the frontier more tries.
+  Candidates (general): the value already prefers armed saves within a cell; a frontier share of attention ("place
+  age", parked since the Dec 15 audit); records from clocks diluting the finds that matter.
+- S3 (seed 2, current code): 122 rooms at chunk 15, not past the plateau yet. N2: 212 rooms, 3 items.
