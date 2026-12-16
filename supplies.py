@@ -15,7 +15,8 @@ from controls import ACTIONS, FRAMES_PER_STEP, pickable
 SITES = 30  # saves just before the byte fell, per test
 EXAMINED = 4000  # saves looked at to find them
 PRESS_STEPS = 2
-MIN_REACTING = 5  # sites where some presses spend it and others don't, before a press can be judged
+MIN_SITES = 15  # spend sites per button sample, below which it can't tell
+MIN_REACTING = 5  # sites where some presses spend it and others don't, for a button to be judged one that spends it
 PRESSED_SPENDS = 0.5  # the button spends it at least this often...
 UNPRESSED_SPENDS = 0.05  # ...and without it, about never (769: 0.71 vs 0.19 fails; missiles: 0.85 vs 0.00 pass)
 PAIRS = 4  # tries per site with the same buttons from the save and from it with the byte at 0
@@ -37,7 +38,10 @@ def spend_sites(emulator, archive, byte, rng, wanted=SITES):
 
 
 def spent_by_a_button(emulator, sites, byte):
-    """True when one button spends the byte at once and nothing else does; None when too few sites react to tell."""
+    """True when one button spends the byte at once and nothing else does; None when too few sites to tell. Enough
+    sites but few where presses differ is a no: whatever is pressed, it's spent alike (a clock, an enemy's timer)."""
+    if len(sites) < MIN_SITES:
+        return None
     actions = ACTIONS[:pickable(ACTIONS)]
     bits = sorted({bit for action in actions for bit in range(16) if action >> bit & 1})
     pressed, unpressed = np.zeros((16, 2)), np.zeros((16, 2))  # [spends, presses]
@@ -55,7 +59,7 @@ def spent_by_a_button(emulator, sites, byte):
                 for bit in bits:
                     (pressed if action >> bit & 1 else unpressed)[bit] += (spent, 1)
     if reacting < MIN_REACTING:
-        return None
+        return False
     rate = lambda counts: counts[:, 0] / np.maximum(counts[:, 1], 1)
     clear = (rate(pressed) >= PRESSED_SPENDS) & (rate(unpressed) <= UNPRESSED_SPENDS) & (pressed[:, 1] > 0)
     # Significance too: a byte judged again and again would otherwise pass by luck once (audit Dec 16: 769 junk 5x in S2, "supply" in N2).
@@ -120,7 +124,7 @@ class Verdicts:
             if judged is not None and made < 2 * judged:
                 continue
             sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])] if len(sites) >= 2 * MIN_REACTING else [None]
+            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])] if len(sites) >= 2 * MIN_SITES else [None]
             if all(halves) or needed(emulator, settings, sites, byte):
                 self.supplies[byte] = made
                 self.doubted.discard(byte)

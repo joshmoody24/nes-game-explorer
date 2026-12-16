@@ -64,7 +64,7 @@ def test_junk_is_judged_again_once_the_archive_has_twice_the_saves(monkeypatch):
 
 
 def test_a_byte_with_too_few_spend_sites_stays_hoarded(monkeypatch):
-    judged(monkeypatch, [b""] * (2 * supplies.MIN_REACTING - 1), False, False)
+    judged(monkeypatch, [b""] * (2 * supplies.MIN_SITES - 1), False, False)
     assert Verdicts().judge(None, None, Saves(100), [811], None)[0] == set()
 
 
