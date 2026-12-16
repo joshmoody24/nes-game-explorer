@@ -95,11 +95,12 @@ def from_fields(kind, saved, prefix="", given=None):
 
 
 class Value:
-    def __init__(self, *, chance, discount=DISCOUNT, log=print, shuffled=False):
+    def __init__(self, *, chance, discount=DISCOUNT, log=print, shuffled=False, soften=SOFTEN):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
         shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values.
         chance: finds are 0 or 1 and the value is the chance that a try or the saves it kept go on to find something
         (choice.optimistic_chance needs a chance), discounted per step, instead of a discounted count."""
+        self.soften = soften  # (value / mean) ** soften: SOFTEN, or 1 under --value-full
         self.discount, self.log, self.shuffled, self.chance = discount, log, shuffled, chance
         self.last_fit = None  # what the latest fit reported
         self.first = None  # the first remembered memory
@@ -225,7 +226,7 @@ class Value:
             values, mean, slots = self._predicted(rows, context)
             known = slots >= 0
             out = np.ones(len(rows))
-            out[known] = (np.maximum(values[known], FLOOR * mean) / mean) ** SOFTEN
+            out[known] = (np.maximum(values[known], FLOOR * mean) / mean) ** self.soften
             if self.shuffled:
                 out[np.flatnonzero(known)[np.argsort(self.key[slots[known]])]] = np.sort(out[known])
             if known.any():
@@ -373,11 +374,12 @@ def fit_params(columns, inputs):
     """PARAMS, and when some of the columns' memory bytes are inputs.more_is_better, a prior the trees must keep: the
     value never falls as one of those rises (Josh, Dec 15: missiles counted for little until the red door first paid
     for them)."""
-    rises = [int(int(b) in inputs.more_is_better) for b in columns] + [0] * (CONTEXT * inputs.context)
+    rises = [int(int(b) in inputs.more_is_better) for b in columns] + ([0] * AGE + [-1] if inputs.context else [])
     return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"} if any(rises) else PARAMS
 
 
-CONTEXT = 7  # choice.context's columns
+CONTEXT = 8  # choice.context's columns
+AGE = CONTEXT - 1  # the place's age, last: the value may not rise as it grows (a younger place is never worse)
 
 
 def extras(inputs, contexts):

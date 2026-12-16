@@ -20,11 +20,11 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
     for row in range(1, 4001):
         value.remember(row, memory)
         rich = row % 2 == 0
-        context = np.array([50, 30 if rich else 1, 4, np.nan, np.nan, np.nan, np.nan], np.float32)
+        context = np.array([50, 30 if rich else 1, 4, np.nan, np.nan, np.nan, np.nan, 0], np.float32)
         tries.append((value.slot_of[row], float(rng.poisson(1.0 if rich else 0.05)), np.zeros(0, np.int64), context))
     for inputs in (Inputs(), Inputs(context=True)):
         value._fit(tries, value.data, None, inputs)
-        rich, poor = (np.array([[50, p, 4, np.nan, np.nan, np.nan, np.nan]], np.float32) for p in (30, 1))
+        rich, poor = (np.array([[50, p, 4, np.nan, np.nan, np.nan, np.nan, 0]], np.float32) for p in (30, 1))
         value.remember(9001, memory)
         value.values[:] = np.nan
         a = value.predicted([9001], rich)[0]
@@ -49,7 +49,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
     archive.chosen(1, 2)
     credit(archive, 1, True)
     got = context(archive, [0, 1, 2])
-    assert got.tolist() == [[6, 1, 2, 1, 1, 10, 10], [6, 1, 2, 1, 1, 10, 10], [0, 0, 1, 2, 2, 20, 20]]
+    assert got.tolist() == [[6, 1, 2, 1, 1, 10, 10, 3], [6, 1, 2, 1, 1, 10, 10, 3], [0, 0, 1, 2, 2, 20, 20, 1]]
 
 
 @pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS})), Inputs(context=True)])
@@ -63,12 +63,12 @@ def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
         memory = np.zeros(32, np.uint8)
         memory[0], memory[LOOKS], memory[NOISE] = 9, rng.integers(1, 3), rng.integers(256)
         value.remember(row, memory)
-        context = np.array([40 + row % 7, row % 3, 4, np.nan, np.nan, np.nan, np.nan], np.float32)
+        context = np.array([40 + row % 7, row % 3, 4, np.nan, np.nan, np.nan, np.nan, 0], np.float32)
         tries.append((value.slot_of[row], float(rng.poisson(0.5 if memory[LOOKS] == 1 else 0.2)), np.zeros(0, np.int64), context))
     value._fit(tries, value.data, None, inputs)
     loaded = Value.from_bytes(value.to_bytes(), log=lambda *a: None)
     assert loaded.model.inputs == inputs
-    probe = np.array([[43, 1, 4, np.nan, np.nan, np.nan, np.nan]], np.float32)
+    probe = np.array([[43, 1, 4, np.nan, np.nan, np.nan, np.nan, 0]], np.float32)
     memory = np.zeros(32, np.uint8)
     memory[0], memory[LOOKS], memory[NOISE] = 9, 1, 40
     for v in (value, loaded):
@@ -86,7 +86,7 @@ def test_worth_flows_back_from_kept_saves_judged_on_their_context():
     value.remember(0, np.zeros(32, np.uint8))
     memory = np.zeros(32, np.uint8)
     memory[0] = 9
-    rich, poor = np.array([50, 30, 4, np.nan, np.nan, np.nan, np.nan], np.float32), np.array([50, 0, 4, np.nan, np.nan, np.nan, np.nan], np.float32)
+    rich, poor = np.array([50, 30, 4, np.nan, np.nan, np.nan, np.nan, 0], np.float32), np.array([50, 0, 4, np.nan, np.nan, np.nan, np.nan, 0], np.float32)
     first = []
     for row in range(1, 2001):
         value.remember(row, memory)
@@ -151,3 +151,25 @@ def test_a_saved_model_with_another_context_width_is_refused(monkeypatch):
     monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
     with pytest.raises(SystemExit, match="context columns"):
         Value.from_bytes(saved, log=lambda *a: None)
+
+
+def test_a_younger_place_is_never_valued_below_an_older_one_like_it():
+    """The age prior: with the same memory and group numbers, the value can't rise as a place ages."""
+    rng = np.random.default_rng(5)
+    value = Value(chance=False, log=lambda *a: None)
+    tries = []
+    for row in range(3000):
+        memory = np.zeros(16, np.uint8)
+        memory[3] = rng.integers(0, 4)
+        value.remember(row, memory)
+        age = float(rng.integers(0, 1000))
+        found = float(rng.poisson(0.5 + (age > 700)))  # a training set where old places look better: the prior overrides it
+        tries.append((value.slot_of[row], found, np.zeros(0, np.int64), np.array([5, 1, 2, 1, 1, 10, 10, age], np.float32)))
+    value._fit(tries, value.data, None, Inputs(context=True))
+    young, old = (np.array([[5, 1, 2, 1, 1, 10, 10, a]], np.float32) for a in (10, 900))
+    value.remember(5000, np.zeros(16, np.uint8))
+    value.values[:] = np.nan
+    a = value.predicted([5000], young)[0]
+    value.values[:] = np.nan
+    b = value.predicted([5000], old)[0]
+    assert a >= b

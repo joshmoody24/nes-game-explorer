@@ -23,7 +23,7 @@ import facts
 import replay
 import served
 from choice import Choice, context as choice_context, credited
-from value import Inputs, Value
+from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
 import json
@@ -242,6 +242,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
+    parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--room-share", action="store_true", help="temporary: every room with live saves weighs the same in choice, its saves splitting it (choice.Choice.weights)")
     parser.add_argument("--supply-rules", action="store_true", help="temporary: a spendable stays hoarded only if a button spends it or zeroing it costs screens or lives (supplies.py)")
     parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads its choice group's tries, finds and saves (choice.context)")
@@ -511,6 +512,7 @@ class Policy:
     value_narrow: bool
     quiet_records: bool
     room_share: bool
+    value_full: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
@@ -552,6 +554,7 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
+    learned_value.soften = 1.0 if policy.value_full else SOFTEN
     learned_value.prefer(value_inputs(archive, policy))
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
