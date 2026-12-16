@@ -7586,3 +7586,10 @@ Top points, and what I did:
   age decile in S2; (D) clock records gain attention via records_per_measure: drop measures that rise with no input.
 - Also noted: item sets flicker in S3 (729&255/731&255 as items; 60 -> 270 sets); kraid_near.py copies the sqlite into
   /dev/shm (move to disk); gradepw can't see missiles while they're off the list.
+- **Kraid wall: not ammo, not arrival; attention (Dec 16 ~08:45).** Near Kraid in S2 no save is both armed and healthy
+  (10+ missiles: energy 1; 6-9: 11-16; 1-5: 42-55; 0: 44-62), and tries per save are about even (1-2) across them.
+  Bench from Kraid's room, current code (50b6b6c), 4 workers, 15 min: with 10 missiles Kraid's HP 90 -> 58 in 36M
+  frames; **with missiles zeroed 92 -> 28 in 21M** (n = 1 each): beam damage chains, missiles aren't needed. S2's
+  Kraid-room saves (55-62 energy, like the bench's 99) got ~3.4K tries over ~300M frames, a few M frames of fight,
+  against ~20M of focused fight in the bench. Lever: the share of tries the newest places get (place age, parked
+  Dec 15); offline check next.
