@@ -163,7 +163,7 @@ def test_a_saved_value_scores_saves_as_it_did_and_refits_on_the_usual_schedule(m
     for row in range(4):
         loaded.remember(row, memory[row])
     assert np.allclose(loaded.scale(range(4)), v.scale(range(4)))
-    assert json.loads(loaded.model[0].save_config())["learner"]["generic_param"]["nthread"] == str(value.PARAMS["nthread"])
+    assert json.loads(loaded.model.booster.save_config())["learner"]["generic_param"]["nthread"] == str(value.PARAMS["nthread"])
     for k in range(399):  # a loaded model is a prior (Josh, Dec 15): it steers until the next fit, FIT_EVERY tries on
         loaded.tried(k % 4, *plan[k % 4])
     finish(loaded)

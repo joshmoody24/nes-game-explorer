@@ -67,7 +67,7 @@ def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
         tries.append((value.slot_of[row], float(rng.poisson(0.5 if memory[LOOKS] == 1 else 0.2)), np.zeros(0, np.int64), context))
     value._fit(tries, value.data, None, inputs)
     loaded = Value.from_bytes(value.to_bytes(), log=lambda *a: None)
-    assert loaded.model[3] == inputs
+    assert loaded.model.inputs == inputs
     probe = np.array([[3, 1, 50, 9, 4]], np.float32)
     memory = np.zeros(32, np.uint8)
     memory[0], memory[LOOKS], memory[NOISE] = 9, 1, 40

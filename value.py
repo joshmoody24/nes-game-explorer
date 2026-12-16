@@ -52,6 +52,44 @@ class Inputs(NamedTuple):
     context: bool = False
 
 
+class Model(NamedTuple):
+    """A fit: its trees, the memory width it read, its mean value (scale's yardstick), and the inputs it was fit under."""
+    booster: xgboost.Booster
+    width: int
+    mean: float
+    inputs: Inputs
+
+
+def to_fields(record):
+    """A NamedTuple of plain fields (and frozensets, NamedTuples of them) as flat arrays for np.savez, every field by
+    name, so none is left out of a save (audit, Dec 15: Inputs.context was)."""
+    out = {}
+    for name, value in record._asdict().items():
+        if isinstance(value, tuple) and hasattr(value, "_asdict"):
+            out |= {f"{name}_{k}": v for k, v in to_fields(value).items()}
+        else:
+            out[name] = sorted(value) if isinstance(value, frozenset) else value
+    return out
+
+
+def from_fields(kind, saved, prefix="", given=None):
+    """kind (a NamedTuple class) from to_fields' arrays: each field by name, typed by its annotation; a field a save lacks
+    takes its default (saves from before it existed); given: fields the caller builds itself (a model's trees)."""
+    values = dict(given or {})
+    for name, annotation in kind.__annotations__.items():
+        key = prefix + name
+        if name in values:
+            continue
+        if isinstance(annotation, type) and hasattr(annotation, "_fields"):
+            values[name] = from_fields(annotation, saved, f"{key}_")
+        elif key in saved:
+            raw = saved[key]
+            values[name] = frozenset(raw.tolist()) if annotation is frozenset else annotation(raw)
+        elif name in kind._field_defaults:
+            values[name] = kind._field_defaults[name]
+    return kind(**values)
+
+
 class Value:
     def __init__(self, *, chance, discount=DISCOUNT, log=print, shuffled=False):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
@@ -68,7 +106,7 @@ class Value:
         self.slot_users = np.zeros(0, np.int32)  # by slot: its row, remembered tries and running fits naming it; 0 = free
         self.slot_of = np.zeros(0, np.int32)  # by facts row: its slot, -1 for none (an array: choice looks up every live save)
         self.free = []
-        self.model = None  # (booster, width it was fit on, mean value, Inputs it was fit under)
+        self.model = None  # the latest fit (Model)
         self.fits = 0
         self.lock = threading.Lock()  # the fitting thread swaps values and model while the main thread reads them
         self.tries = collections.deque()  # (start's slot, finds, kept saves' slots), the last MEMORY
@@ -85,11 +123,10 @@ class Value:
         with self.lock:
             if self.model is None:
                 return None
-            booster, width, mean, inputs = self.model
             out = io.BytesIO()
-            np.savez(out, booster=np.frombuffer(booster.save_raw("ubj"), np.uint8), width=width, mean=mean, fits=self.fits,
-                     columns=self.columns, first=self.first, chance=self.chance,
-                     **{f"inputs_{k}": sorted(v) if isinstance(v, frozenset) else v for k, v in inputs._asdict().items()})
+            np.savez(out, **(to_fields(self.model._replace(booster=None)) | {
+                "booster": np.frombuffer(self.model.booster.save_raw("ubj"), np.uint8), "fits": self.fits,
+                "columns": self.columns, "first": self.first, "chance": self.chance}))
             return out.getvalue()
 
     @classmethod
@@ -100,9 +137,7 @@ class Value:
         value = cls(**options, chance="chance" in saved and bool(saved["chance"]))
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
-        inputs = Inputs(**{k: (frozenset(saved[f"inputs_{k}"].tolist()) if isinstance(default, frozenset) else type(default)(saved[f"inputs_{k}"]))
-                           for k, default in Inputs._field_defaults.items() if f"inputs_{k}" in saved})
-        value.model = (booster, int(saved["width"]), float(saved["mean"]), inputs)
+        value.model = from_fields(Model, saved, given={"booster": booster})
         value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]
         value.data = np.zeros((0, len(value.columns)), np.uint8)
         return value  # a prior (Josh, Dec 15): it steers until the next fit, which comes on the usual schedule
@@ -192,7 +227,7 @@ class Value:
 
     def _predicted(self, rows, context=None):
         """predicted(), the model's mean value and the rows' slots (-1: not remembered), under the lock."""
-        mean = self.model[2]
+        mean = self.model.mean
         rows = np.asarray(rows, np.int64)
         slots = np.full(len(rows), -1, np.int64)
         inside = rows < len(self.slot_of)
@@ -274,12 +309,12 @@ class Value:
         booster = xgboost.train(fit_params(columns, inputs),
                                 xgboost.QuantileDMatrix(Batches(data, starts, targets, read(extras(inputs, contexts))),
                                                         max_bin=PARAMS["max_bin"]), ROUNDS)
-        values = predict((booster, width, None, inputs), columns, data, starts, contexts)
+        values = predict(Model(booster, width, None, inputs), columns, data, starts, contexts)
         mean = max(float(values.mean()), 1e-6)
         assert np.isfinite(values).all(), f"fit {self.fits + 1} predicted non-finite values; keeping the last model"
         with self.lock:
             self.values[:] = np.nan
-            self.model = (booster, width, mean, inputs)
+            self.model = Model(booster, width, mean, inputs)
             self.fits += 1
         gain = booster.get_score(importance_type="total_gain")
         named = [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT * inputs.context)]
