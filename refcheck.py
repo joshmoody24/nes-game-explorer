@@ -28,8 +28,9 @@ import states
 # 2026-12-11, one choice rule: the push front draws by the archive's weights instead of least-tried first: -> 215 cb99502709b5cca1.
 # 2026-12-11, items are held, not part of the place; new = a spot not yet seen with this item set: -> 215 9d6fd54362d6657a
 # (the same 215 saves, places spelled without ("items",); refA picks up no item).
-# 2026-12-15, places are 64 px blocks by default (Josh: "64px seems like a good default"): -> 157 bf83ac4c27f976e3.
-REFERENCE = "157 saves bf83ac4c27f976e3"
+# 2026-12-15, places were 64 px blocks by default (Josh: "64px seems like a good default"): -> 157 bf83ac4c27f976e3;
+# back to 16 px the same night (64 px reached 15 rooms vs 42 in 85M frames: the climb's small steps weren't kept).
+REFERENCE = "819 saves a8372ed99a379394"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 
