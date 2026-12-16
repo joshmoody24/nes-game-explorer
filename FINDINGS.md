@@ -7467,3 +7467,18 @@ Other points:
   missile probe looked in the wrong direction.
 - Next: a diagnostic from the tunnel's right end (uncurl and jump) to see whether random play is missing a short
   specific move, and whether 16-px places register the climb out at all.
+
+## rk2 graded (Dec 15 ~19:50; grid 3, seeds 31-34, endpoint healthy-climb from m1late, 100M budget)
+
+| arm | reached | frames (M) |
+|---|---|---|
+| base (old keep rule) | 2/4 | 26, 84, >100, >100 |
+| refill | 3/4 | 33, 36, 43, >100 |
+| robust (refill + trim) | 3/4 | 19, 52, 56, >100 |
+| mono (+ monotone) | 2/4 | 44, 65, >100, >100 |
+| full (+ quiet + era + monotone) | 1/4 | 51, >100, >100, >100 |
+
+One-sided permutation p vs base: refill 0.25, robust 0.20, mono 0.51, full 0.79; mono vs robust 0.84. **No arm
+separates** (n = 4; the race can only see large effects). Grids 1-2 finishers (reported separately, all reached):
+mono 13M, full 31M, refill 41M, mono 14M. Reading per the audit: a mechanism check from one archive state, not
+progress. The full-run evidence stands: door openings old keep rule 0/2, refill prior 2/3.
