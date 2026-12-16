@@ -26,6 +26,7 @@ class Saves:
         self.live = np.zeros(len(self.parents), bool)
         self.live[[r for (r,) in connection.execute("SELECT row FROM states WHERE run = ?", (run,))]] = True
         self.active = type("Column", (), {"view": lambda _: self.live})()
+        self.places = range(len(self.parents))  # supplies counts the saves made
         self.states = type("Live", (), {"live": lambda _, i: bool(self.live[i])})()
 
     def state(self, i):

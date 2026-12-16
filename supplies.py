@@ -104,30 +104,37 @@ class Verdicts:
     hasn't needed yet (missiles before their first door, if no button spent them) comes back when the run reaches where
     it is needed, and a lucky pass doesn't stick (both verdicts alike, audit Dec 16). Too few sites to judge keeps a
     byte (dropping a real supply costs more than keeping junk)."""
-    supplies: dict = field(default_factory=dict)  # byte -> live saves when judged
+    supplies: dict = field(default_factory=dict)  # byte -> saves made when judged
     junk: dict = field(default_factory=dict)
+    doubted: set = field(default_factory=set)  # supplies judged junk once since they were last a supply
 
     def judge(self, emulator, settings, archive, candidates, rng):
-        """The candidates (bytes) judged junk now; and lines saying what was judged."""
-        live = int(archive.active.view().sum())
+        """The candidates (bytes) judged junk now; and lines saying what was judged. Junk takes a decided no: enough
+        reacting sites in both button samples, and zeroing it costing nothing; "can't tell" keeps a byte. A supply
+        leaves only after two junk verdicts in a row (S3, Dec 16: too few sites per half read as no, and missiles left
+        the list at 250M frames). Judged again when the saves ever made double: --keep-saves caps live saves."""
+        made = len(archive.places)
         said = []
         for byte in sorted(set(candidates)):
             judged = self.junk.get(byte, self.supplies.get(byte))
-            if judged is not None and live < 2 * judged:
+            if judged is not None and made < 2 * judged:
                 continue
             sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-            if len(sites) < MIN_REACTING:
+            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])] if len(sites) >= 2 * MIN_REACTING else [None]
+            if all(halves) or needed(emulator, settings, sites, byte):
+                self.supplies[byte] = made
+                self.doubted.discard(byte)
                 self.junk.pop(byte, None)
-                said.append(f"{byte}: {len(sites)} spend sites, kept until it can be judged")
-                continue
-            # Two disjoint samples must agree: 769 (DOWN spends it a little) passed one seed in 10 on R4 (audit Dec 16).
-            by_button = all(spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2]))
-            if by_button or needed(emulator, settings, sites, byte):
-                self.supplies[byte] = live
-                self.junk.pop(byte, None)
-                said.append(f"{byte}: supply ({'a button spends it' if by_button else 'zeroing it costs screens or lives'})")
+                said.append(f"{byte}: supply ({'a button spends it' if all(halves) else 'zeroing it costs screens or lives'})")
+            elif None in halves:
+                said.append(f"{byte}: too few spend sites a button reacts at ({len(sites)} sites), kept until it can be judged")
+            elif byte in self.supplies and byte not in self.doubted:
+                self.doubted.add(byte)
+                self.supplies[byte] = made
+                said.append(f"{byte}: WARNING: a supply judged junk once; kept, judged again at {2 * made} saves made")
             else:
-                self.junk[byte] = live
+                self.junk[byte] = made
                 self.supplies.pop(byte, None)
-                said.append(f"{byte}: junk (no button spends it; zeroing it costs nothing), judged again at {2 * live} live saves")
+                self.doubted.discard(byte)
+                said.append(f"{byte}: junk (no button spends it; zeroing it costs nothing), judged again at {2 * made} saves made")
         return {b for b in candidates if b in self.junk}, said

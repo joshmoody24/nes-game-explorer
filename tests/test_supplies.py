@@ -8,8 +8,8 @@ from supplies import Verdicts
 
 
 class Saves:
-    def __init__(self, live):
-        self.active = type("Column", (), {"view": lambda _: np.ones(live, bool)})()
+    def __init__(self, made):
+        self.places = [None] * made
 
 
 def judged(monkeypatch, sites, by_button, needed):
@@ -26,7 +26,18 @@ def test_a_byte_a_button_spends_or_one_that_costs_reach_is_a_supply_until_judged
     assert verdicts.judge(None, None, Saves(100), [263], None)[0] == set()
     judged(monkeypatch, [b""] * 30, False, False)
     assert verdicts.judge(None, None, Saves(150), [4217, 263], None)[0] == set()  # not judged again yet
-    assert verdicts.judge(None, None, Saves(200), [4217, 263], None)[0] == {4217, 263}  # a lucky pass doesn't stick
+    assert verdicts.judge(None, None, Saves(200), [4217, 263], None)[0] == set()  # one no: kept, in doubt
+    assert verdicts.judge(None, None, Saves(400), [4217, 263], None)[0] == {4217, 263}  # two in a row: junk
+
+
+def test_a_supply_the_button_test_cant_judge_stays_a_supply(monkeypatch):
+    """S3, Dec 16: halves too small to judge read as no, and missiles left the list."""
+    verdicts = Verdicts()
+    judged(monkeypatch, [b""] * 30, True, False)
+    verdicts.judge(None, None, Saves(100), [4217], None)
+    judged(monkeypatch, [b""] * 30, None, False)
+    for made in (200, 400, 800, 1600):
+        assert verdicts.judge(None, None, Saves(made), [4217], None)[0] == set()
 
 
 def test_a_junk_bytes_twin_leaves_with_it():
@@ -53,7 +64,7 @@ def test_junk_is_judged_again_once_the_archive_has_twice_the_saves(monkeypatch):
 
 
 def test_a_byte_with_too_few_spend_sites_stays_hoarded(monkeypatch):
-    judged(monkeypatch, [b""] * (supplies.MIN_REACTING - 1), False, False)
+    judged(monkeypatch, [b""] * (2 * supplies.MIN_REACTING - 1), False, False)
     assert Verdicts().judge(None, None, Saves(100), [811], None)[0] == set()
 
 
