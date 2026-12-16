@@ -122,9 +122,9 @@ def trim(archive, budget):
             archive.prune(i)
 
 
-def value_inputs(archive, args):
-    """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and tally."""
-    return Inputs(hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset(), args.value_context)
+def value_inputs(archive, policy):
+    """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
+    return Inputs(hoard.more_is_better(archive.hoarded) if policy.monotone_prior else frozenset(), policy.value_context)
 
 
 def value_trim(archive, value, few):
@@ -367,7 +367,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=(), in_play=(), inherited=(), refill=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with). When the
     list changes, the archive adopts it and workers resync from a rebuilt log. Returns the settings, what happened (for
     the metrics log) and the values adopt_hoarded read (None: unchanged)."""
@@ -376,7 +376,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired=(), freezes=()
     keep_more = hoard.listing(archive.tally, freezes, items, refill=refill)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoarded):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
-    if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally, refill=refill)}:
+    if rescued := {hoard.byte(e) for e in hoard.entries(keep_more)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = keep_more != archive.hoarded
@@ -478,12 +478,35 @@ def started(args, settings):
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
 
 
-def pin_ucb(connection, run, ucb):
-    """Notes in the facts whether the run's chunks run --ucb, which a replay needs (Attention.fresh_when_more): all must agree."""
-    noted = connection.execute("SELECT ucb FROM runs WHERE id = ?", (run,)).fetchone()[0]
-    if noted is not None and bool(noted) != ucb:
-        raise SystemExit(f"run {run}'s chunks ran {'with' if noted else 'without'} --ucb: a chunk can't change it")
-    facts.update_run(connection, run, ucb=int(ucb))
+@dataclass(frozen=True)
+class Policy:
+    """How a run explores, fixed for the whole run (Josh, Dec 15): stored in its runs row, and a chunk or resume with
+    another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
+    ucb: bool
+    value_shuffled: bool
+    refill_prior: bool
+    value_few: int
+    monotone_prior: bool
+    value_context: bool
+    find_weights: bool
+    place_grain: int
+
+    def __post_init__(self):
+        if self.find_weights and self.ucb:
+            raise SystemExit("--find-weights has no effect under --ucb: its value predicts a chance, not weighted finds")
+
+
+def policy_of(args):
+    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy)})
+
+
+def pin_policy(connection, run, policy):
+    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one."""
+    mine = json.dumps(dataclasses.asdict(policy), sort_keys=True)
+    noted = facts.run_row(connection, run)["policy"]
+    if noted is not None and noted != mine:
+        raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
+    facts.update_run(connection, run, policy=mine, ucb=int(policy.ucb))
 
 
 def explore_chunk(explorer, args, run_dir):
@@ -497,30 +520,31 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play |= facts.outside_pickups(connection, run) or set()
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    archive.learned_value = archive.learned_value or Value(chance=args.ucb)
-    if archive.learned_value.chance != args.ucb:
+    policy = policy_of(args)
+    archive.learned_value = archive.learned_value or Value(chance=policy.ucb)
+    if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
-                         f"a fork{' with' if args.ucb else ' without'} --ucb can't use it")
-    archive.attention.fresh_when_more = args.ucb
-    pin_ucb(connection, run, args.ucb)
+                         f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
+    archive.attention.fresh_when_more = policy.ucb
+    pin_policy(connection, run, policy)
     learned_value = archive.learned_value
-    learned_value.shuffled = args.value_shuffled
-    learned_value.prefer(value_inputs(archive, args))
+    learned_value.shuffled = policy.value_shuffled
+    learned_value.prefer(value_inputs(archive, policy))
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
-    if learned_value.model is not None or args.ucb:  # every live save is scored, not given the median (after a load, all of them)
+    if learned_value.model is not None or policy.ucb:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()
         unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=args.ucb)
+    choice = Choice(archive, learned_value, ucb=policy.ucb)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
-    if args.value_few and learned_value.model is not None:
+    if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
-        pruned = value_trim(archive, learned_value, args.value_few)
+        pruned = value_trim(archive, learned_value, policy.value_few)
         journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
-        print(f"value trim: {pruned} saves pruned, {args.value_few} kept per holdings group at a place, in {time.perf_counter() - started:.0f}s", flush=True)
+        print(f"value trim: {pruned} saves pruned, {policy.value_few} kept per holdings group at a place, in {time.perf_counter() - started:.0f}s", flush=True)
     if probed:
         journal.outside(archive.in_play, 0)
     rng = np.random.default_rng(args.seed)
@@ -620,8 +644,8 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.found, outcomes) if outcome == "new"]
-                finds, found = credited(archive, segment.start, new_places, kept_indices, args.find_weights)
-                learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
+                finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
+                learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
@@ -635,9 +659,9 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      refill=args.refill_prior)
+                                                      refill=policy.refill_prior)
                 journal.hoarding(archive.hoarded, frames, added)
-                learned_value.prefer(value_inputs(archive, args))
+                learned_value.prefer(value_inputs(archive, policy))
                 learned_at = frames
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

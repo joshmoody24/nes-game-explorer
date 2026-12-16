@@ -62,7 +62,7 @@ DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
 TABLES = {
     "runs": {"id": "INTEGER PRIMARY KEY", "name": "TEXT", "started_at": "TEXT", "machine": "TEXT", "code": "TEXT",
              "settings": "TEXT", "purpose": "TEXT NOT NULL", "start_kind": "TEXT", "start_detail": "TEXT",
-             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT", "ucb": "INTEGER"},
+             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT", "ucb": "INTEGER", "policy": "TEXT"},
     "experiments": {"id": "INTEGER PRIMARY KEY", "started_at": "TEXT", "question": "TEXT NOT NULL", "arms": "TEXT",
                     "result": "TEXT"},
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",

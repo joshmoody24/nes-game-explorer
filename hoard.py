@@ -130,13 +130,14 @@ def count(tally, parent, child, room):
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def learn(tally, keep=(), refill=False):
+def learn(tally, keep, refill):
     """keep_more entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired)."""
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
-    _, gained, spent = kinds(tally, refill)
+    _, gained, spent = kinds(tally)
+    spent = spent & refilled(tally) if refill else spent
     up, down = tally["up"], tally["down"]
     # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
     # flags (doors opened, rooms cleared) go up and stay too, and blocked keep.beats in C1 (FINDINGS Dec 15).
@@ -200,7 +201,7 @@ def held(keep_more, blob):
     return dict(zip(listed(keep_more), stored_supplies(blob, keep_more)))
 
 
-def listing(tally, freezes, items=(), refill=False):
+def listing(tally, freezes, items, refill):
     """The hoard list (keep_more) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
     (items, see item_entries). refill: see kinds."""
     return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill)
@@ -256,9 +257,8 @@ def why_not_listed(tally, byte):
 REFILLED_SHARE = 0.2
 
 
-def kinds(tally, refill=False):
-    """(how often each byte changes per step, the gained ones, the spent ones). refill (temporary, --refill-prior): a
-    spent byte must also have been topped up in small steps in REFILLED_SHARE of the rooms where saves held it."""
+def kinds(tally):
+    """(how often each byte changes per step, the gained ones, the spent ones)."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
@@ -273,11 +273,16 @@ def kinds(tally, refill=False):
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= profile.spent_ratio * up) & (up >= 1) & (small >= profile.small_share)
-    if refill:
-        if "refilled" not in tally:  # counted only since Dec 15: an older run's resources would all fail and leave the list
-            raise SystemExit("--refill-prior: this run's tally predates refill counting; run it without the flag")
-        refilled = tally["refilled"]
-        held_and_refilled = (np.sum([refilled[r] & m for r, m in tally["away"].items() if r in refilled], axis=0)
-                             if refilled else np.zeros(len(up)))
-        spent &= held_and_refilled >= REFILLED_SHARE * rooms  # counted only in rooms where it's held: a share, never > 1
     return rate, gained, spent
+
+
+def refilled(tally):
+    """The bytes topped up in small steps in REFILLED_SHARE of the rooms where saves held them (--refill-prior: a resource
+    is topped up wherever it's held; junk that passes kinds' tests rarely is)."""
+    if "refilled" not in tally:  # counted only since Dec 15: an older run's resources would all fail and leave the list
+        raise SystemExit("--refill-prior: this run's tally predates refill counting; run it without the flag")
+    rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(tally["up"]))
+    refilled = tally["refilled"]
+    held_and_refilled = (np.sum([refilled[r] & m for r, m in tally["away"].items() if r in refilled], axis=0)
+                         if refilled else np.zeros(len(tally["up"])))
+    return held_and_refilled >= REFILLED_SHARE * rooms  # counted only in rooms where it's held: a share, never > 1

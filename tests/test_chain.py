@@ -88,8 +88,8 @@ def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
     tally["steps"], tally["up"][[100, 4217]], tally["down"][[100, 4217]], tally["small"][[100, 4217]] = 1000, 3, 30, 33
     mask = np.isin(np.arange(4300), [100, 4217])
     tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
-    assert "4217" not in hoard.learn(tally) and "100" in hoard.learn(tally)
-    assert "4217" in hoard.learn(tally, {4217})
+    assert "4217" not in hoard.learn(tally, (), False) and "100" in hoard.learn(tally, (), False)
+    assert "4217" in hoard.learn(tally, {4217}, False)
     assert hoard.why_not_listed(tally, 4217)["moved with"] == [100]
 
 

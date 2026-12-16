@@ -8,6 +8,7 @@ took them over, so they are counted when it is kept; a try's finds are credited 
 States stay in the facts, read when explored from.
 """
 import heapq
+import json
 import sqlite3
 import zlib
 
@@ -38,7 +39,8 @@ def replayed(connection, run, fork=None):
     if not size:
         raise SystemExit(f"run {run} has no saves to resume")
     archive = Archive(states=Store(connection), run=fork or run)
-    archive.attention.fresh_when_more = bool(facts.run_row(connection, run)["ucb"])
+    row = facts.run_row(connection, run)
+    archive.attention.fresh_when_more = bool(json.loads(row["policy"])["ucb"] if row["policy"] else row["ucb"])
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     archive.hoarded, listed = lists[0], 0
     picks = np.zeros(size, np.int64)
@@ -53,7 +55,7 @@ def replayed(connection, run, fork=None):
             raise Diverged(f"the facts' events aren't in order: {order} after {previous}")
         previous = order
         if trying and (event != SAVE or fact["found_by"] != trying[0]):
-            credited(archive, *trying[1:])
+            credited(archive, *trying[1:], weighted=False)  # replay keeps only whether a try found something, which weights don't change
             trying = None
         if event == SAVE:
             if fact["hoarding"] != listed:
@@ -77,7 +79,7 @@ def replayed(connection, run, fork=None):
             archive.rehoard(fact["list"], np.frombuffer(zlib.decompress(fact["added"]), "<f8"))
             listed = key
     if trying:
-        credited(archive, *trying[1:])
+        credited(archive, *trying[1:], weighted=False)
     # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
     # ones whose states the facts still hold (code review, Dec 15).
     live = {archive.rows[i] for i in range(len(archive.places)) if archive.active[i]}

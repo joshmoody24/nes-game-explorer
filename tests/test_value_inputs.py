@@ -12,7 +12,7 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
     """Saves with the same memory: those whose place had found a lot go on finding; a memory-only value can't tell them
     apart, one reading context can, and a stale save is judged by its new context."""
     rng = np.random.default_rng(1)
-    value = Value(log=lambda *a: None)
+    value = Value(chance=False, log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
     memory = np.zeros(32, np.uint8)
     memory[0] = 9
@@ -55,7 +55,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
 @pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS})), Inputs(context=True)])
 def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
     """Every Inputs field survives to_bytes/from_bytes (audit, Dec 15: context was lost on every resume)."""
-    value = Value(log=lambda *a: None)
+    value = Value(chance=False, log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
     rng = np.random.default_rng(0)
     tries = []

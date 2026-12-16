@@ -162,7 +162,7 @@ def context(archive, rows, totals=None):
                             found[places], crowds.saves_at.view()[places]]).astype(np.float32)
 
 
-def credited(archive, start, new_places, kept, weighted=False):
+def credited(archive, start, new_places, kept, *, weighted):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
     value counts, whether it found something). Found something is credited to the save holding start's tries.
     weighted: see records.finds."""

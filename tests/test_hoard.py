@@ -15,7 +15,7 @@ def test_an_item_like_byte_is_learned_and_a_one_room_slot_is_not():
         hoard.count(tally, plain, holder, ("room", room, 0))
     for _ in range(3):
         hoard.count(tally, plain, slot, ("room", 0, 0))
-    assert hoard.learn(tally) == ("1",)
+    assert hoard.learn(tally, (), False) == ("1",)
 
 
 def test_a_spent_byte_is_learned_and_a_jumpy_one_is_not():
@@ -29,7 +29,7 @@ def test_a_spent_byte_is_learned_and_a_jumpy_one_is_not():
         spent[1], jumpy[2] = 49 if room % 4 else 51, 10 if room % 5 else 60
         hoard.count(tally, base, spent, ("room", room, 0))
         hoard.count(tally, base, jumpy, ("room", room, 0))
-    assert hoard.learn(tally) == ("1",)
+    assert hoard.learn(tally, (), False) == ("1",)
 
 
 def test_cells_on_one_screen_share_a_room():

@@ -32,7 +32,7 @@ def test_the_trees_keep_the_prior_against_data_that_says_otherwise():
 
 def test_a_loaded_value_fit_without_the_prior_refits_soon_under_it():
     from value import FIT_EVERY, MEMORY, Value
-    value = Value(log=lambda *a: None)
+    value = Value(chance=False, log=lambda *a: None)
     from value import Inputs
     value.model = ("booster", 2, 1.0, Inputs())
     value.first_fit_after = MEMORY  # as from_bytes leaves it

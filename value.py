@@ -53,7 +53,7 @@ class Inputs(NamedTuple):
 
 
 class Value:
-    def __init__(self, discount=DISCOUNT, log=print, shuffled=False, chance=False):
+    def __init__(self, *, chance, discount=DISCOUNT, log=print, shuffled=False):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
         shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values.
         chance: finds are 0 or 1 and the value is the chance that a try or the saves it kept go on to find something

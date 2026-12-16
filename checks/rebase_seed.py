@@ -25,7 +25,7 @@ from nes import scroll_place
 def rebase(connection, emulator, settings):
     """Rewrites a copy of an old export in place: every save's place and supplies, under one hoard list per run."""
     for (run,) in connection.execute("SELECT id FROM runs").fetchall():
-        keep_more = hoard.listing(facts.tally(connection, run), go_explore.acquisition_freezes(connection, run), go_explore.item_list(connection, run))
+        keep_more = hoard.listing(facts.tally(connection, run), go_explore.acquisition_freezes(connection, run), go_explore.item_list(connection, run), refill=False)
         listed = dataclasses.replace(settings, keep_more=keep_more)
         rows = []
         for row, x, y, player_x, player_y, blob in connection.execute(

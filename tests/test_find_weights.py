@@ -27,7 +27,7 @@ def test_unweighted_finds_count_map_places_as_before():
     a = archive()
     a.offer(SCREEN_A1, b"", (0,))
     a.offer(SCREEN_A2, b"", (0,))
-    assert credited(a, -1, [SCREEN_A1, SCREEN_A2], [0, 1])[0] == 2
+    assert credited(a, -1, [SCREEN_A1, SCREEN_A2], [0, 1], weighted=False)[0] == 2
 
 
 def test_a_moving_record_counts_little_and_a_still_one_not_at_all():

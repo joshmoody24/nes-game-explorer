@@ -41,7 +41,7 @@ def listed_after_rises(values):
         memories = [np.zeros(5000, np.uint8) for _ in range(2)]
         memories[0][ITEMS], memories[1][ITEMS] = parent, child
         hoard.count(tally, *memories, ("room", 0, 0))
-    return hoard.listing(tally, [], [ITEMS])
+    return hoard.listing(tally, [], [ITEMS], False)
 
 
 def test_an_item_byte_seen_rising_by_counting_compares_as_a_number():
