@@ -122,3 +122,7 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
   (fixed look-ahead, measured find weights, 16 px) with --supply-rules (pre-audit version). Armed at the red door
   from 462M frames; past R4's Bombs-edge wall (5,24)/(5,25) at ~610M; elevator to area 2 at ~660M; 168 map cells and a
   2nd item by 747M. V2, the same run without supply rules, still at 118 cells at 754M. n = 1 per arm.
+
+- **Dec 16 ~11:45: the learned bootstrapped value kills Kraid on the bench** (start in his room, no missiles, no
+  hand steps in the fight): current code + --quiet-records, seed 2, 206 s / 4.2M frames. Seed 1 reached HP 26 in 15
+  min. Hands-off from power-on not yet (S2 sits in his room with thin attention); Q1/Q2 test it with quiet records.

@@ -7608,3 +7608,10 @@ Top points, and what I did:
   record places). Proposal (not built, for Josh): a record counts only if the byte doesn't keep moving the same way
   with no input from the record's save (one idle second: a countdown keeps falling, a boss's HP doesn't). Generic,
   ~1 s of emulation per record. Alternatively credit map finds and records apart in choice and the value.
+- **Kraid killed on the bench by the current code (Dec 16 ~11:45).** --quiet-records (ca7e2c6: a record counts only if
+  the byte doesn't keep moving with no input) on the S2 recipe, from cache/kraid-nomissiles.state (bench save, 99
+  energy, missiles zeroed), 4 workers: seed 1 (15 min) Kraid HP 91 -> 26 in 25M frames, no kill (without the flag 92
+  -> 28 in 21M); **seed 2 killed Kraid in 206 s / 4.2M frames** (HP records 12, 8, 4, 0). The learned-value explorer
+  can win the fight when its tries go there; quiet records keeps the fight's records. Not yet hands-off: Q1 (thinkpad,
+  S2 recipe + quiet records, seed 1, --keep-saves 200000) started; Q2 (seed 3) starts on the unit when S2 ends.
+  N2 stopped for memory (exit 5) at chunk 30, 222 rooms.
