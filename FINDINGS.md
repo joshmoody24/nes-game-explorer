@@ -7404,3 +7404,12 @@ REFILLED_SHARE belongs with the GameProfile thresholds.
   (448 saves past it by 1184M). Same seed with the value trim (R4): 407M / 475M. So the refill prior alone opens the
   door; the trim may speed it (one pair). Door openings so far: old keep rule 0 of 2 (C1 1.23B, C2 ~0.8B); refill
   prior 2 of 3 (R4, L2; R3 not by 1160M).
+- **R4's finds are everywhere, all the time** (scratchpad frontier_share.py, r4copy, 200M-frame windows): ~5% of tries
+  find a new place in every window from 200M to 1.8B frames (7.8% in the first); ~22K places find something per
+  window, and those places' next-window find rate equals everyone's (e.g. 0.045 vs 0.044 at 1.8B). The value's
+  target (new places, fine-grained) is dominated by micro-novelty spread over the whole map; R4's Bombs edge (~20%)
+  is 4x average but a few dozen saves among ~380K earning a steady 5%. So neither the value nor attention can single
+  out the frontier from finds alone. Design question for Josh: weight finds by coarseness (new room/item >> new spot),
+  or give the value a separate target for new rooms.
+- R4's memory restart (13:28) and the settings change after it cost it most of 13:30-17:00 in archive replays (~4M
+  saves each): restarts of big archives are expensive; K1/U1/K2 should stay under their memory stop lines.
