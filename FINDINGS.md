@@ -7370,3 +7370,20 @@ REFILLED_SHARE belongs with the GameProfile thresholds.
 - Implication: the next wall is attention to the productive frontier, a choice/value problem, not a keep-rule one.
   Candidates: a save's own observed find rate (UCB, --ucb, lost cb2 when the value was a one-try chance), a stronger
   value tilt once the value is fixed (quiet inputs + era), or credit that decays with a place's mined-out-ness.
+
+## Do the value options make the value predictive? (Dec 15 ~17:30; offline refits on R4's tries, subagent, scratchpad vc/)
+
+- Five refit arms with value.py's own code (current / quiet / era / quiet+era / quiet+era+monotone), training sets as
+  value.py builds them (50K newest + PAST sample), 13 time splits and 3 unseen-cell splits. **None makes the value
+  predictive:** held-out rank correlation 0.02-0.09, top-10% lift ~2x in every arm; no arm beats a constant on more
+  than 6 of 13 time splits (find rates swing 7.4% / 2.8% / 1.3% between windows).
+- Era ranks slightly better (rho 0.09 vs 0.07) but predicting "as of now" breaks its scale: -43% deviance vs constant
+  on unseen cells. Keep it off as built. Quiet: about neutral. Monotone: fixes energy's sign (+10 energy now +0.1%
+  instead of -1.2%; +5 missiles +4-7%), no ranking gain.
+- Frontier (R4's left edge of (5,24)/(5,25), 27 live saves; their tries find 20% vs 4.8% run-wide): every refit
+  ranks them ~99th percentile when it has seen tries from them or their cells; with both cells' tries held out only
+  the era arm still does (one fit). **R4's own production model ranked them at the 20th percentile** while the
+  arm-0 refit (same inputs) ranks them 99th: an unexplained gap, likely the production training rows (tries from
+  retired saves, targets built from its own rolling models, the PAST sample). Unresolved.
+- Reading: the value learns "this spot has been paying off" from the spot's own tries, but doesn't generalize from
+  what saves look like. That is a per-place (or per-save) observed find rate, which choice could use directly.
