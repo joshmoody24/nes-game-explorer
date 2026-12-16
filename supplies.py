@@ -8,7 +8,7 @@ list it only splits saves that should beat each other. Tested on R4's saves befo
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.stats import binomtest
+from scipy.stats import binomtest, fisher_exact
 
 from controls import ACTIONS, FRAMES_PER_STEP, pickable
 
@@ -57,18 +57,24 @@ def spent_by_a_button(emulator, sites, byte):
     if reacting < MIN_REACTING:
         return None
     rate = lambda counts: counts[:, 0] / np.maximum(counts[:, 1], 1)
-    return bool(np.any((rate(pressed) >= PRESSED_SPENDS) & (rate(unpressed) <= UNPRESSED_SPENDS) & (pressed[:, 1] > 0)))
+    clear = (rate(pressed) >= PRESSED_SPENDS) & (rate(unpressed) <= UNPRESSED_SPENDS) & (pressed[:, 1] > 0)
+    # Significance too: a byte judged again and again would otherwise pass by luck once (audit Dec 16: 769 junk 5x in S2, "supply" in N2).
+    return any(fisher_exact([[pressed[b, 0], pressed[b, 1] - pressed[b, 0]], [unpressed[b, 0], unpressed[b, 1] - unpressed[b, 0]]],
+                            alternative="greater")[1] < SURE for b in np.flatnonzero(clear))
 
 
 def needed(emulator, settings, sites, byte):
     """True when tries from the saves reach more screens, or die less, than the same tries with the byte at 0."""
     import explorers
     from shared_places import Known
-    kept_records, explorers._records = explorers._records, explorers.RecordSpotter()  # the probe's tries stay the probe's
+    # The probe's tries stay the probe's: each worker-global a try reads or writes, else the first try of a pair
+    # changes what the second sees (audit Dec 16).
+    kept = explorers._records, explorers._seen, explorers._waits_end
     try:
+        explorers._records, explorers._seen, explorers._waits_end = explorers.RecordSpotter(), None, set()
         return _needed(emulator, settings, sites, byte, explorers, Known)
     finally:
-        explorers._records = kept_records
+        explorers._records, explorers._seen, explorers._waits_end = kept
 
 
 def _needed(emulator, settings, sites, byte, explorers, Known):
@@ -94,19 +100,20 @@ def score(segment):
 
 @dataclass
 class Verdicts:
-    """Each judged byte's verdict. A supply stays one. Junk is judged again once the archive has twice the saves it
-    had: a supply the run hasn't needed yet (missiles before their first door, if no button spent them) comes back
-    when the run reaches where it is needed. Too few sites to judge keeps a byte (dropping a real supply costs more
-    than keeping junk)."""
-    supplies: set = field(default_factory=set)
-    junk: dict = field(default_factory=dict)  # byte -> live saves when judged
+    """Each judged byte's verdict, judged again once the archive has twice the live saves it had: a supply the run
+    hasn't needed yet (missiles before their first door, if no button spent them) comes back when the run reaches where
+    it is needed, and a lucky pass doesn't stick (both verdicts alike, audit Dec 16). Too few sites to judge keeps a
+    byte (dropping a real supply costs more than keeping junk)."""
+    supplies: dict = field(default_factory=dict)  # byte -> live saves when judged
+    junk: dict = field(default_factory=dict)
 
     def judge(self, emulator, settings, archive, candidates, rng):
         """The candidates (bytes) judged junk now; and lines saying what was judged."""
         live = int(archive.active.view().sum())
         said = []
-        for byte in sorted(set(candidates) - self.supplies):
-            if byte in self.junk and live < 2 * self.junk[byte]:
+        for byte in sorted(set(candidates)):
+            judged = self.junk.get(byte, self.supplies.get(byte))
+            if judged is not None and live < 2 * judged:
                 continue
             sites = spend_sites(emulator, archive, byte, rng)
             if len(sites) < MIN_REACTING:
@@ -115,10 +122,11 @@ class Verdicts:
                 continue
             by_button = spent_by_a_button(emulator, sites, byte)
             if by_button or needed(emulator, settings, sites, byte):
-                self.supplies.add(byte)
+                self.supplies[byte] = live
                 self.junk.pop(byte, None)
                 said.append(f"{byte}: supply ({'a button spends it' if by_button else 'zeroing it costs screens or lives'})")
             else:
                 self.junk[byte] = live
+                self.supplies.pop(byte, None)
                 said.append(f"{byte}: junk (no button spends it; zeroing it costs nothing), judged again at {2 * live} live saves")
         return {b for b in candidates if b in self.junk}, said

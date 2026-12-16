@@ -378,7 +378,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     items = items_with(inherited, archive.tally, freezes, in_play)
     junk = ()
     if supply_rules and archive.tally is not None and archive.tally["steps"]:
-        spendables = {int(b) for b in hoard.learn(archive.tally, (), refill)} - set(items) - hoard.acquired(archive.tally, freezes)
+        # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
+        spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)) - set(items)
         junk, said = archive.supply_verdicts.judge(emulator, settings, archive, spendables, rng)
         for line in said:
             print(f"supply rules: {line}", file=sys.stderr, flush=True)

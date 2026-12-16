@@ -142,15 +142,15 @@ def learn(tally, keep, refill, junk=()):
     up, down = tally["up"], tally["down"]
     # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
     # flags (doors opened, rooms cleared) go up and stay too, and blocked keep.beats in C1 (FINDINGS Dec 15).
-    qualifies = (spent if refill else gained | spent).copy()
-    qualifies[[b for b in junk if b < len(qualifies)]] = False
+    qualifies = spent if refill else gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
     groups = {}
     for b in np.flatnonzero(qualifies):
         groups.setdefault((int(up[b]), int(down[b]), masks[:, b].tobytes()), []).append(int(b))
-    chosen = {next((b for b in group if b in keep), group[0]) for group in groups.values()} | set(keep)
+    # A junk byte's group goes whole: its twin would otherwise stand for it unjudged (audit Dec 16).
+    chosen = {next((b for b in group if b in keep), group[0]) for group in groups.values() if not set(group) & set(junk)} | (set(keep) - set(junk))
     return tuple(str(b) for b in sorted(chosen))
 
 

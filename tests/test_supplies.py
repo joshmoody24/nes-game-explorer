@@ -18,14 +18,29 @@ def judged(monkeypatch, sites, by_button, needed):
     monkeypatch.setattr(supplies, "needed", lambda emulator, settings, s, byte: needed)
 
 
-def test_a_byte_a_button_spends_or_one_that_costs_reach_is_a_supply_and_stays_one(monkeypatch):
+def test_a_byte_a_button_spends_or_one_that_costs_reach_is_a_supply_until_judged_again(monkeypatch):
     verdicts = Verdicts()
     judged(monkeypatch, [b""] * 30, True, False)
     assert verdicts.judge(None, None, Saves(100), [4217], None)[0] == set()
     judged(monkeypatch, [b""] * 30, False, True)
     assert verdicts.judge(None, None, Saves(100), [263], None)[0] == set()
-    judged(monkeypatch, [b""] * 30, False, False)  # judged once a supply: not judged again
-    assert verdicts.judge(None, None, Saves(10_000), [4217, 263], None)[0] == set()
+    judged(monkeypatch, [b""] * 30, False, False)
+    assert verdicts.judge(None, None, Saves(150), [4217, 263], None)[0] == set()  # not judged again yet
+    assert verdicts.judge(None, None, Saves(200), [4217, 263], None)[0] == {4217, 263}  # a lucky pass doesn't stick
+
+
+def test_a_junk_bytes_twin_leaves_with_it():
+    tally = hoard.new_tally(np.full(4, 50, np.uint8))
+    base = np.full(4, 50, np.uint8)
+    for room in range(300):
+        hoard.count(tally, base, base, ("room", room, 0))
+    for room in range(20):  # bytes 1 and 2 move together: one group
+        spent = base.copy()
+        spent[[1, 2]] = 49 if room % 4 else 51
+        hoard.count(tally, base, spent, ("room", room, 0))
+    assert hoard.learn(tally, (), False) == ("1",)
+    assert hoard.learn(tally, (), False, junk={1}) == ()
+    assert hoard.learn(tally, {2}, False, junk={2}) == ()  # junk outranks the run having acquired it
 
 
 def test_junk_is_judged_again_once_the_archive_has_twice_the_saves(monkeypatch):

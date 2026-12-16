@@ -1,6 +1,6 @@
 """
 supplies.Verdicts on a finished run's saves, as a live run would judge them: python -m checks.supply_rules_check
-<facts.sqlite> <bytes,...>. On R4 (Dec 15) missiles 4217 and energy 263 must be supplies, 1574, 40, 811 junk.
+<facts.sqlite> <bytes,...> [seeds]. On R4 (Dec 15) missiles 4217 and energy 263 must be supplies, 1574, 40, 811 junk.
 """
 import json
 import sqlite3
@@ -41,9 +41,15 @@ def main():
     saves = Saves(connection, run)
     emulator = Emulator(__import__("os").environ["QUICKNES_CORE"], ROM)
     started = time.perf_counter()
-    junk, said = Verdicts().judge(emulator, settings, saves, [int(b) for b in sys.argv[2].split(",")], np.random.default_rng(0))
-    print("\n".join(said))
-    print(f"junk {sorted(junk)} in {time.perf_counter() - started:.0f}s")
+    seeds = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    candidates = [int(b) for b in sys.argv[2].split(",")]
+    junk_counts = {b: 0 for b in candidates}
+    for seed in range(seeds):
+        junk, said = Verdicts().judge(emulator, settings, saves, candidates, np.random.default_rng(seed))
+        print(f"seed {seed}: " + "; ".join(said), flush=True)
+        for b in junk:
+            junk_counts[b] += 1
+    print(f"judged junk, of {seeds} seeds: {junk_counts} in {time.perf_counter() - started:.0f}s")
 
 
 if __name__ == "__main__":
