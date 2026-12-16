@@ -7675,3 +7675,10 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   equal frames). Pair on the unit: Q2 (quiet records, seed 3) vs VA2 (+ value fix, seed 3); VA1 on the laptop (seed 4,
   6 workers); Q1 on the thinkpad (seed 1, furthest: a candidate snapshot at Kraid's door). RS2 stopped (room share
   superseded).
+- **Where tries go and what pays, per chunk (Dec 16 ~14:30; /dev/shm/pw1/young_split.py on the unit).** Young = the
+  start save within 500 saves of its place's first save. New map places per 1000 tries:
+  Q2 c0: young map 9% of tries / 270, young records 11% / 9, older 80% / 8; c1: 4% / 219, 9% / 4, 87% / 4;
+  c2: 3% / 150, 14% / 2, 84% / 2. VA2 c0: young map 12% / 152, young records 14% / 7, older 74% / 1.3.
+  Young map places pay 30-100x the rest, and their share shrinks as the archive grows (Josh's scaling point, measured);
+  young record places pay no better than old ones. Place age alone lumps both young kinds together. Candidate
+  refinements: a map-or-record input for the value, and a target of new map places plus rarity-weighted records.
