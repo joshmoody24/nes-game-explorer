@@ -7566,3 +7566,23 @@ Top points, and what I did:
   90 -> 58): fight progress is chained. Same picture as Dec 7: an energy/ammo wall (the Dec 7 kill came from a 299
   energy, 15 missile save, ~1 in 3). S2's Kraid-room saves hold 40-80 energy and <= 5 missiles. Lever: arrive richer
   (more tanks and missiles), the red-door lesson one level deeper.
+
+## Audit (Dec 16 ~07:00; S2 in Kraid's room, S3 stuck, N2 at 218 rooms)
+
+- **S3 was void: my supply-rule change dropped missiles** (fixed, 811a9f8 + 50b6b6c). S3 (77c74a5) judged 4217 junk,
+  supply, junk and missiles left the list at ~250M: splitting one sample in halves left too few reacting sites, and
+  "can't tell" read as no. Now: too few spend sites (< 15 per sample) can't tell and keeps the byte; enough sites
+  where no press differs is a decided no; a supply leaves only after two junk verdicts in a row (a WARNING line on
+  the first); judged again as saves made double (--keep-saves caps live saves). On S3's and R4's saves, 5 seeds each:
+  missiles and energy supplies 5/5; 1574 junk 5/5; 769 and 40 junk 4-5/5 (misses keep). S3 stopped; S3b (seed 2,
+  50b6b6c) started.
+- **"The supply rules got S2/N2 past the plateau" is suggestive, not shown.** Clean pair S2/V2 is n = 1; N2 confounded;
+  code 77c74a5+ adds place numbers to every --value-context run (S3b is not exactly S2's recipe). What the two passing
+  runs share: missiles hoarded all along, junk pruned.
+- **Where S2 loses ammo:** the armed lineage stops at (28,10) (max 10 missiles, 110 saves with >= 10); the cells past it
+  hold <= 8, Kraid's room <= 5. Levers for the Kraid wall, cheapest first (to do): (A) ammo or energy: the bench save
+  with missiles zeroed vs not, Kraid HP fall; (B) rich saves compete with poor ones in one holdings group under
+  --value-few: tries and value rank by missile count at (28,10)-(27,11); (C) frontier share: finds per try by place
+  age decile in S2; (D) clock records gain attention via records_per_measure: drop measures that rise with no input.
+- Also noted: item sets flicker in S3 (729&255/731&255 as items; 60 -> 270 sets); kraid_near.py copies the sqlite into
+  /dev/shm (move to disk); gradepw can't see missiles while they're off the list.
