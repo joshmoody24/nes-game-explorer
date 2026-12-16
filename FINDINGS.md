@@ -7531,3 +7531,19 @@ Top points, and what I did:
 - **Health line can be fooled** (to do): new kept saves look like untried groups, so "untried group = good" alone
   gives a high onward share. Add a shuffled-memory onward share as a placebo line.
 - **Verdicts and FindRates are live-only** (to do): a restart re-judges everything. Store verdicts as facts.
+
+## Dec 16 ~03:00: place grain curve; supply rules stable; S2 at 190 rooms
+
+- **Grain curve** (power-on, S2 recipe on 77c74a5, 4 workers, 15 min, seed 1): 16 px 85 rooms / 20K live saves at
+  39M frames; 32 px 19 / 2.6K at 55M; 64 px 18 / 2.0K at 54M. The cliff is between 16 and 32 px: a climb's small
+  steps aren't kept. No efficiency win from coarser places in Metroid; save bloat is the junk filter's job. 16 px stays.
+- **Supply rules after the code review** (two disjoint halves of one sample, fresh probe state per try), R4, 9 seeds
+  (the 10th hit the time limit): missiles and energy supplies 9/9; 1574, 769, 40 junk 9/9.
+- **Code review Dec 16** (fixed in 77c74a5): a new room counted once per kept save there; a pick refreshed only the
+  chosen save's cached value though the context is the group's; the two button samples were often identical; the
+  probe's state swap was per byte, not per try; --value-narrow with an empty list read all memory; a resume or fork
+  at another --place-grain wasn't refused.
+- **Death detection** is Metroid's game-mode byte (metroid/memory.py:82). Energy passes the supply rules mostly via
+  deaths, so a missed death would count a respawn's screens as a gain. To check: whether the generic respawn flag
+  catches what the mode byte does, so "died or respawned" could be the loss.
+- S2: 190 rooms at chunk 8. S3 (S2 recipe, current code, seed 2) started; V2 stopped (118 flat since ~350M).
