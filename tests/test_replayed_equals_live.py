@@ -37,7 +37,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "run", "find_rates"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "run", "find_rates", "supply_verdicts"}
 
 
 def described(archive):

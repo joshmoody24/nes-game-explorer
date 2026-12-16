@@ -130,10 +130,11 @@ def count(tally, parent, child, room):
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def learn(tally, keep, refill):
+def learn(tally, keep, refill, junk=()):
     """hoard_list entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
-    whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired)."""
+    whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired).
+    junk (ints): spendables judged not worth hoarding (supplies.Verdicts)."""
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
     _, gained, spent = byte_roles(tally)
@@ -141,7 +142,8 @@ def learn(tally, keep, refill):
     up, down = tally["up"], tally["down"]
     # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
     # flags (doors opened, rooms cleared) go up and stay too, and blocked keep.beats in C1 (FINDINGS Dec 15).
-    qualifies = spent if refill else gained | spent
+    qualifies = (spent if refill else gained | spent).copy()
+    qualifies[[b for b in junk if b < len(qualifies)]] = False
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
@@ -201,10 +203,10 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, refill):
+def hoard_list(tally, freezes, items, refill, junk=()):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
     (items, see item_entries). refill: see kinds."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill)
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 

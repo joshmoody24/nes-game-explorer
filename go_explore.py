@@ -239,8 +239,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
-    parser.add_argument("--find-weights", action="store_true", help="temporary: the learned value counts a new room ROOM_WEIGHT more and a moving record RECORD_WEIGHT (records.finds); not under --ucb, whose value predicts a chance")
-    parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads what the archive knows of a save: its and its place's tries and finds, its place's saves (choice.context)")
+    parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
+    parser.add_argument("--supply-rules", action="store_true", help="temporary: a spendable stays hoarded only if a button spends it or zeroing it costs screens or lives (supplies.py)")
+    parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads its choice group's tries, finds and saves (choice.context)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -367,13 +368,19 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, supply_rules=False, rng=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with). When the
     list changes, the archive adopts it and workers resync from a rebuilt log. Returns the settings, what happened (for
     the metrics log) and the values adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill)
+    junk = ()
+    if supply_rules and archive.tally is not None and archive.tally["steps"]:
+        spendables = {int(b) for b in hoard.learn(archive.tally, (), refill)} - set(items) - hoard.acquired(archive.tally, freezes)
+        junk, said = archive.supply_verdicts.judge(emulator, settings, archive, spendables, rng)
+        for line in said:
+            print(f"supply rules: {line}", file=sys.stderr, flush=True)
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
@@ -491,6 +498,7 @@ class Policy:
     value_context: bool
     find_weights: bool
     place_grain: int
+    supply_rules: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
@@ -660,7 +668,8 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      refill=policy.refill_prior)
+                                                      refill=policy.refill_prior, supply_rules=policy.supply_rules,
+                                                      rng=np.random.default_rng(frames))
                 journal.hoarding(archive.hoard_list, frames, added)
                 learned_value.prefer(value_inputs(archive, policy))
                 learned_at = frames
