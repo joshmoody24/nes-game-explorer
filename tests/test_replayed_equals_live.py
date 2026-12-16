@@ -7,6 +7,7 @@ kills mid-chunk and restarts, under a budget of states small enough to prune, wi
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
+import dataclasses
 import shutil
 from collections import Counter
 from types import SimpleNamespace
@@ -33,13 +34,19 @@ COVERED = Counter()  # what the seeds' sequences went through, summed: test_the_
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
+# Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
+# (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
+# and the run id (a fork's replay is numbered as the fork). Every other field is compared, new ones included.
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "run"}
+
+
 def described(archive):
     """Everything the archive holds and its watchers count, by name: per-save lists (routes as their buttons, states
     unpacked), dicts in their order."""
     plain = lambda v: list(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
-    out = {name: plain(getattr(archive, name)) for name in (
-        "places", "parents", "holdings", "copy_kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
-        "replaces", "retired_rows", "hoard_list", "anchors", "anchor_log", "in_play")}
+    watchers = {id(w) for w in archive.watchers()}  # compared field by field below
+    out = {f.name: plain(getattr(archive, f.name)) for f in dataclasses.fields(archive)
+           if f.name not in SHOWN_OTHERWISE and id(getattr(archive, f.name)) not in watchers}
     out["routes"] = [None if p is None else archive.routes.buttons(p) for p in archive.paths]
     out["path lengths"] = [archive.path_length(i) for i in range(len(archive.places))]
     out["states"] = [archive.state(i) for i in range(len(archive.places))]

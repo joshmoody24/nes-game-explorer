@@ -69,7 +69,7 @@ def test_a_save_holding_more_than_the_one_it_beats_starts_untried_with_fresh_whe
         memory[4217] = n
         return holdings(memory, settings)
     def archive_holding(fresh):
-        archive = Archive(states=Store(None), attention=Attention(fresh_when_more=fresh))
+        archive = Archive(states=Store(None), fresh_when_more=fresh)
         archive.hoard_list = settings.hoard_list
         archive.offer(A, b"state", missiles(4))
         archive.attention.times_chosen[0], archive.attention.found[0] = 5, 2
@@ -90,7 +90,7 @@ def test_a_find_from_a_save_beaten_while_its_try_ran_is_credited_to_the_save_tha
     from nes import holdings
     settings = Settings(hoard_list="4217")
     memory = np.zeros(5000, np.uint8)
-    archive = Archive(states=Store(None), attention=Attention(fresh_when_more=True))
+    archive = Archive(states=Store(None), fresh_when_more=True)
     archive.hoard_list = settings.hoard_list
     archive.offer(A, b"state", holdings(memory, settings))
     archive.attention.times_chosen[0] = 3

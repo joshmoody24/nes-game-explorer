@@ -98,15 +98,13 @@ class Attention(Watcher):
     """The tries each save has had and what they found. A save that beats another holding the same takes over its tries,
     so the place's attention carries on as before; a save at a new place starts afresh."""
 
-    def __init__(self, fresh_when_more=False):
-        """fresh_when_more (temporary, --ucb): a save holding more than the one it beats starts afresh too."""
+    def __init__(self):
         self.times_chosen, self.children = Column(), Column()  # children: saves its tries created
         self.found = Column()  # tries that found something (found_something)
-        self.fresh_when_more = fresh_when_more
         self.took_over = {}  # save -> the save that beat it and took over its tries (see heir)
 
     def kept(self, save):
-        takes_over = save.replaces >= 0 and not (self.fresh_when_more and save.holds_more)
+        takes_over = save.inherits
         for counts in (self.times_chosen, self.found, self.children):
             counts.append(counts[save.replaces] if takes_over else 0)
         if takes_over:
@@ -168,8 +166,14 @@ def credited(archive, start, new_places, kept, *, weighted):
     weighted: see records.finds."""
     finds = archive.records.finds(new_places, new_rooms(archive, new_places, kept) if weighted else 0, weighted)
     found = found_something(archive, finds, kept)
-    archive.attention.found[archive.attention.heir(start)] += found
+    credit(archive, start, found)
     return finds, found
+
+
+def credit(archive, start, found):
+    """A try from save start found something (or not): credited to the save holding start's tries. Live, after
+    credited decides; in a replay, as the facts say it was decided."""
+    archive.attention.found[archive.attention.heir(start)] += found
 
 
 def choice_group(place):

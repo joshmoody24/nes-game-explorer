@@ -525,7 +525,7 @@ def explore_chunk(explorer, args, run_dir):
     if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
                          f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
-    archive.attention.fresh_when_more = policy.ucb
+    archive.fresh_when_more = policy.ucb
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
@@ -647,7 +647,7 @@ def explore_chunk(explorer, args, run_dir):
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context)
-                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
+                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
                     recordings.add(segment)
