@@ -51,6 +51,10 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
+    # Places in blocks of this many BLOCKs (temporary, --place-grain): R4 kept ~140 16-px places per map room and their
+    # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
+    # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
+    place_grain: int = 1
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -466,6 +470,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     new_anchors = {}
     anchors = {} if anchors is None else anchors
     previous_scroll = emulator.scroll(start_state)
+    assert start_position is not None or settings.place_grain == 1, "a coarse place can't stand for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     pressed = bytearray()
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread

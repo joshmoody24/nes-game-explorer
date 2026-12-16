@@ -40,3 +40,11 @@ def test_a_moving_record_counts_little_and_a_still_one_not_at_all():
         a.offer(place, b"", (0,))
     assert a.records.finds([many[-1]], weighted=True) == RECORD_WEIGHT
     assert a.records.finds([few], weighted=True) == 0
+
+
+def test_a_coarser_grain_puts_nearby_spots_in_one_place():
+    from nes import scroll_place
+    near, far = (70, 50), (120, 60)  # one 64-px block, four 16-px blocks apart
+    assert scroll_place(near) != scroll_place(far)
+    assert scroll_place(near, 4) == scroll_place(far, 4)
+    assert scroll_place(near, 4)[1:3] == scroll_place(near)[1:3]  # the screen (records' room) is the same at any grain

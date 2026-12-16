@@ -35,15 +35,15 @@ def player_part(values):
     return tuple(v // PLAYER_STEP for v in values)
 
 
-def scroll_place(position):
+def scroll_place(position, grain=1):
     """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records and room order count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
-    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // BLOCK for p in position)
+    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // (BLOCK * grain) for p in position)
 
 
 def place(position, scroll, memory, settings):
     """The place of a save in play: its dead-reckoned camera position, the scroll and its memory."""
     if settings.player_world:
-        return scroll_place(world_position(position, scroll, memory, settings))
+        return scroll_place(world_position(position, scroll, memory, settings), settings.place_grain)
     return scroll_place(position) + player_part(player_values(memory, settings))
 
 
