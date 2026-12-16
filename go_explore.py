@@ -513,6 +513,7 @@ class Policy:
     quiet_records: bool
     room_share: bool
     value_full: bool
+    record_budget: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
@@ -670,7 +671,8 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
-                finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
+                finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
+                                        record_budget=policy.record_budget)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices))
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)

@@ -73,3 +73,15 @@ def test_two_saves_kept_at_one_new_place_are_one_new_room():
     a.offer(SCREEN_A1, b"", (1, 0))
     a.offer(SCREEN_A1, b"", (0, 1))  # neither beats the other: both kept
     assert new_rooms(a, [SCREEN_A1], [0, 1]) == 1
+
+
+def test_under_the_record_budget_a_record_earns_the_range_it_newly_covers():
+    a = archive()
+    hp = ("room", 7, 7)
+    places = [("record", hp, 1035, v) for v in (96, 90, 60)] + [("record", hp, 1035, 70)]
+    for place in places:
+        a.offer(place, b"", (0,))
+    assert a.records.budget([places[1]]) == 6 / 256  # 96 -> 90
+    assert a.records.budget([places[2]]) == 30 / 256  # 90 -> 60
+    assert a.records.budget([places[3]]) == 0  # 70 lies inside what 96..60 covered
+    assert credited(a, -1, [SCREEN_A1], [], weighted=False, record_budget=True)[0] == 1

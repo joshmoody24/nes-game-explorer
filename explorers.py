@@ -58,6 +58,9 @@ class Settings:
     # Temporary (--quiet-records): a record counts only if the byte doesn't go on moving that way with no input; enemy
     # countdowns (250, 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
     quiet_records: bool = False
+    # Temporary (--record-budget): a record earns the part of its byte's range (of 256) it newly covers in its measure, so a
+    # measure is worth at most one map place; Kraid's hit points ~0.38, an ordinary enemy's a few hundredths.
+    record_budget: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -363,23 +366,26 @@ class RecordSpotter:
 
 
 _records = RecordSpotter()
-IDLE_FRAMES = 60  # a second: an enemy countdown ticks many times within it
-# Changes in the idle second that make a countdown: a boss's hit points change once or twice then, from shots already in
-# flight (code review Dec 16: "keeps falling" dropped those, and kept a countdown at its floor or reloading).
-MOVES_ALONE = 4
+SETTLE_FRAMES = 120  # shots already in flight land first
+# Then a byte that changes within these frames with nobody playing moves on its own: S2's rooms, Dec 16, windows of
+# 1-30 s: the play clock flagged in 21% of rooms at 1 s, 76% from 5 s on; enemy hit points and Kraid's never until 30 s.
+DRIFT_FRAMES = 300
+_drifting = {}  # per worker process: (room, byte) -> whether it moves with no input (drifts), tested once
 
 
-def keeps_going(emulator, state, b, value, down):
-    """Whether byte b keeps changing with no input from state: a countdown, not progress. Leaves the emulator at state;
-    returns (countdown, frames spent)."""
+def drifts(emulator, state, b):
+    """Whether byte b changes with no input from state, after the settle: a clock or a timer, not progress. Leaves the
+    emulator at state; returns (drifts, frames spent)."""
     emulator.load(state)
-    changes, last = 0, value
-    for _ in range(IDLE_FRAMES):
+    emulator.run(0, SETTLE_FRAMES)
+    before, moved = int(emulator.memory()[b]), False
+    for _ in range(DRIFT_FRAMES):
         emulator.run(0, 1)
-        now = int(emulator.memory()[b])
-        changes, last = changes + (now != last), now
+        moved = moved or int(emulator.memory()[b]) != before
+        if moved:
+            break
     emulator.load(state)
-    return changes >= MOVES_ALONE, IDLE_FRAMES
+    return moved, SETTLE_FRAMES + DRIFT_FRAMES
 
 
 class Pickups:
@@ -560,9 +566,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
             for b, value, down in _records.step(room, changed, changed_before, full_memory):
                 if settings.quiet_records and not unsure:
-                    countdown, frames = keeps_going(emulator, state, b, value, down)
-                    record_probe_frames += frames
-                    if countdown:
+                    if (room, b) not in _drifting:
+                        _drifting[(room, b)], frames = drifts(emulator, state, b)
+                        record_probe_frames += frames
+                    if _drifting[(room, b)]:
                         continue
                 if not unsure:
                     keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
