@@ -136,12 +136,19 @@ def new_rooms(archive, new_places, kept):
 
 def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (value.Inputs.context): their choice group's
-    tries, tries that found something, and live saves (Crowds). Not a save's own tries: choice already weighs those, and
+    tries, tries that found something, and live saves (Crowds); and where they are (place_numbers). Not a save's own tries: choice already weighs those, and
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
     crowds = archive.crowds
-    groups = crowds.group_of.view()[np.asarray(rows, np.int64)]
-    return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups],
-                            crowds.saves_at.view()[groups]]).astype(np.float32)
+    rows = np.asarray(rows, np.int64)
+    groups = crowds.group_of.view()[rows]
+    return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
+                            place_numbers(archive, rows)]).astype(np.float32)
+
+
+def place_numbers(archive, rows):
+    """Each save's screen and spot in it (a scroll place's four numbers; unknown for other places)."""
+    return np.array([archive.places[r][1:5] if archive.places[r][0] == "scroll" else (np.nan,) * 4 for r in rows],
+                    np.float32).reshape(len(rows), 4)
 
 
 # A save's tries before its own find rate says something about it, beyond luck.

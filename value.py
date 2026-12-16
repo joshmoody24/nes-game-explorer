@@ -47,9 +47,12 @@ BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took
 class Inputs(NamedTuple):
     """What the value is told about saves besides their memory bytes, as a fit uses it (and the model keeps it):
     more_is_better: bytes it may not fall as they rise (--monotone-prior); context: what the archive knows of the save
-    (choice.context, --value-context): memory can't say what the archive has already found around it (FINDINGS Dec 15)."""
+    (choice.context, --value-context): memory can't say what the archive has already found around it (FINDINGS Dec 15);
+    only: the memory bytes it may read (--value-narrow: the hoarded ones; empty: all). On R4's tries, hoarded bytes and
+    the place predicted new map places better than all of memory (AUC 0.847 vs 0.810, FINDINGS Dec 15)."""
     more_is_better: frozenset = frozenset()
     context: bool = False
+    only: frozenset = frozenset()
 
 
 class Model(NamedTuple):
@@ -315,7 +318,7 @@ class Value:
         starts = np.array([start for start, *_ in tries], np.int64)
         contexts = np.array([entry[3] if len(entry) > 3 and entry[3] is not None else np.full(CONTEXT, np.nan) for entry in tries], np.float32)
         booster = xgboost.train(fit_params(columns, inputs),
-                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(extras(inputs, contexts))),
+                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(extras(inputs, contexts), unread(columns, inputs))),
                                                         max_bin=PARAMS["max_bin"]), ROUNDS)
         values = predict(Model(booster, width, None, inputs), columns, data, starts, contexts)
         mean = max(float(values.mean()), 1e-6)
@@ -367,7 +370,7 @@ def fit_params(columns, inputs):
     return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"} if any(rises) else PARAMS
 
 
-CONTEXT = 3  # choice.context's columns
+CONTEXT = 7  # choice.context's columns
 
 
 def extras(inputs, contexts):
@@ -375,10 +378,18 @@ def extras(inputs, contexts):
     return np.asarray(contexts, np.float32) if inputs.context else None
 
 
-def read(extra):
-    """How a model reads a batch of slots' memory (rows): the bytes, then the rows' extra columns (extras)."""
+def unread(columns, inputs):
+    """Which of the columns' bytes the model may not read (Inputs.only), or None."""
+    return ~np.isin(columns, list(inputs.only)) if inputs.only else None
+
+
+def read(extra, hidden=None):
+    """How a model reads a batch of slots' memory (rows): the bytes, then the rows' extra columns (extras). Hidden bytes
+    read as 0: a constant no tree splits on, so the columns keep their places."""
     def reading(rows, part):
         x = rows.astype(np.float32)
+        if hidden is not None:
+            x[:, hidden] = 0
         return x if extra is None else np.hstack([x, extra[part]])
     return reading
 
@@ -387,7 +398,7 @@ def predict(model, columns, data, slots, context=None):
     """model's values of slots, with the slots' context (choice.context; unknown if None) when it reads that."""
     booster, width, _, inputs = model
     context = np.full((len(slots), CONTEXT), np.nan, np.float32) if context is None else context
-    reading = read(extras(inputs, context))
+    reading = read(extras(inputs, context), unread(columns[:width], inputs))
     return np.concatenate([np.zeros(0)] + [
         booster.predict(xgboost.DMatrix(reading(data[slots[k:k + BATCH], :width], slice(k, k + BATCH)))) for k in range(0, len(slots), BATCH)])
 

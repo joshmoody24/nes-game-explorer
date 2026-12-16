@@ -124,7 +124,8 @@ def trim(archive, budget):
 
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
-    return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_context)
+    return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_context,
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)) if policy.value_narrow else frozenset())
 
 
 def value_trim(archive, value, few):
@@ -240,6 +241,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
+    parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--supply-rules", action="store_true", help="temporary: a spendable stays hoarded only if a button spends it or zeroing it costs screens or lives (supplies.py)")
     parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads its choice group's tries, finds and saves (choice.context)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
@@ -499,10 +501,13 @@ class Policy:
     find_weights: bool
     place_grain: int
     supply_rules: bool
+    value_narrow: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
             raise SystemExit("--find-weights has no effect under --ucb: its value predicts a chance, not weighted finds")
+        if self.value_narrow and not self.value_context:
+            raise SystemExit("--value-narrow needs --value-context: the place comes in the context")
 
 
 def policy_of(args):
