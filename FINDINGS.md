@@ -7593,3 +7593,12 @@ Top points, and what I did:
   Kraid-room saves (55-62 energy, like the bench's 99) got ~3.4K tries over ~300M frames, a few M frames of fight,
   against ~20M of focused fight in the bench. Lever: the share of tries the newest places get (place age, parked
   Dec 15); offline check next.
+- **Frontier and records, offline on S2's tries after 600M (Dec 16 ~09:30).** Per 1000 tries by the start place's age
+  (frames since first found), youngest tenth first: new map places 30.7, 2.8, 1.6, 0.97 ... 0.2; new record places
+  166, 134, 131, 100 ... 37. Young places pay ~10-100x more in map finds per try but get the share every decile gets
+  by construction (the youngest 25M-frame tenth of places: 10% of tries); records are 85-99% of new places at every age,
+  so "found something" (choice's credit) mostly means "set a record". Plain found per try even favoured old places
+  (0.12-0.15 vs 0.08-0.10). A clock filter doesn't explain the flood: only 5 bytes change in >= 90% of idle seconds in
+  >= 90% of 30 saves (24, 25, 45-47) and none sets records; the record bytes are enemy-state slots (1022, 1085, 1117,
+  1101, 1069...) and the slow play clock 4221. Next (for Josh): credit map finds and records separately in choice and the
+  value, or a place-age (frontier) share; either is one generic change, tested as a pair.
