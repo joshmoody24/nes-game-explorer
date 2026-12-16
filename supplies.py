@@ -120,7 +120,8 @@ class Verdicts:
                 self.junk.pop(byte, None)
                 said.append(f"{byte}: {len(sites)} spend sites, kept until it can be judged")
                 continue
-            by_button = spent_by_a_button(emulator, sites, byte)
+            # Two samples must agree: 769 (DOWN spends it a little) passed one seed in 10 on R4 (audit Dec 16).
+            by_button = spent_by_a_button(emulator, sites, byte) and spent_by_a_button(emulator, spend_sites(emulator, archive, byte, rng), byte)
             if by_button or needed(emulator, settings, sites, byte):
                 self.supplies[byte] = live
                 self.junk.pop(byte, None)
