@@ -7705,3 +7705,7 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   zeroed): 0 kills in 4 seeds (25-36M frames each); with this morning's 1 of 2, about 1 in 6.
 - Runs: Q2 (quiet records, seed 3) through the red door by chunk 20 (159 rooms); VA2 (value fix, seed 3) at the
   plateau, 119 rooms at chunk 8; Q1 flat at 120; VA1 stopped (laptop needed for Josh's work and offline checks).
+- **Open-neighbour frontier, offline on S2:** 192 of 271 screens with live saves (71%, holding 62% of live saves) border
+  a never-visited screen; most of those are rock or off-map. Kraid's door screens are flagged but so is nearly
+  everything: adjacency alone is useless. A lasting frontier signal needs to learn which neighbours are reachable
+  (from tries that cross or turn back): for Josh.
