@@ -57,7 +57,7 @@ def write(updates, name):
     np.save(temporary / "starts.npy", np.cumsum([0] + [len(visits[k]) for k in keys]).astype(np.int64))
     np.save(temporary / "supplies.npy", np.array([visit.holds for visit in flat], float).reshape(len(flat), width))
     np.save(temporary / "lengths.npy", np.array([visit.path_length for visit in flat], np.int64))
-    np.save(temporary / "kinds.npy", np.array([visit.kind for visit in flat], np.int64))
+    np.save(temporary / "kinds.npy", np.array([visit.copy_kind for visit in flat], np.int64))
     temporary.rename(folder)
     return str(folder)
 

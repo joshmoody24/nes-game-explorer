@@ -6,13 +6,13 @@ class Visit(NamedTuple):
     """What the keep rule compares about a save."""
     holds: tuple  # what it holds of each hoarded byte (GAME.holds)
     path_length: int
-    kind: int  # saves holding the same are copies only when of the same kind (GAME.kind)
+    copy_kind: int  # saves holding the same are copies only when of the same kind (GAME.copy_kind)
 
 
 def beats(a, b):
     """Whether visit a makes visit b unnecessary: a holds at least as much of everything, and either more of something
     or the same, of the same kind, with a path no longer."""
-    return all(x >= y for x, y in zip(a.holds, b.holds)) and (a.holds != b.holds or (a.kind == b.kind and a.path_length <= b.path_length))
+    return all(x >= y for x, y in zip(a.holds, b.holds)) and (a.holds != b.holds or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
 
 
 def kept(visits, visit):

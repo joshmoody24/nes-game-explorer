@@ -2,7 +2,7 @@
 A resume replays the run's facts through the same Archive the run used (replay.py): whatever happened to a run, the
 archive replayed from its facts is the one its explorer holds, save by save and place by place, watchers and all.
 Seeded random sequences of what has broken resumes before: chunks whose finds change the item list (a pickup; a byte
-seen changing outside one) and the hoard list, saves of several kinds (GameProfile.kind), records that supersede older ones,
+seen changing outside one) and the hoard list, saves of several kinds (GameProfile.copy_kind), records that supersede older ones,
 kills mid-chunk and restarts, under a budget of states small enough to prune, with and without --ucb.
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
@@ -38,7 +38,7 @@ def described(archive):
     unpacked), dicts in their order."""
     plain = lambda v: list(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
     out = {name: plain(getattr(archive, name)) for name in (
-        "places", "parents", "supplies", "kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
+        "places", "parents", "supplies", "copy_kinds", "active", "index", "positions", "respawned", "styles", "rows", "next_row",
         "replaces", "retired_rows", "hoarded", "anchors", "anchor_log", "in_play")}
     out["routes"] = [None if p is None else archive.routes.buttons(p) for p in archive.paths]
     out["path lengths"] = [archive.path_length(i) for i in range(len(archive.places))]
@@ -126,7 +126,7 @@ class Script:
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holds(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
-            start=task.start, found=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
+            start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, keep_more=task.keep_more, anchors=None, respawned_at=None,
             acquired=acquired, watched=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)

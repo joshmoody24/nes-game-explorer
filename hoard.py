@@ -136,7 +136,7 @@ def learn(tally, keep, refill):
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired)."""
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
-    _, gained, spent = kinds(tally)
+    _, gained, spent = byte_roles(tally)
     spent = spent & refilled(tally) if refill else spent
     up, down = tally["up"], tally["down"]
     # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
@@ -209,7 +209,7 @@ def listing(tally, freezes, items, refill):
 
 
 def seen_dropping(tally):
-    """Bytes the run has seen drop in small steps (nearly all changes small), like ammo; kinds()'s
+    """Bytes the run has seen drop in small steps (nearly all changes small), like ammo; byte_roles()'s
     spent kind also wants them dropping far more often than rising. An existence test: missiles refilled about as often as spent flickered in and out of a drops-versus-rises ratio test."""
     small = tally["small"] / np.maximum(tally["up"] + tally["down"], 1)
     return (tally["down"] > 0) & (small >= game.current().small_share)
@@ -226,7 +226,7 @@ def freezes_by_save(rows):
 def acquired(tally, freezes):
     """Of the bytes the run's acquisitions raised ({byte: value} per freeze), those to keep hoarded for good: of the
     gained kind. Screen and timer bytes a fresh worker saw rise aren't."""
-    _, gained, _ = kinds(tally)
+    _, gained, _ = byte_roles(tally)
     return {int(b) for f in freezes for b in f if gained[int(b)]}
 
 
@@ -235,7 +235,7 @@ def item_bytes(tally, freezes, in_play=()):
     gained kind, not seen dropping in small steps (ammo), and never seen changing outside a pickup (in_play: clocks,
     lists that also record other events). Items can also be lost (one item can replace another), so a save's item set is
     these bytes' current values, not a running best."""
-    _, gained, _ = kinds(tally)
+    _, gained, _ = byte_roles(tally)
     drops = seen_dropping(tally)
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
@@ -243,7 +243,7 @@ def item_bytes(tally, freezes, in_play=()):
 def why_not_listed(tally, byte):
     """Why learn leaves byte out, for the log: its counts against each test, and the bytes it moved together with."""
     up, down, small = int(tally["up"][byte]), int(tally["down"][byte]), int(tally["small"][byte])
-    rate, gained, spent = kinds(tally)
+    rate, gained, spent = byte_roles(tally)
     rooms = sum(bool(m[byte]) for m in tally["away"].values())
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(tally["up"])), bool)
     twins = [int(b) for b in np.flatnonzero((tally["up"] == up) & (tally["down"] == down) & (gained | spent))
@@ -257,7 +257,7 @@ def why_not_listed(tally, byte):
 REFILLED_SHARE = 0.2
 
 
-def kinds(tally):
+def byte_roles(tally):
     """(how often each byte changes per step, the gained ones, the spent ones)."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]

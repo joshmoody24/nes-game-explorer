@@ -12,7 +12,7 @@ from shared_places import Known
 
 def test_a_lost_try_keeps_no_room_stats(monkeypatch):
     monkeypatch.setattr(explorers, "GAME", dataclasses.replace(explorers.GAME, idle_steps=0))  # START every step: the try is lost from its first
-    monkeypatch.setattr(explorers, "_records", explorers.Records())
+    monkeypatch.setattr(explorers, "_records", explorers.RecordSpotter())
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open("cache/col11-bottom.state", "rb").read()
     settings = Settings()

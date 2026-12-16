@@ -32,7 +32,7 @@ PROFILE = GameProfile(
     walls=WALLS,
     place=nes.place,
     holds=nes.holds,
-    kind=nes.kind,
+    copy_kind=nes.copy_kind,
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,
     settle_steps=3,  # Metroid's room loads

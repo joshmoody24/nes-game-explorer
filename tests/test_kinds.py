@@ -15,11 +15,11 @@ def test_holding_the_same_a_shorter_path_beats_only_its_own_kind_and_holding_mor
 def test_the_archive_keeps_a_save_of_each_kind_until_one_holding_more_comes():
     archive = Archive(states=Store(None))
     shorter, longer = (archive.routes.add(-1, bytes(n)) for n in (5, 50))
-    assert archive.offer(A, b"state", (4,), path=shorter, kind=1)
-    assert archive.offer(A, b"state", (4,), path=longer, kind=2)  # longer, but another kind: kept beside it
-    assert not archive.offer(A, b"state", (4,), path=longer, kind=1)  # a longer copy of kind 1
+    assert archive.offer(A, b"state", (4,), path=shorter, copy_kind=1)
+    assert archive.offer(A, b"state", (4,), path=longer, copy_kind=2)  # longer, but another kind: kept beside it
+    assert not archive.offer(A, b"state", (4,), path=longer, copy_kind=1)  # a longer copy of kind 1
     assert sum(archive.active) == 2
-    assert archive.offer(A, b"state", (5,), path=longer, kind=3)
+    assert archive.offer(A, b"state", (5,), path=longer, copy_kind=3)
     assert list(archive.active) == [False, False, True]
 
 

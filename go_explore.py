@@ -91,7 +91,7 @@ def record_frontier(places, newest_first, moving):
     return keep
 
 
-def most_valuable(places, times_chosen, children, budget, moving):
+def most_productive(places, times_chosen, children, budget, moving):
     """
     Which saves keep their state: all of them while they fit the budget; past it, the least valuable go first.
     Never dropped: each moving measure's (moving: Records.moving) extremes and newest records (record_frontier). Dropped
@@ -111,11 +111,11 @@ def most_valuable(places, times_chosen, children, budget, moving):
 
 
 def trim(archive, budget):
-    """Prunes the live saves past budget, the least valuable first (most_valuable), between chunks. A policy, not the
+    """Prunes the live saves past budget, the least valuable first (most_productive), between chunks. A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     attention = archive.attention
-    kept = most_valuable([archive.places[i] for i in live], [attention.times_chosen[i] for i in live],
+    kept = most_productive([archive.places[i] for i in live], [attention.times_chosen[i] for i in live],
                          [attention.children[i] for i in live], budget, archive.records.moving())
     for k, i in enumerate(live):
         if k not in kept:
@@ -136,7 +136,7 @@ def value_trim(archive, value, few):
     for i in np.flatnonzero(archive.active.view()).tolist():
         place = archive.places[i]
         if not is_record(place):
-            key = (place, archive.kinds[i], hoard.holdings_group(archive.supplies[i], archive.hoarded))
+            key = (place, archive.copy_kinds[i], hoard.holdings_group(archive.supplies[i], archive.hoarded))
             groups.setdefault(key, []).append(i)
     crowded = [g for g in groups.values() if len(g) > few]
     if not crowded:
@@ -605,7 +605,7 @@ def explore_chunk(explorer, args, run_dir):
                 kept_indices = []  # every save this try kept, for the learned value
                 if parent_memory is not None:
                     learned_value.remember(archive.rows[segment.start], parent_memory)
-                for (place, alike), (state, length, held, position, look) in segment.found:
+                for (place, alike), (state, length, held, position, look) in segment.candidates:
                     if segment.keep_more != settings.keep_more:  # explored before a relearn
                         held = GAME.holds(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
@@ -614,7 +614,7 @@ def explore_chunk(explorer, args, run_dir):
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
-                                                  position=position, respawned=respawned, kind=alike))
+                                                  position=position, respawned=respawned, copy_kind=alike))
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
@@ -643,7 +643,7 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoarded)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
-                new_places = [place for ((place, _), _), outcome in zip(segment.found, outcomes) if outcome == "new"]
+                new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context)

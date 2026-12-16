@@ -35,7 +35,7 @@ class Archive:
     paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
     supplies: list = field(default_factory=list)  # see GAME.holds
-    kinds: list = field(default_factory=list)  # see GAME.kind
+    copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
@@ -71,21 +71,21 @@ class Archive:
 
     def visit(self, i):
         """Save i as beats compares it."""
-        return Visit(self.supplies[i], self.path_length(i), self.kinds[i])
+        return Visit(self.supplies[i], self.path_length(i), self.copy_kinds[i])
 
     def holds_more(self, i):
         """Whether save i holds more than the save it replaced (not just a shorter path to the same)."""
         return self.replaces[i] >= 0 and self.supplies[i] != self.supplies[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, kind=0):
+              respawned=False, copy_kind=0):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. kind: see GAME.kind."""
+        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
         held = hoard.shared(held)
-        visit = Visit(held, self.length(path), kind)
+        visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(self.active[i] and beats(self.visit(i), visit) for i in here):
             return None
@@ -120,7 +120,7 @@ class Archive:
         self.paths.append(path)
         self.respawned.append(respawned)
         self.supplies.append(visit.holds)
-        self.kinds.append(visit.kind)
+        self.copy_kinds.append(visit.copy_kind)
         self.active.append(True)
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new)
 

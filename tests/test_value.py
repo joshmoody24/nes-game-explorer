@@ -128,7 +128,7 @@ def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monke
     v.tried(0, 0, [])
     v.tried(0, 0, [])  # the try naming save 1 leaves memory, freeing its slot
     v.remember(3, np.array([3, 1], np.uint8))
-    assert (v.holds >= 0).all() and v.holds[v.slot_of[3]] == 1 and v.holds[v.slot_of[0]] == 1 + 2
+    assert (v.slot_users >= 0).all() and v.slot_users[v.slot_of[3]] == 1 and v.slot_users[v.slot_of[0]] == 1 + 2
     assert v.data[v.slot_of[3]].tolist() == [3]
 
 

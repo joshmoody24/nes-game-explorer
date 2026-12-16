@@ -65,7 +65,7 @@ class Value:
         self.data = np.zeros((0, 0), np.uint8)  # by slot: those bytes
         self.values = np.zeros(0)  # by slot: the current model's value, nan until predicted
         self.key = np.zeros(0)  # by slot: a random number, the placebo's ranking
-        self.holds = np.zeros(0, np.int32)  # by slot: its row, remembered tries and running fits naming it; 0 = free
+        self.slot_users = np.zeros(0, np.int32)  # by slot: its row, remembered tries and running fits naming it; 0 = free
         self.slot_of = np.zeros(0, np.int32)  # by facts row: its slot, -1 for none (an array: choice looks up every live save)
         self.free = []
         self.model = None  # (booster, width it was fit on, mean value, Inputs it was fit under)
@@ -131,7 +131,7 @@ class Value:
             if not self.free:
                 self._grow_slots()
             slot = self.free.pop()
-            self.data[slot], self.values[slot], self.holds[slot] = memory[self.columns], np.nan, 1
+            self.data[slot], self.values[slot], self.slot_users[slot] = memory[self.columns], np.nan, 1
             self.key[slot] = self.rng.random()
             self.slot_of[row] = slot
 
@@ -158,7 +158,7 @@ class Value:
                  None if context is None else np.asarray(context, np.float32))
         with self.lock:
             self.tries.append(entry)
-            np.add.at(self.holds, slots_of([entry]), 1)
+            np.add.at(self.slot_users, slots_of([entry]), 1)
             if len(self.tries) > MEMORY:
                 self._sample(self.tries.popleft())
         self.since_fit += 1
@@ -168,7 +168,7 @@ class Value:
             training = list(self.past) + list(self.tries)
             with self.lock:
                 held = slots_of(training)
-                np.add.at(self.holds, held, 1)
+                np.add.at(self.slot_users, held, 1)
             self.fitting = threading.Thread(target=self._fit_logged, args=(training, held, self.data, self.model, self.inputs), daemon=True)
             self.fitting.start()
 
@@ -213,7 +213,7 @@ class Value:
 
     def summary(self):
         return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()),
-                "saves held": int((self.holds > 0).sum()), "bytes": len(self.columns), "latest fit": self.last_fit}
+                "saves held": int((self.slot_users > 0).sum()), "bytes": len(self.columns), "latest fit": self.last_fit}
 
     def knows(self, row):
         return row < len(self.slot_of) and self.slot_of[row] >= 0
@@ -234,9 +234,9 @@ class Value:
             self.past[k] = entry
 
     def _release(self, slots):
-        np.subtract.at(self.holds, slots, 1)
+        np.subtract.at(self.slot_users, slots, 1)
         unique = np.unique(slots)
-        self.free.extend(unique[self.holds[unique] == 0].tolist())
+        self.free.extend(unique[self.slot_users[unique] == 0].tolist())
 
     def _grow_slots(self):
         used = len(self.values)
@@ -245,7 +245,7 @@ class Value:
         data[:used] = self.data
         self.data = data
         self.values = np.append(self.values, np.full(grown - used, np.nan))
-        self.holds = np.append(self.holds, np.zeros(grown - used, np.int32))
+        self.slot_users = np.append(self.slot_users, np.zeros(grown - used, np.int32))
         self.key = np.append(self.key, np.zeros(grown - used))
         self.free.extend(range(grown - 1, used - 1, -1))
 

@@ -133,7 +133,7 @@ class Segment:
     """What one stretch of random buttons found: ((place, kind), (state, path length from the start, supplies, position,
     look)) for each visit no kept visit beats (see keep.beats), several at a place when none beats another."""
     start: int  # archive index it started from
-    found: list
+    candidates: list
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
@@ -309,7 +309,7 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
-class Records:
+class RecordSpotter:
     """
     Records: a save is kept whenever a byte that rarely changes in its room sets a new record low or high there (e.g. a
     boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
@@ -359,7 +359,7 @@ class Records:
         return set_now
 
 
-_records = Records()
+_records = RecordSpotter()
 
 
 class Pickups:
@@ -528,7 +528,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         length = start_path_length + step + 1
         held = GAME.holds(memory, settings)
         new = place not in known and place not in found_places
-        alike = GAME.kind(memory, settings)
+        alike = GAME.copy_kind(memory, settings)
         if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
             found_places.add(place)
         if new:
@@ -543,7 +543,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, GAME.kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holds(emulator.view(state), settings), tuple(position))]
+        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holds(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
@@ -609,8 +609,8 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.keep_more = settings.keep_more
-        segment.found = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
-                         for key, finds in segment.found.items() for state, length, held, position in finds]
+        segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
+                         for key, finds in segment.candidates.items() for state, length, held, position in finds]
         if profile:
             profile.disable()
             if done % 100 == 0:

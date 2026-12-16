@@ -73,7 +73,7 @@ def sprite_look(memory):
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
 
 
-def kind(memory, settings):
+def copy_kind(memory, settings):
     """Which saves holding the same at a place are copies of each other, of which keep.beats keeps the shortest path: on
     the NES all of them. Keeping one per sprite look (a dropped missile on screen) didn't help at the red door and cost
     2-3x the saves (FINDINGS lk1, Dec 14)."""
