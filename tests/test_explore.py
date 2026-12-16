@@ -16,6 +16,6 @@ def test_a_lost_try_keeps_no_room_stats(monkeypatch):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open("cache/col11-bottom.state", "rb").read()
     settings = Settings()
-    explore(emulator, np.random.default_rng(0), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings))
+    explore(emulator, np.random.default_rng(0), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state))
     records = explorers._records
     assert records.room_changes == records.extremes == records.last_values == {}

@@ -474,7 +474,8 @@ def started(args, settings):
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""))
+        archive.offer(place_of_state(emulator, start, settings), start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
+                      position=emulator.scroll(start))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
 
 

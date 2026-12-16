@@ -44,15 +44,15 @@ def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
     updates = [(("scroll", k, 0, 0, 0), Visit((), 10, 0)) for k in range(100)]
     try:
         for worker in range(2):
-            explorers.send(worker, 0, start, 0, ("scroll", 0, 0, 0, 0), None, None, updates)
+            explorers.send(worker, 0, start, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, updates)
         first = explorers._snapshots[1]
         explorers.relearned("")
-        explorers.send(0, 0, start, 0, ("scroll", 0, 0, 0, 0), None, None, updates)  # worker 1 still holds only the first
+        explorers.send(0, 0, start, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, updates)  # worker 1 still holds only the first
         results = 0
         while results < 3:
             results += len(explorers.finished())
         assert explorers._holding == [2, 1] and os.path.exists(first)  # worker 1 never got the second snapshot
-        explorers.send(1, 0, start, 0, ("scroll", 0, 0, 0, 0), None, None, updates)
+        explorers.send(1, 0, start, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, updates)
         explorers.finished()
         assert not os.path.exists(first) and list(explorers._snapshots) == [2]
     finally:

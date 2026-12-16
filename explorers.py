@@ -51,10 +51,10 @@ class Settings:
     # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
     # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
     player_world: bool = True
-    # Places in blocks of this many BLOCKs (temporary, --place-grain): R4 kept ~140 16-px places per map room and their
+    # Places in blocks of this many BLOCKs (default 64 px, Josh Dec 15; --place-grain): R4 kept ~140 16-px places per map room and their
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
-    place_grain: int = 1
+    place_grain: int = 4
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -125,7 +125,7 @@ def place_width(emulator, state, settings):
 
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history."""
-    return scroll_place(emulator.scroll(state)) + player_part(player_values(emulator.view(state), settings))
+    return scroll_place(emulator.scroll(state), settings.place_grain) + player_part(player_values(emulator.view(state), settings))
 
 
 @dataclass
