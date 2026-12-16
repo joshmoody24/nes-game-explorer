@@ -7653,3 +7653,19 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   placebo bench (3 seeds each) before claiming it.
 - Grading: kraid_near.py rewritten (WAL-safe backup copy, door and room columns, docstring right); the bench wall
   "kraid-fight" starts one room east of Kraid; README says "to Kraid's room" for older runs, to re-check.
+
+## Code review (Dec 16 ~14:00; 77c74a5..730f9ce) and two answers
+
+- Fixed (eb94f82, both shown by the reviewer's demo tests first): a junk byte getting "can't tell" stayed junk and was
+  probed again at every relearn (now kept, judged again when saves made double); the countdown test let a countdown at
+  its floor or reloading stay a record, and dropped a boss hit by a shot already in flight (now a countdown changes 4+
+  times in the idle second). Not fixed: Policy JSON grows with each new field, so older pinned runs can't be resumed on
+  new code (known; only matters when continuing an old chain); --room-share leaves the value no say between rooms
+  (Josh to confirm; direction is age as a value input instead). 166 tests, refcheck unchanged.
+- **Kraid heals on re-entry**: from 128 bench saves with him hurt, 20 of 20 leave-and-return cases came back to 96
+  (left at 71-79). Fight progress counts only within one visit; what sets him apart is how far one visit can push.
+- **The value isn't noise because of its target** (S2, 400K tries, one-step classifiers, last 80K held out): AUC for
+  new map places 0.812 (all memory, today's target), 0.858 (holdings + place), 0.875 (map target + holdings + place);
+  adding place age lifts the youngest tenth's rank 53rd -> 74th percentile; Kraid's door saves rank 74th-82nd under
+  every model. The live value's weak say comes from its use (all memory, square-rooted, per-save multiplied).
+  Next (Josh: "fixing that and unsoftening seems like the right call"): narrow inputs + age, value at full strength.
