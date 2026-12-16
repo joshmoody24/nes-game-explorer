@@ -38,16 +38,16 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
 
 def test_context_is_a_saves_and_its_places_tries_and_finds():
     from archive import Archive
-    from choice import context
+    from choice import context, credit
     from states import Store
     archive = Archive(states=Store(None))
     spot, other = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
     archive.hoard_list = "263,4217"
     for place, held in ((spot, (1, 0)), (spot, (0, 1)), (other, (1, 1))):  # neither save at spot beats the other
         archive.offer(place, b"", held)
-    archive.attention.chosen(0, 4)
-    archive.attention.chosen(1, 2)
-    archive.attention.found[1] += 1
+    archive.chosen(0, 4)
+    archive.chosen(1, 2)
+    credit(archive, 1, True)
     got = context(archive, [0, 1, 2])
     assert got.tolist() == [[4, 0, 6, 1, 2], [2, 1, 6, 1, 2], [0, 0, 0, 0, 1]]
 

@@ -129,6 +129,11 @@ class Archive:
         self.inherits.append(bool(inherits))
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits))
 
+    def chosen(self, i, times=1):
+        """Save i was picked for a try (times of them, as a replay counts them): its tries and its group's."""
+        self.attention.chosen(i, times)
+        self.crowds.tried_at[self.crowds.group_of[i]] += times
+
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
         return unpack(self.states[i]) if self.states.live(i) else b""

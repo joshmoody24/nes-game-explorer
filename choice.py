@@ -26,7 +26,6 @@ class Choice:
         self.archive, self.value, self.ucb = archive, value, ucb
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
-        self.totals = None  # group_totals as of the last weights: a pick reads them instead of summing the whole archive again
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -43,8 +42,8 @@ class Choice:
             self.cached = None
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
-        self.chosen_context = context(self.archive, [index], self.totals)[0]
-        self.archive.attention.chosen(index)
+        self.chosen_context = context(self.archive, [index])[0]
+        self.archive.chosen(index)
         if self.value is not None:
             self.value.stale(self.archive.rows[index])
         return index
@@ -66,8 +65,7 @@ class Choice:
         counts = np.append(np.array(archive.looks.counts, float), 1.0)  # index -1 (no look): weight 1
         weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None and not self.ucb:
-            self.totals = group_totals(archive)
-            weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows, self.totals))
+            weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
         return weights
 
     def optimistic_chance(self, rows):
@@ -79,8 +77,7 @@ class Choice:
         tried, found = attention.times_chosen.view()[rows], attention.found.view()[rows]
         live = archive.active.view()  # a beaten save's tries live on in the save that took them over
         rate = (attention.found.view()[live].sum() + 1) / (attention.times_chosen.view()[live].sum() + 2)
-        self.totals = group_totals(archive)
-        guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows], context(archive, rows, self.totals))
+        guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows], context(archive, rows))
         # The value is a chance over a save's whole future (value.target), the tries per try: the value ranks saves, the
         # archive's rate sets the level (code review, Dec 15: unscaled, a little-tried save stayed ~3x too hopeful).
         known = ~np.isnan(guess)
@@ -137,27 +134,14 @@ def new_rooms(archive, new_places, kept):
                first.get((room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))) == archive.places[i])
 
 
-def group_totals(archive):
-    """Each place's tries and tries that found something, over all saves there ever: a sum over the whole archive."""
-    attention, crowds = archive.attention, archive.crowds
-    group_of = crowds.group_of.view()
-    count = len(crowds.saves_at)
-    return (np.bincount(group_of, attention.times_chosen.view()[:len(group_of)], count),
-            np.bincount(group_of, attention.found.view()[:len(group_of)], count))
-
-
-def context(archive, rows, totals=None):
+def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (value.Inputs.context): each one's tries and
-    tries that found something, its place's (group_totals; given, they may be a few hundred picks old), and its place's
-    live saves."""
+    tries that found something, its group's (Crowds), and its group's live saves."""
     attention, crowds = archive.attention, archive.crowds
     rows = np.asarray(rows, np.int64)
-    place_tried, place_found = totals if totals is not None else group_totals(archive)
-    places = crowds.group_of.view()[rows]
-    found = np.pad(place_found, (0, max(0, places.max(initial=-1) + 1 - len(place_found))))
-    tried = np.pad(place_tried, (0, max(0, places.max(initial=-1) + 1 - len(place_tried))))
-    return np.column_stack([attention.times_chosen.view()[rows], attention.found.view()[rows], tried[places],
-                            found[places], crowds.saves_at.view()[places]]).astype(np.float32)
+    groups = crowds.group_of.view()[rows]
+    return np.column_stack([attention.times_chosen.view()[rows], attention.found.view()[rows], crowds.tried_at.view()[groups],
+                            crowds.found_at.view()[groups], crowds.saves_at.view()[groups]]).astype(np.float32)
 
 
 def credited(archive, start, new_places, kept, *, weighted):
@@ -173,7 +157,9 @@ def credited(archive, start, new_places, kept, *, weighted):
 def credit(archive, start, found):
     """A try from save start found something (or not): credited to the save holding start's tries. Live, after
     credited decides; in a replay, as the facts say it was decided."""
-    archive.attention.found[archive.attention.heir(start)] += found
+    heir = archive.attention.heir(start)
+    archive.attention.found[heir] += found
+    archive.crowds.found_at[archive.crowds.group_of[heir]] += found
 
 
 def choice_group(place):
@@ -183,18 +169,22 @@ def choice_group(place):
 
 
 class Crowds(Watcher):
-    """How many live saves each place (choice_group) holds: they share its weight."""
+    """Each choice group's live saves (they share its weight), and the tries started there and how many found something,
+    counted once per try (context reads them)."""
 
     def __init__(self):
         self.group_numbers = {}  # place -> a small number
-        self.group_of = Column()  # each save's place number
-        self.saves_at = Column()  # place number -> its live saves
+        self.group_of = Column()  # each save's group number
+        self.saves_at = Column()  # group number -> its live saves
+        self.tried_at = Column()  # group number -> tries started from its saves, ever
+        self.found_at = Column()  # group number -> those that found something
 
     def kept(self, save):
         number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
         self.group_of.append(number)
         if number == len(self.saves_at):
-            self.saves_at.append(0)
+            for counts in (self.saves_at, self.tried_at, self.found_at):
+                counts.append(0)
         self.saves_at[number] += 1
 
     def retired(self, i):

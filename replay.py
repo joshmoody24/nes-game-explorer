@@ -63,7 +63,7 @@ def replayed(connection, run, fork=None):
                 raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {listed}")
             place = places.get(fact["place"]) or places.setdefault(fact["place"], read(fact["place"]))
             outcome = _offered(archive, fact, place, lists[listed], run)
-            archive.attention.chosen(key, int(picks[key]))
+            archive.chosen(key, int(picks[key]))
             chunk_saving = chunk
             if fact["found_by"] is not None:
                 trying = trying or (fact["found_by"], fact["parent"])
