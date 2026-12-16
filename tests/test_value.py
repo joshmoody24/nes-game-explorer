@@ -147,7 +147,7 @@ def test_the_placebo_hands_out_the_same_scales_in_a_fixed_random_order(monkeypat
     assert placebo.scale(rows).tolist() != real.scale(rows).tolist()
 
 
-def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_its_own_tries(monkeypatch):
+def test_a_saved_value_scores_saves_as_it_did_and_refits_on_the_usual_schedule(monkeypatch):
     fast(monkeypatch, 400)
     monkeypatch.setattr(value, "MEMORY", 2000)
     v = Value(discount=0.9, chance=False, log=lambda _: None)
@@ -164,12 +164,11 @@ def test_a_saved_value_scores_saves_as_it_did_and_keeps_its_model_until_it_has_i
         loaded.remember(row, memory[row])
     assert np.allclose(loaded.scale(range(4)), v.scale(range(4)))
     assert json.loads(loaded.model[0].save_config())["learner"]["generic_param"]["nthread"] == str(value.PARAMS["nthread"])
-    for k in range(1600):  # fewer than MEMORY tries of its own: no fit replaces what it brought
+    for k in range(399):  # a loaded model is a prior (Josh, Dec 15): it steers until the next fit, FIT_EVERY tries on
         loaded.tried(k % 4, *plan[k % 4])
     finish(loaded)
     assert loaded.fits == v.fits
-    for k in range(400):
-        loaded.tried(k % 4, *plan[k % 4])
+    loaded.tried(3, *plan[3])
     finish(loaded)
     assert loaded.fits == v.fits + 1
 

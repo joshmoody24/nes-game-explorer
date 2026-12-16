@@ -78,7 +78,6 @@ class Value:
         self.since_fit = 0
         self.fitting = None
         self.tries_seen = 0  # since this value was made or loaded
-        self.first_fit_after = 0  # tries seen before the first fit (a loaded value: MEMORY)
         self.inputs = Inputs()  # what the next fit is told (prefer)
 
     def to_bytes(self):
@@ -106,15 +105,11 @@ class Value:
         value.model = (booster, int(saved["width"]), float(saved["mean"]), inputs)
         value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]
         value.data = np.zeros((0, len(value.columns)), np.uint8)
-        value.first_fit_after = MEMORY
-        return value
+        return value  # a prior (Josh, Dec 15): it steers until the next fit, which comes on the usual schedule
 
     def prefer(self, inputs):
-        """What fits are told from now on. A loaded model fit under other inputs refits after the next FIT_EVERY tries, not
-        after a whole MEMORY of them (code review, Dec 15: forks never refit under the prior)."""
+        """What fits are told from now on."""
         self.inputs = inputs
-        if self.model is not None and inputs != self.model[3]:
-            self.first_fit_after = 0
 
     def remember(self, row, memory):
         if self.knows(row):
@@ -163,7 +158,7 @@ class Value:
                 self._sample(self.tries.popleft())
         self.since_fit += 1
         self.tries_seen += 1
-        if self.since_fit >= FIT_EVERY and self.fitting is None and self.tries_seen >= self.first_fit_after:
+        if self.since_fit >= FIT_EVERY and self.fitting is None:
             self.since_fit = 0
             training = list(self.past) + list(self.tries)
             with self.lock:
