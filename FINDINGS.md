@@ -7456,3 +7456,14 @@ Other points:
 - **Josh's decisions:** a run's options are **fixed per run** (stored; a resume or fork with different options is
   refused; to try a change, fork or start a new run). A resumed value's **loaded model is a prior** (only the model
   is saved; it refits on the normal schedule; no special first-fit delay).
+
+## R4's Bombs wall, seen (Dec 15 ~19:40; scratchpad edge/)
+
+- Edge control (thinkpad, 4 x 20M frames of plain search from R4's armed edge saves, robust keep, fresh archives): none
+  got past column 24 on row 5 (they wandered back over rows 6-7). Not a simple attention starvation.
+- Frames from two edge saves show a Chozo statue holding an item ball on a ledge above a long horizontal tunnel; the
+  saves sit at the tunnel's left end (solid rock, not a door). **All 48,472 of R4's saves in (5,24)-(5,26) are at one
+  height (y = -2160): the tunnel. None ever got up to the statue's ledge.** The earlier "leftmost x" frontier and the
+  missile probe looked in the wrong direction.
+- Next: a diagnostic from the tunnel's right end (uncurl and jump) to see whether random play is missing a short
+  specific move, and whether 16-px places register the climb out at all.
