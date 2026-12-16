@@ -7400,3 +7400,7 @@ REFILLED_SHARE belongs with the GameProfile thresholds.
   both cells' tries held out: memory 76th percentile (4% in top 10%) -> memory+context 90th (56%).** Live-only
   training doesn't explain the production model's 20th percentile (a refit on all tries incl. retired: 98th); the
   live run's fit history (rolling targets, caching) is the remaining suspect. Next: --value-context in value.Inputs.
+- **L2 (thinkpad, --refill-prior alone, seed 2, ba8f611): missiles at the red door at 1012M, door opened at 1060M**
+  (448 saves past it by 1184M). Same seed with the value trim (R4): 407M / 475M. So the refill prior alone opens the
+  door; the trim may speed it (one pair). Door openings so far: old keep rule 0 of 2 (C1 1.23B, C2 ~0.8B); refill
+  prior 2 of 3 (R4, L2; R3 not by 1160M).
