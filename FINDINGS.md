@@ -7615,3 +7615,20 @@ Top points, and what I did:
   can win the fight when its tries go there; quiet records keeps the fight's records. Not yet hands-off: Q1 (thinkpad,
   S2 recipe + quiet records, seed 1, --keep-saves 200000) started; Q2 (seed 3) starts on the unit when S2 ends.
   N2 stopped for memory (exit 5) at chunk 30, 222 rooms.
+
+## Correction (Dec 16 ~11:30): S2 never reached Kraid's room
+
+Cell (2,29,10), which I called Kraid's fight cell from the bench save's label, is the room east of Kraid's room.
+Kraid's room is (2,29,8) (metroid/memory.py KRAID_ROOM; the bench states kraid-honest, start-kraid, after-kraid all
+label (2,29,8) with Kraid type 0x0D at y ~158, 96 HP; kraid-honest-farmed (2,29,10) shows only the fake Kraid). S2 had
+0 saves in (2,29,8); its nearest was the door cell (2,29,9), first at 1134M, armed (5+) from 1187M. Every "in Kraid's
+room" above for S2 means "next to his door". From the S2 dissection: only 1,109 tries (0.014%) started at (2,29,9),
+264 from armed saves; a 300-step try from an armed save there crosses 4.2% of the time (100 steps: 1.2%; 4 missiles:
+~0%; positive control with 20 missiles: 9.8%). Tries average ~73 steps: about 2-3 crossings expected, 0 seen.
+The bench kill stands: kraid_dead reads the game's own statue flag, and a 6-minute rerun from the same (2,29,10) save
+with missiles zeroed entered (2,29,8) (no kill that time; multi-worker runs don't repeat exactly).
+Other dissection points: records 66% of new places overall, 77-79% late; countdown-like measures ~0% of late tries
+(the "countdown flood" read from record counts per measure was wrong about where tries go: no single measure takes
+more than 0.2% of tries; choice is spread flat, ~225 cells at ~1% each); the end value (approximate context) barely
+separates armed from unarmed (51st vs 49th percentile; 83 of 181 cells); byte 1115 (enemy HP) was once judged a
+supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x with live saves (cap at 250K).

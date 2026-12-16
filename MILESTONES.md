@@ -118,11 +118,12 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
   (seed 1) brought missiles at 1005M but hadn't opened it when stopped at 1160M: the primary is 1 of 2 (vs 0 of 2),
   Fisher one-sided p = 0.5; armed arrival 2 of 2 (p = 0.17). Not yet known which flag did it.
 
-- **Dec 16 ~01:30: S2 reaches Kraid's Lair hands-off, with the learned bootstrapped value.** Power-on run, code c29f23f
+- **Dec 16 ~01:30: S2 reaches Kraid's Lair hands-off, with the learned bootstrapped value** (it got to Kraid's door
+  (2,29,9), never into his room (2,29,8): correction Dec 16 ~11:30). Power-on run, code c29f23f
   (fixed look-ahead, measured find weights, 16 px) with --supply-rules (pre-audit version). Armed at the red door
   from 462M frames; past R4's Bombs-edge wall (5,24)/(5,25) at ~610M; elevator to area 2 at ~660M; 168 map cells and a
   2nd item by 747M. V2, the same run without supply rules, still at 118 cells at 754M. n = 1 per arm.
 
 - **Dec 16 ~11:45: the learned bootstrapped value kills Kraid on the bench** (start in his room, no missiles, no
   hand steps in the fight): current code + --quiet-records, seed 2, 206 s / 4.2M frames. Seed 1 reached HP 26 in 15
-  min. Hands-off from power-on not yet (S2 sits in his room with thin attention); Q1/Q2 test it with quiet records.
+  min. Started one room east of his, (2,29,10). Hands-off from power-on not yet (S2 sat at his door with thin attention); Q1/Q2 test it with quiet records.
