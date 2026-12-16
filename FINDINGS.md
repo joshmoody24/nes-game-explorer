@@ -7559,3 +7559,10 @@ Top points, and what I did:
   Candidates (general): the value already prefers armed saves within a cell; a frontier share of attention ("place
   age", parked since the Dec 15 audit); records from clocks diluting the finds that matter.
 - S3 (seed 2, current code): 122 rooms at chunk 15, not past the plateau yet. N2: 212 rooms, 3 items.
+- **Kraid probes (Dec 16 ~06:30).** Random single tries never kill Kraid: 0/2000 from S2's 40 Kraid-room saves (0-5
+  missiles, 500 steps) and 0/100 from the bench save (cache/kraid-honest-farmed.state: 99 energy, 10 missiles) even at
+  2000 steps; a kill needs saves chaining partial damage. The explorer on current code (77c74a5, S2 recipe, 4 workers,
+  15 min, 36M frames) from the bench save: no kill, but Kraid's HP is kept as records (slot byte 1035: 39 records,
+  90 -> 58): fight progress is chained. Same picture as Dec 7: an energy/ammo wall (the Dec 7 kill came from a 299
+  energy, 15 missile save, ~1 in 3). S2's Kraid-room saves hold 40-80 energy and <= 5 missiles. Lever: arrive richer
+  (more tanks and missiles), the red-door lesson one level deeper.
