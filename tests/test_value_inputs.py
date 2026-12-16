@@ -132,3 +132,22 @@ def test_a_narrow_value_reads_only_the_hoarded_bytes():
     value.remember(5001, poor)
     a, b = value.predicted([5000, 5001])
     assert abs(a - b) < 1e-6
+
+
+def test_a_saved_model_with_another_context_width_is_refused(monkeypatch):
+    import pytest
+    import value as value_module
+    rng = np.random.default_rng(4)
+    value = Value(chance=False, log=lambda *a: None)
+    tries = []
+    for row in range(400):
+        memory = np.zeros(8, np.uint8)
+        memory[1] = rng.integers(0, 2)
+        value.remember(row, memory)
+        tries.append((value.slot_of[row], float(rng.poisson(1.0 + memory[1])), np.zeros(0, np.int64), np.zeros(value_module.CONTEXT, np.float32)))
+    value._fit(tries, value.data, None, Inputs(context=True))
+    saved = value.to_bytes()
+    Value.from_bytes(saved, log=lambda *a: None)
+    monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
+    with pytest.raises(SystemExit, match="context columns"):
+        Value.from_bytes(saved, log=lambda *a: None)

@@ -141,6 +141,10 @@ class Value:
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
         value.model = from_fields(Model, saved, given={"booster": booster})
+        expected = value.model.width + CONTEXT * value.model.inputs.context
+        if booster.num_features() != expected:
+            raise SystemExit(f"the saved value model reads {booster.num_features()} inputs, but this code reads {expected} "
+                             f"({value.model.width} bytes + {CONTEXT} context columns): choice.context changed since it was saved")
         value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]
         value.data = np.zeros((0, len(value.columns)), np.uint8)
         return value  # a prior (Josh, Dec 15): it steers until the next fit, which comes on the usual schedule
