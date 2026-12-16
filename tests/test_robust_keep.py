@@ -49,7 +49,7 @@ class Worth:
     def __init__(self, worth):
         self.worth = worth
 
-    def predicted(self, rows):
+    def predicted(self, rows, context=None):
         return np.array([self.worth.get(int(r), np.nan) for r in rows])
 
 

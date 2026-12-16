@@ -22,7 +22,7 @@ import hashlib
 import facts
 import replay
 import served
-from choice import Choice, credited
+from choice import Choice, context as choice_context, credited
 from value import Inputs, Value
 from journal import Journal
 from routes import ROOT
@@ -125,7 +125,7 @@ def trim(archive, budget):
 def value_inputs(archive, args):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and tally."""
     return Inputs(hoard.more_is_better(archive.hoarded) if args.monotone_prior else frozenset(),
-                  hoard.churning(archive.tally) if args.quiet_inputs else frozenset(), args.value_era)
+                  hoard.churning(archive.tally) if args.quiet_inputs else frozenset(), args.value_era, args.value_context)
 
 
 def value_trim(archive, value, few):
@@ -143,7 +143,7 @@ def value_trim(archive, value, few):
     if not crowded:
         return 0
     rows = [i for g in crowded for i in g]
-    worth = dict(zip(rows, value.predicted(np.asarray(archive.rows.view())[rows])))
+    worth = dict(zip(rows, value.predicted(np.asarray(archive.rows.view())[rows], choice_context(archive, rows))))
     scored = [[i for i in g if np.isfinite(worth[i])] for g in crowded]  # unscored saves stay, and take no place of the few
     pruned = [i for g in scored for i in sorted(g, key=lambda i: -worth[i])[few:]]
     for i in pruned:
@@ -241,6 +241,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--quiet-inputs", action="store_true", help="temporary: the learned value ignores bytes that change on most steps by themselves (hoard.churning)")
+    parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads what the archive knows of a save: its and its place's tries and finds, its place's saves (choice.context)")
     parser.add_argument("--value-era", action="store_true", help="temporary: the learned value reads when each try was made and judges saves as of now (value.Inputs)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
@@ -540,7 +541,7 @@ def explore_chunk(explorer, args, run_dir):
     def assign(worker_index):
         index = choice.pick(rng)
         number = journal.choose()
-        start_paths[worker_index].append((archive.paths[index], index, number, frames))
+        start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
 
@@ -571,7 +572,7 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                start_path, _, number, chosen_at = start_paths[worker_index].popleft()
+                start_path, _, number, chosen_at, chosen_context = start_paths[worker_index].popleft()
                 outcomes = []  # what offer made of each find
                 if segment.watched:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
@@ -623,7 +624,7 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for ((place, _), _), outcome in zip(segment.found, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices)
                 learned_value.tried(archive.rows[segment.start], int(found) if args.ucb else finds,
-                                    [archive.rows[i] for i in kept_indices])
+                                    [archive.rows[i] for i in kept_indices], chosen_context)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -649,7 +650,7 @@ def explore_chunk(explorer, args, run_dir):
                 last_log = now
     explorers.close()
     for queue in start_paths:  # chosen, but the chunk ended first
-        for _, start, number, chosen_at in queue:
+        for _, start, number, chosen_at, _ in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     if not args.fork:

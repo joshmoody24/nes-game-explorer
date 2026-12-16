@@ -49,10 +49,13 @@ class Inputs(NamedTuple):
     more_is_better: bytes it may not fall as they rise (--monotone-prior); ignored: bytes it doesn't read, ones that
     change on most steps by themselves (--quiet-inputs, hoard.churning); era: it also reads how many tries the value had
     seen when a try was made, and judges saves as of now (--value-era: early tries found far more than late ones, and
-    "looks early" was being paid for it; FINDINGS value dissection, Dec 15)."""
+    "looks early" was being paid for it; FINDINGS value dissection, Dec 15). context: memory can't say what the archive
+    has already found around a save; its track record can (FINDINGS Dec 15: held out, the frontier went from the 76th to
+    the 90th percentile)."""
     more_is_better: frozenset = frozenset()
     ignored: frozenset = frozenset()
     era: bool = False
+    context: bool = False  # it also reads what the archive knows of the save (choice.context, --value-context)
 
 
 class Value:
@@ -150,10 +153,17 @@ class Value:
             self._release(self.slot_of[dropped])
             self.slot_of[dropped] = -1
 
-    def tried(self, start, finds, kept):
+    def stale(self, row):
+        """Save row's context changed (it was chosen): its value is predicted afresh when next asked."""
+        if self.knows(row):
+            self.values[self.slot_of[row]] = np.nan
+
+    def tried(self, start, finds, kept, context=None):
+        """context: the start's choice.context just before it was chosen (with Inputs.context)."""
         if not self.knows(start):
             return
-        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64), self.tries_ever)
+        entry = (self.slot_of[start], finds, np.array([self.slot_of[row] for row in kept if self.knows(row)], np.int64), self.tries_ever,
+                 None if context is None else np.asarray(context, np.float32))
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.holds, slots_of([entry]), 1)
@@ -171,13 +181,13 @@ class Value:
             self.fitting = threading.Thread(target=self._fit_logged, args=(training, held, self.data, self.model, self.inputs, self.tries_ever), daemon=True)
             self.fitting.start()
 
-    def scale(self, rows):
+    def scale(self, rows, context=None):
         """Each save's value over the mean, floored and softened, by facts row. Saves not remembered get the median of the
         rest, so they aren't favored; all get 1 before a fit."""
         if self.model is None:
             return np.ones(len(rows))
         with self.lock:
-            values, mean, slots = self._predicted(rows)
+            values, mean, slots = self._predicted(rows, context)
             known = slots >= 0
             out = np.ones(len(rows))
             out[known] = (np.maximum(values[known], FLOOR * mean) / mean) ** SOFTEN
@@ -187,14 +197,14 @@ class Value:
                 out[~known] = np.median(out[known])
             return out
 
-    def predicted(self, rows):
+    def predicted(self, rows, context=None):
         """The model's value of saves rows (facts rows) as it is: nan for a save not remembered, and before a fit."""
         if self.model is None:
             return np.full(len(rows), np.nan)
         with self.lock:
-            return self._predicted(rows)[0]
+            return self._predicted(rows, context)[0]
 
-    def _predicted(self, rows):
+    def _predicted(self, rows, context=None):
         """predicted(), the model's mean value and the rows' slots (-1: not remembered), under the lock."""
         mean = self.model[2]
         rows = np.asarray(rows, np.int64)
@@ -203,7 +213,9 @@ class Value:
         slots[inside] = self.slot_of[rows[inside]]
         known = slots >= 0
         unscored = np.flatnonzero(known)[np.isnan(self.values[slots[known]])]
-        self.values[slots[unscored]] = predict(self.model, self.columns, self.data, slots[unscored], self.tries_ever)
+        if len(unscored):
+            context_of = None if context is None else np.asarray(context)[np.flatnonzero(known)][np.isnan(self.values[slots[known]])]
+            self.values[slots[unscored]] = predict(self.model, self.columns, self.data, slots[unscored], self.tries_ever, context_of)
         out = np.full(len(rows), np.nan)
         out[known] = self.values[slots[known]]
         return out, mean, slots
@@ -273,9 +285,11 @@ class Value:
             return
         starts = np.array([start for start, *_ in tries], np.int64)
         whens = np.array([entry[3] if len(entry) > 3 else 0 for entry in tries], float)
+        contexts = np.array([entry[4] if len(entry) > 4 and entry[4] is not None else np.full(CONTEXT, np.nan) for entry in tries], np.float32)
         booster = xgboost.train(fit_params(columns, inputs),
-                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(columns, inputs, whens)), max_bin=PARAMS["max_bin"]), ROUNDS)
-        values = predict((booster, width, None, inputs), columns, data, starts, now)
+                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(columns, inputs, extras(inputs, whens, contexts))),
+                                                        max_bin=PARAMS["max_bin"]), ROUNDS)
+        values = predict((booster, width, None, inputs), columns, data, starts, now, contexts)
         mean = max(float(values.mean()), 1e-6)
         assert np.isfinite(values).all(), f"fit {self.fits + 1} predicted non-finite values; keeping the last model"
         with self.lock:
@@ -283,7 +297,7 @@ class Value:
             self.model = (booster, width, mean, inputs)
             self.fits += 1
         gain = booster.get_score(importance_type="total_gain")
-        named = [str(int(b)) for b in columns] + ["era"]
+        named = [str(int(b)) for b in columns] + ["era"] * inputs.era + [f"context {k}" for k in range(CONTEXT * inputs.context)]
         top = [named[int(name[1:])] for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         spread = np.percentile(values, [10, 50, 90]) / mean
         self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, *_ in tries)} found something) in {time.perf_counter() - started:.0f}s: mean target "
@@ -307,26 +321,37 @@ def fit_params(columns, inputs):
     """PARAMS, and when some of the columns' memory bytes are inputs.more_is_better, a prior the trees must keep: the
     value never falls as one of those rises (Josh, Dec 15: missiles counted for little until the red door first paid
     for them)."""
-    rises = [int(int(b) in inputs.more_is_better) for b in columns] + ([0] if inputs.era else [])
+    rises = [int(int(b) in inputs.more_is_better) for b in columns] + [0] * (inputs.era + CONTEXT * inputs.context)
     return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"} if any(rises) else PARAMS
 
 
-def read(columns, inputs, whens):
-    """How a model reads a batch of slots' memory (rows): its ignored bytes zeroed, so no tree splits on them, and with
-    era, the tries' whens as one more column."""
+CONTEXT = 5  # choice.context's columns
+
+
+def extras(inputs, whens, contexts):
+    """The columns a model reads besides memory, one row per try or save: the era (when), then the context."""
+    parts = ([np.asarray(whens, np.float32)[:, None]] if inputs.era else []) + ([np.asarray(contexts, np.float32)] if inputs.context else [])
+    return np.hstack(parts) if parts else None
+
+
+def read(columns, inputs, extra):
+    """How a model reads a batch of slots' memory (rows): its ignored bytes zeroed, so no tree splits on them, then the
+    rows' extra columns (extras)."""
     ignored = np.flatnonzero(np.isin(np.asarray(columns, np.int64), list(inputs.ignored)))
 
     def reading(rows, part):
         x = rows.astype(np.float32)
         x[:, ignored] = 0
-        return np.column_stack([x, whens[part]]) if inputs.era else x
+        return x if extra is None else np.hstack([x, extra[part]])
     return reading
 
 
-def predict(model, columns, data, slots, now):
-    """model's values of slots, judged as of now (the value's tries seen) when it reads the era."""
+def predict(model, columns, data, slots, now, context=None):
+    """model's values of slots, judged as of now (the value's tries seen) when it reads the era, with the slots' context
+    (choice.context; unknown if None) when it reads that."""
     booster, width, _, inputs = model
-    reading = read(columns[:width], inputs, np.full(len(slots), float(now)))
+    context = np.full((len(slots), CONTEXT), np.nan, np.float32) if context is None else context
+    reading = read(columns[:width], inputs, extras(inputs, np.full(len(slots), float(now)), context))
     return np.concatenate([np.zeros(0)] + [
         booster.predict(xgboost.DMatrix(reading(data[slots[k:k + BATCH], :width], slice(k, k + BATCH)))) for k in range(0, len(slots), BATCH)])
 

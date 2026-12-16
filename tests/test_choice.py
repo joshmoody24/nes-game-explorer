@@ -53,7 +53,7 @@ def test_ucb_only_tries_that_found_nothing_pull_a_save_down_and_a_little_tried_s
 def test_ucb_reads_the_values_guess_of_a_saves_chance_beside_its_own_tries():
     class Guess:
         model = "a model"
-        def predicted(self, rows):
+        def predicted(self, rows, context=None):
             return np.array([0.8, 0.05, np.nan])
     archive = archive_of([A, B, C])
     hopeful, doubtful, unknown = Choice(archive, Guess(), ucb=True).weights(np.arange(3))
