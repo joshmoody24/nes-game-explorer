@@ -7632,3 +7632,10 @@ Other dissection points: records 66% of new places overall, 77-79% late; countdo
 more than 0.2% of tries; choice is spread flat, ~225 cells at ~1% each); the end value (approximate context) barely
 separates armed from unarmed (51st vs 49th percentile; 83 of 181 cells); byte 1115 (enemy HP) was once judged a
 supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x with live saves (cap at 250K).
+- **Room share (Dec 16 ~12:40).** S2's choice weights, split by factor on its rebuilt archive (S2's code, final value):
+  the door cell (2,29,9) holds 168 of 275K live saves (0.061%) and got 0.050% of the weight: no factor starved it, it
+  was simply small; record places are 18% of live saves and 75% of the weight (record momentum). The earlier "35x
+  suppressed" read came from a loose room mapping (withdrawn). --room-share (room-share branch, 730f9ce): every room
+  with live saves weighs the same, saves split it by their usual weights. On S2's final archive: door cell 0.05% ->
+  0.28%, records 75% -> 62%, Kraid's lair 36.6% -> 35.2%. Pair on the unit: Q2 (quiet records, seed 3) vs RS2 (quiet
+  records + room share, seed 3). S3b stopped at 122 rooms (chunk ~20).
