@@ -7413,3 +7413,27 @@ REFILLED_SHARE belongs with the GameProfile thresholds.
   or give the value a separate target for new rooms.
 - R4's memory restart (13:28) and the settings change after it cost it most of 13:30-17:00 in archive replays (~4M
   saves each): restarts of big archives are expensive; K1/U1/K2 should stay under their memory stop lines.
+
+## Audit (Dec 15 ~19:00; rk2 grid 3 running, K runs about to start)
+
+Bugs it found, all verified and fixed (branch audit-fixes 80451ce; 155 tests; refcheck unchanged):
+- A (confirmed by a 2-s check): a saved value lost Inputs.context, so every chunk start of a --value-context run fed a
+  context-trained model without its context. Now every Inputs field is saved by name, with a round-trip test each.
+- B: each pick summed tries/finds over every save ever kept (~2.3M in late R4); place totals are now cached per
+  weights refresh. C: --find-weights has no effect under --ucb (chance target); noted in its help.
+- K1/U1 were stopped before launch and K2 (thinkpad) had crashed on restart (a stale worktree): no run used the bugs.
+Other points:
+- **rk2 plan history** (until now only in scripts and the unit's MARK): pre-registered endpoint armed-bridge from M1 at
+  143M; dry runs 1-2 failed the positive control; snapshot moved to M1 at 286M (m1late), still failing; endpoint moved
+  to healthy-climb (fixed before forks ran on it; R4 417/5053 pass, C1 0/4990); grid 1 (seeds 11-15) OOM-killed after 2
+  forks, grid 2 (21-24) after 2 more, grid 3 (31-34) graded alone; grids 1-2 finishers reported separately. The
+  endpoint measures the keep-rule mechanism, not progress; base resumes an archive built by the robust arms; no
+  value-placebo arm, so "trim through the value" vs "trim by thinning" stays open; n = 4 per arm.
+- Find weights: 10 and 0.1 are a ratio chosen by eye from one run; the general form is weighting each find kind by its
+  own running rarity. Its worry that item-set churn (4231-4234) makes rooms "new" at every pickup was checked: those
+  bytes rose in only 1-2 of R4's 110 pickup freezes, like real items (4216: 3, 4218: 2). Not bookkeeping-on-every-pickup.
+- ctx.py's "frontier 90th percentile held out" used end-of-run context that includes the held-out tries' own
+  finds: it shows the value reading the track record, not generalizing. One frontier cluster.
+- K comparisons should be same-machine, same code, and use a within-run measure as primary.
+- Ranked next: a positive control for attention at R4's Bombs edge (fork from its 27 edge saves, tries forced there);
+  place age (frames since a place was first found) as a general frontier signal; the production-value puzzle.
