@@ -508,6 +508,7 @@ class Policy:
     place_grain: int
     supply_rules: bool
     value_narrow: bool
+    quiet_records: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:

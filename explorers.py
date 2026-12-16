@@ -55,6 +55,9 @@ class Settings:
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     place_grain: int = 1
+    # Temporary (--quiet-records): a record counts only if the byte doesn't go on moving that way with no input; enemy
+    # countdowns (250, 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
+    quiet_records: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -354,12 +357,23 @@ class RecordSpotter:
             # that got there holding more: the cheapest way to each level of progress.
             at_record = value <= low if down else value >= high
             if at_record and one_way and count >= GAME.progress_records:
-                set_now.append((b, value))
+                set_now.append((b, value, down))
             self.extremes[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
         return set_now
 
 
 _records = RecordSpotter()
+IDLE_FRAMES = 60  # a second: an enemy countdown ticks within it; a boss's hit points don't fall without a shot
+
+
+def keeps_going(emulator, state, b, value, down):
+    """Whether byte b goes on moving the way its record went (down or up) with no input from state: a countdown, not
+    progress. Leaves the emulator at state; returns (countdown, frames spent)."""
+    emulator.load(state)
+    emulator.run(0, IDLE_FRAMES)
+    now = int(emulator.memory()[b])
+    emulator.load(state)
+    return (now < value if down else now > value), IDLE_FRAMES
 
 
 class Pickups:
@@ -448,6 +462,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     died = False
     emulator.load(start_state)
     pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.hoard_list)
+    record_probe_frames = 0
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
@@ -537,14 +552,19 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
-            for b, value in _records.step(room, changed, changed_before, full_memory):
+            for b, value, down in _records.step(room, changed, changed_before, full_memory):
+                if settings.quiet_records and not unsure:
+                    countdown, frames = keeps_going(emulator, state, b, value, down)
+                    record_probe_frames += frames
+                    if countdown:
+                        continue
                 if not unsure:
                     keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames
+    probe_frames = pickups.probe_frames + items.probe_frames + frames + record_probe_frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
