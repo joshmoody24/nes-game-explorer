@@ -7393,3 +7393,10 @@ REFILLED_SHARE belongs with the GameProfile thresholds.
   the value isn't failing, the target is noisy. Track record and RAM say different things; the Dec 13 offline test
   combined them (--value-context: AUC 0.73 -> 0.78, top-10% share 36% -> 44%). Next (Josh): context as value inputs,
   recorded per try as it was when the try was made.
+- **Context columns help (offline, R4; scratchpad vc/ctx.py):** memory + 5 archive columns as of each try (save's
+  tries and finds so far, its place's tries and finds, saves kept at the place). Medians, time / cell splits: rho
+  0.067/0.036 (memory) -> 0.111/0.081 (memory+context); AUC 0.596/0.607 -> 0.605/0.651; lift 1.80/2.10 -> 1.89/2.62.
+  Context alone: the only positive time-split deviance (+6.7%). Monotone: nothing measurable on top. **Frontier with
+  both cells' tries held out: memory 76th percentile (4% in top 10%) -> memory+context 90th (56%).** Live-only
+  training doesn't explain the production model's 20th percentile (a refit on all tries incl. retired: 98th); the
+  live run's fit history (rolling targets, caching) is the remaining suspect. Next: --value-context in value.Inputs.
