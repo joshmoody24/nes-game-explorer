@@ -242,6 +242,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
+    parser.add_argument("--room-share", action="store_true", help="temporary: every room with live saves weighs the same in choice, its saves splitting it (choice.Choice.weights)")
     parser.add_argument("--supply-rules", action="store_true", help="temporary: a spendable stays hoarded only if a button spends it or zeroing it costs screens or lives (supplies.py)")
     parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads its choice group's tries, finds and saves (choice.context)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
@@ -509,6 +510,7 @@ class Policy:
     supply_rules: bool
     value_narrow: bool
     quiet_records: bool
+    room_share: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
@@ -559,7 +561,7 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=policy.ucb)
+    choice = Choice(archive, learned_value, ucb=policy.ucb, room_share=policy.room_share)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()

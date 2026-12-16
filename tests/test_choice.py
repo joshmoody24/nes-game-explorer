@@ -120,3 +120,13 @@ def test_a_pick_makes_its_whole_groups_values_stale():
     index = choice.pick(np.random.default_rng(0))
     same = sorted(int(archive.rows[i]) for i in np.flatnonzero(groups == groups[index]))
     assert recorder.stale_rows == same
+
+
+def test_with_room_share_a_room_of_few_saves_weighs_as_much_as_a_crowded_one():
+    crowded = [("scroll", 1, 1, 17, k) for k in range(20)]
+    lonely = [("scroll", 5, 5, 81, 81)]
+    archive = archive_of(crowded + lonely)
+    weights = Choice(archive, room_share=True).weights(np.arange(21))
+    assert np.isclose(weights[:20].sum(), weights[20])
+    plain = Choice(archive).weights(np.arange(21))
+    assert plain[:20].sum() > 10 * plain[20]
