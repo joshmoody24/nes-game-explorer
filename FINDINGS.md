@@ -7437,3 +7437,22 @@ Other points:
 - K comparisons should be same-machine, same code, and use a within-run measure as primary.
 - Ranked next: a positive control for attention at R4's Bombs edge (fork from its 27 edge saves, tries forced there);
   place age (frames since a place was first found) as a general frontier signal; the production-value puzzle.
+
+## Complexity review (Dec 15 ~20:30; branch prune-flags) and Josh's decisions
+
+- Root of the recurring resume bugs: replay works where the facts store what happened (retirements, hoard lists,
+  kept rows) and breaks where it must decide again what the live run decided (whether a save inherits tries, the
+  value's training tries). Direction: store decisions as facts; keep rebuild code flag-free.
+- Other weaknesses: options have no single home (argparse object written to at runtime, a separate worker Settings,
+  settings.json re-read per chunk, policy parameters defaulting to off so a forgotten flag silently gets the old
+  behavior); Value is a 12-field tangle with an order-dependent API and a model-only save; explore_chunk has no
+  plain-English layer; Archive holds the run's whole world; one idea has several names (hoard list: keep_more /
+  hoarded / listing / hoardings; holdings: supplies / holds / held; "kind" x3; "found" x5; "place" x3; two Records
+  classes); per-refresh sums over the whole archive; the replay-equals-live test covers the archive only.
+- Plan, in order: (1) one frozen Options record per run, validated and stored, no off-by-default policy parameters;
+  (2) one word per idea, renamed in a behavior-free commit; (3) decisions stored as facts + tests that compare
+  everything live vs rebuilt and fail when a flag is removed; (4) Value split into plain data and functions;
+  (5) a readable top layer for explore_chunk and counters instead of whole-archive sums, after a speed baseline.
+- **Josh's decisions:** a run's options are **fixed per run** (stored; a resume or fork with different options is
+  refused; to try a change, fork or start a new run). A resumed value's **loaded model is a prior** (only the model
+  is saved; it refits on the normal schedule; no special first-fit delay).
