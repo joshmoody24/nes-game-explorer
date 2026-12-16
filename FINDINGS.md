@@ -7482,3 +7482,13 @@ One-sided permutation p vs base: refill 0.25, robust 0.20, mono 0.51, full 0.79;
 separates** (n = 4; the race can only see large effects). Grids 1-2 finishers (reported separately, all reached):
 mono 13M, full 31M, refill 41M, mono 14M. Reading per the audit: a mechanism check from one archive state, not
 progress. The full-run evidence stands: door openings old keep rule 0/2, refill prior 2/3.
+- **Cleanup progress (Dec 15 evening; branches options -> glossary -> decisions, each refcheck-unchanged, 148-149
+  tests):** (1) one frozen Policy per run, stored, a mismatched chunk refused, no off-by-default policy switches
+  (26 tests had relied on them); (2) one name per idea in three behavior-free commits (hoard_list, holdings,
+  copy_kind vs byte_roles, RecordSpotter, most_productive, choice groups, Segment.candidates, Value.slot_users);
+  (3) decisions are facts: saves.inherits and tries.found, so replay never re-decides and no longer reads --ucb,
+  and the live-vs-replay test compares every Archive field automatically; (4, first half) a loaded value model is a
+  prior refitting on the usual schedule. Left: Value as data + functions, explore_chunk's readable layer with
+  counters instead of whole-archive sums, flag-reach tests.
+- K1/U1/K0 at ~1 h: K1 373M frames, 117 cells, armed best climb row 9; U1 305M, 106 cells, row 10; K0 (thinkpad)
+  90 rooms at chunk 2. No door yet.
