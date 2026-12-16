@@ -279,3 +279,7 @@ move to the bottom with the date.
   a82a6b1 parked).** Josh: the companion rule ("ammo filled in a pickup freeze to the same value as a gained byte") is
   too specific and cheating, and sees only the first missile pickup (enemy drops refill with no freeze). A1 (which
   rested on it) stopped; it had stalled anyway (armed best climb row 13). Missiles still make the hoard list unforced.
+
+- **Dec 15 (~20:00): dropped --value-era and --quiet-inputs (branch prune-flags).** Era: held-out deviance -43% on
+  unseen cells (its "as of now" prediction breaks the value's scale) and the full arm with it went 0/3 in rk2's grid 3;
+  quiet inputs: about neutral held out. Josh: prune the trivial flags.
