@@ -117,3 +117,8 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
   hoard list, healthy armed saves beat drained ones up the side shaft ((8,13) armed energy max 98 vs C1's 14). R3
   (seed 1) brought missiles at 1005M but hadn't opened it when stopped at 1160M: the primary is 1 of 2 (vs 0 of 2),
   Fisher one-sided p = 0.5; armed arrival 2 of 2 (p = 0.17). Not yet known which flag did it.
+
+- **Dec 16 ~01:30: S2 reaches Kraid's Lair hands-off, with the learned bootstrapped value.** Power-on run, code c29f23f
+  (fixed look-ahead, measured find weights, 16 px) with --supply-rules (pre-audit version). Armed at the red door
+  from 462M frames; past R4's Bombs-edge wall (5,24)/(5,25) at ~610M; elevator to area 2 at ~660M; 168 map cells and a
+  2nd item by 747M. V2, the same run without supply rules, still at 118 cells at 754M. n = 1 per arm.
