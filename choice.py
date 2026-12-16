@@ -26,6 +26,7 @@ class Choice:
         self.archive, self.value, self.ucb = archive, value, ucb
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
+        self.totals = None  # place_totals as of the last weights: a pick reads them instead of summing the whole archive again
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -42,7 +43,7 @@ class Choice:
             self.cached = None
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
-        self.chosen_context = context(self.archive, [index])[0]
+        self.chosen_context = context(self.archive, [index], self.totals)[0]
         self.archive.attention.chosen(index)
         if self.value is not None:
             self.value.stale(self.archive.rows[index])
@@ -65,7 +66,8 @@ class Choice:
         counts = np.append(np.array(archive.looks.counts, float), 1.0)  # index -1 (no look): weight 1
         weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None and not self.ucb:
-            weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
+            self.totals = place_totals(archive)
+            weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows, self.totals))
         return weights
 
     def optimistic_chance(self, rows):
@@ -77,7 +79,8 @@ class Choice:
         tried, found = attention.times_chosen.view()[rows], attention.found.view()[rows]
         live = archive.active.view()  # a beaten save's tries live on in the save that took them over
         rate = (attention.found.view()[live].sum() + 1) / (attention.times_chosen.view()[live].sum() + 2)
-        guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows], context(archive, rows))
+        self.totals = place_totals(archive)
+        guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows], context(archive, rows, self.totals))
         # The value is a chance over a save's whole future (value.target), the tries per try: the value ranks saves, the
         # archive's rate sets the level (code review, Dec 15: unscaled, a little-tried save stayed ~3x too hopeful).
         known = ~np.isnan(guess)
@@ -136,17 +139,27 @@ def new_rooms(archive, new_places, kept):
                first.get((room_of(archive.places[i]), hoard.items_held(archive.supplies[i], archive.hoarded))) == archive.places[i])
 
 
-def context(archive, rows):
+def place_totals(archive):
+    """Each place's tries and tries that found something, over all saves there ever: a sum over the whole archive."""
+    attention, crowds = archive.attention, archive.crowds
+    place_of = crowds.place_of.view()
+    count = len(crowds.saves_at)
+    return (np.bincount(place_of, attention.times_chosen.view()[:len(place_of)], count),
+            np.bincount(place_of, attention.found.view()[:len(place_of)], count))
+
+
+def context(archive, rows, totals=None):
     """What the archive knows of saves rows that their memory can't say (value.Inputs.context): each one's tries and
-    tries that found something, its place's (all saves there, ever), and its place's live saves."""
+    tries that found something, its place's (place_totals; given, they may be a few hundred picks old), and its place's
+    live saves."""
     attention, crowds = archive.attention, archive.crowds
     rows = np.asarray(rows, np.int64)
-    place_of = crowds.place_of.view()
-    tried, found = attention.times_chosen.view()[:len(place_of)], attention.found.view()[:len(place_of)]
-    places = place_of[rows]
-    count = len(crowds.saves_at)
-    return np.column_stack([tried[rows], found[rows], np.bincount(place_of, tried, count)[places],
-                            np.bincount(place_of, found, count)[places], crowds.saves_at.view()[places]]).astype(np.float32)
+    place_tried, place_found = totals if totals is not None else place_totals(archive)
+    places = crowds.place_of.view()[rows]
+    found = np.pad(place_found, (0, max(0, places.max(initial=-1) + 1 - len(place_found))))
+    tried = np.pad(place_tried, (0, max(0, places.max(initial=-1) + 1 - len(place_tried))))
+    return np.column_stack([attention.times_chosen.view()[rows], attention.found.view()[rows], tried[places],
+                            found[places], crowds.saves_at.view()[places]]).astype(np.float32)
 
 
 def credited(archive, start, new_places, kept, weighted=False):

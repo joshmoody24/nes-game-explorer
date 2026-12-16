@@ -101,3 +101,33 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
     archive.attention.found[1] += 1
     got = context(archive, [0, 1, 2])
     assert got.tolist() == [[4, 0, 6, 1, 2], [2, 1, 6, 1, 2], [0, 0, 0, 0, 1]]
+
+
+import pytest
+
+
+@pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS})), Inputs(ignored=frozenset({NOISE})),
+                                    Inputs(era=True), Inputs(context=True)])
+def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
+    """Every Inputs field survives to_bytes/from_bytes (audit, Dec 15: context was lost on every resume)."""
+    value = Value(log=lambda *a: None)
+    value.remember(0, np.zeros(32, np.uint8))
+    rng = np.random.default_rng(0)
+    tries = []
+    for row in range(1, 1500):
+        memory = np.zeros(32, np.uint8)
+        memory[0], memory[LOOKS], memory[NOISE] = 9, rng.integers(1, 3), rng.integers(256)
+        value.remember(row, memory)
+        context = np.array([row % 7, row % 3, 50, 9, 4], np.float32)
+        tries.append((value.slot_of[row], float(rng.poisson(0.5 if memory[LOOKS] == 1 else 0.2)), np.zeros(0, np.int64), row, context))
+    value.tries_ever = 1500
+    value._fit(tries, value.data, None, inputs)
+    loaded = Value.from_bytes(value.to_bytes(), log=lambda *a: None)
+    assert loaded.model[3] == inputs
+    probe = np.array([[3, 1, 50, 9, 4]], np.float32)
+    memory = np.zeros(32, np.uint8)
+    memory[0], memory[LOOKS], memory[NOISE] = 9, 1, 40
+    for v in (value, loaded):
+        v.remember(5000, memory)
+        v.values[:] = np.nan
+    assert np.allclose(value.predicted([5000], probe), loaded.predicted([5000], probe))

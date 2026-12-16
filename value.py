@@ -96,8 +96,8 @@ class Value:
             booster, width, mean, inputs = self.model
             out = io.BytesIO()
             np.savez(out, booster=np.frombuffer(booster.save_raw("ubj"), np.uint8), width=width, mean=mean, fits=self.fits,
-                     columns=self.columns, first=self.first, chance=self.chance, more_is_better=sorted(inputs.more_is_better),
-                     ignored=sorted(inputs.ignored), era=inputs.era, tries_ever=self.tries_ever)
+                     columns=self.columns, first=self.first, chance=self.chance, tries_ever=self.tries_ever,
+                     **{f"inputs_{k}": sorted(v) if isinstance(v, frozenset) else v for k, v in inputs._asdict().items()})
             return out.getvalue()
 
     @classmethod
@@ -108,8 +108,8 @@ class Value:
         value = cls(**options, chance="chance" in saved and bool(saved["chance"]))
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
-        inputs = Inputs(*(frozenset(saved[k].tolist()) if k in saved else frozenset() for k in ("more_is_better", "ignored")),
-                        bool(saved["era"]) if "era" in saved else False)
+        inputs = Inputs(**{k: (frozenset(saved[f"inputs_{k}"].tolist()) if isinstance(default, frozenset) else type(default)(saved[f"inputs_{k}"]))
+                           for k, default in Inputs._field_defaults.items() if f"inputs_{k}" in saved})
         value.model = (booster, int(saved["width"]), float(saved["mean"]), inputs)
         value.fits, value.columns, value.first = int(saved["fits"]), saved["columns"], saved["first"]
         value.tries_ever = int(saved["tries_ever"]) if "tries_ever" in saved else 0
