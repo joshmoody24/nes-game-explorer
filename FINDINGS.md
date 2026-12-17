@@ -7796,3 +7796,12 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - **Acting on:** the run filter (done), the door split (done), MILESTONES wording (done: the learned value's part in the
   bench kill is untested), open-audit-items list in ACK (done); next the crossing-length probe, then the Q4-door bench
   with a placebo arm. Q3 autopsy is with a subagent.
+- **Door race v2 corrected (metric audit, Dec 17 ~01:30).** Value s13: 11.5 armed door tries per 10M, so value
+  10.8/7.8/11.5 vs control 10.7/6.7/8.5: ~1.15x, no signal with 3 seeds. **The prune result is mostly mechanical:**
+  log_thin re-simulated offline (matches the log) keeps 316 of 353 live door saves but only 7 of the 33 armed ones, since
+  its group key (room, items held; go_explore.py:164) ignores missiles (a supply, not an item). Unarmed door tries are
+  ~10 in every arm. Correct claim: "--log-thin deletes 80% of the armed door saves", not "pruning cuts attention 12x".
+  0/9 forks entering his room is uninformative (~0.3 entries expected per fork at ~1% per armed try). Power: noise
+  ~0.22 on a log scale; 2x needs ~2 seeds/arm, 1.5x ~5, 1.25x ~16; longer forks buy power cheaper (resume was 8 of 21
+  min). Suggested: identical-control and shuffled-value placebo arms; a positive control; primary metric = expected
+  Kraid entries per 10M (each try's start save weighted by its probed crossing chance). Forks journal no retirements.
