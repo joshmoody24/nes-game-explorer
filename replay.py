@@ -120,11 +120,21 @@ def _offered(archive, fact, place, listed, run):
     return outcome
 
 
+def prior(model):
+    """The run's saved value model as a prior, or None when this code reads other inputs than it was fit on (a fork on
+    newer code): a loaded model is only a prior (Josh, Dec 15), and the next fit starts afresh."""
+    try:
+        return Value.from_bytes(model)
+    except SystemExit as reason:
+        print(f"saved value model not loaded: {reason}; the value starts afresh", flush=True)
+        return None
+
+
 def _load_the_rest(connection, run, archive):
     """What the archive carries besides its saves, as the facts hold it last."""
     archive.tally = facts.tally(connection, run)
     model = facts.value_model(connection, run)
-    archive.learned_value = model and Value.from_bytes(model)
+    archive.learned_value = model and prior(model)
     archive.in_play = facts.outside_pickups(connection, run)
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)

@@ -173,3 +173,21 @@ def test_a_younger_place_is_never_valued_below_an_older_one_like_it():
     value.values[:] = np.nan
     b = value.predicted([5000], old)[0]
     assert a >= b
+
+
+def test_a_resume_on_code_with_another_context_width_starts_the_value_afresh(monkeypatch):
+    import value as value_module
+    from replay import prior
+    rng = np.random.default_rng(6)
+    value = Value(chance=False, log=lambda *a: None)
+    tries = []
+    for row in range(400):
+        memory = np.zeros(8, np.uint8)
+        memory[1] = rng.integers(0, 2)
+        value.remember(row, memory)
+        tries.append((value.slot_of[row], float(rng.poisson(1.0 + memory[1])), np.zeros(0, np.int64), np.zeros(value_module.CONTEXT, np.float32)))
+    value._fit(tries, value.data, None, Inputs(context=True))
+    saved = value.to_bytes()
+    assert prior(saved) is not None
+    monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
+    assert prior(saved) is None
