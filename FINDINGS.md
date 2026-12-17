@@ -8053,3 +8053,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   needs many thousands of tries). Record saves take 28-53% of all tries and find 4-7% of spots. Proposed arms: the
   hand rule at c = 1K/3K/10K, a shuffled-group placebo, and the dry streak as one value context column (the value
   learns the curve and its exceptions).
+- **--acquisition-finds built (branch capability d5a45ab, from stronger-finds; 206 tests, refcheck unchanged; Dec 17
+  ~12:30 MST).** An acquisition = a kept save that is the run's first to hold more of some item entry of the hoard list
+  in force than any save before it (History.most; Archive.acquires, rebuilt on replay; an entry that merely joins the
+  list at a relearn pays nothing; a second lineage re-acquiring pays nothing). Not the acquisitions table: in Q4 that
+  has 1,781 rows over 1,329 bytes, mostly junk. Under --find-weights it is its own kind, worth log(tries per
+  acquisition); otherwise 4 map spots. Offline count on Q4 (1.8B frames): 15 saves would be paid: 6 on real capability
+  (missile capacity x3, bombs, 2nd tank, ice beam), 9 on the game's pickup-history bytes 4230-4250 that the hoard list
+  counts as items (some sit beside a real pickup; some may be doors). **Limits:** the first pickup of a byte not yet
+  listed as an item is never paid (first item, first tank, first missile pack); and log surprise compresses: at one
+  acquisition per ~600K tries its weight is ~13 vs 3-4.6 for a map spot, so an item is worth only ~3-4 spots.
+  Soft give-up (--give-up C, --dry-context, placebo) is being built on the same branch.
