@@ -129,6 +129,14 @@ def value_inputs(archive, policy):
                   frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
 
 
+def learned_value_of(archive, policy):
+    """The value a chunk under policy chooses by: the archive's own, a new one, or under --value-off one that never
+    learns in place of whatever the archive brought."""
+    if policy.value_off:
+        return Value(chance=policy.ucb, off=True)
+    return archive.learned_value or Value(chance=policy.ucb)
+
+
 def value_trim(archive, value, few):
     """Prunes all but the few most valued live saves of each holdings group (hoard.holdings_group) at each place, between
     chunks, so junk on the hoard list can't keep a worse save alive by vetoing keep.beats (FINDINGS Dec 15). A policy like
@@ -281,6 +289,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
     parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
+    parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
@@ -549,6 +558,7 @@ class Policy:
     record_budget: bool
     log_thin: bool
     rarity_scorecard: bool
+    value_off: bool
 
     def __post_init__(self):
         for name in ("find_weights", "rarity_scorecard"):
@@ -590,7 +600,7 @@ def explore_chunk(explorer, args, run_dir):
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
     policy = policy_of(args)
-    archive.learned_value = archive.learned_value or Value(chance=policy.ucb)
+    archive.learned_value = learned_value_of(archive, policy)
     if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
                          f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
@@ -602,7 +612,7 @@ def explore_chunk(explorer, args, run_dir):
     learned_value.prefer(value_inputs(archive, policy))
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
-    if learned_value.model is not None or policy.ucb:  # every live save is scored, not given the median (after a load, all of them)
+    if (learned_value.model is not None or policy.ucb) and not policy.value_off:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()
         unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
         for i in unseen:

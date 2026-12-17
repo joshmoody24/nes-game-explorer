@@ -93,11 +93,13 @@ def from_fields(kind, saved, prefix="", given=None):
 
 
 class Value:
-    def __init__(self, *, chance, discount=DISCOUNT, log=print, shuffled=False, soften=SOFTEN):
+    def __init__(self, *, chance, discount=DISCOUNT, log=print, shuffled=False, soften=SOFTEN, off=False):
         """log: where fits are reported, besides summary() (a served explorer's own output is dropped).
         shuffled: a placebo; the same scales, but handed out by a fixed random ranking of saves instead of their values.
         chance: finds are 0 or 1 and the value is the chance that a try or the saves it kept go on to find something
-        (choice.optimistic_chance needs a chance), discounted per step, instead of a discounted count."""
+        (choice.optimistic_chance needs a chance), discounted per step, instead of a discounted count.
+        off (--value-off): it remembers no save, so it learns from no try, never fits, and every scale stays 1."""
+        self.off = off
         self.soften = soften  # (value / mean) ** soften: SOFTEN, or 1 under --value-full
         self.discount, self.log, self.shuffled, self.chance = discount, log, shuffled, chance
         self.last_fit = None  # what the latest fit reported
@@ -155,7 +157,7 @@ class Value:
         self.inputs = inputs
 
     def remember(self, row, memory):
-        if self.knows(row):
+        if self.off or self.knows(row):
             return
         with self.lock:
             if row >= len(self.slot_of):

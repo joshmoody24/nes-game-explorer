@@ -1,9 +1,11 @@
 """--rarity-scorecard: the value's target counts every new record by how rare its byte's records are across rooms
-(Records.rarity), so a try that finds only records of measures not yet moving is worth something."""
+(Records.rarity), so a try that finds only records of measures not yet moving is worth something; and --value-off."""
 import math
+from types import SimpleNamespace
 
 import numpy as np
 
+import go_explore
 import value
 from archive import Archive
 from choice import credited
@@ -87,3 +89,23 @@ def test_the_value_ranks_a_save_whose_tries_find_rare_records_higher_under_the_f
 def test_without_the_flag_those_records_teach_the_value_nothing(monkeypatch):
     v, _ = fitted(monkeypatch, rarity=False)
     assert v.model is None and "fit skipped" in v.last_fit
+
+
+def test_a_value_that_is_off_never_fits_and_scales_every_save_alike(monkeypatch):
+    monkeypatch.setattr(value, "FIT_EVERY", 10)
+    v = Value(chance=False, off=True)
+    for row in range(2):
+        v.remember(row, np.array([row, 7], np.uint8))
+    for k in range(40):
+        v.tried(k % 2, k % 2, [])
+    assert v.fitting is None and v.tries_seen == 0 and v.to_bytes() is None
+    assert v.scale([0, 1]).tolist() == [1.0, 1.0]
+
+
+def test_under_value_off_a_model_the_run_brought_is_left_unused(monkeypatch):
+    brought, _ = fitted(monkeypatch, rarity=True)
+    a = SimpleNamespace(learned_value=brought)
+    policy = lambda off: SimpleNamespace(value_off=off, ucb=False)
+    assert go_explore.learned_value_of(a, policy(False)) is brought
+    off = go_explore.learned_value_of(a, policy(True))
+    assert off.model is None and off.scale([0, 1]).tolist() == [1.0, 1.0]
