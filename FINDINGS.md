@@ -7871,3 +7871,20 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   try. So the move is not 1 in 1,000 by nature: after the first success some saves in the cell cross easily (mid-
   sequence saves? inherited style? asked of the smarter-tries agent). **Kraid's door, Q4: 18 saves in the door cell
   since 1,385M and zero tries from them.** The share there is 0%: the value gives the door no attention at all.
+- **Smarter tries, offline on S2 (Dec 17 ~06:30; reports/smarter-tries.md).** The bomb floor is an item gate, not a
+  rare move: tries from the cell without bombs crossed 0 of 32,303; with bombs 8.5% (2,177/25,596), ~3% from the floor
+  itself (5.7% over the 7 blocks above the weak spot, 1.1% elsewhere); S2 was below after 11 armed floor tries. Styles
+  show no selection (their spread is a plain random walk; style adds nothing to place + holdings: AUC 0.8399 vs
+  0.8392); winners' buttons look like the generator's; drawing tries "like winners" is worth ~1.2x. Verdict: context-
+  free smarter pressing is near its ceiling; success per try is set by the start save (item set 0 vs 8.5%, exact spot
+  5x, mid-sequence state 4-5x on ~100 saves). Lead: "background tiles changed while the camera stood still" marks
+  mid-sequence saves (14% vs 1.3% break-through). 30% of S2's tries in the cell after the first crossing still went
+  to bomb-less saves.
+- **Q3 crossed the bomb floor by itself at ~1.75B frames** (now 167 rooms, 28 cells in Kraid's Lair), after ~1,500
+  bomb-holding tries in the cell without a crossing. Probes from its live bomb-holding saves there (style_probe.py,
+  floor_probe.py; taken around the time it crossed, so not a clean before/after): own style 28.0% vs flat odds 27.3%
+  below the floor per 150-step try (Q4: 60.9% vs 60.2%): inherited style makes no difference. Styles are very
+  concentrated (sd of log odds ~6.8; ~3-5 effective buttons of 40) with no measured benefit: a leave-one-out arm
+  (style_mutation 0) belongs in step 3b. Tries last ~8,800-11,400 frames (~2,200+ steps), not ~73 steps as the audit
+  assumed. Withdrawn: "Q3 is most likely unlucky" (at ~3% per armed floor try, 1,500 misses isn't luck; its early bomb
+  saves in the cell were not at the right spot).
