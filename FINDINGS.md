@@ -7834,3 +7834,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   walls are a rare action sequence at a known spot. Ideas (agent): optimism by how many *different* ways a (place,
   item set) was tried rather than raw tries; after a new item, favour button patterns that newly react; a
   luck-vs-state test replaying Q4's input tail from Q3's saves.
+
+## Code review (Dec 17 ~03:00; 730f9ce..a214e66)
+
+- Fold order checked against explore_chunk and right (a try's saves can't be split; cut-and-resume carries the
+  pending credit; test_replayed_equals_live passes).
+- **Confirmed: the cache key hashed the raw EXPLORER_GAME** (run.py sets "metroid", forkbench/offline leave it unset),
+  so a chain resume and a fork race of the same code never share a file. Fix sent to cleanup-dec17 with: code hash
+  limited to fold modules, partial-file cleanup, max-rowid in the check, catch-all load + fsync, gc state restored,
+  warm-up in a subprocess, no per-call found dict, one read transaction.
+- **Confirmed by reading: --record-budget pays a record again for every item set** (History.first_sighting keys
+  (place, items); gain_of keeps the first gain). Off by default and undecided; if kept, pay once per record place.
+- Still open: a measure's first record earns 0 (records.py:58); value.CONTEXT/AGE depend on choice.context's column
+  order (one named column list would remove it); choice.context's `rows` are archive indices.
