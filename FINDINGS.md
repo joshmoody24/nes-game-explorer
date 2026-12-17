@@ -7717,3 +7717,10 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   the fight chain breaks (Kraid heals on leaving; damaged-Kraid saves replaced). Next: Kraid's lowest HP over time and
   his room's share of tries, from the remaining runs' kept facts. Also: the record-budget bench earlier was 0/4 and
   the plain baseline 0/4 (different commits).
+- **Kraid bench over time (Dec 16 ~19:00; d20052a, plain vs --record-budget, seeds 21-24).** Kills: plain 1/4 (seed 23
+  at 2.1M frames: one lineage took Kraid 51 -> 0 within 0.1M frames), budget 1/4 (seed 22 at 6.1M, after 3 fits): the
+  budget makes no visible difference. In every no-kill run new lows of Kraid's HP stop within the first 1-5M frames (at
+  24-42 HP) while his room keeps ~18-27% of tries for another ~10M frames, then the share collapses to 1-8% around
+  14-18M (the value learning the room stopped paying). So the fight chain stalls first; attention leaves later.
+  Suspect (Dec 7): an energy wall, the saves that hurt him most being nearly dead. Checking: Samus's energy against
+  Kraid's HP on kept saves (2 seeds, data kept).
