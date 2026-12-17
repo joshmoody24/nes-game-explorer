@@ -7944,3 +7944,33 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   than a shuffled one; the fixed log_thin erases the gain. Armed door tries per 10M do NOT show it (bundle 31.2, 25.7;
   shuffled 51.7; today 25.0; off 25.7): the bundle's Lair tries go mostly to rows 21-24, not the door cell at row 29.
   The door metric was too narrow a score for the value. One to two seeds per arm; more coming.
+
+## Audit (Dec 17 ~12:00; value race, pruning arm, NV1 demo)
+
+- **The race's score was swapped after the planned one came back flat** (audit): the plan named door tries / expected
+  Kraid entries; on that the bundle is at baseline (door tries per 10M, all: bundle 50, 51; today 38; off 37; shuffled
+  82). "New map spots" was picked afterwards. It is not circular (records are excluded; the shuffled arm has the same
+  --value-full), so the honest claim is "the fixed value finds 16 px map spots ~2.5x better than a shuffled one", not
+  "progress toward Kraid". The door's offline 93-98th percentile does not show live: door rooms hold 0.26% of live
+  saves and get 0.26% of the bundle's tries. Likely reason: every fork's value starts from scratch (all arms log "saved
+  value model not loaded"), so it sees ~13 door tries per 5,000; the offline fit saw Q2's whole history.
+- **Regrade of the finished thinkpad race on scores the value isn't trained on (fork_regrade.py; all 24 forks scored,
+  none through, none short; 3 seeds per arm).** New rooms per fork: bundle 6, 3, 8 (mean 5.7); no-narrow 6, 5, 5;
+  no-full 4, 5, 3; no-scorecard 1, 4, 4; off 3, 4, 3; today 2, 5, 2; shuffled 3, 2, 2; bundle + log-thin 3, 3, 4.
+  About 1.8x today/off on small counts with overlapping ranges: suggestive, not shown. New map spots by quarter of the
+  fork: bundle 351, 375, 212, 255; today 125, 249, 179, 133; off 78, 120, 130, 128; shuffled 83, 96, 183, 119: part of
+  the bundle's gain is an early harvest of the snapshot's backlog, but it stays ~2x in the last quarter. Fits per fork
+  are alike (bundle 14, today 12, no-narrow 11), so "narrow helps" is not "fresher model". Pickup counts are too noisy.
+- **Pruning arm: mechanical again** (audit, confirmed in the log): log_thin ran once at fork start and retired 144,231
+  of 250,000 saves; its (room, item set) groups keep ~log2(n) start points per room, and a retired spot stays known so
+  it can't be re-found. It shows "ten start points per room is too few", not "pruning hurts". Stays off; a fair
+  version thins per place or by value and is scored by wall-clock.
+- **Declared before reading them (Dec 17 ~12:30): primary score for the Q4-door race and the unit's extra Q2-door
+  seeds = new rooms per fork; secondary = door tries per 10M.** Machines are not pooled without saying so.
+- **Hands-off test, written down first (audit's design):** bundle power-on seeds (NV1 unit, NV2 laptop, more as slots
+  free) against the old-recipe runs S2, Q2, Q3, Q4 on frames to bombs, to Kraid's Lair, to his door. Kill rule: no
+  bombs by 1.2B frames stops a seed. One seed is a demo; all of 3 beating all of 4 would be p = 1/35. Code differs
+  from the old runs (d7bccf3 vs 0352222); a "today" seed on d7bccf3 would cover that.
+- **Acting on:** regrade (done), dropped-success check (done: none), score declared up front (done), hands-off design
+  (above). Open: a live dissection of door saves' scale in a bundle run (forks keep no states: do it on NV1);
+  forkbench failing value arms whose model didn't load; one grading helper that lists every fork.
