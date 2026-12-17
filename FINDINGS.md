@@ -7805,3 +7805,10 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   ~0.22 on a log scale; 2x needs ~2 seeds/arm, 1.5x ~5, 1.25x ~16; longer forks buy power cheaper (resume was 8 of 21
   min). Suggested: identical-control and shuffled-value placebo arms; a positive control; primary metric = expected
   Kraid entries per 10M (each try's start save weighted by its probed crossing chance). Forks journal no retirements.
+- **Try length is not the door's bottleneck (crossing probe, Dec 17 ~02:00; thinkpad, cross_probe.py).** Q2's 33
+  live armed door saves x 30 sticky random tries each, same seeds at every length: entered Kraid's room 0/990 at 73
+  steps, 3/990 (0.3%) at 150, 300 and 600: the same 3 tries, crossing at ~114 steps. Crossings come early or never; a
+  longer try adds nothing past ~150 steps. (Probe policy is plain sticky random, not the explorer's exact try loop.)
+  At ~0.3% per armed try, a crossing needs ~300 armed door tries: ~10 per 10M frames in the race forks means ~0.1 per
+  40M fork, or ~1 per 300M frames of a full run (Q4 makes ~250M/h). The door is a hard, dice-like wall: more armed
+  tries at it is the lever, and the value ranking/attention question stands.
