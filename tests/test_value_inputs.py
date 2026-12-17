@@ -105,9 +105,10 @@ def test_worth_flows_back_from_kept_saves_judged_on_their_context():
 def test_the_health_line_warns_when_the_look_ahead_is_dead():
     from value import Model, signal_health
     last = Model(None, 1, 0.5, Inputs())
-    assert "WARNING" in signal_health(np.array([1.0, 0.0]), np.array([0.0, 0.0]), np.array([0.0]), last)
-    assert "WARNING" not in signal_health(np.array([1.0, 0.5]), np.array([0.0, 0.5]), np.array([0.5]), last)
-    assert "WARNING" not in signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None)  # no last model yet
+    none = np.zeros(2, bool)
+    assert "WARNING" in signal_health(np.array([1.0, 0.0]), np.array([0.0, 0.0]), np.array([0.0]), last, none)
+    assert "WARNING" not in signal_health(np.array([1.0, 0.5]), np.array([0.0, 0.5]), np.array([0.5]), last, none)
+    assert "WARNING" not in signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None, none[:1])  # no last model yet
 
 
 def test_a_narrow_value_reads_only_the_hoarded_bytes():

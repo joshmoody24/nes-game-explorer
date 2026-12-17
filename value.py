@@ -191,16 +191,18 @@ class Value:
         slots = self.slot_of[rows[rows < len(self.slot_of)]]
         self.values[slots[slots >= 0]] = np.nan
 
-    def tried(self, start, finds, kept, context=None, kept_context=None):
+    def tried(self, start, finds, kept, context=None, kept_context=None, record_only=False):
         """context: the start's choice.context just before it was chosen; kept_context: each kept save's when the try
         ended, so the worth it passes back is judged on what the value reads (without it the kept saves
-        were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15)."""
+        were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15).
+        record_only: the try's new places were all records (signal_health reports what those earn)."""
         if not self.knows(start):
             return
         known = [k for k, row in enumerate(kept) if self.knows(row)]
         entry = (self.slot_of[start], finds, np.array([self.slot_of[kept[k]] for k in known], np.int64),
                  None if context is None else np.asarray(context, np.float32),
-                 np.full((len(known), CONTEXT), np.nan, np.float32) if kept_context is None else np.asarray(kept_context, np.float32)[known])
+                 np.full((len(known), CONTEXT), np.nan, np.float32) if kept_context is None else np.asarray(kept_context, np.float32)[known],
+                 record_only)
         with self.lock:
             self.tries.append(entry)
             np.add.at(self.slot_users, slots_of([entry]), 1)
@@ -319,7 +321,8 @@ class Value:
             targets.append(target(new, onwards[-1], self.chance))
             k += len(slots)
         targets = np.array(targets)
-        health = signal_health(targets, np.array(onwards), kept_values, previous)
+        record_only = np.array([len(entry) > 5 and entry[5] for entry in tries], bool)
+        health = signal_health(targets, np.array(onwards), kept_values, previous, record_only)
         if not targets.any():  # Tweedie trees on all-zero targets predict nan, which then poisons every later fit
             self.last_fit = f"fit skipped: none of {len(tries)} tries found anything or kept a save worth anything"
             return
@@ -349,13 +352,17 @@ class Value:
 ONWARD_ALIVE = 0.01
 
 
-def signal_health(targets, onwards, kept_values, previous):
+def signal_health(targets, onwards, kept_values, previous, record_only):
     """The value's learning signal in one line (Josh, Dec 15: its look-ahead broke silently, twice): the share of the
-    targets that comes from the kept saves' worth, and their mean worth beside the last model's mean. A warning when a
-    last model exists and the onward share is about 0."""
+    targets that comes from the kept saves' worth, their mean worth beside the last model's mean, and what tries whose
+    new places were all records were worth (a mean target no higher than its onward part: the scorecard pays records
+    nothing, as it did at Kraid's door, Dec 17). A warning when a last model exists and the onward share is about 0."""
     share = float(onwards.sum() / max(targets.sum(), 1e-12))
     kept_mean = float(kept_values.mean()) if len(kept_values) else 0.0
-    line = f"onward share {share:.1%}, kept saves' mean value {kept_mean:.4f}" + (f" vs model mean {previous.mean:.4f}" if previous else "")
+    records = (f"{record_only.sum()} record-only tries' mean target {targets[record_only].mean():.4f} (onward {onwards[record_only].mean():.4f})"
+               if record_only.any() else "no record-only tries")
+    line = (f"onward share {share:.1%}, kept saves' mean value {kept_mean:.4f}" + (f" vs model mean {previous.mean:.4f}" if previous else "")
+            + f", {records}")
     return ("WARNING: the value sees about one step ahead: " + line) if previous and share < ONWARD_ALIVE else line
 
 

@@ -74,7 +74,7 @@ def fitted(monkeypatch, rarity):
         for place in new:
             a.offer(place, b"", (0,))
         finds, _ = credited(a, -1, new, [len(a.places) - 1] if new else [], weighted=False, rarity=rarity)
-        v.tried(k % 2, finds, [])
+        v.tried(k % 2, finds, [], record_only=bool(new))
     if v.fitting is not None:
         v.fitting.join()
     return v, lines
@@ -84,11 +84,18 @@ def test_the_value_ranks_a_save_whose_tries_find_rare_records_higher_under_the_f
     v, lines = fitted(monkeypatch, rarity=True)
     nothing, records = v.scale([0, 1])
     assert records > 2 * nothing
+    assert "200 record-only tries' mean target 2.3" in lines[-1]  # log(10): the health line shows records paid
 
 
 def test_without_the_flag_those_records_teach_the_value_nothing(monkeypatch):
     v, _ = fitted(monkeypatch, rarity=False)
     assert v.model is None and "fit skipped" in v.last_fit
+
+
+def test_the_health_line_shows_what_record_only_tries_were_worth():
+    line = value.signal_health(np.array([0.5, 0.0, 1.5]), np.array([0.5, 0.0, 0.0]), np.array([0.5]), None, np.array([True, False, True]))
+    assert "2 record-only tries' mean target 1.0000 (onward 0.2500)" in line
+    assert "no record-only tries" in value.signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None, np.array([False]))
 
 
 def test_a_value_that_is_off_never_fits_and_scales_every_save_alike(monkeypatch):
