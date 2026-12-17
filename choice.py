@@ -19,7 +19,7 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0, bucket_share=0.0):
+    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0, bucket_share=0.0, outranked=0.0):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
         and the value's scale give way to optimistic_chance. give_up (--give-up, 0: off): a save's weight is divided by
         1 + its room group's dry streak (Crowds.dry) / give_up: a room that stays fruitless is softly given up until a
@@ -29,9 +29,11 @@ class Choice:
         to this power; at 1 every item set gets the same total. Attention was per save, so the few saves holding a new
         item were starved (Q4's ice beam holders got 0.6% of tries; bombs never reached Norfair in 2.7B frames).
         bucket_share (--bucket-share, 0: off): the same with the live saves of its room group (Crowds.room_group_crowd):
-        at 1 a room group is picked, then a save in it (what Go-Explore's cells and Antithesis's buckets do)."""
+        at 1 a room group is picked, then a save in it (what Go-Explore's cells and Antithesis's buckets do).
+        outranked (--outranked, 0: off): what a save's weight is multiplied by once a better-equipped save has stood in
+        its room (Crowds.outranked)."""
         self.archive, self.value, self.ucb, self.give_up, self.give_up_shuffled = archive, value, ucb, give_up, give_up_shuffled
-        self.kit_share, self.bucket_share = kit_share, bucket_share
+        self.kit_share, self.bucket_share, self.outranked = kit_share, bucket_share, outranked
         self.dealing, self.dealt_to = np.random.default_rng(0), []  # see dry
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -83,6 +85,8 @@ class Choice:
         for share, crowd in ((self.kit_share, archive.crowds.kit_crowd), (self.bucket_share, archive.crowds.room_group_crowd)):
             if share:
                 weights = weights * crowd(rows) ** -share
+        if self.outranked:
+            weights = np.where(archive.crowds.outranked(rows), self.outranked * weights, weights)
         return weights
 
     def dry(self, rows):
@@ -311,6 +315,10 @@ class Crowds(Watcher):
         self.room_group_of = Column()  # each save's room group number
         self.dry_at = Column()  # room group number -> tries started from its saves since one of them last found a new map spot
         self.room_group_saves = Column()  # room group number -> its live saves
+        self.room_numbers = {}  # room -> a small number
+        self.room_of_group = Column()  # room group number -> its room's number
+        self.items_of_group = Column()  # room group number -> how many item entries its saves hold
+        self.most_items_in = Column()  # room number -> the most item entries a save kept there held (see outranked)
         self.kit_numbers = {}  # item set -> a small number
         self.kit_of = Column()  # each save's kit number
         self.kit_saves = Column()  # kit number -> its live saves
@@ -340,11 +348,26 @@ class Crowds(Watcher):
 
     def room_group(self, place, items):
         """The number of the room group of a save at place holding items."""
+        room = self.room_numbers.setdefault(room_of(place), len(self.room_numbers))
+        if room == len(self.most_items_in):
+            self.most_items_in.append(0)
+        self.most_items_in[room] = max(self.most_items_in[room], len(items))
         number = self.room_group_numbers.setdefault((room_of(place), items), len(self.room_group_numbers))
         if number == len(self.dry_at):
-            for counts in (self.dry_at, self.room_group_saves):
-                counts.append(0)
+            for counts, first in ((self.dry_at, 0), (self.room_group_saves, 0), (self.room_of_group, room), (self.items_of_group, len(items))):
+                counts.append(first)
         return number
+
+    def relisted(self):
+        """The hoard list's item entries changed: only what live saves hold under them counts from here (holds)."""
+        self.most_items_in.view()[:] = 0
+
+    def outranked(self, rows):
+        """Whether a save holding more item entries than each of saves rows has stood in its room: any save kept there,
+        live or retired, since the item entries last changed. The count, not the set: sets differ in ways that say
+        nothing (the list has pickup-history flags)."""
+        groups = self.room_group_of.view()[np.asarray(rows, np.int64)]
+        return self.items_of_group.view()[groups] < self.most_items_in.view()[self.room_of_group.view()[groups]]
 
     def kit(self, items, i):
         """The number of the kit items, which save i holds."""

@@ -186,6 +186,7 @@ class Archive:
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
+            self.crowds.relisted()
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
