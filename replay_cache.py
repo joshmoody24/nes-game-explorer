@@ -1,9 +1,10 @@
 """
 A replay's fold part way (replay.Fold) kept in a file beside the facts, so the next replay of the run folds on from
-it instead of from nothing: every fork of a fork-bench snapshot replays the same run (Q2: 3.4M saves, ~8 min each),
-and so do offline checks and a chain's next resume. The facts stay the only truth: replay.py folds on from a file only
+it instead of from nothing: every fork of a fork-bench snapshot replays the same run (Q2: 3.4M saves, ~8 min each). The facts stay the only truth: replay.py folds on from a file only
 when the facts up to where it stopped are exactly the ones it folded, and the file is only ever from this code (a hash
 of every module); anything else folds from nothing and replaces it.
+Only a frozen run's fold is written (facts.frozen: a snapshot, ~1 GB for Q2), so once per run and code: a live run's
+facts grow every chunk, and its database may sit in /dev/shm, where the file would eat memory.
 """
 import copyreg
 import gc
@@ -13,6 +14,7 @@ import pickle
 import sys
 from pathlib import Path
 
+import facts
 from column import Column
 from states import Store
 
@@ -35,10 +37,13 @@ def load(connection, run):
 
 
 def save(connection, run, fold):
-    """Replaces the run's file whole: a reader sees the old one or the new one, never part."""
+    """Replaces a frozen run's file whole: a reader sees the old one or the new one, never part."""
     path = _path(connection, run)
-    if path is None:
+    if path is None or not facts.frozen(connection, run):
         return
+    for partial in path.parent.glob(f"{path.name}.*"):  # a save killed mid-write
+        if not Path("/proc", partial.suffix[1:]).exists():
+            partial.unlink(missing_ok=True)
     assert not fold.archive.states.waiting, "a fold's states are all in the facts"
     partial = path.with_name(f"{path.name}.{os.getpid()}")
     with open(partial, "wb") as file, _no_gc():

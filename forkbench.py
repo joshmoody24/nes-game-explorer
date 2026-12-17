@@ -45,7 +45,7 @@ def snapshot(name, source, flags):
     """A frozen copy of a run's facts as they are now (the run may go on), as a run of its own: bench/<name>."""
     connection = facts.connect()
     source_run = facts.run_named(connection, source)
-    run = facts.new_run(connection, f"fork-bench snapshot {name}: run {source} ({source_run}) as it was", name=f"bench/{name}",
+    run = facts.new_run(connection, f"fork-bench snapshot {name}: run {source} ({source_run}) as it was", name=f"{facts.SNAPSHOT}{name}",
                         start_kind="run", start_detail=f"a copy of run {source_run}", parent_run=source_run)
     facts.copy_run(connection, source_run, run)
     rooms = grading.rooms(connection, run, live_only=True)
@@ -87,7 +87,7 @@ def fork_run(connection, name, bench, arm, options, seed, experiment):
     """The fork's runs row: what it starts from, and the race it is part of."""
     kind = "rung" if "start_state" in bench else "snapshot"
     found = bench.get("run") or bench.get("source_run") or connection.execute(
-        "SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"bench/{name}", bench["source"].split("/")[0])).fetchone()[0]
+        "SELECT max(id) FROM runs WHERE name IN (?, ?)", (f"{facts.SNAPSHOT}{name}", bench["source"].split("/")[0])).fetchone()[0]
     start = ("state file", bench["start_state"]) if "start_state" in bench else ("run", f"bench/{name} (snapshot of {bench['source']})")
     return facts.new_arm(connection, f"bench fork: {' '.join(options) or 'no extra options'} from {kind} {name}, seed {seed}",
                          f"fork/{name}/{arm}-s{seed}", found, [*bench.get("flags", "").split(), *options],

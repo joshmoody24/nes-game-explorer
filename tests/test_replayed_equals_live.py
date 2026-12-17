@@ -209,6 +209,7 @@ def begun(script, database, monkeypatch, ucb):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = set(ITEM_BYTES)
+    monkeypatch.setattr(facts, "frozen", lambda *_: True)  # a fold's file, as a snapshot's replay keeps
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))

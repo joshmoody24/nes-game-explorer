@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import facts
+import replay_cache
 import states
 from journal import Journal
 from replay import Diverged, replayed
@@ -78,4 +79,22 @@ def test_facts_from_before_replays_fail_loudly(tmp_path):
         connection.execute("UPDATE hoardings SET chunk = NULL")
     with pytest.raises(SystemExit):
         replayed(connection, run)
+    states.use(None)
+
+
+def test_only_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced(tmp_path, monkeypatch):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    path = replay_cache._path(connection, run)
+    replayed(connection, run)
+    assert not path.exists()  # a live run's facts still grow
+    facts.update_run(connection, run, name=f"{facts.SNAPSHOT}test")
+    replayed(connection, run)
+    written = path.stat().st_ino
+    replayed(connection, run)
+    assert path.stat().st_ino == written  # nothing new: not rewritten
+    killed_mid_write = path.with_name(f"{path.name}.99999999")
+    killed_mid_write.write_bytes(b"")
+    monkeypatch.setattr(replay_cache, "_code", lambda: "other code")
+    replayed(connection, run)
+    assert path.stat().st_ino != written and sorted(tmp_path.glob(f"{path.name}*")) == [path]
     states.use(None)

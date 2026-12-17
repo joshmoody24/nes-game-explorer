@@ -173,6 +173,16 @@ def new_arm(connection, purpose, name, parent_run, flags, **fields):
     return new_run(connection, purpose, name=name, parent_run=parent_run, settings={"flags": list(flags)}, **{"start_kind": "run", **fields})
 
 
+SNAPSHOT = "bench/"  # a fork-bench snapshot's name starts with this (forkbench.snapshot)
+
+
+def frozen(connection, run):
+    """Whether run's facts can never grow: a fork-bench snapshot. A chain's run can always go on (its ended_at is set
+    after every chunk)."""
+    name = connection.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()
+    return bool(name and name[0] and name[0].startswith(SNAPSHOT))
+
+
 def run_row(connection, run):
     cursor = connection.execute("SELECT * FROM runs WHERE id = ?", (run,))
     found = cursor.fetchone()
