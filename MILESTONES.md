@@ -124,7 +124,7 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
   from 462M frames; past R4's Bombs-edge wall (5,24)/(5,25) at ~610M; elevator to area 2 at ~660M; 168 map cells and a
   2nd item by 747M. V2, the same run without supply rules, still at 118 cells at 754M. n = 1 per arm.
 
-- **Dec 16 ~09:50: the explorer kills Kraid on the bench (the learned value's part untested)** (start one room east of his,
+- **Dec 16 ~09:50: the explorer kills Kraid on the bench (the learned value has no measurable part: Dec 17 placebo 2/6 vs 2/6)** (start one room east of his,
   through his door, no missiles, no hand steps; whether the value itself mattered is untested: ~3 fits in 4.2M frames, no
   shuffled-value placebo yet): current code + --quiet-records, seed 2, 206 s / 4.2M frames. Seed 1 reached HP 26 in 15
   min. Started one room east of his, (2,29,10). Hands-off from power-on not yet (S2 sat at his door with thin attention); Q1/Q2 test it with quiet records.

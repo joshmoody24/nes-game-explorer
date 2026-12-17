@@ -7912,3 +7912,17 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   predicting later return (13/14 cutoffs). Limits: one run, overlapping cutoffs, 1-2 pivot saves per cutoff; the test
   shows what each target converges to, not how fast live credit travels. Not adopted; the "200 fits" worry is
   untested. Parked (ACK).
+- **Kraid placebo bench: the value makes no difference inside the fight (Dec 17 ~08:20; thinkpad, e845a86, bench save
+  with ~300 energy and no missiles, 15 min, seeds 61-66).** Real value 2 kills in 6 (seeds 64, 66); --value-shuffled
+  2 in 6 (62, 64). With yesterday's benches: ~1 in 3 either way. The fight's outcome is luck plus energy at this
+  horizon; closes the audit item asked twice. MILESTONES wording ("the learned value's part untested") can now read
+  "no measurable part".
+- **Step 2 built on branch value-fix (d7bccf3; 192 tests, refcheck unchanged).** --rarity-scorecard (value target
+  counts each new record place at log(rooms with records / rooms where its byte sets records); with --find-weights it
+  replaces the record kind's weight; tallies are archive watchers, rebuilt by the same offer path on replay),
+  --value-off (scale 1, never fits), fit line shows record-only tries' mean target, checks/door_effort.py. Smoke fork
+  from Q2's door snapshot: resumed in 17 s from the replay file (archive 707bbad314048be8 as before), fit 2 on 10,000
+  tries: 1,052 record-only tries' mean target 1.70, onward share 33%.
+- **Value race started (thinkpad, d7bccf3, Q2 door snapshot, 40M-frame forks, seeds 21-23, 3 at a time).** Arms:
+  bundle (--rarity-scorecard --value-narrow --value-full), bundle minus each, bundle + --value-shuffled, --value-off,
+  today's recipe, bundle + --log-thin. Score: checks/door_effort.py.
