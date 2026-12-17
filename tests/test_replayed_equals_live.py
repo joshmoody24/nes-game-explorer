@@ -7,7 +7,9 @@ kills mid-chunk and restarts, under a budget of states small enough to prune, wi
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
+import contextlib
 import dataclasses
+import itertools
 import shutil
 from collections import Counter
 from types import SimpleNamespace
@@ -74,19 +76,31 @@ class Unfolded(Exception):
     pass
 
 
-def unfoldable(connection, run):
+def unfoldable(*_, **__):
     raise Unfolded
 
 
-def assert_replays(live, connection):
-    """live is the archive its facts fold to, whatever file an earlier step left (replay_cache.py), and the one the file
-    that fold left loads; other code folds afresh."""
-    assert_same_archive(live, replayed(connection, 1))
+def assert_replayed(live, connection):
+    replayed_archive = replayed(connection, 1)
+    assert_same_archive(live, replayed_archive)
+    assert go_explore.fingerprint(replayed_archive) == go_explore.fingerprint(live)
+
+
+def assert_replays(live, connection, rng):
+    """live is the archive its facts fold to (replay_cache.py): on from the file an earlier step left; from nothing; from
+    the file that fold left; and on from a fold cut off at a random event, mid-try or not. Other code folds from nothing."""
+    assert_replayed(live, connection)
+    replay_cache._path(connection, 1).unlink()
+    assert_replayed(live, connection)
+    events = sum(1 for _ in replay._events(connection, 1, replay.BEFORE_ALL))
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(replay, "_folded", unfoldable)
-        loaded = replayed(connection, 1)
-        assert_same_archive(live, loaded)
-        assert go_explore.fingerprint(loaded) == go_explore.fingerprint(live)
+        patch.setattr(replay, "_events", lambda *args, folded=replay._events, cut=int(rng.integers(1, events + 1)): itertools.islice(folded(*args), cut))
+        with contextlib.suppress(replay.Diverged):  # the states the facts hold are the whole run's
+            replayed(connection, 1)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(replay, "Archive", unfoldable)  # a fold from nothing
+        assert_replayed(live, connection)
+        assert_replayed(live, connection)
         patch.setattr(replay_cache, "_code", lambda: "other code")
         with pytest.raises(Unfolded):
             replayed(connection, 1)
@@ -226,7 +240,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
-        assert_replays(explorer.archive, connection)
+        assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
         for _ in range(STEPS):
             steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
             if steps[-1] == "restart":
@@ -241,7 +255,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 except Killed:
                     explorer = None
             if explorer:
-                assert_replays(explorer.archive, connection)
+                assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
         COVERED.update({"ucb": seed % 2, "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:

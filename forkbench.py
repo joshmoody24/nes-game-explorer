@@ -34,6 +34,7 @@ import numpy as np
 
 import facts
 import grading
+import replay
 
 RUNS = Path("runs")
 LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (an NES metatile)
@@ -165,6 +166,10 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames, "
               f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}", flush=True)
 
+    for snapshot_name in names:  # once, so every fork, the first wave too, folds on from the file (replay_cache.py)
+        bench = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
+        if "start_state" not in bench:  # a rung starts from a state, not a run (fork)
+            replay.replayed(facts.connect(), bench["run"])
     with ThreadPoolExecutor(parallel) as pool:
         list(pool.map(one, tasks))
     totals = {arm: (sum(got for _, got in rs), sum(took for took, _ in rs)) for arm, rs in results.items()}
