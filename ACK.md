@@ -310,3 +310,8 @@ move to the bottom with the date.
 - **Dec 17 10:50 MST: Q4 (old recipe, hands-off, in Kraid's room since 2.0B) stopped by hand at ~3.4B frames.** Its
   saves in his room hold at most 27 energy and never got Kraid below 86 HP; the slot went to the --stronger-finds
   race. Its facts are kept at unit:/dev/shm/pw1/Q4.sqlite and ~/forkq4/bench.sqlite.
+- **Dec 17 ~11:15 MST: direction change (Josh): capability first.** Collect items and tanks (true items and resource
+  upgrades) before grinding Kraid. Stopped as not serving it: the fight race from Q4's Kraid-room snapshot (7 of 12
+  forks done, 0 kills in any arm) and NV2 (laptop, slow seed, 117 rooms at chunk 15). Kept: NV1 (unit, fixed value
+  from power-on) as the same-code control for the item reward, though it missed its "bombs by 1.2B" rule (it has Long
+  Beam, not bombs); the --stronger-finds race (half done) to its end. Parked: more Kraid-arrival work.

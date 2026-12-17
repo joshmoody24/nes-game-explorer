@@ -8023,3 +8023,10 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   mark (1.83x) and "the health does not reach the frontier"; its promoted saves were 96% "arrived less damaged". This
   version pays the value instead of resetting tries; +1 energy counts, so swamping is a risk the health line will show.
 - **Q4b stopped by hand (10:50 MST)** to free the unit: ~3.4B frames, stuck in Kraid's room nearly dead (above).
+- **Capability held by the hands-off runs (Dec 17 ~11:00 MST; acquisitions table, labels).** Q4 (3.43B frames): Morph
+  0M, tank 59M, missiles 5/10 at 55/76M, Bombs 732M, 2nd tank 1,066M, missiles 15 at 1,073M, Ice Beam 1,358M, missiles
+  20 at 1,471M; map cells Brinstar 107, Norfair 29, Kraid's Lair 100; last 200K tries: Lair 46%, Brinstar 44%, Norfair
+  11%. Q3 (2.37B): Long Beam 407M, Bombs 1,085M, 2nd tank 1,918M, missiles 15 at 2,108M; Norfair 41 cells. NV1 (fixed
+  value, 1.19B): Long Beam at 1,176M, 1 tank, missiles 10; Brinstar 92, Norfair 29; no bombs. 2-3 items and 1-2 of 8
+  tanks after billions of frames, Norfair barely entered: the runs grind Kraid's Lair instead of collecting capability.
+  Direction change in ACK; hypotheses and tests follow.
