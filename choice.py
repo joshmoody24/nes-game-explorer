@@ -19,7 +19,7 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0):
+    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0, bucket_share=0.0):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
         and the value's scale give way to optimistic_chance. give_up (--give-up, 0: off): a save's weight is divided by
         1 + its room group's dry streak (Crowds.dry) / give_up: a room that stays fruitless is softly given up until a
@@ -27,9 +27,11 @@ class Choice:
         1-3% of the spots). give_up_shuffled: a placebo; each group gets another's streak (dry).
         kit_share (--kit-share, 0: off): a save's weight is divided by the live saves holding its item set (Crowds.kit_saves)
         to this power; at 1 every item set gets the same total. Attention was per save, so the few saves holding a new
-        item were starved (Q4's ice beam holders got 0.6% of tries; bombs never reached Norfair in 2.7B frames)."""
+        item were starved (Q4's ice beam holders got 0.6% of tries; bombs never reached Norfair in 2.7B frames).
+        bucket_share (--bucket-share, 0: off): the same with the live saves of its room group (Crowds.room_group_crowd):
+        at 1 a room group is picked, then a save in it (what Go-Explore's cells and Antithesis's buckets do)."""
         self.archive, self.value, self.ucb, self.give_up, self.give_up_shuffled = archive, value, ucb, give_up, give_up_shuffled
-        self.kit_share = kit_share
+        self.kit_share, self.bucket_share = kit_share, bucket_share
         self.dealing, self.dealt_to = np.random.default_rng(0), []  # see dry
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -78,8 +80,9 @@ class Choice:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
         if self.give_up:
             weights = weights / (1 + self.dry(rows) / self.give_up)
-        if self.kit_share:
-            weights = weights * archive.crowds.kit_crowd(rows) ** -self.kit_share
+        for share, crowd in ((self.kit_share, archive.crowds.kit_crowd), (self.bucket_share, archive.crowds.room_group_crowd)):
+            if share:
+                weights = weights * crowd(rows) ** -share
         return weights
 
     def dry(self, rows):
@@ -293,8 +296,8 @@ def choice_group(place):
 class Crowds(Watcher):
     """Each choice group's live saves (they share its weight), and the tries started there and how many found something,
     counted once per try (context reads them). And each room group's dry streak: a room group is the saves in one room
-    holding one item set, so a new item makes a room a new group, not yet dry. And each kit's live saves: a kit is an item
-    set (hoard.items_held) under the hoard list in force."""
+    holding one item set, so a new item makes a room a new group, not yet dry; and its live saves. And each kit's live
+    saves: a kit is an item set (hoard.items_held). Item sets are under the hoard list in force (holds)."""
 
     def __init__(self):
         self.group_numbers = {}  # place -> a small number
@@ -307,6 +310,7 @@ class Crowds(Watcher):
         self.room_group_numbers = {}  # (room, item set) -> a small number
         self.room_group_of = Column()  # each save's room group number
         self.dry_at = Column()  # room group number -> tries started from its saves since one of them last found a new map spot
+        self.room_group_saves = Column()  # room group number -> its live saves
         self.kit_numbers = {}  # item set -> a small number
         self.kit_of = Column()  # each save's kit number
         self.kit_saves = Column()  # kit number -> its live saves
@@ -320,10 +324,8 @@ class Crowds(Watcher):
             for counts in (self.saves_at, self.tried_at, self.found_at):
                 counts.append(0)
         self.saves_at[number] += 1
-        room_group = self.room_group_numbers.setdefault((room_of(save.place), save.items), len(self.room_group_numbers))
-        self.room_group_of.append(room_group)
-        if room_group == len(self.dry_at):
-            self.dry_at.append(0)
+        self.room_group_of.append(self.room_group(save.place, save.items))
+        self.room_group_saves[self.room_group_of[save.index]] += 1
         # A new map spot (a new room and an acquisition are each one too), not a record: records come every few tries
         # in a dry room. Read off the save, so a replay resets where the run did.
         if save.new and save.parent >= 0 and not is_record(save.place):
@@ -334,6 +336,15 @@ class Crowds(Watcher):
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
         self.kit_saves[self.kit_of[i]] -= 1
+        self.room_group_saves[self.room_group_of[i]] -= 1
+
+    def room_group(self, place, items):
+        """The number of the room group of a save at place holding items."""
+        number = self.room_group_numbers.setdefault((room_of(place), items), len(self.room_group_numbers))
+        if number == len(self.dry_at):
+            for counts in (self.dry_at, self.room_group_saves):
+                counts.append(0)
+        return number
 
     def kit(self, items, i):
         """The number of the kit items, which save i holds."""
@@ -343,15 +354,22 @@ class Crowds(Watcher):
             self.kit_first.append(i)
         return number
 
-    def holds(self, i, items):
-        """Live save i holds items under a relearned hoard list."""
+    def holds(self, i, place, items):
+        """Live save i, at place, holds items under a relearned hoard list: its kit and room group are those."""
         self.kit_saves[self.kit_of[i]] -= 1
         self.kit_of[i] = self.kit(items, i)
         self.kit_saves[self.kit_of[i]] += 1
+        self.room_group_saves[self.room_group_of[i]] -= 1
+        self.room_group_of[i] = self.room_group(place, items)
+        self.room_group_saves[self.room_group_of[i]] += 1
 
     def kit_crowd(self, rows):
         """How many live saves hold each of live saves rows' kit."""
         return self.kit_saves.view()[self.kit_of.view()[np.asarray(rows, np.int64)]].astype(float)
+
+    def room_group_crowd(self, rows):
+        """How many live saves each of live saves rows' room group has."""
+        return self.room_group_saves.view()[self.room_group_of.view()[np.asarray(rows, np.int64)]].astype(float)
 
     def dry(self, rows):
         """Each of saves rows' room group's dry streak."""

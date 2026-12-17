@@ -1,4 +1,4 @@
-"""--kit-share: tries are shared across item sets before saves (choice.Crowds.kit_crowd)."""
+"""--kit-share and --bucket-share: tries are shared across item sets, or room groups, before saves (choice.Crowds)."""
 import numpy as np
 import pytest
 
@@ -62,3 +62,24 @@ def test_the_flag_is_off_by_default_and_goes_with_the_others_and_a_chunk_reports
     a.offer(("scroll", 0, 1, 0, 17), b"", (1, 1, 0))
     a.offer(("scroll", 1, 1, 16, 17), b"", (0, 1, 0))
     assert go_explore.leading_kits(a.crowds) == (2, 3)
+
+
+def test_bucket_share_splits_tries_across_room_groups_the_same_way():
+    a = Archive(states=Store(None))
+    a.hoard_list = LIST
+    for k in range(MANY + FEW):  # one room: 1,000 saves holding nothing, 10 holding an item
+        a.offer(("scroll", 1, 1, k, 17), b"", (int(k >= MANY), 0, 0))
+    a.offer(("scroll", 2, 1, 0, 17), b"", (0, 0, 0))  # the same kit in another room: a room group of its own
+    weights = lambda **options: Choice(a, **options).weights(np.arange(len(a.places)))
+    plain, even, half = weights(), weights(bucket_share=1.0), weights(bucket_share=0.5)
+    assert (weights(bucket_share=0.0) == plain).all()
+    assert even[:MANY].sum() == pytest.approx(even[MANY:-1].sum()) == pytest.approx(even[-1])
+    assert half[:MANY].sum() == pytest.approx(10 * half[MANY:-1].sum())
+    assert a.crowds.room_group_crowd([0, MANY, MANY + FEW]).tolist() == [MANY, FEW, 1]
+    a.retire(MANY)
+    live = np.flatnonzero(a.active.view())
+    a.rehoard("4216&2,4217", np.zeros((len(live), 0)))  # the item leaves the list: its holders join the room's others
+    assert a.crowds.room_group_crowd([0, MANY + 1, MANY + FEW]).tolist() == [MANY + FEW - 1, MANY + FEW - 1, 1]
+    both = Choice(a, bucket_share=1.0, kit_share=1.0, give_up=1000.0).weights(live)
+    assert both[:-1].sum() == pytest.approx(both[-1]) == pytest.approx(1 / (MANY + FEW))
+    assert go_explore.policy_of(go_explore.parse_arguments(["name", "--bucket-share", "1", "--kit-share", "0.5", "--value-off"])[0]).bucket_share == 1

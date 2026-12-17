@@ -189,5 +189,5 @@ class Archive:
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
-                self.crowds.holds(i, items)
+                self.crowds.holds(i, self.places[i], items)
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()

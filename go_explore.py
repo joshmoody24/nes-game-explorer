@@ -308,6 +308,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--give-up-shuffled", action="store_true", help="placebo for --give-up: each room group gets another's dry streak, dealt in a fixed random order (choice.Choice.dry)")
     parser.add_argument("--kit-context", action="store_true", help="temporary: the learned value reads two more context columns about the save's item set: its age (saves made since a save first held it) and its live saves (choice.context); targets and choice weights are otherwise as before")
     parser.add_argument("--kit-share", type=float, default=0.0, metavar="P", help="temporary: a save's choice weight is divided by the live saves holding its item set, to the power P (choice.Crowds.kit_crowd): 1 gives every item set the same total, 0.5 a square-root split; 0: off")
+    parser.add_argument("--bucket-share", type=float, default=0.0, metavar="P", help="temporary: like --kit-share with the live saves of the save's room group (room, item set) (choice.Crowds.room_group_crowd): at 1 a room group is picked, then a save in it; 0: off")
     parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
@@ -588,6 +589,7 @@ class Policy:
     kit_share: float
     steep_finds: bool
     kit_context: bool
+    bucket_share: float
 
     def __post_init__(self):
         if self.steep_finds and not self.find_weights:
@@ -652,7 +654,7 @@ def explore_chunk(explorer, args, run_dir):
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled,
-                    kit_share=policy.kit_share)
+                    kit_share=policy.kit_share, bucket_share=policy.bucket_share)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -815,6 +817,7 @@ def explore_chunk(explorer, args, run_dir):
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["learned value"] = learned_value.summary()
     final[f"share of tries from room groups {LONG_DRY}+ tries dry"] = round(picks["long dry"] / max(picks["all"], 1), 3)
+    final["live room groups"] = int(np.count_nonzero(archive.crowds.room_group_saves.view()))
     final["share of tries from the item set holding most, and from the newest"] = [
         round(picks_of_kit[kit] / max(picks["all"], 1), 3) for kit in leading_kits(archive.crowds)]
     if not args.fork:  # a fork writes no labels
