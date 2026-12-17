@@ -279,6 +279,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
+    parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
@@ -547,10 +548,12 @@ class Policy:
     value_full: bool
     record_budget: bool
     log_thin: bool
+    rarity_scorecard: bool
 
     def __post_init__(self):
-        if self.find_weights and self.ucb:
-            raise SystemExit("--find-weights has no effect under --ucb: its value predicts a chance, not weighted finds")
+        for name in ("find_weights", "rarity_scorecard"):
+            if getattr(self, name) and self.ucb:
+                raise SystemExit(f"--{name.replace('_', '-')} has no effect under --ucb: its value predicts a chance, not weighted finds")
 
 
 def policy_of(args):
@@ -717,7 +720,7 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
-                                        record_budget=policy.record_budget)
+                                        record_budget=policy.record_budget, rarity=policy.rarity_scorecard)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices))
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)

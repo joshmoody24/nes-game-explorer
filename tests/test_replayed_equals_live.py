@@ -31,7 +31,7 @@ from replay import replayed
 from routes import ROOT
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
-SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTE = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), 300
+SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 COVERED = Counter()  # what the seeds' sequences went through, summed: test_the_seeds_cover_what_broke_resumes
@@ -166,7 +166,7 @@ class Script:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
-            place = (("record", ("room", int(x) // 4, 0), RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
+            place = (("record", ("room", int(x) // 4, 0), RECORD_BYTES[int(x) < 2], int(rng.integers(0, 6))) if rng.random() < 0.15 else
                      ("scroll", int(x) // 4, 0, int(x), int(y)))
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
@@ -257,7 +257,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                     explorer = None
             if explorer:
                 assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
-        COVERED.update({"ucb": seed % 2, "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+        records = replayed(connection, 1).records
+        COVERED.update({"ucb": seed % 2, "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
@@ -268,6 +269,6 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 
 
 def test_the_seeds_cover_what_broke_resumes():
-    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind and ran
-    --ucb (run after them)."""
-    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries")), COVERED
+    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind, ran
+    --ucb and had a record byte set records in only some record rooms (run after them)."""
+    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks")), COVERED

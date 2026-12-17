@@ -201,14 +201,16 @@ class FindRates:
         return worth
 
 
-def credited(archive, start, new_places, kept, *, weighted, record_budget=False):
+def credited(archive, start, new_places, kept, *, weighted, record_budget=False, rarity=False):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
     value counts, whether it found something). Found something is credited to the save holding start's tries.
-    weighted (--find-weights): finds are weighed by their kind's surprise (FindRates)."""
+    weighted (--find-weights): finds are weighed by their kind's surprise (FindRates). Records with a worth of their own
+    (rarity: --rarity-scorecard, else --record-budget) add it instead of counting as a kind."""
     spots, records = archive.records.counted(new_places)
-    credited_records = archive.records.budget(new_places) if record_budget else records
-    finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, new_places, kept), "record": 0 if record_budget else records})
-             + (credited_records if record_budget else 0) if weighted else spots + credited_records)
+    own_worth = archive.records.rarity(new_places) if rarity else archive.records.budget(new_places) if record_budget else None
+    counted_records = records if own_worth is None else 0
+    finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, new_places, kept), "record": counted_records})
+             if weighted else spots + counted_records) + (own_worth or 0)
     found = found_something(archive, spots + records, kept)
     credit(archive, start, found)
     return finds, found

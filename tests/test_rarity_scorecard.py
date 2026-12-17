@@ -1,0 +1,89 @@
+"""--rarity-scorecard: the value's target counts every new record by how rare its byte's records are across rooms
+(Records.rarity), so a try that finds only records of measures not yet moving is worth something."""
+import math
+
+import numpy as np
+
+import value
+from archive import Archive
+from choice import credited
+from states import Store
+from value import Value
+
+COMMON, RARE = 50, 60
+ROOMS = [("room", k, 0) for k in range(10)]
+SPOT = ("scroll", 1, 1, 17, 17)
+
+
+def archive():
+    """Ten rooms with records: COMMON sets one in nine of them, RARE in one. No measure is clearly moving."""
+    a = Archive(states=Store(None))
+    a.hoard_list = "4217"
+    for room in ROOMS[:9]:
+        a.offer(("record", room, COMMON, 1), b"", (0,))
+    a.offer(("record", ROOMS[9], RARE, 1), b"", (0,))
+    return a
+
+
+def test_a_record_of_a_byte_seen_in_few_rooms_outweighs_one_seen_in_most():
+    records = archive().records
+    rare, common = (records.rarity([("record", room, byte, 1)]) for room, byte in ((ROOMS[9], RARE), (ROOMS[0], COMMON)))
+    assert (rare, common) == (math.log(10 / 1), math.log(10 / 9))
+    assert records.rarity([SPOT]) == 0
+
+
+def test_a_try_finding_only_records_of_measures_not_moving_is_worth_something_only_under_the_flag():
+    a = archive()
+    new = ("record", ROOMS[9], RARE, 2)
+    a.offer(new, b"", (0,))
+    kept = [len(a.places) - 1]
+    assert a.records.counted([new]) == (0, 0)
+    assert credited(a, -1, [new], kept, weighted=False)[0] == 0
+    assert credited(a, -1, [new], kept, weighted=False, rarity=True)[0] == math.log(10)
+
+
+def test_map_spots_count_as_before_and_find_weights_weigh_only_spots_and_rooms():
+    a = archive()
+    new = ("record", ROOMS[9], RARE, 2)
+    for place in (new, SPOT):
+        a.offer(place, b"", (0,))
+    kept = [len(a.places) - 2, len(a.places) - 1]
+    assert credited(a, -1, [new, SPOT], kept, weighted=False, rarity=True)[0] == 1 + math.log(10)
+    spot_alone = Archive(states=Store(None))
+    spot_alone.hoard_list = a.hoard_list
+    spot_alone.offer(SPOT, b"", (0,))
+    weighed_spot = credited(spot_alone, -1, [SPOT], [0], weighted=True)[0]
+    assert credited(a, -1, [new, SPOT], kept, weighted=True, rarity=True)[0] == weighed_spot + math.log(10)
+    assert a.find_rates.found["record"] == 0
+
+
+def fitted(monkeypatch, rarity):
+    """A value fit by the real code on tries from two saves: one's tries each find the first record of a byte that
+    records in one room (none ever moving), the other's nothing."""
+    monkeypatch.setattr(value, "FIT_EVERY", 400)
+    monkeypatch.setattr(value, "PARAMS", value.PARAMS | {"nthread": 1})
+    a = archive()
+    lines = []
+    v = Value(chance=False, log=lines.append)
+    for row in range(2):
+        v.remember(row, np.array([row, 7], np.uint8))
+    for k in range(400):
+        new = [("record", ROOMS[9], 1000 + k, 1)] if k % 2 else []
+        for place in new:
+            a.offer(place, b"", (0,))
+        finds, _ = credited(a, -1, new, [len(a.places) - 1] if new else [], weighted=False, rarity=rarity)
+        v.tried(k % 2, finds, [])
+    if v.fitting is not None:
+        v.fitting.join()
+    return v, lines
+
+
+def test_the_value_ranks_a_save_whose_tries_find_rare_records_higher_under_the_flag(monkeypatch):
+    v, lines = fitted(monkeypatch, rarity=True)
+    nothing, records = v.scale([0, 1])
+    assert records > 2 * nothing
+
+
+def test_without_the_flag_those_records_teach_the_value_nothing(monkeypatch):
+    v, _ = fitted(monkeypatch, rarity=False)
+    assert v.model is None and "fit skipped" in v.last_fit

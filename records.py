@@ -1,4 +1,5 @@
 """Records: saves at a new value of a measure (places.py), the stepping stones at the edge of its progress."""
+import math
 from collections import Counter
 
 import game
@@ -38,6 +39,8 @@ class Records(Watcher):
         self.records_of_measure = {}  # measure -> (save, value) of its records the run keeps, oldest first
         self.extent = {}  # measure -> (lowest, highest) record value reached
         self.gain_of = {}  # record place -> how much of its measure's range it newly covered, when first kept
+        self.record_rooms = set()  # rooms with a measure
+        self.rooms_of_byte = Counter()  # byte -> rooms where it is a measure
 
     def kept(self, save):
         self.measure_of.append(self.count(save.place) if is_record(save.place) else -1)
@@ -49,6 +52,9 @@ class Records(Watcher):
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids))
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
+            room, byte = measure(place)
+            self.record_rooms.add(room)
+            self.rooms_of_byte[byte] += 1
         if self.record_rows[place] == 0:
             self.records_per_measure[number] += 1
             v = value(place)
@@ -90,6 +96,13 @@ class Records(Watcher):
         """What records among places just found earn under --record-budget: the share of a byte's range (256) they newly
         covered in their measure, so each measure is worth at most one map place."""
         return sum(self.gain_of.get(p, 0) for p in places if is_record(p)) / 256
+
+    def rarity(self, places):
+        """What records among places just found earn under --rarity-scorecard: each the log of how many of the rooms with
+        records its byte sets records in, so a byte that records everywhere (a clock) earns nothing and one that records
+        in a single room (a boss's health) earns most. Every record counts, moving or not: tries from Kraid's door found
+        only first records of bytes new there, and the moving count paid them 0 (value refit, Dec 17)."""
+        return sum(math.log(len(self.record_rooms) / self.rooms_of_byte[measure(p)[1]]) for p in places if is_record(p))
 
     def counted(self, places):
         """(new map places, records of a clearly moving measure) among places just found."""
