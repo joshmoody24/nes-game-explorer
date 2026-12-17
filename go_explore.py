@@ -123,6 +123,12 @@ def trim(archive, budget):
             archive.prune(i)
 
 
+def leading_kits(crowds):
+    """(the kit holding the most items, the newest kit) among those live saves hold, by kit number: reported only."""
+    live = [(len(items), number) for items, number in crowds.kit_numbers.items() if crowds.kit_saves[number]]
+    return max(live)[1], max(number for _, number in live)
+
+
 LONG_DRY = 1000  # tries: reported only (the chunk's last line)
 
 
@@ -299,6 +305,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
     parser.add_argument("--give-up", type=float, default=0.0, metavar="C", help="temporary: a save's choice weight is divided by 1 + dry / C, dry the tries from its room group (room, item set) since one last found a new map spot (choice.Crowds.dry); 0: off")
     parser.add_argument("--give-up-shuffled", action="store_true", help="placebo for --give-up: each room group gets another's dry streak, dealt in a fixed random order (choice.Choice.dry)")
+    parser.add_argument("--kit-share", type=float, default=0.0, metavar="P", help="temporary: a save's choice weight is divided by the live saves holding its item set, to the power P (choice.Crowds.kit_crowd): 1 gives every item set the same total, 0.5 a square-root split; 0: off")
     parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
@@ -576,6 +583,7 @@ class Policy:
     give_up: float
     give_up_shuffled: bool
     dry_context: bool
+    kit_share: float
 
     def __post_init__(self):
         if self.give_up_shuffled and not self.give_up:
@@ -637,7 +645,8 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled)
+    choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled,
+                    kit_share=policy.kit_share)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -665,11 +674,13 @@ def explore_chunk(explorer, args, run_dir):
     start_paths = [deque() for _ in range(explorers.count)]
 
     picks = {"all": 0, "long dry": 0}
+    picks_of_kit = Counter()
 
     def assign(worker_index):
         index = choice.pick(rng)
         picks["all"] += 1
         picks["long dry"] += archive.crowds.dry([index])[0] > LONG_DRY  # this pick counted: over it, the group was at it before
+        picks_of_kit[archive.crowds.kit_of[index]] += 1
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
@@ -797,6 +808,8 @@ def explore_chunk(explorer, args, run_dir):
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["learned value"] = learned_value.summary()
     final[f"share of tries from room groups {LONG_DRY}+ tries dry"] = round(picks["long dry"] / max(picks["all"], 1), 3)
+    final["share of tries from the item set holding most, and from the newest"] = [
+        round(picks_of_kit[kit] / max(picks["all"], 1), 3) for kit in leading_kits(archive.crowds)]
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     with open(run_dir / "metrics.jsonl", "a") as metrics:

@@ -183,7 +183,10 @@ class Archive:
             values = iter(values)
             self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
-        self.hoard_list = hoard_list
-        for i in live:  # an entry that joins the list is no acquisition: saves held it already
-            self.history.holds_most(hoard.items_held(self.holdings[i], hoard_list))
+        old_list, self.hoard_list = self.hoard_list, hoard_list
+        if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
+            for i in live:
+                items = hoard.items_held(self.holdings[i], hoard_list)
+                self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
+                self.crowds.holds(i, items)
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()
