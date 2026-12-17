@@ -7823,3 +7823,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   as a top input (17 of 26 fits); group-tries context as the top input; armed door saves below unarmed (10th vs 21st)
   though the monotone prior forbids missiles alone doing that. Design question: bytes taking a new value right after
   reaching a new area look like a "new area" signal, and the moving-measure filter throws exactly that away.
+- **Q3 vs Q4 autopsy (Dec 17 ~02:30; read-only SQL; reports/q3-vs-q4.md).** Q3 (129 rooms, none in area 2, last new
+  room at 1,321M) sits on Kraid's Lair entrance: the drop from (0,14,6) to (0,15,6). Every one of Q4's 7,521 saves in
+  (15,6) holds bombs; before bombs both runs tried (14,6) 11-14K times and never went down (bombs look required). Q4
+  dropped through after 182 tries from bomb-holding saves in (14,6) (31M frames after bombs got there); Q3 has 1,535
+  bomb-holding saves there (222 live, same spots) and 1,522 tries from them (~0.2% of its tries), zero drops. Q3 got
+  bombs 353M frames later (1,085M vs 732M); it also holds long beam, Q4 later got ice beam. Most likely luck: at ~1 in
+  1,000 per try, Q4 had ~17% to succeed in 182 and Q3 ~22% to miss in 1,522; a hidden state difference isn't ruled
+  out (Q4 took a hit, energy 22 -> 6, on its last step there). Pattern with the Kraid door (0.3% per armed try): both
+  walls are a rare action sequence at a known spot. Ideas (agent): optimism by how many *different* ways a (place,
+  item set) was tried rather than raw tries; after a new item, favour button patterns that newly react; a
+  luck-vs-state test replaying Q4's input tail from Q3's saves.
