@@ -7763,3 +7763,10 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   room (~300 energy, missiles zeroed, 15 min): 5 kills in 16 runs (~30%), and keep.beats already keeps the healthiest
   save at each Kraid HP. The blocker for a hands-off kill is reaching the room and giving it enough tries; more tanks
   (option 1) raises the odds per attempt.
+- **Q2's value ranks Kraid's door saves near the bottom, though they pay 4x (Dec 16 ~23:30).** Q2's own last value
+  model (code ca7e2c6) on its 260K live saves: door-cell saves (2,29,9; grading only) rank at the 10th percentile
+  (armed) and 21st (unarmed). Yet Q2's 270 tries from door saves made 0.62 new places per try vs 0.16 elsewhere
+  (14% vs 8% died). Pruning by value would delete every door save (at a 50% cut, 12/353 survive, 0 armed). Log-thin
+  (by age) also cut armed door tries ~20x in the door race (1 seed). The value, not pruning, is the thing to fix:
+  likely the fit sees ~5 door tries in a 67K-try sample, too few for a leaf. Next: offline refits on Q2's data
+  (balanced weight per place group; an explicit find-rate input) scored by door percentile and held-out AUC.
