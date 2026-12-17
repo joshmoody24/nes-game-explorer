@@ -7770,3 +7770,29 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   (by age) also cut armed door tries ~20x in the door race (1 seed). The value, not pruning, is the thing to fix:
   likely the fit sees ~5 door tries in a 67K-try sample, too few for a leaf. Next: offline refits on Q2's data
   (balanced weight per place group; an explicit find-rate input) scored by door percentile and held-out AUC.
+
+## Audit (Dec 17 ~01:00; door race v2, rare_arms, Q3/Q4)
+
+- **Door race v2 final (armed door-cell tries per 10M frames; 40M-frame forks from Q2's snapshot, e845a86):** control
+  10.7, 6.7, 8.5; value (--value-narrow --value-full) 10.7, 7.7, s13 see log; prune (--log-thin) 0.5, 0.7, s13. No fork
+  entered Kraid's room. **Caveats (audit):** every fork logged "saved value model not loaded" (Q2's 7-column model vs
+  8-column code) and refit from scratch (11-14 fits), so no arm ran Q2's value; the scorer counts tries from the
+  snapshot's door saves only, which log_thin itself deletes, so the prune arm partly scores its own pruning; 3 seeds
+  only see effects over ~1.5x.
+- **"89th vs 10th percentile" compared different things** (audit): rare_arms ranked the door's test tries while the
+  door was young, with an age input; door_value ranked Q2's final live saves, door old, model without age. The 89th
+  is mostly the age rule. Fair test: both models on the same final live saves. rare_arms' AUC gaps (0.590-0.611, placebo
+  0.603) have no intervals; treat as noise until bootstrapped.
+- **The door's 4x is real for both kinds of find** (one query, Q2): per try from door saves, map places 0.056 vs 0.007
+  elsewhere (8x), records 0.563 vs 0.060 (9x).
+- **Bug fixed:** door_value.py's door query had no run filter (rows are numbered per run); the queued after-race
+  scoring of forks 6/7 was cancelled before it ran.
+- **Audit's ranked next steps:** (1) done above; (2) crossing chance probe from armed door saves at ~73 vs 300 steps
+  (S2: ~1%/try at 73 steps, 4.2% at 300): if try length is the door's bottleneck, a general "longer tries where finds
+  per try are high" may beat fixing the value for this wall; (3) end-to-end bench from Q4's honest door arrival
+  (real energy and tanks) with a shuffled-value placebo arm; (4) only then value refits, scored on the old-door
+  question. Guards: one grading helper requiring a run; forkbench fails value arms whose model didn't load; an "open
+  audit items" list in ACK.
+- **Acting on:** the run filter (done), the door split (done), MILESTONES wording (done: the learned value's part in the
+  bench kill is untested), open-audit-items list in ACK (done); next the crossing-length probe, then the Q4-door bench
+  with a placebo arm. Q3 autopsy is with a subagent.

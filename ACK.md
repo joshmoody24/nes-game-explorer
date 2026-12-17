@@ -289,3 +289,10 @@ move to the bottom with the date.
 - **Dec 16 ~21:30: --record-refills dropped as a direction** (Josh picked option 2, refill mid-fight). Built and benched
   (plain 2/4 kills vs refills 1/4), and 200 random tries in Kraid's room never raised Samus's energy: there is nothing
   to refill from there. Options 1 (more tanks) and 3 (less damage, partly already in keep.beats) remain.
+
+## Open audit items (re-show until done or dropped)
+- Shuffled-value placebo on the Kraid bench (asked in 2 audits).
+- Crossing chance vs try length from armed door saves (Dec 17 audit).
+- Q4 honest-arrival door+fight bench (Dec 17 audit).
+- forkbench: fail value arms whose saved model didn't load; grading helper that requires a run.
+- replay.prior's dropped-model message into metrics.
