@@ -8131,3 +8131,22 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   give-up 3000 (safe), kit-share 1 + outranked 0.1 (strong: ice 5.7%, gate 0.58%), after fixing outranked's ranking.
   The stand-in matched Q4's real tries within 3-6 points by area. Plan: let seed 81 finish on every arm (tests these
   predictions), then replace seed 82 with stage 2 (the pairs above and the kit-debt arms).
+- **Screening race stage 1, first forks match the predictions (Dec 17 ~15:30 MST; 120M-frame forks from Q4).** Tries
+  from bomb holders / ice holders / new rooms: control 67% / 0.6% / 0 (unit) and 67% / 0.6% / 2 (thinkpad);
+  --bucket-share 1: 59% / 0.6% / 2; --give-up 3000: 67% / 0.7% / 1; --dry-context: 65% / 1.0% / 0. No bomb holder in
+  Norfair in any. Nothing moves, as predicted.
+- **Kit debt and pair freshness built; predicted shares (Dec 17 ~16:30 MST; branches kit-debt 2345da0, pair-fresh
+  ffb3a4c; reports/predicted-shares-debt.md in metroid-work).** Correction: the "gate" in the earlier prediction was
+  the wrong room; the bomb holders' real front toward Norfair is room (15,-3), 6 rooms west of Norfair on map row 11:
+  58 bomb holders with 0.01% of picks (~25 tries per fork); no stage 1 arm changes that. --pair-fresh (a save's
+  weight also falls, by the per-save tries penalty, with the tries of the least tried (item entry, room) pair it is
+  of; no pool, no fraction; Josh preferred this to a reserved share): front 0.01% -> 0.08%, ice 0.53% -> 1.80%,
+  Kraid's room 0.19% -> 0.33%, no concentration (41,000 effective saves). Yardstick --debt-share (not to be raced):
+  F = 0.1 gives the front 0.23%, F = 0.2 0.46%; 72% of its "neighbour" links are jumps (respawns), and 228 of 267
+  debt pairs are pickup-history flags. The lever is the pair term's power: at power 1 the front gets 0.66%, ice 5.8%
+  (22,000 effective saves; risky right after a pickup wave: 29% on one bucket at 750M); power 2 collapses onto 177
+  saves. For 80-90% of saves the least tried pair is not an item bit (mostly the tank counter): little cost now, about
+  half the effect right after a pickup. Mean instead of min kills the effect. Stage 2 arms (2 x 2 plus one): control;
+  --pair-fresh; --pair-fresh --value-off; --value-off; --pair-fresh --pair-power 1. Early check per arm: the
+  "fresh pair" share each chunk prints (predicted ~0.1% control, 1.1% pair-fresh, 13% power 1). Not checked: whether
+  something other than attention blocks room (15,-3).
