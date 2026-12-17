@@ -40,6 +40,7 @@ class Archive:
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
+    dry_context: bool = False  # a live run's policy (--dry-context): choice.context has the dry streak too
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
@@ -102,14 +103,14 @@ class Archive:
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items)
         for watcher in self.watchers():
             watcher.kept(saved)
         for i in self.records.superseded(saved):
             self.prune(i)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -134,12 +135,13 @@ class Archive:
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0 and not (self.fresh_when_more and self.holds_more(index))
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits))
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
 
     def chosen(self, i, times=1):
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its group's."""
         self.attention.chosen(i, times)
         self.crowds.tried_at[self.crowds.group_of[i]] += times
+        self.crowds.dry_at[self.crowds.room_group_of[i]] += times
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""

@@ -123,10 +123,13 @@ def trim(archive, budget):
             archive.prune(i)
 
 
+LONG_DRY = 1000  # tries: reported only (the chunk's last line)
+
+
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
-                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), policy.dry_context)
 
 
 def learned_value_of(archive, policy):
@@ -134,7 +137,11 @@ def learned_value_of(archive, policy):
     learns in place of whatever the archive brought."""
     if policy.value_off:
         return Value(chance=policy.ucb, off=True)
-    return archive.learned_value or Value(chance=policy.ucb)
+    brought = archive.learned_value
+    if brought and brought.model and brought.model.inputs.dry_context != policy.dry_context:
+        print(f"the run's value model was fit {'with' if brought.model.inputs.dry_context else 'without'} --dry-context: the value starts afresh", flush=True)
+        return Value(chance=policy.ucb)
+    return brought or Value(chance=policy.ucb)
 
 
 def value_trim(archive, value, few):
@@ -290,6 +297,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
     parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts each known place a try left a save at holding more than the save it beat there (choice.stronger_places), like a new map spot (a kind of its own under --find-weights); not under --ucb")
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
+    parser.add_argument("--give-up", type=float, default=0.0, metavar="C", help="temporary: a save's choice weight is divided by 1 + dry / C, dry the tries from its room group (room, item set) since one last found a new map spot (choice.Crowds.dry); 0: off")
+    parser.add_argument("--give-up-shuffled", action="store_true", help="placebo for --give-up: each room group gets another's dry streak, dealt in a fixed random order (choice.Choice.dry)")
+    parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
@@ -563,8 +573,13 @@ class Policy:
     value_off: bool
     stronger_finds: bool
     acquisition_finds: bool
+    give_up: float
+    give_up_shuffled: bool
+    dry_context: bool
 
     def __post_init__(self):
+        if self.give_up_shuffled and not self.give_up:
+            raise SystemExit("--give-up-shuffled is a placebo for --give-up: give it a C")
         for name in ("find_weights", "rarity_scorecard", "stronger_finds", "acquisition_finds"):
             if getattr(self, name) and self.ucb:
                 raise SystemExit(f"--{name.replace('_', '-')} has no effect under --ucb: its value predicts a chance, not weighted finds")
@@ -608,7 +623,7 @@ def explore_chunk(explorer, args, run_dir):
     if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
                          f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
-    archive.fresh_when_more = policy.ucb
+    archive.fresh_when_more, archive.dry_context = policy.ucb, policy.dry_context
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
@@ -622,7 +637,7 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=policy.ucb)
+    choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -649,8 +664,12 @@ def explore_chunk(explorer, args, run_dir):
     # (path, start, try number, frames when chosen) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
+    picks = {"all": 0, "long dry": 0}
+
     def assign(worker_index):
         index = choice.pick(rng)
+        picks["all"] += 1
+        picks["long dry"] += archive.crowds.dry([index])[0] > LONG_DRY  # this pick counted: over it, the group was at it before
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
@@ -777,6 +796,7 @@ def explore_chunk(explorer, args, run_dir):
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["learned value"] = learned_value.summary()
+    final[f"share of tries from room groups {LONG_DRY}+ tries dry"] = round(picks["long dry"] / max(picks["all"], 1), 3)
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     with open(run_dir / "metrics.jsonl", "a") as metrics:

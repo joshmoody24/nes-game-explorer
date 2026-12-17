@@ -119,7 +119,7 @@ def test_a_value_that_is_off_never_fits_and_scales_every_save_alike(monkeypatch)
 def test_under_value_off_a_model_the_run_brought_is_left_unused(monkeypatch):
     brought, _ = fitted(monkeypatch, rarity=True)
     a = SimpleNamespace(learned_value=brought)
-    policy = lambda off: SimpleNamespace(value_off=off, ucb=False)
+    policy = lambda off: SimpleNamespace(value_off=off, ucb=False, dry_context=False)
     assert go_explore.learned_value_of(a, policy(False)) is brought
     off = go_explore.learned_value_of(a, policy(True))
     assert off.model is None and off.scale([0, 1]).tolist() == [1.0, 1.0]

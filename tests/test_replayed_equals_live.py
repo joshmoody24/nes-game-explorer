@@ -41,7 +41,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "run", "find_rates", "supply_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "dry_context", "run", "find_rates", "supply_verdicts"}
 
 
 def described(archive):
@@ -217,7 +217,8 @@ def begun(script, database, monkeypatch, ucb):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else [])
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else []) + (
+                               ["--give-up", "20", "--dry-context"] if script.seed % 4 < 2 else [])
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -257,8 +258,10 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                     explorer = None
             if explorer:
                 assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
-        records = replayed(connection, 1).records
-        COVERED.update({"ucb": seed % 2, "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+        again = replayed(connection, 1)
+        records = again.records
+        COVERED.update({"dry streaks": int(np.count_nonzero(again.crowds.dry_at.view())), "streaks ended": int(again.crowds.tried_at.view().sum() - again.crowds.dry_at.view().sum()),
+                        "ucb": seed % 2, "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
@@ -270,5 +273,5 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 
 def test_the_seeds_cover_what_broke_resumes():
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind, ran
-    --ucb and had a record byte set records in only some record rooms (run after them)."""
-    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks")), COVERED
+    --ucb, left room groups dry and ended dry streaks, and had a record byte set records in only some record rooms (run after them)."""
+    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks", "dry streaks", "streaks ended")), COVERED

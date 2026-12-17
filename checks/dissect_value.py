@@ -30,7 +30,7 @@ def main():
     value = Value.from_bytes(facts.value_model(connection, run), log=lambda *a: None)
     inputs = value.model.inputs
     gain = value.model.booster.get_score(importance_type="total_gain")
-    names = input_names(value.columns[:value.model.width])
+    names = input_names(value.columns[:value.model.width], value.model.inputs)
     total = sum(gain.values())
     print(f"run {run}, fit {value.fits}; only {sorted(inputs.only) or 'all memory'}; "
           f"top inputs: {[(names[int(k[1:])], round(v / total, 3)) for k, v in sorted(gain.items(), key=lambda kv: -kv[1])[:10]]}")

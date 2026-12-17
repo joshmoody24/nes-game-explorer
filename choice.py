@@ -19,10 +19,14 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False):
+    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
-        and the value's scale give way to optimistic_chance."""
-        self.archive, self.value, self.ucb = archive, value, ucb
+        and the value's scale give way to optimistic_chance. give_up (--give-up, 0: off): a save's weight is divided by
+        1 + its room group's dry streak (Crowds.dry) / give_up: a room that stays fruitless is softly given up until a
+        new item set makes it a new group (Josh, Dec 17; half to two thirds of tries started 1,000+ tries dry and found
+        1-3% of the spots). give_up_shuffled: a placebo; each group gets another's streak (dry)."""
+        self.archive, self.value, self.ucb, self.give_up, self.give_up_shuffled = archive, value, ucb, give_up, give_up_shuffled
+        self.dealing, self.dealt_to = np.random.default_rng(0), []  # see dry
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -68,7 +72,22 @@ class Choice:
         weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None and not self.ucb:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
+        if self.give_up:
+            weights = weights / (1 + self.dry(rows) / self.give_up)
         return weights
+
+    def dry(self, rows):
+        """Each save's room group's dry streak (Crowds.dry), or under --give-up-shuffled another group's: the groups in a
+        random order that stays put as groups are added (each new one swaps with one earlier), the same on every resume."""
+        crowds = self.archive.crowds
+        if not self.give_up_shuffled:
+            return crowds.dry(rows)
+        while len(self.dealt_to) < len(crowds.dry_at):
+            new = len(self.dealt_to)
+            other = int(self.dealing.integers(0, new + 1))
+            self.dealt_to.append(new)
+            self.dealt_to[new], self.dealt_to[other] = self.dealt_to[other], new
+        return crowds.dry_at.view()[np.array(self.dealt_to, np.int64)[crowds.room_group_of.view()[rows]]]
 
     def optimistic_chance(self, rows):
         """A hopeful guess of the chance a try from each save finds something (found_something): the value's
@@ -154,14 +173,15 @@ def new_rooms(archive, new_places, kept):
 def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
     tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
-    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds). Not a save's own tries: choice already weighs those, and
+    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds); and under --dry-context, last, their room group's dry streak (Crowds.dry). Not a save's own tries: choice already weighs those, and
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
     groups = crowds.group_of.view()[rows]
     age = len(archive.places) - crowds.first_at.view()[rows]
+    dry = [crowds.dry(rows)] if archive.dry_context else []
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), age]).astype(np.float32)
+                            place_numbers(archive, rows), age, *dry]).astype(np.float32)
 
 
 def place_numbers(archive, rows):
@@ -261,7 +281,8 @@ def choice_group(place):
 
 class Crowds(Watcher):
     """Each choice group's live saves (they share its weight), and the tries started there and how many found something,
-    counted once per try (context reads them)."""
+    counted once per try (context reads them). And each room group's dry streak: a room group is the saves in one room
+    holding one item set, so a new item makes a room a new group, not yet dry."""
 
     def __init__(self):
         self.group_numbers = {}  # place -> a small number
@@ -271,6 +292,9 @@ class Crowds(Watcher):
         self.saves_at = Column()  # group number -> its live saves
         self.tried_at = Column()  # group number -> tries started from its saves, ever
         self.found_at = Column()  # group number -> those that found something
+        self.room_group_numbers = {}  # (room, item set) -> a small number
+        self.room_group_of = Column()  # each save's room group number
+        self.dry_at = Column()  # room group number -> tries started from its saves since one of them last found a new map spot
 
     def kept(self, save):
         number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
@@ -280,9 +304,21 @@ class Crowds(Watcher):
             for counts in (self.saves_at, self.tried_at, self.found_at):
                 counts.append(0)
         self.saves_at[number] += 1
+        room_group = self.room_group_numbers.setdefault((room_of(save.place), save.items), len(self.room_group_numbers))
+        self.room_group_of.append(room_group)
+        if room_group == len(self.dry_at):
+            self.dry_at.append(0)
+        # A new map spot (a new room and an acquisition are each one too), not a record: records come every few tries
+        # in a dry room. Read off the save, so a replay resets where the run did.
+        if save.new and save.parent >= 0 and not is_record(save.place):
+            self.dry_at[self.room_group_of[save.parent]] = 0
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
+
+    def dry(self, rows):
+        """Each of saves rows' room group's dry streak."""
+        return self.dry_at.view()[self.room_group_of.view()[np.asarray(rows, np.int64)]]
 
 
 class Looks(Watcher):
