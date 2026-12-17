@@ -8118,3 +8118,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   lock-learning is a readable diagnostic, not the missing piece; the thing to race is a kit-debt frontier share
   (5-10% of picks over (kit, room) pairs where a holder stands one known crossing from a room no holder has stood in,
   with a soft give-up), and the same quantity as a value input.
+- **Predicted shares for the screening arms, made before their results (Dec 17 ~15:00 MST; Q4's real archive, the
+  real Choice.weights at 3118baa without the learned value; reports/predicted-shares.md in metroid-work).** No arm can
+  start with picks on bomb holders in Norfair (none exist); the number to watch is the share to the 359 bomb holders in
+  the top cell of the Norfair elevator shaft (Brinstar row 10, column 22): 0.08% today (~180 tries, ~0.5 expected
+  crossings per 120M-frame fork). --kit-share 1: ice 0.53% -> 2.95%, gate 0.08% -> 0.26% (best of the four), but 50.6%
+  of picks go to three old leftover kits (8.7% to 17 item-less saves in the start room): it boosts a rare OLD kit as
+  much as a rare new one. --bucket-share 1: worse than baseline (bomb holders 52% -> 28%, ice 0.34%, gate 0.06%,
+  record saves 87%). --give-up 3000: moves ~8 points out of dry buckets, kits and gate barely change. --outranked 0.1:
+  Lair 35% -> 48% but gate share falls, and its entry COUNT ranks the ice kit (17 entries) below bomb+missile kits (23):
+  29% of ice holders demoted. Only 17 live item sets (97 ever). Suggested next: kit-share 0.5 + outranked 0.1 +
+  give-up 3000 (safe), kit-share 1 + outranked 0.1 (strong: ice 5.7%, gate 0.58%), after fixing outranked's ranking.
+  The stand-in matched Q4's real tries within 3-6 points by area. Plan: let seed 81 finish on every arm (tests these
+  predictions), then replace seed 82 with stage 2 (the pairs above and the kit-debt arms).
