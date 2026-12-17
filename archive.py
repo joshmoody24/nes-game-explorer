@@ -42,6 +42,7 @@ class Archive:
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
     dry_context: bool = False  # a live run's policy (--dry-context): choice.context has the dry streak too
     kit_context: bool = False  # a live run's policy (--kit-context): and the kit's age and live saves
+    debt_context: bool = False  # a live run's policy (--debt-context): and the save's debt
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
@@ -143,6 +144,7 @@ class Archive:
         self.attention.chosen(i, times)
         self.crowds.tried_at[self.crowds.group_of[i]] += times
         self.crowds.dry_at[self.crowds.room_group_of[i]] += times
+        self.crowds.tried(i, times)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -186,7 +188,7 @@ class Archive:
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
-            self.crowds.relisted()
+            self.crowds.relisted(set(hoard.item_entries_listed(hoard_list)))
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already

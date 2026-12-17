@@ -33,7 +33,7 @@ def test_the_context_gains_the_kits_age_and_live_saves_after_the_dry_streak():
     a.chosen(5, 3)
     assert context(a, [5])[0, 8:].tolist() == [3, 2, 2]
     assert context_width(BOTH) == 11 and input_names([5], BOTH)[-3:] == ["dry streak", "kit age", "kit crowd"]
-    assert go_explore.value_inputs(a, go_explore.policy_of(go_explore.parse_arguments(["name", "--kit-context", "--dry-context"])[0]))[-2:] == (True, True)
+    assert go_explore.value_inputs(a, go_explore.policy_of(go_explore.parse_arguments(["name", "--kit-context", "--dry-context"])[0]))[-3:] == (True, True, False)
 
 
 def of(age, crowd):

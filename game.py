@@ -66,6 +66,7 @@ class GameProfile:
     choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
     measure_momentum: float  # record saves weigh (records their measure has set) ** this
     novelty: float  # saves weigh 1 / (saves sharing their look) ** this
+    debt_give_up: int  # tries a pair in debt goes dry before its part of --debt-share halves (choice.Choice.in_debt)
     records_kept: int  # newest records kept per measure, besides its lowest and highest
     learn_keep_frames_per_save: int  # frames per live save between hoard relearns
     press_short: int  # contingency test: steps of a short press

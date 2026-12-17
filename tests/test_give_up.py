@@ -74,8 +74,9 @@ def test_dry_context_adds_the_streak_as_the_last_context_column_and_widens_what_
     assert input_names([5], Inputs(dry_context=True))[-1] == "dry streak" and len(input_names([5])) == 9
 
 
-def fitted(inputs, width):
-    """A value fit on tries from saves of the same memory, half from a group 5,000 tries dry that find a twentieth as much."""
+def fitted(inputs, width, last=(3, 5000)):
+    """A value fit on tries from saves of the same memory, half from a group 5,000 tries dry that find a twentieth as much.
+    last: the last context column of the half that finds much, and of the other."""
     rng = np.random.default_rng(1)
     value = Value(chance=False, log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
@@ -87,7 +88,7 @@ def fitted(inputs, width):
     for row in range(1, 4001):
         value.remember(row, memory)
         stale = row % 2 == 0
-        tries.append((value.slot_of[row], float(rng.poisson(0.05 if stale else 1.0)), np.zeros(0, np.int64), of(5000 if stale else 3)))
+        tries.append((value.slot_of[row], float(rng.poisson(0.05 if stale else 1.0)), np.zeros(0, np.int64), of(last[stale])))
     value._fit(tries, value.data, None, inputs)
     return value, of
 

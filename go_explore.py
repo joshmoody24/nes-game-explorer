@@ -135,7 +135,10 @@ LONG_DRY = 1000  # tries: reported only (the chunk's last line)
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
-                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), policy.dry_context, policy.kit_context)
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), policy.dry_context, policy.kit_context, policy.debt_context)
+
+
+CONTEXT_FLAGS = ("dry_context", "kit_context", "debt_context")
 
 
 def learned_value_of(archive, policy):
@@ -144,8 +147,8 @@ def learned_value_of(archive, policy):
     if policy.value_off:
         return Value(chance=policy.ucb, off=True)
     brought = archive.learned_value
-    if brought and brought.model and (brought.model.inputs.dry_context, brought.model.inputs.kit_context) != (policy.dry_context, policy.kit_context):
-        print("the run's value model was fit on another context (--dry-context, --kit-context) than this chunk's: the value starts afresh", flush=True)
+    if brought and brought.model and any(getattr(brought.model.inputs, name) != getattr(policy, name) for name in CONTEXT_FLAGS):
+        print("the run's value model was fit on another context (--dry-context, --kit-context, --debt-context) than this chunk's: the value starts afresh", flush=True)
         return Value(chance=policy.ucb)
     return brought or Value(chance=policy.ucb)
 
@@ -310,6 +313,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--kit-share", type=float, default=0.0, metavar="P", help="temporary: a save's choice weight is divided by the live saves holding its item set, to the power P (choice.Crowds.kit_crowd): 1 gives every item set the same total, 0.5 a square-root split; 0: off")
     parser.add_argument("--bucket-share", type=float, default=0.0, metavar="P", help="temporary: like --kit-share with the live saves of the save's room group (room, item set) (choice.Crowds.room_group_crowd): at 1 a room group is picked, then a save in it; 0: off")
     parser.add_argument("--outranked", type=float, default=0.0, metavar="W", help="temporary: a save's choice weight is multiplied by W (0 < W < 1) once a save holding more item entries has stood in its room (choice.Crowds.outranked); 0: off, like every option")
+    parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
+    parser.add_argument("--debt-context", action="store_true", help="temporary: the learned value reads the save's debt, how many item entries it holds that are owed a room next to its own (choice.Crowds.debt), as one more context column; choice weights are otherwise as before")
     parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
@@ -592,12 +597,16 @@ class Policy:
     kit_context: bool
     bucket_share: float
     outranked: float
+    debt_share: float
+    debt_context: bool
 
     def __post_init__(self):
         if self.steep_finds and not self.find_weights:
             raise SystemExit("--steep-finds changes --find-weights' weights: give that too")
         if not 0 <= self.outranked < 1:
             raise SystemExit(f"--outranked {self.outranked}: a weight above 0 and below 1, or 0 for off")
+        if not 0 <= self.debt_share < 1:
+            raise SystemExit(f"--debt-share {self.debt_share}: a share of picks, from 0 (off) to below 1")
         if self.give_up_shuffled and not self.give_up:
             raise SystemExit("--give-up-shuffled is a placebo for --give-up: give it a C")
         for name in ("find_weights", "rarity_scorecard", "stronger_finds", "acquisition_finds"):
@@ -643,7 +652,7 @@ def explore_chunk(explorer, args, run_dir):
     if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
                          f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
-    archive.fresh_when_more, archive.dry_context, archive.kit_context = policy.ucb, policy.dry_context, policy.kit_context
+    archive.fresh_when_more, archive.dry_context, archive.kit_context, archive.debt_context = policy.ucb, policy.dry_context, policy.kit_context, policy.debt_context
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
@@ -658,7 +667,7 @@ def explore_chunk(explorer, args, run_dir):
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled,
-                    kit_share=policy.kit_share, bucket_share=policy.bucket_share, outranked=policy.outranked)
+                    kit_share=policy.kit_share, bucket_share=policy.bucket_share, outranked=policy.outranked, debt_share=policy.debt_share)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -685,7 +694,7 @@ def explore_chunk(explorer, args, run_dir):
     # (path, start, try number, frames when chosen) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
-    picks = {"all": 0, "long dry": 0}
+    picks = {"all": 0, "long dry": 0, "in debt": 0}
     picks_of_kit = Counter()
 
     def assign(worker_index):
@@ -693,6 +702,7 @@ def explore_chunk(explorer, args, run_dir):
         picks["all"] += 1
         picks["long dry"] += archive.crowds.dry([index])[0] > LONG_DRY  # this pick counted: over it, the group was at it before
         picks_of_kit[archive.crowds.kit_of[index]] += 1
+        picks["in debt"] += bool(archive.crowds.owed(archive.crowds.room_group_of[index]))
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
@@ -823,6 +833,9 @@ def explore_chunk(explorer, args, run_dir):
     final[f"share of tries from room groups {LONG_DRY}+ tries dry"] = round(picks["long dry"] / max(picks["all"], 1), 3)
     final["live room groups"] = int(np.count_nonzero(archive.crowds.room_group_saves.view()))
     final["share of live saves outranked"] = round(float(archive.crowds.outranked(np.flatnonzero(archive.active.view())).mean()), 3)
+    live_rows = np.flatnonzero(archive.active.view())
+    final["kit debt: (item entry, room) pairs, live saves in debt, share of tries from saves in debt"] = [
+        len(archive.crowds.pairs_owed(live_rows)), int(np.count_nonzero(archive.crowds.debt(live_rows))), round(picks["in debt"] / max(picks["all"], 1), 3)]
     final["share of tries from the item set holding most, and from the newest"] = [
         round(picks_of_kit[kit] / max(picks["all"], 1), 3) for kit in leading_kits(archive.crowds)]
     if not args.fork:  # a fork writes no labels
