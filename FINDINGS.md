@@ -8064,3 +8064,19 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   listed as an item is never paid (first item, first tank, first missile pack); and log surprise compresses: at one
   acquisition per ~600K tries its weight is ~13 vs 3-4.6 for a map spot, so an item is worth only ~3-4 spots.
   Soft give-up (--give-up C, --dry-context, placebo) is being built on the same branch.
+- **Item-exploration autopsy: the runs hold the key and never carry it to the lock (Dec 17 ~12:45 MST; Q3, Q4, NV1 on
+  the unit; reports/item-exploration-autopsy.md).** Norfair is tried a lot and walled: all three runs filled the same
+  29 cells by 0.24-0.45B frames, then spent 0.85-1.2M tries there (17-30% of each run); Q4 after 0.8B: ~533K Norfair
+  tries, 45 new spots, 0 new cells. **The wall is a bomb floor in Norfair cell (16,30)**: an emulator probe on the
+  same saves and seeds with the bombs bit flipped gave 0 of 820 tries through without bombs, 12 of 820 (1.5% per try)
+  with. Q4 got bombs at 0.73B and no bomb holder stood in any Norfair cell for the remaining 2.7B frames; Q3's bomb
+  holders took 0.97B to enter Norfair and 1.2B to reach the floor, then opened 9 cells in 60M frames before the run
+  ended. Brinstar's late openings are bomb gates too; in Q4, 26 Brinstar dead-end cells were never stood in by a bomb
+  holder, and ice holders stood in 18 of 207 known cells. Items are picked up fast once their room is reached (13 of 17
+  pickups within 35M frames, mostly under 350 tries). **Attention is per save** (tries per cell track saves per cell,
+  r = 0.95, ~1 try per save), so **the best lineages are starved**: in the last 1B frames Q4's ice holders got 0.6% of
+  tries, Q3's 2-tank holders (196-294 energy, 0% deaths) 0.2%; 38% of Q4's late tries and 100% of its Norfair tries
+  start from morph-only saves. Strength is third: tries from saves under 30 energy die 28-34% of the time (6-15% of
+  all tries wasted). Verdict: reach, caused by attention ("upgrades don't travel", as on Dec 8). One contrast: NV1 (the
+  fixed value) spread Long Beam to 70 of its 121 cells within 64M frames of getting it. Suggested: tries shared by
+  holdings set before by save; a (room, holdings) pair with its own try count as a value input.
