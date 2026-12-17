@@ -130,3 +130,11 @@ def test_with_room_share_a_room_of_few_saves_weighs_as_much_as_a_crowded_one():
     assert np.isclose(weights[:20].sum(), weights[20])
     plain = Choice(archive).weights(np.arange(21))
     assert plain[:20].sum() > 10 * plain[20]
+
+
+def test_log_thin_keeps_the_newest_saves_at_doubling_distances_per_room():
+    from go_explore import log_thin
+    archive = archive_of([("scroll", 1, 1, 17, k) for k in range(10)] + [("scroll", 5, 5, 81, 81)])
+    assert log_thin(archive) == 6
+    live = np.flatnonzero(archive.active.view()).tolist()
+    assert live == [2, 6, 8, 9, 10]  # room 1, newest first: the 1st, 2nd, 4th, 8th are saves 9, 8, 6, 2; room 5 keeps its one

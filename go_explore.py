@@ -151,6 +151,25 @@ def value_trim(archive, value, few):
     return len(pruned)
 
 
+def log_thin(archive):
+    """Retires all but a log-spaced few of each (room, item set) group's live saves, newest first (the 1st, 2nd, 4th,
+    8th ... newest), between chunks (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
+    value grade the rest). Its retirements go to the facts and a replay does them again, like value_trim's. Returns how
+    many it retired."""
+    groups = {}
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        key = (room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))
+        groups.setdefault(key, []).append(i)
+    retired = []
+    for group in groups.values():
+        group.sort(reverse=True)  # indices grow with time: newest first
+        keep = {1 << k for k in range(len(group).bit_length())}
+        retired += [i for n, i in enumerate(group, 1) if n not in keep]
+    for i in retired:
+        archive.prune(i)
+    return len(retired)
+
+
 def resumed(connection, run, keep_saves, fork=None):
     """run's archive replayed from its facts, trimmed to keep_saves. fork: see replay.replayed."""
     archive = replay.replayed(connection, run, fork)
@@ -243,6 +262,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
+    parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
     parser.add_argument("--room-share", action="store_true", help="temporary: every room with live saves weighs the same in choice, its saves splitting it (choice.Choice.weights)")
     parser.add_argument("--supply-rules", action="store_true", help="temporary: a spendable stays hoarded only if a button spends it or zeroing it costs screens or lives (supplies.py)")
     parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads its choice group's tries, finds and saves (choice.context)")
@@ -514,6 +534,7 @@ class Policy:
     room_share: bool
     value_full: bool
     record_budget: bool
+    log_thin: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
@@ -572,6 +593,11 @@ def explore_chunk(explorer, args, run_dir):
         pruned = value_trim(archive, learned_value, policy.value_few)
         journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
         print(f"value trim: {pruned} saves pruned, {policy.value_few} kept per holdings group at a place, in {time.perf_counter() - started:.0f}s", flush=True)
+    if policy.log_thin:
+        started = time.perf_counter()
+        thinned = log_thin(archive)
+        journal.taken(0)  # like value trim: stamped at the chunk's start so a replay retires them again
+        print(f"log thin: {thinned} saves retired, {int(archive.active.view().sum())} live, in {time.perf_counter() - started:.0f}s", flush=True)
     if probed:
         journal.outside(archive.in_play, 0)
     rng = np.random.default_rng(args.seed)

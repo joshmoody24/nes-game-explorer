@@ -1,7 +1,7 @@
 """
 The walls: hard spots of the winning route, each a start save and a success test (go_explore --stop-when).
 """
-from metroid.memory import CURRENT_MISSILES, MAP_X, MAP_Y, at, energy_of, kraid_dead, ridley_dead
+from metroid.memory import CURRENT_MISSILES, MAP_X, MAP_Y, at, energy_of, in_kraid_room, kraid_dead, ridley_dead
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
 cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
@@ -9,6 +9,7 @@ armed = lambda v: brinstar(v) and int(v[at(CURRENT_MISSILES)]) >= 5  # a red doo
 SHAFT = {(14, 6), (15, 6), (16, 6), (17, 6), (18, 6), (19, 6), (18, 7), (19, 7), (18, 8)}
 WALLS = {
     "kraid-fight":    ("cache/kraid-honest-farmed.state", kraid_dead),
+    "kraid-room":     ("cache/kraid-honest-farmed.state", in_kraid_room),  # the farmed save is one room east of his
     "kraid-shaft":    ("cache/after-kraid-brinstar.state", lambda v: brinstar(v) and cell(v) not in SHAFT and cell(v)[0] <= 14),
     "column-11":      ("cache/col11-bottom.state", lambda v: brinstar(v) and cell(v)[0] <= 7 and cell(v)[1] >= 12),
     "lava-corridor":  ("cache/lava-edge-farmed.state", lambda v: v[0x74] == 0x14),
