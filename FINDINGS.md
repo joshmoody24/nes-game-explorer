@@ -7847,3 +7847,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   (place, items); gain_of keeps the first gain). Off by default and undecided; if kept, pay once per record place.
 - Still open: a measure's first record earns 0 (records.py:58); value.CONTEXT/AGE depend on choice.context's column
   order (one named column list would remove it); choice.context's `rows` are archive indices.
+- **Scorecard test (Dec 17 ~03:40; Q2 facts, scorecards.py, 200K random tries + all 270 door tries, simple one-step
+  model on held items + place + age, scored on Q2's final live saves).** Q2 ran --quiet-records, so its records already
+  passed the drift test. today (records of measures with 9+ values only): map-spot AUC 0.900, door live saves at the
+  82nd percentile; drift only (every record): 0.921, 97th; drift + byte rarity (log(rooms with records / rooms where
+  the byte set records)): 0.928, 98th. Counting the dropped records helps both the door and map-spot prediction;
+  rarity adds a little. Junk check: no byte dominates the rarity score (top byte 1.0%); the slow play clock 4221 still
+  earns 0.7% (it slips the 5 s drift test in some rooms). **But** the same simple model ranks the door at the 82nd
+  percentile even with today's scorecard, while Q2's real value put it at the 10th: the scorecard is part of the
+  story, not all. The rest is in the real value (RAM inputs, the 70K-try window, context columns such as group tries).
+  Storage note: the scorecard doesn't decide what is saved; 42% of Q2's live saves (110K of 260K) are already record
+  saves.
