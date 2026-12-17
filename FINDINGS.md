@@ -7746,3 +7746,7 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - **Energy wall, one seed (ke-31, plain, no kill):** saves in Kraid's room with his HP 0-29: 4, Samus's energy median
   2 (max 13); HP 45-59: energy 8; HP 60-96: median 59-89, max 99. The deepest progress is nearly dead. Seed 32 keeps its
   database for the audit's other hypotheses (tries going to high-HP saves; progress not recorded; no missiles).
+- **Energy wall, second seed (ke-32, plain, no kill):** the 8 saves with Kraid at 34-37 HP have Samus at 0 energy
+  except two (19, 90); saves with him at 60-96 have median energy 79. Two of two: the progress lineage is nearly dead.
+  log_thin now keeps one save per doubling age band and skips record places (0352222). The q2door control fork ran
+  its full 200M frames without entering Kraid's room.
