@@ -46,12 +46,10 @@ BATCH = 10_000  # rows turned into floats at once: whole matrices as floats took
 
 class Inputs(NamedTuple):
     """What the value is told about saves besides their memory bytes, as a fit uses it (and the model keeps it):
-    more_is_better: bytes it may not fall as they rise (--monotone-prior); context: what the archive knows of the save
-    (choice.context, --value-context): memory can't say what the archive has already found around it (FINDINGS Dec 15);
-    only: the memory bytes it may read (--value-narrow: the hoarded ones; empty: all). On R4's tries, hoarded bytes and
-    the place predicted new map places better than all of memory (AUC 0.847 vs 0.810, FINDINGS Dec 15)."""
+    more_is_better: bytes it may not fall as they rise (--monotone-prior); only: the memory bytes it may read (--value-narrow: the hoarded ones; empty: all). On R4's tries, hoarded bytes and
+    the place predicted new map places better than all of memory (AUC 0.847 vs 0.810, FINDINGS Dec 15). Every model also
+    reads the save's context (choice.context): memory can't say what the archive has already found around it (FINDINGS Dec 15)."""
     more_is_better: frozenset = frozenset()
-    context: bool = False
     narrow: bool = False
     only: frozenset = frozenset()
 
@@ -144,7 +142,7 @@ class Value:
         booster = xgboost.Booster(params={"nthread": PARAMS["nthread"]})  # a saved model doesn't keep nthread: loaded, it used every core
         booster.load_model(bytearray(saved["booster"].tobytes()))
         value.model = from_fields(Model, saved, given={"booster": booster})
-        expected = value.model.width + CONTEXT * value.model.inputs.context
+        expected = value.model.width + CONTEXT
         if booster.num_features() != expected:
             raise SystemExit(f"the saved value model reads {booster.num_features()} inputs, but this code reads {expected} "
                              f"({value.model.width} bytes + {CONTEXT} context columns): choice.context changed since it was saved")
@@ -193,7 +191,7 @@ class Value:
 
     def tried(self, start, finds, kept, context=None, kept_context=None):
         """context: the start's choice.context just before it was chosen; kept_context: each kept save's when the try
-        ended, so the worth it passes back is judged on what the value reads (Inputs.context; without it the kept saves
+        ended, so the worth it passes back is judged on what the value reads (without it the kept saves
         were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15)."""
         if not self.knows(start):
             return
@@ -326,7 +324,7 @@ class Value:
         starts = np.array([start for start, *_ in tries], np.int64)
         contexts = np.array([entry[3] if len(entry) > 3 and entry[3] is not None else np.full(CONTEXT, np.nan) for entry in tries], np.float32)
         booster = xgboost.train(fit_params(columns, inputs),
-                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(extras(inputs, contexts), unread(columns, inputs))),
+                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(contexts, unread(columns, inputs))),
                                                         max_bin=PARAMS["max_bin"]), ROUNDS)
         values = predict(Model(booster, width, None, inputs), columns, data, starts, contexts)
         mean = max(float(values.mean()), 1e-6)
@@ -336,7 +334,7 @@ class Value:
             self.model = Model(booster, width, mean, inputs)
             self.fits += 1
         gain = booster.get_score(importance_type="total_gain")
-        named = [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT * inputs.context)]
+        named = input_names(columns)
         top = [named[int(name[1:])] for name, _ in sorted(gain.items(), key=lambda kv: -kv[1])[:6]]
         spread = np.percentile(values, [10, 50, 90]) / mean
         self.last_fit = (f"fit {self.fits} on {len(tries)} tries ({sum(new > 0 for _, new, *_ in tries)} found something) in {time.perf_counter() - started:.0f}s: mean target "
@@ -374,17 +372,17 @@ def fit_params(columns, inputs):
     """PARAMS, and when some of the columns' memory bytes are inputs.more_is_better, a prior the trees must keep: the
     value never falls as one of those rises (Josh, Dec 15: missiles counted for little until the red door first paid
     for them)."""
-    rises = [int(int(b) in inputs.more_is_better) for b in columns] + ([0] * AGE + [-1] if inputs.context else [])
-    return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"} if any(rises) else PARAMS
+    rises = [int(int(b) in inputs.more_is_better) for b in columns] + [0] * AGE + [-1]
+    return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"}
 
 
 CONTEXT = 8  # choice.context's columns
 AGE = CONTEXT - 1  # the place's age, last: the value may not rise as it grows (a younger place is never worse)
 
 
-def extras(inputs, contexts):
-    """The columns a model reads besides memory, one row per try or save: the context, if it reads one."""
-    return np.asarray(contexts, np.float32) if inputs.context else None
+def input_names(columns):
+    """What a model reads, in order: the columns' memory bytes, then the context."""
+    return [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT)]
 
 
 def unread(columns, inputs):
@@ -392,22 +390,24 @@ def unread(columns, inputs):
     return ~np.isin(columns, list(inputs.only)) if inputs.narrow else None
 
 
-def read(extra, hidden=None):
-    """How a model reads a batch of slots' memory (rows): the bytes, then the rows' extra columns (extras). Hidden bytes
-    read as 0: a constant no tree splits on, so the columns keep their places."""
+def read(contexts, hidden=None):
+    """How a model reads a batch of slots' memory (rows): the bytes, then the rows' contexts. Hidden bytes read as 0: a
+    constant no tree splits on, so the columns keep their places."""
+    contexts = np.asarray(contexts, np.float32)
+
     def reading(rows, part):
         x = rows.astype(np.float32)
         if hidden is not None:
             x[:, hidden] = 0
-        return x if extra is None else np.hstack([x, extra[part]])
+        return np.hstack([x, contexts[part]])
     return reading
 
 
 def predict(model, columns, data, slots, context=None):
-    """model's values of slots, with the slots' context (choice.context; unknown if None) when it reads that."""
+    """model's values of slots, with the slots' context (choice.context; unknown if None)."""
     booster, width, _, inputs = model
     context = np.full((len(slots), CONTEXT), np.nan, np.float32) if context is None else context
-    reading = read(extras(inputs, context), unread(columns[:width], inputs))
+    reading = read(context, unread(columns[:width], inputs))
     return np.concatenate([np.zeros(0)] + [
         booster.predict(xgboost.DMatrix(reading(data[slots[k:k + BATCH], :width], slice(k, k + BATCH)))) for k in range(0, len(slots), BATCH)])
 

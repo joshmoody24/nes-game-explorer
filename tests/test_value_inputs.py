@@ -1,5 +1,5 @@
-"""value.Inputs: --value-context (what the archive knows of a save) and --monotone-prior, through real fits, and every
-Inputs field surviving a save and load."""
+"""What the value reads besides memory: the context (what the archive knows of a save) and value.Inputs
+(--monotone-prior, --value-narrow), through real fits, and every Inputs field surviving a save and load."""
 import numpy as np
 import pytest
 
@@ -9,8 +9,8 @@ LOOKS, NOISE = 10, 20
 
 
 def test_a_value_reading_context_learns_what_memory_cannot_say():
-    """Saves with the same memory: those whose place had found a lot go on finding; a memory-only value can't tell them
-    apart, one reading context can, and a stale save is judged by its new context."""
+    """Saves with the same memory: those whose place had found a lot go on finding; the value tells them apart by their
+    context, and a stale save is judged by its new context."""
     rng = np.random.default_rng(1)
     value = Value(chance=False, log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
@@ -22,18 +22,14 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
         rich = row % 2 == 0
         context = np.array([50, 30 if rich else 1, 4, np.nan, np.nan, np.nan, np.nan, 0], np.float32)
         tries.append((value.slot_of[row], float(rng.poisson(1.0 if rich else 0.05)), np.zeros(0, np.int64), context))
-    for inputs in (Inputs(), Inputs(context=True)):
-        value._fit(tries, value.data, None, inputs)
-        rich, poor = (np.array([[50, p, 4, np.nan, np.nan, np.nan, np.nan, 0]], np.float32) for p in (30, 1))
-        value.remember(9001, memory)
-        value.values[:] = np.nan
-        a = value.predicted([9001], rich)[0]
-        value.stale(9001)
-        b = value.predicted([9001], poor)[0]
-        if inputs.context:
-            assert a > 3 * b
-        else:
-            assert abs(a - b) < 1e-6
+    value._fit(tries, value.data, None, Inputs())
+    rich, poor = (np.array([[50, p, 4, np.nan, np.nan, np.nan, np.nan, 0]], np.float32) for p in (30, 1))
+    value.remember(9001, memory)
+    value.values[:] = np.nan
+    a = value.predicted([9001], rich)[0]
+    value.stale(9001)
+    b = value.predicted([9001], poor)[0]
+    assert a > 3 * b
 
 
 def test_context_is_a_saves_and_its_places_tries_and_finds():
@@ -52,7 +48,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
     assert got.tolist() == [[6, 1, 2, 1, 1, 10, 10, 3], [6, 1, 2, 1, 1, 10, 10, 3], [0, 0, 1, 2, 2, 20, 20, 1]]
 
 
-@pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS})), Inputs(context=True)])
+@pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS}))])
 def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
     """Every Inputs field survives to_bytes/from_bytes (audit, Dec 15: context was lost on every resume)."""
     value = Value(chance=False, log=lambda *a: None)
@@ -91,7 +87,7 @@ def test_worth_flows_back_from_kept_saves_judged_on_their_context():
     for row in range(1, 2001):
         value.remember(row, memory)
         first.append((value.slot_of[row], float(rng.poisson(1.0 if row % 2 else 0.01)), np.zeros(0, np.int64), rich if row % 2 else poor))
-    value._fit(first, value.data, None, Inputs(context=True))
+    value._fit(first, value.data, None, Inputs())
     previous = value.model
     starts = []
     for row in range(3001, 4001):  # find nothing themselves; each kept a save (row - 1000) in a rich group
@@ -100,7 +96,7 @@ def test_worth_flows_back_from_kept_saves_judged_on_their_context():
     def onward(kept_context):
         tries = [(value.slot_of[row], 0.0, np.array([value.slot_of[row - 2000 + 1 - (row % 2)]], np.int64), poor, kept_context)
                  for row in starts]
-        value._fit(tries, value.data, previous, Inputs(context=True))
+        value._fit(tries, value.data, previous, Inputs())
         value.values[:] = np.nan
         return value.predicted([starts[0]], poor[None])[0]
     assert onward(rich[None]) > 5 * onward(poor[None])  # the kept save's own group decides what it passes back
@@ -145,7 +141,7 @@ def test_a_saved_model_with_another_context_width_is_refused(monkeypatch):
         memory[1] = rng.integers(0, 2)
         value.remember(row, memory)
         tries.append((value.slot_of[row], float(rng.poisson(1.0 + memory[1])), np.zeros(0, np.int64), np.zeros(value_module.CONTEXT, np.float32)))
-    value._fit(tries, value.data, None, Inputs(context=True))
+    value._fit(tries, value.data, None, Inputs())
     saved = value.to_bytes()
     Value.from_bytes(saved, log=lambda *a: None)
     monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
@@ -165,7 +161,7 @@ def test_a_younger_place_is_never_valued_below_an_older_one_like_it():
         age = float(rng.integers(0, 1000))
         found = float(rng.poisson(0.5 + (age > 700)))  # a training set where old places look better: the prior overrides it
         tries.append((value.slot_of[row], found, np.zeros(0, np.int64), np.array([5, 1, 2, 1, 1, 10, 10, age], np.float32)))
-    value._fit(tries, value.data, None, Inputs(context=True))
+    value._fit(tries, value.data, None, Inputs())
     young, old = (np.array([[5, 1, 2, 1, 1, 10, 10, a]], np.float32) for a in (10, 900))
     value.remember(5000, np.zeros(16, np.uint8))
     value.values[:] = np.nan
@@ -186,7 +182,7 @@ def test_a_resume_on_code_with_another_context_width_starts_the_value_afresh(mon
         memory[1] = rng.integers(0, 2)
         value.remember(row, memory)
         tries.append((value.slot_of[row], float(rng.poisson(1.0 + memory[1])), np.zeros(0, np.int64), np.zeros(value_module.CONTEXT, np.float32)))
-    value._fit(tries, value.data, None, Inputs(context=True))
+    value._fit(tries, value.data, None, Inputs())
     saved = value.to_bytes()
     assert prior(saved) is not None
     monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)

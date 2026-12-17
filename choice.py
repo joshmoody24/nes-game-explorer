@@ -140,7 +140,7 @@ def new_rooms(archive, new_places, kept):
 
 
 def context(archive, rows):
-    """What the archive knows of saves rows that their memory can't say (value.Inputs.context): their choice group's
+    """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
     tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
     saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds). Not a save's own tries: choice already weighs those, and
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""

@@ -16,7 +16,7 @@ from choice import context
 from emulator import Emulator
 from explorers import ROM
 from replay import replayed
-from value import CONTEXT, Value
+from value import Value, input_names
 
 MISSILES = 4217
 
@@ -30,9 +30,9 @@ def main():
     value = Value.from_bytes(facts.value_model(connection, run), log=lambda *a: None)
     inputs = value.model.inputs
     gain = value.model.booster.get_score(importance_type="total_gain")
-    names = [str(int(b)) for b in value.columns[:value.model.width]] + [f"context {k}" for k in range(CONTEXT * inputs.context)]
+    names = input_names(value.columns[:value.model.width])
     total = sum(gain.values())
-    print(f"run {run}, fit {value.fits}; reads context {inputs.context}, only {sorted(inputs.only) or 'all memory'}; "
+    print(f"run {run}, fit {value.fits}; only {sorted(inputs.only) or 'all memory'}; "
           f"top inputs: {[(names[int(k[1:])], round(v / total, 3)) for k, v in sorted(gain.items(), key=lambda kv: -kv[1])[:10]]}")
     live = np.flatnonzero(archive.active.view())
     labels = {r: (y, x) for r, y, x in connection.execute("SELECT row, map_y, map_x FROM labels WHERE run = ? AND game_mode = 3", (run,))}
