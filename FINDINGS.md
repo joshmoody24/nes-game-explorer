@@ -7987,3 +7987,11 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   no-scorecard level with the bundle). Shuffled is below off: full-strength picking on random saves hurts. This is a
   modest gain from an old snapshot with a from-scratch value, not a 10x; the hands-off runs (NV1 unit, NV2 laptop,
   started ~12:40-13:00) test the value used from power-on.
+- **Q4-door race void; rerun as a fight race (Dec 17 ~14:10).** The Q4 snapshot was taken at Q4's 10 h limit, after it
+  had entered Kraid's room, so every fork passed --stop-when kraid-room within 0.1-2.5M frames (all four arms). My
+  design mistake: the snapshot was no longer "at the door". Rerun from the same snapshot with --stop-when kraid-fight
+  (thinkpad, d7bccf3, arms bundle / shuffled / off / today, seeds 51-53, 40M frames). Declared first: primary = forks
+  that kill Kraid and frames to the kill; secondary = new rooms.
+- **Hands-off runs at ~14:00:** NV1 (unit, bundle, seed 7) chunk 4: 117 rooms, 10 missiles, ~450M frames (Q3/Q4 had
+  113-122 rooms at chunks 3-7: same pace so far). NV2 (laptop, seed 8) chunk 3: 83 rooms; the laptop makes ~28M
+  frames per chunk (unit ~100M), so NV2 is a slow seed. Q4b (old recipe) chunk 46: 20 missiles, no kill yet.
