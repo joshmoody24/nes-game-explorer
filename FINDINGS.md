@@ -7995,3 +7995,20 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - **Hands-off runs at ~14:00:** NV1 (unit, bundle, seed 7) chunk 4: 117 rooms, 10 missiles, ~450M frames (Q3/Q4 had
   113-122 rooms at chunks 3-7: same pace so far). NV2 (laptop, seed 8) chunk 3: 83 rooms; the laptop makes ~28M
   frames per chunk (unit ~100M), so NV2 is a slow seed. Q4b (old recipe) chunk 46: 20 missiles, no kill yet.
+- **Clock correction (Dec 17 10:06 MST by `date`).** The times I wrote on today's entries after ~04:00 were guesses and
+  run about 4 hours fast (e.g. "Audit (Dec 17 ~12:00)" was ~08:00, "~14:10" was ~09:15). Order of entries is right.
+- **Why the hands-off run doesn't kill Kraid: it arrives nearly dead (Dec 17 10:00 MST; Q4 on the unit, old recipe,
+  ~3.3B frames; arrival_energy.py, kraid_total_energy.py, grading only).** Total energy (tanks x 100 + current) on
+  live saves: Kraid's room 252 saves, median 14, max 27, missiles median 0 (max 8); door cell 190 saves, median 22, max
+  48; antechamber max 93; (2,27,8) max 90; (2,26,5) 19% hold 100+ (max 280); Lair top (2,21,9) 24% hold 100+. Kraid's
+  HP on the room's saves: 86-96 of 96, never lower. Tries started in his room: 0.2-0.4% (~700 per 200M frames) since
+  2.0B. The Kraid bench kills ~1 in 3 from ~300 energy; Q4's arrivals have a tenth of that. Healthy saves exist three
+  or four cells up the Lair and none arrives healthy. **The blocker is arrival strength, then share of tries in the
+  room; not fight skill** (placebo bench: value 2/6 vs shuffled 2/6).
+- **Fight race from Q4's snapshot, seed 61 (thinkpad, d7bccf3, 40M frames):** bundle, shuffled, off: no kill. Tries by
+  area: bundle 54% in Kraid's Lair vs 38% (shuffled, off) and 43% (today); no arm's top rooms include Kraid's room.
+  The first attempt (seeds 51, two forks at once) died with an empty log; rerun one at a time. A "lowest Kraid HP from
+  record places" score didn't work (slot bytes are shared with other enemies and the door room).
+- **Hands-off with the fixed value at 10:00 MST:** NV1 (unit) chunk 11: 119 rooms, 1 item, 10 missiles, ~1.0B frames,
+  no bombs (Q4 had bombs at 732M, Q3 at 1,085M; kill rule 1.2B). Fit health fine (onward share 27%, record-only
+  tries' mean target 1.76). NV2 (laptop) chunk 11: 117 rooms.
