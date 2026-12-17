@@ -7926,3 +7926,12 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - **Value race started (thinkpad, d7bccf3, Q2 door snapshot, 40M-frame forks, seeds 21-23, 3 at a time).** Arms:
   bundle (--rarity-scorecard --value-narrow --value-full), bundle minus each, bundle + --value-shuffled, --value-off,
   today's recipe, bundle + --log-thin. Score: checks/door_effort.py.
+- **Q4 entered Kraid's room hands-off at 2,005M frames (Dec 17 ~09:30); Q3 reached his door at 1,890M.** Old recipe
+  (0352222, Q2's flags), seeds 6 and 5. Q4: door first at 1,385M, then ~0.07% of tries from door-cell saves (~100 per
+  100M frames), 0 crossings in ~200 tries, then 6 in 109 (5.5%) in the 2,000-2,100M window; 313 saves in his room by
+  2.2B. Three of the last four hands-off runs have now reached the door (Q2, Q4, Q3) and two his room (S2, Q4).
+  Both chains hit their 10 h limit ~11:00; Q4 is resumed from its facts (same code and settings) to keep fighting.
+- **Value race, first forks (thinkpad, d7bccf3, seed 31, armed door tries per 10M incl. fork-made saves;
+  checks/door_effort.py counts three door rooms, so numbers aren't comparable to yesterday's metric):** bundle 31.2;
+  no-scorecard 16.0; no-narrow 49.5; no-full 52.5. Yesterday's forks rescored the same way: control 26.2, 15.7, 23.7;
+  value 31.5, 30.5, 26.0; prune 15.7, 2.0, 3.2. One seed per new arm: no reading yet.
