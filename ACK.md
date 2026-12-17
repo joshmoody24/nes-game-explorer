@@ -286,3 +286,6 @@ move to the bottom with the date.
 - **Dec 15 night: 64 px default reverted to 16 px** (your call, undone on evidence). From power-on, same code and
   seed, ~85M frames: 64 px 15 rooms vs 16 px 42; V1/W1 stuck in the first corridor at 64 px. --place-grain stays
   for experiments. Also stopped: V1, W1 (64 px), K1, U1, K0 (void: look-ahead bug).
+- **Dec 16 ~21:30: --record-refills dropped as a direction** (Josh picked option 2, refill mid-fight). Built and benched
+  (plain 2/4 kills vs refills 1/4), and 200 random tries in Kraid's room never raised Samus's energy: there is nothing
+  to refill from there. Options 1 (more tanks) and 3 (less damage, partly already in keep.beats) remain.

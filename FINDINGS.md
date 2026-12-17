@@ -7755,3 +7755,11 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   median 259 (max 279); 60-79: 129 (max 199); 34-44: 0 (one 990 is Samus mid-death). The fight spends all ~300 energy by
   the time Kraid is near 35: the energy wall holds. Levers (general): arrive with more tanks; refill mid-fight (small
   enemies' drops; keep.beats already prefers more energy at the same Kraid HP); lose less energy per damage.
+- **Refills don't help: nothing to refill from (Dec 16 ~21:30).** --record-refills (e845a86: holding more while a
+  measure sits at a try's record level re-offers that record place) vs plain, same code, 4 seeds each, Kraid bench:
+  plain 2/4 kills, refills 1/4; deepest saves at ~0 total energy in both. Direct check: 200 random tries from inside
+  Kraid's room (cache/kraid-honest.state), 51K steps in the room: Samus's energy rose 0 times. Option 2 (refill
+  mid-fight) can't work in his room; dropped as a direction (flag stays off). Across today's benches from beside his
+  room (~300 energy, missiles zeroed, 15 min): 5 kills in 16 runs (~30%), and keep.beats already keeps the healthiest
+  save at each Kraid HP. The blocker for a hands-off kill is reaching the room and giving it enough tries; more tanks
+  (option 1) raises the odds per attempt.
