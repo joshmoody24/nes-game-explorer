@@ -76,6 +76,7 @@ class Grader:
         if self.ladder_top is not None and position is not None and position[1] < self.ladder_top:
             self.rungs.setdefault((self.ladder_top - position[1]) // self.ladder_px, frames)
         if self.stop_when and GAME.walls[self.stop_when][1](memory):
+            self.through_at = frames if self.through_at is None else self.through_at  # a fork's finish line (audit Dec 16 19:10)
             return f"--stop-when {self.stop_when} passed"
         if self.stop_new_rooms and self.through_at is None and len(self.rooms - self.known_rooms) >= self.stop_new_rooms:
             self.through_at = frames

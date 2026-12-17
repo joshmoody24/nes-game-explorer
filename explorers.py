@@ -374,15 +374,20 @@ _drifting = {}  # per worker process: (room, byte) -> whether it moves with no i
 
 
 def drifts(emulator, state, b):
-    """Whether byte b changes with no input from state, after the settle: a clock or a timer, not progress. Leaves the
-    emulator at state; returns (drifts, frames spent)."""
+    """Whether byte b changes with no input from state, after the settle: a clock or a timer, not progress; None (can't
+    tell) when the game ends meanwhile, as a death changes everything (audit Dec 16 19:10: a near-dead save next to
+    Kraid marked his hit points a clock for good). Leaves the emulator at state; returns (drifts, frames spent)."""
     emulator.load(state)
     emulator.run(0, SETTLE_FRAMES)
     before, moved = int(emulator.memory()[b]), False
     for _ in range(DRIFT_FRAMES):
         emulator.run(0, 1)
-        moved = moved or int(emulator.memory()[b]) != before
-        if moved:
+        memory = emulator.memory()
+        if GAME.game_over(memory):
+            moved = None
+            break
+        if int(memory[b]) != before:
+            moved = True
             break
     emulator.load(state)
     return moved, SETTLE_FRAMES + DRIFT_FRAMES
@@ -567,9 +572,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             for b, value, down in _records.step(room, changed, changed_before, full_memory):
                 if settings.quiet_records and not unsure:
                     if (room, b) not in _drifting:
-                        _drifting[(room, b)], frames = drifts(emulator, state, b)
+                        verdict, frames = drifts(emulator, state, b)
                         record_probe_frames += frames
-                    if _drifting[(room, b)]:
+                        if verdict is not None:  # can't tell: tested again at the measure's next record
+                            _drifting[(room, b)] = verdict
+                    if _drifting.get((room, b)):
                         continue
                 if not unsure:
                     keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))

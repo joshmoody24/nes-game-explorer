@@ -88,12 +88,12 @@ def needed(emulator, settings, sites, byte):
 def alone(explorers, try_):
     """A probe try with fresh worker-globals, put back after: no try changes what the run's or the next probe's sees
     (code review Dec 16: swapped once per byte, the held try of each pair leaked into the zeroed one)."""
-    kept = explorers._records, explorers._seen, explorers._waits_end
+    kept = explorers._records, explorers._seen, explorers._waits_end, explorers._drifting
     try:
-        explorers._records, explorers._seen, explorers._waits_end = explorers.RecordSpotter(), None, set()
+        explorers._records, explorers._seen, explorers._waits_end, explorers._drifting = explorers.RecordSpotter(), None, set(), {}
         return try_()
     finally:
-        explorers._records, explorers._seen, explorers._waits_end = kept
+        explorers._records, explorers._seen, explorers._waits_end, explorers._drifting = kept
 
 
 def score(segment):
