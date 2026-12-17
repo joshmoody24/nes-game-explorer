@@ -7709,3 +7709,11 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   a never-visited screen; most of those are rock or off-map. Kraid's door screens are flagged but so is nearly
   everything: adjacency alone is useless. A lasting frontier signal needs to learn which neighbours are reachable
   (from tries that cross or turn back): for Josh.
+- **Kraid bench: kills happen early or never (Dec 16 ~18:20).** Same code (d20052a) plain vs --record-budget, 4
+  workers, 15 min, from beside his room with missiles zeroed: budget seed 22 killed Kraid at 279 s / 6.1M frames
+  after 3 value fits (top inputs all context, no memory bytes): too early for the budget to have steered, likely a
+  fluke for it. This morning's kill also came at 4.2M frames. Every no-kill run (10 so far, 16-38M frames each) went
+  on 3-6x longer without one. Two explanations to separate: the value pulls tries away from the fight as it fits, or
+  the fight chain breaks (Kraid heals on leaving; damaged-Kraid saves replaced). Next: Kraid's lowest HP over time and
+  his room's share of tries, from the remaining runs' kept facts. Also: the record-budget bench earlier was 0/4 and
+  the plain baseline 0/4 (different commits).
