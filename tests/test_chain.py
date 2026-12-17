@@ -378,3 +378,15 @@ def test_a_run_refuses_a_new_option_or_a_changed_one(tmp_path):
     facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k != "ucb"}))
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, policy)
+
+
+@pytest.mark.parametrize("built_in", sorted(go_explore.BUILT_IN))
+def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path, built_in):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: True}))
+    go_explore.pin_policy(connection, run, policy)
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: False}))
+    with pytest.raises(SystemExit):
+        go_explore.pin_policy(connection, run, policy)

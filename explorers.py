@@ -55,9 +55,6 @@ class Settings:
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     place_grain: int = 1
-    # Temporary (--quiet-records): a record counts only if the byte doesn't go on moving that way with no input; enemy
-    # countdowns (250, 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
-    quiet_records: bool = False
     # Temporary (--record-budget): a record earns the part of its byte's range (of 256) it newly covers in its measure, so a
     # measure is worth at most one map place; Kraid's hit points ~0.38, an ordinary enemy's a few hundredths.
     record_budget: bool = False
@@ -570,15 +567,16 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale += 1
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
             for b, value, down in _records.step(room, changed, changed_before, full_memory):
-                if settings.quiet_records and not unsure:
-                    if (room, b) not in _drifting:
-                        verdict, frames = drifts(emulator, state, b)
-                        record_probe_frames += frames
-                        if verdict is not None:  # can't tell: tested again at the measure's next record
-                            _drifting[(room, b)] = verdict
-                    if _drifting.get((room, b)):
-                        continue
-                if not unsure:
+                # A record counts only if the byte doesn't go on moving that way with no input: enemy countdowns (250,
+                # 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
+                if unsure:
+                    continue
+                if (room, b) not in _drifting:
+                    verdict, frames = drifts(emulator, state, b)
+                    record_probe_frames += frames
+                    if verdict is not None:  # can't tell: tested again at the measure's next record
+                        _drifting[(room, b)] = verdict
+                if not _drifting.get((room, b)):
                     keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)

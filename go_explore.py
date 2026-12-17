@@ -536,7 +536,6 @@ class Policy:
     place_grain: int
     supply_rules: bool
     value_narrow: bool
-    quiet_records: bool
     value_full: bool
     record_budget: bool
     log_thin: bool
@@ -554,7 +553,7 @@ def policy_of(args):
 
 def pin_policy(connection, run, policy):
     """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
-    code no longer has is the same policy only if the run had it off: the code still does what it did."""
+    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in."""
     mine = dataclasses.asdict(policy)
     noted = facts.run_row(connection, run)["policy"]
     if noted is not None and not same_policy(json.loads(noted), mine):
@@ -562,9 +561,12 @@ def pin_policy(connection, run, policy):
     facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True), ucb=int(policy.ucb))
 
 
+BUILT_IN = frozenset({"quiet_records"})  # options always on since
+
+
 def same_policy(noted, mine):
-    return all(noted.get(name) == value for name, value in mine.items()) and not any(
-        value for name, value in noted.items() if name not in mine)
+    return all(noted.get(name) == value for name, value in mine.items()) and all(
+        bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
 
 
 def explore_chunk(explorer, args, run_dir):

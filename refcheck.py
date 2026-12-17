@@ -30,7 +30,8 @@ import states
 # (the same 215 saves, places spelled without ("items",); refA picks up no item).
 # 2026-12-15, places were 64 px blocks by default (Josh: "64px seems like a good default"): -> 157 bf83ac4c27f976e3;
 # back to 16 px the same night (64 px reached 15 rooms vs 42 in 85M frames: the climb's small steps weren't kept).
-REFERENCE = "819 saves a8372ed99a379394"
+# 2026-12-17, --quiet-records built in: -> 720 1ae2d9b7e91e2c30, the same as the code before with --quiet-records on.
+REFERENCE = "720 saves 1ae2d9b7e91e2c30"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 
