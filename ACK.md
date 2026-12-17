@@ -296,3 +296,9 @@ move to the bottom with the date.
 - Q4 honest-arrival door+fight bench (Dec 17 audit).
 - forkbench: fail value arms whose saved model didn't load; grading helper that requires a run.
 - replay.prior's dropped-model message into metrics.
+- **Approved but never canonized (found Dec 17 ~04:00):** --value-narrow (Josh: "yeah do that") and --value-full
+  ("softening noise is literally just masking a problem") were built as off-by-default flags; Q2/Q3/Q4 ran without
+  both. --keep-saves 250000 is still a hardcoded keep count Josh rejected; fixed log_thin is to replace it. Dec 13
+  "move choice's hand terms into the value" not started. Plan: narrow + full into the real-value refit test, then
+  always on; fixed log_thin replaces --keep-saves; hand terms after the value passes a placebo. Guard: a check listing
+  every remaining option with its ACK status.
