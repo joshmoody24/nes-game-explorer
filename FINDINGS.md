@@ -8037,3 +8037,19 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   missile capacity 15 in bundle (2 of 3 seeds), no-scorecard (1), no-narrow (1); a new item combination once (today).
   Note for graders: the acquisitions table also lists junk bytes (e.g. 604-632 = 240, 2120 = 255); only bytes 4215
   (tanks), 4216 (item bits), 4218 (missile capacity) are capability (Metroid's, grading only).
+- **Soft give-up is justified by the data (Dec 17 ~12:00 MST; offline on S2 and Q4 to 1.8B; reports/soft-give-up.md).**
+  The chance that the next try finds a new map spot falls 3-6x for every 10x more fruitless tries, at every grain. At
+  (room, item set) grain vs the same-time average: 9.8-12.9x at streak 0, 0.35-0.48x at 100-999 dry tries, 0.08-0.16x
+  at 1K-10K, 0.01-0.05x past 10K (shuffled-group control: 0.9-1.0). **50-65% of all tries start in a (room, item set)
+  that has gone 1,000+ tries with no new spot; they found 1-3% of the spots, 1-2% of the new rooms and no new item
+  set.** The system gives up only weakly: picks per live save fall 4-7x from fresh to very stale groups while yield
+  falls 250-1,000x; the value's context counts tries and finds per 16 px place, so nothing reads "this room has been
+  dry for 5,000 tries". The item-set reset matters: when bombs reached the bomb floor, (room, item set) grain gives
+  those tries 1.9-2.25x, plain room grain 0.26x. All 28 first sightings of an item set came from groups with a streak
+  under 600. Recontextualization paid hugely once (bombs in old rooms: 40x) and otherwise not (tanks, missile
+  capacity 0.1-0.9x). Cost of weight 1/(1 + dry/c): c = 1K moves 22-27% of tries and slows 3-6 real rooms per run by
+  2-8x (two Brinstar rooms needed 1.5K-7K dry tries, then gave 55-190 spots); c = 10K loses nothing, moves 5-9%; ~3K
+  is the middle. Not proven: the size of the live gain; fights (a no-spot streak is blind to a boss room, where a kill
+  needs many thousands of tries). Record saves take 28-53% of all tries and find 4-7% of spots. Proposed arms: the
+  hand rule at c = 1K/3K/10K, a shuffled-group placebo, and the dry streak as one value context column (the value
+  learns the curve and its exceptions).
