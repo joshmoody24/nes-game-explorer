@@ -302,3 +302,8 @@ move to the bottom with the date.
   "move choice's hand terms into the value" not started. Plan: narrow + full into the real-value refit test, then
   always on; fixed log_thin replaces --keep-saves; hand terms after the value passes a placebo. Guard: a check listing
   every remaining option with its ACK status.
+- **Dec 17 ~07:40: parked after offline tests.** (1) Smarter button pressing (drawing tries like past winners): ~1.2x
+  at best; inherited styles show no benefit. (2) Lineage credit (value target by one backward pass): no clear win over
+  today's bootstrap on S2. Both reports in reports/. Still open from them: "background tiles changed while the camera
+  stood still" as a find (marks mid-sequence saves), and whether the bootstrap's onward term hurts under the rarity
+  scorecard (one-step predicted later return better in 13/14 cutoffs).

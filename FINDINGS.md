@@ -7901,3 +7901,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   on today's scorecard the door has no signal so its rank is mostly noise. Limits: one-step targets; 122 positive test
   tries; training only on tries from saves that survived. **Next: build the rarity scorecard behind a temporary flag;
   race bundle (scorecard + narrow + full) with leave-one-out, shuffled and no-value arms.**
+- **Lineage credit, offline on S2: no clear win (Dec 17 ~07:40; reports/lineage-credit.md; 14 time-split cutoffs,
+  300K training tries each, same inputs for every arm).** Target by one backward pass over the facts tree (C) vs
+  today's bootstrap after 10 refits (B10) vs one-step (A) vs shuffled-parents placebo. Where the saves on the way to
+  Kraid's door rank among live saves: C ~85th, B10 ~85th (gap -0.4 [-8, +7]), A ~79, placebo 71. Predicting later
+  return: C beats B10 in 14/14 cutoffs (rank corr 0.089 vs 0.064, rarity finds) but only ties one-step and its own
+  placebo. New-map-spot AUC: no difference. "Arrive stronger": C ranks more-tanks saves higher within a cell (+11
+  points vs +5 for B10, -9 for A), but S2's later returns show no payoff for stronger saves within a cell, so this
+  run can't judge it. Side finding: with rarity finds, bootstrap rounds made the value worse than one-step at
+  predicting later return (13/14 cutoffs). Limits: one run, overlapping cutoffs, 1-2 pivot saves per cutoff; the test
+  shows what each target converges to, not how fast live credit travels. Not adopted; the "200 fits" worry is
+  untested. Parked (ACK).
