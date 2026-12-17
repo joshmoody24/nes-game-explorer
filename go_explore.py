@@ -556,12 +556,18 @@ def policy_of(args):
 
 
 def pin_policy(connection, run, policy):
-    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one."""
-    mine = json.dumps(dataclasses.asdict(policy), sort_keys=True)
+    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
+    code no longer has is the same policy only if the run had it off: the code still does what it did."""
+    mine = dataclasses.asdict(policy)
     noted = facts.run_row(connection, run)["policy"]
-    if noted is not None and noted != mine:
+    if noted is not None and not same_policy(json.loads(noted), mine):
         raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
-    facts.update_run(connection, run, policy=mine, ucb=int(policy.ucb))
+    facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True), ucb=int(policy.ucb))
+
+
+def same_policy(noted, mine):
+    return all(noted.get(name) == value for name, value in mine.items()) and not any(
+        value for name, value in noted.items() if name not in mine)
 
 
 def explore_chunk(explorer, args, run_dir):
