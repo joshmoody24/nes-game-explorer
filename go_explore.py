@@ -152,19 +152,26 @@ def value_trim(archive, value, few):
 
 
 def log_thin(archive):
-    """Retires all but a log-spaced few of each (room, item set) group's live saves, newest first (the 1st, 2nd, 4th,
-    8th ... newest), between chunks (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
+    """Retires all but one live save per age band of each (room, item set) group, bands doubling with age (saves made
+    since: 1, 2-3, 4-7, 8-15 ...), between chunks; record places are left alone (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
     value grade the rest). Its retirements go to the facts and a replay does them again, like value_trim's. Returns how
     many it retired."""
     groups = {}
+    made = len(archive.places)
     for i in np.flatnonzero(archive.active.view()).tolist():
+        if is_record(archive.places[i]):
+            continue  # a measure's records are its progress (Kraid's lowest hit points): keep.beats and records prune them
         key = (room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))
         groups.setdefault(key, []).append(i)
     retired = []
     for group in groups.values():
-        group.sort(reverse=True)  # indices grow with time: newest first
-        keep = {1 << k for k in range(len(group).bit_length())}
-        retired += [i for n, i in enumerate(group, 1) if n not in keep]
+        # One save per age band, bands doubling with age (saves made since): a save that survived keeps its band, so
+        # repeated passes don't wear a group down to its newest two (audit Dec 16 19:10).
+        bands = {}
+        for i in sorted(group, reverse=True):  # newest first: each band keeps its newest save
+            bands.setdefault((made - i).bit_length(), i)
+        kept = set(bands.values())
+        retired += [i for i in group if i not in kept]
     for i in retired:
         archive.prune(i)
     return len(retired)

@@ -132,9 +132,9 @@ def test_with_room_share_a_room_of_few_saves_weighs_as_much_as_a_crowded_one():
     assert plain[:20].sum() > 10 * plain[20]
 
 
-def test_log_thin_keeps_the_newest_saves_at_doubling_distances_per_room():
+def test_log_thin_keeps_one_save_per_doubling_age_band_and_a_second_pass_keeps_them():
     from go_explore import log_thin
     archive = archive_of([("scroll", 1, 1, 17, k) for k in range(10)] + [("scroll", 5, 5, 81, 81)])
-    assert log_thin(archive) == 6
-    live = np.flatnonzero(archive.active.view()).tolist()
-    assert live == [2, 6, 8, 9, 10]  # room 1, newest first: the 1st, 2nd, 4th, 8th are saves 9, 8, 6, 2; room 5 keeps its one
+    assert log_thin(archive) == 7  # 11 saves made: room 1's ages 2-11 fall in bands 2, 3, 4 (newest of each: 9, 7, 3)
+    assert np.flatnonzero(archive.active.view()).tolist() == [3, 7, 9, 10]
+    assert log_thin(archive) == 0  # nothing new: the survivors keep their bands
