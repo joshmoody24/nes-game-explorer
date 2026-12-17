@@ -8012,3 +8012,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - **Hands-off with the fixed value at 10:00 MST:** NV1 (unit) chunk 11: 119 rooms, 1 item, 10 missiles, ~1.0B frames,
   no bombs (Q4 had bombs at 732M, Q3 at 1,085M; kill rule 1.2B). Fit health fine (onward share 27%, record-only
   tries' mean target 1.76). NV2 (laptop) chunk 11: 117 rooms.
+- **--stronger-finds built (branch stronger-finds 45e20ea, from value-fix; 199 tests, refcheck unchanged) and racing
+  (Dec 17 ~10:50 MST, unit).** Under the flag the value's target also counts each known place where a try kept a save
+  holding more than the one it beat (archive.holds_more, the test found_something already uses), once per place per
+  try, as its own find kind "stronger" under --find-weights (worth = its surprise). Race from Q4's snapshot (in
+  Kraid's room): bundle vs bundle + --stronger-finds, --stop-when kraid-fight, seeds 71-73, 40M frames. Declared
+  score: fork-made saves with 100+ energy in Kraid's room / door rooms (arrival_strength.py; baseline in the fight
+  race: 0 in every arm, best 80), then kills. **Prior evidence against (I should have grepped first):** Dec 10's
+  --stronger-is-new (a stronger save counts as new for choice) lowered deaths in 6/6 seeds but missed its 2x energy
+  mark (1.83x) and "the health does not reach the frontier"; its promoted saves were 96% "arrived less damaged". This
+  version pays the value instead of resetting tries; +1 energy counts, so swamping is a risk the health line will show.
+- **Q4b stopped by hand (10:50 MST)** to free the unit: ~3.4B frames, stuck in Kraid's room nearly dead (above).

@@ -307,3 +307,6 @@ move to the bottom with the date.
   today's bootstrap on S2. Both reports in reports/. Still open from them: "background tiles changed while the camera
   stood still" as a find (marks mid-sequence saves), and whether the bootstrap's onward term hurts under the rarity
   scorecard (one-step predicted later return better in 13/14 cutoffs).
+- **Dec 17 10:50 MST: Q4 (old recipe, hands-off, in Kraid's room since 2.0B) stopped by hand at ~3.4B frames.** Its
+  saves in his room hold at most 27 energy and never got Kraid below 86 HP; the slot went to the --stronger-finds
+  race. Its facts are kept at unit:/dev/shm/pw1/Q4.sqlite and ~/forkq4/bench.sqlite.
