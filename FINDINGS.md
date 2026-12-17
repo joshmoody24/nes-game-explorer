@@ -7974,3 +7974,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - **Acting on:** regrade (done), dropped-success check (done: none), score declared up front (done), hands-off design
   (above). Open: a live dissection of door saves' scale in a bundle run (forks keep no states: do it on NV1);
   forkbench failing value arms whose model didn't load; one grading helper that lists every fork.
+- **Value race from Q2's door, all 5 seeds (thinkpad 31-33, unit 34-35; d7bccf3; 40M-frame forks; every fork scored,
+  none through).** New rooms per fork (the declared primary for the unit seeds; thinkpad seeds were seen first):
+  bundle 6, 3, 8 | 5, 5 (mean 5.4); no-scorecard 1, 4, 4 | 8, 7 (4.8); no-narrow 6, 5, 5 | 4, 4 (4.8); no-full
+  4, 5, 3 | 6, 4 (4.4); bundle + log-thin 3, 3, 4 | 7, 3 (4.0); off 3, 4, 3 | 6, 3 (3.8); today 2, 5, 2 | 2, 5 (3.2);
+  shuffled 3, 2, 2 | 3, 3 (2.6). New map spots: bundle 1155, 1080, 1346 | 949, 759 (1058); no-scorecard 639, 872,
+  682 | 907, 1253 (871); no-narrow 1008, 902, ? | 1017, 669; no-full 763, 703, ? | 775, 740; today 503, 935, ? |
+  524, 758; off 437, 488, ? | 741, 434; shuffled 494, 453, ? | 498, 575; thin 419, 438, ? | 1124, 1013.
+  **Reading:** a value with knowledge beats the same value shuffled in every seed (rooms 5.4 vs 2.6; spots ~2x): the
+  first direct evidence that what the value learns matters. Against no value or today's recipe it is ~1.4-1.7x on
+  rooms with overlapping ranges: better on average, not shown. The three parts can't be ranked (the unit seeds put
+  no-scorecard level with the bundle). Shuffled is below off: full-strength picking on random saves hurts. This is a
+  modest gain from an old snapshot with a from-scratch value, not a 10x; the hands-off runs (NV1 unit, NV2 laptop,
+  started ~12:40-13:00) test the value used from power-on.
