@@ -1,5 +1,5 @@
 """--debt-share and --debt-context: a save is in debt for each item entry it holds whose holders have never stood in some
-room next to its own (choice.Crowds.owed); the share of picks kept for such saves, its soft give-up, and the debt as a
+room next to its own (choice.Crowds.owed_in); the share of picks kept for such saves, its soft give-up, and the debt as a
 value context column."""
 import numpy as np
 import pytest

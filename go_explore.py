@@ -313,7 +313,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--kit-share", type=float, default=0.0, metavar="P", help="temporary: a save's choice weight is divided by the live saves holding its item set, to the power P (choice.Crowds.kit_crowd): 1 gives every item set the same total, 0.5 a square-root split; 0: off")
     parser.add_argument("--bucket-share", type=float, default=0.0, metavar="P", help="temporary: like --kit-share with the live saves of the save's room group (room, item set) (choice.Crowds.room_group_crowd): at 1 a room group is picked, then a save in it; 0: off")
     parser.add_argument("--outranked", type=float, default=0.0, metavar="W", help="temporary: a save's choice weight is multiplied by W (0 < W < 1) once a save holding more item entries has stood in its room (choice.Crowds.outranked); 0: off, like every option")
-    parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
+    parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed_in), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
     parser.add_argument("--debt-context", action="store_true", help="temporary: the learned value reads the save's debt, how many item entries it holds that are owed a room next to its own (choice.Crowds.debt), as one more context column; choice weights are otherwise as before")
     parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
@@ -702,7 +702,7 @@ def explore_chunk(explorer, args, run_dir):
         picks["all"] += 1
         picks["long dry"] += archive.crowds.dry([index])[0] > LONG_DRY  # this pick counted: over it, the group was at it before
         picks_of_kit[archive.crowds.kit_of[index]] += 1
-        picks["in debt"] += bool(archive.crowds.owed(archive.crowds.room_group_of[index]))
+        picks["in debt"] += bool(archive.crowds.owed([index]))
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],

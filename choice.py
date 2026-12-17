@@ -91,7 +91,7 @@ class Choice:
         return self.in_debt(rows, weights) if self.debt_share else weights
 
     def in_debt(self, rows, weights):
-        """weights with debt_share of the total kept for the saves in debt (Crowds.owed), when there are any and any others:
+        """weights with debt_share of the total kept for the saves in debt (Crowds.debt), when there are any and any others:
         split evenly over the (item entry, room) pairs in debt, each pair's part divided by 1 + its dry streak
         (Crowds.pair_dry) / GAME.debt_give_up so a pair at a wall is softly given up (the share then falls short), and
         shared among the pair's saves by the weights they had. Bomb holders got 46% of Q4's tries and 0.9% of those next
@@ -327,7 +327,7 @@ class Crowds(Watcher):
     saves: a kit is an item set (hoard.items_held). Item sets are under the hoard list in force (holds).
     And kit debt: for each item entry, the rooms where a save holding it has been kept (stood), and which rooms are next
     to which (crossed), so a save can be told that its room is next to one no holder of something it holds has stood in
-    (owed). The rooms known to the run are room_numbers."""
+    (owed_in). The rooms known to the run are room_numbers."""
 
     def __init__(self):
         self.group_numbers = {}  # place -> a small number
@@ -420,23 +420,36 @@ class Crowds(Watcher):
             if pair is not None:
                 self.pair_dry[pair] += times
 
-    def owed(self, group):
-        """The item entries room group `group`'s saves hold whose holders have never stood in some room next to theirs."""
-        near = self.crossed.get(self.room_of_group[group], frozenset())
-        return [entry for entry in self.held_by_group[group] if not near <= self.stood.get(entry, {}).keys()]
+    def owed_in(self, room):
+        """The item entries whose holders have stood in room (a number) and never in some room next to it."""
+        near = self.crossed.get(room, frozenset())
+        return {entry for entry, rooms in self.stood.items() if room in rooms and not near <= rooms.keys()}
+
+    def owed(self, rows):
+        """{room group: the item entries its saves hold that are owed a room (owed_in)}, for the room groups of saves rows
+        that hold any. Per room first: few rooms owe anything, and a late archive has 10,000s of room groups."""
+        present = np.zeros(len(self.dry_at), bool)
+        present[self.room_group_of.view()[np.asarray(rows, np.int64)]] = True
+        groups = np.flatnonzero(present)
+        rooms = self.room_of_group.view()[groups].tolist()
+        owed_in = {room: self.owed_in(room) for room in set(rooms)}
+        return {group: held for group, room in zip(groups.tolist(), rooms) if owed_in[room]
+                for held in [[entry for entry in self.held_by_group[group] if entry in owed_in[room]]] if held}
 
     def pairs_owed(self, rows):
-        """{(item entry, room number) in debt: the room groups of saves rows that are of it}: see owed."""
+        """{(item entry, room number) in debt: the room groups of saves rows that are of it}."""
         pairs = {}
-        for group in np.unique(self.room_group_of.view()[np.asarray(rows, np.int64)]).tolist():
-            for entry in self.owed(group):
+        for group, entries in self.owed(rows).items():
+            for entry in entries:
                 pairs.setdefault((entry, self.room_of_group[group]), []).append(group)
         return pairs
 
     def debt(self, rows):
         """Each of saves rows' debt: how many item entries it holds that are owed a room (owed)."""
-        groups, of = np.unique(self.room_group_of.view()[np.asarray(rows, np.int64)], return_inverse=True)
-        return np.array([len(self.owed(group)) for group in groups.tolist()], np.int64)[of]
+        of_group = np.zeros(len(self.dry_at), np.int64)
+        for group, entries in self.owed(rows).items():
+            of_group[group] = len(entries)
+        return of_group[self.room_group_of.view()[np.asarray(rows, np.int64)]]
 
     def relisted(self, entries):
         """The hoard list's item entries changed to entries: only what live saves hold under them counts from here
