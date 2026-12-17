@@ -18,6 +18,8 @@ import pytest
 import facts
 import go_explore
 import hoard
+import replay
+import replay_cache
 import states
 from archive import Archive
 from column import Column
@@ -66,6 +68,28 @@ def assert_same_archive(live, replay):
                 raise AssertionError(f"{name} differs first at {k} of {len(a[name])} (live) / {len(b[name])} (replayed): "
                                      f"live {a[name][k:k + 1]!r:.500}, replayed {b[name][k:k + 1]!r:.500}")
             raise AssertionError(f"{name} differs: live {a[name]!r:.500}, replayed {b[name]!r:.500}")
+
+
+class Unfolded(Exception):
+    pass
+
+
+def unfoldable(connection, run):
+    raise Unfolded
+
+
+def assert_replays(live, connection):
+    """live is the archive its facts fold to, whatever file an earlier step left (replay_cache.py), and the one the file
+    that fold left loads; other code folds afresh."""
+    assert_same_archive(live, replayed(connection, 1))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(replay, "_folded", unfoldable)
+        loaded = replayed(connection, 1)
+        assert_same_archive(live, loaded)
+        assert go_explore.fingerprint(loaded) == go_explore.fingerprint(live)
+        patch.setattr(replay_cache, "_code", lambda: "other code")
+        with pytest.raises(Unfolded):
+            replayed(connection, 1)
 
 
 class Killed(Exception):
@@ -202,7 +226,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
-        assert_same_archive(explorer.archive, replayed(connection, 1))
+        assert_replays(explorer.archive, connection)
         for _ in range(STEPS):
             steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
             if steps[-1] == "restart":
@@ -217,7 +241,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 except Killed:
                     explorer = None
             if explorer:
-                assert_same_archive(explorer.archive, replayed(connection, 1))
+                assert_replays(explorer.archive, connection)
         COVERED.update({"ucb": seed % 2, "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:

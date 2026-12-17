@@ -16,6 +16,7 @@ import numpy as np
 
 import facts
 import hoard
+import replay_cache
 from archive import Archive
 from choice import credit
 from places import read
@@ -33,12 +34,20 @@ class Diverged(Exception):
 def replayed(connection, run, fork=None):
     """run's archive as its facts leave it. fork: the run id of a fork starting from it (forkbench.py), whose own saves
     are numbered after all of run's."""
+    archive = replay_cache.folded(connection, run, _folded)
+    archive.run = fork or run
+    _load_the_rest(connection, run, archive)
+    return archive
+
+
+def _folded(connection, run):
+    """run's saves, retirements and hoard lists folded in the order they happened: an archive without the rest."""
     if connection.execute("SELECT count(*) FROM hoardings WHERE run = ? AND chunk IS NULL", (run,)).fetchone()[0]:
         raise SystemExit(f"run {run}'s facts are older than replaying them (hoardings without a chunk): resume it with code from before replay.py")
     size = connection.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]
     if not size:
         raise SystemExit(f"run {run} has no saves to resume")
-    archive = Archive(states=Store(connection), run=fork or run)
+    archive = Archive(states=Store(connection), run=run)
     found = dict(connection.execute("SELECT try, found FROM tries WHERE run = ? AND new_places IS NOT NULL", (run,)))
     if None in found.values() or connection.execute("SELECT count(*) FROM saves WHERE run = ? AND inherits IS NULL", (run,)).fetchone()[0]:
         raise SystemExit(f"run {run}'s facts are older than its decisions being facts (tries.found, saves.inherits): resume it with code from before Dec 15 evening")
@@ -86,7 +95,6 @@ def replayed(connection, run, fork=None):
     if live != stored:
         raise Diverged(f"the replay keeps {len(live - stored)} saves the run retired and retired {len(stored - live)} it kept")
     archive.retired_rows.clear()  # in the facts already
-    _load_the_rest(connection, run, archive)
     return archive
 
 
