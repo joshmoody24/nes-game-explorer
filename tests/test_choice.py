@@ -122,16 +122,6 @@ def test_a_pick_makes_its_whole_groups_values_stale():
     assert recorder.stale_rows == same
 
 
-def test_with_room_share_a_room_of_few_saves_weighs_as_much_as_a_crowded_one():
-    crowded = [("scroll", 1, 1, 17, k) for k in range(20)]
-    lonely = [("scroll", 5, 5, 81, 81)]
-    archive = archive_of(crowded + lonely)
-    weights = Choice(archive, room_share=True).weights(np.arange(21))
-    assert np.isclose(weights[:20].sum(), weights[20])
-    plain = Choice(archive).weights(np.arange(21))
-    assert plain[:20].sum() > 10 * plain[20]
-
-
 def test_log_thin_keeps_one_save_per_doubling_age_band_and_a_second_pass_keeps_them():
     from go_explore import log_thin
     archive = archive_of([("scroll", 1, 1, 17, k) for k in range(10)] + [("scroll", 5, 5, 81, 81)])

@@ -19,11 +19,10 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, room_share=False):
+    def __init__(self, archive, value=None, ucb=False):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
-        and the value's scale give way to optimistic_chance. room_share (temporary, --room-share): every room with live
-        saves weighs the same, its saves splitting it by their weights."""
-        self.archive, self.value, self.ucb, self.room_share = archive, value, ucb, room_share
+        and the value's scale give way to optimistic_chance."""
+        self.archive, self.value, self.ucb = archive, value, ucb
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -69,11 +68,6 @@ class Choice:
         weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
         if self.value is not None and not self.ucb:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
-        if self.room_share:
-            # Per save, a new room with a few saves got a sliver and record places 75% of S2's weight (Kraid's door:
-            # 168 of 275K live saves, 0.05%; FINDINGS Dec 16): rooms first, then saves within a room.
-            rooms = archive.crowds.room_of.view()[rows]
-            weights = weights / np.bincount(rooms, weights)[rooms]
         return weights
 
     def optimistic_chance(self, rows):
@@ -241,8 +235,6 @@ class Crowds(Watcher):
     def __init__(self):
         self.group_numbers = {}  # place -> a small number
         self.group_of = Column()  # each save's group number
-        self.room_numbers = {}  # room (places.room_of) -> a small number
-        self.room_of = Column()  # each save's room number
         self.first_of_place = {}  # place -> the first save there
         self.first_at = Column()  # each save's place's first save (context's place age)
         self.saves_at = Column()  # group number -> its live saves
@@ -252,7 +244,6 @@ class Crowds(Watcher):
     def kept(self, save):
         number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
         self.group_of.append(number)
-        self.room_of.append(self.room_numbers.setdefault(room_of(save.place), len(self.room_numbers)))
         self.first_at.append(self.first_of_place.setdefault(save.place, save.index))
         if number == len(self.saves_at):
             for counts in (self.saves_at, self.tried_at, self.found_at):

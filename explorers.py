@@ -61,9 +61,6 @@ class Settings:
     # Temporary (--record-budget): a record earns the part of its byte's range (of 256) it newly covers in its measure, so a
     # measure is worth at most one map place; Kraid's hit points ~0.38, an ordinary enemy's a few hundredths.
     record_budget: bool = False
-    # Temporary (--record-refills): holding more while a measure sits at this try's record level offers that record
-    # place again (explore), so deep fight progress and resources are kept together.
-    record_refills: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -483,7 +480,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     emulator.load(start_state)
     pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.hoard_list)
     record_probe_frames = 0
-    at_best = {}  # (room, byte) -> (the record level this try took it to, holdings last offered there)
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
@@ -584,15 +580,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                         continue
                 if not unsure:
                     keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
-                    at_best[(room, b)] = (value, held)
-            if settings.record_refills and not unsure:
-                # Holding more while a measure still sits at the level this try took it to (a refill mid-fight): offered
-                # again at that record place, so keep.beats swaps in the healthier save at the same depth. Otherwise a
-                # refilled deep save is only a position, beaten there by early-fight saves holding more (Dec 16).
-                for (where, b), (level, offered) in list(at_best.items()):
-                    if where == room and int(full_memory[b]) == level and held != offered and all(x >= y for x, y in zip(held, offered)):
-                        keep_unless_beaten(found, known, ("record", room, b, level), alike, (state, length, held, tuple(position)))
-                        at_best[(where, b)] = (level, held)
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
