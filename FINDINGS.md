@@ -7858,3 +7858,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   story, not all. The rest is in the real value (RAM inputs, the 70K-try window, context columns such as group tries).
   Storage note: the scorecard doesn't decide what is saved; 42% of Q2's live saves (110K of 260K) are already record
   saves.
+- **Cleanup landed on branch cleanup-dec17 (6f6a054, Dec 17 ~05:30; not on main).** Replay cache merged; a cache file
+  is written only for a frozen run (a fork-bench snapshot), once; pin_policy compares names and values (a deleted
+  option passes only if it was off; a built-in one only if it was on); --record-refills and --room-share deleted;
+  quiet_records, supply_rules, value_context always on; log_thin retires a save only if a kept save in its group holds
+  at least as much of every hoarded byte (test: an old armed save outlives newer unarmed ones); code-review cache
+  fixes. 183 tests pass; refcheck reference changed once (720 saves 1ae2d9b7e91e2c30), proven equal to the old code
+  with --quiet-records on.
+- **Wall scoreboard (Dec 17 ~05:40; wall_scoreboard.py, grading only; share of tries started in the wall cell x
+  crossings per try, per 200M frames).** Bomb floor (0,14,6)->(0,15,6): both runs spend ~0.5-0.7% of tries in the
+  cell. Q3: 0 crossings in ~27,000 tries. Q4: 0 in ~19,000 before its first crossing, then 2.4%, 4.5%, 8.1%, 5.0% per
+  try. So the move is not 1 in 1,000 by nature: after the first success some saves in the cell cross easily (mid-
+  sequence saves? inherited style? asked of the smarter-tries agent). **Kraid's door, Q4: 18 saves in the door cell
+  since 1,385M and zero tries from them.** The share there is 0%: the value gives the door no attention at all.
