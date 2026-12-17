@@ -7724,3 +7724,25 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   14-18M (the value learning the room stopped paying). So the fight chain stalls first; attention leaves later.
   Suspect (Dec 7): an energy wall, the saves that hurt him most being nearly dead. Checking: Samus's energy against
   Kraid's HP on kept saves (2 seeds, data kept).
+
+## Audit (Dec 16 ~19:10; q2door race, Kraid bench, d20052a)
+
+- **The q2door race couldn't report a crossing and was too weak; stopped.** --stop-when never set through_at (fixed,
+  37ecede); 2 seeds x 200M frames expects ~0.5-1 crossings per fork, so only a ~10x effect could show; every arm
+  dropped Q2's 7-column value (the new code reads 8) and started with no value and the age rule, so "control" wasn't
+  Q2's recipe and the value arm amplified age against an old door. --log-thin ran once on 250K saves before any value
+  fit. Redesign: a finer door measure (tries from door-cell saves, armed or not, per 10M frames x a probed crossing
+  chance), more seeds, shorter forks.
+- **Bug fixed: drifts() had no death guard** (37ecede): a near-dead save beside Kraid could die in the 7 s wait and mark
+  his hit points a clock for good in that worker. Now can't-tell, not cached. Also: probes keep their own drift cache.
+- **Open bugs** (not fixed yet): log_thin re-ranks survivors each chunk (a group of 16 shrinks 5, 3, 2) and thins
+  record places, which can drop the lowest-Kraid-HP lineage; Records.gain_of gives a measure's first record 0;
+  replay.prior silently drops a model on a chain resume (warn in metrics).
+- **Corrections to today's entries:** "every no-kill run" stalled early rests on 4 analysed runs, 3 of them with
+  truncated series (the lowest-HP script crashed on 3 runs, printed 12 lows max, and the databases were deleted); plain
+  24's attention fell ~3M after its last low, not ~10M; "the value learning the room stopped paying" is a guess (a
+  shuffled-value placebo would separate it from scheduled events). MILESTONES' "explorer with the learned value kills
+  Kraid": today's kills came at 2.1-6.1M frames, at or before ~3 fits; untested against a placebo.
+- **Energy wall, one seed (ke-31, plain, no kill):** saves in Kraid's room with his HP 0-29: 4, Samus's energy median
+  2 (max 13); HP 45-59: energy 8; HP 60-96: median 59-89, max 99. The deepest progress is nearly dead. Seed 32 keeps its
+  database for the audit's other hypotheses (tries going to high-HP saves; progress not recorded; no missiles).
