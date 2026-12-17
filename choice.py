@@ -179,15 +179,16 @@ def new_rooms(archive, new_places, kept):
 def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
     tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
-    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds); and under --dry-context, last, their room group's dry streak (Crowds.dry). Not a save's own tries: choice already weighs those, and
+    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds); then under --dry-context their room group's dry streak (Crowds.dry), and under --kit-context their kit's age (saves made since a save first held it) and its live saves: every save descended from a pickup holds a young, rare kit until it spreads. Not a save's own tries: choice already weighs those, and
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
     groups = crowds.group_of.view()[rows]
     age = len(archive.places) - crowds.first_at.view()[rows]
     dry = [crowds.dry(rows)] if archive.dry_context else []
+    kit = [len(archive.places) - crowds.kit_first.view()[crowds.kit_of.view()[rows]], crowds.kit_crowd(rows)] if archive.kit_context else []
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), age, *dry]).astype(np.float32)
+                            place_numbers(archive, rows), age, *dry, *kit]).astype(np.float32)
 
 
 def place_numbers(archive, rows):
@@ -309,6 +310,7 @@ class Crowds(Watcher):
         self.kit_numbers = {}  # item set -> a small number
         self.kit_of = Column()  # each save's kit number
         self.kit_saves = Column()  # kit number -> its live saves
+        self.kit_first = Column()  # kit number -> the first save to hold it (context's kit age)
 
     def kept(self, save):
         number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
@@ -326,24 +328,25 @@ class Crowds(Watcher):
         # in a dry room. Read off the save, so a replay resets where the run did.
         if save.new and save.parent >= 0 and not is_record(save.place):
             self.dry_at[self.room_group_of[save.parent]] = 0
-        self.kit_of.append(self.kit(save.items))
+        self.kit_of.append(self.kit(save.items, save.index))
         self.kit_saves[self.kit_of[save.index]] += 1
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
         self.kit_saves[self.kit_of[i]] -= 1
 
-    def kit(self, items):
-        """The number of the kit items."""
+    def kit(self, items, i):
+        """The number of the kit items, which save i holds."""
         number = self.kit_numbers.setdefault(items, len(self.kit_numbers))
         if number == len(self.kit_saves):
             self.kit_saves.append(0)
+            self.kit_first.append(i)
         return number
 
     def holds(self, i, items):
         """Live save i holds items under a relearned hoard list."""
         self.kit_saves[self.kit_of[i]] -= 1
-        self.kit_of[i] = self.kit(items)
+        self.kit_of[i] = self.kit(items, i)
         self.kit_saves[self.kit_of[i]] += 1
 
     def kit_crowd(self, rows):

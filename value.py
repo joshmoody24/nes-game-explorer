@@ -53,6 +53,7 @@ class Inputs(NamedTuple):
     narrow: bool = False
     only: frozenset = frozenset()
     dry_context: bool = False  # --dry-context: the context has one more column, the dry streak (context_width)
+    kit_context: bool = False  # --kit-context: and two more, the kit's age and its live saves
 
 
 class Model(NamedTuple):
@@ -388,22 +389,22 @@ def fit_params(columns, inputs):
     """PARAMS, and when some of the columns' memory bytes are inputs.more_is_better, a prior the trees must keep: the
     value never falls as one of those rises (Josh, Dec 15: missiles counted for little until the red door first paid
     for them)."""
-    rises = [int(int(b) in inputs.more_is_better) for b in columns] + [0] * AGE + [-1] + [0] * inputs.dry_context
+    rises = [int(int(b) in inputs.more_is_better) for b in columns] + [0] * AGE + [-1] + [0] * (context_width(inputs) - CONTEXT)
     return PARAMS | {"monotone_constraints": "(" + ",".join(map(str, rises)) + ")"}
 
 
-CONTEXT = 8  # choice.context's columns, without the dry streak
+CONTEXT = 8  # choice.context's columns, without those a flag adds (context_width)
 AGE = CONTEXT - 1  # the place's age: the value may not rise as it grows (a younger place is never worse)
 
 
 def context_width(inputs):
     """choice.context's columns for a model fit under inputs."""
-    return CONTEXT + inputs.dry_context
+    return CONTEXT + inputs.dry_context + 2 * inputs.kit_context
 
 
 def input_names(columns, inputs=Inputs()):
     """What a model reads, in order: the columns' memory bytes, then the context."""
-    return [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT)] + ["dry streak"] * inputs.dry_context
+    return [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT)] + ["dry streak"] * inputs.dry_context + ["kit age", "kit crowd"] * inputs.kit_context
 
 
 def unread(columns, inputs):

@@ -135,7 +135,7 @@ LONG_DRY = 1000  # tries: reported only (the chunk's last line)
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
-                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), policy.dry_context)
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), policy.dry_context, policy.kit_context)
 
 
 def learned_value_of(archive, policy):
@@ -144,8 +144,8 @@ def learned_value_of(archive, policy):
     if policy.value_off:
         return Value(chance=policy.ucb, off=True)
     brought = archive.learned_value
-    if brought and brought.model and brought.model.inputs.dry_context != policy.dry_context:
-        print(f"the run's value model was fit {'with' if brought.model.inputs.dry_context else 'without'} --dry-context: the value starts afresh", flush=True)
+    if brought and brought.model and (brought.model.inputs.dry_context, brought.model.inputs.kit_context) != (policy.dry_context, policy.kit_context):
+        print("the run's value model was fit on another context (--dry-context, --kit-context) than this chunk's: the value starts afresh", flush=True)
         return Value(chance=policy.ucb)
     return brought or Value(chance=policy.ucb)
 
@@ -306,6 +306,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
     parser.add_argument("--give-up", type=float, default=0.0, metavar="C", help="temporary: a save's choice weight is divided by 1 + dry / C, dry the tries from its room group (room, item set) since one last found a new map spot (choice.Crowds.dry); 0: off")
     parser.add_argument("--give-up-shuffled", action="store_true", help="placebo for --give-up: each room group gets another's dry streak, dealt in a fixed random order (choice.Choice.dry)")
+    parser.add_argument("--kit-context", action="store_true", help="temporary: the learned value reads two more context columns about the save's item set: its age (saves made since a save first held it) and its live saves (choice.context); targets and choice weights are otherwise as before")
     parser.add_argument("--kit-share", type=float, default=0.0, metavar="P", help="temporary: a save's choice weight is divided by the live saves holding its item set, to the power P (choice.Crowds.kit_crowd): 1 gives every item set the same total, 0.5 a square-root split; 0: off")
     parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
@@ -586,6 +587,7 @@ class Policy:
     dry_context: bool
     kit_share: float
     steep_finds: bool
+    kit_context: bool
 
     def __post_init__(self):
         if self.steep_finds and not self.find_weights:
@@ -635,7 +637,7 @@ def explore_chunk(explorer, args, run_dir):
     if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
                          f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
-    archive.fresh_when_more, archive.dry_context = policy.ucb, policy.dry_context
+    archive.fresh_when_more, archive.dry_context, archive.kit_context = policy.ucb, policy.dry_context, policy.kit_context
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled

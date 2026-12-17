@@ -41,6 +41,7 @@ class Archive:
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
     dry_context: bool = False  # a live run's policy (--dry-context): choice.context has the dry streak too
+    kit_context: bool = False  # a live run's policy (--kit-context): and the kit's age and live saves
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it

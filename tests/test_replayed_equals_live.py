@@ -41,7 +41,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "dry_context", "run", "find_rates", "supply_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "dry_context", "kit_context", "run", "find_rates", "supply_verdicts"}
 
 
 def described(archive):
@@ -218,7 +218,7 @@ def begun(script, database, monkeypatch, ucb):
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
                            "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else []) + (
-                               ["--give-up", "20", "--dry-context"] if script.seed % 4 < 2 else []) + (["--kit-share", "1"] if script.seed % 4 in (0, 3) else [])
+                               ["--give-up", "20", "--dry-context"] if script.seed % 4 < 2 else []) + (["--kit-share", "1", "--kit-context"] if script.seed % 4 in (0, 3) else [])
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
