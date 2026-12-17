@@ -300,6 +300,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
+    parser.add_argument("--steep-finds", action="store_true", help="temporary, with --find-weights: a kind of find is worth as many spots as spots are found per find of it (tries per find, without the log), a spot its surprise as before (choice.FindRates.weighed)")
     parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
     parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts each known place a try left a save at holding more than the save it beat there (choice.stronger_places), like a new map spot (a kind of its own under --find-weights); not under --ucb")
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
@@ -584,8 +585,11 @@ class Policy:
     give_up_shuffled: bool
     dry_context: bool
     kit_share: float
+    steep_finds: bool
 
     def __post_init__(self):
+        if self.steep_finds and not self.find_weights:
+            raise SystemExit("--steep-finds changes --find-weights' weights: give that too")
         if self.give_up_shuffled and not self.give_up:
             raise SystemExit("--give-up-shuffled is a placebo for --give-up: give it a C")
         for name in ("find_weights", "rarity_scorecard", "stronger_finds", "acquisition_finds"):
@@ -765,7 +769,8 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         record_budget=policy.record_budget, rarity=policy.rarity_scorecard,
-                                        stronger=policy.stronger_finds, acquisitions=policy.acquisition_finds)
+                                        stronger=policy.stronger_finds, acquisitions=policy.acquisition_finds,
+                                        steep=policy.steep_finds)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
                                     only="acquisition" if acquiring(archive, kept_indices)

@@ -231,9 +231,13 @@ class FindRates:
         self.tries = 0
         self.found = {"spot": 0, "room": 0, "record": 0, "stronger": 0, "acquisition": 0}
 
-    def weighed(self, counts):
-        """counts ({kind: how many this try found}) weighed by surprise, then added to the rates."""
-        worth = sum(n * np.log((self.tries + 2) / (self.found[kind] + 1)) for kind, n in counts.items())
+    def weighed(self, counts, steep=False):
+        """counts ({kind: how many this try found}) weighed by surprise, then added to the rates.
+        steep (--steep-finds): a spot keeps its surprise, and every other kind is worth as many spots as spots are found
+        per find of it: tries per find without the log, so an acquisition is worth thousands of spots, not 3 or 4."""
+        per_find = {kind: (self.tries + 2) / (self.found[kind] + 1) for kind in counts}
+        spot = (self.tries + 2) / (self.found["spot"] + 1)
+        worth = sum(n * (np.log(spot) * per_find[kind] / spot if steep else np.log(per_find[kind])) for kind, n in counts.items())
         self.tries += 1
         for kind, n in counts.items():
             self.found[kind] += bool(n)
@@ -245,10 +249,10 @@ class FindRates:
 ACQUISITION_FINDS = 4
 
 
-def credited(archive, start, new_places, kept, *, weighted, record_budget=False, rarity=False, stronger=False, acquisitions=False):
+def credited(archive, start, new_places, kept, *, weighted, record_budget=False, rarity=False, stronger=False, acquisitions=False, steep=False):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
     value counts, whether it found something). Found something is credited to the save holding start's tries.
-    weighted (--find-weights): finds are weighed by their kind's surprise (FindRates). Records with a worth of their own
+    weighted (--find-weights): finds are weighed by their kind's surprise (FindRates; steep: --steep-finds). Records with a worth of their own
     (rarity: --rarity-scorecard, else --record-budget) add it instead of counting as a kind.
     stronger (--stronger-finds): each of stronger_places counts like a new map spot, or weighted, as a kind of its own:
     nothing else paid the value for carrying health forward (saves reached Kraid holding 27 energy of ~300, Dec 17).
@@ -265,7 +269,7 @@ def credited(archive, start, new_places, kept, *, weighted, record_budget=False,
     counted_records = records if own_worth is None else 0
     raised = {"stronger": len(stronger_places(archive, new_places, kept))} if stronger else {}
     finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, elsewhere, kept), "record": counted_records}
-                                        | raised | ({"acquisition": len(first_holders)} if acquisitions else {}))
+                                        | raised | ({"acquisition": len(first_holders)} if acquisitions else {}), steep)
              if weighted else spots + counted_records + sum(raised.values()) + ACQUISITION_FINDS * len(first_holders)) + (own_worth or 0)
     credit(archive, start, found)
     return finds, found
