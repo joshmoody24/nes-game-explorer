@@ -7750,3 +7750,8 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   except two (19, 90); saves with him at 60-96 have median energy 79. Two of two: the progress lineage is nearly dead.
   log_thin now keeps one save per doubling age band and skips record places (0352222). The q2door control fork ran
   its full 200M frames without entering Kraid's room.
+- **Correction and confirmation: total energy.** The energy numbers above read only the current 0-99 (energy_of); the
+  bench save already holds 2 full tanks (299 total). Re-read with full tanks x 100 + current (ke-32): Kraid HP 80-96:
+  median 259 (max 279); 60-79: 129 (max 199); 34-44: 0 (one 990 is Samus mid-death). The fight spends all ~300 energy by
+  the time Kraid is near 35: the energy wall holds. Levers (general): arrive with more tanks; refill mid-fight (small
+  enemies' drops; keep.beats already prefers more energy at the same Kraid HP); lose less energy per damage.
