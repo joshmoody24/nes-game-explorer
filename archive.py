@@ -38,6 +38,7 @@ class Archive:
     holdings: list = field(default_factory=list)  # see GAME.holdings
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
+    acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
@@ -94,19 +95,21 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(self.active[i] and beats(self.visit(i), visit) for i in here):
             return None
-        new = self.history.first_sighting(place, hoard.items_held(held, self.hoard_list))
+        items = hoard.items_held(held, self.hoard_list)
+        new = self.history.first_sighting(place, items)
+        acquires = self.history.holds_most(items)
         beaten = [i for i in here if self.active[i] and beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires)
         for watcher in self.watchers():
             watcher.kept(saved)
         for i in self.records.superseded(saved):
             self.prune(i)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -127,6 +130,7 @@ class Archive:
         self.holdings.append(visit.holdings)
         self.copy_kinds.append(visit.copy_kind)
         self.active.append(True)
+        self.acquires.append(acquires)
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0 and not (self.fresh_when_more and self.holds_more(index))
         self.inherits.append(bool(inherits))
@@ -178,4 +182,6 @@ class Archive:
             self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         self.hoard_list = hoard_list
+        for i in live:  # an entry that joins the list is no acquisition: saves held it already
+            self.history.holds_most(hoard.items_held(self.holdings[i], hoard_list))
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()

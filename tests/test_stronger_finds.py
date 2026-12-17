@@ -58,7 +58,7 @@ def test_under_find_weights_stronger_saves_are_a_kind_of_their_own_worth_less_th
         a.offer(KNOWN, b"", (held,))
         worth.append(credited(a, -1, [], [len(a.places) - 1], weighted=True, stronger=True)[0])
     assert worth[0] > 2 * worth[-1] > 0
-    assert a.find_rates.found == {"spot": 0, "room": 0, "record": 0, "stronger": 38}
+    assert a.find_rates.found == {"spot": 0, "room": 0, "record": 0, "stronger": 38, "acquisition": 0}
     off = archive()
     off.offer(KNOWN, b"", (2,))
     assert credited(off, -1, [], [2], weighted=True)[0] == 0 and off.find_rates.found["stronger"] == 0

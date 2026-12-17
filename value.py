@@ -195,7 +195,8 @@ class Value:
         """context: the start's choice.context just before it was chosen; kept_context: each kept save's when the try
         ended, so the worth it passes back is judged on what the value reads (without it the kept saves
         were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15).
-        only: "record" if the try's new places were all records, "stronger" if it found no new place but left a known
+        only: "acquisition" if the try kept the run's first save to hold an item or a tank (choice.acquiring),
+        "record" if its new places were all records, "stronger" if it found no new place but left a known
         one stronger (choice.stronger_places), else None (signal_health reports what those tries earn)."""
         if not self.knows(start):
             return
@@ -356,12 +357,14 @@ ONWARD_ALIVE = 0.01
 def signal_health(targets, onwards, kept_values, previous, only):
     """The value's learning signal in one line (Josh, Dec 15: its look-ahead broke silently, twice): the share of the
     targets that comes from the kept saves' worth, their mean worth beside the last model's mean, and what tries that only
-    found records, and tries that only left a known place stronger (Value.tried's only), were worth (a mean target no
+    found records, tries that only left a known place stronger, and tries that acquired something (Value.tried's only) were worth (a mean target no
     higher than its onward part: the scorecard pays them nothing, as it did records at Kraid's door, Dec 17). A warning when a last model exists and the onward share is about 0."""
     share = float(onwards.sum() / max(targets.sum(), 1e-12))
     kept_mean = float(kept_values.mean()) if len(kept_values) else 0.0
-    kinds = ", ".join(f"{such.sum()} {kind}-only tries' mean target {targets[such].mean():.4f} (onward {onwards[such].mean():.4f})"
-                      if such.any() else f"no {kind}-only tries" for kind in ("record", "stronger") for such in [only == kind])
+    kinds = ", ".join(f"{such.sum()} {shown} tries' mean target {targets[such].mean():.4f} (onward {onwards[such].mean():.4f})"
+                      if such.any() else f"no {shown} tries"
+                      for kind, shown in (("record", "record-only"), ("stronger", "stronger-only"), ("acquisition", "acquisition"))
+                      for such in [only == kind])
     line = (f"onward share {share:.1%}, kept saves' mean value {kept_mean:.4f}" + (f" vs model mean {previous.mean:.4f}" if previous else "")
             + f", {kinds}")
     return ("WARNING: the value sees about one step ahead: " + line) if previous and share < ONWARD_ALIVE else line
