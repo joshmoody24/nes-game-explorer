@@ -7935,3 +7935,12 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   checks/door_effort.py counts three door rooms, so numbers aren't comparable to yesterday's metric):** bundle 31.2;
   no-scorecard 16.0; no-narrow 49.5; no-full 52.5. Yesterday's forks rescored the same way: control 26.2, 15.7, 23.7;
   value 31.5, 30.5, 26.0; prune 15.7, 2.0, 3.2. One seed per new arm: no reading yet.
+- **Value race, interim (Dec 17 ~11:00; thinkpad, d7bccf3, Q2 door snapshot, 40M-frame forks, seeds 31-32 so far;
+  fork_finds.py, where_tries.py).** New map spots found per fork (places not in the snapshot, records excluded) /
+  share of tries started in Kraid's Lair: **bundle 1,155, 1,080 / 46%, 49%**; no-scorecard 639, 872 / 21%, 36%;
+  no-narrow 1,008, 902 / 35%, 44%; no-full 763, 703 / 25%, 25%; shuffled 494 / 17%; off 437 / 15%; today 503 / 19%;
+  bundle + log-thin 419 / 17%. So far: the fixed value finds ~2.2x the new map spots of today's recipe and puts ~2.5x
+  the tries in the frontier area; each of the three parts carries some of it; today's value is no better than none or
+  than a shuffled one; the fixed log_thin erases the gain. Armed door tries per 10M do NOT show it (bundle 31.2, 25.7;
+  shuffled 51.7; today 25.0; off 25.7): the bundle's Lair tries go mostly to rows 21-24, not the door cell at row 29.
+  The door metric was too narrow a score for the value. One to two seeds per arm; more coming.
