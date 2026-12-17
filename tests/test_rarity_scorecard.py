@@ -59,25 +59,32 @@ def test_map_spots_count_as_before_and_find_weights_weigh_only_spots_and_rooms()
     assert a.find_rates.found["record"] == 0
 
 
-def fitted(monkeypatch, rarity):
-    """A value fit by the real code on tries from two saves: one's tries each find the first record of a byte that
-    records in one room (none ever moving), the other's nothing."""
+def fit_on(monkeypatch, a_try):
+    """A value fit by the real code on 400 tries from two saves: save 1's are each a_try(k) -> (finds, only), save 0's
+    find nothing. Returns it and its log lines."""
     monkeypatch.setattr(value, "FIT_EVERY", 400)
     monkeypatch.setattr(value, "PARAMS", value.PARAMS | {"nthread": 1})
-    a = archive()
     lines = []
     v = Value(chance=False, log=lines.append)
     for row in range(2):
         v.remember(row, np.array([row, 7], np.uint8))
     for k in range(400):
-        new = [("record", ROOMS[9], 1000 + k, 1)] if k % 2 else []
-        for place in new:
-            a.offer(place, b"", (0,))
-        finds, _ = credited(a, -1, new, [len(a.places) - 1] if new else [], weighted=False, rarity=rarity)
-        v.tried(k % 2, finds, [], record_only=bool(new))
+        finds, only = a_try(k) if k % 2 else (0, None)
+        v.tried(k % 2, finds, [], only=only)
     if v.fitting is not None:
         v.fitting.join()
     return v, lines
+
+
+def fitted(monkeypatch, rarity):
+    """fit_on tries that each find the first record of a byte that records in one room (none ever moving)."""
+    a = archive()
+
+    def a_try(k):
+        new = ("record", ROOMS[9], 1000 + k, 1)
+        a.offer(new, b"", (0,))
+        return credited(a, -1, [new], [len(a.places) - 1], weighted=False, rarity=rarity)[0], "record"
+    return fit_on(monkeypatch, a_try)
 
 
 def test_the_value_ranks_a_save_whose_tries_find_rare_records_higher_under_the_flag(monkeypatch):
@@ -93,9 +100,9 @@ def test_without_the_flag_those_records_teach_the_value_nothing(monkeypatch):
 
 
 def test_the_health_line_shows_what_record_only_tries_were_worth():
-    line = value.signal_health(np.array([0.5, 0.0, 1.5]), np.array([0.5, 0.0, 0.0]), np.array([0.5]), None, np.array([True, False, True]))
+    line = value.signal_health(np.array([0.5, 0.0, 1.5]), np.array([0.5, 0.0, 0.0]), np.array([0.5]), None, np.array(["record", None, "record"], object))
     assert "2 record-only tries' mean target 1.0000 (onward 0.2500)" in line
-    assert "no record-only tries" in value.signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None, np.array([False]))
+    assert "no record-only tries" in value.signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None, np.array([None], object))
 
 
 def test_a_value_that_is_off_never_fits_and_scales_every_save_alike(monkeypatch):

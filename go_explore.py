@@ -22,7 +22,7 @@ import hashlib
 import facts
 import replay
 import served
-from choice import Choice, context as choice_context, credited
+from choice import Choice, context as choice_context, credited, stronger_places
 from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
@@ -288,6 +288,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
     parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
+    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts each known place a try left a save at holding more than the save it beat there (choice.stronger_places), like a new map spot (a kind of its own under --find-weights); not under --ucb")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
@@ -559,9 +560,10 @@ class Policy:
     log_thin: bool
     rarity_scorecard: bool
     value_off: bool
+    stronger_finds: bool
 
     def __post_init__(self):
-        for name in ("find_weights", "rarity_scorecard"):
+        for name in ("find_weights", "rarity_scorecard", "stronger_finds"):
             if getattr(self, name) and self.ucb:
                 raise SystemExit(f"--{name.replace('_', '-')} has no effect under --ucb: its value predicts a chance, not weighted finds")
 
@@ -730,10 +732,12 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
-                                        record_budget=policy.record_budget, rarity=policy.rarity_scorecard)
+                                        record_budget=policy.record_budget, rarity=policy.rarity_scorecard,
+                                        stronger=policy.stronger_finds)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
-                                    record_only=bool(new_places) and all(map(is_record, new_places)))
+                                    only="stronger" if not new_places and stronger_places(archive, new_places, kept_indices)
+                                    else "record" if new_places and all(map(is_record, new_places)) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:

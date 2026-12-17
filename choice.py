@@ -129,6 +129,12 @@ def found_something(archive, finds, kept):
     return finds > 0 or any(archive.holds_more(i) for i in kept)
 
 
+def stronger_places(archive, new_places, kept):
+    """The known places (none of new_places, which count as finds already) where a try left a save, among those it kept
+    (indices), holding more than the save it beat there. A place counts once however often the try raised it."""
+    return {archive.places[i] for i in kept if archive.holds_more(i)} - set(new_places)
+
+
 def new_rooms(archive, new_places, kept):
     """How many of the saves kept (indices) at new_places were the first to reach their room holding their item set."""
     fresh = set(new_places)
@@ -182,7 +188,8 @@ def prior_tries(tried, found):
 
 
 class FindRates:
-    """How often tries have found each kind of thing (new spots, new rooms, moving records) in this run so far, and so
+    """How often tries have found each kind of thing (new spots, new rooms, moving records, and under --stronger-finds
+    known places left stronger) in this run so far, and so
     what each is worth (--find-weights): its surprise, the log of tries per find of its kind. A kind that turns up
     everywhere (late in R4, records: ~1% of tries, mostly clocks) weighs little; a new room weighs most; and the weights
     follow the run as map novelty dries up (Josh, Dec 15: measured, not fixed ratios). A live statistic: a resume starts
@@ -190,7 +197,7 @@ class FindRates:
 
     def __init__(self):
         self.tries = 0
-        self.found = {"spot": 0, "room": 0, "record": 0}
+        self.found = {"spot": 0, "room": 0, "record": 0, "stronger": 0}
 
     def weighed(self, counts):
         """counts ({kind: how many this try found}) weighed by surprise, then added to the rates."""
@@ -201,16 +208,19 @@ class FindRates:
         return worth
 
 
-def credited(archive, start, new_places, kept, *, weighted, record_budget=False, rarity=False):
+def credited(archive, start, new_places, kept, *, weighted, record_budget=False, rarity=False, stronger=False):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: (the finds the learned
     value counts, whether it found something). Found something is credited to the save holding start's tries.
     weighted (--find-weights): finds are weighed by their kind's surprise (FindRates). Records with a worth of their own
-    (rarity: --rarity-scorecard, else --record-budget) add it instead of counting as a kind."""
+    (rarity: --rarity-scorecard, else --record-budget) add it instead of counting as a kind.
+    stronger (--stronger-finds): each of stronger_places counts like a new map spot, or weighted, as a kind of its own:
+    nothing else paid the value for carrying health forward (saves reached Kraid holding 27 energy of ~300, Dec 17)."""
     spots, records = archive.records.counted(new_places)
     own_worth = archive.records.rarity(new_places) if rarity else archive.records.budget(new_places) if record_budget else None
     counted_records = records if own_worth is None else 0
-    finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, new_places, kept), "record": counted_records})
-             if weighted else spots + counted_records) + (own_worth or 0)
+    raised = {"stronger": len(stronger_places(archive, new_places, kept))} if stronger else {}
+    finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, new_places, kept), "record": counted_records} | raised)
+             if weighted else spots + counted_records + sum(raised.values())) + (own_worth or 0)
     found = found_something(archive, spots + records, kept)
     credit(archive, start, found)
     return finds, found
