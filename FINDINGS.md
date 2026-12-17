@@ -8080,3 +8080,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   all tries wasted). Verdict: reach, caused by attention ("upgrades don't travel", as on Dec 8). One contrast: NV1 (the
   fixed value) spread Long Beam to 70 of its 121 cells within 64M frames of getting it. Suggested: tries shared by
   holdings set before by save; a (room, holdings) pair with its own try count as a value input.
+- **Prior art on capability-aware exploration (Dec 17 ~13:30 MST; reports/capability-exploration-research.md; claims
+  tagged read / snippet / memory there).** No published hands-off learned solve of a Metroid-like game. The fixes
+  others use agree: (1) attention per bucket, never per save (Go-Explore's one save per cell, Antithesis's even spread
+  over buckets, AFLFast's energy inverse to path crowding); (2) the bucket includes the kit (Go-Explore's Montezuma
+  cell holds the keys; its hand weights: best-equipped cell at a spot 10, count terms 0; Antithesis's Zelda bucket
+  (room, has bombs)); planning theory (IW/BFWS) states the bug: "has bombs" and "at the gate" were each new once, the
+  pair must count as new, and BFWS splits on a COUNT of upgrades, not the exact set; (3) item-randomizer sphere search
+  re-floods the map after each new item ("kit debt" = places known to anyone that this kit hasn't reached); (4) rested
+  rotting bandits back a recent-window give-up with a reset on kit change; (5) rank-based picking (Prioritized Level
+  Replay) removes the value's scale; (6) item rewards are proven for getting items, no evidence they carry an item
+  back to an old gate. We already count a place as new for a new item set; our picking is per save (the outlier).
+  Queued on branch capability: --bucket-share (room, item set), --outranked (a better-equipped save has stood in the
+  room), with --give-up / --dry-context / --kit-share / --kit-context / --acquisition-finds / --steep-finds.
