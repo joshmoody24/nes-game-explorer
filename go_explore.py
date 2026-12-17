@@ -46,6 +46,7 @@ from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Setti
 import game
 import grading
 from archive import Archive
+from keep import holds_all
 from records import records_to_keep
 from nes import world_position
 from places import is_record, measure, room_of, value
@@ -152,8 +153,9 @@ def value_trim(archive, value, few):
 
 
 def log_thin(archive):
-    """Retires all but one live save per age band of each (room, item set) group, bands doubling with age (saves made
-    since: 1, 2-3, 4-7, 8-15 ...), between chunks; record places are left alone (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
+    """Keeps one live save per age band of each (room, item set) group, bands doubling with age (saves made since: 1,
+    2-3, 4-7, 8-15 ...), and retires the group's other saves that a kept one holds at least as much as (keep.holds_all),
+    between chunks; record places are left alone (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
     value grade the rest). Its retirements go to the facts and a replay does them again, like value_trim's. Returns how
     many it retired."""
     groups = {}
@@ -167,11 +169,21 @@ def log_thin(archive):
     for group in groups.values():
         # One save per age band, bands doubling with age (saves made since): a save that survived keeps its band, so
         # repeated passes don't wear a group down to its newest two (audit Dec 16 19:10).
+        newest_first = sorted(group, reverse=True)
         bands = {}
-        for i in sorted(group, reverse=True):  # newest first: each band keeps its newest save
+        for i in newest_first:  # each band keeps its newest save
             bands.setdefault((made - i).bit_length(), i)
-        kept = set(bands.values())
-        retired += [i for i in group if i not in kept]
+        # Only a save some kept one holds as much as goes: missiles are a supply, not an item, so keeping the newest per
+        # band whatever it held retired 26 of 33 armed saves at Kraid's door (door race audit, Dec 17).
+        banded = set(bands.values())
+        kept = list(banded)
+        for i in newest_first:
+            if i in banded:
+                continue
+            if any(holds_all(archive.holdings[k], archive.holdings[i]) for k in kept):
+                retired.append(i)
+            else:
+                kept.append(i)
     for i in retired:
         archive.prune(i)
     return len(retired)

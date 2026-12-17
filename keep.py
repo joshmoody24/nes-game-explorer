@@ -9,10 +9,15 @@ class Visit(NamedTuple):
     copy_kind: int  # saves holding the same are copies only when of the same kind (GAME.copy_kind)
 
 
+def holds_all(a, b):
+    """Whether holdings a hold at least as much as holdings b of every hoarded byte."""
+    return all(x >= y for x, y in zip(a, b))
+
+
 def beats(a, b):
     """Whether visit a makes visit b unnecessary: a holds at least as much of everything, and either more of something
     or the same, of the same kind, with a path no longer."""
-    return all(x >= y for x, y in zip(a.holdings, b.holdings)) and (a.holdings != b.holdings or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
+    return holds_all(a.holdings, b.holdings) and (a.holdings != b.holdings or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
 
 
 def kept(visits, visit):
