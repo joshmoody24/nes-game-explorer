@@ -315,3 +315,8 @@ move to the bottom with the date.
   forks done, 0 kills in any arm) and NV2 (laptop, slow seed, 117 rooms at chunk 15). Kept: NV1 (unit, fixed value
   from power-on) as the same-code control for the item reward, though it missed its "bombs by 1.2B" rule (it has Long
   Beam, not bombs); the --stronger-finds race (half done) to its end. Parked: more Kraid-arrival work.
+- **Dec 17 11:45 MST: the --stronger-finds race (unit) died at 11:31, OOM-killed at its 18G cap** (two forks of Q4's
+  4.4M-save archive at once, ~9G each; the same mistake killed the thinkpad fight race). No fork finished, no result.
+  Not rerun alone: --stronger-finds becomes one arm of the capability screening race. Early reading from its fit
+  lines only: with the flag, energy (263) and missiles (4217) became top value inputs; stronger-only tries were many
+  (~3,000 per fit) with mean target 13.3 vs 3.9 for record-only tries (swamping risk).
