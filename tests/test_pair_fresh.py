@@ -88,3 +88,9 @@ def test_it_goes_with_the_other_options():
     policy = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not policy().pair_fresh
     assert policy("--pair-fresh", "--give-up", "3000", "--debt-context", "--kit-share", "1", "--rarity-scorecard", "--value-off").pair_fresh
+
+
+def test_pair_power_sets_how_fast_a_tried_pair_fades():
+    import choice
+    assert choice.tries_penalty(99, 1.0) == 1 / 100
+    assert choice.tries_penalty(99) == 1 / (100 ** choice.GAME.choice_power)

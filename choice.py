@@ -19,7 +19,7 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0, bucket_share=0.0, outranked=0.0, debt_share=0.0, pair_fresh=False):
+    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0, bucket_share=0.0, outranked=0.0, debt_share=0.0, pair_fresh=False, pair_power=None):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
         and the value's scale give way to optimistic_chance. give_up (--give-up, 0: off): a save's weight is divided by
         1 + its room group's dry streak (Crowds.dry) / give_up: a room that stays fruitless is softly given up until a
@@ -36,9 +36,9 @@ class Choice:
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
-        set by hand."""
+        set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
         self.archive, self.value, self.ucb, self.give_up, self.give_up_shuffled = archive, value, ucb, give_up, give_up_shuffled
-        self.kit_share, self.bucket_share, self.outranked, self.debt_share, self.pair_fresh = kit_share, bucket_share, outranked, debt_share, pair_fresh
+        self.kit_share, self.bucket_share, self.outranked, self.debt_share, self.pair_fresh, self.pair_power = kit_share, bucket_share, outranked, debt_share, pair_fresh, pair_power
         self.dealing, self.dealt_to = np.random.default_rng(0), []  # see dry
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -93,7 +93,7 @@ class Choice:
         if self.outranked:
             weights = np.where(archive.crowds.outranked(rows), self.outranked * weights, weights)
         if self.pair_fresh:
-            weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows))
+            weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
         return self.in_debt(rows, weights) if self.debt_share else weights
 
     def in_debt(self, rows, weights):
@@ -154,9 +154,9 @@ class Choice:
         return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.view()[rows]], 1)
 
 
-def tries_penalty(tries):
+def tries_penalty(tries, power=None):
     """What tries already made multiply a weight by: 1 at none."""
-    return 1 / (1 + tries) ** GAME.choice_power
+    return 1 / (1 + tries) ** (GAME.choice_power if power is None else power)
 
 
 class Attention(Watcher):
