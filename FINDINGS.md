@@ -8093,3 +8093,28 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   back to an old gate. We already count a place as new for a new item set; our picking is per save (the outlier).
   Queued on branch capability: --bucket-share (room, item set), --outranked (a better-equipped save has stood in the
   room), with --give-up / --dry-context / --kit-share / --kit-context / --acquisition-finds / --steep-finds.
+- **Laptop job folder lost (Dec 17 ~13:10 MST).** After a power-down the session's job folders were deleted: the 13
+  subagent reports under reports/, OVERNIGHT_PLAN.md, scratch scripts and the local S2/Q4 copies. Their key numbers
+  are in the entries above; scripts were recovered from the unit and thinkpad. Durable home from now on:
+  /home/josh/metroid-work (reports/, scripts/, data/, main-wt/). S2's facts are gone.
+- **Capability screening race started (Dec 17 13:05 MST; capability 3118baa; Q4 snapshot; 120M-frame forks, 8 workers,
+  one fork at a time per machine, seeds 81-82).** Each arm = bundle (--rarity-scorecard --value-narrow --value-full)
+  plus one switch. Unit: control, --bucket-share 1, --give-up 3000, --kit-share 1, --outranked 0.1. Thinkpad:
+  control, --dry-context, --kit-context, --acquisition-finds, --acquisition-finds --steep-finds. Declared score:
+  frames until a bomb holder stands in Norfair; new map cells outside Kraid's Lair; items/tanks gained; newest kit's
+  share of tries (screen_score.py). Baseline from last night's bundle fork: bomb holders 70% of tries but 0.00% in
+  Norfair; ice holders 0.5%. NV1 stopped (flat at 122 rooms, no bombs by ~1.5B).
+- **Lock-and-key facts from the run's own data (Dec 17 ~14:30 MST; Q4 only; reports/lock-and-key.md in
+  metroid-work).** Opened locks fall out cleanly: the Brinstar bomb floor is the #1 lock, keyed by bombs (0 of 26,130
+  tries without vs 782 of 8,067 with; holds within the same 16 px start places). But the rule fires only after a lock
+  is opened (4th crossing, 914M), so it cannot point at the unopened Norfair floor; and the list is noisy (7 of 12
+  cell-grain locks on real capability; "failed 300+ tries, then opened" happens as often with no kit change). **Kit
+  debt points at the unopened lock with no statistics:** rooms known to anyone that no bomb holder has stood in freeze
+  at 73 of 292 (all of Norfair plus Brinstar dead ends); the Norfair floor room ranks #4-7 of ~75 by dry streak (the
+  streak must count new map spots, not records). Bomb holders got 46% of post-bomb tries, 0 in Norfair, 0.9% next to a
+  debt room; the room on the way to the Norfair elevator held 142 bomb-holder saves for 740M frames and got 47 tries.
+  Kraid's door is starved rather than hard: 16 crossings in 581 tries (2.8%), 0.013% of all tries; all 16 from the
+  missile-capacity-15 kit. Kit COUNT is not a usable key (pickup-history bits make it non-monotone). Verdict:
+  lock-learning is a readable diagnostic, not the missing piece; the thing to race is a kit-debt frontier share
+  (5-10% of picks over (kit, room) pairs where a holder stands one known crossing from a room no holder has stood in,
+  with a soft give-up), and the same quantity as a value input.
