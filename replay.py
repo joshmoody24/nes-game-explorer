@@ -8,7 +8,8 @@ credited with what the run decided it found (tries.found) once its saves are in.
 States stay in the facts, read when explored from.
 """
 import heapq
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass
 import sqlite3
 import zlib
 
@@ -40,17 +41,32 @@ def replayed(connection, run, fork=None):
     """run's archive as its facts leave it. fork: the run id of a fork starting from it (forkbench.py), whose own saves
     are numbered after all of run's. Folded on from the last replay's fold (replay_cache.py) when the facts it folded
     are still all the facts up to where it stopped."""
-    _check_replayable(connection, run)
-    fold = replay_cache.load(connection, run)
-    if fold is None or _counted(connection, run, fold.point) != fold.counted:
-        fold = Fold(Archive(states=Store(connection), run=run))
-        fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
-    if fold.through(connection, run):
-        replay_cache.save(connection, run, fold)
-    archive = fold.finished(connection, run)
-    archive.run = fork or run
-    _load_the_rest(connection, run, archive)
+    with _one_view(connection):
+        _check_replayable(connection, run)
+        fold = replay_cache.load(connection, run)
+        if fold is None or _counted(connection, run, fold.point) != fold.counted:
+            fold = Fold(Archive(states=Store(connection), run=run))
+            fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
+        if fold.through(connection, run) and replay_cache.keeps(connection, run):
+            fold.counted = _counted(connection, run, fold.point)
+            replay_cache.save(connection, run, fold)
+        archive = fold.finished(connection, run)
+        archive.run = fork or run
+        _load_the_rest(connection, run, archive)
     return archive
+
+
+@contextmanager
+def _one_view(connection):
+    """The facts as one moment of a live database leaves them, though a chunk writes meanwhile."""
+    if connection.in_transaction:
+        yield
+        return
+    connection.execute("BEGIN")
+    try:
+        yield
+    finally:
+        connection.execute("COMMIT")
 
 
 def _check_replayable(connection, run):
@@ -68,7 +84,7 @@ class Fold:
     """The archive after the run's events up to point in the order, and what folding the next one needs."""
     archive: Archive
     point: tuple = BEFORE_ALL  # the last event folded
-    counted: dict = field(default_factory=lambda: dict.fromkeys(ORDER, 0))  # facts rows folded, per event
+    counted: dict = None  # per event: the facts rows up to point, and the last rowid among them (_counted)
     listed: int = 0  # the hoard list saves come under
     trying: tuple = None  # (try, its start): credited (its stored found) once its saves are in
     chunk_saving: int = None  # the chunk of the latest save
@@ -76,7 +92,6 @@ class Fold:
     def through(self, connection, run):
         """Folds the run's events after point; how many."""
         archive, folded = self.archive, 0
-        found = dict(connection.execute("SELECT try, found FROM tries WHERE run = ? AND new_places IS NOT NULL", (run,)))
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
         for *order, key, fact in _events(connection, run, self.point):
@@ -85,10 +100,9 @@ class Fold:
             if order < self.point:
                 raise Diverged(f"the facts' events aren't in order: {order} after {self.point}")
             self.point = order
-            self.counted[event] += fact["times"] if event == TRY else 1
             folded += 1
             if self.trying and (event != SAVE or fact["found_by"] != self.trying[0]):
-                credit(archive, self.trying[1], found[self.trying[0]])
+                credit(archive, self.trying[1], _found(connection, run, self.trying[0]))
                 self.trying = None
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
@@ -117,7 +131,7 @@ class Fold:
         """The archive, its last try credited (no save of it can follow), checked against the states the facts hold."""
         archive = self.archive
         if self.trying:
-            credit(archive, self.trying[1], connection.execute("SELECT found FROM tries WHERE run = ? AND try = ?", (run, self.trying[0])).fetchone()[0])
+            credit(archive, self.trying[1], _found(connection, run, self.trying[0]))
         # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
         # ones whose states the facts still hold (code review, Dec 15).
         live = {archive.rows[i] for i in range(len(archive.places)) if archive.active[i]}
@@ -127,6 +141,11 @@ class Fold:
         return archive
 
 
+def _found(connection, run, try_):
+    """What the run decided the try found (tries.found)."""
+    return connection.execute("SELECT found FROM tries WHERE run = ? AND try = ?", (run, try_)).fetchone()[0]
+
+
 def _rows(event):
     """SQL: the run's rows that are events of this kind, and each one's place in the order."""
     table, frames, tiebreak = ORDER[event]
@@ -134,10 +153,11 @@ def _rows(event):
 
 
 def _counted(connection, run, point):
-    """Facts rows up to point in the order, per event."""
+    """Facts rows up to point in the order, and the last rowid among them (a run id reused after its rows were deleted
+    numbers its rows anew), per event."""
     def count(event):
         rows, place = _rows(event)
-        return connection.execute(f"SELECT count(*) {rows} AND {place} <= (?, ?, ?, ?)", (run, *point)).fetchone()[0]
+        return connection.execute(f"SELECT count(*), max(rowid) {rows} AND {place} <= (?, ?, ?, ?)", (run, *point)).fetchone()
     return {event: count(event) for event in ORDER}
 
 

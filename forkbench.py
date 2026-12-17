@@ -27,6 +27,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -34,7 +35,6 @@ import numpy as np
 
 import facts
 import grading
-import replay
 
 RUNS = Path("runs")
 LADDER_PX = 16  # a fork's ladder rung: this much higher than it began (an NES metatile)
@@ -169,7 +169,8 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
     for snapshot_name in names:  # once, so every fork, the first wave too, folds on from the file (replay_cache.py)
         bench = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
         if "start_state" not in bench:  # a rung starts from a state, not a run (fork)
-            replay.replayed(facts.connect(), bench["run"])
+            # In a process of its own: the fold's GBs are gone before the forks start.
+            subprocess.run([sys.executable, "-c", f"import facts, replay; replay.replayed(facts.connect(), {int(bench['run'])})"], check=True)
     with ThreadPoolExecutor(parallel) as pool:
         list(pool.map(one, tasks))
     totals = {arm: (sum(got for _, got in rs), sum(took for took, _ in rs)) for arm, rs in results.items()}

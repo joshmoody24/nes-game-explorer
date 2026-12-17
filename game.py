@@ -91,4 +91,8 @@ def load(name):
 def current():
     """The run's game: run.py names it in the run settings ("game") and passes it on to its chunks in EXPLORER_GAME.
     A module the game module imports (nes.py and what it imports) calls this at use, not at import."""
-    return load(os.environ.get("EXPLORER_GAME", "metroid"))
+    return load(current_name())
+
+
+def current_name():
+    return os.environ.get("EXPLORER_GAME", "metroid")
