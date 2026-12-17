@@ -542,6 +542,7 @@ class Policy:
     value_full: bool
     record_budget: bool
     log_thin: bool
+    record_refills: bool
 
     def __post_init__(self):
         if self.find_weights and self.ucb:
