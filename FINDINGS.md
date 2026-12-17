@@ -7888,3 +7888,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   (style_mutation 0) belongs in step 3b. Tries last ~8,800-11,400 frames (~2,200+ steps), not ~73 steps as the audit
   assumed. Withdrawn: "Q3 is most likely unlucky" (at ~3% per armed floor try, 1,500 misses isn't luck; its early bomb
   saves in the cell were not at the right spot).
+- **Step 1, real-value refit on Q2 (Dec 17 ~07:00; reports/value-refit.md; value.py's own inputs and fit settings,
+  contexts as of each try, one-step targets, 10 seeds).** The pipeline reproduces Q2's stored model's door ranks (armed
+  median 10, unarmed 21). On today's scorecard all 98 live-start door tries found 0 (mean target 0.000 vs 0.033
+  elsewhere); on the rarity scorecard 0.415 vs 0.062. Door mean percentile over seeds / new-map-spot AUC: A (as
+  today) 38-56 / 0.63-0.66; B (rarity scorecard) 79-90; C (narrow inputs) 72-84; **D (both) 93-98 / 0.81-0.83**; E (D
+  on all live-start tries) 97-99 / 0.91-0.92 but its test tries overlap its training periods (needs a forward split);
+  F (no group-tried column) and G (blend with the place's own tally) no measurable change from D. Placebo (shuffled
+  targets): AUC 0.34-0.54, but its door percentile swings 23-81 (door saves have unusual contexts), so one fit's door
+  rank means little; only D and E clear the whole placebo range in every seed. A refit doesn't reach Q2's 10th
+  (armed median 30-50; 15-29 without the age column): the rest (onward term, find weights, window) is untested, and
+  on today's scorecard the door has no signal so its rank is mostly noise. Limits: one-step targets; 122 positive test
+  tries; training only on tries from saves that survived. **Next: build the rarity scorecard behind a temporary flag;
+  race bundle (scorecard + narrow + full) with leave-one-out, shuffled and no-value arms.**
