@@ -1,5 +1,5 @@
 """
-Which spendable bytes are supplies worth hoarding (--supply-rules, Josh, Dec 15). Two kinds, either is enough:
+Which spendable bytes are supplies worth hoarding (Josh, Dec 15). Two kinds, either is enough:
 a button spends it directly (missiles: fire, and it drops; no press, no drop), or zeroing it costs screens or lives
 (energy). Junk the spend test lets through, like an enemy's countdown or a clock, passes neither, and on the hoard
 list it only splits saves that should beat each other. Tested on R4's saves before building (FINDINGS, Dec 15).

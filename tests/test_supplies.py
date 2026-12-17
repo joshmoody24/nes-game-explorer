@@ -1,4 +1,4 @@
-"""--supply-rules: what supplies.Verdicts keeps and drops, and hoard.learn leaving junk out. The emulator tests run in
+"""Supply rules: what supplies.Verdicts keeps and drops, and hoard.learn leaving junk out. The emulator tests run in
 checks/supply_rules_check.py on a finished run's saves (missiles and energy supplies, 1574/40/769 junk on R4)."""
 import numpy as np
 

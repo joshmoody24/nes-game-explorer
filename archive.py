@@ -40,7 +40,7 @@ class Archive:
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
-    supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live (--supply-rules); what they decided is the stored hoard list
+    supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
