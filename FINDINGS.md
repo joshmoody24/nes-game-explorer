@@ -8030,3 +8030,10 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   value, 1.19B): Long Beam at 1,176M, 1 tank, missiles 10; Brinstar 92, Norfair 29; no bombs. 2-3 items and 1-2 of 8
   tanks after billions of frames, Norfair barely entered: the runs grind Kraid's Lair instead of collecting capability.
   Direction change in ACK; hypotheses and tests follow.
+- **Last night's race rescored on capability (Dec 17 ~11:40 MST; capability_score.py; Q2 door snapshot, thinkpad seeds
+  31-33, 24 forks of 40M frames).** Every new room in every arm was found by a try starting in Kraid's Lair (plus a few
+  in Brinstar); **tries starting in Norfair found zero new rooms in all 24 forks, though Norfair got 13-30% of each
+  fork's tries (~200M frames in total).** Norfair is not under-tried: something stops it. New capability per fork:
+  missile capacity 15 in bundle (2 of 3 seeds), no-scorecard (1), no-narrow (1); a new item combination once (today).
+  Note for graders: the acquisitions table also lists junk bytes (e.g. 604-632 = 240, 2120 = 255); only bytes 4215
+  (tanks), 4216 (item bits), 4218 (missile capacity) are capability (Metroid's, grading only).
