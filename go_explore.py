@@ -130,6 +130,7 @@ def leading_kits(crowds):
 
 
 LONG_DRY = 1000  # tries: reported only (the chunk's last line)
+FRESH_PAIR = 100  # tries, likewise
 
 
 def value_inputs(archive, policy):
@@ -314,6 +315,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--bucket-share", type=float, default=0.0, metavar="P", help="temporary: like --kit-share with the live saves of the save's room group (room, item set) (choice.Crowds.room_group_crowd): at 1 a room group is picked, then a save in it; 0: off")
     parser.add_argument("--outranked", type=float, default=0.0, metavar="W", help="temporary: a save's choice weight is multiplied by W (0 < W < 1) once a save holding more item entries has stood in its room (choice.Crowds.outranked); 0: off, like every option")
     parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed_in), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
+    parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--debt-context", action="store_true", help="temporary: the learned value reads the save's debt, how many item entries it holds that are owed a room next to its own (choice.Crowds.debt), as one more context column; choice weights are otherwise as before")
     parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
@@ -599,6 +601,7 @@ class Policy:
     outranked: float
     debt_share: float
     debt_context: bool
+    pair_fresh: bool
 
     def __post_init__(self):
         if self.steep_finds and not self.find_weights:
@@ -667,7 +670,7 @@ def explore_chunk(explorer, args, run_dir):
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled,
-                    kit_share=policy.kit_share, bucket_share=policy.bucket_share, outranked=policy.outranked, debt_share=policy.debt_share)
+                    kit_share=policy.kit_share, bucket_share=policy.bucket_share, outranked=policy.outranked, debt_share=policy.debt_share, pair_fresh=policy.pair_fresh)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -694,7 +697,7 @@ def explore_chunk(explorer, args, run_dir):
     # (path, start, try number, frames when chosen) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
-    picks = {"all": 0, "long dry": 0, "in debt": 0}
+    picks = {"all": 0, "long dry": 0, "in debt": 0, "fresh pair": 0}
     picks_of_kit = Counter()
 
     def assign(worker_index):
@@ -703,6 +706,7 @@ def explore_chunk(explorer, args, run_dir):
         picks["long dry"] += archive.crowds.dry([index])[0] > LONG_DRY  # this pick counted: over it, the group was at it before
         picks_of_kit[archive.crowds.kit_of[index]] += 1
         picks["in debt"] += bool(archive.crowds.owed([index]))
+        picks["fresh pair"] += archive.crowds.least_pair_tries([index])[0] <= FRESH_PAIR  # this pick counted: under it before
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
@@ -836,6 +840,7 @@ def explore_chunk(explorer, args, run_dir):
     live_rows = np.flatnonzero(archive.active.view())
     final["kit debt: (item entry, room) pairs, live saves in debt, share of tries from saves in debt"] = [
         len(archive.crowds.pairs_owed(live_rows)), int(np.count_nonzero(archive.crowds.debt(live_rows))), round(picks["in debt"] / max(picks["all"], 1), 3)]
+    final[f"share of tries from saves whose least tried (item entry, room) pair had under {FRESH_PAIR} tries"] = round(picks["fresh pair"] / max(picks["all"], 1), 3)
     final["share of tries from the item set holding most, and from the newest"] = [
         round(picks_of_kit[kit] / max(picks["all"], 1), 3) for kit in leading_kits(archive.crowds)]
     if not args.fork:  # a fork writes no labels
