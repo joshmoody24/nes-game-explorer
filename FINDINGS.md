@@ -7812,3 +7812,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   At ~0.3% per armed try, a crossing needs ~300 armed door tries: ~10 per 10M frames in the race forks means ~0.1 per
   40M fork, or ~1 per 300M frames of a full run (Q4 makes ~250M/h). The door is a hard, dice-like wall: more armed
   tries at it is the lever, and the value ranking/attention question stands.
+- **Why Q2's value ranks the door low: it is never paid for what the door finds (misrank review, Dec 17 ~02:00;
+  read-only SQL on Q2, code ca7e2c6; reports/value-misrank-hypotheses.md).** The final fit's window (last 70K tries)
+  holds 41 of Q2's 269 door tries; they found 0.49 new places per try vs 0.15 elsewhere, but all 20 of their finds were
+  record places, none a map spot, and none of the 18 measures behind them is "clearly moving" (each reached 1-6 values
+  in the whole run; the bar is 8.9). records.py:13-16/83-86 with choice.py:202-211 drop those records, so by the value's
+  own target the door found ~0. The offline model that ranked the door high trained on tries.new_places, which counts
+  every record: a different target. Killed: "door data too old" (its tries are recent), "stale or failed fits" (490
+  fits, none skipped). Open, mattering only once the target counts these: 41 rows among ~3,300 bytes; play clock 4221
+  as a top input (17 of 26 fits); group-tries context as the top input; armed door saves below unarmed (10th vs 21st)
+  though the monotone prior forbids missiles alone doing that. Design question: bytes taking a new value right after
+  reaching a new area look like a "new area" signal, and the moving-measure filter throws exactly that away.
