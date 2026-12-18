@@ -8871,3 +8871,15 @@ plus the pickup-history list (0x6887-0x68FC) in the key — the real explorer's 
 History in the key triples the places and makes crossing ~3x slower, not impossible. With ~10-20K corridor tries per
 100M-frame fork, the full explorer rarely gets there. Running: the key with the one-time-things count ($6886) instead,
 and with the history's entries as a set.
+
+## Item key: count and set arms, and the power-on test (Dec 18 16:06 MST)
+
+Cross race, 10 seeds each (same design as above): items byte + one-time-things count ($6886): 6/10 crossed, middle
+~38K tries, ~6,500 places; items byte + history entries as a SET: 5/10 with tries identical to the raw-bytes arm (the
+saves here differ in which things they did, not their order). Only the bare gear byte is fast (~14K). So "new" should
+mean new gear; door/pickup bookkeeping — as bytes, set or count — splits places and slows crossing ~3x.
+A fork from pf1stall with a different item-set rule is impossible (replay.Diverged: the stored keep decisions change),
+so the real test is power-on. Started (code dc71df0 = main + DIAGNOSTIC switch DIAG_NOT_ITEMS on branch
+diag-gear-items, never merged): unit GA1 (seed 41, current item sets) and GB1 (seed 42, history bytes 4231-4252 dropped
+from item sets); thinkpad GB2 (seed 43, dropped). No pair freshness, value options. Declared: nodes at 0.5/1.0B frames;
+frames to bombs; first bomb holder in Norfair; Varia. Prior: CN1 (current) 10 nodes at 1.31B.
