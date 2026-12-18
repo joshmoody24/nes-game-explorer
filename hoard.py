@@ -13,6 +13,7 @@ pickup's parent is soon beaten and retired, so its pair leaves the pool, and the
 change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (Dec 3, late night)").
 """
 import functools
+import os
 
 import numpy as np
 
@@ -77,7 +78,9 @@ def item_entries_listed(hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def _item_entries(hoard_list):
-    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e)
+    # DIAGNOSTIC ONLY (branch diag-gear-items, never merged): DIAG_NOT_ITEMS="lo-hi" drops those memory bytes from item sets.
+    lo, hi = (int(x) for x in os.environ.get("DIAG_NOT_ITEMS", "0-0").split("-"))
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e and not lo <= byte(e) <= hi)
 
 
 @functools.lru_cache(maxsize=8)
