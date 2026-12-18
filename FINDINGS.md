@@ -8179,3 +8179,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   43 rooms) and the control (0.6%, 0 rooms): the rule alone moves the new item a little; rule + value moves it ~10x
   further. First evidence that the value adds to a count rule (it amplifies the freshness: saves the rule sends
   somewhere new find things, and the value then rates their kin highly). One seed per arm.
+- **Stage 2 complete on the unit (seed 91, 120M-frame forks from Q4, pair-fresh 078148a) plus short forks on the
+  thinkpad (seed 92, 40M).** Ice holders' share of tries / new rooms ice entered / new rooms bombs entered:
+  control 0.6% / 0 / 4 (s92: 0.2% / 0 / 1); --value-off 0.6% / 0 / 2 (0.6% / 0 / 0); --value-off --pair-fresh 2.5% /
+  4 / 2 (2.5% / 0 / 1); --pair-fresh 11.4% / 43 / 3 (9.3% / 5 / 5); **--pair-fresh --pair-power 1: 32.3% / 63 / 8**,
+  the bomb holders' new rooms including Brinstar (11,19), (11,20), (11,21) and (10,22): the row leading to the Norfair
+  elevator at (11,22). No bomb holder in Norfair yet in any arm; new rooms for the run as a whole 1-2 in every arm.
+  Reading (two seeds agree in order): freshness at (item entry, room) grain makes a new item travel; the learned value
+  multiplies it ~10x over the same rule on counts; a steeper fade multiplies it again without collapsing (87% of
+  tries from bomb holders, 32% from ice holders). The predictor had the order right and the sizes low (it scored the
+  fork's first moment; the share grows as holders spread). Next: hands-off from power-on with the rule, scored by the
+  progress graph, against NV1 (same seed, no rule).
