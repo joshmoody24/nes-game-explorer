@@ -8533,3 +8533,12 @@ the healthiest bomb holder ever had under 10 energy; Lair approaches max 30-40; 
   (11,18) with more than 12. (Seed 2 of each stalled before the shaft; runs stopped at 10K when their ssh closed.)
 - Started: toy_whole.py, a bare Go-Explore from all of pf1stall's stored saves (healthiest-per-place v first),
   4 seeds each, 200K tries (~80M frames) — compare with the full explorer's 100M forks from the same saves.
+
+## Healed seed 101 (thinkpad) (Dec 18 05:06 MST) and the laptop give-up race
+
+- Healed s101: 10 new rooms (3 in Brinstar (17-19, 8-9), 7 in the Lair incl. the tank and pack-4 cells), the Lair
+  tank taken. Healed tally: 3 of 3 seeds open rooms (18, 6, 10), 2 of 3 take the Lair tank, 1 reaches Norfair; plain
+  forks 0-3 rooms, no tank (5 seeds). Plain s101 still running.
+- Laptop give-up race from Q4 (old placebo code): no arm got through; give-up is deleted, so recorded only.
+- Note: tools/capped stops any job at 4 minutes without LONG/LONG_MINUTES; the ice-beam reach probe and the first
+  bare-explorer and corridor runs died that way (not from closing ssh as I first wrote). Both reruns are going.
