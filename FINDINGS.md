@@ -8663,3 +8663,10 @@ Reading: fine places win the early climbs; spreading picks evenly over coarse ma
 is big. Room groups are too coarse for that (one Brinstar corridor is one room: bucket share gave it ~0.1% of picks;
 the bare explorer gives its ~50 blocks ~1%). Next: keep 16 px places for keeping saves, but share picks per coarse
 map block (generic: the scroll place at 4x grain), then a save within it.
+
+## --screen-share from pf1stall (Dec 18 08:54 MST; e084240, branch screen-share)
+
+Each screen x item set an equal share of picks: with value (s99) and without (s1099): no Norfair, no new rooms, nothing
+gained; 26K and 19K of 32K and 25K new bomb-holder saves still in the Lair. Null, like --bucket-share. So spreading
+picks per screen (or room) isn't what the bare explorer does differently, or the full explorer's "item set" splits the
+Lair into many more pieces than the bare explorer's (which uses only the items byte). Open question for the morning.
