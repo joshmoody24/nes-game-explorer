@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The tests, on parallel workers (TEST_WORKERS, default half the cores).
 # Usage: tools/test [pytest args]       the quick loop while editing: all but the tests that play real chunks
-#        tools/test all [pytest args]   everything, with refcheck beside it: once before a push
+#        tools/test all [pytest args]   everything, then refcheck: once before a push
 set -uo pipefail
 cd "$(dirname "$0")/.."
 tests() { tools/dev python -m pytest -q tests -n "${TEST_WORKERS:-$(( $(nproc) / 2 ))}" --dist loadgroup "$@"; }
@@ -10,11 +10,8 @@ if [ "${1:-}" != all ]; then
   exit
 fi
 shift
-reference=$(mktemp)
-tools/dev python refcheck.py > "$reference" 2>&1 &
+# refcheck runs after the tests, not beside them: under their load its time cap could cut it short (code review, Dec 18)
 tests "$@"
 failed=$?
-wait $! || failed=1
-cat "$reference"
-rm "$reference"
+tools/dev python refcheck.py || failed=1
 exit "$failed"

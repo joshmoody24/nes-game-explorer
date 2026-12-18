@@ -37,7 +37,7 @@ def test_two_tasks_per_worker_with_full_update_batches():
         while len(results) < 4:
             assert wait(explorers._connections, timeout=60), "no result within a minute: deadlocked"
             results += explorers.finished()
-        assert min(len(pickle.dumps(message)) for message in [updates, *results])  # the second tasks and every result > pipe_holds(explorers._connections[0])
+        assert min(len(pickle.dumps(message)) for message in [updates, *results]) > pipe_holds(explorers._connections[0])
     finally:
         signal.alarm(0)
         explorers.close()

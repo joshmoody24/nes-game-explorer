@@ -102,10 +102,8 @@ def test_the_weight_falls_with_the_streak_only_under_give_up_and_the_placebo_dea
     a.chosen(0, 3000)
     plain, soft, placebo = (Choice(a, **options).weights(rows) for options in ({}, {"give_up": 1000.0}, {"give_up": 1000.0, "give_up_shuffled": True}))
     assert soft[0] == pytest.approx(plain[0] / 4) and (soft[1:] == plain[1:]).all()
-    assert sorted(placebo / plain) == pytest.approx(sorted(soft / plain)) and placebo[0] == plain[0]
-    again = Choice(a, give_up=1000.0, give_up_shuffled=True)
-    a.offer(("scroll", 50, 1, 800, 17), b"", (0, 0))
-    assert (again.weights(rows) == placebo).all()  # a new group leaves the deal as it was (it swapped with none of these, seed 0)
+    assert sorted(placebo / plain) == pytest.approx(sorted(soft / plain))
+    assert (Choice(a, give_up=1000.0, give_up_shuffled=True).weights(rows) == placebo).all()  # the same deal on every resume
 
 
 def test_dry_context_adds_the_streak_as_the_last_context_column_and_widens_what_a_model_reads():

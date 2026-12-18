@@ -40,7 +40,7 @@ class Choice:
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
         self.archive, self.value, self.ucb, self.give_up, self.give_up_shuffled = archive, value, ucb, give_up, give_up_shuffled
         self.kit_share, self.bucket_share, self.outranked, self.debt_share, self.pair_fresh, self.pair_power = kit_share, bucket_share, outranked, debt_share, pair_fresh, pair_power
-        self.dealing, self.dealt_to = np.random.default_rng(0), []  # see dry
+        self.dealing, self.deal_keys = np.random.default_rng(0), []  # see dry
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -119,17 +119,18 @@ class Choice:
         return np.where(indebted[groups], scale[groups] * weights, weights)
 
     def dry(self, rows):
-        """Each save's room group's dry streak (Crowds.dry), or under --give-up-shuffled another group's: the groups in a
-        random order that stays put as groups are added (each new one swaps with one earlier), the same on every resume."""
+        """Each save's room group's dry streak (Crowds.dry), or under --give-up-shuffled the streak of another live group:
+        live groups are matched by a random key drawn once per group, so the placebo deals the same spread of streaks the
+        real arm sees (code review, Dec 18: dealing among all groups ever made handed out dead groups' frozen streaks)."""
         crowds = self.archive.crowds
         if not self.give_up_shuffled:
             return crowds.dry(rows)
-        while len(self.dealt_to) < len(crowds.dry_at):
-            new = len(self.dealt_to)
-            other = int(self.dealing.integers(0, new + 1))
-            self.dealt_to.append(new)
-            self.dealt_to[new], self.dealt_to[other] = self.dealt_to[other], new
-        return crowds.dry_at.view()[np.array(self.dealt_to, np.int64)[crowds.room_group_of.view()[rows]]]
+        while len(self.deal_keys) < len(crowds.dry_at):
+            self.deal_keys.append(self.dealing.random())
+        live = np.flatnonzero(crowds.room_group_saves.view())
+        dealt = np.arange(len(crowds.dry_at))
+        dealt[live] = live[np.argsort(np.array(self.deal_keys)[live], kind="stable")]
+        return crowds.dry_at.view()[dealt[crowds.room_group_of.view()[rows]]]
 
     def optimistic_chance(self, rows):
         """A hopeful guess of the chance a try from each save finds something (found_something): the value's
