@@ -328,3 +328,13 @@ move to the bottom with the date.
 - **Dec 17 ~24:00 MST: PF2 stopped by hand at ~450M frames** (hands-off, pair freshness, seed 9; 5 of 46 nodes). A
   second seed of a demonstration; its unit slot runs strength arms (stage 3b: power-1 pair freshness +
   --acquisition-finds, and + --stronger-finds too). PF1 continues.
+- **Parked, not forgotten (Josh, Dec 18): the game's pickup-history bytes count as item entries.** They dilute
+  --pair-fresh (each pickup or opened door makes its holder fresh map-wide; a perfect filter is worth ~4x for a new
+  item's holders right after the pickup). Not pure junk: they are what makes a 2nd tank or missile pack count as
+  something new. Proper fix: count how much of each thing a save holds (levels), then ignore the bookkeeping; needs a
+  general way to recognise it (four criteria tried, none clean: reports/pair-entries.md). Revisit after the strength
+  question.
+- **Open for Josh (Dec 18): --give-up was raced on the wrong streak.** The live dry streak resets on an old place
+  reached with a new item set and on every relist of item entries (11% of Q4's tries from groups 1,000+ dry) while
+  its offline case counted streaks with no new map place at all (36-60%). Fixing the definition changes what the
+  switch means; then re-screen offline.
