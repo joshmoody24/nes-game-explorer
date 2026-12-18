@@ -8684,3 +8684,10 @@ The difference is preference for the new: in the bare explorer each of ~5,000 pl
 ~260K saves has ~1 try (weight ~0.7), so a new save at the front is barely preferred and its tries scatter.
 Next to build: count tries per coarse block (64 px x kit) and give a block 1/sqrt(1 + its tries), shared by its saves —
 the bare explorer's rule — keeping fine places for which saves are kept.
+
+## Healed without pair freshness, all 3 seeds (Dec 18 09:13 MST)
+
+s99 8 rooms, s100 7, s101 7 — every one the Lair's tank and pack-4 cells (s101 took the tank); Norfair 0 of 3. With
+pair freshness the healed forks reached Norfair 1 of 3. Healthy saves alone don't get the full explorer into Norfair
+from the whole archive. Running: --block-tries (branch block-tries dda28eb: tries counted per 4x4-place block with
+one item set, the penalty shared by the block's saves — the bare explorer's rule) from pf1stall, with and without value.
