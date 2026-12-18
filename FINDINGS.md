@@ -8670,3 +8670,17 @@ Each screen x item set an equal share of picks: with value (s99) and without (s1
 gained; 26K and 19K of 32K and 25K new bomb-holder saves still in the Lair. Null, like --bucket-share. So spreading
 picks per screen (or room) isn't what the bare explorer does differently, or the full explorer's "item set" splits the
 Lair into many more pieces than the bare explorer's (which uses only the items byte). Open question for the morning.
+
+## Where the full explorer's tries go, and the real difference from the bare explorer (Dec 18 09:03 MST)
+
+tries_by_area.py over the pf1stall forks (~190-200K tries each): Brinstar non-holders 34-49%, Lair bomb holders
+29-43%, Brinstar bomb holders 9-13%, Norfair non-holders 9-16% — nearly the same mix under every option tried
+(pair freshness on/off, value on/off, bucket share, screen share, fresh-when-more). It tracks the live save counts
+(Brinstar 148K in 33 item sets, Lair 79K in 7, Norfair 36K in 15; kit_split.py): each save gets ~1 try, so the weights'
+multipliers barely move anything. My earlier "tries pile into the Lair" read new-save counts, not tries — wrong.
+Brinstar bomb holders got ~24K tries per fork, more than the bare explorer spent near the corridor, yet never crossed.
+The difference is preference for the new: in the bare explorer each of ~5,000 places has been picked ~40 times
+(weight 1/sqrt(41) ~ 0.16), so a new place at the front (weight 1) is picked ~6x more; in the full explorer each of
+~260K saves has ~1 try (weight ~0.7), so a new save at the front is barely preferred and its tries scatter.
+Next to build: count tries per coarse block (64 px x kit) and give a block 1/sqrt(1 + its tries), shared by its saves —
+the bare explorer's rule — keeping fine places for which saves are kept.
