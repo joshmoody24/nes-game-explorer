@@ -198,7 +198,7 @@ class Value:
         """context: the start's choice.context just before it was chosen; kept_context: each kept save's when the try
         ended, so the worth it passes back is judged on what the value reads (without it the kept saves
         were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15).
-        only: "acquisition" if the try kept the run's first save to hold an item or a tank (choice.acquiring),
+        only: "acquisition" if the try kept the run's first save to hold an item or a tank (finds.acquiring),
         "record" if its new places were all records, else None (signal_health reports what those tries earn)."""
         if not self.knows(start):
             return

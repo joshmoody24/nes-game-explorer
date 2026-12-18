@@ -19,7 +19,7 @@ import facts
 import hoard
 import replay_cache
 from archive import Archive
-from choice import credit
+from finds import credit
 from places import read
 from routes import ROOT
 from states import Store

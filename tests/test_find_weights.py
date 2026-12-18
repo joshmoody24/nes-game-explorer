@@ -2,7 +2,7 @@
 import numpy as np
 
 from archive import Archive
-from choice import FindRates, credited
+from finds import FindRates, credited
 from states import Store
 
 SCREEN_A1, SCREEN_A2, SCREEN_B = ("scroll", 1, 1, 17, 17), ("scroll", 1, 1, 18, 17), ("scroll", 2, 1, 33, 17)
@@ -58,7 +58,7 @@ def test_a_coarser_grain_puts_nearby_spots_in_one_place():
 
 
 def test_two_saves_kept_at_one_new_place_are_one_new_room():
-    from choice import new_rooms
+    from finds import new_rooms
     a = archive()
     a.hoard_list = "263,4217"
     a.offer(SCREEN_A1, b"", (1, 0))

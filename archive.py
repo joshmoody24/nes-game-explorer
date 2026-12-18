@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import hoard
-from choice import FindRates, Attention, Crowds, Looks
+from choice import Attention, Crowds, Looks
+from finds import FindRates
 from supplies import Verdicts
 from column import Column
 from explorers import anchored

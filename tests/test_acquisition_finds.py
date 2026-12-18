@@ -1,12 +1,12 @@
 """--acquisition-finds: the value's target also counts each save a try kept that was the run's first to hold what it does
-of an item entry (choice.acquiring): its own kind of find, and its place nothing else."""
+of an item entry (finds.acquiring): its own kind of find, and its place nothing else."""
 import numpy as np
 import pytest
 
 import go_explore
 import value
 from archive import Archive
-from choice import ACQUISITION_FINDS, acquiring, credited
+from finds import ACQUISITION_FINDS, acquiring, credited
 from states import Store
 from test_rarity_scorecard import ROOMS, fit_on
 

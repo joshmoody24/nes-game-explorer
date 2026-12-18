@@ -8,7 +8,7 @@ import numpy as np
 import go_explore
 import value
 from archive import Archive
-from choice import credited
+from finds import credited
 from states import Store
 from value import Value
 

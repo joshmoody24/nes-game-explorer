@@ -2,7 +2,8 @@
 import numpy as np
 
 from archive import Archive
-from choice import Attention, Choice, found_something
+from choice import Attention, Choice
+from finds import found_something
 from states import Store
 
 A, B, C = ("scroll", 0, 0, 1, 1), ("scroll", 0, 0, 1, 0), ("scroll", 0, 0, 5, 5)
