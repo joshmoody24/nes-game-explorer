@@ -8450,3 +8450,25 @@ Laptop, Q4 snapshot fork, 6 workers: main thread 96 -> 18 CPU-seconds per millio
 frames/s 10.2K -> 19.0K on a shared laptop; value fits 21-39 s -> 6-7 s and the 30-45 s stop after each fit gone.
 Same picks (one-worker 3,000-try run identical; refA unchanged; full suite 275 passed). Every replay file refolds once.
 Not fixed: supply probes run in the main process with workers idle (~8 min at every Q4-sized fork or resume start).
+
+## Diagnosis of PF1's 13 open nodes (Dec 18 02:48 MST; scripts/reach_map.py on the disassembly world map, screenshots in reports/shots*, room drawings)
+
+Per node: where the run's bomb holders got (with energy), what stands between, first-pass bin
+(A = never gets to the approach with the right kit, B = gets there too weak, C = gets there and needs a move it can't make).
+- Norfair: 3 packs, upper and lower Norfair (5 nodes). No bomb holder in Norfair at all; non-holders walked row 14
+  and (15,21-26) right next to the packs. The corridor to the elevator: refills double the crossing rate (6% -> 14%).
+  Bin B (weakness in the corridor), then A.
+- Kraid and his room's tank (2): 2,884 bomb-holder saves inside his room at ~30 energy; the Dec 16 fight work showed an
+  energy wall. Bin B.
+- Lair fourth pack (25,10): neighbours (24,10)/(25,9) reached by bomb holders at 0-10 energy; screenshot: 1 energy over
+  acid with flyers. Bin B.
+- Lair tank (22,10): bomb holders on three sides at 10-19 energy; the way in is a morph-ball tunnel with breakable
+  blocks through (22,9) (room drawing). Bin C and B.
+- Brinstar upper tank (3,27) and second pack (3,24): their corridor (row 3) is reached only up the shaft at column 30;
+  bomb holders get to (4,30) at ~14-30 energy and never to (3,30). (4,30) is an empty shaft screen with no ledges, only
+  flying enemies. Bin C (a climb: bomb climb, frozen enemies or high jump; route not verified).
+- Varia (2,15): non-holders stood next to it at (3,15)-(3,17); no bomb holder ever went back there. Bin A.
+- Brinstar ice beam (9,19): row 9 is entered from shafts at columns 17/21; non-holders reached (8,21),(10,21); bomb
+  holders never did. Bin A.
+Count: B 8 (Norfair 5, Kraid 2, Lair pack), C 3 (upper tank, pack 2, Lair tank, the last also weak), A 2.
+Checks running: button/refill probes from (4,30) and from the Lair tunnel and pack neighbours.
