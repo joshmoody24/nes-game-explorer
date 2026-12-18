@@ -1,40 +1,49 @@
-"""--best-per-place: a place's share of picks goes to the save there carrying the most supplies."""
+"""--best-per-place: a place's picks go to its save worth most, each byte weighed by how long a gain of it lasts."""
 import numpy as np
 
+import hoard
 from archive import Archive
-from choice import Choice
+from choice import Choice, lasting_worth
 from states import Store
 
 PLACE = ("scroll", 1, 1, 17, 17)
 
 
-def archive():
+def archive(hoard_list, falls):
+    """An archive whose tally saw each listed byte rise 100 times and fall as often as falls says."""
     a = Archive(states=Store(None))
-    a.hoard_list = "263,4217"
+    a.hoard_list = hoard_list
+    a.tally = hoard.new_tally(np.zeros(0x7000, np.uint8))
+    for entry in hoard.entries(hoard_list):
+        a.tally["up"][hoard.byte(entry)] = 100
+        a.tally["down"][hoard.byte(entry)] = falls.get(hoard.byte(entry), 0)
     return a
 
 
-def test_the_healthier_of_two_saves_at_a_place_takes_its_share_once_energy_is_judged_a_supply():
-    a = archive()
-    a.offer(PLACE, b"", (90, 1))
-    a.offer(PLACE, b"", (20, 5))  # weaker but holding more of another byte: the keep rule keeps both
-    a.offer(("scroll", 2, 1, 33, 17), b"", (50, 1))
-    rows = np.flatnonzero(a.active.view())
-    assert sum(a.places[r] == PLACE for r in rows) == 2
-    choice = Choice(a, best_per_place=True)
-    assert np.allclose(choice.best_shares(rows), Choice(a).place_shares(rows))  # no verdict yet: all tie
-    a.supply_verdicts.supplies = {263}
-    shares = dict(zip(rows, choice.best_shares(rows)))
-    assert shares[max(r for r in rows if a.places[r] == PLACE and a.holdings[r][0] == 90)] == 1
-    assert any(a.holdings[r][0] == 20 for r in rows) and all(shares[r] == 0 for r in rows if a.places[r] == PLACE and a.holdings[r][0] == 20)
-
-
-def test_a_save_holding_an_item_keeps_its_own_share_beside_a_healthier_one_without_it():
+def test_before_a_tally_every_save_at_a_place_shares_alike():
     a = Archive(states=Store(None))
-    a.hoard_list = "263,4216&1"  # energy, and an item bit
+    a.hoard_list = "263,4217"
+    a.offer(PLACE, b"", (90, 1))
+    a.offer(PLACE, b"", (20, 5))
+    rows = np.flatnonzero(a.active.view())
+    assert np.allclose(Choice(a, best_per_place=True).best_shares(rows), Choice(a).place_shares(rows))
+
+
+def test_an_item_outweighs_more_of_a_supply_spent_all_the_time():
+    a = archive("263,4216&1", {263: 100})  # energy falls as often as it rises; the item bit never falls
     a.offer(PLACE, b"", (90, 0))
     a.offer(PLACE, b"", (20, 1))  # weaker, but holding the item
-    a.supply_verdicts.supplies = {263}
     rows = np.flatnonzero(a.active.view())
-    shares = Choice(a, best_per_place=True).best_shares(rows)
-    assert len(rows) == 2 and (shares == 1).all()
+    assert len(rows) == 2
+    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
+    holder = next(r for r in rows if a.holdings[r][1])
+    assert shares[holder] == 1 and sum(shares.values()) == 1
+
+
+def test_with_the_same_items_the_healthier_save_takes_the_place():
+    a = archive("263,4217", {263: 100, 4217: 100})
+    a.offer(PLACE, b"", (90, 1))
+    a.offer(PLACE, b"", (20, 5))  # more of another supply, far less energy
+    rows = np.flatnonzero(a.active.view())
+    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
+    assert len(rows) == 2 and sum(shares.values()) == 1

@@ -158,25 +158,19 @@ class Choice:
         return 1 / counts[block.ravel()]
 
     def best_shares(self, rows):
-        """Each live save's share of its place and item set: all of it to the save(s) there carrying the most of the run's supplies
-        (each supply over its scale, summed: supplies_carried's measure), none to the rest. The keep rule holds every
-        save no other beats on every hoarded byte, so a place often holds a healthy save beside weak ones (Dec 18:
-        pf1stall kept 48% of its saves at places holding 5+, the best and worst a median 50 energy apart, and 72% of
-        tries from such places started from a weaker one). Item sets are kept apart: a save holding a new item is never
-        outranked by a healthier one without it. Before any supply verdict all saves at a place and item set tie."""
+        """Each live save's share of its place: all of it to the save(s) there worth most (lasting_worth), none to the
+        rest, as a player keeps the one best save of a spot rather than every save no other beats on every byte. The
+        keep rule still keeps them (Dec 18: pf1stall held 48% of its saves at places holding 5+, the best and worst a
+        median 50 energy apart, and 72% of tries from such places started from a weaker one)."""
         archive = self.archive
         while len(self.place_of_row) < len(archive.places):  # saves are only added
             self.place_of_row.append(self.place_numbers.setdefault(archive.places[len(self.place_of_row)], len(self.place_numbers)))
-        _, places = np.unique(np.column_stack([np.asarray(self.place_of_row, np.int64)[rows], archive.crowds.kit_of.view()[rows]]),
-                              axis=0, return_inverse=True)
-        places = places.ravel()
-        judged = archive.supply_verdicts.supplies
-        supplies = [(k, entry) for k, entry in hoard.spendable_entries(archive.hoard_list) if hoard.byte(entry) in judged]
-        carried = np.array([sum(archive.holdings[i][k] / scale(archive.held[entry]) for k, entry in supplies) for i in rows]) if supplies else np.zeros(len(rows))
-        best_of_place = np.full(places.max() + 1 if len(places) else 0, -np.inf)
-        np.maximum.at(best_of_place, places, carried)
-        top = carried >= best_of_place[places]
-        return top / np.bincount(places, top)[places]
+        places = np.asarray(self.place_of_row, np.int64)[rows]
+        worth = lasting_worth(archive, rows)
+        best_of_place = np.full(len(self.place_numbers), -np.inf)
+        np.maximum.at(best_of_place, places, worth)
+        top = worth >= best_of_place[places]
+        return top / np.bincount(places, top, minlength=len(self.place_numbers))[places]
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -282,6 +276,22 @@ def context(archive, rows):
     debt = [crowds.debt(rows)] if archive.debt_context else []
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
                             place_numbers(archive, rows), age, *debt]).astype(np.float32)
+
+
+def lasting_worth(archive, rows):
+    """What each save holds, each hoarded byte weighed by how long a gain of it lasts in the run: (rises + falls + 1) /
+    (falls + 1) from the tally of kept saves' changes, so an item that never goes down outweighs a counter that rarely
+    does, which outweighs a supply spent all the time (Josh, Dec 18: items first, then supplies; the longer an upgrade
+    lasts, the more it is worth). An item bit counts 1 when held; any other entry its amount over its scale
+    (supplies.scale), at most 1. Before a tally, all saves are worth the same."""
+    tally = archive.tally
+    entries = hoard.entries(archive.hoard_list)
+    if tally is None or not entries:
+        return np.zeros(len(rows))
+    up, down = tally["up"], tally["down"]
+    lasts = [(k, e, (up[hoard.byte(e)] + down[hoard.byte(e)] + 1) / (down[hoard.byte(e)] + 1)) for k, e in enumerate(entries)]
+    return np.array([sum(w * (1.0 if "&" in e and archive.holdings[i][k] else 0.0 if "&" in e else
+                              min(archive.holdings[i][k] / scale(archive.held[e]), 1.0)) for k, e, w in lasts) for i in rows])
 
 
 def block_of(place):
