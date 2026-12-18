@@ -8443,3 +8443,10 @@ Morph, then tap B (2 frames) every G frames, 25 times: Samus rises a median 19 p
 24 frames, against 0 with no taps; best single save 72 px. No fixed rhythm climbs: chaining bombs needs timing that
 reacts to where Samus is, not a metronome. So the button probe's bomb sequences did bounce Samus; they just can't
 climb, and a fixed-rhythm "word" won't learn a bomb climb either. Not known: whether any stuck item needs one.
+
+## Main-process speed merged (Dec 18 02:37 MST; branch perf, report reports/main-process-bottleneck.md)
+
+Laptop, Q4 snapshot fork, 6 workers: main thread 96 -> 18 CPU-seconds per million frames; workers 44% -> 96% busy;
+frames/s 10.2K -> 19.0K on a shared laptop; value fits 21-39 s -> 6-7 s and the 30-45 s stop after each fit gone.
+Same picks (one-worker 3,000-try run identical; refA unchanged; full suite 275 passed). Every replay file refolds once.
+Not fixed: supply probes run in the main process with workers idle (~8 min at every Q4-sized fork or resume start).
