@@ -286,3 +286,64 @@ move to the bottom with the date.
 - **Dec 15 night: 64 px default reverted to 16 px** (your call, undone on evidence). From power-on, same code and
   seed, ~85M frames: 64 px 15 rooms vs 16 px 42; V1/W1 stuck in the first corridor at 64 px. --place-grain stays
   for experiments. Also stopped: V1, W1 (64 px), K1, U1, K0 (void: look-ahead bug).
+- **Dec 16 ~21:30: --record-refills dropped as a direction** (Josh picked option 2, refill mid-fight). Built and benched
+  (plain 2/4 kills vs refills 1/4), and 200 random tries in Kraid's room never raised Samus's energy: there is nothing
+  to refill from there. Options 1 (more tanks) and 3 (less damage, partly already in keep.beats) remain.
+
+## Open audit items (re-show until done or dropped)
+- Shuffled-value placebo on the Kraid bench (asked in 2 audits).
+- Crossing chance vs try length from armed door saves (Dec 17 audit).
+- Q4 honest-arrival door+fight bench (Dec 17 audit).
+- forkbench: fail value arms whose saved model didn't load; grading helper that requires a run.
+- replay.prior's dropped-model message into metrics.
+- **Approved but never canonized (found Dec 17 ~04:00):** --value-narrow (Josh: "yeah do that") and --value-full
+  ("softening noise is literally just masking a problem") were built as off-by-default flags; Q2/Q3/Q4 ran without
+  both. --keep-saves 250000 is still a hardcoded keep count Josh rejected; fixed log_thin is to replace it. Dec 13
+  "move choice's hand terms into the value" not started. Plan: narrow + full into the real-value refit test, then
+  always on; fixed log_thin replaces --keep-saves; hand terms after the value passes a placebo. Guard: a check listing
+  every remaining option with its ACK status.
+- **Dec 17 ~07:40: parked after offline tests.** (1) Smarter button pressing (drawing tries like past winners): ~1.2x
+  at best; inherited styles show no benefit. (2) Lineage credit (value target by one backward pass): no clear win over
+  today's bootstrap on S2. Both reports in reports/. Still open from them: "background tiles changed while the camera
+  stood still" as a find (marks mid-sequence saves), and whether the bootstrap's onward term hurts under the rarity
+  scorecard (one-step predicted later return better in 13/14 cutoffs).
+- **Dec 17 10:50 MST: Q4 (old recipe, hands-off, in Kraid's room since 2.0B) stopped by hand at ~3.4B frames.** Its
+  saves in his room hold at most 27 energy and never got Kraid below 86 HP; the slot went to the --stronger-finds
+  race. Its facts are kept at unit:/dev/shm/pw1/Q4.sqlite and ~/forkq4/bench.sqlite.
+- **Dec 17 ~11:15 MST: direction change (Josh): capability first.** Collect items and tanks (true items and resource
+  upgrades) before grinding Kraid. Stopped as not serving it: the fight race from Q4's Kraid-room snapshot (7 of 12
+  forks done, 0 kills in any arm) and NV2 (laptop, slow seed, 117 rooms at chunk 15). Kept: NV1 (unit, fixed value
+  from power-on) as the same-code control for the item reward, though it missed its "bombs by 1.2B" rule (it has Long
+  Beam, not bombs); the --stronger-finds race (half done) to its end. Parked: more Kraid-arrival work.
+- **Dec 17 11:45 MST: the --stronger-finds race (unit) died at 11:31, OOM-killed at its 18G cap** (two forks of Q4's
+  4.4M-save archive at once, ~9G each; the same mistake killed the thinkpad fight race). No fork finished, no result.
+  Not rerun alone: --stronger-finds becomes one arm of the capability screening race. Early reading from its fit
+  lines only: with the flag, energy (263) and missiles (4217) became top value inputs; stronger-only tries were many
+  (~3,000 per fit) with mean target 13.3 vs 3.9 for record-only tries (swamping risk).
+- **Dec 17 ~22:00 MST: open audit items closed.** Dropped as overtaken by capability-first: the Kraid shuffled-value
+  bench (done: 2/6 vs 2/6), crossing chance vs try length (done), the Q4 honest-arrival fight bench (stopped: 0 kills
+  in 7 forks). Still open: forkbench failing value arms whose saved model didn't load; one grading helper that lists
+  every fork; replay.prior's dropped-model message in metrics. New: any score not named before a run is labelled
+  "exploratory" in FINDINGS (two score swaps on Dec 17).
+- **Dec 17 ~24:00 MST: PF2 stopped by hand at ~450M frames** (hands-off, pair freshness, seed 9; 5 of 46 nodes). A
+  second seed of a demonstration; its unit slot runs strength arms (stage 3b: power-1 pair freshness +
+  --acquisition-finds, and + --stronger-finds too). PF1 continues.
+- **Parked, not forgotten (Josh, Dec 18): the game's pickup-history bytes count as item entries.** They dilute
+  --pair-fresh (each pickup or opened door makes its holder fresh map-wide; a perfect filter is worth ~4x for a new
+  item's holders right after the pickup). Not pure junk: they are what makes a 2nd tank or missile pack count as
+  something new. Proper fix: count how much of each thing a save holds (levels), then ignore the bookkeeping; needs a
+  general way to recognise it (four criteria tried, none clean: reports/pair-entries.md). Revisit after the strength
+  question.
+- **Open for Josh (Dec 18): --give-up was raced on the wrong streak.** The live dry streak resets on an old place
+  reached with a new item set and on every relist of item entries (11% of Q4's tries from groups 1,000+ dry) while
+  its offline case counted streaks with no new map place at all (36-60%). Fixing the definition changes what the
+  switch means; then re-screen offline.
+- **Noted for later (Josh, Dec 18): pickup worth should be learned, not rarity.** Today a find's worth is its kind's
+  surprise (and, for carried supplies, the amount as a share of the most held): dynamic but a stand-in for usefulness.
+  The learned form exists in principle (a try is paid a share of the value of the best save it leaves), but the value
+  has no evidence that health pays (finds per try don't rise with energy; a dying try keeps its pay). Plan: the
+  explicit supplies rule (--stronger-finds, amount-sized, Josh approved Dec 18) as a starter; once healthy lineages
+  visibly find more, test switching it off in a mature run: if the value keeps favouring healthy saves, delete the
+  rule. Sooner option: weight each supply by how strongly the value's predictions depend on it, re-measured per fit.
+- **Dec 18 ~06:30 MST: PF3 stopped by hand** (hands-off, pair freshness + --acquisition-finds, ~400M frames, 5 of 46
+  nodes) to give its unit slot to SC1 (supplies carried). The item/tank reward is still untested from power-on.
