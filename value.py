@@ -169,7 +169,9 @@ class Value:
                 self.slot_of = np.append(self.slot_of, np.full(max(row + 1, 2 * len(self.slot_of), 1024) - len(self.slot_of), -1, np.int32))
             if self.first is None:
                 self.first = memory.copy()
-            fresh = np.setdiff1d(np.flatnonzero(memory != self.first), self.columns, assume_unique=True)
+            differs = memory != self.first
+            differs[self.columns] = False
+            fresh = np.flatnonzero(differs)
             if len(fresh):
                 self.columns = np.append(self.columns, fresh)
                 self.data = np.hstack([self.data, np.tile(self.first[fresh], (len(self.data), 1))])
