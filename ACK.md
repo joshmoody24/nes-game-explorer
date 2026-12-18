@@ -345,3 +345,5 @@ move to the bottom with the date.
   explicit supplies rule (--stronger-finds, amount-sized, Josh approved Dec 18) as a starter; once healthy lineages
   visibly find more, test switching it off in a mature run: if the value keeps favouring healthy saves, delete the
   rule. Sooner option: weight each supply by how strongly the value's predictions depend on it, re-measured per fit.
+- **Dec 18 ~06:30 MST: PF3 stopped by hand** (hands-off, pair freshness + --acquisition-finds, ~400M frames, 5 of 46
+  nodes) to give its unit slot to SC1 (supplies carried). The item/tank reward is still untested from power-on.

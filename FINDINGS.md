@@ -8306,3 +8306,13 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   a find as scaled). The "most ever held" scale is set by 61 glitched saves (byte 263 read as 0x99). It doesn't point
   at the untaken upper-Brinstar tank ((4,30) is an ordinary cell by payment). ~60% of the paid rise at a place is
   ground already paid there (40-75 incomparable saves per place each climb their own ladder). Not built.
+- **--stronger-finds redefined as supplies carried (branch supplies-carried a00b83f, from guards; 259 tests, refcheck
+  unchanged; Josh approved Dec 18).** A try that leaves, at a place the run already knew, a save holding more of the
+  run's own judged supplies (supplies.Verdicts; energy and missiles in Metroid) than the save it replaced there is
+  paid in proportion: per try, the largest over places of the sum over supplies of min((new - old) / scale, 1), times
+  the kind's surprise under --find-weights. Scale = the largest amount more than 1 in 1,000 holders have held (Q4:
+  energy 40 tens, where glitched saves read 153). Item bits, counters and bookkeeping bytes pay nothing. 3-minute
+  power-on smoke: 167 stronger-only tries, mean target 1.57, vs 293 record-only at 2.36 (the first version, summing
+  over places, gave 13.9). Known limits: an early wrong supply verdict gets paid until re-judged (one smoke run judged
+  an unrelated byte a supply for a while); early scales are small. Hands-off run SC1 (unit, seed 13) started with it
+  on top of power-1 pair freshness; PF3 (item reward) stopped for the slot at ~400M frames, 5 of 46 nodes.
