@@ -22,6 +22,7 @@ import go_explore
 import hoard
 import replay
 import replay_cache
+import supplies
 import states
 from archive import Archive
 from column import Column
@@ -211,6 +212,7 @@ def begun(script, database, monkeypatch, ucb):
     listed = set(ITEM_BYTES)
     monkeypatch.setattr(facts, "frozen", lambda *_: True)  # a fold's file, as a snapshot's replay keeps
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
+    monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     connection = facts.connect(database)
