@@ -185,6 +185,8 @@ def test_a_resume_on_code_with_another_context_width_starts_the_value_afresh(mon
         tries.append((value.slot_of[row], float(rng.poisson(1.0 + memory[1])), np.zeros(0, np.int64), np.zeros(value_module.CONTEXT, np.float32)))
     value._fit(tries, value.data, None, Inputs())
     saved = value.to_bytes()
-    assert prior(saved) is not None
+    loaded, why_not = prior(saved)
+    assert loaded.model is not None and why_not is None
     monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
-    assert prior(saved) is None
+    loaded, why_not = prior(saved)
+    assert loaded is None and "choice.context changed" in why_not

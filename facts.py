@@ -173,6 +173,8 @@ def new_arm(connection, purpose, name, parent_run, flags, **fields):
     return new_run(connection, purpose, name=name, parent_run=parent_run, settings={"flags": list(flags)}, **{"start_kind": "run", **fields})
 
 
+VALUE_NOT_LOADED = "saved value model not loaded"  # a chunk's metrics and outcome key: why (replay.prior), None if it was
+
 SNAPSHOT = "bench/"  # a fork-bench snapshot's name starts with this (forkbench.snapshot)
 
 

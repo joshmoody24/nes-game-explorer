@@ -58,6 +58,7 @@ class Archive:
     hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     learned_value: Value = None  # carried across chunks; written with the facts, which a resume loads it from
+    value_not_loaded: str = None  # why the facts' saved value model is not the one in use (replay.prior, go_explore.learned_value_of)
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk

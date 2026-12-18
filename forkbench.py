@@ -96,7 +96,8 @@ def fork_run(connection, name, bench, arm, options, seed, experiment):
 
 def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     """One fork of snapshot name: (frames to new_rooms new rooms, whether it got there, the new rooms, its ladder: how
-    many 16 px steps higher than the snapshot's highest save it reached, its facts run id)."""
+    many 16 px steps higher than the snapshot's highest save it reached, its facts run id, why its value did not start
+    from the snapshot's saved model: None when it did, there was none, or the value was off)."""
     bench = json.loads((RUNS / "bench" / name / "bench.json").read_text())
     run = f"fork/{name}/{arm}-s{seed}"
     run_dir = RUNS / run
@@ -119,7 +120,14 @@ def fork(name, arm, options, seed, frames, workers, new_rooms, experiment=None):
     outcome = json.loads(outcome)
     shutil.rmtree(run_dir)  # forks are thrown away: the result is all that's kept
     took = outcome["through at frames"] if outcome["through"] else outcome["frames"]
-    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or grading.ladder({}), run_id
+    return took, outcome["through"], outcome["new rooms"], outcome["ladder"] or grading.ladder({}), run_id, outcome.get(facts.VALUE_NOT_LOADED)
+
+
+def afresh_lines(not_loaded):
+    """The race summary's lines for {arm: each fork's reason its value started afresh, or None}: an arm whose forks
+    lost the snapshot's value model is not the arm that was asked for."""
+    return [f"{arm:16} VALUE STARTED AFRESH in {len(reasons)}/{len(forks)} forks (the snapshot's saved value model was not loaded): {'; '.join(sorted(set(reasons)))}"
+            for arm, forks in not_loaded.items() for reasons in [[reason for reason in forks if reason]] if reasons]
 
 
 def rate_ratio(a, b):
@@ -152,19 +160,21 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
     results = {arm: [] for arm, _ in arms}
     ladders = {arm: [] for arm, _ in arms}
     highest = {arm: [] for arm, _ in arms}
+    not_loaded = {arm: [] for arm, _ in arms}
     log = open(RUNS / "fork" / name / "results.jsonl", "a")
 
     def one(task):
         arm, options, seed, snapshot_name = task
-        took, got, rooms, ladder, run_id = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms, experiment)
+        took, got, rooms, ladder, run_id, afresh = fork(snapshot_name, arm, options, seed, frames, workers, new_rooms, experiment)
+        not_loaded[arm].append(afresh)
         results[arm].append((took, got))
         ladders[arm].append(ladder["gapless"])  # one misfiled save can't score a climb
         highest[arm].append(ladder["highest"])
         log.write(json.dumps({"code": code, "run": run_id, "experiment": experiment, "snapshot": snapshot_name, "arm": arm, "options": options, "seed": seed, "frames": took, "through": got,
-                              "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder}) + "\n")
+                              "budget": frames, "new rooms": new_rooms, "rooms found": rooms, "ladder": ladder, "value started afresh": bool(afresh)}) + "\n")
         log.flush()
         print(f"{arm} s{seed} ({snapshot_name}): {'through' if got else 'not through'} after {took / 1e6:.1f}M frames, "
-              f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}", flush=True)
+              f"ladder {ladder['highest']} rungs higher, gapless {ladder['gapless']}{', VALUE STARTED AFRESH' if afresh else ''}", flush=True)
 
     for snapshot_name in names:  # once, so every fork, the first wave too, folds on from the file (replay_cache.py)
         bench = json.loads((RUNS / "bench" / snapshot_name / "bench.json").read_text())
@@ -175,7 +185,7 @@ def race(names, arms_file, seeds, frames, workers, parallel, new_rooms, question
         list(pool.map(one, tasks))
     totals = {arm: (sum(got for _, got in rs), sum(took for took, _ in rs)) for arm, rs in results.items()}
     base = arms[0][0]
-    summary = []
+    summary = afresh_lines(not_loaded)
     for arm, (events, exposure) in totals.items():
         times = sorted(took / 1e6 for took, got in results[arm] if got)
         line = f"{arm:16} through {events}/{len(results[arm])}, {events / exposure * 1e8:.2f} per 100M frames, times {[round(t, 1) for t in times]}"

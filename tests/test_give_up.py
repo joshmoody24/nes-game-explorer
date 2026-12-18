@@ -140,8 +140,8 @@ def test_a_model_fit_without_the_streak_is_not_used_with_it_and_the_other_way_ro
     policy = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     a = archive()
     a.learned_value = value
-    assert go_explore.learned_value_of(a, policy("--dry-context")) is value
-    assert go_explore.learned_value_of(a, policy()).model is None
+    assert go_explore.learned_value_of(a, policy("--dry-context")) is value and a.value_not_loaded is None
+    assert go_explore.learned_value_of(a, policy()).model is None and "another context" in a.value_not_loaded
 
 
 def test_the_flags_are_off_by_default_go_with_the_others_and_the_placebo_needs_give_up():

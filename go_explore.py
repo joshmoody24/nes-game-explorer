@@ -152,13 +152,14 @@ CONTEXT_FLAGS = ("dry_context", "kit_context", "debt_context")
 
 
 def learned_value_of(archive, policy):
-    """The value a chunk under policy chooses by: the archive's own, a new one, or under --value-off one that never
-    learns in place of whatever the archive brought."""
+    """The value a chunk under policy chooses by: the archive's own, a new one (the archive then says why its own was
+    not used: value_not_loaded), or under --value-off one that never learns in place of whatever the archive brought."""
     if policy.value_off:
         return Value(chance=policy.ucb, off=True)
     brought = archive.learned_value
     if brought and brought.model and any(getattr(brought.model.inputs, name) != getattr(policy, name) for name in CONTEXT_FLAGS):
-        print("the run's value model was fit on another context (--dry-context, --kit-context, --debt-context) than this chunk's: the value starts afresh", flush=True)
+        archive.value_not_loaded = "it was fit on another context (--dry-context, --kit-context, --debt-context) than this chunk's"
+        print(f"{facts.VALUE_NOT_LOADED}: {archive.value_not_loaded}; the value starts afresh", flush=True)
         return Value(chance=policy.ucb)
     return brought or Value(chance=policy.ucb)
 
@@ -842,6 +843,7 @@ def explore_chunk(explorer, args, run_dir):
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["learned value"] = learned_value.summary()
+    final[facts.VALUE_NOT_LOADED] = None if policy.value_off else archive.value_not_loaded
     final[f"share of tries from room groups {LONG_DRY}+ tries dry"] = round(picks["long dry"] / max(picks["all"], 1), 3)
     final["live room groups"] = int(np.count_nonzero(archive.crowds.room_group_saves.view()))
     final["share of live saves outranked"] = round(float(archive.crowds.outranked(np.flatnonzero(archive.active.view())).mean()), 3)
