@@ -16,4 +16,11 @@ fi
 # MemoryHigh a little under the cap: past it the kernel reclaims file cache (a 5 GB checkpoint just written and read
 # back) early, instead of the hard cap killing a run whose own memory was well under it.
 high=$(numfmt --from=iec "$limit" | awk '{printf "%d", $1 * 0.92}')
-exec systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@"
+started=$(date +%s)
+status=0
+systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@" || status=$?
+# A job stopped at the time cap otherwise just ends (Dec 18: three probes died silently at 4 minutes).
+if [ "$status" -ne 0 ] && [ $(( $(date +%s) - started )) -ge "$seconds" ]; then
+  echo "capped: stopped at the $(( seconds / 60 ))-minute cap; set LONG and LONG_MINUTES for a longer job" >&2
+fi
+exit "$status"
