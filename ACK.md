@@ -358,3 +358,6 @@ move to the bottom with the date.
   Kept while CG1 keeps pace with CN1; win rule: both CG runs beat the best grain-1 run at 0.5B frames.
 - Dec 18 (audit): ~35 stale branches (autochain-heads 52, long-lived 18, merge-study 16 ...) still owe a merge-or-delete
   pass with a line here each.
+- Dec 18: deleted branches screen-share, block-tries, fresh-when-more (all null; screen-share and block-tries v1 also had
+  the record-grouping bug, block-tries v2 tested clean and null). If revived: share rules must use the choice groups
+  place_shares uses (one helper) and keep record saves' total share unchanged unless that's the point.
