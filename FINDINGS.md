@@ -8641,3 +8641,9 @@ of 3). Reading: Kraid needs a healthy arrival plus the full explorer's per-byte 
 Grain 4 loses a third time (prior: Dec 15, Dec 16).
 Started: healed pf1stall with pair freshness off, seed 101 (unit; laptop runs 99-100); bare explorer from random vs
 healthiest stored save per place, 4 seeds each (thinkpad, 200K tries) — separates "healthy starts" from "coarse places".
+
+## Healed, pair freshness off, s101 (Dec 18 07:39 MST; unit)
+
+7 new Lair rooms, the Lair tank taken, no Norfair; 185K of 259K new bomb-holder saves in the Lair. Same picture as the
+healed forks with pair freshness on (rooms 18/6/10, tank 2/3, Norfair 1/3): from the whole archive, healthy saves
+open the Lair and tries pile up there; pair freshness isn't what keeps them out of the corridor at this scale.
