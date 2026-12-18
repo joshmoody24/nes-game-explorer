@@ -60,8 +60,8 @@ class Choice:
         history."""
         archive = self.archive
         times_chosen = archive.attention.times_chosen.view()[rows]
-        # Saves at the same place share its weight: the value scores a try from a save, so without this a crowded place
-        # takes nearly every try (m10race arm O).
+        # Saves in the same choice group (groups.choice_group) share its weight: the value scores a try from a save, so
+        # without this a crowded place takes nearly every try (m10race arm O).
         place_share = self.place_shares(rows)
         weights = tries_penalty(times_chosen) * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
