@@ -338,3 +338,10 @@ move to the bottom with the date.
   reached with a new item set and on every relist of item entries (11% of Q4's tries from groups 1,000+ dry) while
   its offline case counted streaks with no new map place at all (36-60%). Fixing the definition changes what the
   switch means; then re-screen offline.
+- **Noted for later (Josh, Dec 18): pickup worth should be learned, not rarity.** Today a find's worth is its kind's
+  surprise (and, for carried supplies, the amount as a share of the most held): dynamic but a stand-in for usefulness.
+  The learned form exists in principle (a try is paid a share of the value of the best save it leaves), but the value
+  has no evidence that health pays (finds per try don't rise with energy; a dying try keeps its pay). Plan: the
+  explicit supplies rule (--stronger-finds, amount-sized, Josh approved Dec 18) as a starter; once healthy lineages
+  visibly find more, test switching it off in a mature run: if the value keeps favouring healthy saves, delete the
+  rule. Sooner option: weight each supply by how strongly the value's predictions depend on it, re-measured per fit.
