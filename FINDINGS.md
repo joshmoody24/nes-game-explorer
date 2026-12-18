@@ -8497,3 +8497,13 @@ Random pressing dies within 40 s most of the time, even from healthier Brinstar 
 energy (median rise 0 at the 90th percentile). Intuition: the explorer's tries spend energy and never earn it back;
 a save's energy is set by how little damage its ancestry took, so "arrive healthy" = a lineage that avoided damage
 (or took a tank). Firing more raises pickups only a little.
+
+## Diagnosis revised (Dec 18 03:50 MST; wider reach map of upper Brinstar)
+
+The row-3 corridor holding the upper tank (3,27) and pack 2 (3,24) runs from column 13 to column 29: its left end
+joins the column-13 shaft, which non-holders climbed (rows 1-5) and walked to (3,16) before stopping (likely a bomb
+wall, matching the graph's "needs bombs"). Varia (2,15) sits off the same shaft. Bomb holders reached the shaft's
+foot (6,13)/(7,13) at 10-19 energy and never climbed it. So varia, the upper tank and pack 2 (3 nodes) are one
+problem: weak bomb holders at the foot of a shaft that weaker-armed but healthier lineages climbed earlier. The
+empty shaft at column 30 is the back way, not the route. Revised count: weakness at the approach for 11 of 13 nodes
+(all but the Lair tank's morph tunnel and the Brinstar ice beam, whose bomb holders never reached its shafts).
