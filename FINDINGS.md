@@ -8554,3 +8554,15 @@ energy RISES on the way (83 -> 120-133 along the corridor: enemy drops kept beca
 one). Keeping the first save never gets through. The full explorer from the same archive: 0 Norfair in 5 forks of
 100M frames. So the corridor is not a skill wall; search that keeps and extends the healthiest arrivals crosses it.
 Next: the bare explorer from the whole archive (running), then find which part of the full explorer loses this.
+
+## Pair freshness blocks the corridor (Dec 18 05:44 MST; one-save bench corridor14 = PF1's healthiest (7,14) bomb holder, 83 energy; full explorer 1d19b95, 12M frames, 4 workers)
+
+| arm | seed | rooms | Norfair rooms |
+|---|---|---|---|
+| explorer (fresh1: value options + --pair-fresh --pair-power 1) | 1 / 2 / 3 | 80 / 55 / 76 | 0 / 0 / 0 |
+| plainvalue (value options, no pair freshness) | 1001 / 1002 / 1003 | 57 / 87 / 81 | 12 / 12 / 10 |
+From one healthy save the full explorer without pair freshness reaches Norfair 3 of 3 in 12M frames, like the small
+explorer; with pair freshness 0 of 3. Every PF1-stall fork tonight ran with pair freshness on. Also: freshstrong
+(fresh1 + --fresh-when-more + --stronger-finds) from pf1stall s99 took the Lair tank (not declared: exploratory) but
+left the corridor as it was (best (11,20)-(11,21) 0, no Norfair).
+Started: pf1stall fork with pair freshness off, seed 99 (paired with fresh1 s99).
