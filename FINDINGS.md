@@ -8854,3 +8854,10 @@ Varia is in Brinstar (2,15), up the column-13 shaft, then row 3 east past a wall
 New rooms 3 / 0 / 0 / 2, nothing gained, no Norfair (unit s101-102, thinkpad s99-100). Null: within this archive,
 sending a spot's tries to its healthiest save doesn't unstick the explorer. (Caveat: its "item set" is the same
 pickup-history-diluted one; items-first still untested.)
+
+## Bare explorer without items in its places (Dec 18 15:07 MST; toy_whole5.py NO_ITEMS, random starts, 100K tries)
+
+Norfair with bombs 0 of 4 (v 4 of 4 with the items byte in the place); no bomb holder ever at the corridor end.
+Confounded: one save per place across kits, so many corridor places start bombless. Clean follow-up running: items byte
+plus the pickup-history list (0x6887-0x68FC) in the key — the real explorer's kind of item set (13,020 start places v
+4,731). If it stops crossing, order-sensitive history in the item set is the culprit (Josh: comparing an array, not a set).
