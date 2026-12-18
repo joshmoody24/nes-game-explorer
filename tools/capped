@@ -22,5 +22,8 @@ systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -
 # A job stopped at the time cap otherwise just ends (Dec 18: three probes died silently at 4 minutes).
 if [ "$status" -ne 0 ] && [ $(( $(date +%s) - started )) -ge "$seconds" ]; then
   echo "capped: stopped at the $(( seconds / 60 ))-minute cap; set LONG and LONG_MINUTES for a longer job" >&2
+elif [ "$status" -eq 137 ]; then
+  # A job killed at its memory cap otherwise just ends too (Dec 18: CN1 died at its 16G cap and went unseen for 4 hours).
+  echo "capped: killed (status 137) at $(date +%H:%M), most likely at the $limit memory cap" >&2
 fi
 exit "$status"
