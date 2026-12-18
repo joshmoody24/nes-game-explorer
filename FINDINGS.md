@@ -8245,3 +8245,15 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   --pair-fresh 301 / 0 / 0; **--pair-fresh --pair-power 1: 4,772 / 1,421 / 0.** Median energy of those corridor saves:
   0 (under 10) in every arm; none hold 50+. So the steeper rule did carry bombs to the end of the corridor, one room
   from the elevator, in 120M frames, and they arrive with no energy left: attention fixed, strength not.
+- **Stage 3: paying for "stronger" does not make carriers stronger (Dec 18 ~01:30 MST; Q4 snapshot, 120M-frame
+  forks, seed 95, pair-fresh 078148a; all arms on --pair-fresh --pair-power 1; declared scores, stage3_score.py).**
+  Fork-made bomb-holder saves in the corridor / in the last room before the elevator / in Norfair, and their median
+  energy: baseline 1,370 / 145 / 0, energy under 10 (seed 91's baseline: 4,772 / 1,421 / 0); + --stronger-finds 286 /
+  0 / 0, under 10; + --acquisition-finds 2,602 / 838 / 0, under 10. No arm has a corridor save with 50+ energy; no
+  graph node gained. --stronger-finds paid 8,643 stronger-only tries a mean target of 12.5 (a map spot is ~1): it
+  swamps the scorecard, pulls tries away from carrying, and energy does not rise. Rejected as built. The item reward
+  fired once per 70K tries: a fork this short can't test it (power-on run PF3 queued). Baseline seeds differ 10x on
+  the corridor counts (145 vs 1,421): one seed can't rank arms on that score; the energy result (under 10 everywhere)
+  is the same in all five forks.
+- **PF1 (hands-off, pair freshness power 1, seed 7) at 808M frames: 6 of 46 nodes (2 items, 1 tank, 2 packs), 121
+  rooms, flat since ~300M.** No bombs yet (old runs: 732M, 1,085M).
