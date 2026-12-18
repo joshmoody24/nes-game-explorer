@@ -8294,3 +8294,15 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   four general criteria (packed bits; gained in 2+ rooms; lock evidence; write-once bytes) is clean, so nothing was
   built. Found on the way: history slots stand in for counter levels (a 2nd tank makes nothing fresh once history is
   dropped), and each relist resets pairs. reports/dry-share-line.md, reports/pair-entries.md in metroid-work.
+- **Rule B checked offline before building: not clean as stated (Dec 18 ~04:30 MST; Q4's 4.37M kept saves;
+  reports/rule-b.md).** Rule B = a try that leaves a save beating the one kept at a known place is paid by how much
+  more it holds, each entry as a share of the most ever held. All entries: 962K paying events, 71% of the payment to
+  pickup-history bytes, energy 2.4%. Restricted to entries seen going DOWN 100+ times before (true supplies, no
+  look-ahead): junk 4%, energy 12.7%, missiles 83%; worth per try 7-9% of new places' (the flat predecessor: ~100%).
+  **But 97% of that payment is for arriving with more than the save kept there, 2.4% for a gain the try itself made**:
+  it pays the same ~4,600 tries per 70K that --stronger-finds paid (stage 3: energy did not rise), only less. Paying
+  only what a try regained against its own start would pay 195 tries per 70K (0.4% of the scorecard). A tank's count
+  and capacity never go down, so the supplies-only form doesn't pay a tank at all except through the refill (0.16 of
+  a find as scaled). The "most ever held" scale is set by 61 glitched saves (byte 263 read as 0x99). It doesn't point
+  at the untaken upper-Brinstar tank ((4,30) is an ordinary cell by payment). ~60% of the paid rise at a place is
+  ground already paid there (40-75 incomparable saves per place each climb their own ladder). Not built.
