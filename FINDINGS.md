@@ -8786,3 +8786,13 @@ block-tries forks stay at a few hundred per cell, nearly all from bomb holders u
 - Share-rule grouping: --best-per-place v4 uses the same choice groups as place_shares, and its test checks that a
   room's record saves get the same total share as without the flag. The other share options (screen-share,
   block-tries) are null and due for deletion rather than repair.
+
+## Best-per-place v4: smoke shows the "lasting" tier is mostly pickup history (Dec 18 13:18 MST)
+
+v4 (ecd3403) crashed at once in all forks: counters (4218&255) have no archive.held entry. Fixed (c2103f1: a counter's
+scale = the most any save holds) and smoke-tested (3M frames, unit) before relaunch. The smoke says the rule doesn't
+do what it should: only 18% of tries from places with 2+ saves started from the healthiest (plain: 28%), records 42%
+of tries. Cause: pf1stall's hoard list has 108 entries; ~90 never fall in the tally — the 8 tank bits (4215), 8 item
+bits (4216), capacity (4218), and ~80 pickup-history bits (4230-4249). Counted one each in the "lasting" tier, a save
+with more history bits (older lineages) outranks a healthier one. By the tally alone history bits look like upgrades.
+Not relaunched; options for Josh.
