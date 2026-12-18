@@ -8584,3 +8584,20 @@ No Norfair; 3 new rooms (Brinstar 17/19,8 and the Lair tank cell, tank not taken
 in the Lair. Neither the value nor pair freshness is what pulls tries into the Lair: picking per save is (the Lair
 holds ~3x more live saves than Brinstar). Running next: --bucket-share 1 (each room group an equal share; from
 2ce5039, before its deletion), with and without the value.
+
+## More from the stalled archive, and power-on runs started (Dec 18 06:23 MST)
+
+- --bucket-share 1 (each room group an equal share), from 2ce5039, pf1stall: with value (s99) no Norfair, took the Lair
+  tank (exploratory); without value (s1099) nothing. Corridor end (11,20)-(11,21) best energy 0 in both.
+- Thinkpad plain s101 (pair of healed s101): 4 rooms, nothing gained, no Norfair. Healed vs plain, 3 seeds: rooms 18/6/10
+  v 1/?/4, Lair tank 2/3 v 0/3, Norfair 1/3 v 0/3.
+- Bare explorer from the whole archive at 200K tries (~80M frames): Norfair with bombs 4/4 keeping the healthiest per
+  place (119-156 Norfair places; corridor end energy 28-64), 3/4 keeping the first (84-91; corridor end 2). No items
+  gained in either (tanks 1, missile cap 20). Full explorer from the same archive: 0 of 14 forks reached Norfair
+  (pair freshness on or off, value on or off, bucket share, fresh-when-more, supplies rule).
+- From one healthy save (corridor14 bench) the full explorer without pair freshness crossed 3/3: the algorithm works on
+  a small young archive; at 263K saves (16 px places x item sets x records) new ground at the edge gets too small a
+  share. The bare explorer has ~5,000 coarse places.
+- Started (hands-off from power-on, code 1d19b95, no pair freshness, value options, 10 h): unit CG1 (--place-grain 4,
+  seed 31) and CN1 (grain 1, seed 31, the pair); thinkpad CG2 (grain 4, seed 32). Declared: graph nodes at 0.25 / 0.5 /
+  1.0B frames; frames to bombs; a bomb holder in Norfair; Kraid.
