@@ -10,6 +10,7 @@ from column import Column
 from keep import Watcher
 import hoard
 from places import is_record, room_of
+from supplies import scale
 
 GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -194,10 +195,26 @@ def found_something(archive, finds, kept):
     return finds > 0 or any(archive.holds_more(i) for i in kept)
 
 
-def stronger_places(archive, new_places, kept):
-    """The known places (none of new_places, which count as finds already) where a try left a save, among those it kept
-    (indices), holding more than the save it beat there. A place counts once however often the try raised it."""
-    return {archive.places[i] for i in kept if archive.holds_more(i)} - set(new_places)
+def supplies_carried(archive, new_places, kept):
+    """How much more of the run's supplies a try brought to known places (none of new_places, which count as finds
+    already) than the saves it beat there held, in full loads: at each place, for a save it kept (indices) against the
+    save that one replaced before the try, each supply's rise over its scale (supplies.scale), at most 1 (a freak
+    reading, a new most), summed over supplies; the place's largest counts, however often the try raised it.
+    Supplies are the spendable entries the run has judged supplies so far (supplies.Verdicts): before any verdict
+    nothing is carried, and item entries and bytes not judged supplies never are."""
+    judged = archive.supply_verdicts.supplies
+    supplies = [(k, entry) for k, entry in hoard.spendable_entries(archive.hoard_list) if hoard.byte(entry) in judged]
+    mine, known = set(kept), {archive.places[i] for i in kept} - set(new_places)
+    carried = dict.fromkeys(known, 0.0)
+    for i in kept if supplies else ():
+        before = archive.replaces[i]
+        while before in mine:
+            before = archive.replaces[before]
+        if before >= 0 and archive.places[i] in known:
+            new, old = archive.holdings[i], archive.holdings[before]
+            carried[archive.places[i]] = max(carried[archive.places[i]], sum(
+                min((new[k] - old[k]) / scale(archive.held[entry]), 1) for k, entry in supplies if new[k] > old[k]))
+    return sum(carried.values())
 
 
 def acquiring(archive, kept):
@@ -263,7 +280,7 @@ def prior_tries(tried, found):
 
 class FindRates:
     """How often tries have found each kind of thing (new spots, new rooms, moving records, under --stronger-finds
-    known places left stronger, and under --acquisition-finds acquisitions) in this run so far, and so
+    more supplies carried to known places, and under --acquisition-finds acquisitions) in this run so far, and so
     what each is worth (--find-weights): its surprise, the log of tries per find of its kind. A kind that turns up
     everywhere (late in R4, records: ~1% of tries, mostly clocks) weighs little; a new room weighs most; and the weights
     follow the run as map novelty dries up (Josh, Dec 15: measured, not fixed ratios). A live statistic: a resume starts
@@ -274,7 +291,9 @@ class FindRates:
         self.found = {"spot": 0, "room": 0, "record": 0, "stronger": 0, "acquisition": 0}
 
     def weighed(self, counts, steep=False):
-        """counts ({kind: how many this try found}) weighed by surprise, then added to the rates.
+        """counts ({kind: how many this try found}) weighed by surprise, then added to the rates. A count may be a
+        fraction (supplies_carried): the rates count the tries that found any of a kind, so its surprise is that of
+        finding any, times how much.
         steep (--steep-finds): a spot keeps its surprise, and every other kind is worth as many spots as spots are found
         per find of it: tries per find without the log, so an acquisition is worth thousands of spots, not 3 or 4."""
         per_find = {kind: (self.tries + 2) / (self.found[kind] + 1) for kind in counts}
@@ -296,8 +315,9 @@ def credited(archive, start, new_places, kept, *, weighted, record_budget=False,
     value counts, whether it found something). Found something is credited to the save holding start's tries.
     weighted (--find-weights): finds are weighed by their kind's surprise (FindRates; steep: --steep-finds). Records with a worth of their own
     (rarity: --rarity-scorecard, else --record-budget) add it instead of counting as a kind.
-    stronger (--stronger-finds): each of stronger_places counts like a new map spot, or weighted, as a kind of its own:
-    nothing else paid the value for carrying health forward (saves reached Kraid holding 27 energy of ~300, Dec 17).
+    stronger (--stronger-finds): supplies_carried counts, a full load of one supply like a new map spot, or weighted,
+    as a kind of its own: nothing else paid the value for carrying health forward (saves reached Kraid holding 27
+    energy of ~300, Dec 17), and a flat 1 per place left holding more of anything swamped the scorecard (Dec 18).
     acquisitions (--acquisition-finds): each of the saves acquiring counts ACQUISITION_FINDS, or weighted, as a kind of
     its own, and its place as nothing else: an item only paid by making the map new again, so runs ground a boss with
     most items unexplored (Dec 17)."""
@@ -309,7 +329,7 @@ def credited(archive, start, new_places, kept, *, weighted, record_budget=False,
     spots, records = archive.records.counted(elsewhere) if acquired_at else everywhere
     own_worth = archive.records.rarity(elsewhere) if rarity else archive.records.budget(elsewhere) if record_budget else None
     counted_records = records if own_worth is None else 0
-    raised = {"stronger": len(stronger_places(archive, new_places, kept))} if stronger else {}
+    raised = {"stronger": supplies_carried(archive, new_places, kept)} if stronger else {}
     finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, elsewhere, kept), "record": counted_records}
                                         | raised | ({"acquisition": len(first_holders)} if acquisitions else {}), steep)
              if weighted else spots + counted_records + sum(raised.values()) + ACQUISITION_FINDS * len(first_holders)) + (own_worth or 0)

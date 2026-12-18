@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.stats import binomtest, fisher_exact
 
+import hoard
 from controls import ACTIONS, FRAMES_PER_STEP, pickable
 
 SITES = 30  # saves just before the byte fell, per test
@@ -21,6 +22,27 @@ PRESSED_SPENDS = 0.5  # the button spends it at least this often...
 UNPRESSED_SPENDS = 0.05  # ...and without it, about never (769: 0.71 vs 0.19 fails; missiles: 0.85 vs 0.00 pass)
 PAIRS = 4  # tries per site with the same buttons from the save and from it with the byte at 0
 SURE = 0.01
+HELD_BY = 1000  # a scale is the most that more than one in this many of an entry's holders held
+
+
+def count_held(held, holdings, hoard_list):
+    """One kept save: held ({entry: {amount: kept saves that held it}}) counts what it holds of each spendable entry."""
+    for k, entry in hoard.spendable_entries(hoard_list):
+        if holdings[k]:
+            amounts = held.setdefault(entry, {})
+            amounts[holdings[k]] = amounts.get(holdings[k], 0) + 1
+
+
+def scale(amounts):
+    """What a full load of an entry is, from its count_held amounts: the most that more than one in HELD_BY of the kept
+    saves holding any held. Not the most ever held: 61 glitched saves of Q4's 3.6M holders read energy as 153, the
+    honest most being 41 (this gives 40, and missiles' 15 of 15)."""
+    few = sum(amounts.values()) / HELD_BY
+    above = 0
+    for amount in sorted(amounts, reverse=True):
+        above += amounts[amount]
+        if above > few:
+            return amount
 
 
 def spend_sites(emulator, archive, byte, rng, wanted=SITES):

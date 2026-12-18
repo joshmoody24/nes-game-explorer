@@ -200,8 +200,8 @@ class Value:
         ended, so the worth it passes back is judged on what the value reads (without it the kept saves
         were predicted with no context, near 0, and the value only saw one step ahead: K1 dissection, Dec 15).
         only: "acquisition" if the try kept the run's first save to hold an item or a tank (choice.acquiring),
-        "record" if its new places were all records, "stronger" if it found no new place but left a known
-        one stronger (choice.stronger_places), else None (signal_health reports what those tries earn)."""
+        "record" if its new places were all records, "stronger" if it found no new place but carried more
+        supplies to a known one (choice.supplies_carried), else None (signal_health reports what those tries earn)."""
         if not self.knows(start):
             return
         known = [k for k, row in enumerate(kept) if self.knows(row)]
@@ -362,7 +362,7 @@ ONWARD_ALIVE = 0.01
 def signal_health(targets, onwards, kept_values, previous, only):
     """The value's learning signal in one line (Josh, Dec 15: its look-ahead broke silently, twice): the share of the
     targets that comes from the kept saves' worth, their mean worth beside the last model's mean, and what tries that only
-    found records, tries that only left a known place stronger, and tries that acquired something (Value.tried's only) were worth (a mean target no
+    found records, tries that only carried more supplies to a known place, and tries that acquired something (Value.tried's only) were worth (a mean target no
     higher than its onward part: the scorecard pays them nothing, as it did records at Kraid's door, Dec 17). A warning when a last model exists and the onward share is about 0."""
     share = float(onwards.sum() / max(targets.sum(), 1e-12))
     kept_mean = float(kept_values.mean()) if len(kept_values) else 0.0

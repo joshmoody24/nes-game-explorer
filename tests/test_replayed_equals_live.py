@@ -218,7 +218,7 @@ def begun(script, database, monkeypatch, ucb):
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
                            "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else []) + (
-                               ["--give-up", "20", "--dry-context"] if script.seed % 4 < 2 else []) + (["--kit-share", "1", "--kit-context"] if script.seed % 4 in (0, 3) else []) + (["--bucket-share", "0.5", "--outranked", "0.3"] if script.seed % 4 == 3 else []) + (["--debt-share", "0.1", "--debt-context"] if script.seed % 4 in (1, 2) else []) + (["--pair-fresh"] if script.seed % 4 in (0, 1) else [])
+                               ["--give-up", "20", "--dry-context"] if script.seed % 4 < 2 else []) + (["--kit-share", "1", "--kit-context"] if script.seed % 4 in (0, 3) else []) + (["--bucket-share", "0.5", "--outranked", "0.3"] if script.seed % 4 == 3 else []) + (["--debt-share", "0.1", "--debt-context"] if script.seed % 4 in (1, 2) else []) + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + ([] if ucb else ["--stronger-finds"])
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)

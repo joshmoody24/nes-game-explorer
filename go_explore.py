@@ -22,7 +22,7 @@ import hashlib
 import facts
 import replay
 import served
-from choice import Choice, acquiring, context as choice_context, credited, stronger_places
+from choice import Choice, acquiring, context as choice_context, credited, supplies_carried
 from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
@@ -316,7 +316,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
     parser.add_argument("--steep-finds", action="store_true", help="temporary, with --find-weights: a kind of find is worth as many spots as spots are found per find of it (tries per find, without the log), a spot its surprise as before (choice.FindRates.weighed)")
     parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
-    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts each known place a try left a save at holding more than the save it beat there (choice.stronger_places), like a new map spot (a kind of its own under --find-weights); not under --ucb")
+    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts how much more of the run's supplies (the spendables it has judged supplies, supplies.Verdicts) a try brought to each known place than the save it beat there held, a full load of one supply like a new map spot (choice.supplies_carried; a kind of its own under --find-weights); not under --ucb")
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
     parser.add_argument("--give-up", type=float, default=0.0, metavar="C", help="temporary: a save's choice weight is divided by 1 + dry / C, dry the tries from its room group (room, item set) since one last found a new map spot (choice.Crowds.dry); 0: off")
     parser.add_argument("--give-up-shuffled", action="store_true", help="placebo for --give-up: each room group gets another's dry streak, dealt in a fixed random order (choice.Choice.dry)")
@@ -805,7 +805,7 @@ def explore_chunk(explorer, args, run_dir):
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
                                     only="acquisition" if acquiring(archive, kept_indices)
-                                    else "stronger" if not new_places and stronger_places(archive, new_places, kept_indices)
+                                    else "stronger" if not new_places and supplies_carried(archive, new_places, kept_indices)
                                     else "record" if new_places and all(map(is_record, new_places)) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 journal.taken(frames)

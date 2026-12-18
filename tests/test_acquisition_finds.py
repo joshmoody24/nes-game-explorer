@@ -69,13 +69,14 @@ def test_under_find_weights_an_acquisition_far_outweighs_a_spot_once_tries_far_o
 
 def test_it_adds_to_the_rarity_scorecard_and_stronger_finds():
     a = archive()
+    a.supply_verdicts.supplies[4217] = 0
     record = ("record", ROOMS[9], 1000, 1)
     for place, held in ((NEW, (0, 1, 0)), (FURTHER, (0, 1, 0)), (KNOWN, (0, 0, 2)), (record, (0, 0, 0))):
         a.offer(place, b"", held)
     a.records.record_rooms |= set(ROOMS)
     options = dict(rarity=True, stronger=True)
     without = finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], **options)
-    assert without == pytest.approx(2 + 1 + np.log(len(ROOMS)))
+    assert without == pytest.approx(2 + 1 + np.log(len(ROOMS)))  # the known place got a full load of the supply
     assert finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], acquisitions=True, **options) == pytest.approx(without - 1 + ACQUISITION_FINDS)
 
 
