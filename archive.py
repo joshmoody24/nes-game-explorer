@@ -42,6 +42,7 @@ class Archive:
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
+    gear_verdicts: Verdicts = field(default_factory=Verdicts)  # likewise (--gear-items: its NOT_GEAR marks)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
@@ -191,8 +192,8 @@ class Archive:
             self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
-        if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
-            self.crowds.relisted(set(hoard.item_entries_listed(hoard_list)))
+        if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
+            self.crowds.relisted(set(hoard.gear_entries_listed(hoard_list)))
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
