@@ -8861,3 +8861,13 @@ Norfair with bombs 0 of 4 (v 4 of 4 with the items byte in the place); no bomb h
 Confounded: one save per place across kits, so many corridor places start bombless. Clean follow-up running: items byte
 plus the pickup-history list (0x6887-0x68FC) in the key — the real explorer's kind of item set (13,020 start places v
 4,731). If it stops crossing, order-sensitive history in the item set is the culprit (Josh: comparing an array, not a set).
+
+## Cross race: history in the item key slows crossing ~3x (Dec 18 15:39 MST; cross_race.py, bare explorer from pf1stall's saves in Brinstar rows 5-11 cols 12-30, stop at the first bomb holder in Norfair, 60K budget, 10 seeds per arm, 20 at once on the unit, 15 min)
+
+| item key | crossed | tries to cross (crossers) | places at the end |
+|---|---|---|---|
+| items byte | 6/10 | 4,876-25,883, middle ~14K | ~2,900 |
+| items byte + pickup-history list (the full explorer's kind) | 5/10 | 27,986-58,301, middle ~47K | ~7,600 |
+History in the key triples the places and makes crossing ~3x slower, not impossible. With ~10-20K corridor tries per
+100M-frame fork, the full explorer rarely gets there. Running: the key with the one-time-things count ($6886) instead,
+and with the history's entries as a set.
