@@ -8239,3 +8239,9 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   energy, 12% at 80%+ of their capacity; bomb holders median 30, others 50. keep.beats keeps the healthier save at a
   place; nothing seeks health. (An "energy regained along the ancestry" line in the script is not trusted: tank
   counts are unknown on early saves.)
+- **Stage 3 scorer (declared before stage 3 runs) on the stage-2 forks as a baseline (stage3_score.py; fork-made
+  bomb-holder saves; energy in tens).** In the corridor rooms (11,18)-(11,20) / in the room of the last two cells
+  (11,21)-(11,22) / in Norfair: control 19 / 0 / 0; --value-off 20 / 0 / 0; --value-off --pair-fresh 214 / 0 / 0;
+  --pair-fresh 301 / 0 / 0; **--pair-fresh --pair-power 1: 4,772 / 1,421 / 0.** Median energy of those corridor saves:
+  0 (under 10) in every arm; none hold 50+. So the steeper rule did carry bombs to the end of the corridor, one room
+  from the elevator, in 120M frames, and they arrive with no energy left: attention fixed, strength not.
