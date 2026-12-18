@@ -99,9 +99,7 @@ def test_the_value_ranks_a_save_whose_tries_acquire_higher_under_the_flag_and_th
     assert "no acquisition tries" in value.signal_health(np.array([1.0]), np.array([0.0]), np.array([]), None, np.array([None], object))
 
 
-def test_acquisition_finds_is_refused_under_ucb_and_goes_with_its_siblings():
+def test_acquisition_finds_goes_with_its_siblings():
     args = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not args().acquisition_finds
     assert args("--acquisition-finds", "--stronger-finds", "--rarity-scorecard", "--find-weights").acquisition_finds
-    with pytest.raises(SystemExit, match="--acquisition-finds has no effect under --ucb"):
-        args("--acquisition-finds", "--ucb")

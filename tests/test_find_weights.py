@@ -1,9 +1,8 @@
-"""--find-weights: finds weighed by their kind's surprise in the run (FindRates); unweighted finds are as before; and
-UCB's prior strength measured from how much saves differ (prior_tries)."""
+"""--find-weights: finds weighed by their kind's surprise in the run (FindRates); unweighted finds are as before."""
 import numpy as np
 
 from archive import Archive
-from choice import FindRates, credited, prior_tries
+from choice import FindRates, credited
 from states import Store
 
 SCREEN_A1, SCREEN_A2, SCREEN_B = ("scroll", 1, 1, 17, 17), ("scroll", 1, 1, 18, 17), ("scroll", 2, 1, 33, 17)
@@ -30,14 +29,6 @@ def test_a_kind_that_keeps_turning_up_weighs_less_and_less():
     rates = FindRates()
     worth = [rates.weighed({"spot": 0, "room": 0, "record": 1}) for _ in range(100)]
     assert worth[0] > worth[50] > worth[99] > 0
-
-
-def test_the_prior_is_strong_when_saves_differ_little_and_weak_when_they_differ_a_lot():
-    rng = np.random.default_rng(0)
-    tried = np.full(400, 200)
-    alike = rng.binomial(tried, 0.05)
-    apart = rng.binomial(tried, rng.choice([0.01, 0.3], 400))
-    assert prior_tries(tried, alike) > 100 > 10 > prior_tries(tried, apart)
 
 
 def test_unweighted_finds_count_map_places_as_before():

@@ -12,7 +12,7 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
     """Saves with the same memory: those whose place had found a lot go on finding; the value tells them apart by their
     context, and a stale save is judged by its new context."""
     rng = np.random.default_rng(1)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
     memory = np.zeros(32, np.uint8)
     memory[0] = 9
@@ -51,7 +51,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
 @pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS}))])
 def test_a_saved_value_loads_with_its_inputs_and_predicts_the_same(inputs):
     """Every Inputs field survives to_bytes/from_bytes (audit, Dec 15: context was lost on every resume)."""
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
     rng = np.random.default_rng(0)
     tries = []
@@ -78,7 +78,7 @@ def test_worth_flows_back_from_kept_saves_judged_on_their_context():
     judged on the kept save's own context (K1 dissection, Dec 15: kept saves were predicted without one, near 0, and
     the value saw one step ahead)."""
     rng = np.random.default_rng(2)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
     memory = np.zeros(32, np.uint8)
     memory[0] = 9
@@ -114,7 +114,7 @@ def test_the_health_line_warns_when_the_look_ahead_is_dead():
 def test_a_narrow_value_reads_only_the_hoarded_bytes():
     """--value-narrow: a byte off the hoard list that predicts finds perfectly is still not read."""
     rng = np.random.default_rng(3)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     tries = []
     for row in range(3000):
         memory = np.zeros(32, np.uint8)
@@ -148,7 +148,7 @@ def test_a_narrow_value_given_only_the_bytes_it_reads_fits_and_predicts_as_with_
     def fitted(read):
         monkeypatch.setattr(value_module, "read", read)
         rng = np.random.default_rng(5)
-        value = Value(chance=False, log=lambda *a: None)
+        value = Value(log=lambda *a: None)
         inputs = Inputs(narrow=True, only=frozenset({3, 9, 17, 40}), more_is_better=frozenset({9}))
         tries, contexts = [], []
         for row in range(6000):
@@ -170,7 +170,7 @@ def test_a_saved_model_with_another_context_width_is_refused(monkeypatch):
     import pytest
     import value as value_module
     rng = np.random.default_rng(4)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     tries = []
     for row in range(400):
         memory = np.zeros(8, np.uint8)
@@ -188,7 +188,7 @@ def test_a_saved_model_with_another_context_width_is_refused(monkeypatch):
 def test_a_younger_place_is_never_valued_below_an_older_one_like_it():
     """The age prior: with the same memory and group numbers, the value can't rise as a place ages."""
     rng = np.random.default_rng(5)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     tries = []
     for row in range(3000):
         memory = np.zeros(16, np.uint8)
@@ -211,7 +211,7 @@ def test_a_resume_on_code_with_another_context_width_starts_the_value_afresh(mon
     import value as value_module
     from replay import prior
     rng = np.random.default_rng(6)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     tries = []
     for row in range(400):
         memory = np.zeros(8, np.uint8)

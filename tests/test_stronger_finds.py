@@ -151,9 +151,7 @@ def test_without_the_flag_stronger_saves_teach_the_value_nothing(monkeypatch):
     assert v.model is None and "fit skipped" in v.last_fit
 
 
-def test_stronger_finds_is_refused_under_ucb_and_goes_with_its_siblings():
+def test_stronger_finds_goes_with_its_siblings():
     args = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not args().stronger_finds
     assert args("--stronger-finds", "--rarity-scorecard", "--find-weights", "--pair-fresh", "--acquisition-finds", "--value-off").stronger_finds
-    with pytest.raises(SystemExit, match="--stronger-finds has no effect under --ucb"):
-        args("--stronger-finds", "--ucb")

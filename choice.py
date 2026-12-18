@@ -5,7 +5,6 @@ Choice reads the archive; the archive doesn't know about it.
 import itertools
 
 import numpy as np
-import scipy.special
 
 import game
 from column import Column
@@ -18,19 +17,17 @@ GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
 # as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
-OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, not the middle
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None):
-        """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
-        and the value's scale give way to optimistic_chance.
+    def __init__(self, archive, value=None, debt_share=0.0, pair_fresh=False, pair_power=None):
+        """value: a learned value.Value that scales each save's weight, or None.
         debt_share (--debt-share, 0: off): the share of picks kept for saves in debt (in_debt).
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
-        self.archive, self.value, self.ucb = archive, value, ucb
+        self.archive, self.value = archive, value
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -68,12 +65,12 @@ class Choice:
         # Saves at the same place share its weight: the value scores a try from a save, so without this a crowded place
         # takes nearly every try (m10race arm O).
         place_share = self.place_shares(rows)
-        weights = (self.optimistic_chance(rows) if self.ucb else tries_penalty(times_chosen)) * place_share
+        weights = tries_penalty(times_chosen) * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         weights = weights * counts_at(archive.records.records_per_measure, archive.records.measure_of.view()[rows]) ** GAME.measure_momentum
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.view()[rows]) ** -GAME.novelty
-        if self.value is not None and not self.ucb:
+        if self.value is not None:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
@@ -99,24 +96,6 @@ class Choice:
         for (entry, room), members in pairs.items():
             scale[members] += each / (1 + crowds.pair_dry[crowds.stood[entry][room]] / GAME.debt_give_up) / of_group[members].sum()
         return np.where(indebted[groups], scale[groups] * weights, weights)
-
-    def optimistic_chance(self, rows):
-        """A hopeful guess of the chance a try from each save finds something (found_something): the value's
-        guess from its memory, at the archive's rate, counted as prior_tries (measured from how much saves really differ), plus the save's own tries; the OPTIMISM point of what that
-        leaves possible. Only tries that found nothing pull a save down, and a save little tried stays hopeful. Before
-        the value has a model, or for a save it doesn't remember, the guess is the archive's rate so far."""
-        archive, attention = self.archive, self.archive.attention
-        tried, found = attention.times_chosen.view()[rows], attention.found.view()[rows]
-        live = archive.active.view()  # a beaten save's tries live on in the save that took them over
-        rate = (attention.found.view()[live].sum() + 1) / (attention.times_chosen.view()[live].sum() + 2)
-        guess = np.full(len(rows), np.nan) if self.value is None else self.value.predicted(archive.rows.view()[rows], context(archive, rows))
-        # The value is a chance over a save's whole future (value.target), the tries per try: the value ranks saves, the
-        # archive's rate sets the level (code review, Dec 15: unscaled, a little-tried save stayed ~3x too hopeful).
-        known = ~np.isnan(guess)
-        per_try = guess * rate / guess[known].mean() if known.any() else guess
-        guess = np.clip(np.where(known, per_try, rate), 1e-6, 1 - 1e-6)
-        strength = prior_tries(attention.times_chosen.view()[live], attention.found.view()[live])
-        return scipy.special.betaincinv(strength * guess + found, strength * (1 - guess) + tried - found, OPTIMISM)
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -234,29 +213,6 @@ def spot(place):
     """A place's screen and spot in it: a scroll place's four numbers; unknown (nan) for other places."""
     screen_x, screen_y, x, y = place[1:5] if place[0] == "scroll" else (np.nan,) * 4
     return screen_x, screen_y, x, y
-
-
-# A save's tries before its own find rate says something about it, beyond luck.
-WELL_TRIED = 20
-PRIOR_LIMITS = (1.0, 1000.0)
-
-
-def prior_tries(tried, found):
-    """How many tries a prior guess of a save's chance is worth (Josh, Dec 15: measured, not a fixed 10): from saves tried
-    WELL_TRIED times or more, how much their find rates differ beyond what luck alone spreads them by. Saves that
-    really differ little make the prior strong (their own few tries say little); saves that differ a lot make it weak.
-    The concentration of a beta distribution with that mean and spread (method of moments), within PRIOR_LIMITS."""
-    tried, found = np.asarray(tried, float), np.asarray(found, float)
-    well = tried >= WELL_TRIED
-    if well.sum() < 2:
-        return PRIOR_LIMITS[1] ** 0.5
-    rates = found[well] / tried[well]
-    mean = rates.mean()
-    luck = np.mean(mean * (1 - mean) / tried[well])
-    real = rates.var() - luck
-    if real <= 0 or not 0 < mean < 1:
-        return PRIOR_LIMITS[1]
-    return float(np.clip(mean * (1 - mean) / real - 1, *PRIOR_LIMITS))
 
 
 class FindRates:

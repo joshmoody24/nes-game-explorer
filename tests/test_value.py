@@ -19,14 +19,14 @@ def finish(v):
 
 
 def test_before_a_fit_every_scale_is_one():
-    v = Value(discount=0.95, chance=False)
+    v = Value(discount=0.95)
     v.remember(10, np.zeros(8, np.uint8))
     assert v.scale([10, 15]).tolist() == [1.0, 1.0]
 
 
 def test_worth_flows_back_from_kept_saves(monkeypatch):
     fast(monkeypatch, 400)
-    v = Value(discount=0.9, chance=False, log=lambda _: None)
+    v = Value(discount=0.9, log=lambda _: None)
     # Saves 0-2: 0 leads to 1, 1 leads to 2, 2 finds places; 3 finds nothing and keeps nothing.
     for row in range(4):
         v.remember(row, np.array([row, 7, 7, 7], np.uint8))
@@ -42,7 +42,7 @@ def test_worth_flows_back_from_kept_saves(monkeypatch):
 
 def test_saves_never_remembered_get_a_typical_scale_after_a_fit(monkeypatch):
     fast(monkeypatch, 100)
-    v = Value(discount=0.9, chance=False, log=lambda _: None)
+    v = Value(discount=0.9, log=lambda _: None)
     for row in range(3):
         v.remember(row, np.array([row, 1], np.uint8))
     for k in range(99):
@@ -54,7 +54,7 @@ def test_saves_never_remembered_get_a_typical_scale_after_a_fit(monkeypatch):
 
 
 def test_only_bytes_that_ever_changed_are_kept_and_forgotten_saves_free_their_slot():
-    v = Value(discount=0.9, chance=False)
+    v = Value(discount=0.9)
     v.remember(0, np.array([5, 5, 5, 5], np.uint8))
     v.remember(1, np.array([5, 6, 5, 5], np.uint8))
     assert v.columns.tolist() == [1]
@@ -70,7 +70,7 @@ def test_only_bytes_that_ever_changed_are_kept_and_forgotten_saves_free_their_sl
 def test_a_failed_fit_is_logged_and_learning_goes_on(monkeypatch):
     fast(monkeypatch, 10)
     logged = []
-    v = Value(discount=0.9, chance=False, log=logged.append)
+    v = Value(discount=0.9, log=logged.append)
     monkeypatch.setattr(v, "_fit", lambda *a: 1 / 0)
     v.remember(0, np.array([0, 1], np.uint8))
     for _ in range(10):
@@ -83,7 +83,7 @@ def test_ground_that_stopped_paying_doesnt_outrank_ground_that_pays_now(monkeypa
     fast(monkeypatch, 6_500)
     monkeypatch.setattr(value, "MEMORY", 500)
     monkeypatch.setattr(value, "PAST", 500)
-    v = Value(discount=0.9, chance=False, log=lambda _: None)
+    v = Value(discount=0.9, log=lambda _: None)
     done, fresh = 0, 1
     v.remember(done, np.array([0, 1], np.uint8))
     v.remember(fresh, np.array([1, 1], np.uint8))
@@ -101,7 +101,7 @@ def test_ground_that_stopped_paying_doesnt_outrank_ground_that_pays_now(monkeypa
 
 def test_a_stretch_with_no_finds_keeps_the_prior_and_a_later_find_still_fits(monkeypatch):
     fast(monkeypatch, 200)
-    v = Value(discount=0.9, chance=False, log=lambda _: None)
+    v = Value(discount=0.9, log=lambda _: None)
     for row in range(50):
         v.remember(row, np.array([row, 7], np.uint8))
     for k in range(200):
@@ -118,7 +118,7 @@ def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monke
     fast(monkeypatch, 10**9)
     monkeypatch.setattr(value, "MEMORY", 2)
     monkeypatch.setattr(value, "PAST", 0)
-    v = Value(discount=0.9, chance=False)
+    v = Value(discount=0.9)
     v.remember(0, np.array([0, 1], np.uint8))
     v.remember(1, np.array([1, 1], np.uint8))
     v.tried(0, 0, [1])
@@ -134,7 +134,7 @@ def test_a_forgotten_save_keeps_its_memory_while_a_remembered_try_names_it(monke
 
 def test_the_placebo_hands_out_the_same_scales_in_a_fixed_random_order(monkeypatch):
     fast(monkeypatch, 400)
-    real, placebo = Value(discount=0.9, chance=False, log=lambda _: None), Value(discount=0.9, chance=False, log=lambda _: None, shuffled=True)
+    real, placebo = Value(discount=0.9, log=lambda _: None), Value(discount=0.9, log=lambda _: None, shuffled=True)
     for v in (real, placebo):
         for row in range(20):
             v.remember(row, np.array([row, 7], np.uint8))
@@ -150,7 +150,7 @@ def test_the_placebo_hands_out_the_same_scales_in_a_fixed_random_order(monkeypat
 def test_a_saved_value_scores_saves_as_it_did_and_refits_on_the_usual_schedule(monkeypatch):
     fast(monkeypatch, 400)
     monkeypatch.setattr(value, "MEMORY", 2000)
-    v = Value(discount=0.9, chance=False, log=lambda _: None)
+    v = Value(discount=0.9, log=lambda _: None)
     memory = {row: np.array([row, 7, 7, 7], np.uint8) for row in range(4)}
     for row in range(4):
         v.remember(row, memory[row])
@@ -174,12 +174,4 @@ def test_a_saved_value_scores_saves_as_it_did_and_refits_on_the_usual_schedule(m
 
 
 def test_no_model_nothing_to_save():
-    assert Value(discount=0.9, chance=False).to_bytes() is None
-
-
-def test_a_chance_value_counts_a_find_as_certain_and_otherwise_the_discounted_chance_onward():
-    from value import target
-    assert target(1, 0.7, chance=True) == 1
-    assert target(0, 0.95 * 0.6, chance=True) == 0.95 * 0.6
-    assert target(0, 1.4, chance=True) == 1  # a model's guess past 1 is still a chance
-    assert target(2, 0.5, chance=False) == 2.5
+    assert Value(discount=0.9).to_bytes() is None

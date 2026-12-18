@@ -136,7 +136,7 @@ def fitted(inputs, width, last):
     """A value fit on tries from saves of the same memory, half with context column `width - 1` at last[0] finding much
     and half at last[1] finding a twentieth as much."""
     rng = np.random.default_rng(1)
-    value = Value(chance=False, log=lambda *a: None)
+    value = Value(log=lambda *a: None)
     value.remember(0, np.zeros(32, np.uint8))
     memory = np.zeros(32, np.uint8)
     memory[0] = 9
@@ -163,7 +163,7 @@ def test_a_value_reading_the_debt_ranks_a_save_in_debt_higher_when_tries_from_su
 def test_the_flags_are_off_by_default_go_with_the_others_and_a_model_is_only_used_with_the_context_it_was_fit_on():
     policy = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert (policy().debt_share, policy().debt_context) == (0, False)
-    every = policy("--debt-share", "0.1", "--debt-context", "--pair-fresh", "--ucb")
+    every = policy("--debt-share", "0.1", "--debt-context", "--pair-fresh")
     assert every.debt_share == 0.1 and go_explore.value_inputs(world(), every).debt_context
     for bad in ("1", "-0.1"):
         with pytest.raises(SystemExit, match="--debt-share"):

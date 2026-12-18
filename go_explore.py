@@ -150,13 +150,13 @@ def learned_value_of(archive, policy):
     """The value a chunk under policy chooses by: the archive's own, a new one (the archive then says why its own was
     not used: value_not_loaded), or under --value-off one that never learns in place of whatever the archive brought."""
     if policy.value_off:
-        return Value(chance=policy.ucb, off=True)
+        return Value(off=True)
     brought = archive.learned_value
     if brought and brought.model and brought.model.inputs.debt_context != policy.debt_context:
         archive.value_not_loaded = "it was fit on another context (--debt-context) than this chunk's"
         print(f"{facts.VALUE_NOT_LOADED}: {archive.value_not_loaded}; the value starts afresh", flush=True)
-        return Value(chance=policy.ucb)
-    return brought or Value(chance=policy.ucb)
+        return Value()
+    return brought or Value()
 
 
 def value_trim(archive, value, few):
@@ -308,11 +308,11 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
-    parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
+    parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates)")
     parser.add_argument("--steep-finds", action="store_true", help="temporary, with --find-weights: a kind of find is worth as many spots as spots are found per find of it (tries per find, without the log), a spot its surprise as before (choice.FindRates.weighed)")
-    parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
-    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts how much more of the run's supplies (the spendables it has judged supplies, supplies.Verdicts) a try brought to a known place than the save it beat there held, at the place it raised most, a full load of one supply like a new map spot (choice.supplies_carried; a kind of its own under --find-weights); not under --ucb")
-    parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
+    parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures")
+    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts how much more of the run's supplies (the spendables it has judged supplies, supplies.Verdicts) a try brought to a known place than the save it beat there held, at the place it raised most, a full load of one supply like a new map spot (choice.supplies_carried; a kind of its own under --find-weights)")
+    parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else")
     parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed_in), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
@@ -322,7 +322,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
-    parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="between chunks, states kept for at most this many saves (trim)")
@@ -576,7 +575,6 @@ def started(args, settings):
 class Policy:
     """How a run explores, fixed for the whole run (Josh, Dec 15): stored in its runs row, and a chunk or resume with
     another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
-    ucb: bool
     value_shuffled: bool
     refill_prior: bool
     value_few: int
@@ -602,9 +600,6 @@ class Policy:
             raise SystemExit("--steep-finds changes --find-weights' weights: give that too")
         if not 0 <= self.debt_share < 1:
             raise SystemExit(f"--debt-share {self.debt_share}: a share of picks, from 0 (off) to below 1")
-        for name in ("find_weights", "rarity_scorecard", "stronger_finds", "acquisition_finds"):
-            if getattr(self, name) and self.ucb:
-                raise SystemExit(f"--{name.replace('_', '-')} has no effect under --ucb: its value predicts a chance, not weighted finds")
 
 
 def policy_of(args):
@@ -618,7 +613,7 @@ def pin_policy(connection, run, policy):
     noted = facts.run_row(connection, run)["policy"]
     if noted is not None and not same_policy(json.loads(noted), mine):
         raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
-    facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True), ucb=int(policy.ucb))
+    facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True))
 
 
 BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # options always on since
@@ -642,10 +637,7 @@ def explore_chunk(explorer, args, run_dir):
     explorer.chunks += 1
     policy = policy_of(args)
     archive.learned_value = learned_value_of(archive, policy)
-    if archive.learned_value.chance != policy.ucb:
-        raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
-                         f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
-    archive.fresh_when_more, archive.debt_context = policy.ucb, policy.debt_context
+    archive.debt_context = policy.debt_context
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
@@ -653,13 +645,13 @@ def explore_chunk(explorer, args, run_dir):
     learned_value.prefer(value_inputs(archive, policy))
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
-    if (learned_value.model is not None or policy.ucb) and not policy.value_off:  # every live save is scored, not given the median (after a load, all of them)
+    if learned_value.model is not None and not policy.value_off:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()
         unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=policy.ucb, debt_share=policy.debt_share, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power)
+    choice = Choice(archive, learned_value, debt_share=policy.debt_share, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -779,7 +771,7 @@ def explore_chunk(explorer, args, run_dir):
                                         record_budget=policy.record_budget, rarity=policy.rarity_scorecard,
                                         stronger=policy.stronger_finds, acquisitions=policy.acquisition_finds,
                                         steep=policy.steep_finds)
-                learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
+                learned_value.tried(archive.rows[segment.start], finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
                                     only="acquisition" if acquiring(archive, kept_indices)
                                     else "stronger" if not new_places and supplies_carried(archive, new_places, kept_indices)

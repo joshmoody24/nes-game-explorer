@@ -3,7 +3,7 @@ A resume replays the run's facts through the same Archive the run used (replay.p
 archive replayed from its facts is the one its explorer holds, save by save and place by place, watchers and all.
 Seeded random sequences of what has broken resumes before: chunks whose finds change the item list (a pickup; a byte
 seen changing outside one) and the hoard list, saves of several kinds (GameProfile.copy_kind), records that supersede older ones,
-kills mid-chunk and restarts, under a budget of states small enough to prune, with and without --ucb.
+kills mid-chunk and restarts, under a budget of states small enough to prune.
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
@@ -46,7 +46,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "debt_context", "run", "find_rates", "supply_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "debt_context", "run", "find_rates", "supply_verdicts"}
 
 
 def described(archive):
@@ -235,7 +235,7 @@ class Tries:
         pass
 
 
-def begun(script, database, monkeypatch, ucb):
+def begun(script, database, monkeypatch):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = set(ITEM_BYTES)
@@ -249,8 +249,8 @@ def begun(script, database, monkeypatch, ucb):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else []) + (
-                               ["--debt-share", "0.1", "--debt-context"] if script.seed % 4 in (1, 2) else []) + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + ([] if ucb else ["--stronger-finds"])
+                           "--keep-saves", KEEP, "--facts", str(database)] + (
+                               ["--debt-share", "0.1", "--debt-context"] if script.seed % 4 in (1, 2) else []) + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + ["--stronger-finds"]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -283,7 +283,7 @@ def covered(seed, coverage_folder, monkeypatch):
 @pytest.mark.parametrize("seed", SEEDS)
 def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, covered):
     script = Script(seed)
-    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch, ucb=seed % 2)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
@@ -307,7 +307,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         again = replayed(connection, 1)
         records = again.records
         covered.update({"pairs gone dry": int(np.count_nonzero(again.crowds.pair_dry.view())), "pairs in debt": len(again.crowds.pairs_owed(np.flatnonzero(again.active.view()))),
-                        "ucb": seed % 2, "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+                        "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
@@ -317,8 +317,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 
 
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
-    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind, ran
-    --ucb, left pairs in debt and dry, and had a record byte set records in only some record rooms."""
+    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
+    left pairs in debt and dry, and had a record byte set records in only some record rooms."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -328,4 +328,4 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
-    assert all(total[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs gone dry", "pairs in debt")), total
+    assert all(total[k] > 0 for k in ("prunes", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs gone dry", "pairs in debt")), total

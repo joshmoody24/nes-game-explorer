@@ -374,8 +374,8 @@ def test_a_run_refuses_a_new_option_or_a_changed_one(tmp_path):
     policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
     go_explore.pin_policy(connection, run, policy)
     with pytest.raises(SystemExit):
-        go_explore.pin_policy(connection, run, dataclasses.replace(policy, ucb=True))
-    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k != "ucb"}))
+        go_explore.pin_policy(connection, run, dataclasses.replace(policy, pair_fresh=True))
+    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k != "pair_fresh"}))
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, policy)
 

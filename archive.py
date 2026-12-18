@@ -39,7 +39,6 @@ class Archive:
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
-    fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
     debt_context: bool = False  # a live run's policy (--debt-context): choice.context has the save's debt too
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
@@ -136,7 +135,7 @@ class Archive:
         self.active.append(True)
         self.acquires.append(acquires)
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
-            inherits = replaces >= 0 and not (self.fresh_when_more and self.holds_more(index))
+            inherits = replaces >= 0
         self.inherits.append(bool(inherits))
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
 
