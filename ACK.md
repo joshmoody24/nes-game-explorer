@@ -361,3 +361,6 @@ move to the bottom with the date.
 - Dec 18: deleted branches screen-share, block-tries, fresh-when-more (all null; screen-share and block-tries v1 also had
   the record-grouping bug, block-tries v2 tested clean and null). If revived: share rules must use the choice groups
   place_shares uses (one helper) and keep record saves' total share unchanged unless that's the point.
+- Dec 18: deleted --ucb, --debt-share, --debt-context, --stronger-finds, --steep-finds, --record-budget and the kit
+  report lines (cleanup-choice: choice.py 549 -> 293 lines, finds.py and groups.py split out, share-rule registry
+  test). Kept: --pair-fresh (to be decided after items-first best-save), --acquisition-finds (power-on test owed).

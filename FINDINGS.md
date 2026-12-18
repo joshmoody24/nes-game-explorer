@@ -8836,3 +8836,15 @@ Varia is in Brinstar (2,15), up the column-13 shaft, then row 3 east past a wall
 - Attention in PF1 after bombs: 75% of tries from bomb holders (pair freshness on); bombless tries found something 15%
   v 14% (minor finds included) — attention to bomb holders wasn't PF1's main problem. (Forks split ~50/50.)
 - Best-per-place E (9026b04, unit s101/s102): 3 / 0 new rooms, nothing gained, no Norfair. Thinkpad seeds running.
+
+## Cleanup merged; tools/capped regression fixed (Dec 18 14:49 MST)
+
+- cleanup-choice merged to main: six dead options deleted; the find scorecard moved to finds.py; groups.py is the one
+  home for "which saves belong together" keys; try counts change in two places only; tests/test_share_rules.py makes
+  every Choice option pass a grouping check. Full suite 225 passed, refA unchanged.
+- My 9b00872 change to tools/capped (to report the time cap) stopped it exec-ing into its job, so stopping the wrapper
+  left the job running (the kill -9 test caught it). Fixed: the wrapper passes TERM/INT/HUP on and ends by the same
+  signal. Today's stops of wrapped jobs may have left jobs behind; a sweep of all three machines found none now.
+- Note: the real explorer already counts (place, item set) firsts as new (History.first_sighting), but its item sets
+  include the ~80 pickup-history list bits, so PF1's saves split into 33 Brinstar / 7 Lair "item sets" and "new item
+  set here" fires on route differences. The bare explorer keys on the items byte only. Testing next.
