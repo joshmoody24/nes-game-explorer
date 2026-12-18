@@ -8340,3 +8340,16 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
 - New test, declared before the run (unit, ~/forkpf1, code a00b83f, snapshot pf1stall = PF1 at 1,255M, seed 97, 100M
   frames, arms fresh1 vs fresh1 + --stronger-finds): (1) fork-made bomb-holder saves' median energy and share with
   50+; (2) fork-made bomb-holder saves in Norfair; (3) new rooms. Anything else is exploratory.
+
+## Dec 17 23:50 — How close PF1 stood to each open node (scripts/near_frontier.py, all saves ever made, 1,255M)
+
+Cells are map cells; "near" = same area, within N cells. Energy = tanks x 100 + tens x 10 of bomb holders there.
+- Kraid's room (29,8): 2,884 saves inside it, all bomb holders, median energy 30. 19,063 within 1 cell (median 20).
+- Lair tank (22,10): 0 in the cell; 18,572 bomb-holder saves 1 cell away, median energy 10.
+- Lair fourth pack (25,10): 0 in the cell; 8,321 one cell away, median 10.
+- Brinstar upper tank (3,27) and second pack (3,24): nobody within 1 cell; 26,148 / 7,723 bomb holders 2 cells away,
+  healthy (median 80-90). Not a weakness problem.
+- Brinstar ice beam (9,19): 1 save within 1 cell (no bombs); 24,653 bomb holders within 2 cells, median energy 10.
+- Varia (2,15): no bomb holder within 2 cells (19,411 non-holders 1 cell away).
+- Norfair packs (15,17)/(15,19)/(15,20): no bomb holder within 2 cells (no bomb holder in Norfair at all).
+Caveat: cell distance ignores walls; "1 cell away" may be a long walk.
