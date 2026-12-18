@@ -86,6 +86,7 @@ def assert_kept_equals_scanned(archive):
     for i in np.flatnonzero(archive.active.view()).tolist():
         scanned.setdefault(crowds.group_of[i], []).append(i)
     assert crowds.live_at == scanned
+    assert archive.history.item_sets == {items for _, items in archive.history.seen}
 
 
 def assert_replayed(live, connection):

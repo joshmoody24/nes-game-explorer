@@ -10,6 +10,7 @@ class History(Watcher):
     def __init__(self):
         self.known = {}  # place -> the unbeaten Visits of pruned history: see remember
         self.seen = set()  # (place, item set) of every new save (see first_sighting)
+        self.item_sets = set()  # the item sets in seen (the metrics line counts them; seen holds millions)
         self.room_first = {}  # (room, item set) -> the map place that first reached it (a new room: records.finds)
         self.most = {}  # item entry -> the most any save has held of it (see holds_most)
 
@@ -24,6 +25,7 @@ class History(Watcher):
         if (place, items) in self.seen:
             return False
         self.seen.add((place, items))
+        self.item_sets.add(items)
         if not is_record(place):
             self.room_first.setdefault((room_of(place), items), place)
         return True
