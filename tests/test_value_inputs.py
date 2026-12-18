@@ -131,6 +131,41 @@ def test_a_narrow_value_reads_only_the_hoarded_bytes():
     assert abs(a - b) < 1e-6
 
 
+def test_a_narrow_value_given_only_the_bytes_it_reads_fits_and_predicts_as_with_the_rest_at_0(monkeypatch):
+    """value.read gives xgboost a narrow model's hidden bytes as missing (left out of a sparse matrix), not as 0: the
+    trees, split for split, and the values are the same, through a first fit and one that builds on it."""
+    import value as value_module
+
+    def rest_at_0(data, slots, contexts, hidden=None):
+        contexts = np.asarray(contexts, np.float32)
+
+        def reading(part):
+            x = data[slots[part]].astype(np.float32)
+            x[:, hidden] = 0
+            return np.hstack([x, contexts[part]])
+        return reading
+
+    def fitted(read):
+        monkeypatch.setattr(value_module, "read", read)
+        rng = np.random.default_rng(5)
+        value = Value(chance=False, log=lambda *a: None)
+        inputs = Inputs(narrow=True, only=frozenset({3, 9, 17, 40}), more_is_better=frozenset({9}))
+        tries, contexts = [], []
+        for row in range(6000):
+            memory = rng.integers(0, 4, 48).astype(np.uint8)
+            value.remember(row, memory)
+            contexts.append(np.where(rng.random(8) < 0.2, np.nan, rng.integers(0, 50, 8)).astype(np.float32))
+            kept = value.slot_of[rng.integers(0, row + 1, rng.integers(0, 3))].astype(np.int64)
+            tries.append((value.slot_of[row], float(rng.poisson(0.1 + memory[9] + (memory[5] == 2) + contexts[-1][1] / 25 if contexts[-1][1] == contexts[-1][1] else 0.1)),
+                          kept, contexts[-1], np.array(contexts)[rng.integers(0, row + 1, len(kept))]))
+        value._fit(tries[:4000], value.data, None, inputs)
+        first = value.model
+        value._fit(tries, value.data, first, inputs)
+        return [first.booster.get_dump(with_stats=True), value.model.booster.get_dump(with_stats=True),
+                value.predicted(np.arange(6000), np.array(contexts)).tolist()]
+    assert fitted(value_module.read) == fitted(rest_at_0)
+
+
 def test_a_saved_model_with_another_context_width_is_refused(monkeypatch):
     import pytest
     import value as value_module

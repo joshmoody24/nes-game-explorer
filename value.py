@@ -23,6 +23,7 @@ import traceback
 from typing import NamedTuple
 
 import numpy as np
+import scipy.sparse
 import xgboost
 
 DISCOUNT = 0.95  # what a kept save's value counts in its parent's (Josh)
@@ -336,7 +337,7 @@ class Value:
         starts = np.array([start for start, *_ in tries], np.int64)
         contexts = np.array([entry[3] if len(entry) > 3 and entry[3] is not None else np.full(context, np.nan) for entry in tries], np.float32)
         booster = xgboost.train(fit_params(columns, inputs),
-                                xgboost.QuantileDMatrix(Batches(data, starts, targets, read(contexts, unread(columns, inputs))),
+                                xgboost.QuantileDMatrix(Batches(read(data, starts, contexts, unread(columns, inputs)), targets),
                                                         max_bin=PARAMS["max_bin"]), ROUNDS)
         values = predict(Model(booster, width, None, inputs), columns, data, starts, contexts)
         mean = max(float(values.mean()), 1e-6)
@@ -413,16 +414,23 @@ def unread(columns, inputs):
     return ~np.isin(columns, list(inputs.only)) if inputs.narrow else None
 
 
-def read(contexts, hidden=None):
-    """How a model reads a batch of slots' memory (rows): the bytes, then the rows' contexts. Hidden bytes read as 0: a
-    constant no tree splits on, so the columns keep their places."""
+def read(data, slots, contexts, hidden=None):
+    """How a model reads slots' memory (data's rows) and their contexts: reading(part) is the matrix of that part of
+    the slots, their bytes, then their contexts. A hidden byte's column keeps its place and is given no values."""
     contexts = np.asarray(contexts, np.float32)
+    if hidden is None:
+        return lambda part: np.hstack([data[slots[part]].astype(np.float32), contexts[part]])
+    # A sparse matrix of the bytes read and the contexts only: 25 of Q4's 3,367 bytes are read, and as floats with the
+    # rest at 0, scoring 250K saves after each fit stopped the run for ~40 s. xgboost takes a value left out as missing;
+    # no tree splits on a byte that is missing in every save (nor did one on a byte that was 0 in every save), so fits
+    # and predictions are the same (tests/test_value_inputs.py).
+    shown = np.flatnonzero(~hidden)
+    given = np.concatenate([shown, len(hidden) + np.arange(contexts.shape[1])])
 
-    def reading(rows, part):
-        x = rows.astype(np.float32)
-        if hidden is not None:
-            x[:, hidden] = 0
-        return np.hstack([x, contexts[part]])
+    def reading(part):
+        values = np.hstack([data[np.ix_(slots[part], shown)].astype(np.float32), contexts[part]])
+        return scipy.sparse.csr_matrix((values.ravel(), np.tile(given, len(values)), len(given) * np.arange(len(values) + 1)),
+                                       shape=(len(values), len(hidden) + contexts.shape[1]))
     return reading
 
 
@@ -430,21 +438,20 @@ def predict(model, columns, data, slots, context=None):
     """model's values of slots, with the slots' context (choice.context; unknown if None)."""
     booster, width, _, inputs = model
     context = np.full((len(slots), context_width(inputs)), np.nan, np.float32) if context is None else context
-    reading = read(context, unread(columns[:width], inputs))
-    return np.concatenate([np.zeros(0)] + [
-        booster.predict(xgboost.DMatrix(reading(data[slots[k:k + BATCH], :width], slice(k, k + BATCH)))) for k in range(0, len(slots), BATCH)])
+    reading = read(data[:, :width], slots, context, unread(columns[:width], inputs))
+    return np.concatenate([np.zeros(0)] + [booster.predict(xgboost.DMatrix(reading(slice(k, k + BATCH)))) for k in range(0, len(slots), BATCH)])
 
 
 class Batches(xgboost.DataIter):
-    def __init__(self, data, slots, labels, reading):
-        self.data, self.slots, self.labels, self.reading, self.at = data, slots, labels, reading, 0
+    def __init__(self, reading, labels):
+        self.reading, self.labels, self.at = reading, labels, 0
         super().__init__()
 
     def next(self, input_data):
-        if self.at >= len(self.slots):
+        if self.at >= len(self.labels):
             return False
         part = slice(self.at, self.at + BATCH)
-        input_data(data=self.reading(self.data[self.slots[part]], part), label=self.labels[part])
+        input_data(data=self.reading(part), label=self.labels[part])
         self.at += BATCH
         return True
 
