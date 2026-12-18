@@ -8365,3 +8365,25 @@ different seeds (fresh1 97, supplies 1097).
 - Declared scores: energy up a little (20 -> 30, 17% -> 22%), Norfair 0 v 0, rooms 1 v 0.
 - Not declared, so exploratory: the supplies arm took the Lair tank, a node PF1 stood one cell from for 390M frames.
 - One seed per arm; confirmation pair (seed 98, Lair tank now a declared score) started 00:32, log ~/forkpf1/race2.log.
+
+## Audit (Dec 18 00:54 MST; Lair tank fork, 3 v 3, clocks, give-up race, merge staleness)
+
+Top points and what I'm doing:
+1. The Lair tank result is one unpaired draw per arm (forkbench seeds arm k with seed + 1000k). Acting: meanings of
+   the seed-98 pair written below before it finishes; a real-vs-healed reach probe from bomb holders next to the tank
+   (scripts/reach_probe.py) is running on the unit.
+2. The 3 v 3 hands-off design (rule vs no rule) was dropped without a note; there is still no clean hands-off test
+   of pair freshness. Acting: noted in ACK as dropped; fork tests from frozen archives replace it.
+3. Clock times in FINDINGS/ACK/MARK were typed by hand and are often wrong by hours (some Dec 18 labels are Dec 17).
+   Acting: from now on headings and marks use `date`; past labels stay as written (git has the real times).
+4. The laptop give-up race likely can't separate its arms on rooms at one seed; read it against the offline estimate
+   in reports/give-up-fair.md, and expect a null on rooms.
+5. Challenge to "strength first": healthy bomb holders sat 2 cells from the Brinstar upper tank for 1.7B frames. The
+   reach probe also covers that tank and varia: if healed saves don't get there either, those need a route or
+   technique, not supplies.
+6. ~30 branches from Dec 4-15 are unmerged and stale (biggest: autochain-heads 52 commits, long-lived 18). To be
+   merged as default-off switches or deleted, with a line in ACK each. Not cheap; queued.
+
+Seed-98 pair, decided now: supplies takes the Lair tank and fresh1 doesn't -> 2 v 0, worth a third pair with shared
+seeds; both take it -> the tank story is dropped (it's reachable by plain search in 100M); neither -> the seed-97 tank
+was luck, story dropped unless the probe shows healing matters; only fresh1 -> dropped.

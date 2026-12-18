@@ -347,3 +347,7 @@ move to the bottom with the date.
   rule. Sooner option: weight each supply by how strongly the value's predictions depend on it, re-measured per fit.
 - **Dec 18 ~06:30 MST: PF3 stopped by hand** (hands-off, pair freshness + --acquisition-finds, ~400M frames, 5 of 46
   nodes) to give its unit slot to SC1 (supplies carried). The item/tank reward is still untested from power-on.
+
+- 3 v 3 hands-off test of pair freshness (rule vs no rule, 3 seeds each, nodes at 0.5/1.0/1.5B) was DROPPED, not
+  finished: PF2 stopped ~450M, PF3 changed arm, SC1 adds the supplies rule, PF1 stopped at 1,255M. NR1 (no rule) still
+  runs alone. Replaced by fork tests from frozen archives (pf1stall). Re-show until acknowledged.
