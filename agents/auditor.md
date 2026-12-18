@@ -15,6 +15,11 @@ Report (under ~800 words, ranked by impact):
 3. Better hypotheses / next experiments, ranked by information per CPU-minute; at least one that challenges the
    current direction.
 4. Recurring rework and a cheap guard against each.
-5. Unmerged work: run `git fetch github` then list every branch with commits more than a day old that are not on
+5. Diagnosis before treatment (Josh, Dec 18): flag any claim about what blocks progress that (a) rests on a few
+   hand-picked spots instead of every open node of the progress graph, (b) uses a proxy (map-cell distance, counts)
+   nobody checked by looking at screenshots/video of the closest saves, (c) reports a null from a probe whose
+   instrument was never shown to work (positive control), or (d) compares fork arms on different seeds as if paired.
+   Also flag new rules built before the blocker they target was observed.
+6. Unmerged work: run `git fetch github` then list every branch with commits more than a day old that are not on
    `github/main` (`git log github/main..<branch> --before='1 day ago'`). Plumbing merges the same day; experiments merge
    as switches that default off (Josh, Dec 18). Name each stale branch.
