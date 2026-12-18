@@ -8271,3 +8271,11 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   30: tries from 0-9 energy die 47% of the time vs 4% at 30-59 (within the same cell, epoch and bomb status; shuffled
   control 0), and 17% of ALL tries start at 0-9. Above 30 the gain is modest. New places per try do not rise with
   health, so a value trained on new places has no reason to want it.
+- **First bomb holders in Norfair (Dec 18 ~02:30 MST; unit fork strongacq-s1095: power-1 pair freshness +
+  --stronger-finds + --acquisition-finds, 120M frames from Q4).** A bomb-holding save first stood in a Norfair room
+  108M frames into the fork; 3,209 such saves by its end (12M frames later), 9 Norfair rooms entered by bomb holders,
+  0.70% of tries from bomb holders in Norfair; corridor saves' median energy 20, 11% with 50+ (under 10 and 0% in
+  every other fork). No new room for the run yet (the Norfair bomb floor wasn't reached in the time left). **Not
+  attributable:** the thinkpad's --stronger-finds arm (same switches but for the item reward, which fired in neither)
+  put 0 bomb holders past the corridor, and two baselines differ 10x. One fork in seven on these settings got through;
+  it shows the corridor is crossable under power-1 freshness, not which switch did it.
