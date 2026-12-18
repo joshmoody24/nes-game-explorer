@@ -8397,3 +8397,27 @@ Share of tries from bomb-holding saves near a target that stand on the target ce
 Reading: random pressing from next door almost never reaches these cells, healed or not, so this probe gives no sign
 that weakness is what keeps them closed; it can't rule weakness out either (a 1,000-step random walk is a crude proxy
 for the explorer's chained tries). The upper tank and varia gaps are about getting there at all, not about energy.
+
+## Seed-98 confirmation pair (Dec 18 01:30 MST): the Lair tank story is dropped
+
+| arm (seed) | new bomb-holder saves | median energy | with 50+ | Norfair | gained |
+|---|---|---|---|---|---|
+| fresh1 (98) | 91,565 | 30 | 22% | 0 | nothing |
+| supplies (1098) | 113,871 | 30 | 24% | 0 | nothing |
+By the meanings declared before it finished: neither took the tank, so the seed-1097 tank was luck. Across both pairs
+the supplies rule moves energy a little at most (20 v 30, then 30 v 30) and puts no bomb holder in Norfair. Together
+with the reach probe (healing doesn't open the Lair tank, upper tank or varia to random pressing), "arrive stronger"
+is not what keeps PF1 stuck at 11 nodes.
+
+## Code review (Dec 18 01:30 MST; a214e66..6f195c7)
+
+Confirmed and fixed (branch review-dec18): the --give-up-shuffled placebo dealt streaks from dead room groups too
+(frozen streaks, so not the real arm's spread) -> now deals only among live groups; tests/test_prefetch.py had lost its
+"messages bigger than the pipe" assert -> restored, passes; tools/test all ran refcheck beside the tests where its
+5-minute cap could cut it -> runs after. The laptop give-up race's placebo arm runs the old code: its "placebo =
+fresh1" check is not trustworthy.
+Tried and reverted: rejecting ignored option combinations (--pair-power without --pair-fresh, value-only options with
+--value-off, negative C): 12 tests pass those combos on purpose; needs its own change.
+Not fixed: context width in five places and stale values under the context switches (both go if the losing context
+switches are deleted); supply verdicts start empty after a resume; still open from Dec 17: --record-budget pays per
+item set, a first record earns 0.
