@@ -22,16 +22,18 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None):
+    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None, screen_share=False):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
         and the value's scale give way to optimistic_chance.
         debt_share (--debt-share, 0: off): the share of picks kept for saves in debt (in_debt).
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
-        set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
+        set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
+        screen_share (--screen-share): each screen x item set gets an equal share of picks (screen_shares)."""
         self.archive, self.value, self.ucb = archive, value, ucb
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
+        self.screen_share = screen_share
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -77,6 +79,8 @@ class Choice:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
+        if self.screen_share:
+            weights = weights * self.screen_shares(rows)
         return self.in_debt(rows, weights) if self.debt_share else weights
 
     def in_debt(self, rows, weights):
@@ -117,6 +121,19 @@ class Choice:
         guess = np.clip(np.where(known, per_try, rate), 1e-6, 1 - 1e-6)
         strength = prior_tries(attention.times_chosen.view()[live], attention.found.view()[live])
         return scipy.special.betaincinv(strength * guess + found, strength * (1 - guess) + tried - found, OPTIMISM)
+
+    def screen_shares(self, rows):
+        """Each live save's share of its screen x item set: 1 / the live saves there, so every screen a kit has stood on
+        draws picks alike, however many places or saves it holds. A save not at a scroll place is a screen of its own.
+        (Dec 18: a bare explorer picking evenly over ~5,000 coarse map blocks crossed the corridor into Norfair from
+        PF1's stalled archive 8 of 8; the full explorer, picking per save, 0 of 14. Rooms are too coarse: one
+        corridor is one room.)"""
+        crowds = self.archive.crowds
+        screens = place_numbers(self.archive, rows)[:, :2]
+        unknown = np.isnan(screens).any(axis=1)
+        keys = np.column_stack([np.where(unknown, -1, screens[:, 0]), np.where(unknown, rows, screens[:, 1]), crowds.kit_of.view()[rows]])
+        _, block, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
+        return 1 / counts[block.ravel()]
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""

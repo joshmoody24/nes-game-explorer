@@ -315,6 +315,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
     parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed_in), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
+    parser.add_argument("--screen-share", action="store_true", help="temporary: each screen x item set gets an equal share of picks (choice.Choice.screen_shares)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--debt-context", action="store_true", help="temporary: the learned value reads the save's debt, how many item entries it holds that are owed a room next to its own (choice.Crowds.debt), as one more context column; choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
@@ -596,6 +597,7 @@ class Policy:
     debt_context: bool
     pair_fresh: bool
     pair_power: float | None
+    screen_share: bool
 
     def __post_init__(self):
         if self.steep_finds and not self.find_weights:
@@ -659,7 +661,7 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=policy.ucb, debt_share=policy.debt_share, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power)
+    choice = Choice(archive, learned_value, ucb=policy.ucb, debt_share=policy.debt_share, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, screen_share=policy.screen_share)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()

@@ -1,0 +1,33 @@
+"""--screen-share: every screen x item set draws the same share of picks, however many saves it holds."""
+import numpy as np
+import pytest
+
+from archive import Archive
+from choice import Choice
+from states import Store
+
+
+def archive():
+    a = Archive(states=Store(None))
+    a.hoard_list = "4217"
+    return a
+
+
+def test_a_crowded_screen_draws_no_more_picks_than_a_lone_save_on_another():
+    a = archive()
+    for k in range(9):  # nine places on screen (1, 1)
+        a.offer(("scroll", 1, 1, 16 + k, 17), b"", (0, 0))
+    a.offer(("scroll", 2, 1, 33, 17), b"", (0, 0))  # one on screen (2, 1)
+    rows = np.arange(len(a.places))
+    plain, shared = Choice(a).weights(rows), Choice(a, screen_share=True).weights(rows)
+    assert plain[:9].sum() == pytest.approx(9 * plain[9])
+    assert shared[:9].sum() == pytest.approx(shared[9])
+
+
+def test_a_save_off_the_scroll_map_is_a_screen_of_its_own():
+    a = archive()
+    a.offer(("title", 0), b"", (0, 0))
+    a.offer(("title", 1), b"", (0, 0))
+    a.offer(("scroll", 1, 1, 16, 17), b"", (0, 0))
+    rows = np.arange(len(a.places))
+    assert np.allclose(Choice(a, screen_share=True).weights(rows), Choice(a).weights(rows))
