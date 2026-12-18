@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs a command in the flake's dev shell. `nix develop -c` re-evaluates the flake whenever any file in the tree was
+# edited (~4 s each time); this keeps the shell's environment in a file and rebuilds it only when the flake's own
+# inputs change.
+# Usage: tools/dev <command> [args...]
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+inputs=$(cd "$repo" && cat flake.nix flake.lock nix/* shim/* | git hash-object --stdin | cut -c1-16)
+environment="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/dev-env-$inputs.sh"
+built() { [ -e "$environment" ] && (source "$environment" >/dev/null 2>&1 && [ -e "$SHIM" ]); }  # gone after a nix garbage collection
+if ! built; then
+  mkdir -p "$(dirname "$environment")"
+  nix print-dev-env "$repo" > "$environment.$$"
+  mv "$environment.$$" "$environment"
+fi
+set +eu
+source "$environment" >/dev/null
+exec "$@"

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The tests, on parallel workers (TEST_WORKERS, default half the cores).
+# Usage: tools/test [pytest args]       the quick loop while editing: all but the tests that play real chunks
+#        tools/test all [pytest args]   everything, then refcheck: once before a push
+set -euo pipefail
+cd "$(dirname "$0")/.."
+workers=${TEST_WORKERS:-$(( $(nproc) / 2 ))}
+if [ "${1:-}" = all ]; then
+  shift
+  tools/dev python -m pytest -q tests -n "$workers" "$@"
+  exec tools/dev python refcheck.py
+fi
+exec tools/dev python -m pytest -q tests -n "$workers" -m "not slow" "$@"
