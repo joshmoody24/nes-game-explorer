@@ -17,8 +17,8 @@ from replay import replayed
 from test_replayed_equals_live import assert_same_archive
 
 FLAGS = ["--start-state", "cache/power-on.state", "--run-id", "1"]
-CHAIN = [("test-facts-c0", ["--max-frames", "1500000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn
-         ("test-facts-c1", ["--max-frames", "400000", "--workers", "2", "--seed", "3", "--chunk", "1", "--resume", "1", "--keep-saves", "150"])]
+CHAIN = [("test-facts-c0", ["--max-frames", "1100000", "--workers", "4", "--seed", "1", "--chunk", "0"]),  # one hoard relearn, at 1M frames
+         ("test-facts-c1", ["--max-frames", "150000", "--workers", "2", "--seed", "3", "--chunk", "1", "--resume", "1", "--keep-saves", "150"])]
 
 
 @pytest.fixture(scope="module")

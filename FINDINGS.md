@@ -7632,3 +7632,792 @@ Other dissection points: records 66% of new places overall, 77-79% late; countdo
 more than 0.2% of tries; choice is spread flat, ~225 cells at ~1% each); the end value (approximate context) barely
 separates armed from unarmed (51st vs 49th percentile; 83 of 181 cells); byte 1115 (enemy HP) was once judged a
 supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x with live saves (cap at 250K).
+- **Room share (Dec 16 ~12:40).** S2's choice weights, split by factor on its rebuilt archive (S2's code, final value):
+  the door cell (2,29,9) holds 168 of 275K live saves (0.061%) and got 0.050% of the weight: no factor starved it, it
+  was simply small; record places are 18% of live saves and 75% of the weight (record momentum). The earlier "35x
+  suppressed" read came from a loose room mapping (withdrawn). --room-share (room-share branch, 730f9ce): every room
+  with live saves weighs the same, saves split it by their usual weights. On S2's final archive: door cell 0.05% ->
+  0.28%, records 75% -> 62%, Kraid's lair 36.6% -> 35.2%. Pair on the unit: Q2 (quiet records, seed 3) vs RS2 (quiet
+  records + room share, seed 3). S3b stopped at 122 rooms (chunk ~20).
+
+## Audit (Dec 16 ~13:00; Q2 vs RS2, room share, Kraid grading)
+
+- **One run per arm will be decided at the red door, not by room share.** At ~600M frames 2 of 4 runs on this recipe had
+  opened it (S2, Q1), 2 hadn't (S3b, Q2: 114 rooms at 592M). Compare Q2/RS2 only on frames after each one's first
+  door-cell (2,29,9) save. Better test: snapshot Q1 at Kraid's door and fork with/without the change, 3 seeds each.
+- **Room share likely helps arriving but caps the fight**: every screen gets 1/R, which cancels record momentum between
+  rooms (Kraid's HP records are what momentum pushes) and leaves the value only within-room ordering. "Room" is a
+  256-px screen, not a game room (the door cell's saves span 3 screens). Josh: not elegant; the scaling problem needs a
+  frontier signal that doesn't grow with the archive. Kept running as one data point; direction is age as a value input.
+- **The bench kill may not be the value's doing** (~3 fits in 4.2M frames): MILESTONES reworded; needs a shuffled-value
+  placebo bench (3 seeds each) before claiming it.
+- Grading: kraid_near.py rewritten (WAL-safe backup copy, door and room columns, docstring right); the bench wall
+  "kraid-fight" starts one room east of Kraid; README says "to Kraid's room" for older runs, to re-check.
+
+## Code review (Dec 16 ~14:00; 77c74a5..730f9ce) and two answers
+
+- Fixed (eb94f82, both shown by the reviewer's demo tests first): a junk byte getting "can't tell" stayed junk and was
+  probed again at every relearn (now kept, judged again when saves made double); the countdown test let a countdown at
+  its floor or reloading stay a record, and dropped a boss hit by a shot already in flight (now a countdown changes 4+
+  times in the idle second). Not fixed: Policy JSON grows with each new field, so older pinned runs can't be resumed on
+  new code (known; only matters when continuing an old chain); --room-share leaves the value no say between rooms
+  (Josh to confirm; direction is age as a value input instead). 166 tests, refcheck unchanged.
+- **Kraid heals on re-entry**: from 128 bench saves with him hurt, 20 of 20 leave-and-return cases came back to 96
+  (left at 71-79). Fight progress counts only within one visit; what sets him apart is how far one visit can push.
+- **The value isn't noise because of its target** (S2, 400K tries, one-step classifiers, last 80K held out): AUC for
+  new map places 0.812 (all memory, today's target), 0.858 (holdings + place), 0.875 (map target + holdings + place);
+  adding place age lifts the youngest tenth's rank 53rd -> 74th percentile; Kraid's door saves rank 74th-82nd under
+  every model. The live value's weak say comes from its use (all memory, square-rooted, per-save multiplied).
+  Next (Josh: "fixing that and unsoftening seems like the right call"): narrow inputs + age, value at full strength.
+- **Value fix launched (Dec 16 ~13:50).** value-age branch f32f0b9: place age in the context (saves made since the
+  place was first found) with a younger-is-never-worse prior; --value-full (no square root); with --value-narrow. Smoke:
+  age is the top input, onward share 63%; half of tried saves scored near the floor (strong focus: watch rooms vs Q at
+  equal frames). Pair on the unit: Q2 (quiet records, seed 3) vs VA2 (+ value fix, seed 3); VA1 on the laptop (seed 4,
+  6 workers); Q1 on the thinkpad (seed 1, furthest: a candidate snapshot at Kraid's door). RS2 stopped (room share
+  superseded).
+- **Where tries go and what pays, per chunk (Dec 16 ~14:30; /dev/shm/pw1/young_split.py on the unit).** Young = the
+  start save within 500 saves of its place's first save. New map places per 1000 tries:
+  Q2 c0: young map 9% of tries / 270, young records 11% / 9, older 80% / 8; c1: 4% / 219, 9% / 4, 87% / 4;
+  c2: 3% / 150, 14% / 2, 84% / 2. VA2 c0: young map 12% / 152, young records 14% / 7, older 74% / 1.3.
+  Young map places pay 30-100x the rest, and their share shrinks as the archive grows (Josh's scaling point, measured);
+  young record places pay no better than old ones. Place age alone lumps both young kinds together. Candidate
+  refinements: a map-or-record input for the value, and a target of new map places plus rarity-weighted records.
+
+## Dec 16 afternoon: value targets, records, drift window, attention structure (offline on S2 unless noted)
+
+- **Value targets** (one-step models, 400K tries, last 80K held out; inputs holdings + place + age + is-record): AUC for
+  new map places / young map percentile / young record percentile / door percentile: today's any-find 0.793/39/44/74;
+  map + rarity records 0.772/44/50/80; map + records from non-drifting measures 0.771/43/52/81; map only 0.828/51/43/82.
+  Records swamp map finds by count (583K record places vs tens of thousands of map places), so per-level rarity can't
+  balance them. Built (record-budget c8870ba, untested in a run): --record-budget, a record earns the share of its byte's
+  range (of 256) it newly covers in its measure (each measure worth at most one map place).
+- **No-input window** (one live save per screen, 2 s settle, game over stops a window): play clock flagged in 21% of
+  rooms at 1 s, 54% at 3 s, 76% from 5 s; enemy hit-point bytes 0% to 10 s (1% at 30 s); Kraid's hit points never
+  (bench save in his room). 5 s chosen (Josh guessed 3-5): --quiet-records now tests each measure once that way.
+- **Kraid heals on re-entry**: 20/20 leave-and-return cases back to 96.
+- **Attention fixes vs S2's final archive** (choice weights rebuilt in S2's code): Kraid's door cell 0.035-0.05% as run;
+  coarse old places (one unit per screen for places older than 10K-1M saves): 0.04-0.06%; auto-focus (power on the
+  weights to hit 500-20,000 effective saves): 0.016-0.054%, worse as focus rises. At S2's end the door is old (found at
+  1134M, run ended 2.35B) and young places are all records: place age reads "found recently", not "frontier", and
+  focus amplifies what the weights already like. Missing: a frontier signal that doesn't fade (open neighbours,
+  unreached space beyond), to discuss with Josh.
+- **Kraid bench baseline** (value-age f32f0b9, quiet records, 4 workers, 15 min, from beside his room, missiles
+  zeroed): 0 kills in 4 seeds (25-36M frames each); with this morning's 1 of 2, about 1 in 6.
+- Runs: Q2 (quiet records, seed 3) through the red door by chunk 20 (159 rooms); VA2 (value fix, seed 3) at the
+  plateau, 119 rooms at chunk 8; Q1 flat at 120; VA1 stopped (laptop needed for Josh's work and offline checks).
+- **Open-neighbour frontier, offline on S2:** 192 of 271 screens with live saves (71%, holding 62% of live saves) border
+  a never-visited screen; most of those are rock or off-map. Kraid's door screens are flagged but so is nearly
+  everything: adjacency alone is useless. A lasting frontier signal needs to learn which neighbours are reachable
+  (from tries that cross or turn back): for Josh.
+- **Kraid bench: kills happen early or never (Dec 16 ~18:20).** Same code (d20052a) plain vs --record-budget, 4
+  workers, 15 min, from beside his room with missiles zeroed: budget seed 22 killed Kraid at 279 s / 6.1M frames
+  after 3 value fits (top inputs all context, no memory bytes): too early for the budget to have steered, likely a
+  fluke for it. This morning's kill also came at 4.2M frames. Every no-kill run (10 so far, 16-38M frames each) went
+  on 3-6x longer without one. Two explanations to separate: the value pulls tries away from the fight as it fits, or
+  the fight chain breaks (Kraid heals on leaving; damaged-Kraid saves replaced). Next: Kraid's lowest HP over time and
+  his room's share of tries, from the remaining runs' kept facts. Also: the record-budget bench earlier was 0/4 and
+  the plain baseline 0/4 (different commits).
+- **Kraid bench over time (Dec 16 ~19:00; d20052a, plain vs --record-budget, seeds 21-24).** Kills: plain 1/4 (seed 23
+  at 2.1M frames: one lineage took Kraid 51 -> 0 within 0.1M frames), budget 1/4 (seed 22 at 6.1M, after 3 fits): the
+  budget makes no visible difference. In every no-kill run new lows of Kraid's HP stop within the first 1-5M frames (at
+  24-42 HP) while his room keeps ~18-27% of tries for another ~10M frames, then the share collapses to 1-8% around
+  14-18M (the value learning the room stopped paying). So the fight chain stalls first; attention leaves later.
+  Suspect (Dec 7): an energy wall, the saves that hurt him most being nearly dead. Checking: Samus's energy against
+  Kraid's HP on kept saves (2 seeds, data kept).
+
+## Audit (Dec 16 ~19:10; q2door race, Kraid bench, d20052a)
+
+- **The q2door race couldn't report a crossing and was too weak; stopped.** --stop-when never set through_at (fixed,
+  37ecede); 2 seeds x 200M frames expects ~0.5-1 crossings per fork, so only a ~10x effect could show; every arm
+  dropped Q2's 7-column value (the new code reads 8) and started with no value and the age rule, so "control" wasn't
+  Q2's recipe and the value arm amplified age against an old door. --log-thin ran once on 250K saves before any value
+  fit. Redesign: a finer door measure (tries from door-cell saves, armed or not, per 10M frames x a probed crossing
+  chance), more seeds, shorter forks.
+- **Bug fixed: drifts() had no death guard** (37ecede): a near-dead save beside Kraid could die in the 7 s wait and mark
+  his hit points a clock for good in that worker. Now can't-tell, not cached. Also: probes keep their own drift cache.
+- **Open bugs** (not fixed yet): log_thin re-ranks survivors each chunk (a group of 16 shrinks 5, 3, 2) and thins
+  record places, which can drop the lowest-Kraid-HP lineage; Records.gain_of gives a measure's first record 0;
+  replay.prior silently drops a model on a chain resume (warn in metrics).
+- **Corrections to today's entries:** "every no-kill run" stalled early rests on 4 analysed runs, 3 of them with
+  truncated series (the lowest-HP script crashed on 3 runs, printed 12 lows max, and the databases were deleted); plain
+  24's attention fell ~3M after its last low, not ~10M; "the value learning the room stopped paying" is a guess (a
+  shuffled-value placebo would separate it from scheduled events). MILESTONES' "explorer with the learned value kills
+  Kraid": today's kills came at 2.1-6.1M frames, at or before ~3 fits; untested against a placebo.
+- **Energy wall, one seed (ke-31, plain, no kill):** saves in Kraid's room with his HP 0-29: 4, Samus's energy median
+  2 (max 13); HP 45-59: energy 8; HP 60-96: median 59-89, max 99. The deepest progress is nearly dead. Seed 32 keeps its
+  database for the audit's other hypotheses (tries going to high-HP saves; progress not recorded; no missiles).
+- **Energy wall, second seed (ke-32, plain, no kill):** the 8 saves with Kraid at 34-37 HP have Samus at 0 energy
+  except two (19, 90); saves with him at 60-96 have median energy 79. Two of two: the progress lineage is nearly dead.
+  log_thin now keeps one save per doubling age band and skips record places (0352222). The q2door control fork ran
+  its full 200M frames without entering Kraid's room.
+- **Correction and confirmation: total energy.** The energy numbers above read only the current 0-99 (energy_of); the
+  bench save already holds 2 full tanks (299 total). Re-read with full tanks x 100 + current (ke-32): Kraid HP 80-96:
+  median 259 (max 279); 60-79: 129 (max 199); 34-44: 0 (one 990 is Samus mid-death). The fight spends all ~300 energy by
+  the time Kraid is near 35: the energy wall holds. Levers (general): arrive with more tanks; refill mid-fight (small
+  enemies' drops; keep.beats already prefers more energy at the same Kraid HP); lose less energy per damage.
+- **Refills don't help: nothing to refill from (Dec 16 ~21:30).** --record-refills (e845a86: holding more while a
+  measure sits at a try's record level re-offers that record place) vs plain, same code, 4 seeds each, Kraid bench:
+  plain 2/4 kills, refills 1/4; deepest saves at ~0 total energy in both. Direct check: 200 random tries from inside
+  Kraid's room (cache/kraid-honest.state), 51K steps in the room: Samus's energy rose 0 times. Option 2 (refill
+  mid-fight) can't work in his room; dropped as a direction (flag stays off). Across today's benches from beside his
+  room (~300 energy, missiles zeroed, 15 min): 5 kills in 16 runs (~30%), and keep.beats already keeps the healthiest
+  save at each Kraid HP. The blocker for a hands-off kill is reaching the room and giving it enough tries; more tanks
+  (option 1) raises the odds per attempt.
+- **Q2's value ranks Kraid's door saves near the bottom, though they pay 4x (Dec 16 ~23:30).** Q2's own last value
+  model (code ca7e2c6) on its 260K live saves: door-cell saves (2,29,9; grading only) rank at the 10th percentile
+  (armed) and 21st (unarmed). Yet Q2's 270 tries from door saves made 0.62 new places per try vs 0.16 elsewhere
+  (14% vs 8% died). Pruning by value would delete every door save (at a 50% cut, 12/353 survive, 0 armed). Log-thin
+  (by age) also cut armed door tries ~20x in the door race (1 seed). The value, not pruning, is the thing to fix:
+  likely the fit sees ~5 door tries in a 67K-try sample, too few for a leaf. Next: offline refits on Q2's data
+  (balanced weight per place group; an explicit find-rate input) scored by door percentile and held-out AUC.
+
+## Audit (Dec 17 ~01:00; door race v2, rare_arms, Q3/Q4)
+
+- **Door race v2 final (armed door-cell tries per 10M frames; 40M-frame forks from Q2's snapshot, e845a86):** control
+  10.7, 6.7, 8.5; value (--value-narrow --value-full) 10.7, 7.7, s13 see log; prune (--log-thin) 0.5, 0.7, s13. No fork
+  entered Kraid's room. **Caveats (audit):** every fork logged "saved value model not loaded" (Q2's 7-column model vs
+  8-column code) and refit from scratch (11-14 fits), so no arm ran Q2's value; the scorer counts tries from the
+  snapshot's door saves only, which log_thin itself deletes, so the prune arm partly scores its own pruning; 3 seeds
+  only see effects over ~1.5x.
+- **"89th vs 10th percentile" compared different things** (audit): rare_arms ranked the door's test tries while the
+  door was young, with an age input; door_value ranked Q2's final live saves, door old, model without age. The 89th
+  is mostly the age rule. Fair test: both models on the same final live saves. rare_arms' AUC gaps (0.590-0.611, placebo
+  0.603) have no intervals; treat as noise until bootstrapped.
+- **The door's 4x is real for both kinds of find** (one query, Q2): per try from door saves, map places 0.056 vs 0.007
+  elsewhere (8x), records 0.563 vs 0.060 (9x).
+- **Bug fixed:** door_value.py's door query had no run filter (rows are numbered per run); the queued after-race
+  scoring of forks 6/7 was cancelled before it ran.
+- **Audit's ranked next steps:** (1) done above; (2) crossing chance probe from armed door saves at ~73 vs 300 steps
+  (S2: ~1%/try at 73 steps, 4.2% at 300): if try length is the door's bottleneck, a general "longer tries where finds
+  per try are high" may beat fixing the value for this wall; (3) end-to-end bench from Q4's honest door arrival
+  (real energy and tanks) with a shuffled-value placebo arm; (4) only then value refits, scored on the old-door
+  question. Guards: one grading helper requiring a run; forkbench fails value arms whose model didn't load; an "open
+  audit items" list in ACK.
+- **Acting on:** the run filter (done), the door split (done), MILESTONES wording (done: the learned value's part in the
+  bench kill is untested), open-audit-items list in ACK (done); next the crossing-length probe, then the Q4-door bench
+  with a placebo arm. Q3 autopsy is with a subagent.
+- **Door race v2 corrected (metric audit, Dec 17 ~01:30).** Value s13: 11.5 armed door tries per 10M, so value
+  10.8/7.8/11.5 vs control 10.7/6.7/8.5: ~1.15x, no signal with 3 seeds. **The prune result is mostly mechanical:**
+  log_thin re-simulated offline (matches the log) keeps 316 of 353 live door saves but only 7 of the 33 armed ones, since
+  its group key (room, items held; go_explore.py:164) ignores missiles (a supply, not an item). Unarmed door tries are
+  ~10 in every arm. Correct claim: "--log-thin deletes 80% of the armed door saves", not "pruning cuts attention 12x".
+  0/9 forks entering his room is uninformative (~0.3 entries expected per fork at ~1% per armed try). Power: noise
+  ~0.22 on a log scale; 2x needs ~2 seeds/arm, 1.5x ~5, 1.25x ~16; longer forks buy power cheaper (resume was 8 of 21
+  min). Suggested: identical-control and shuffled-value placebo arms; a positive control; primary metric = expected
+  Kraid entries per 10M (each try's start save weighted by its probed crossing chance). Forks journal no retirements.
+- **Try length is not the door's bottleneck (crossing probe, Dec 17 ~02:00; thinkpad, cross_probe.py).** Q2's 33
+  live armed door saves x 30 sticky random tries each, same seeds at every length: entered Kraid's room 0/990 at 73
+  steps, 3/990 (0.3%) at 150, 300 and 600: the same 3 tries, crossing at ~114 steps. Crossings come early or never; a
+  longer try adds nothing past ~150 steps. (Probe policy is plain sticky random, not the explorer's exact try loop.)
+  At ~0.3% per armed try, a crossing needs ~300 armed door tries: ~10 per 10M frames in the race forks means ~0.1 per
+  40M fork, or ~1 per 300M frames of a full run (Q4 makes ~250M/h). The door is a hard, dice-like wall: more armed
+  tries at it is the lever, and the value ranking/attention question stands.
+- **Why Q2's value ranks the door low: it is never paid for what the door finds (misrank review, Dec 17 ~02:00;
+  read-only SQL on Q2, code ca7e2c6; reports/value-misrank-hypotheses.md).** The final fit's window (last 70K tries)
+  holds 41 of Q2's 269 door tries; they found 0.49 new places per try vs 0.15 elsewhere, but all 20 of their finds were
+  record places, none a map spot, and none of the 18 measures behind them is "clearly moving" (each reached 1-6 values
+  in the whole run; the bar is 8.9). records.py:13-16/83-86 with choice.py:202-211 drop those records, so by the value's
+  own target the door found ~0. The offline model that ranked the door high trained on tries.new_places, which counts
+  every record: a different target. Killed: "door data too old" (its tries are recent), "stale or failed fits" (490
+  fits, none skipped). Open, mattering only once the target counts these: 41 rows among ~3,300 bytes; play clock 4221
+  as a top input (17 of 26 fits); group-tries context as the top input; armed door saves below unarmed (10th vs 21st)
+  though the monotone prior forbids missiles alone doing that. Design question: bytes taking a new value right after
+  reaching a new area look like a "new area" signal, and the moving-measure filter throws exactly that away.
+- **Q3 vs Q4 autopsy (Dec 17 ~02:30; read-only SQL; reports/q3-vs-q4.md).** Q3 (129 rooms, none in area 2, last new
+  room at 1,321M) sits on Kraid's Lair entrance: the drop from (0,14,6) to (0,15,6). Every one of Q4's 7,521 saves in
+  (15,6) holds bombs; before bombs both runs tried (14,6) 11-14K times and never went down (bombs look required). Q4
+  dropped through after 182 tries from bomb-holding saves in (14,6) (31M frames after bombs got there); Q3 has 1,535
+  bomb-holding saves there (222 live, same spots) and 1,522 tries from them (~0.2% of its tries), zero drops. Q3 got
+  bombs 353M frames later (1,085M vs 732M); it also holds long beam, Q4 later got ice beam. Most likely luck: at ~1 in
+  1,000 per try, Q4 had ~17% to succeed in 182 and Q3 ~22% to miss in 1,522; a hidden state difference isn't ruled
+  out (Q4 took a hit, energy 22 -> 6, on its last step there). Pattern with the Kraid door (0.3% per armed try): both
+  walls are a rare action sequence at a known spot. Ideas (agent): optimism by how many *different* ways a (place,
+  item set) was tried rather than raw tries; after a new item, favour button patterns that newly react; a
+  luck-vs-state test replaying Q4's input tail from Q3's saves.
+
+## Code review (Dec 17 ~03:00; 730f9ce..a214e66)
+
+- Fold order checked against explore_chunk and right (a try's saves can't be split; cut-and-resume carries the
+  pending credit; test_replayed_equals_live passes).
+- **Confirmed: the cache key hashed the raw EXPLORER_GAME** (run.py sets "metroid", forkbench/offline leave it unset),
+  so a chain resume and a fork race of the same code never share a file. Fix sent to cleanup-dec17 with: code hash
+  limited to fold modules, partial-file cleanup, max-rowid in the check, catch-all load + fsync, gc state restored,
+  warm-up in a subprocess, no per-call found dict, one read transaction.
+- **Confirmed by reading: --record-budget pays a record again for every item set** (History.first_sighting keys
+  (place, items); gain_of keeps the first gain). Off by default and undecided; if kept, pay once per record place.
+- Still open: a measure's first record earns 0 (records.py:58); value.CONTEXT/AGE depend on choice.context's column
+  order (one named column list would remove it); choice.context's `rows` are archive indices.
+- **Scorecard test (Dec 17 ~03:40; Q2 facts, scorecards.py, 200K random tries + all 270 door tries, simple one-step
+  model on held items + place + age, scored on Q2's final live saves).** Q2 ran --quiet-records, so its records already
+  passed the drift test. today (records of measures with 9+ values only): map-spot AUC 0.900, door live saves at the
+  82nd percentile; drift only (every record): 0.921, 97th; drift + byte rarity (log(rooms with records / rooms where
+  the byte set records)): 0.928, 98th. Counting the dropped records helps both the door and map-spot prediction;
+  rarity adds a little. Junk check: no byte dominates the rarity score (top byte 1.0%); the slow play clock 4221 still
+  earns 0.7% (it slips the 5 s drift test in some rooms). **But** the same simple model ranks the door at the 82nd
+  percentile even with today's scorecard, while Q2's real value put it at the 10th: the scorecard is part of the
+  story, not all. The rest is in the real value (RAM inputs, the 70K-try window, context columns such as group tries).
+  Storage note: the scorecard doesn't decide what is saved; 42% of Q2's live saves (110K of 260K) are already record
+  saves.
+- **Cleanup landed on branch cleanup-dec17 (6f6a054, Dec 17 ~05:30; not on main).** Replay cache merged; a cache file
+  is written only for a frozen run (a fork-bench snapshot), once; pin_policy compares names and values (a deleted
+  option passes only if it was off; a built-in one only if it was on); --record-refills and --room-share deleted;
+  quiet_records, supply_rules, value_context always on; log_thin retires a save only if a kept save in its group holds
+  at least as much of every hoarded byte (test: an old armed save outlives newer unarmed ones); code-review cache
+  fixes. 183 tests pass; refcheck reference changed once (720 saves 1ae2d9b7e91e2c30), proven equal to the old code
+  with --quiet-records on.
+- **Wall scoreboard (Dec 17 ~05:40; wall_scoreboard.py, grading only; share of tries started in the wall cell x
+  crossings per try, per 200M frames).** Bomb floor (0,14,6)->(0,15,6): both runs spend ~0.5-0.7% of tries in the
+  cell. Q3: 0 crossings in ~27,000 tries. Q4: 0 in ~19,000 before its first crossing, then 2.4%, 4.5%, 8.1%, 5.0% per
+  try. So the move is not 1 in 1,000 by nature: after the first success some saves in the cell cross easily (mid-
+  sequence saves? inherited style? asked of the smarter-tries agent). **Kraid's door, Q4: 18 saves in the door cell
+  since 1,385M and zero tries from them.** The share there is 0%: the value gives the door no attention at all.
+- **Smarter tries, offline on S2 (Dec 17 ~06:30; reports/smarter-tries.md).** The bomb floor is an item gate, not a
+  rare move: tries from the cell without bombs crossed 0 of 32,303; with bombs 8.5% (2,177/25,596), ~3% from the floor
+  itself (5.7% over the 7 blocks above the weak spot, 1.1% elsewhere); S2 was below after 11 armed floor tries. Styles
+  show no selection (their spread is a plain random walk; style adds nothing to place + holdings: AUC 0.8399 vs
+  0.8392); winners' buttons look like the generator's; drawing tries "like winners" is worth ~1.2x. Verdict: context-
+  free smarter pressing is near its ceiling; success per try is set by the start save (item set 0 vs 8.5%, exact spot
+  5x, mid-sequence state 4-5x on ~100 saves). Lead: "background tiles changed while the camera stood still" marks
+  mid-sequence saves (14% vs 1.3% break-through). 30% of S2's tries in the cell after the first crossing still went
+  to bomb-less saves.
+- **Q3 crossed the bomb floor by itself at ~1.75B frames** (now 167 rooms, 28 cells in Kraid's Lair), after ~1,500
+  bomb-holding tries in the cell without a crossing. Probes from its live bomb-holding saves there (style_probe.py,
+  floor_probe.py; taken around the time it crossed, so not a clean before/after): own style 28.0% vs flat odds 27.3%
+  below the floor per 150-step try (Q4: 60.9% vs 60.2%): inherited style makes no difference. Styles are very
+  concentrated (sd of log odds ~6.8; ~3-5 effective buttons of 40) with no measured benefit: a leave-one-out arm
+  (style_mutation 0) belongs in step 3b. Tries last ~8,800-11,400 frames (~2,200+ steps), not ~73 steps as the audit
+  assumed. Withdrawn: "Q3 is most likely unlucky" (at ~3% per armed floor try, 1,500 misses isn't luck; its early bomb
+  saves in the cell were not at the right spot).
+- **Step 1, real-value refit on Q2 (Dec 17 ~07:00; reports/value-refit.md; value.py's own inputs and fit settings,
+  contexts as of each try, one-step targets, 10 seeds).** The pipeline reproduces Q2's stored model's door ranks (armed
+  median 10, unarmed 21). On today's scorecard all 98 live-start door tries found 0 (mean target 0.000 vs 0.033
+  elsewhere); on the rarity scorecard 0.415 vs 0.062. Door mean percentile over seeds / new-map-spot AUC: A (as
+  today) 38-56 / 0.63-0.66; B (rarity scorecard) 79-90; C (narrow inputs) 72-84; **D (both) 93-98 / 0.81-0.83**; E (D
+  on all live-start tries) 97-99 / 0.91-0.92 but its test tries overlap its training periods (needs a forward split);
+  F (no group-tried column) and G (blend with the place's own tally) no measurable change from D. Placebo (shuffled
+  targets): AUC 0.34-0.54, but its door percentile swings 23-81 (door saves have unusual contexts), so one fit's door
+  rank means little; only D and E clear the whole placebo range in every seed. A refit doesn't reach Q2's 10th
+  (armed median 30-50; 15-29 without the age column): the rest (onward term, find weights, window) is untested, and
+  on today's scorecard the door has no signal so its rank is mostly noise. Limits: one-step targets; 122 positive test
+  tries; training only on tries from saves that survived. **Next: build the rarity scorecard behind a temporary flag;
+  race bundle (scorecard + narrow + full) with leave-one-out, shuffled and no-value arms.**
+- **Lineage credit, offline on S2: no clear win (Dec 17 ~07:40; reports/lineage-credit.md; 14 time-split cutoffs,
+  300K training tries each, same inputs for every arm).** Target by one backward pass over the facts tree (C) vs
+  today's bootstrap after 10 refits (B10) vs one-step (A) vs shuffled-parents placebo. Where the saves on the way to
+  Kraid's door rank among live saves: C ~85th, B10 ~85th (gap -0.4 [-8, +7]), A ~79, placebo 71. Predicting later
+  return: C beats B10 in 14/14 cutoffs (rank corr 0.089 vs 0.064, rarity finds) but only ties one-step and its own
+  placebo. New-map-spot AUC: no difference. "Arrive stronger": C ranks more-tanks saves higher within a cell (+11
+  points vs +5 for B10, -9 for A), but S2's later returns show no payoff for stronger saves within a cell, so this
+  run can't judge it. Side finding: with rarity finds, bootstrap rounds made the value worse than one-step at
+  predicting later return (13/14 cutoffs). Limits: one run, overlapping cutoffs, 1-2 pivot saves per cutoff; the test
+  shows what each target converges to, not how fast live credit travels. Not adopted; the "200 fits" worry is
+  untested. Parked (ACK).
+- **Kraid placebo bench: the value makes no difference inside the fight (Dec 17 ~08:20; thinkpad, e845a86, bench save
+  with ~300 energy and no missiles, 15 min, seeds 61-66).** Real value 2 kills in 6 (seeds 64, 66); --value-shuffled
+  2 in 6 (62, 64). With yesterday's benches: ~1 in 3 either way. The fight's outcome is luck plus energy at this
+  horizon; closes the audit item asked twice. MILESTONES wording ("the learned value's part untested") can now read
+  "no measurable part".
+- **Step 2 built on branch value-fix (d7bccf3; 192 tests, refcheck unchanged).** --rarity-scorecard (value target
+  counts each new record place at log(rooms with records / rooms where its byte sets records); with --find-weights it
+  replaces the record kind's weight; tallies are archive watchers, rebuilt by the same offer path on replay),
+  --value-off (scale 1, never fits), fit line shows record-only tries' mean target, checks/door_effort.py. Smoke fork
+  from Q2's door snapshot: resumed in 17 s from the replay file (archive 707bbad314048be8 as before), fit 2 on 10,000
+  tries: 1,052 record-only tries' mean target 1.70, onward share 33%.
+- **Value race started (thinkpad, d7bccf3, Q2 door snapshot, 40M-frame forks, seeds 21-23, 3 at a time).** Arms:
+  bundle (--rarity-scorecard --value-narrow --value-full), bundle minus each, bundle + --value-shuffled, --value-off,
+  today's recipe, bundle + --log-thin. Score: checks/door_effort.py.
+- **Q4 entered Kraid's room hands-off at 2,005M frames (Dec 17 ~09:30); Q3 reached his door at 1,890M.** Old recipe
+  (0352222, Q2's flags), seeds 6 and 5. Q4: door first at 1,385M, then ~0.07% of tries from door-cell saves (~100 per
+  100M frames), 0 crossings in ~200 tries, then 6 in 109 (5.5%) in the 2,000-2,100M window; 313 saves in his room by
+  2.2B. Three of the last four hands-off runs have now reached the door (Q2, Q4, Q3) and two his room (S2, Q4).
+  Both chains hit their 10 h limit ~11:00; Q4 is resumed from its facts (same code and settings) to keep fighting.
+- **Value race, first forks (thinkpad, d7bccf3, seed 31, armed door tries per 10M incl. fork-made saves;
+  checks/door_effort.py counts three door rooms, so numbers aren't comparable to yesterday's metric):** bundle 31.2;
+  no-scorecard 16.0; no-narrow 49.5; no-full 52.5. Yesterday's forks rescored the same way: control 26.2, 15.7, 23.7;
+  value 31.5, 30.5, 26.0; prune 15.7, 2.0, 3.2. One seed per new arm: no reading yet.
+- **Value race, interim (Dec 17 ~11:00; thinkpad, d7bccf3, Q2 door snapshot, 40M-frame forks, seeds 31-32 so far;
+  fork_finds.py, where_tries.py).** New map spots found per fork (places not in the snapshot, records excluded) /
+  share of tries started in Kraid's Lair: **bundle 1,155, 1,080 / 46%, 49%**; no-scorecard 639, 872 / 21%, 36%;
+  no-narrow 1,008, 902 / 35%, 44%; no-full 763, 703 / 25%, 25%; shuffled 494 / 17%; off 437 / 15%; today 503 / 19%;
+  bundle + log-thin 419 / 17%. So far: the fixed value finds ~2.2x the new map spots of today's recipe and puts ~2.5x
+  the tries in the frontier area; each of the three parts carries some of it; today's value is no better than none or
+  than a shuffled one; the fixed log_thin erases the gain. Armed door tries per 10M do NOT show it (bundle 31.2, 25.7;
+  shuffled 51.7; today 25.0; off 25.7): the bundle's Lair tries go mostly to rows 21-24, not the door cell at row 29.
+  The door metric was too narrow a score for the value. One to two seeds per arm; more coming.
+
+## Audit (Dec 17 ~12:00; value race, pruning arm, NV1 demo)
+
+- **The race's score was swapped after the planned one came back flat** (audit): the plan named door tries / expected
+  Kraid entries; on that the bundle is at baseline (door tries per 10M, all: bundle 50, 51; today 38; off 37; shuffled
+  82). "New map spots" was picked afterwards. It is not circular (records are excluded; the shuffled arm has the same
+  --value-full), so the honest claim is "the fixed value finds 16 px map spots ~2.5x better than a shuffled one", not
+  "progress toward Kraid". The door's offline 93-98th percentile does not show live: door rooms hold 0.26% of live
+  saves and get 0.26% of the bundle's tries. Likely reason: every fork's value starts from scratch (all arms log "saved
+  value model not loaded"), so it sees ~13 door tries per 5,000; the offline fit saw Q2's whole history.
+- **Regrade of the finished thinkpad race on scores the value isn't trained on (fork_regrade.py; all 24 forks scored,
+  none through, none short; 3 seeds per arm).** New rooms per fork: bundle 6, 3, 8 (mean 5.7); no-narrow 6, 5, 5;
+  no-full 4, 5, 3; no-scorecard 1, 4, 4; off 3, 4, 3; today 2, 5, 2; shuffled 3, 2, 2; bundle + log-thin 3, 3, 4.
+  About 1.8x today/off on small counts with overlapping ranges: suggestive, not shown. New map spots by quarter of the
+  fork: bundle 351, 375, 212, 255; today 125, 249, 179, 133; off 78, 120, 130, 128; shuffled 83, 96, 183, 119: part of
+  the bundle's gain is an early harvest of the snapshot's backlog, but it stays ~2x in the last quarter. Fits per fork
+  are alike (bundle 14, today 12, no-narrow 11), so "narrow helps" is not "fresher model". Pickup counts are too noisy.
+- **Pruning arm: mechanical again** (audit, confirmed in the log): log_thin ran once at fork start and retired 144,231
+  of 250,000 saves; its (room, item set) groups keep ~log2(n) start points per room, and a retired spot stays known so
+  it can't be re-found. It shows "ten start points per room is too few", not "pruning hurts". Stays off; a fair
+  version thins per place or by value and is scored by wall-clock.
+- **Declared before reading them (Dec 17 ~12:30): primary score for the Q4-door race and the unit's extra Q2-door
+  seeds = new rooms per fork; secondary = door tries per 10M.** Machines are not pooled without saying so.
+- **Hands-off test, written down first (audit's design):** bundle power-on seeds (NV1 unit, NV2 laptop, more as slots
+  free) against the old-recipe runs S2, Q2, Q3, Q4 on frames to bombs, to Kraid's Lair, to his door. Kill rule: no
+  bombs by 1.2B frames stops a seed. One seed is a demo; all of 3 beating all of 4 would be p = 1/35. Code differs
+  from the old runs (d7bccf3 vs 0352222); a "today" seed on d7bccf3 would cover that.
+- **Acting on:** regrade (done), dropped-success check (done: none), score declared up front (done), hands-off design
+  (above). Open: a live dissection of door saves' scale in a bundle run (forks keep no states: do it on NV1);
+  forkbench failing value arms whose model didn't load; one grading helper that lists every fork.
+- **Value race from Q2's door, all 5 seeds (thinkpad 31-33, unit 34-35; d7bccf3; 40M-frame forks; every fork scored,
+  none through).** New rooms per fork (the declared primary for the unit seeds; thinkpad seeds were seen first):
+  bundle 6, 3, 8 | 5, 5 (mean 5.4); no-scorecard 1, 4, 4 | 8, 7 (4.8); no-narrow 6, 5, 5 | 4, 4 (4.8); no-full
+  4, 5, 3 | 6, 4 (4.4); bundle + log-thin 3, 3, 4 | 7, 3 (4.0); off 3, 4, 3 | 6, 3 (3.8); today 2, 5, 2 | 2, 5 (3.2);
+  shuffled 3, 2, 2 | 3, 3 (2.6). New map spots: bundle 1155, 1080, 1346 | 949, 759 (1058); no-scorecard 639, 872,
+  682 | 907, 1253 (871); no-narrow 1008, 902, ? | 1017, 669; no-full 763, 703, ? | 775, 740; today 503, 935, ? |
+  524, 758; off 437, 488, ? | 741, 434; shuffled 494, 453, ? | 498, 575; thin 419, 438, ? | 1124, 1013.
+  **Reading:** a value with knowledge beats the same value shuffled in every seed (rooms 5.4 vs 2.6; spots ~2x): the
+  first direct evidence that what the value learns matters. Against no value or today's recipe it is ~1.4-1.7x on
+  rooms with overlapping ranges: better on average, not shown. The three parts can't be ranked (the unit seeds put
+  no-scorecard level with the bundle). Shuffled is below off: full-strength picking on random saves hurts. This is a
+  modest gain from an old snapshot with a from-scratch value, not a 10x; the hands-off runs (NV1 unit, NV2 laptop,
+  started ~12:40-13:00) test the value used from power-on.
+- **Q4-door race void; rerun as a fight race (Dec 17 ~14:10).** The Q4 snapshot was taken at Q4's 10 h limit, after it
+  had entered Kraid's room, so every fork passed --stop-when kraid-room within 0.1-2.5M frames (all four arms). My
+  design mistake: the snapshot was no longer "at the door". Rerun from the same snapshot with --stop-when kraid-fight
+  (thinkpad, d7bccf3, arms bundle / shuffled / off / today, seeds 51-53, 40M frames). Declared first: primary = forks
+  that kill Kraid and frames to the kill; secondary = new rooms.
+- **Hands-off runs at ~14:00:** NV1 (unit, bundle, seed 7) chunk 4: 117 rooms, 10 missiles, ~450M frames (Q3/Q4 had
+  113-122 rooms at chunks 3-7: same pace so far). NV2 (laptop, seed 8) chunk 3: 83 rooms; the laptop makes ~28M
+  frames per chunk (unit ~100M), so NV2 is a slow seed. Q4b (old recipe) chunk 46: 20 missiles, no kill yet.
+- **Clock correction (Dec 17 10:06 MST by `date`).** The times I wrote on today's entries after ~04:00 were guesses and
+  run about 4 hours fast (e.g. "Audit (Dec 17 ~12:00)" was ~08:00, "~14:10" was ~09:15). Order of entries is right.
+- **Why the hands-off run doesn't kill Kraid: it arrives nearly dead (Dec 17 10:00 MST; Q4 on the unit, old recipe,
+  ~3.3B frames; arrival_energy.py, kraid_total_energy.py, grading only).** Total energy (tanks x 100 + current) on
+  live saves: Kraid's room 252 saves, median 14, max 27, missiles median 0 (max 8); door cell 190 saves, median 22, max
+  48; antechamber max 93; (2,27,8) max 90; (2,26,5) 19% hold 100+ (max 280); Lair top (2,21,9) 24% hold 100+. Kraid's
+  HP on the room's saves: 86-96 of 96, never lower. Tries started in his room: 0.2-0.4% (~700 per 200M frames) since
+  2.0B. The Kraid bench kills ~1 in 3 from ~300 energy; Q4's arrivals have a tenth of that. Healthy saves exist three
+  or four cells up the Lair and none arrives healthy. **The blocker is arrival strength, then share of tries in the
+  room; not fight skill** (placebo bench: value 2/6 vs shuffled 2/6).
+- **Fight race from Q4's snapshot, seed 61 (thinkpad, d7bccf3, 40M frames):** bundle, shuffled, off: no kill. Tries by
+  area: bundle 54% in Kraid's Lair vs 38% (shuffled, off) and 43% (today); no arm's top rooms include Kraid's room.
+  The first attempt (seeds 51, two forks at once) died with an empty log; rerun one at a time. A "lowest Kraid HP from
+  record places" score didn't work (slot bytes are shared with other enemies and the door room).
+- **Hands-off with the fixed value at 10:00 MST:** NV1 (unit) chunk 11: 119 rooms, 1 item, 10 missiles, ~1.0B frames,
+  no bombs (Q4 had bombs at 732M, Q3 at 1,085M; kill rule 1.2B). Fit health fine (onward share 27%, record-only
+  tries' mean target 1.76). NV2 (laptop) chunk 11: 117 rooms.
+- **--stronger-finds built (branch stronger-finds 45e20ea, from value-fix; 199 tests, refcheck unchanged) and racing
+  (Dec 17 ~10:50 MST, unit).** Under the flag the value's target also counts each known place where a try kept a save
+  holding more than the one it beat (archive.holds_more, the test found_something already uses), once per place per
+  try, as its own find kind "stronger" under --find-weights (worth = its surprise). Race from Q4's snapshot (in
+  Kraid's room): bundle vs bundle + --stronger-finds, --stop-when kraid-fight, seeds 71-73, 40M frames. Declared
+  score: fork-made saves with 100+ energy in Kraid's room / door rooms (arrival_strength.py; baseline in the fight
+  race: 0 in every arm, best 80), then kills. **Prior evidence against (I should have grepped first):** Dec 10's
+  --stronger-is-new (a stronger save counts as new for choice) lowered deaths in 6/6 seeds but missed its 2x energy
+  mark (1.83x) and "the health does not reach the frontier"; its promoted saves were 96% "arrived less damaged". This
+  version pays the value instead of resetting tries; +1 energy counts, so swamping is a risk the health line will show.
+- **Q4b stopped by hand (10:50 MST)** to free the unit: ~3.4B frames, stuck in Kraid's room nearly dead (above).
+- **Capability held by the hands-off runs (Dec 17 ~11:00 MST; acquisitions table, labels).** Q4 (3.43B frames): Morph
+  0M, tank 59M, missiles 5/10 at 55/76M, Bombs 732M, 2nd tank 1,066M, missiles 15 at 1,073M, Ice Beam 1,358M, missiles
+  20 at 1,471M; map cells Brinstar 107, Norfair 29, Kraid's Lair 100; last 200K tries: Lair 46%, Brinstar 44%, Norfair
+  11%. Q3 (2.37B): Long Beam 407M, Bombs 1,085M, 2nd tank 1,918M, missiles 15 at 2,108M; Norfair 41 cells. NV1 (fixed
+  value, 1.19B): Long Beam at 1,176M, 1 tank, missiles 10; Brinstar 92, Norfair 29; no bombs. 2-3 items and 1-2 of 8
+  tanks after billions of frames, Norfair barely entered: the runs grind Kraid's Lair instead of collecting capability.
+  Direction change in ACK; hypotheses and tests follow.
+- **Last night's race rescored on capability (Dec 17 ~11:40 MST; capability_score.py; Q2 door snapshot, thinkpad seeds
+  31-33, 24 forks of 40M frames).** Every new room in every arm was found by a try starting in Kraid's Lair (plus a few
+  in Brinstar); **tries starting in Norfair found zero new rooms in all 24 forks, though Norfair got 13-30% of each
+  fork's tries (~200M frames in total).** Norfair is not under-tried: something stops it. New capability per fork:
+  missile capacity 15 in bundle (2 of 3 seeds), no-scorecard (1), no-narrow (1); a new item combination once (today).
+  Note for graders: the acquisitions table also lists junk bytes (e.g. 604-632 = 240, 2120 = 255); only bytes 4215
+  (tanks), 4216 (item bits), 4218 (missile capacity) are capability (Metroid's, grading only).
+- **Soft give-up is justified by the data (Dec 17 ~12:00 MST; offline on S2 and Q4 to 1.8B; reports/soft-give-up.md).**
+  The chance that the next try finds a new map spot falls 3-6x for every 10x more fruitless tries, at every grain. At
+  (room, item set) grain vs the same-time average: 9.8-12.9x at streak 0, 0.35-0.48x at 100-999 dry tries, 0.08-0.16x
+  at 1K-10K, 0.01-0.05x past 10K (shuffled-group control: 0.9-1.0). **50-65% of all tries start in a (room, item set)
+  that has gone 1,000+ tries with no new spot; they found 1-3% of the spots, 1-2% of the new rooms and no new item
+  set.** The system gives up only weakly: picks per live save fall 4-7x from fresh to very stale groups while yield
+  falls 250-1,000x; the value's context counts tries and finds per 16 px place, so nothing reads "this room has been
+  dry for 5,000 tries". The item-set reset matters: when bombs reached the bomb floor, (room, item set) grain gives
+  those tries 1.9-2.25x, plain room grain 0.26x. All 28 first sightings of an item set came from groups with a streak
+  under 600. Recontextualization paid hugely once (bombs in old rooms: 40x) and otherwise not (tanks, missile
+  capacity 0.1-0.9x). Cost of weight 1/(1 + dry/c): c = 1K moves 22-27% of tries and slows 3-6 real rooms per run by
+  2-8x (two Brinstar rooms needed 1.5K-7K dry tries, then gave 55-190 spots); c = 10K loses nothing, moves 5-9%; ~3K
+  is the middle. Not proven: the size of the live gain; fights (a no-spot streak is blind to a boss room, where a kill
+  needs many thousands of tries). Record saves take 28-53% of all tries and find 4-7% of spots. Proposed arms: the
+  hand rule at c = 1K/3K/10K, a shuffled-group placebo, and the dry streak as one value context column (the value
+  learns the curve and its exceptions).
+- **--acquisition-finds built (branch capability d5a45ab, from stronger-finds; 206 tests, refcheck unchanged; Dec 17
+  ~12:30 MST).** An acquisition = a kept save that is the run's first to hold more of some item entry of the hoard list
+  in force than any save before it (History.most; Archive.acquires, rebuilt on replay; an entry that merely joins the
+  list at a relearn pays nothing; a second lineage re-acquiring pays nothing). Not the acquisitions table: in Q4 that
+  has 1,781 rows over 1,329 bytes, mostly junk. Under --find-weights it is its own kind, worth log(tries per
+  acquisition); otherwise 4 map spots. Offline count on Q4 (1.8B frames): 15 saves would be paid: 6 on real capability
+  (missile capacity x3, bombs, 2nd tank, ice beam), 9 on the game's pickup-history bytes 4230-4250 that the hoard list
+  counts as items (some sit beside a real pickup; some may be doors). **Limits:** the first pickup of a byte not yet
+  listed as an item is never paid (first item, first tank, first missile pack); and log surprise compresses: at one
+  acquisition per ~600K tries its weight is ~13 vs 3-4.6 for a map spot, so an item is worth only ~3-4 spots.
+  Soft give-up (--give-up C, --dry-context, placebo) is being built on the same branch.
+- **Item-exploration autopsy: the runs hold the key and never carry it to the lock (Dec 17 ~12:45 MST; Q3, Q4, NV1 on
+  the unit; reports/item-exploration-autopsy.md).** Norfair is tried a lot and walled: all three runs filled the same
+  29 cells by 0.24-0.45B frames, then spent 0.85-1.2M tries there (17-30% of each run); Q4 after 0.8B: ~533K Norfair
+  tries, 45 new spots, 0 new cells. **The wall is a bomb floor in Norfair cell (16,30)**: an emulator probe on the
+  same saves and seeds with the bombs bit flipped gave 0 of 820 tries through without bombs, 12 of 820 (1.5% per try)
+  with. Q4 got bombs at 0.73B and no bomb holder stood in any Norfair cell for the remaining 2.7B frames; Q3's bomb
+  holders took 0.97B to enter Norfair and 1.2B to reach the floor, then opened 9 cells in 60M frames before the run
+  ended. Brinstar's late openings are bomb gates too; in Q4, 26 Brinstar dead-end cells were never stood in by a bomb
+  holder, and ice holders stood in 18 of 207 known cells. Items are picked up fast once their room is reached (13 of 17
+  pickups within 35M frames, mostly under 350 tries). **Attention is per save** (tries per cell track saves per cell,
+  r = 0.95, ~1 try per save), so **the best lineages are starved**: in the last 1B frames Q4's ice holders got 0.6% of
+  tries, Q3's 2-tank holders (196-294 energy, 0% deaths) 0.2%; 38% of Q4's late tries and 100% of its Norfair tries
+  start from morph-only saves. Strength is third: tries from saves under 30 energy die 28-34% of the time (6-15% of
+  all tries wasted). Verdict: reach, caused by attention ("upgrades don't travel", as on Dec 8). One contrast: NV1 (the
+  fixed value) spread Long Beam to 70 of its 121 cells within 64M frames of getting it. Suggested: tries shared by
+  holdings set before by save; a (room, holdings) pair with its own try count as a value input.
+- **Prior art on capability-aware exploration (Dec 17 ~13:30 MST; reports/capability-exploration-research.md; claims
+  tagged read / snippet / memory there).** No published hands-off learned solve of a Metroid-like game. The fixes
+  others use agree: (1) attention per bucket, never per save (Go-Explore's one save per cell, Antithesis's even spread
+  over buckets, AFLFast's energy inverse to path crowding); (2) the bucket includes the kit (Go-Explore's Montezuma
+  cell holds the keys; its hand weights: best-equipped cell at a spot 10, count terms 0; Antithesis's Zelda bucket
+  (room, has bombs)); planning theory (IW/BFWS) states the bug: "has bombs" and "at the gate" were each new once, the
+  pair must count as new, and BFWS splits on a COUNT of upgrades, not the exact set; (3) item-randomizer sphere search
+  re-floods the map after each new item ("kit debt" = places known to anyone that this kit hasn't reached); (4) rested
+  rotting bandits back a recent-window give-up with a reset on kit change; (5) rank-based picking (Prioritized Level
+  Replay) removes the value's scale; (6) item rewards are proven for getting items, no evidence they carry an item
+  back to an old gate. We already count a place as new for a new item set; our picking is per save (the outlier).
+  Queued on branch capability: --bucket-share (room, item set), --outranked (a better-equipped save has stood in the
+  room), with --give-up / --dry-context / --kit-share / --kit-context / --acquisition-finds / --steep-finds.
+- **Laptop job folder lost (Dec 17 ~13:10 MST).** After a power-down the session's job folders were deleted: the 13
+  subagent reports under reports/, OVERNIGHT_PLAN.md, scratch scripts and the local S2/Q4 copies. Their key numbers
+  are in the entries above; scripts were recovered from the unit and thinkpad. Durable home from now on:
+  /home/josh/metroid-work (reports/, scripts/, data/, main-wt/). S2's facts are gone.
+- **Capability screening race started (Dec 17 13:05 MST; capability 3118baa; Q4 snapshot; 120M-frame forks, 8 workers,
+  one fork at a time per machine, seeds 81-82).** Each arm = bundle (--rarity-scorecard --value-narrow --value-full)
+  plus one switch. Unit: control, --bucket-share 1, --give-up 3000, --kit-share 1, --outranked 0.1. Thinkpad:
+  control, --dry-context, --kit-context, --acquisition-finds, --acquisition-finds --steep-finds. Declared score:
+  frames until a bomb holder stands in Norfair; new map cells outside Kraid's Lair; items/tanks gained; newest kit's
+  share of tries (screen_score.py). Baseline from last night's bundle fork: bomb holders 70% of tries but 0.00% in
+  Norfair; ice holders 0.5%. NV1 stopped (flat at 122 rooms, no bombs by ~1.5B).
+- **Lock-and-key facts from the run's own data (Dec 17 ~14:30 MST; Q4 only; reports/lock-and-key.md in
+  metroid-work).** Opened locks fall out cleanly: the Brinstar bomb floor is the #1 lock, keyed by bombs (0 of 26,130
+  tries without vs 782 of 8,067 with; holds within the same 16 px start places). But the rule fires only after a lock
+  is opened (4th crossing, 914M), so it cannot point at the unopened Norfair floor; and the list is noisy (7 of 12
+  cell-grain locks on real capability; "failed 300+ tries, then opened" happens as often with no kit change). **Kit
+  debt points at the unopened lock with no statistics:** rooms known to anyone that no bomb holder has stood in freeze
+  at 73 of 292 (all of Norfair plus Brinstar dead ends); the Norfair floor room ranks #4-7 of ~75 by dry streak (the
+  streak must count new map spots, not records). Bomb holders got 46% of post-bomb tries, 0 in Norfair, 0.9% next to a
+  debt room; the room on the way to the Norfair elevator held 142 bomb-holder saves for 740M frames and got 47 tries.
+  Kraid's door is starved rather than hard: 16 crossings in 581 tries (2.8%), 0.013% of all tries; all 16 from the
+  missile-capacity-15 kit. Kit COUNT is not a usable key (pickup-history bits make it non-monotone). Verdict:
+  lock-learning is a readable diagnostic, not the missing piece; the thing to race is a kit-debt frontier share
+  (5-10% of picks over (kit, room) pairs where a holder stands one known crossing from a room no holder has stood in,
+  with a soft give-up), and the same quantity as a value input.
+- **Predicted shares for the screening arms, made before their results (Dec 17 ~15:00 MST; Q4's real archive, the
+  real Choice.weights at 3118baa without the learned value; reports/predicted-shares.md in metroid-work).** No arm can
+  start with picks on bomb holders in Norfair (none exist); the number to watch is the share to the 359 bomb holders in
+  the top cell of the Norfair elevator shaft (Brinstar row 10, column 22): 0.08% today (~180 tries, ~0.5 expected
+  crossings per 120M-frame fork). --kit-share 1: ice 0.53% -> 2.95%, gate 0.08% -> 0.26% (best of the four), but 50.6%
+  of picks go to three old leftover kits (8.7% to 17 item-less saves in the start room): it boosts a rare OLD kit as
+  much as a rare new one. --bucket-share 1: worse than baseline (bomb holders 52% -> 28%, ice 0.34%, gate 0.06%,
+  record saves 87%). --give-up 3000: moves ~8 points out of dry buckets, kits and gate barely change. --outranked 0.1:
+  Lair 35% -> 48% but gate share falls, and its entry COUNT ranks the ice kit (17 entries) below bomb+missile kits (23):
+  29% of ice holders demoted. Only 17 live item sets (97 ever). Suggested next: kit-share 0.5 + outranked 0.1 +
+  give-up 3000 (safe), kit-share 1 + outranked 0.1 (strong: ice 5.7%, gate 0.58%), after fixing outranked's ranking.
+  The stand-in matched Q4's real tries within 3-6 points by area. Plan: let seed 81 finish on every arm (tests these
+  predictions), then replace seed 82 with stage 2 (the pairs above and the kit-debt arms).
+- **Screening race stage 1, first forks match the predictions (Dec 17 ~15:30 MST; 120M-frame forks from Q4).** Tries
+  from bomb holders / ice holders / new rooms: control 67% / 0.6% / 0 (unit) and 67% / 0.6% / 2 (thinkpad);
+  --bucket-share 1: 59% / 0.6% / 2; --give-up 3000: 67% / 0.7% / 1; --dry-context: 65% / 1.0% / 0. No bomb holder in
+  Norfair in any. Nothing moves, as predicted.
+- **Kit debt and pair freshness built; predicted shares (Dec 17 ~16:30 MST; branches kit-debt 2345da0, pair-fresh
+  ffb3a4c; reports/predicted-shares-debt.md in metroid-work).** Correction: the "gate" in the earlier prediction was
+  the wrong room; the bomb holders' real front toward Norfair is room (15,-3), 6 rooms west of Norfair on map row 11:
+  58 bomb holders with 0.01% of picks (~25 tries per fork); no stage 1 arm changes that. --pair-fresh (a save's
+  weight also falls, by the per-save tries penalty, with the tries of the least tried (item entry, room) pair it is
+  of; no pool, no fraction; Josh preferred this to a reserved share): front 0.01% -> 0.08%, ice 0.53% -> 1.80%,
+  Kraid's room 0.19% -> 0.33%, no concentration (41,000 effective saves). Yardstick --debt-share (not to be raced):
+  F = 0.1 gives the front 0.23%, F = 0.2 0.46%; 72% of its "neighbour" links are jumps (respawns), and 228 of 267
+  debt pairs are pickup-history flags. The lever is the pair term's power: at power 1 the front gets 0.66%, ice 5.8%
+  (22,000 effective saves; risky right after a pickup wave: 29% on one bucket at 750M); power 2 collapses onto 177
+  saves. For 80-90% of saves the least tried pair is not an item bit (mostly the tank counter): little cost now, about
+  half the effect right after a pickup. Mean instead of min kills the effect. Stage 2 arms (2 x 2 plus one): control;
+  --pair-fresh; --pair-fresh --value-off; --value-off; --pair-fresh --pair-power 1. Early check per arm: the
+  "fresh pair" share each chunk prints (predicted ~0.1% control, 1.1% pair-fresh, 13% power 1). Not checked: whether
+  something other than attention blocks room (15,-3).
+- **Stage 1 final (seed 81, 120M-frame forks from Q4; all as predicted):** tries from bomb holders / ice holders, new
+  rooms: control 67% / 0.6%, 0-2; --bucket-share 1: 59% / 0.6%, 2; --give-up 3000: 67% / 0.7%, 1; --kit-share 1: 60% /
+  3.6%, 1; --outranked 0.1: 83% / 0.9%, 2; --dry-context 65% / 1.0%, 0; --kit-context 67% / 1.0%, 2. No bomb holder in
+  Norfair in any. Dense score added: rooms first entered by a bomb holder per fork: control 3-4.
+- **Stage 2, first pair-freshness fork: the newest item travels (Dec 17 ~18:00 MST; unit, pair-fresh 078148a, seed 91,
+  120M frames; kit_travel.py).** Ice holders (the newest kit; stood in 12 of 292 rooms in the snapshot): control 0.6%
+  of tries, **0 new rooms entered**; --pair-fresh **11.4% of tries, 43 new rooms entered**, out of upper Brinstar,
+  down the start shaft, through the bomb floor and into Kraid's Lair (top start rooms (0,17,6), (2,24,7), (0,15,6),
+  (0,14,6), (2,25,7), (2,21,6)). Predicted ice share was 1.8% at the fork's start; it grew as holders spread. Bombs
+  (already in 219 rooms): 78% of tries vs 68%, 3 new rooms vs 4: no change, no bomb holder in Norfair. One seed. So
+  the rule carries a NEW item across the map; it does not by itself push an old item's holders through the 6 rooms to
+  Norfair (their pairs there are not fresh: non-holders... no: bomb holders have stood in those rooms already).
+- **Progress graph for grading (Dec 17 ~19:00 MST; /home/josh/metroid-work/progress/: metroid_progress.json v2,
+  progress.py, README.md; Metroid knowledge, grading only).** Josh's idea, to stop tunnel vision on one wall: a
+  requirement graph of hard gates only (48 nodes: 9 item pickups, 8 tanks, 21 packs, 4 areas, 3 bosses, ending, 2
+  shared gates), cells from the nmikstas disassembly's item tables, each requirement with a confidence (19 sure, 26
+  likely, 3 unknown); a technique counts once its item is held (bombs = bomb jump). Door facts from the game's hit
+  table: red 5 missiles, orange/purple 10; exactly two 10-missile doors: Tourian's entry and Ridley's room; Kraid's is
+  red. Tourian's Metroids need Ice in hand (hard). progress.py reads the game's own unique-pickup list from saves, and
+  prints done / frontier / blocked and flags anything "impossible by the graph". **Q4: 13 of 48 done; frontier 12;
+  items 3/9, tanks 2/8, packs 6/21; nothing impossible in 272,813 live saves.** Longest-waiting frontier nodes: Long
+  Beam 2,380M frames; 3 upper-Brinstar nodes, 3 Norfair packs and both Norfair gates (20 nodes behind them) 1,703M
+  since bombs; Kraid and his room's tank 1,518M; the start-corridor ceiling tank 1,078M. From now on runs and race arms
+  are scored by nodes done.
+- **Stage 2, counts + pair freshness (unit, seed 91, 120M frames; --value-off --pair-fresh):** ice holders 2.5% of
+  tries, 4 new rooms entered; bomb holders 60%, 2 new rooms. Against the same rule with the learned value on (11.4%,
+  43 rooms) and the control (0.6%, 0 rooms): the rule alone moves the new item a little; rule + value moves it ~10x
+  further. First evidence that the value adds to a count rule (it amplifies the freshness: saves the rule sends
+  somewhere new find things, and the value then rates their kin highly). One seed per arm.
+- **Stage 2 complete on the unit (seed 91, 120M-frame forks from Q4, pair-fresh 078148a) plus short forks on the
+  thinkpad (seed 92, 40M).** Ice holders' share of tries / new rooms ice entered / new rooms bombs entered:
+  control 0.6% / 0 / 4 (s92: 0.2% / 0 / 1); --value-off 0.6% / 0 / 2 (0.6% / 0 / 0); --value-off --pair-fresh 2.5% /
+  4 / 2 (2.5% / 0 / 1); --pair-fresh 11.4% / 43 / 3 (9.3% / 5 / 5); **--pair-fresh --pair-power 1: 32.3% / 63 / 8**,
+  the bomb holders' new rooms including Brinstar (11,19), (11,20), (11,21) and (10,22): the row leading to the Norfair
+  elevator at (11,22). No bomb holder in Norfair yet in any arm; new rooms for the run as a whole 1-2 in every arm.
+  Reading (two seeds agree in order): freshness at (item entry, room) grain makes a new item travel; the learned value
+  multiplies it ~10x over the same rule on counts; a steeper fade multiplies it again without collapsing (87% of
+  tries from bomb holders, 32% from ice holders). The predictor had the order right and the sizes low (it scored the
+  fork's first moment; the share grows as holders spread). Next: hands-off from power-on with the rule, scored by the
+  progress graph, against NV1 (same seed, no rule).
+
+## Audit (Dec 17 ~22:00 MST; stage 2, pair freshness, PF1/PF2, progress graph)
+
+- **Stage 2 is a null on every score it declared** (audit): bomb holder in Norfair: never, in any arm; run-level new
+  rooms 1-2 in every arm; items/tanks gained: none (progress nodes gained per fork: 0). "New rooms entered by ice
+  holders" was added in the same commit as its first result, after the bomb version of it came back flat (4, 2, 2, 3,
+  8): a score swap again, the second in a day. It is mostly a manipulation check: the rule up-weights those saves, so
+  they get tries and enter rooms; rooms per point of ice try share are similar in every arm (counts + rule 1.6, value
+  + rule 3.8, power 1: 1.95). **What is shown: the rule does what it was built to do, and an ice kit can be carried
+  ~40-60 known rooms per 120M frames. Not shown: any new map, item, tank or graph node; any movement of bomb holders
+  toward Norfair.**
+- **"The value multiplies the rule ~10x" is withdrawn as stated.** 43 vs 4 rooms is 4.6x more tries times ~2.4x per
+  try, one long seed; the value arm differs by three flags; the process compounds; a place is new again for a new
+  item set, so a from-scratch value just learns "ice bit = paid finds". Missing arm: shuffled value + rule.
+- **PF1 vs NV1 is not a pair** (picks differ from the second try; commits differ; NV1 was the slowest old run to a 2nd
+  item, so it is a low bar). PF1/PF2 are demonstrations. A claim needs 3 rule seeds vs 3 no-rule seeds on one commit
+  and machine, declared now: frames to bombs; frames to a bomb holder past the Norfair floor; graph nodes at 0.5, 1.0,
+  1.5B frames (all 3 beating all 3: p = 1/20).
+- **Risks of --pair-power 1:** pickup-history bytes and opened doors are item entries, so each pickup can start a
+  full-map wave (~0.5-0.8B frames per re-flood at the measured pace); 29% of picks on one bucket at 750M in the
+  predictor; min over entries; and a pair with 10,000 tries weighs 1/10,000, which starves rooms that need thousands
+  of tries (a boss room).
+- **Progress graph caveats:** the score is a union over lineages (Q4's 13 has Ice on another lineage than its best
+  save): report the best single save beside it; 30 of 48 nodes are packs and tanks, so a run can out-score another
+  while further from bombs or Norfair; forks write no labels, so area nodes can't score in forks.
+- **Acting on:** corridor probe from bomb-holding saves toward the Norfair elevator (running: is it attention at
+  all?); the declared 3 v 3 hands-off design above (PF1, PF2 count as rule seeds 1-2 on 078148a; no-rule seeds on the
+  same commit to be started as slots free); Kraid-era audit items dropped in ACK; "exploratory" label from now on for
+  any score not named before the run.
+- **The corridor to Norfair is blocked by weakness, not attention (Dec 17 ~23:00 MST; unit, Q4's live saves, sticky
+  random tries of 1,000 steps, 180 per cell; front_probe*.py; grading only).** Share of tries that get at least one
+  map cell further east along Brinstar row 11 toward the elevator at (11,22): saves WITHOUT bombs: (11,18) 36%,
+  (11,19) 41%, (11,20) 32%, (11,21) 9% (4% reach Norfair), (11,22) 47% reach Norfair. Saves WITH bombs: (11,18) 0-12%,
+  (11,19) 3-4%, (11,20) 0%; no bomb holder stands in (11,21) or (11,22). Same places in the cells; the difference is
+  energy: bomb holders there hold a median 11-21 total energy, non-holders 71-81. **Diagnostic (hand edit, energy set
+  to 99 on the same bomb-holding saves): (11,18) 27%, (11,19) 21%, (11,20) 2%.** So most of the gap is energy: the
+  lineage that carries the item arrives nearly dead and dies in a corridor an ordinary save crosses a third of the
+  time. Same shape as Kraid (arrivals at ~25 energy). The pair-freshness rule gave bomb holders 87% of tries and could
+  not fix this. The lever now is strength: carry the item on healthy saves (--stronger-finds pays a try for leaving a
+  stronger save at a known place; built Dec 17, never raced).
+- **Do runs ever regain energy? Rarely: losses outweigh gains ~30 to 1 (Dec 17 ~23:40 MST; Q4, 4.36M kept saves
+  against the save their try started from; energy_gain.py; energy read in tens from hoarded byte 263).** Energy fell
+  in 16.9% of saves (mean -18), rose in 0.6% (mean +16), same in 82.6%: about 3.0 energy lost per kept save against
+  0.1 gained. Rises without a new tank: +10: 8,100 saves; +20 to +40: 3,530; +50 to +90: none; so farming shows up
+  (small drops), mostly in Kraid's Lair (2,20,7) and the start corridor (0,14,3), but never as a sustained top-up. A
+  new tank (84 saves) gives a median +190: the only large refill, as Josh said. Live saves at the end: median 40
+  energy, 12% at 80%+ of their capacity; bomb holders median 30, others 50. keep.beats keeps the healthier save at a
+  place; nothing seeks health. (An "energy regained along the ancestry" line in the script is not trusted: tank
+  counts are unknown on early saves.)
+- **Stage 3 scorer (declared before stage 3 runs) on the stage-2 forks as a baseline (stage3_score.py; fork-made
+  bomb-holder saves; energy in tens).** In the corridor rooms (11,18)-(11,20) / in the room of the last two cells
+  (11,21)-(11,22) / in Norfair: control 19 / 0 / 0; --value-off 20 / 0 / 0; --value-off --pair-fresh 214 / 0 / 0;
+  --pair-fresh 301 / 0 / 0; **--pair-fresh --pair-power 1: 4,772 / 1,421 / 0.** Median energy of those corridor saves:
+  0 (under 10) in every arm; none hold 50+. So the steeper rule did carry bombs to the end of the corridor, one room
+  from the elevator, in 120M frames, and they arrive with no energy left: attention fixed, strength not.
+- **Stage 3: paying for "stronger" does not make carriers stronger (Dec 18 ~01:30 MST; Q4 snapshot, 120M-frame
+  forks, seed 95, pair-fresh 078148a; all arms on --pair-fresh --pair-power 1; declared scores, stage3_score.py).**
+  Fork-made bomb-holder saves in the corridor / in the last room before the elevator / in Norfair, and their median
+  energy: baseline 1,370 / 145 / 0, energy under 10 (seed 91's baseline: 4,772 / 1,421 / 0); + --stronger-finds 286 /
+  0 / 0, under 10; + --acquisition-finds 2,602 / 838 / 0, under 10. No arm has a corridor save with 50+ energy; no
+  graph node gained. --stronger-finds paid 8,643 stronger-only tries a mean target of 12.5 (a map spot is ~1): it
+  swamps the scorecard, pulls tries away from carrying, and energy does not rise. Rejected as built. The item reward
+  fired once per 70K tries: a fork this short can't test it (power-on run PF3 queued). Baseline seeds differ 10x on
+  the corridor counts (145 vs 1,421): one seed can't rank arms on that score; the energy result (under 10 everywhere)
+  is the same in all five forks.
+- **PF1 (hands-off, pair freshness power 1, seed 7) at 808M frames: 6 of 46 nodes (2 items, 1 tank, 2 packs), 121
+  rooms, flat since ~300M.** No bombs yet (old runs: 732M, 1,085M).
+- **Energy map of Q4 (Dec 18 ~02:00 MST; reports/energy-map.md in metroid-work; exact energy from the labels table).**
+  Lost 2.50 vs gained 0.07 per kept save (35 to 1); gains match the game's drops (+5: 23,202; +20: 4,711; largest +40),
+  seen in 195 of 234 cells; no cell has a positive mean. The 15 most damaging cells are all in Kraid's Lair. The best
+  gain cells are the Norfair corridor itself, Brinstar (11,20) and (11,19); (11,18) is heavy damage, few drops. A
+  ratchet (always continue from the healthiest save) would climb 10 -> 50 energy in ~500-1,000 tries there; blind
+  picking never climbs. **Carriers:** all 42 bomb holders at (11,19) descend from one pickup save (735M, 70 energy)
+  through one chain of 95 kept saves over 1.5B frames; it held 69 energy at (7,13) and lost 64 in its last 17 steps;
+  the whole road got ~10,600 of 4.5M tries. **Tanks:** a pickup takes energy from a median 8 to 199; the refill is
+  spent in ~50-100 kept steps. Open and untaken: upper Brinstar (3,27): healthy bomb holders (median 126 energy, 3,874
+  tries) sat 3 cells away at (4,30) for 1.7B frames and nobody stood on its row; Kraid's room tank: 1,020 saves in the
+  cell, all at 14 energy or less; ceiling tank: no ice holder within 4 cells. **Does health pay:** the cliff is below
+  30: tries from 0-9 energy die 47% of the time vs 4% at 30-59 (within the same cell, epoch and bomb status; shuffled
+  control 0), and 17% of ALL tries start at 0-9. Above 30 the gain is modest. New places per try do not rise with
+  health, so a value trained on new places has no reason to want it.
+- **First bomb holders in Norfair (Dec 18 ~02:30 MST; unit fork strongacq-s1095: power-1 pair freshness +
+  --stronger-finds + --acquisition-finds, 120M frames from Q4).** A bomb-holding save first stood in a Norfair room
+  108M frames into the fork; 3,209 such saves by its end (12M frames later), 9 Norfair rooms entered by bomb holders,
+  0.70% of tries from bomb holders in Norfair; corridor saves' median energy 20, 11% with 50+ (under 10 and 0% in
+  every other fork). No new room for the run yet (the Norfair bomb floor wasn't reached in the time left). **Not
+  attributable:** the thinkpad's --stronger-finds arm (same switches but for the item reward, which fired in neither)
+  put 0 bomb holders past the corridor, and two baselines differ 10x. One fork in seven on these settings got through;
+  it shows the corridor is crossable under power-1 freshness, not which switch did it.
+- **Guards branch (guards 277f24b, from pair-fresh; 250 tests, refcheck unchanged; Dec 18 ~03:30 MST).** (1) The
+  chunk line "share of tries from room groups 1000+ tries dry" reading 0.0 under --pair-fresh is right: a group's
+  streak can't exceed the tries of its least tried pair, and at power 1 such a group's weight is divided by 1,000+.
+  **But the live dry streak is not the one the soft give-up case was made on:** replaying Q4's tries through the real
+  Archive gives 10.9% of tries from groups 1,000+ dry (3.6-23.8% per 250M frames), against 35.7% (17.8-59.4%) if a
+  streak ends only at a place new under every item set, and 50-65% in the lost offline analysis. The live streak also
+  ends when an old place is reached with a new item set, and each of the 26 relists of item entries restarts groups
+  at 0. So --give-up and --dry-context were raced on much shorter streaks than their case assumed: their null in
+  stage 1 is not a fair test of Josh's idea. (2) Audit guards: chunk metrics and forkbench rows now say when a saved
+  value model was not loaded (per-arm line in the race summary); checks/forks.py lists every fork and refuses a
+  scoring set that leaves one out. (3) Pickup-history entries in --pair-fresh: a perfect filter (truth as the rule)
+  is worth ~4x for bomb holders right after the pickup (10.5% -> 39% of picks at 750M) and ~1.1-1.2x later; none of
+  four general criteria (packed bits; gained in 2+ rooms; lock evidence; write-once bytes) is clean, so nothing was
+  built. Found on the way: history slots stand in for counter levels (a 2nd tank makes nothing fresh once history is
+  dropped), and each relist resets pairs. reports/dry-share-line.md, reports/pair-entries.md in metroid-work.
+- **Rule B checked offline before building: not clean as stated (Dec 18 ~04:30 MST; Q4's 4.37M kept saves;
+  reports/rule-b.md).** Rule B = a try that leaves a save beating the one kept at a known place is paid by how much
+  more it holds, each entry as a share of the most ever held. All entries: 962K paying events, 71% of the payment to
+  pickup-history bytes, energy 2.4%. Restricted to entries seen going DOWN 100+ times before (true supplies, no
+  look-ahead): junk 4%, energy 12.7%, missiles 83%; worth per try 7-9% of new places' (the flat predecessor: ~100%).
+  **But 97% of that payment is for arriving with more than the save kept there, 2.4% for a gain the try itself made**:
+  it pays the same ~4,600 tries per 70K that --stronger-finds paid (stage 3: energy did not rise), only less. Paying
+  only what a try regained against its own start would pay 195 tries per 70K (0.4% of the scorecard). A tank's count
+  and capacity never go down, so the supplies-only form doesn't pay a tank at all except through the refill (0.16 of
+  a find as scaled). The "most ever held" scale is set by 61 glitched saves (byte 263 read as 0x99). It doesn't point
+  at the untaken upper-Brinstar tank ((4,30) is an ordinary cell by payment). ~60% of the paid rise at a place is
+  ground already paid there (40-75 incomparable saves per place each climb their own ladder). Not built.
+- **--stronger-finds redefined as supplies carried (branch supplies-carried a00b83f, from guards; 259 tests, refcheck
+  unchanged; Josh approved Dec 18).** A try that leaves, at a place the run already knew, a save holding more of the
+  run's own judged supplies (supplies.Verdicts; energy and missiles in Metroid) than the save it replaced there is
+  paid in proportion: per try, the largest over places of the sum over supplies of min((new - old) / scale, 1), times
+  the kind's surprise under --find-weights. Scale = the largest amount more than 1 in 1,000 holders have held (Q4:
+  energy 40 tens, where glitched saves read 153). Item bits, counters and bookkeeping bytes pay nothing. 3-minute
+  power-on smoke: 167 stronger-only tries, mean target 1.57, vs 293 record-only at 2.36 (the first version, summing
+  over places, gave 13.9). Known limits: an early wrong supply verdict gets paid until re-judged (one smoke run judged
+  an unrelated byte a supply for a while); early scales are small. Hands-off run SC1 (unit, seed 13) started with it
+  on top of power-1 pair freshness; PF3 (item reward) stopped for the slot at ~400M frames, 5 of 46 nodes.
+- **Fair give-up built (branch give-up-fair fb1ecd9, from guards; 251 tests, refcheck unchanged; Dec 18 ~08:00 MST;
+  reports/give-up-fair.md).** The streak --give-up and --dry-context read now ends only when a try from the (room,
+  item set) group finds a place new under every item set, and survives a relist of item entries. Replaying Q4: 50.0%
+  of tries started in a group 1,000+ dry (old streak: 10.9%; the original offline case: 50-65%), and those tries found
+  1.4% of the new places. Predicted effect of 1 / (1 + dry/1000) on a control archive: 24-27% of picks move; picks
+  from 1,000+ dry groups 76 / 53 / 69% -> 54 / 29 / 43% at 750M / 1400M / end, going to bomb holders and the Lair.
+  Cost side clean on Q4: bomb-floor crossings came at streaks 0-133 and Kraid's door entries at 16-303 (no delay); 0
+  of 291 new rooms delayed 2x or more; before bombs it would have removed 56% of the wasted bomb-floor tries. On top
+  of --pair-fresh --pair-power 1: nearly redundant early (7% of picks move at 750M), not late (17% at 1400M, 24% at
+  the end; 1.2-1.7x for the bomb front, Kraid's door and frontier rooms; shuffled placebo 0.9-1.0x). A room-only
+  streak restarting on a new item entry was worse (it gives up on bomb holders with their crowded room). Suggested
+  race: power-1 pair freshness with and without --give-up 1000, plus --give-up-shuffled, forked late. Not raced yet.
+
+## Dec 17 23:30 — PF1 stopped at 1,255M (stalled at 11 of 46); its archive becomes a fork point
+
+- PF1 (pair freshness, hands-off, seed 7): 11 nodes by 924M, none after, through 1,255M. Stopped by hand; the declared
+  "nodes at 1.5B" score was NOT measured.
+- Open and untaken for 390-425M frames: Brinstar ice beam, varia, second missile pack, upper tank; Norfair bubble and
+  two row-15 packs, upper Norfair, lower Norfair; Lair tank, fourth pack, Kraid-room tank, Kraid.
+- SC1 (same + supplies carried, seed 13) at 444M: 5 nodes, no long beam or bombs yet (PF1 had long beam at 175M).
+  NR1 (no rule) at ~470M: 119 rooms, morph only.
+- New test, declared before the run (unit, ~/forkpf1, code a00b83f, snapshot pf1stall = PF1 at 1,255M, seed 97, 100M
+  frames, arms fresh1 vs fresh1 + --stronger-finds): (1) fork-made bomb-holder saves' median energy and share with
+  50+; (2) fork-made bomb-holder saves in Norfair; (3) new rooms. Anything else is exploratory.
+
+## Dec 17 23:50 — How close PF1 stood to each open node (scripts/near_frontier.py, all saves ever made, 1,255M)
+
+Cells are map cells; "near" = same area, within N cells. Energy = tanks x 100 + tens x 10 of bomb holders there.
+- Kraid's room (29,8): 2,884 saves inside it, all bomb holders, median energy 30. 19,063 within 1 cell (median 20).
+- Lair tank (22,10): 0 in the cell; 18,572 bomb-holder saves 1 cell away, median energy 10.
+- Lair fourth pack (25,10): 0 in the cell; 8,321 one cell away, median 10.
+- Brinstar upper tank (3,27) and second pack (3,24): nobody within 1 cell; 26,148 / 7,723 bomb holders 2 cells away,
+  healthy (median 80-90). Not a weakness problem.
+- Brinstar ice beam (9,19): 1 save within 1 cell (no bombs); 24,653 bomb holders within 2 cells, median energy 10.
+- Varia (2,15): no bomb holder within 2 cells (19,411 non-holders 1 cell away).
+- Norfair packs (15,17)/(15,19)/(15,20): no bomb holder within 2 cells (no bomb holder in Norfair at all).
+Caveat: cell distance ignores walls; "1 cell away" may be a long walk.
+
+## Dec 18 00:30 — Supplies rule from PF1's stalled archive: took the Lair tank (one seed each, exploratory strength)
+
+Unit, ~/forkpf1, a00b83f, snapshot pf1stall (PF1 at 1,255M, 11 nodes), 100M frames each. The race tool gave the arms
+different seeds (fresh1 97, supplies 1097).
+| arm | new bomb-holder saves | median energy | with 50+ | in Norfair | new rooms | gained |
+|---|---|---|---|---|---|---|
+| fresh1 (pair freshness only) | 98,440 | 20 | 17% | 0 | 0 | nothing |
+| + --stronger-finds (supplies carried) | 110,451 | 30 | 22% | 0 | 1: Lair (22,10) | second energy tank (the Lair tank) |
+- Declared scores: energy up a little (20 -> 30, 17% -> 22%), Norfair 0 v 0, rooms 1 v 0.
+- Not declared, so exploratory: the supplies arm took the Lair tank, a node PF1 stood one cell from for 390M frames.
+- One seed per arm; confirmation pair (seed 98, Lair tank now a declared score) started 00:32, log ~/forkpf1/race2.log.
+
+## Audit (Dec 18 00:54 MST; Lair tank fork, 3 v 3, clocks, give-up race, merge staleness)
+
+Top points and what I'm doing:
+1. The Lair tank result is one unpaired draw per arm (forkbench seeds arm k with seed + 1000k). Acting: meanings of
+   the seed-98 pair written below before it finishes; a real-vs-healed reach probe from bomb holders next to the tank
+   (scripts/reach_probe.py) is running on the unit.
+2. The 3 v 3 hands-off design (rule vs no rule) was dropped without a note; there is still no clean hands-off test
+   of pair freshness. Acting: noted in ACK as dropped; fork tests from frozen archives replace it.
+3. Clock times in FINDINGS/ACK/MARK were typed by hand and are often wrong by hours (some Dec 18 labels are Dec 17).
+   Acting: from now on headings and marks use `date`; past labels stay as written (git has the real times).
+4. The laptop give-up race likely can't separate its arms on rooms at one seed; read it against the offline estimate
+   in reports/give-up-fair.md, and expect a null on rooms.
+5. Challenge to "strength first": healthy bomb holders sat 2 cells from the Brinstar upper tank for 1.7B frames. The
+   reach probe also covers that tank and varia: if healed saves don't get there either, those need a route or
+   technique, not supplies.
+6. ~30 branches from Dec 4-15 are unmerged and stale (biggest: autochain-heads 52 commits, long-lived 18). To be
+   merged as default-off switches or deleted, with a line in ACK each. Not cheap; queued.
+
+Seed-98 pair, decided now: supplies takes the Lair tank and fresh1 doesn't -> 2 v 0, worth a third pair with shared
+seeds; both take it -> the tank story is dropped (it's reachable by plain search in 100M); neither -> the seed-97 tank
+was luck, story dropped unless the probe shows healing matters; only fresh1 -> dropped.
+
+## Reach probe (Dec 18 00:56 MST; scripts/reach_probe.py, PF1's saves, 200 random tries of 1,000 steps per start cell)
+
+Share of tries from bomb-holding saves near a target that stand on the target cell, real energy vs energy set to 99:
+- Lair tank (22,10), from the 5 neighbouring cells (median energy 10-28): 0 of 1,000 real, 1 of 1,000 healed.
+- Brinstar upper tank (3,27): PF1 has no bomb holder in rows 3-4 at all; from row 5 (median ~30): 0 v 0.
+- Varia (2,15): no bomb-holding saves within 2 cells to start from.
+Reading: random pressing from next door almost never reaches these cells, healed or not, so this probe gives no sign
+that weakness is what keeps them closed; it can't rule weakness out either (a 1,000-step random walk is a crude proxy
+for the explorer's chained tries). The upper tank and varia gaps are about getting there at all, not about energy.
+
+## Seed-98 confirmation pair (Dec 18 01:30 MST): the Lair tank story is dropped
+
+| arm (seed) | new bomb-holder saves | median energy | with 50+ | Norfair | gained |
+|---|---|---|---|---|---|
+| fresh1 (98) | 91,565 | 30 | 22% | 0 | nothing |
+| supplies (1098) | 113,871 | 30 | 24% | 0 | nothing |
+By the meanings declared before it finished: neither took the tank, so the seed-1097 tank was luck. Across both pairs
+the supplies rule moves energy a little at most (20 v 30, then 30 v 30) and puts no bomb holder in Norfair. Together
+with the reach probe (healing doesn't open the Lair tank, upper tank or varia to random pressing), "arrive stronger"
+is not what keeps PF1 stuck at 11 nodes.
+
+## Code review (Dec 18 01:30 MST; a214e66..6f195c7)
+
+Confirmed and fixed (branch review-dec18): the --give-up-shuffled placebo dealt streaks from dead room groups too
+(frozen streaks, so not the real arm's spread) -> now deals only among live groups; tests/test_prefetch.py had lost its
+"messages bigger than the pipe" assert -> restored, passes; tools/test all ran refcheck beside the tests where its
+5-minute cap could cut it -> runs after. The laptop give-up race's placebo arm runs the old code: its "placebo =
+fresh1" check is not trustworthy.
+Tried and reverted: rejecting ignored option combinations (--pair-power without --pair-fresh, value-only options with
+--value-off, negative C): 12 tests pass those combos on purpose; needs its own change.
+Not fixed: context width in five places and stale values under the context switches (both go if the losing context
+switches are deleted); supply verdicts start empty after a resume; still open from Dec 17: --record-budget pays per
+item set, a first record earns 0.

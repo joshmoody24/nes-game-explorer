@@ -30,7 +30,7 @@ def dry(a, *saves):
     return a.crowds.dry(list(saves)).tolist()
 
 
-def test_a_streak_grows_with_the_groups_tries_and_a_new_map_spot_found_from_it_ends_it():
+def test_a_streak_grows_with_the_groups_tries_and_a_place_new_under_every_item_set_found_from_it_ends_it():
     a = archive()
     a.chosen(0, 5)
     a.chosen(1, 3)
@@ -42,14 +42,25 @@ def test_a_streak_grows_with_the_groups_tries_and_a_new_map_spot_found_from_it_e
     assert dry(a, 0, 1, 3) == [2, 0, 2]
 
 
-def test_a_record_or_a_stronger_save_does_not_end_a_streak_and_a_new_item_set_starts_one():
+def test_a_record_or_a_stronger_save_or_an_old_place_reached_with_a_new_item_set_does_not_end_a_streak():
     a = archive()
     a.chosen(0, 7)
+    a.chosen(1, 3)
     assert a.offer(RECORD_A, b"", (0, 0), parent=0) == "new"
     assert a.offer(ROOM_A[0], b"", (0, 5), parent=0) == "better"
     assert dry(a, 0, 2, 3) == [7, 7, 7]
-    assert a.offer(ROOM_A[0], b"", (1, 0), parent=1) == "new"  # the first save there holding the item: a group of its own
-    assert dry(a, 0, 4, 1) == [7, 0, 0]
+    assert a.offer(ROOM_A[0], b"", (1, 0), parent=1) == "new"  # the first save there holding the item: a group of its own, not yet dry
+    assert dry(a, 0, 4, 1) == [7, 0, 3]
+
+
+def test_a_group_made_by_a_relist_goes_on_from_the_streak_its_saves_had():
+    a = archive()
+    a.chosen(0, 9)
+    groups = len(a.crowds.dry_at)
+    a.rehoard("4216&1,4216&2,4217", np.array([[1], [0]]))  # save 0 held the entry that joins the list all along
+    assert len(a.crowds.dry_at) == groups + 1 and dry(a, 0, 1) == [9, 0]
+    a.offer(ROOM_A[1], b"", (0, 1, 0), parent=0)
+    assert dry(a, 0, 2) == [0, 0]
 
 
 def test_the_chunks_share_counts_picks_from_a_group_1000_tries_dry_with_the_flags_off():
@@ -69,8 +80,9 @@ def test_the_chunks_share_counts_picks_from_a_group_1000_tries_dry_with_the_flag
 
 
 def test_a_streak_is_never_longer_than_the_tries_of_the_groups_least_tried_pair():
-    """Why the share is about 0 under --pair-fresh: a group 1,000+ tries dry is of pairs 1,000+ tries old, so its
-    weight is divided by as much or more."""
+    """Why the share is low under --pair-fresh: a group 1,000+ tries dry is of pairs 1,000+ tries old, so its weight is
+    divided by as much or more. Not across a relist: an entry that joins the list makes pairs with no tries, and
+    streaks go on."""
     a, rng = archive(), np.random.default_rng(0)
     for k in range(200):
         parent = int(rng.integers(len(a.places)))
@@ -90,10 +102,8 @@ def test_the_weight_falls_with_the_streak_only_under_give_up_and_the_placebo_dea
     a.chosen(0, 3000)
     plain, soft, placebo = (Choice(a, **options).weights(rows) for options in ({}, {"give_up": 1000.0}, {"give_up": 1000.0, "give_up_shuffled": True}))
     assert soft[0] == pytest.approx(plain[0] / 4) and (soft[1:] == plain[1:]).all()
-    assert sorted(placebo / plain) == pytest.approx(sorted(soft / plain)) and placebo[0] == plain[0]
-    again = Choice(a, give_up=1000.0, give_up_shuffled=True)
-    a.offer(("scroll", 50, 1, 800, 17), b"", (0, 0))
-    assert (again.weights(rows) == placebo).all()  # a new group leaves the deal as it was (it swapped with none of these, seed 0)
+    assert sorted(placebo / plain) == pytest.approx(sorted(soft / plain))
+    assert (Choice(a, give_up=1000.0, give_up_shuffled=True).weights(rows) == placebo).all()  # the same deal on every resume
 
 
 def test_dry_context_adds_the_streak_as_the_last_context_column_and_widens_what_a_model_reads():

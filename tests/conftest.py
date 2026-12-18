@@ -1,11 +1,15 @@
 import os
 import tempfile
 
+import pytest
+
 # Tests run go_explore in subprocesses: they write facts to a throwaway database, never the machine's real one.
 os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite")  # never a value left in the shell
+# One maths thread per process: tests run side by side (tools/test), and every library taking every core made each
+# test 2-5x slower there (and a quarter slower alone).
+os.environ.setdefault("OMP_NUM_THREADS", "1")
 
-# Three tests play real chunks in subprocesses (~5 of the suite's 6 minutes). `-m "not slow"` is the quick loop while
-# editing; the whole suite runs before a push.
+# These play real chunks in subprocesses, most of the suite's time: tools/test leaves them out, tools/test all runs them.
 SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk"}
 
 
@@ -13,8 +17,11 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "slow: plays real chunks in subprocesses")
 
 
+@pytest.hookimpl(tryfirst=True)  # before pytest-xdist reads the groups
 def pytest_collection_modifyitems(items):
-    import pytest
     for item in items:
-        if item.name in SLOW or "chain" in getattr(item, "fixturenames", ()):
+        chained = "chain" in getattr(item, "fixturenames", ())
+        if chained:  # one worker plays the chain for all its tests (tools/test: --dist loadgroup), not each its own
+            item.add_marker(pytest.mark.xdist_group("chain"))
+        if chained or item.name in SLOW:
             item.add_marker(pytest.mark.slow)

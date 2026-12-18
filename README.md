@@ -13,6 +13,7 @@ Metroid-specific pieces so the same method can run on other games.
   facts and kept saves, never by the search; `checks/kraid_race.py` grades Kraid fights from tries' `watch.jsonl`.
 - `metroid/`: everything Metroid: its profile (`__init__.py`), RAM (`memory.py`), grading measures (`grading.py`), and
   hard spots ("walls") from the winning route, each a start save and a success test (`bench.py`).
+- `tools/test`: the quick tests on parallel workers, for while editing; `tools/test all` adds the tests that play real chunks and `refcheck.py`, for before a push (`tools/dev <command>` runs anything in the flake's shell without `nix develop`'s wait).
 - `FINDINGS.md`: a dated log of every experiment and what it showed.
 - `viewer/`: a web page over the facts (`facts.py`): experiments and runs, newest first, and each run's tries replayed on its map. Start it with `viewer/serve.sh` on the unit, then `ssh -N -L 8765:localhost:8765 unit` and open http://localhost:8765.
 
