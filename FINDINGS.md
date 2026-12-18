@@ -8174,3 +8174,8 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   Beam 2,380M frames; 3 upper-Brinstar nodes, 3 Norfair packs and both Norfair gates (20 nodes behind them) 1,703M
   since bombs; Kraid and his room's tank 1,518M; the start-corridor ceiling tank 1,078M. From now on runs and race arms
   are scored by nodes done.
+- **Stage 2, counts + pair freshness (unit, seed 91, 120M frames; --value-off --pair-fresh):** ice holders 2.5% of
+  tries, 4 new rooms entered; bomb holders 60%, 2 new rooms. Against the same rule with the learned value on (11.4%,
+  43 rooms) and the control (0.6%, 0 rooms): the rule alone moves the new item a little; rule + value moves it ~10x
+  further. First evidence that the value adds to a count rule (it amplifies the freshness: saves the rule sends
+  somewhere new find things, and the value then rates their kin highly). One seed per arm.
