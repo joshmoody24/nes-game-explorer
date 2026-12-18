@@ -8328,3 +8328,15 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   the end; 1.2-1.7x for the bomb front, Kraid's door and frontier rooms; shuffled placebo 0.9-1.0x). A room-only
   streak restarting on a new item entry was worse (it gives up on bomb holders with their crowded room). Suggested
   race: power-1 pair freshness with and without --give-up 1000, plus --give-up-shuffled, forked late. Not raced yet.
+
+## Dec 17 23:30 — PF1 stopped at 1,255M (stalled at 11 of 46); its archive becomes a fork point
+
+- PF1 (pair freshness, hands-off, seed 7): 11 nodes by 924M, none after, through 1,255M. Stopped by hand; the declared
+  "nodes at 1.5B" score was NOT measured.
+- Open and untaken for 390-425M frames: Brinstar ice beam, varia, second missile pack, upper tank; Norfair bubble and
+  two row-15 packs, upper Norfair, lower Norfair; Lair tank, fourth pack, Kraid-room tank, Kraid.
+- SC1 (same + supplies carried, seed 13) at 444M: 5 nodes, no long beam or bombs yet (PF1 had long beam at 175M).
+  NR1 (no rule) at ~470M: 119 rooms, morph only.
+- New test, declared before the run (unit, ~/forkpf1, code a00b83f, snapshot pf1stall = PF1 at 1,255M, seed 97, 100M
+  frames, arms fresh1 vs fresh1 + --stronger-finds): (1) fork-made bomb-holder saves' median energy and share with
+  50+; (2) fork-made bomb-holder saves in Norfair; (3) new rooms. Anything else is exploratory.
