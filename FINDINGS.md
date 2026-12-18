@@ -8566,3 +8566,14 @@ explorer; with pair freshness 0 of 3. Every PF1-stall fork tonight ran with pair
 (fresh1 + --fresh-when-more + --stronger-finds) from pf1stall s99 took the Lair tank (not declared: exploratory) but
 left the corridor as it was (best (11,20)-(11,21) 0, no Norfair).
 Started: pf1stall fork with pair freshness off, seed 99 (paired with fresh1 s99).
+
+## Whole-archive results (Dec 18 05:54 MST)
+
+- Bare explorer from all of pf1stall's stored saves (toy_whole.py: 64 px places x items, 1/sqrt(picks) per place,
+  100-step tries, no value), at 100K tries (~40M frames): bomb holders in Norfair in 2 of 4 seeds keeping the
+  healthiest save per place (85, 87 Norfair places) and 2 of 4 keeping the first (70, 58). Full explorer forks from
+  the same archive at 100M frames: 0 of 9 (all options tried tonight).
+- Full explorer with pair freshness OFF from pf1stall (s99, paired): no Norfair, no rooms; 74K of its 90K new
+  bomb-holder saves are in Kraid's Lair. So at whole-archive scale the full explorer's tries sink into the Lair
+  whatever pair freshness does; the bare explorer spreads them and gets through.
+- Started: full explorer with --value-off from pf1stall (s99).
