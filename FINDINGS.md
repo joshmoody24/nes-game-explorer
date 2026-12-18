@@ -8713,3 +8713,11 @@ health doesn't matter for the bare explorer. Thinkpad now runs block-tries v2 se
 HP slot) 734. No single byte dominates; some look like scratch memory (0x0, 0x1E5 is in the stack page). Not yet
 checked whether any of these records ever led to a find; parked as a question (are a quarter of tries on records
 worth it?).
+
+## Block-tries v2 from pf1stall (Dec 18 09:58 MST; fc46bae)
+
+With value (s99) and without (s1099): no Norfair, no rooms, nothing gained; tries by area unchanged (Brinstar non-holders
+41/51%, Lair bomb holders 36/22%, Brinstar bomb holders 10/11%). Null. Picking rules (per save, per screen, per block,
+per room) don't separate the two explorers: the bare explorer's tries by area are probably much the same (its places
+by area are in similar proportion). Next: ablate the bare explorer toward the full one, one difference at a time,
+starting with 16 px places (running, 4 seeds); thinkpad runs block-tries v2 seed 98 for completeness.
