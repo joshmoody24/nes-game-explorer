@@ -133,6 +133,15 @@ LONG_DRY = 1000  # tries: reported only (the chunk's last line)
 FRESH_PAIR = 100  # tries, likewise
 
 
+def count_pick(picks, crowds, index):
+    """Counts the pick just made of save index in the chunk's reported shares, whatever the options. The streak and the
+    pair's tries have this pick in them already: over LONG_DRY, the group was at it before; at FRESH_PAIR, under it."""
+    picks["all"] += 1
+    picks["long dry"] += crowds.dry([index])[0] > LONG_DRY
+    picks["in debt"] += bool(crowds.owed([index]))
+    picks["fresh pair"] += crowds.least_pair_tries([index])[0] <= FRESH_PAIR
+
+
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
@@ -704,11 +713,8 @@ def explore_chunk(explorer, args, run_dir):
 
     def assign(worker_index):
         index = choice.pick(rng)
-        picks["all"] += 1
-        picks["long dry"] += archive.crowds.dry([index])[0] > LONG_DRY  # this pick counted: over it, the group was at it before
+        count_pick(picks, archive.crowds, index)
         picks_of_kit[archive.crowds.kit_of[index]] += 1
-        picks["in debt"] += bool(archive.crowds.owed([index]))
-        picks["fresh pair"] += archive.crowds.least_pair_tries([index])[0] <= FRESH_PAIR  # this pick counted: under it before
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],

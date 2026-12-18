@@ -1,5 +1,7 @@
 """--give-up, --give-up-shuffled and --dry-context: a room group's dry streak (choice.Crowds.dry), the choice weight
 that softly gives up on it, its placebo, and the streak as a value context column."""
+from collections import Counter
+
 import numpy as np
 import pytest
 
@@ -48,6 +50,36 @@ def test_a_record_or_a_stronger_save_does_not_end_a_streak_and_a_new_item_set_st
     assert dry(a, 0, 2, 3) == [7, 7, 7]
     assert a.offer(ROOM_A[0], b"", (1, 0), parent=1) == "new"  # the first save there holding the item: a group of its own
     assert dry(a, 0, 4, 1) == [7, 0, 0]
+
+
+def test_the_chunks_share_counts_picks_from_a_group_1000_tries_dry_with_the_flags_off():
+    a = archive()
+    a.chosen(0, 1500)
+    choice, rng, picks, of_stale = Choice(a), np.random.default_rng(0), Counter(), 0
+    for _ in range(300):
+        picked = choice.pick(rng)
+        go_explore.count_pick(picks, a.crowds, picked)
+        of_stale += picked == 0
+    assert picks["all"] == 300 and 0 < of_stale == picks["long dry"]  # the other group is 300 dry at most: not counted
+    a.chosen(1, go_explore.LONG_DRY - dry(a, 1)[0])
+    go_explore.count_pick(picks, a.crowds, 1)  # the pick that brought it to 1,000: it was under before
+    a.chosen(1)
+    go_explore.count_pick(picks, a.crowds, 1)
+    assert picks["long dry"] == of_stale + 1
+
+
+def test_a_streak_is_never_longer_than_the_tries_of_the_groups_least_tried_pair():
+    """Why the share is about 0 under --pair-fresh: a group 1,000+ tries dry is of pairs 1,000+ tries old, so its
+    weight is divided by as much or more."""
+    a, rng = archive(), np.random.default_rng(0)
+    for k in range(200):
+        parent = int(rng.integers(len(a.places)))
+        a.chosen(parent, int(rng.integers(1, 50)))
+        a.offer(("scroll", int(rng.integers(1, 6)), 1, k, 17), b"", (int(rng.integers(2)), 0), parent=parent)
+    rows = np.arange(len(a.places))
+    for row in rows[::3]:
+        a.chosen(row, 7)
+    assert (a.crowds.dry(rows) <= a.crowds.least_pair_tries(rows)).all() and a.crowds.dry(rows).max() > 7
 
 
 def test_the_weight_falls_with_the_streak_only_under_give_up_and_the_placebo_deals_the_same_weights_to_other_groups():
