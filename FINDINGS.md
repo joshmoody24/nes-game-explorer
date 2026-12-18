@@ -8727,3 +8727,11 @@ starting with 16 px places (running, 4 seeds); thinkpad runs block-tries v2 seed
 ~47K start places (10x the 64 px version); Norfair with bombs already 1 of 4 at 50K tries (running to 200K). Fine
 places don't stop the bare explorer, so the grain isn't the difference either. Corridor tries in the full explorer's
 block-tries forks stay at a few hundred per cell, nearly all from bomb holders under 50 energy.
+
+## Uncapped saves, and a region cut (Dec 18 11:13 MST)
+
+- --keep-saves 2000000 (trim never prunes) from pf1stall, s99 (thinkpad): 1 new room, no Norfair. The cap isn't it.
+  (Thinkpad now plays a 100M fork in 16 min after the main-process speed work.)
+- Started (laptop): forks from a copy of pf1stall with every live save outside Brinstar rows 5-11, cols 12-30 retired
+  (81K of 263K kept; hoard list, value and records as they were), value options, seeds 99-100. If these cross, the
+  whole archive's size/spread is the problem; if not, something the run carries (value, hoard list, records) is.
