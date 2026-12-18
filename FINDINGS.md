@@ -8811,3 +8811,28 @@ when the kernel kills a worker and the main exits 1 (fix: read the scope's memor
 Main's speed merge and the supply-probe pool traced equivalent; the pool briefly doubles processes during a relearn.
 Still open from 01:30: --record-budget's first record earns 0; supply verdicts start empty after a resume.
 Housekeeping: 16 old explorer-review worktrees removed.
+
+## Where and why energy is lost (Dec 18 14:23 MST; energy_loss.py on PF1's stored saves, damage_cause.py probes, screenshots in reports/lava/)
+
+- Where (offline, 39 s, 646K bomb-holder parent->child steps): no single hotspot; losses spread over the Lair (20-38% of
+  steps in its worst cells lose energy) and Brinstar's long row-7 corridor (~25% of steps); a losing step costs 13-21.
+- Why (probes from bomb holders, the game's own flags 4 SamusInLava / /bin/bash30A SamusHit, 1,040 tries of 300 steps):
+  Brinstar row 7 / row 11 cells: lava 75% of energy lost (9,440 small ticks), enemies 25%; Lair hotspot cells: lava/acid
+  47%, enemies 53% (types 0x09 and 0x07 most). Positive control: screenshots at the flagged moments show Samus in the
+  orange lava floor under the pillars of Brinstar's corridor (7,25).
+- Reading: random pressing keeps dropping off the pillars into lava floors; a human hops pillar to pillar and never
+  touches it. Health at arrival is lost mostly to lava, not to fights. A healthy lineage is one whose tries never fell
+  in: the explorer has to prefer and extend exactly those (what best-per-place does; running now).
+
+## Varia path, staged (Dec 18 14:30 MST; toy_varia*.py, lineage_path.py, kit_yield.py)
+
+Varia is in Brinstar (2,15), up the column-13 shaft, then row 3 east past a wall near (3,16).
+- Bombs: PF1 830M, CN1 779M.
+- Shaft climb (stage 3), bare explorer from bomb holders at the foot (7,13), 10K tries: past (6,13) in 1 of 3 at real
+  energy (43), 0 of 3 at 99 — health doesn't help the climb. The one lineage that ever climbed (no bombs, 190 energy)
+  took 112M -> 184M frames for the shaft, one cell per 20-35M, and reached (3,16) at 414M with 20 energy.
+- The wall (stage 4), from the run's saves at (3,16), 10K tries: given bombs, past it to (3,17)-(3,19) in 2 of 3;
+  without bombs 0 of 3 (all stop at (3,16)). A bomb wall, as the graph says. Varia itself not reached yet (20K running).
+- Attention in PF1 after bombs: 75% of tries from bomb holders (pair freshness on); bombless tries found something 15%
+  v 14% (minor finds included) — attention to bomb holders wasn't PF1's main problem. (Forks split ~50/50.)
+- Best-per-place E (9026b04, unit s101/s102): 3 / 0 new rooms, nothing gained, no Norfair. Thinkpad seeds running.
