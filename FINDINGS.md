@@ -8608,3 +8608,24 @@ Real energy: Kraid's HP to 72-79 of 96 and stuck (2 seeds); refilled to 99: to 5
 explorer's coarse places (HP / 8) push the fight poorly; the full explorer's records did better on the bench (Dec 16:
 killed Kraid in 4.2M frames from a 99-energy, no-missile save, 1 of 2 seeds; Dec 7: from the 299-energy honest save 1
 of 3). Reading: Kraid needs a healthy arrival plus the full explorer's per-byte records. Stopped.
+
+## Audit (Dec 18 06:49 MST; covers the night from ~01:00)
+
+1. CG1/CG2 use --place-grain 4, which lost twice before (Dec 15: 15 v 42 rooms; Dec 16: 18 v 85) — I didn't check
+   FINDINGS/ACK before launching (again). Acting: kept for now because at ~320M CG1 = CN1 (5 nodes each, same as PF1
+   then); stopped if CG1 falls behind CN1 at 0.5B. From now on each MARK line names prior results for its setting.
+2. CG1 v CN1 "same seed" pairs nothing once places differ; likewise healed v plain forks. Count seeds, not seed
+   matches. Fair score: nodes at fixed frames (0.25/0.5/1.0B) against every earlier grain-1 power-on run (PF1, PF2,
+   S2, S3, CN1); win rule declared now: CG wins if both CG1 and CG2 beat the best grain-1 run at 0.5B.
+3. Bare v full explorer differ in six ways; both toy arms started from the healthiest-per-place archive, so the toy
+   can't separate "coarse places" from "healthy starts". Not supported: "too small a share at 263K saves" (bucket share
+   null) and "Kraid needs healthy arrival + records" (different starts). Supported: the full explorer crosses from one
+   healthy save with pair freshness off (3/3 v 0/3).
+4. "Weakness for 11 of 13 nodes" overreaches: healing opened Lair rooms (3/3), the Lair tank (2/3), Norfair (1/3), none
+   of the column-13 trio, no Kraid kill. Shown for ~3-6 nodes. Nobody has looked at the shaft foot (6,13)/(7,13).
+5. Best next test: healed pf1stall with pair freshness OFF (every healed fork had it on). Acting: running it on the
+   laptop. Also: the full explorer from a cut-down archive; toy_whole with random starts; screenshots of the bare
+   explorer's Norfair saves.
+6. Cheap guards: capped should say it stopped a job at its cap; scoring scripts (progress.py) should be in git.
+7. ~35 stale branches; fresh-when-more (null) unmerged. Acting: fresh-when-more goes into ACK as null; the stale list
+   is still owed a pass.
