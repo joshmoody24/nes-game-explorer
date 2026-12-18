@@ -8883,3 +8883,17 @@ so the real test is power-on. Started (code dc71df0 = main + DIAGNOSTIC switch D
 diag-gear-items, never merged): unit GA1 (seed 41, current item sets) and GB1 (seed 42, history bytes 4231-4252 dropped
 from item sets); thinkpad GB2 (seed 43, dropped). No pair freshness, value options. Declared: nodes at 0.5/1.0B frames;
 frames to bombs; first bomb holder in Norfair; Varia. Prior: CN1 (current) 10 nodes at 1.31B.
+
+## Shaft diagnosis and the gear judge (Dec 18 16:41 MST)
+
+- Varia's column-13 shaft: a stack of small floating platforms ~5 tiles apart with crawling enemies (screenshot
+  reports/shaft/). Probes from bomb holders there: 94% of damage from enemies (types 0x00, 0x06), 3% lava; tries mostly
+  fall back to rows 8-11. Climb race (bare explorer, shaft foot -> row 3, 64 px v 16 px blocks, 4 seeds each, thinkpad)
+  running.
+- Gear judge built (branch gear-judge 6cf103f, --gear-items, off by default, not merged): at each relearn, each item
+  entry held by 15+ live saves is cleared in copies of 30 holders' saves; 4 same-seed probe tries each; if tries from
+  2+ saves end differently, it's gear, else it's left out of item sets (still hoarded). Reuses supplies.Verdicts and its
+  pool. ~12 CPU-s per bit. On 30 real Metroid saves: bombs changed play in 5, long beam 4, morph 8, tank counter 3; each
+  of 40 history bits 0. Full suite 232 passed, refA unchanged.
+- Thinkpad GB2 (hand gear-only) replaced by GC1 (seed 44, --gear-items, 6cf103f) so tonight compares GA1 (current) v
+  GB1 (hand gear-only) v GC1 (judged gear-only).
