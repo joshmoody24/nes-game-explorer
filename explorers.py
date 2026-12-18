@@ -9,6 +9,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 import atexit
 import dataclasses
 from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 import cProfile
 import os
 import queue
@@ -679,6 +680,11 @@ class Explorers:
         # Per worker: the snapshot it holds, and the one it will hold after each task it was sent. A snapshot goes once
         # every worker holds a newer one: a worker still starting up may not have opened the one before.
         self._holding, self._after_task = [0] * count, [deque() for _ in range(count)]
+
+    def spare(self):
+        """A process pool as big as this one, for emulation the main process waits on while the workers sit idle. Its
+        processes start at its first task."""
+        return ProcessPoolExecutor(self.count, mp_context=get_context("spawn"))
 
     def relearned(self, hoard_list):
         """Workers hoard hoard_list from their next task on, with a snapshot of the main process's rebuilt log."""

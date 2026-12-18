@@ -14,6 +14,7 @@ import json
 import os
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import numpy as np
@@ -212,6 +213,9 @@ class Tries:
 
     def relearned(self, hoard_list):
         self.hoard_list = hoard_list
+
+    def spare(self):
+        return ThreadPoolExecutor(1)
 
     def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))

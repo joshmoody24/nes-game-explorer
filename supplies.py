@@ -5,6 +5,7 @@ a button spends it directly (missiles: fire, and it drops; no press, no drop), o
 list it only splits saves that should beat each other. Tested on R4's saves before building (FINDINGS, Dec 15).
 """
 
+import functools
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -59,22 +60,17 @@ def spend_sites(emulator, archive, byte, rng, wanted=SITES):
     return sites
 
 
-def spent_by_a_button(emulator, sites, byte):
+def spent_by_a_button(sites, byte, map_):
     """True when one button spends the byte at once and nothing else does; None when too few sites to tell. Enough
-    sites but few where presses differ is a no: whatever is pressed, it's spent alike (a clock, an enemy's timer)."""
+    sites but few where presses differ is a no: whatever is pressed, it's spent alike (a clock, an enemy's timer). map_
+    runs the presses, as in paired_reaches."""
     if len(sites) < MIN_SITES:
         return None
     actions = ACTIONS[:pickable(ACTIONS)]
     bits = sorted({bit for action in actions for bit in range(16) if action >> bit & 1})
     pressed, unpressed = np.zeros((16, 2)), np.zeros((16, 2))  # [spends, presses]
     reacting = 0
-    for state in sites:
-        spends = []
-        for action in actions:
-            emulator.load(state)
-            before = int(emulator.memory()[byte])
-            emulator.run(action, FRAMES_PER_STEP * PRESS_STEPS)
-            spends.append(int(emulator.memory()[byte]) < before)
+    for spends in map_(functools.partial(spent_by_each_action, byte), sites):
         if any(spends) and not all(spends):
             reacting += 1
             for action, spent in zip(actions, spends):
@@ -89,22 +85,52 @@ def spent_by_a_button(emulator, sites, byte):
                             alternative="greater")[1] < SURE for b in np.flatnonzero(clear))
 
 
-def needed(emulator, settings, sites, byte):
+def spent_by_each_action(byte, state):
+    """Per pickable action, whether pressing it from state spends byte, on this process's emulator (workers.emulator)."""
+    import workers
+    emulator = workers.emulator()
+    spends = []
+    for action in ACTIONS[:pickable(ACTIONS)]:
+        emulator.load(state)
+        before = int(emulator.memory()[byte])
+        emulator.run(action, FRAMES_PER_STEP * PRESS_STEPS)
+        spends.append(int(emulator.memory()[byte]) < before)
+    return spends
+
+
+def needed(emulator, settings, sites, byte, map_):
     """True when tries from the saves reach more screens, or die less, than the same tries with the byte at 0."""
-    import explorers
-    from shared_places import Known
-    better = worse = 0
-    for state in sites:
-        offset = emulator.state_offsets([byte])[0]
-        zeroed = bytearray(state)
-        zeroed[offset] = 0
-        for seed in range(PAIRS):
-            held, without = (score(alone(explorers, lambda: explorers.explore(
-                emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0, explorers.place_of_state(emulator, s, settings),
-                emulator.scroll(s)))) for s in (state, bytes(zeroed)))
-            better += held > without
-            worse += held < without
+    reaches = paired_reaches(emulator, settings, sites, byte, map_)
+    better = sum(held > without for held, without in reaches)
+    worse = sum(held < without for held, without in reaches)
     return better > worse and binomtest(better, better + worse).pvalue < SURE
+
+
+def paired_reaches(emulator, settings, sites, byte, map_):
+    """PAIRS (reach held, reach with the byte at 0) per site. map_ runs them: a process pool's map spreads them over its
+    processes, with the same result."""
+    offset = emulator.state_offsets([byte])[0]
+    pairs = [(state, zeroed(state, offset), seed) for state in sites for seed in range(PAIRS)]
+    return list(map_(functools.partial(paired_reach, settings), pairs))
+
+
+def zeroed(state, offset):
+    changed = bytearray(state)
+    changed[offset] = 0
+    return bytes(changed)
+
+
+def paired_reach(settings, pair):
+    """The reach of a try from a save and of the same try (same seed) from it with the byte at 0, on this process's
+    emulator (workers.emulator)."""
+    import explorers
+    import workers
+    from shared_places import Known
+    emulator = workers.emulator()
+    state, without, seed = pair
+    return tuple(score(alone(explorers, lambda: explorers.explore(
+        emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0, explorers.place_of_state(emulator, s, settings),
+        emulator.scroll(s)))) for s in (state, without))
 
 
 def alone(explorers, try_):
@@ -135,12 +161,13 @@ class Verdicts:
     doubted: set = field(default_factory=set)  # supplies judged junk once since they were last a supply
     unsure: dict = field(default_factory=dict)  # bytes too few sites could judge, by saves made then: kept, judged again later
 
-    def judge(self, emulator, settings, archive, candidates, rng):
+    def judge(self, emulator, settings, archive, candidates, rng, map_):
         """The candidates (bytes) judged junk now; and lines saying what was judged. Junk takes a decided no: enough
         spend sites in both button samples and few where presses differ (spent_by_a_button), and zeroing it costing
         nothing; "can't tell" (too few sites) keeps a byte. A supply
         leaves only after two junk verdicts in a row (S3, Dec 16: too few sites per half read as no, and missiles left
-        the list at 250M frames). Judged again when the saves ever made double: --keep-saves caps live saves."""
+        the list at 250M frames). Judged again when the saves ever made double: --keep-saves caps live saves. map_
+        runs the probe tries (needed)."""
         made = len(archive.places)
         said = []
         for byte in sorted(set(candidates)):
@@ -148,8 +175,8 @@ class Verdicts:
             if judged is not None and made < 2 * judged:
                 continue
             sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])]
-            if all(halves) or needed(emulator, settings, sites, byte):
+            halves = [spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2])]
+            if all(halves) or needed(emulator, settings, sites, byte, map_):
                 self.supplies[byte] = made
                 self.doubted.discard(byte)
                 self.junk.pop(byte, None)
