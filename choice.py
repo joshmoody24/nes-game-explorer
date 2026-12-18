@@ -158,7 +158,7 @@ class Choice:
         return 1 / counts[block.ravel()]
 
     def best_shares(self, rows):
-        """Each live save's share of its place: all of it to the save(s) there worth most (lasting_worth), none to the
+        """Each live save's share of its place: all of it to the save(s) there ranked best (lasting_worth), none to the
         rest, as a player keeps the one best save of a spot rather than every save no other beats on every byte. The
         keep rule still keeps them (Dec 18: pf1stall held 48% of its saves at places holding 5+, the best and worst a
         median 50 energy apart, and 72% of tries from such places started from a weaker one)."""
@@ -166,10 +166,11 @@ class Choice:
         while len(self.place_of_row) < len(archive.places):  # saves are only added
             self.place_of_row.append(self.place_numbers.setdefault(archive.places[len(self.place_of_row)], len(self.place_numbers)))
         places = np.asarray(self.place_of_row, np.int64)[rows]
-        worth = lasting_worth(archive, rows)
-        best_of_place = np.full(len(self.place_numbers), -np.inf)
-        np.maximum.at(best_of_place, places, worth)
-        top = worth >= best_of_place[places]
+        _, rank = np.unique(lasting_worth(archive, rows).T, axis=0, return_inverse=True)  # rows sort by the first tier first
+        rank = rank.ravel()
+        best_of_place = np.full(len(self.place_numbers), -1)
+        np.maximum.at(best_of_place, places, rank)
+        top = rank == best_of_place[places]
         return top / np.bincount(places, top, minlength=len(self.place_numbers))[places]
 
     def place_shares(self, rows):
@@ -279,19 +280,22 @@ def context(archive, rows):
 
 
 def lasting_worth(archive, rows):
-    """What each save holds, each hoarded byte weighed by how long a gain of it lasts in the run: (rises + falls + 1) /
-    (falls + 1) from the tally of kept saves' changes, so an item that never goes down outweighs a counter that rarely
-    does, which outweighs a supply spent all the time (Josh, Dec 18: items first, then supplies; the longer an upgrade
-    lasts, the more it is worth). An item bit counts 1 when held; any other entry its amount over its scale
-    (supplies.scale), at most 1. Before a tally, all saves are worth the same."""
+    """A sort key per save, best last: what it holds, in tiers by how often the hoarded byte falls in the run's tally
+    of kept saves' changes (falls / changes), the never-falling first (items, tanks, capacity), then the next fewest
+    falls (beams that replace each other), ..., supplies spent all the time last; within a tier, held amounts summed (an
+    item bit counts 1; anything else its amount over its scale, supplies.scale, at most 1). Compared tier by tier, so
+    more of a longer-lasting upgrade always outranks any amount of a shorter-lasting one (Josh, Dec 18: items first,
+    then supplies; the longer an upgrade lasts, the more it is worth). Before a tally every save ties: one tier of 0s."""
     tally = archive.tally
     entries = hoard.entries(archive.hoard_list)
     if tally is None or not entries:
-        return np.zeros(len(rows))
-    up, down = tally["up"], tally["down"]
-    lasts = [(k, e, (up[hoard.byte(e)] + down[hoard.byte(e)] + 1) / (down[hoard.byte(e)] + 1)) for k, e in enumerate(entries)]
-    return np.array([sum(w * (1.0 if "&" in e and archive.holdings[i][k] else 0.0 if "&" in e else
-                              min(archive.holdings[i][k] / scale(archive.held[e]), 1.0)) for k, e, w in lasts) for i in rows])
+        return np.zeros((1, len(rows)))
+    falls = np.array([tally["down"][hoard.byte(e)] / max(tally["up"][hoard.byte(e)] + tally["down"][hoard.byte(e)], 1) for e in entries])
+    amounts = np.asarray([archive.holdings[i] for i in rows], float).reshape(len(rows), len(entries))
+    items = np.array(["&" in e for e in entries])
+    scales = np.array([1.0 if "&" in e else scale(archive.held[e]) for e in entries])
+    held = np.where(items, amounts > 0, np.minimum(amounts / scales, 1.0))
+    return np.array([held[:, falls == f].sum(axis=1) for f in np.unique(falls)])
 
 
 def block_of(place):

@@ -47,3 +47,13 @@ def test_with_the_same_items_the_healthier_save_takes_the_place():
     rows = np.flatnonzero(a.active.view())
     shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
     assert len(rows) == 2 and sum(shares.values()) == 1
+
+
+def test_a_never_falling_counter_outranks_a_supply_and_toggling_items_rank_between():
+    a = archive("263,4215,4216&64,4216&128", {263: 100, 4216: 3})  # energy; tanks never fall; two beam bits that swap
+    a.offer(PLACE, b"", (99, 0, 1, 0))  # healthy, one beam
+    a.offer(PLACE, b"", (10, 1, 0, 0))  # weak, but a tank
+    rows = np.flatnonzero(a.active.view())
+    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
+    tank = next(r for r in rows if a.holdings[r][1])
+    assert len(rows) == 2 and shares[tank] == 1 and sum(shares.values()) == 1
