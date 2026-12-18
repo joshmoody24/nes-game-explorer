@@ -8705,3 +8705,11 @@ with and without value. Also: --screen-share had the same per-record-save flaw (
 
 Norfair with bombs: random starts 4 of 4 (103-151 places), healthiest starts 4 of 4 (119-156). The start archive's
 health doesn't matter for the bare explorer. Thinkpad now runs block-tries v2 seed 98 from pf1stall.
+
+## Which records draw tries (Dec 18 09:55 MST; fresh1 s99 from pf1stall)
+
+45,332 of 199,551 tries (23%) start from record saves, spread thin over many measures: top bytes 0x3FD 2,932,
+0x3ED 1,807, 0x4C1 1,386, 0x4C0 1,255, 0x3FE 1,255, 0x0 1,139, 0x1E5 784, 0x3DD 776, 0x7A2 754, 0x42B (an enemy's
+HP slot) 734. No single byte dominates; some look like scratch memory (0x0, 0x1E5 is in the stack page). Not yet
+checked whether any of these records ever led to a find; parked as a question (are a quarter of tries on records
+worth it?).
