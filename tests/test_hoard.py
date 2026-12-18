@@ -57,3 +57,35 @@ def test_supplies_are_stored_one_byte_each_and_old_rows_still_read():
     assert hoard.stored_holdings(old, "4217,263:5,4218") == (5.0, 2.0, 0.0)
     assert hoard.holdings_by_byte("4217,263:5,4218", blob) == hoard.holdings_by_byte("4217,263:5,4218", old) == {"4217": 5.0, "263": 2.0, "4218": 0.0}
     assert hoard.holdings_blob((0.5,), "4217") == np.array([0.5], "<f8").tobytes()  # not whole: float64 as before
+
+
+def test_count_tallies_what_reading_every_byte_for_every_rule_would():
+    """hoard.count reads only the bytes that changed from parent to child; the tally is the one the rules give read
+    over every byte."""
+    import game
+    small = game.current().small
+    rng = np.random.default_rng(0)
+    origin = rng.integers(0, 256, 64).astype(np.uint8)
+    tally, plain = hoard.new_tally(origin), hoard.new_tally(origin)
+    plain["refilled"] = {}
+    for _ in range(300):
+        parent = rng.integers(0, 256, 64).astype(np.uint8)
+        child = np.where(rng.random(64) < 0.2, np.clip(parent + rng.integers(-3, 4, 64) * rng.choice([1, 40], 64), 0, 255), parent).astype(np.uint8)
+        room = ("room", int(rng.integers(3)), 0)
+        hoard.count(tally, parent, child, room)
+        wide = child.astype(np.int16) - parent
+        plain["up"] += child > parent
+        plain["down"] += child < parent
+        plain["small"] += (child != parent) & (np.abs(wide) <= small)
+        plain["cleared"] += (child > parent) & ((child & parent) != parent)
+        plain["steps"] += 1
+        plain["refilled"][room] = plain["refilled"].get(room, False) | ((child > parent) & (wide <= small))
+        plain["away"][room] = plain["away"].get(room, False) | (child != origin)
+    hoard.count(tally, None, origin, ("room", 9, 0))  # a save with no parent known only says where it is
+    plain["away"]["room", 9, 0] = origin != origin
+    assert tally.keys() == plain.keys()
+    for name in ("up", "down", "small", "cleared"):
+        assert tally[name].tolist() == plain[name].tolist() and tally[name].any()
+    assert tally["steps"] == plain["steps"]
+    for name in ("refilled", "away"):
+        assert {room: seen.tolist() for room, seen in tally[name].items()} == {room: seen.tolist() for room, seen in plain[name].items()}

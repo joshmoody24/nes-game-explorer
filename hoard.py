@@ -116,17 +116,21 @@ def count(tally, parent, child, room):
     """One kept save: child's memory, its parent's (None if unknown), and its room."""
     child = np.asarray(child)
     if parent is not None:
-        parent = np.asarray(parent)
-        tally["up"] += child > parent
-        tally["down"] += child < parent
-        tally["small"] += (child != parent) & (np.abs(child.astype(np.int16) - parent) <= game.current().small)
+        # Only the bytes that changed count below, and few of memory's 10K do from a save to the next: each rule
+        # reads those alone (every byte for every rule was 3.5% of a late run's main process).
+        changed = np.flatnonzero(child != np.asarray(parent))
+        now, was = child[changed], np.asarray(parent)[changed]
+        up = now > was
+        small = np.abs(now.astype(np.int16) - was) <= game.current().small
         tally.setdefault("cleared", np.zeros(len(child), np.int64))  # tallies made before Dec 11 lack it
-        tally["cleared"] += (child > parent) & ((child & parent) != parent)
+        for name, counted in (("up", up), ("down", ~up), ("small", small), ("cleared", up & ((now & was) != was))):
+            tally[name][changed[counted]] += 1
         tally["steps"] += 1
-        topped_up = (child > parent) & (child.astype(np.int16) - parent <= game.current().small)
         tally.setdefault("refilled", {})  # tallies made before Dec 15 lack it
         refilled = tally["refilled"].get(room)
-        tally["refilled"][room] = topped_up if refilled is None else refilled | topped_up
+        topped_up = np.zeros(len(child), bool) if refilled is None else refilled.copy()
+        topped_up[changed[up & small]] = True
+        tally["refilled"][room] = topped_up
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
