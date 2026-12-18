@@ -62,10 +62,10 @@ class Choice:
         self.chosen_context = context(self.archive, [index])[0]
         self.archive.chosen(index)
         if self.value is not None:
-            # The context is the group's: one pick changes it for every save in the group (code review Dec 16).
+            # The context is the group's: one pick changes it for every save in the group (code review Dec 16). Its
+            # live saves: no value is ever asked of a retired one again.
             crowds = self.archive.crowds
-            group = np.flatnonzero(crowds.group_of.view() == crowds.group_of[index])
-            self.value.stale(np.asarray(self.archive.rows.view())[group])
+            self.value.stale(self.archive.rows.view()[crowds.live_at[crowds.group_of[index]]])
         return index
 
     def weights(self, rows):
@@ -369,7 +369,8 @@ class Crowds(Watcher):
         self.group_of = Column()  # each save's group number
         self.first_of_place = {}  # place -> the first save there
         self.first_at = Column()  # each save's place's first save (context's place age)
-        self.saves_at = Column()  # group number -> its live saves
+        self.saves_at = Column()  # group number -> how many live saves it has
+        self.live_at = {}  # group number -> its live saves (pick: scanning every save ever made for them took 4 ms a pick at 4M)
         self.tried_at = Column()  # group number -> tries started from its saves, ever
         self.found_at = Column()  # group number -> those that found something
         self.room_group_numbers = {}  # (room, item set) -> a small number
@@ -398,6 +399,7 @@ class Crowds(Watcher):
             for counts in (self.saves_at, self.tried_at, self.found_at):
                 counts.append(0)
         self.saves_at[number] += 1
+        self.live_at.setdefault(number, []).append(save.index)
         self.room_group_of.append(self.room_group(save.place, save.items))
         self.room_group_saves[self.room_group_of[save.index]] += 1
         self.stands(self.room_group_of[save.index], save.parent)
@@ -410,6 +412,9 @@ class Crowds(Watcher):
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
+        self.live_at[self.group_of[i]].remove(i)
+        if not self.live_at[self.group_of[i]]:
+            del self.live_at[self.group_of[i]]
         self.kit_saves[self.kit_of[i]] -= 1
         self.room_group_saves[self.room_group_of[i]] -= 1
 

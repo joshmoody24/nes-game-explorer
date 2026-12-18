@@ -80,9 +80,18 @@ def unfoldable(*_, **__):
     raise Unfolded
 
 
+def assert_kept_equals_scanned(archive):
+    """What a watcher keeps to save a scan of every save is what the scan gives."""
+    crowds, scanned = archive.crowds, {}
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        scanned.setdefault(crowds.group_of[i], []).append(i)
+    assert crowds.live_at == scanned
+
+
 def assert_replayed(live, connection):
     replayed_archive = replayed(connection, 1)
     assert_same_archive(live, replayed_archive)
+    assert_kept_equals_scanned(live)
     assert go_explore.fingerprint(replayed_archive) == go_explore.fingerprint(live)
 
 
