@@ -48,8 +48,8 @@ def test_an_acquisition_counts_only_under_the_flag_and_its_place_as_nothing_else
     assert a.offer(NEW, b"", (0, 1, 0)) == "new" and a.offer(FURTHER, b"", (0, 1, 0)) == "new"
     assert finds(a, [NEW, FURTHER], [1, 2]) == 2
     assert finds(a, [NEW, FURTHER], [1, 2], acquisitions=True) == ACQUISITION_FINDS + 1
-    assert a.offer(KNOWN, b"", (1, 0, 0)) == "new"  # the known place is new again with a tank, and not also left stronger
-    assert finds(a, [KNOWN], [3], acquisitions=True, stronger=True) == ACQUISITION_FINDS
+    assert a.offer(KNOWN, b"", (1, 0, 0)) == "new"  # the known place is new again with a tank
+    assert finds(a, [KNOWN], [3], acquisitions=True) == ACQUISITION_FINDS
     assert a.offer(ELSEWHERE, b"", (1, 0, 0)) == "new"  # a tank some save held already
     assert finds(a, [ELSEWHERE], [4], acquisitions=True) == 1
 
@@ -67,17 +67,15 @@ def test_under_find_weights_an_acquisition_far_outweighs_a_spot_once_tries_far_o
     assert credited(a, -1, [NEW], [1], weighted=True)[0] > 0 and a.find_rates.found["acquisition"] == 1
 
 
-def test_it_adds_to_the_rarity_scorecard_and_stronger_finds():
+def test_it_adds_to_the_rarity_scorecard():
     a = archive()
-    a.supply_verdicts.supplies[4217] = 0
     record = ("record", ROOMS[9], 1000, 1)
     for place, held in ((NEW, (0, 1, 0)), (FURTHER, (0, 1, 0)), (KNOWN, (0, 0, 2)), (record, (0, 0, 0))):
         a.offer(place, b"", held)
     a.records.record_rooms |= set(ROOMS)
-    options = dict(rarity=True, stronger=True)
-    without = finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], **options)
-    assert without == pytest.approx(2 + 1 + np.log(len(ROOMS)))  # the known place got a full load of the supply
-    assert finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], acquisitions=True, **options) == pytest.approx(without - 1 + ACQUISITION_FINDS)
+    without = finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], rarity=True)
+    assert without == pytest.approx(2 + np.log(len(ROOMS)))
+    assert finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], acquisitions=True, rarity=True) == pytest.approx(without - 1 + ACQUISITION_FINDS)
 
 
 def fitted(monkeypatch, flag):
@@ -102,4 +100,4 @@ def test_the_value_ranks_a_save_whose_tries_acquire_higher_under_the_flag_and_th
 def test_acquisition_finds_goes_with_its_siblings():
     args = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not args().acquisition_finds
-    assert args("--acquisition-finds", "--stronger-finds", "--rarity-scorecard", "--find-weights").acquisition_finds
+    assert args("--acquisition-finds", "--rarity-scorecard", "--find-weights").acquisition_finds

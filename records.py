@@ -37,8 +37,6 @@ class Records(Watcher):
         self.records_per_measure = Column()  # per measure: record values it has reached
         self.record_rows = Counter()  # record place -> rows ever kept there
         self.records_of_measure = {}  # measure -> (save, value) of its records the run keeps, oldest first
-        self.extent = {}  # measure -> (lowest, highest) record value reached
-        self.gain_of = {}  # record place -> how much of its measure's range it newly covered, when first kept
         self.record_rooms = set()  # rooms with a measure
         self.rooms_of_byte = Counter()  # byte -> rooms where it is a measure
 
@@ -57,10 +55,6 @@ class Records(Watcher):
             self.rooms_of_byte[byte] += 1
         if self.record_rows[place] == 0:
             self.records_per_measure[number] += 1
-            v = value(place)
-            low, high = self.extent.get(measure(place), (v, v))
-            self.gain_of[place] = (max(high, v) - min(low, v)) - (high - low)
-            self.extent[measure(place)] = (min(low, v), max(high, v))
         self.record_rows[place] += 1
         return number
 
@@ -96,11 +90,6 @@ class Records(Watcher):
         boss's health going down: clearly_moving). Other records don't count: junk records come every few steps
         everywhere."""
         return sum(self.counted(places))
-
-    def budget(self, places):
-        """What records among places just found earn under --record-budget: the share of a byte's range (256) they newly
-        covered in their measure, so each measure is worth at most one map place."""
-        return sum(self.gain_of.get(p, 0) for p in places if is_record(p)) / 256
 
     def rarity(self, places):
         """What records among places just found earn under --rarity-scorecard: each the log of how many of the rooms with

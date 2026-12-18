@@ -5,7 +5,7 @@ import numpy as np
 
 import hoard
 from choice import FindRates, Attention, Crowds, Looks
-from supplies import Verdicts, count_held
+from supplies import Verdicts
 from column import Column
 from explorers import anchored
 from grading import Rooms
@@ -41,7 +41,6 @@ class Archive:
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
-    held: dict = field(default_factory=dict)  # what kept saves have held of each spendable entry (supplies.count_held)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
@@ -129,7 +128,6 @@ class Archive:
         self.paths.append(path)
         self.respawned.append(respawned)
         self.holdings.append(visit.holdings)
-        count_held(self.held, visit.holdings, self.hoard_list)
         self.copy_kinds.append(visit.copy_kind)
         self.active.append(True)
         self.acquires.append(acquires)

@@ -22,7 +22,7 @@ import hashlib
 import facts
 import replay
 import served
-from choice import Choice, acquiring, context as choice_context, credited, supplies_carried
+from choice import Choice, acquiring, context as choice_context, credited
 from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
@@ -297,9 +297,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates)")
-    parser.add_argument("--steep-finds", action="store_true", help="temporary, with --find-weights: a kind of find is worth as many spots as spots are found per find of it (tries per find, without the log), a spot its surprise as before (choice.FindRates.weighed)")
     parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures")
-    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts how much more of the run's supplies (the spendables it has judged supplies, supplies.Verdicts) a try brought to a known place than the save it beat there held, at the place it raised most, a full load of one supply like a new map spot (choice.supplies_carried; a kind of its own under --find-weights)")
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
@@ -569,19 +567,12 @@ class Policy:
     place_grain: int
     value_narrow: bool
     value_full: bool
-    record_budget: bool
     log_thin: bool
     rarity_scorecard: bool
     value_off: bool
-    stronger_finds: bool
     acquisition_finds: bool
-    steep_finds: bool
     pair_fresh: bool
     pair_power: float | None
-
-    def __post_init__(self):
-        if self.steep_finds and not self.find_weights:
-            raise SystemExit("--steep-finds changes --find-weights' weights: give that too")
 
 
 def policy_of(args):
@@ -747,13 +738,10 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
-                                        record_budget=policy.record_budget, rarity=policy.rarity_scorecard,
-                                        stronger=policy.stronger_finds, acquisitions=policy.acquisition_finds,
-                                        steep=policy.steep_finds)
+                                        rarity=policy.rarity_scorecard, acquisitions=policy.acquisition_finds)
                 learned_value.tried(archive.rows[segment.start], finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
                                     only="acquisition" if acquiring(archive, kept_indices)
-                                    else "stronger" if not new_places and supplies_carried(archive, new_places, kept_indices)
                                     else "record" if new_places and all(map(is_record, new_places)) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 journal.taken(frames)

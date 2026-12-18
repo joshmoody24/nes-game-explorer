@@ -56,9 +56,6 @@ class Settings:
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     place_grain: int = 1
-    # Temporary (--record-budget): a record earns the part of its byte's range (of 256) it newly covers in its measure, so a
-    # measure is worth at most one map place; Kraid's hit points ~0.38, an ordinary enemy's a few hundredths.
-    record_budget: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
