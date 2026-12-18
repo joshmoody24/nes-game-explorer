@@ -18,7 +18,7 @@ import pytest
 import facts
 
 NAME = f"test-side-by-side-{os.getpid()}"
-SETTINGS = {"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.15, "flags": ["--workers", "2"],
+SETTINGS = {"code": "HEAD", "start_state": "cache/power-on.state", "chunk_minutes": 0.05, "flags": ["--workers", "2"],
             "purpose": "kill -9 crash test"}
 
 
@@ -26,7 +26,7 @@ def waiting(condition, seconds, what):
     deadline = time.time() + seconds
     while not condition():
         assert time.time() < deadline, f"no {what} within {seconds} s"
-        time.sleep(0.5)
+        time.sleep(0.1)
 
 
 def started(log):

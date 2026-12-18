@@ -6,13 +6,15 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 inputs=$(cd "$repo" && cat flake.nix flake.lock nix/* shim/* | git hash-object --stdin | cut -c1-16)
-environment="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/dev-env-$inputs.sh"
-built() { [ -e "$environment" ] && (source "$environment" >/dev/null 2>&1 && [ -e "$SHIM" ]); }  # gone after a nix garbage collection
+kept="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/dev-$inputs"
+# The profile keeps the shell's packages through a nix garbage collection; the check is for a cache folder copied or
+# a store emptied anyway.
+built() { [ -e "$kept.sh" ] && (source "$kept.sh" >/dev/null 2>&1 && [ -d "${PATH%%:*}" ] && [ -e "$SHIM" ]); }
 if ! built; then
-  mkdir -p "$(dirname "$environment")"
-  nix print-dev-env "$repo" > "$environment.$$"
-  mv "$environment.$$" "$environment"
+  mkdir -p "$(dirname "$kept")"
+  nix print-dev-env --profile "$kept.profile" "$repo" > "$kept.sh.$$"
+  mv "$kept.sh.$$" "$kept.sh"
 fi
 set +eu
-source "$environment" >/dev/null
+source "$kept.sh" >/dev/null
 exec "$@"
