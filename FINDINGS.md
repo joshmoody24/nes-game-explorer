@@ -8601,3 +8601,10 @@ holds ~3x more live saves than Brinstar). Running next: --bucket-share 1 (each r
 - Started (hands-off from power-on, code 1d19b95, no pair freshness, value options, 10 h): unit CG1 (--place-grain 4,
   seed 31) and CN1 (grain 1, seed 31, the pair); thinkpad CG2 (grain 4, seed 32). Declared: graph nodes at 0.25 / 0.5 /
   1.0B frames; frames to bombs; a bomb holder in Norfair; Kraid.
+
+## Kraid fight, bare explorer (Dec 18 06:28 MST; toy_kraid.py, Q4's 30 Kraid-room places, 20K tries, laptop)
+
+Real energy: Kraid's HP to 72-79 of 96 and stuck (2 seeds); refilled to 99: to 56-63 and stuck. No kill. The bare
+explorer's coarse places (HP / 8) push the fight poorly; the full explorer's records did better on the bench (Dec 16:
+killed Kraid in 4.2M frames from a 99-energy, no-missile save, 1 of 2 seeds; Dec 7: from the 299-energy honest save 1
+of 3). Reading: Kraid needs a healthy arrival plus the full explorer's per-byte records. Stopped.
