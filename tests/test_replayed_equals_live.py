@@ -24,6 +24,7 @@ import replay
 import replay_cache
 import states
 from archive import Archive
+from choice import place_numbers, spot
 from column import Column
 from explorers import Settings
 from nes import holdings
@@ -48,7 +49,8 @@ SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh
 def described(archive):
     """Everything the archive holds and its watchers count, by name: per-save lists (routes as their buttons, states
     unpacked), dicts in their order."""
-    plain = lambda v: list(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
+    numbers = lambda column: [None if x != x else x for x in column]  # nan (no number) as None: nan != nan
+    plain = lambda v: numbers(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
     watchers = {id(w) for w in archive.watchers()}  # compared field by field below
     out = {f.name: plain(getattr(archive, f.name)) for f in dataclasses.fields(archive)
            if f.name not in SHOWN_OTHERWISE and id(getattr(archive, f.name)) not in watchers}
@@ -88,6 +90,9 @@ def assert_kept_equals_scanned(archive):
         scanned.setdefault(crowds.group_of[i], []).append(i)
     assert crowds.live_at == scanned
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
+    live = np.flatnonzero(archive.active.view())
+    read_from_places = np.array([spot(archive.places[i]) for i in live], np.float32).reshape(len(live), 4)
+    assert np.array_equal(place_numbers(archive, live), read_from_places, equal_nan=True)
     reached = archive.records.records_per_measure
     assert archive.records.moving() == {m for m, number in archive.records.measure_ids.items()
                                         if reached[number] > MOVING * (sum(reached) / max(len(reached), 1))}

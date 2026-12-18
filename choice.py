@@ -250,9 +250,15 @@ def context(archive, rows):
 
 
 def place_numbers(archive, rows):
-    """Each save's screen and spot in it (a scroll place's four numbers; unknown for other places)."""
-    return np.array([archive.places[r][1:5] if archive.places[r][0] == "scroll" else (np.nan,) * 4 for r in rows],
-                    np.float32).reshape(len(rows), 4)
+    """Each save's screen and spot in it (spot): its choice group's, as Crowds keeps it."""
+    crowds = archive.crowds
+    return crowds.spot_at.view().reshape(-1, 4)[crowds.group_of.view()[rows]]
+
+
+def spot(place):
+    """A place's screen and spot in it: a scroll place's four numbers; unknown (nan) for other places."""
+    screen_x, screen_y, x, y = place[1:5] if place[0] == "scroll" else (np.nan,) * 4
+    return screen_x, screen_y, x, y
 
 
 # A save's tries before its own find rate says something about it, beyond luck.
@@ -373,6 +379,9 @@ class Crowds(Watcher):
         self.live_at = {}  # group number -> its live saves (pick: scanning every save ever made for them took 4 ms a pick at 4M)
         self.tried_at = Column()  # group number -> tries started from its saves, ever
         self.found_at = Column()  # group number -> those that found something
+        # group number -> its place's screen and spot, 4 numbers each (place_numbers; nan: not a scroll place). Kept: read
+        # out of 250K live saves' places, they took 0.75 s of every recomputing of the weights.
+        self.spot_at = Column(np.float32)
         self.room_group_numbers = {}  # (room, item set) -> a small number
         self.room_group_of = Column()  # each save's room group number
         self.dry_at = Column()  # room group number -> tries started from its saves since one of them last found a new map spot
@@ -398,6 +407,8 @@ class Crowds(Watcher):
         if number == len(self.saves_at):
             for counts in (self.saves_at, self.tried_at, self.found_at):
                 counts.append(0)
+            for coordinate in spot(save.place):
+                self.spot_at.append(coordinate)
         self.saves_at[number] += 1
         self.live_at.setdefault(number, []).append(save.index)
         self.room_group_of.append(self.room_group(save.place, save.items))
