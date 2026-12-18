@@ -733,7 +733,7 @@ def explore_chunk(explorer, args, run_dir):
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
-                "anchors (looks, ambiguous)": [len(archive.anchors), sum(o is None for o in archive.anchors.values())]}
+                "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)]}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.

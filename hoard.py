@@ -24,9 +24,10 @@ def entries(hoard_list):
     return [e for e in hoard_list.split(",") if e and e != "none"]
 
 
+@functools.lru_cache(maxsize=8)
 def scale_list(hoard_list):
     """Each entry's scale, in list order (duplicates kept): how supplies line up with a hoard list."""
-    return [float(scale or 1) for _, _, scale in (e.partition(":") for e in entries(hoard_list))]
+    return tuple(float(scale or 1) for _, _, scale in (e.partition(":") for e in entries(hoard_list)))
 
 
 def listed(hoard_list):
