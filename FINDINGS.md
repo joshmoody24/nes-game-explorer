@@ -8700,3 +8700,8 @@ save looked new. Not a test of the idea. Also learned: 40% of pf1stall's live sa
 and in the ordinary forks 23-38% of tries start from them; the bare explorer has none. v2 (fc46bae: a record save's
 block is its room and measure; blocks keyed per save, since record saves share one choice group per room) running
 with and without value. Also: --screen-share had the same per-record-save flaw (non-scroll saves each a screen).
+
+## Bare explorer, random v healthiest start archive, 200K tries (Dec 18 09:37 MST; thinkpad)
+
+Norfair with bombs: random starts 4 of 4 (103-151 places), healthiest starts 4 of 4 (119-156). The start archive's
+health doesn't matter for the bare explorer. Thinkpad now runs block-tries v2 seed 98 from pf1stall.
