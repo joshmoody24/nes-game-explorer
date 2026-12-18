@@ -8507,3 +8507,14 @@ foot (6,13)/(7,13) at 10-19 energy and never climbed it. So varia, the upper tan
 problem: weak bomb holders at the foot of a shaft that weaker-armed but healthier lineages climbed earlier. The
 empty shaft at column 30 is the back way, not the route. Revised count: weakness at the approach for 11 of 13 nodes
 (all but the Lair tank's morph tunnel and the Brinstar ice beam, whose bomb holders never reached its shafts).
+
+## Healed-frontier diagnostic, seed 99 (Dec 18 03:52 MST; unit, 5ac90f4, paired with the plain fresh1 s99)
+
+Same code, seed and options; the only difference is every stored bomb holder's energy set to 99.
+| fork | bomb-holder saves in Norfair | new rooms | gained | bomb-holder energy median / 50+ |
+|---|---|---|---|---|
+| plain s99 | 0 | 1 | nothing | 30 / 25% |
+| healed s99 | 17,633 | 18 (Norfair 11, Lair 7 incl. the tank cell (22,10) and pack 4 cell (25,10)) | the Lair energy tank | 90 / 76% |
+Weakness is the main wall (Josh's view). Healthy arrivals were never made in PF1: at the corridor end (11,20)/(11,21)
+the healthiest bomb holder ever had under 10 energy; Lair approaches max 30-40; the column-13 shaft foot max 40
+(scripts/approach_energy.py). Seed 100 healed and the thinkpad pair (seed 101) still running.
