@@ -10,7 +10,9 @@ the same and a sequence takes about a second.
 import contextlib
 import dataclasses
 import itertools
-import shutil
+import json
+import os
+import time
 from collections import Counter
 from types import SimpleNamespace
 
@@ -34,7 +36,6 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-COVERED = Counter()  # what the seeds' sequences went through, summed: test_the_seeds_cover_what_broke_resumes
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -213,6 +214,7 @@ def begun(script, database, monkeypatch, ucb):
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
+    monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
@@ -228,14 +230,28 @@ def begun(script, database, monkeypatch, ucb):
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 
+@pytest.fixture(scope="session")
+def coverage_folder(tmp_path_factory):
+    """One folder for the whole session: under pytest-xdist each worker's base folder sits inside the session's."""
+    base = tmp_path_factory.getbasetemp()
+    folder = (base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base) / "replayed-equals-live-covered"
+    folder.mkdir(exist_ok=True)
+    return folder
+
+
 @pytest.fixture
-def counting_prunes(monkeypatch):
-    prune = Archive.prune
-    monkeypatch.setattr(Archive, "prune", lambda archive, i: (COVERED.update(["prunes"]), prune(archive, i)))
+def covered(seed, coverage_folder, monkeypatch):
+    """What this seed's sequence went through, left for test_the_seeds_cover_what_broke_resumes (maybe in another process)."""
+    counts, prune = Counter(), Archive.prune
+    monkeypatch.setattr(Archive, "prune", lambda archive, i: (counts.update(["prunes"]), prune(archive, i)))
+    yield counts
+    unfinished = coverage_folder / f"{seed}.part"
+    unfinished.write_text(json.dumps(counts))
+    unfinished.rename(coverage_folder / f"{seed}.json")
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, counting_prunes):
+def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, covered):
     script = Script(seed)
     explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch, ucb=seed % 2)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
@@ -260,7 +276,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
         again = replayed(connection, 1)
         records = again.records
-        COVERED.update({"dry streaks": int(np.count_nonzero(again.crowds.dry_at.view())), "streaks ended": int(again.crowds.tried_at.view().sum() - again.crowds.dry_at.view().sum()),
+        covered.update({"dry streaks": int(np.count_nonzero(again.crowds.dry_at.view())), "streaks ended": int(again.crowds.tried_at.view().sum() - again.crowds.dry_at.view().sum()),
                         "pairs gone dry": int(np.count_nonzero(again.crowds.pair_dry.view())), "pairs in debt": len(again.crowds.pairs_owed(np.flatnonzero(again.active.view()))),
                         "ucb": seed % 2, "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
@@ -269,10 +285,18 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
     finally:
         states.use(None)
         connection.close()
-        shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
 
 
-def test_the_seeds_cover_what_broke_resumes():
+def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind, ran
-    --ucb, left room groups dry and ended dry streaks, left pairs in debt and dry, and had a record byte set records in only some record rooms (run after them)."""
-    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks", "dry streaks", "streaks ended", "pairs gone dry", "pairs in debt")), COVERED
+    --ucb, left room groups dry and ended dry streaks, left pairs in debt and dry, and had a record byte set records in only some record rooms."""
+    seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
+    if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
+        pytest.skip("only some seeds were selected")
+    reports = lambda: list(coverage_folder.glob("*.json"))
+    deadline = time.time() + 120  # other workers may still be playing their seeds
+    while len(reports()) < len(SEEDS):
+        assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
+        time.sleep(0.05)
+    total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
+    assert all(total[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks", "dry streaks", "streaks ended", "pairs gone dry", "pairs in debt")), total
