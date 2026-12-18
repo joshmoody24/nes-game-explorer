@@ -37,7 +37,7 @@ class Choice:
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
         self.screen_share, self.block_tries = screen_share, block_tries
         self.block_of_row, self.block_numbers = [], {}  # see block_weights
-        self.best_per_place, self.place_of_row, self.place_numbers = best_per_place, [], {}  # see best_shares
+        self.best_per_place = best_per_place
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -163,15 +163,13 @@ class Choice:
         keep rule still keeps them (Dec 18: pf1stall held 48% of its saves at places holding 5+, the best and worst a
         median 50 energy apart, and 72% of tries from such places started from a weaker one)."""
         archive = self.archive
-        while len(self.place_of_row) < len(archive.places):  # saves are only added
-            self.place_of_row.append(self.place_numbers.setdefault(archive.places[len(self.place_of_row)], len(self.place_numbers)))
-        places = np.asarray(self.place_of_row, np.int64)[rows]
+        places = archive.crowds.group_of.view()[rows]  # the groups place_shares shares by (a room's records are one)
         _, rank = np.unique(lasting_worth(archive, rows).T, axis=0, return_inverse=True)  # rows sort by the first tier first
         rank = rank.ravel()
-        best_of_place = np.full(len(self.place_numbers), -1)
+        best_of_place = np.full(places.max() + 1 if len(places) else 0, -1)
         np.maximum.at(best_of_place, places, rank)
         top = rank == best_of_place[places]
-        return top / np.bincount(places, top, minlength=len(self.place_numbers))[places]
+        return top / np.bincount(places, top)[places]
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -280,22 +278,24 @@ def context(archive, rows):
 
 
 def lasting_worth(archive, rows):
-    """A sort key per save, best last: what it holds, in tiers by how often the hoarded byte falls in the run's tally
-    of kept saves' changes (falls / changes), the never-falling first (items, tanks, capacity), then the next fewest
-    falls (beams that replace each other), ..., supplies spent all the time last; within a tier, held amounts summed (an
-    item bit counts 1; anything else its amount over its scale, supplies.scale, at most 1). Compared tier by tier, so
-    more of a longer-lasting upgrade always outranks any amount of a shorter-lasting one (Josh, Dec 18: items first,
-    then supplies; the longer an upgrade lasts, the more it is worth). Before a tally every save ties: one tier of 0s."""
+    """Two sort keys per save, compared in order: (1) how much it holds of the hoarded bytes that never fell in the
+    run's tally of kept saves' changes (items, tanks, capacity: a player's lasting upgrades), (2) how much of the rest,
+    each weighed by how long a gain of it lasts, (changes + 1) / (falls + 1) (a beam that swaps now and then outweighs
+    energy spent all the time). An item bit counts 1 when held; a counter or supply its amount over its scale
+    (supplies.scale), at most 1. (Josh, Dec 18: items first, then supplies; the longer an upgrade lasts, the more it is
+    worth.) Before a tally every save ties."""
     tally = archive.tally
     entries = hoard.entries(archive.hoard_list)
     if tally is None or not entries:
-        return np.zeros((1, len(rows)))
-    falls = np.array([tally["down"][hoard.byte(e)] / max(tally["up"][hoard.byte(e)] + tally["down"][hoard.byte(e)], 1) for e in entries])
+        return np.zeros((2, len(rows)))
+    falls = np.array([tally["down"][hoard.byte(e)] for e in entries], float)
+    changes = np.array([tally["up"][hoard.byte(e)] + tally["down"][hoard.byte(e)] for e in entries], float)
     amounts = np.asarray([archive.holdings[i] for i in rows], float).reshape(len(rows), len(entries))
-    items = np.array(["&" in e for e in entries])
-    scales = np.array([1.0 if "&" in e else scale(archive.held[e]) for e in entries])
-    held = np.where(items, amounts > 0, np.minimum(amounts / scales, 1.0))
-    return np.array([held[:, falls == f].sum(axis=1) for f in np.unique(falls)])
+    bits = np.array(["&" in e and hoard.mask(e) != hoard.COUNTER for e in entries])
+    scales = np.array([1.0 if b else scale(archive.held[e]) for b, e in zip(bits, entries)])
+    held = np.where(bits, amounts > 0, np.minimum(amounts / scales, 1.0))
+    lasting = falls == 0
+    return np.array([held[:, lasting].sum(axis=1), held[:, ~lasting] @ ((changes[~lasting] + 1) / (falls[~lasting] + 1))])
 
 
 def block_of(place):

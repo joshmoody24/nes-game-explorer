@@ -57,3 +57,23 @@ def test_a_never_falling_counter_outranks_a_supply_and_toggling_items_rank_betwe
     shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
     tank = next(r for r in rows if a.holdings[r][1])
     assert len(rows) == 2 and shares[tank] == 1 and sum(shares.values()) == 1
+
+
+def test_a_rooms_records_share_one_place_share_as_without_the_flag():
+    a = archive("263", {263: 100})
+    for value in range(4):
+        a.offer(("record", ("room", 4, 10), 1067, value), b"", (50,))
+    a.offer(PLACE, b"", (50,))
+    rows = np.flatnonzero(a.active.view())
+    records = [k for k, r in enumerate(rows) if a.places[r][0] == "record"]
+    assert np.isclose(Choice(a, best_per_place=True).best_shares(rows)[records].sum(), Choice(a).place_shares(rows)[records].sum())
+
+
+def test_more_tanks_outrank_fewer():
+    a = archive("263,4215&255", {263: 100})  # tanks listed whole, a counter that never falls
+    a.held["4215&255"] = {1: 5, 3: 5}
+    a.offer(PLACE, b"", (90, 1))
+    a.offer(PLACE, b"", (20, 3))
+    rows = np.flatnonzero(a.active.view())
+    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
+    assert shares[next(r for r in rows if a.holdings[r][1] == 3)] == 1
