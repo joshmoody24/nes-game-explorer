@@ -8436,3 +8436,10 @@ Josh challenged "weakness doesn't matter" as cherry-picked: it was (3 spots). No
   Caveat: not checked that the sequence actually bomb-jumps; it may be the wrong rhythm.
 Reading: refills help where the way is known and costly (corridor); elsewhere random tries from the nearest saves
 don't get there at all, so a wall-aware distance (the run's own walked paths) is needed before saying why.
+
+## Bomb rhythm check (Dec 18 02:34 MST; scripts/bomb_jump_check.py, 30 bomb holders at Brinstar (5,27))
+
+Morph, then tap B (2 frames) every G frames, 25 times: Samus rises a median 19 px (one bounce) at every gap from 5 to
+24 frames, against 0 with no taps; best single save 72 px. No fixed rhythm climbs: chaining bombs needs timing that
+reacts to where Samus is, not a metronome. So the button probe's bomb sequences did bounce Samus; they just can't
+climb, and a fixed-rhythm "word" won't learn a bomb climb either. Not known: whether any stuck item needs one.
