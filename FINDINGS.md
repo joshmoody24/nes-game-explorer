@@ -8150,3 +8150,15 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   --pair-fresh; --pair-fresh --value-off; --value-off; --pair-fresh --pair-power 1. Early check per arm: the
   "fresh pair" share each chunk prints (predicted ~0.1% control, 1.1% pair-fresh, 13% power 1). Not checked: whether
   something other than attention blocks room (15,-3).
+- **Stage 1 final (seed 81, 120M-frame forks from Q4; all as predicted):** tries from bomb holders / ice holders, new
+  rooms: control 67% / 0.6%, 0-2; --bucket-share 1: 59% / 0.6%, 2; --give-up 3000: 67% / 0.7%, 1; --kit-share 1: 60% /
+  3.6%, 1; --outranked 0.1: 83% / 0.9%, 2; --dry-context 65% / 1.0%, 0; --kit-context 67% / 1.0%, 2. No bomb holder in
+  Norfair in any. Dense score added: rooms first entered by a bomb holder per fork: control 3-4.
+- **Stage 2, first pair-freshness fork: the newest item travels (Dec 17 ~18:00 MST; unit, pair-fresh 078148a, seed 91,
+  120M frames; kit_travel.py).** Ice holders (the newest kit; stood in 12 of 292 rooms in the snapshot): control 0.6%
+  of tries, **0 new rooms entered**; --pair-fresh **11.4% of tries, 43 new rooms entered**, out of upper Brinstar,
+  down the start shaft, through the bomb floor and into Kraid's Lair (top start rooms (0,17,6), (2,24,7), (0,15,6),
+  (0,14,6), (2,25,7), (2,21,6)). Predicted ice share was 1.8% at the fork's start; it grew as holders spread. Bombs
+  (already in 219 rooms): 78% of tries vs 68%, 3 new rooms vs 4: no change, no bomb holder in Norfair. One seed. So
+  the rule carries a NEW item across the map; it does not by itself push an old item's holders through the 6 rooms to
+  Norfair (their pairs there are not fresh: non-holders... no: bomb holders have stood in those rooms already).
