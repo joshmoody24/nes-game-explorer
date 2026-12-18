@@ -8796,3 +8796,18 @@ of tries. Cause: pf1stall's hoard list has 108 entries; ~90 never fall in the ta
 bits (4216), capacity (4218), and ~80 pickup-history bits (4230-4249). Counted one each in the "lasting" tier, a save
 with more history bits (older lineages) outranks a healthier one. By the tally alone history bits look like upgrades.
 Not relaunched; options for Josh.
+
+## Code review (Dec 18 13:44 MST; main 6f195c7..21ffc73 + screen-share, block-tries, best-per-place 935b1a8)
+
+Confirmed (by toy runs) and fixed on best-per-place (9026b04):
+1. All records in a room were one group ranked by supplies, so only the healthiest record kept a share: a boss
+   fight's deepest (low-energy) records were never picked. Now saves compete only within an exact place and item set.
+2. Grouping by place x item set gave a place with k item sets k full shares, so the arm changed two things at once.
+   Now each choice group keeps its plain total, split over its spots' winners. Tests cover both.
+   => The version-D forks now finishing (935b1a8) carry both confounds; they count as exploratory only.
+Also found: --block-tries silently drops --best-per-place (and is ignored under --ucb) — block-tries is null and due for
+deletion; screen-share has the same record confound (also due for deletion); tools/capped can still miss a memory kill
+when the kernel kills a worker and the main exits 1 (fix: read the scope's memory.events oom_kill) — owed.
+Main's speed merge and the supply-probe pool traced equivalent; the pool briefly doubles processes during a relearn.
+Still open from 01:30: --record-budget's first record earns 0; supply verdicts start empty after a resume.
+Housekeeping: 16 old explorer-review worktrees removed.
