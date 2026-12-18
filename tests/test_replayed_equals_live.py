@@ -89,6 +89,7 @@ def assert_kept_equals_scanned(archive):
     for i in np.flatnonzero(archive.active.view()).tolist():
         scanned.setdefault(crowds.group_of[i], []).append(i)
     assert crowds.live_at == scanned
+    assert archive.index == {place: [i for i, at in enumerate(archive.places) if at == place and archive.active[i]] for place in archive.places}
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
     live = np.flatnonzero(archive.active.view())
     read_from_places = np.array([spot(archive.places[i]) for i in live], np.float32).reshape(len(live), 4)

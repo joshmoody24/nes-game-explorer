@@ -34,7 +34,7 @@ def test_map_places_and_a_clearly_moving_measures_records_are_finds():
     stuck = [("record", ("room", 0, 0), 1573, 0)] * 50  # many saves, one value (a byte stuck at 0, m2race)
     for k, place in enumerate(stuck):
         archive.offer(place, b"state", (k, 49 - k))  # supplies none of the others beats: all kept
-    assert len(archive.index[stuck[0]]) == 50
+    assert archive.records.record_rows[stuck[0]] == 50
     assert archive.records.finds([B, C]) == 2
     assert archive.records.finds([boss[-1]]) == 1
     assert archive.records.finds([stuck[0]]) == 0

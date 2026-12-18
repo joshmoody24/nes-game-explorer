@@ -47,7 +47,7 @@ class Archive:
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     held: dict = field(default_factory=dict)  # what kept saves have held of each spendable entry (supplies.count_held)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
-    index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
+    index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
     respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
     styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
@@ -98,12 +98,12 @@ class Archive:
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
-        if self.history.beats(place, visit) or any(self.active[i] and beats(self.visit(i), visit) for i in here):
+        if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         acquires = self.history.holds_most(items)
-        beaten = [i for i in here if self.active[i] and beats(visit, self.visit(i))]
+        beaten = [i for i in here if beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
@@ -158,6 +158,7 @@ class Archive:
         if not self.active[i]:
             return
         self.active[i] = False
+        self.index[self.places[i]].remove(i)
         self.retired_rows.append(self.rows[i])
         self.states.free(i)
         for watcher in self.watchers():
