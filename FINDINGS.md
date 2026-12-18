@@ -8162,3 +8162,15 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   (already in 219 rooms): 78% of tries vs 68%, 3 new rooms vs 4: no change, no bomb holder in Norfair. One seed. So
   the rule carries a NEW item across the map; it does not by itself push an old item's holders through the 6 rooms to
   Norfair (their pairs there are not fresh: non-holders... no: bomb holders have stood in those rooms already).
+- **Progress graph for grading (Dec 17 ~19:00 MST; /home/josh/metroid-work/progress/: metroid_progress.json v2,
+  progress.py, README.md; Metroid knowledge, grading only).** Josh's idea, to stop tunnel vision on one wall: a
+  requirement graph of hard gates only (48 nodes: 9 item pickups, 8 tanks, 21 packs, 4 areas, 3 bosses, ending, 2
+  shared gates), cells from the nmikstas disassembly's item tables, each requirement with a confidence (19 sure, 26
+  likely, 3 unknown); a technique counts once its item is held (bombs = bomb jump). Door facts from the game's hit
+  table: red 5 missiles, orange/purple 10; exactly two 10-missile doors: Tourian's entry and Ridley's room; Kraid's is
+  red. Tourian's Metroids need Ice in hand (hard). progress.py reads the game's own unique-pickup list from saves, and
+  prints done / frontier / blocked and flags anything "impossible by the graph". **Q4: 13 of 48 done; frontier 12;
+  items 3/9, tanks 2/8, packs 6/21; nothing impossible in 272,813 live saves.** Longest-waiting frontier nodes: Long
+  Beam 2,380M frames; 3 upper-Brinstar nodes, 3 Norfair packs and both Norfair gates (20 nodes behind them) 1,703M
+  since bombs; Kraid and his room's tank 1,518M; the start-corridor ceiling tank 1,078M. From now on runs and race arms
+  are scored by nodes done.
