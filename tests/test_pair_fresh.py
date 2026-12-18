@@ -83,11 +83,11 @@ def test_a_new_item_entry_makes_every_room_fresh_for_its_holders():
 def test_it_goes_with_the_other_options():
     a = world()
     a.debt_context = True
-    for options in ({"give_up": 1000.0}, {"kit_share": 1.0, "bucket_share": 0.5, "outranked": 0.3}, {"value": Value(chance=False, off=True)}):
+    for options in ({}, {"value": Value(chance=False, off=True)}):
         assert (weights(a, pair_fresh=True, **options) / weights(a, **options)).tolist() == pytest.approx(tries_penalty(np.array(least(a))).tolist())
     policy = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not policy().pair_fresh
-    assert policy("--pair-fresh", "--give-up", "3000", "--debt-context", "--kit-share", "1", "--rarity-scorecard", "--value-off").pair_fresh
+    assert policy("--pair-fresh", "--debt-context", "--debt-share", "0.1", "--rarity-scorecard", "--value-off").pair_fresh
 
 
 def test_pair_power_sets_how_fast_a_tried_pair_fades():

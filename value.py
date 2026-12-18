@@ -53,9 +53,7 @@ class Inputs(NamedTuple):
     more_is_better: frozenset = frozenset()
     narrow: bool = False
     only: frozenset = frozenset()
-    dry_context: bool = False  # --dry-context: the context has one more column, the dry streak (context_width)
-    kit_context: bool = False  # --kit-context: and two more, the kit's age and its live saves
-    debt_context: bool = False  # --debt-context: and one more, the save's debt
+    debt_context: bool = False  # --debt-context: the context has one more column, the save's debt (context_width)
 
 
 class Model(NamedTuple):
@@ -403,12 +401,12 @@ AGE = CONTEXT - 1  # the place's age: the value may not rise as it grows (a youn
 
 def context_width(inputs):
     """choice.context's columns for a model fit under inputs."""
-    return CONTEXT + inputs.dry_context + 2 * inputs.kit_context + inputs.debt_context
+    return CONTEXT + inputs.debt_context
 
 
 def input_names(columns, inputs=Inputs()):
     """What a model reads, in order: the columns' memory bytes, then the context."""
-    return [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT)] + ["dry streak"] * inputs.dry_context + ["kit age", "kit crowd"] * inputs.kit_context + ["kit debt"] * inputs.debt_context
+    return [str(int(b)) for b in columns] + [f"context {k}" for k in range(CONTEXT)] + ["kit debt"] * inputs.debt_context
 
 
 def unread(columns, inputs):

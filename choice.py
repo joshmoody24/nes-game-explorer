@@ -22,27 +22,16 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, give_up=0.0, give_up_shuffled=False, kit_share=0.0, bucket_share=0.0, outranked=0.0, debt_share=0.0, pair_fresh=False, pair_power=None):
+    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
-        and the value's scale give way to optimistic_chance. give_up (--give-up, 0: off): a save's weight is divided by
-        1 + its room group's dry streak (Crowds.dry) / give_up: a room that stays fruitless is softly given up until a
-        new item set makes it a new group (Josh, Dec 17; half of Q4's tries started 1,000+ tries dry and found 1.4% of
-        the places). give_up_shuffled: a placebo; each group gets another's streak (dry).
-        kit_share (--kit-share, 0: off): a save's weight is divided by the live saves holding its item set (Crowds.kit_saves)
-        to this power; at 1 every item set gets the same total. Attention was per save, so the few saves holding a new
-        item were starved (Q4's ice beam holders got 0.6% of tries; bombs never reached Norfair in 2.7B frames).
-        bucket_share (--bucket-share, 0: off): the same with the live saves of its room group (Crowds.room_group_crowd):
-        at 1 a room group is picked, then a save in it (what Go-Explore's cells and Antithesis's buckets do).
-        outranked (--outranked, 0: off): what a save's weight is multiplied by once a better-equipped save has stood in
-        its room (Crowds.outranked).
+        and the value's scale give way to optimistic_chance.
         debt_share (--debt-share, 0: off): the share of picks kept for saves in debt (in_debt).
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
-        self.archive, self.value, self.ucb, self.give_up, self.give_up_shuffled = archive, value, ucb, give_up, give_up_shuffled
-        self.kit_share, self.bucket_share, self.outranked, self.debt_share, self.pair_fresh, self.pair_power = kit_share, bucket_share, outranked, debt_share, pair_fresh, pair_power
-        self.dealing, self.deal_keys = np.random.default_rng(0), []  # see dry
+        self.archive, self.value, self.ucb = archive, value, ucb
+        self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -86,13 +75,6 @@ class Choice:
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.view()[rows]) ** -GAME.novelty
         if self.value is not None and not self.ucb:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
-        if self.give_up:
-            weights = weights / (1 + self.dry(rows) / self.give_up)
-        for share, crowd in ((self.kit_share, archive.crowds.kit_crowd), (self.bucket_share, archive.crowds.room_group_crowd)):
-            if share:
-                weights = weights * crowd(rows) ** -share
-        if self.outranked:
-            weights = np.where(archive.crowds.outranked(rows), self.outranked * weights, weights)
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
         return self.in_debt(rows, weights) if self.debt_share else weights
@@ -105,7 +87,7 @@ class Choice:
         to a room no bomb holder had stood in; none reached Norfair, where a bomb floor blocks everything (Dec 17)."""
         crowds = self.archive.crowds
         groups = crowds.room_group_of.view()[rows]
-        of_group = np.bincount(groups, weights, minlength=len(crowds.dry_at))
+        of_group = np.bincount(groups, weights, minlength=len(crowds.room_of_group))
         pairs = {pair: members for pair, members in crowds.pairs_owed(rows).items() if of_group[members].sum() > 0}
         indebted = np.zeros(len(of_group), bool)
         indebted[[group for members in pairs.values() for group in members]] = True
@@ -117,20 +99,6 @@ class Choice:
         for (entry, room), members in pairs.items():
             scale[members] += each / (1 + crowds.pair_dry[crowds.stood[entry][room]] / GAME.debt_give_up) / of_group[members].sum()
         return np.where(indebted[groups], scale[groups] * weights, weights)
-
-    def dry(self, rows):
-        """Each save's room group's dry streak (Crowds.dry), or under --give-up-shuffled the streak of another live group:
-        live groups are matched by a random key drawn once per group, so the placebo deals the same spread of streaks the
-        real arm sees (code review, Dec 18: dealing among all groups ever made handed out dead groups' frozen streaks)."""
-        crowds = self.archive.crowds
-        if not self.give_up_shuffled:
-            return crowds.dry(rows)
-        while len(self.deal_keys) < len(crowds.dry_at):
-            self.deal_keys.append(self.dealing.random())
-        live = np.flatnonzero(crowds.room_group_saves.view())
-        dealt = np.arange(len(crowds.dry_at))
-        dealt[live] = live[np.argsort(np.array(self.deal_keys)[live], kind="stable")]
-        return crowds.dry_at.view()[dealt[crowds.room_group_of.view()[rows]]]
 
     def optimistic_chance(self, rows):
         """A hopeful guess of the chance a try from each save finds something (found_something): the value's
@@ -245,17 +213,15 @@ def new_rooms(archive, new_places, kept):
 def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
     tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
-    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds); then under --dry-context their room group's dry streak (Crowds.dry), and under --kit-context their kit's age (saves made since a save first held it) and its live saves: every save descended from a pickup holds a young, rare kit until it spreads; and under --debt-context their debt (Crowds.debt). Not a save's own tries: choice already weighs those, and
+    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds); then under --debt-context their debt (Crowds.debt). Not a save's own tries: choice already weighs those, and
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
     groups = crowds.group_of.view()[rows]
     age = len(archive.places) - crowds.first_at.view()[rows]
-    dry = [crowds.dry(rows)] if archive.dry_context else []
-    kit = [len(archive.places) - crowds.kit_first.view()[crowds.kit_of.view()[rows]], crowds.kit_crowd(rows)] if archive.kit_context else []
     debt = [crowds.debt(rows)] if archive.debt_context else []
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), age, *dry, *kit, *debt]).astype(np.float32)
+                            place_numbers(archive, rows), age, *debt]).astype(np.float32)
 
 
 def place_numbers(archive, rows):
@@ -394,16 +360,11 @@ class Crowds(Watcher):
         self.spot_at = Column(np.float32)
         self.room_group_numbers = {}  # (room, item set) -> a small number
         self.room_group_of = Column()  # each save's room group number
-        self.dry_at = Column()  # room group number -> tries started from its saves since one last found a place new under every item set
-        self.room_group_saves = Column()  # room group number -> its live saves
         self.room_numbers = {}  # room -> a small number
         self.room_of_group = Column()  # room group number -> its room's number
-        self.items_of_group = Column()  # room group number -> how many item entries its saves hold
-        self.most_items_in = Column()  # room number -> the most item entries a save kept there held (see outranked)
         self.kit_numbers = {}  # item set -> a small number
         self.kit_of = Column()  # each save's kit number
         self.kit_saves = Column()  # kit number -> its live saves
-        self.kit_first = Column()  # kit number -> the first save to hold it (context's kit age)
         self.held_by_group = []  # room group number -> the item entries its saves hold, sorted
         self.stood = {}  # item entry -> {number of a room where a save holding it has been kept: the pair's number}
         self.pair_tries = Column()  # pair number -> tries started from the pair's saves, ever
@@ -423,13 +384,8 @@ class Crowds(Watcher):
         self.saves_at[number] += 1
         self.live_at.setdefault(number, []).append(save.index)
         self.room_group_of.append(self.room_group(save.place, save.items))
-        self.room_group_saves[self.room_group_of[save.index]] += 1
         self.stands(self.room_group_of[save.index], save.parent)
-        # Not a record (they come every few tries in a dry room) nor an old place reached holding something new: with
-        # those ending streaks, a fifth as many of Q4's tries started 1,000+ dry as give-up was argued from.
-        if self.first_at[save.index] == save.index and save.parent >= 0 and not is_record(save.place):
-            self.dry_at[self.room_group_of[save.parent]] = 0
-        self.kit_of.append(self.kit(save.items, save.index))
+        self.kit_of.append(self.kit(save.items))
         self.kit_saves[self.kit_of[save.index]] += 1
 
     def retired(self, i):
@@ -438,19 +394,13 @@ class Crowds(Watcher):
         if not self.live_at[self.group_of[i]]:
             del self.live_at[self.group_of[i]]
         self.kit_saves[self.kit_of[i]] -= 1
-        self.room_group_saves[self.room_group_of[i]] -= 1
 
-    def room_group(self, place, items, dry=0):
-        """The number of the room group of a save at place holding items. dry: the streak the group starts with if it
-        is new."""
+    def room_group(self, place, items):
+        """The number of the room group of a save at place holding items."""
         room = self.room_numbers.setdefault(room_of(place), len(self.room_numbers))
-        if room == len(self.most_items_in):
-            self.most_items_in.append(0)
-        self.most_items_in[room] = max(self.most_items_in[room], len(items))
         number = self.room_group_numbers.setdefault((room_of(place), items), len(self.room_group_numbers))
-        if number == len(self.dry_at):
-            for counts, first in ((self.dry_at, dry), (self.room_group_saves, 0), (self.room_of_group, room), (self.items_of_group, len(items))):
-                counts.append(first)
+        if number == len(self.room_of_group):
+            self.room_of_group.append(room)
             self.held_by_group.append(tuple(sorted(entry for entry, _ in items)))
         return number
 
@@ -499,13 +449,13 @@ class Crowds(Watcher):
         of_rows = self.room_group_of.view()[np.asarray(rows, np.int64)]
         if not len(of_rows):
             return np.zeros(0, np.int64)
-        present = np.zeros(len(self.dry_at), bool)
+        present = np.zeros(len(self.room_of_group), bool)
         present[of_rows] = True
         groups = np.flatnonzero(present)
         pairs = [self.pairs_of[group] for group in groups.tolist()]
         first_of_group = np.cumsum([0] + [len(of_group) for of_group in pairs[:-1]])
         tries = self.pair_tries.view()[np.fromiter(itertools.chain.from_iterable(pairs), np.int64)]
-        least = np.zeros(len(self.dry_at), np.int64)
+        least = np.zeros(len(self.room_of_group), np.int64)
         least[groups] = np.minimum.reduceat(tries, first_of_group)
         return least[of_rows]
 
@@ -517,7 +467,7 @@ class Crowds(Watcher):
     def owed(self, rows):
         """{room group: the item entries its saves hold that are owed a room (owed_in)}, for the room groups of saves rows
         that hold any. Per room first: few rooms owe anything, and a late archive has 10,000s of room groups."""
-        present = np.zeros(len(self.dry_at), bool)
+        present = np.zeros(len(self.room_of_group), bool)
         present[self.room_group_of.view()[np.asarray(rows, np.int64)]] = True
         groups = np.flatnonzero(present)
         rooms = self.room_of_group.view()[groups].tolist()
@@ -535,7 +485,7 @@ class Crowds(Watcher):
 
     def debt(self, rows):
         """Each of saves rows' debt: how many item entries it holds that are owed a room (owed)."""
-        of_group = np.zeros(len(self.dry_at), np.int64)
+        of_group = np.zeros(len(self.room_of_group), np.int64)
         for group, entries in self.owed(rows).items():
             of_group[group] = len(entries)
         return of_group[self.room_group_of.view()[np.asarray(rows, np.int64)]]
@@ -543,47 +493,23 @@ class Crowds(Watcher):
     def relisted(self, entries):
         """The hoard list's item entries changed to entries: only what live saves hold under them counts from here
         (holds), but where holders of an entry still listed have stood stays known."""
-        self.most_items_in.view()[:] = 0
         self.stood = {entry: rooms for entry, rooms in self.stood.items() if entry in entries or entry is NO_ITEM}
         self.pairs_of = {}
 
-    def outranked(self, rows):
-        """Whether a save holding more item entries than each of saves rows has stood in its room: any save kept there,
-        live or retired, since the item entries last changed. The count, not the set: sets differ in ways that say
-        nothing (the list has pickup-history flags)."""
-        groups = self.room_group_of.view()[np.asarray(rows, np.int64)]
-        return self.items_of_group.view()[groups] < self.most_items_in.view()[self.room_of_group.view()[groups]]
-
-    def kit(self, items, i):
-        """The number of the kit items, which save i holds."""
+    def kit(self, items):
+        """The number of the kit items."""
         number = self.kit_numbers.setdefault(items, len(self.kit_numbers))
         if number == len(self.kit_saves):
             self.kit_saves.append(0)
-            self.kit_first.append(i)
         return number
 
     def holds(self, i, place, items):
-        """Live save i, at place, holds items under a relearned hoard list: its kit and room group are those. A group the
-        relist makes goes on from the streak of the group its first save was of: relisting finds nothing."""
+        """Live save i, at place, holds items under a relearned hoard list: its kit and room group are those."""
         self.kit_saves[self.kit_of[i]] -= 1
-        self.kit_of[i] = self.kit(items, i)
+        self.kit_of[i] = self.kit(items)
         self.kit_saves[self.kit_of[i]] += 1
-        self.room_group_saves[self.room_group_of[i]] -= 1
-        self.room_group_of[i] = self.room_group(place, items, dry=self.dry_at[self.room_group_of[i]])
-        self.room_group_saves[self.room_group_of[i]] += 1
+        self.room_group_of[i] = self.room_group(place, items)
         self.stands(self.room_group_of[i])
-
-    def kit_crowd(self, rows):
-        """How many live saves hold each of live saves rows' kit."""
-        return self.kit_saves.view()[self.kit_of.view()[np.asarray(rows, np.int64)]].astype(float)
-
-    def room_group_crowd(self, rows):
-        """How many live saves each of live saves rows' room group has."""
-        return self.room_group_saves.view()[self.room_group_of.view()[np.asarray(rows, np.int64)]].astype(float)
-
-    def dry(self, rows):
-        """Each of saves rows' room group's dry streak."""
-        return self.dry_at.view()[self.room_group_of.view()[np.asarray(rows, np.int64)]]
 
 
 class Looks(Watcher):

@@ -40,9 +40,7 @@ class Archive:
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
-    dry_context: bool = False  # a live run's policy (--dry-context): choice.context has the dry streak too
-    kit_context: bool = False  # a live run's policy (--kit-context): and the kit's age and live saves
-    debt_context: bool = False  # a live run's policy (--debt-context): and the save's debt
+    debt_context: bool = False  # a live run's policy (--debt-context): choice.context has the save's debt too
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     held: dict = field(default_factory=dict)  # what kept saves have held of each spendable entry (supplies.count_held)
@@ -146,7 +144,6 @@ class Archive:
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its group's."""
         self.attention.chosen(i, times)
         self.crowds.tried_at[self.crowds.group_of[i]] += times
-        self.crowds.dry_at[self.crowds.room_group_of[i]] += times
         self.crowds.tried(i, times)
 
     def state(self, i):
