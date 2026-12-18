@@ -8848,3 +8848,9 @@ Varia is in Brinstar (2,15), up the column-13 shaft, then row 3 east past a wall
 - Note: the real explorer already counts (place, item set) firsts as new (History.first_sighting), but its item sets
   include the ~80 pickup-history list bits, so PF1's saves split into 33 Brinstar / 7 Lair "item sets" and "new item
   set here" fires on route differences. The bare explorer keys on the items byte only. Testing next.
+
+## Best-per-place E, all 4 seeds (Dec 18 14:52 MST; 9026b04: best judged-supplies save per exact place x item set, group totals as plain)
+
+New rooms 3 / 0 / 0 / 2, nothing gained, no Norfair (unit s101-102, thinkpad s99-100). Null: within this archive,
+sending a spot's tries to its healthiest save doesn't unstick the explorer. (Caveat: its "item set" is the same
+pickup-history-diluted one; items-first still untested.)
