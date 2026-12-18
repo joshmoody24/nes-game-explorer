@@ -351,3 +351,4 @@ move to the bottom with the date.
 - 3 v 3 hands-off test of pair freshness (rule vs no rule, 3 seeds each, nodes at 0.5/1.0/1.5B) was DROPPED, not
   finished: PF2 stopped ~450M, PF3 changed arm, SC1 adds the supplies rule, PF1 stopped at 1,255M. NR1 (no rule) still
   runs alone. Replaced by fork tests from frozen archives (pf1stall). Re-show until acknowledged.
+- Dec 18: deleted --bucket-share, --kit-share, --outranked, --dry-context, --kit-context, --give-up(-shuffled) (all null). If give-up is revived, its scale comes from the run's own dry spells (how long spells that ended in a find lasted), not a typed C.
