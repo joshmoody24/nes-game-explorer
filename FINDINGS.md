@@ -8691,3 +8691,12 @@ s99 8 rooms, s100 7, s101 7 — every one the Lair's tank and pack-4 cells (s101
 pair freshness the healed forks reached Norfair 1 of 3. Healthy saves alone don't get the full explorer into Norfair
 from the whole archive. Running: --block-tries (branch block-tries dda28eb: tries counted per 4x4-place block with
 one item set, the penalty shared by the block's saves — the bare explorer's rule) from pf1stall, with and without value.
+
+## Block-tries v1 was broken; v2 running (Dec 18 09:35 MST)
+
+--block-tries v1 (dda28eb) from pf1stall: null (no rooms, nothing gained), but 188,006 of its 188,023 tries started
+from record saves: places that aren't on the scroll map each counted as a block of their own, so every untried record
+save looked new. Not a test of the idea. Also learned: 40% of pf1stall's live saves are record saves (105K of 263K),
+and in the ordinary forks 23-38% of tries start from them; the bare explorer has none. v2 (fc46bae: a record save's
+block is its room and measure; blocks keyed per save, since record saves share one choice group per room) running
+with and without value. Also: --screen-share had the same per-record-save flaw (non-scroll saves each a screen).
