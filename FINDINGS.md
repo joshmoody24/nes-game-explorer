@@ -8629,3 +8629,15 @@ of 3). Reading: Kraid needs a healthy arrival plus the full explorer's per-byte 
 6. Cheap guards: capped should say it stopped a job at its cap; scoring scripts (progress.py) should be in git.
 7. ~35 stale branches; fresh-when-more (null) unmerged. Acting: fresh-when-more goes into ACK as null; the stale list
    is still owed a pass.
+
+## Power-on check at ~0.65B and next tests (Dec 18 07:24 MST)
+
+| run | nodes at 0.5B | long beam at | now |
+|---|---|---|---|
+| CG1 (64 px places, seed 31) | 5 | 523M | 6 at 651M — stopped (lost the declared rule: needed to beat the best grain-1 run, 6) |
+| CN1 (16 px, seed 31) | 6 | 372M | 6 at 627M — running |
+| CG2 (64 px, seed 32, thinkpad) | — | — | 5 at 325M — stopped with CG1 |
+| PF1 (16 px + pair freshness, earlier) | 6 | 175M | stalled at 11 |
+Grain 4 loses a third time (prior: Dec 15, Dec 16).
+Started: healed pf1stall with pair freshness off, seed 101 (unit; laptop runs 99-100); bare explorer from random vs
+healthiest stored save per place, 4 seeds each (thinkpad, 200K tries) — separates "healthy starts" from "coarse places".
