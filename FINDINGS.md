@@ -8897,3 +8897,11 @@ frames to bombs; first bomb holder in Norfair; Varia. Prior: CN1 (current) 10 no
   of 40 history bits 0. Full suite 232 passed, refA unchanged.
 - Thinkpad GB2 (hand gear-only) replaced by GC1 (seed 44, --gear-items, 6cf103f) so tonight compares GA1 (current) v
   GB1 (hand gear-only) v GC1 (judged gear-only).
+
+## Overnight comparison, declared before results (Dec 18 16:58 MST)
+
+Gear-only runs (GB1 hand, GC1 judged, plus any added seeds) pooled v current runs (GA1, CN1). Primary score: furthest
+progress-graph milestone reached, compared at equal frame counts (0.5B, 1.0B), unreached = censored. Clear win: every
+gear-only run ahead of every current run at 1.0B (3 v 2: chance 1 in 10). Otherwise "suggestive"; follow up with
+forks from a gear-only archive. Mechanism checks: item sets and places per chunk (gear-only should be far fewer);
+bomb holders' corridor tries and energy after bombs. Hourly log: scripts/overnight_check.sh.
