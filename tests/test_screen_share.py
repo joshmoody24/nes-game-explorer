@@ -43,3 +43,14 @@ def test_block_tries_prefer_a_new_block_over_a_well_tried_one_however_its_saves_
     plain, blocks = Choice(a).weights(rows), Choice(a, block_tries=True).weights(rows)
     assert blocks[4] / blocks[:4].sum() == pytest.approx((1 + 100) ** 0.5)
     assert blocks[4] / blocks[:4].sum() > plain[4] / plain[:4].sum()
+
+
+def test_a_measures_records_in_a_room_are_one_block():
+    a = archive()
+    for value in range(4):  # one measure's records in one room, each tried 25 times
+        a.offer(("record", ("room", 4, 10), 1067, value), b"", (0, 0))
+        a.chosen(value, 25)
+    a.offer(("record", ("room", 4, 10), 1083, 0), b"", (0, 0))  # another measure: a new block
+    rows = np.arange(len(a.places))
+    weights = Choice(a, block_tries=True).block_weights(rows)
+    assert weights[4] == pytest.approx(1.0) and weights[:4].sum() < 0.15  # the tried measure is one block, ~1 / sqrt(1 + its tries)

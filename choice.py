@@ -35,6 +35,7 @@ class Choice:
         self.archive, self.value, self.ucb = archive, value, ucb
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
         self.screen_share, self.block_tries = screen_share, block_tries
+        self.block_of_group, self.block_numbers = {}, {}  # see block_weights
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -126,18 +127,21 @@ class Choice:
         return scipy.special.betaincinv(strength * guess + found, strength * (1 - guess) + tried - found, OPTIMISM)
 
     def block_weights(self, rows):
-        """Each live save's weight from its block (4 x 4 places of one screen, with one item set): the block's tries
-        penalty, shared by the block's live saves. Tries counted per save leave ~1 try on each of a big archive's saves,
-        so a new save at the front is barely preferred; counted per block, a new block is preferred as much as a bare
-        explorer prefers a new place (Dec 18: from PF1's stalled archive, a bare explorer picking ~5,000 coarse places by
-        1/sqrt(1 + picks) crossed into Norfair 8 of 8; the full explorer 0 of 16)."""
-        spots = place_numbers(self.archive, rows)
-        unknown = np.isnan(spots).any(axis=1)
-        coarse = np.where(unknown[:, None], 0, np.floor_divide(np.nan_to_num(spots), [1, 1, 4, 4]))
-        keys = np.column_stack([coarse, np.where(unknown, rows, -1), self.archive.crowds.kit_of.view()[rows]])
+        """Each live save's weight from its block, the block's tries penalty shared by the block's live saves. A block is
+        4 x 4 places of one screen, or one measure's records in one room (record_block), with one item set. Tries
+        counted per save leave ~1 try on each of a big archive's saves, so a new save at the front is barely preferred;
+        counted per block, a new block is preferred as much as a bare explorer prefers a new place (Dec 18: from PF1's
+        stalled archive, a bare explorer picking ~5,000 coarse places by 1/sqrt(1 + picks) crossed into Norfair 8 of 8;
+        the full explorer 0 of 16)."""
+        archive = self.archive
+        groups = archive.crowds.group_of.view()[rows]
+        for g, row in zip(*np.unique(groups, return_index=True)):
+            if g not in self.block_of_group:
+                self.block_of_group[g] = self.block_numbers.setdefault(block_of(archive.places[rows[row]]), len(self.block_numbers))
+        keys = np.column_stack([np.fromiter((self.block_of_group[g] for g in groups), np.int64, len(groups)), archive.crowds.kit_of.view()[rows]])
         _, block, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
         block = block.ravel()
-        tries = np.bincount(block, self.archive.attention.times_chosen.view()[rows].astype(float))
+        tries = np.bincount(block, archive.attention.times_chosen.view()[rows].astype(float))
         return tries_penalty(tries)[block] / counts[block]
 
     def screen_shares(self, rows):
@@ -257,6 +261,16 @@ def context(archive, rows):
     debt = [crowds.debt(rows)] if archive.debt_context else []
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
                             place_numbers(archive, rows), age, *debt]).astype(np.float32)
+
+
+def block_of(place):
+    """The block a place is in (Choice.block_weights): a scroll place's screen and 4 x 4 spot; a record place's room and
+    measure; any other place alone."""
+    if place[0] == "scroll":
+        return ("scroll", place[1], place[2], place[3] // 4, place[4] // 4)
+    if place[0] == "record":
+        return ("record", place[1], place[2])
+    return place
 
 
 def place_numbers(archive, rows):
