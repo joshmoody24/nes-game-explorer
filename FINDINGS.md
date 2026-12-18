@@ -8778,3 +8778,11 @@ block-tries forks stay at a few hundred per cell, nearly all from bomb holders u
    status check to flag logs that stopped growing; tries_by_area.py as the standard fork read.
 5. Stale branches still owe their merge-or-delete pass; screen-share, block-tries and fresh-when-more (all null) get an
    ACK line and deletion.
+
+## Guards from the midday audit (Dec 18 12:57 MST)
+
+- tools/capped now says when it killed a job at its memory cap (status 137), as it already does for the time cap
+  (150251d, on main; checked with a deliberate 400 MB job under a 200M cap).
+- Share-rule grouping: --best-per-place v4 uses the same choice groups as place_shares, and its test checks that a
+  room's record saves get the same total share as without the flag. The other share options (screen-share,
+  block-tries) are null and due for deletion rather than repair.
