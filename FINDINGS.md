@@ -8230,3 +8230,12 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   time. Same shape as Kraid (arrivals at ~25 energy). The pair-freshness rule gave bomb holders 87% of tries and could
   not fix this. The lever now is strength: carry the item on healthy saves (--stronger-finds pays a try for leaving a
   stronger save at a known place; built Dec 17, never raced).
+- **Do runs ever regain energy? Rarely: losses outweigh gains ~30 to 1 (Dec 17 ~23:40 MST; Q4, 4.36M kept saves
+  against the save their try started from; energy_gain.py; energy read in tens from hoarded byte 263).** Energy fell
+  in 16.9% of saves (mean -18), rose in 0.6% (mean +16), same in 82.6%: about 3.0 energy lost per kept save against
+  0.1 gained. Rises without a new tank: +10: 8,100 saves; +20 to +40: 3,530; +50 to +90: none; so farming shows up
+  (small drops), mostly in Kraid's Lair (2,20,7) and the start corridor (0,14,3), but never as a sustained top-up. A
+  new tank (84 saves) gives a median +190: the only large refill, as Josh said. Live saves at the end: median 40
+  energy, 12% at 80%+ of their capacity; bomb holders median 30, others 50. keep.beats keeps the healthier save at a
+  place; nothing seeks health. (An "energy regained along the ancestry" line in the script is not trusted: tank
+  counts are unknown on early saves.)
