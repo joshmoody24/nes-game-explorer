@@ -8542,3 +8542,15 @@ the healthiest bomb holder ever had under 10 energy; Lair approaches max 30-40; 
 - Laptop give-up race from Q4 (old placebo code): no arm got through; give-up is deleted, so recorded only.
 - Note: tools/capped stops any job at 4 minutes without LONG/LONG_MINUTES; the ice-beam reach probe and the first
   bare-explorer and corridor runs died that way (not from closing ssh as I first wrote). Both reruns are going.
+
+## Corridor, small explorer at 30K tries (Dec 18 05:13 MST; toy_explore.py from the healthiest (7,14) bomb holder, 83 energy; 30K x 100 steps = 12M frames)
+
+| keeping per place | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| healthiest | Norfair, 109 energy | Norfair, 98 | Norfair, 71 |
+| first found | stops at (11,19), 4 energy | stops at (11,18), 1 | stops at (11,18), 7 |
+Keeping the healthiest save per place takes a bomb holder into Norfair in 3 of 3 seeds within 12M frames, and its
+energy RISES on the way (83 -> 120-133 along the corridor: enemy drops kept because a healthier save replaces the old
+one). Keeping the first save never gets through. The full explorer from the same archive: 0 Norfair in 5 forks of
+100M frames. So the corridor is not a skill wall; search that keeps and extends the healthiest arrivals crosses it.
+Next: the bare explorer from the whole archive (running), then find which part of the full explorer loses this.
