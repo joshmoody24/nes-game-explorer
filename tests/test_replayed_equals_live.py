@@ -7,8 +7,12 @@ kills mid-chunk and restarts, under a budget of states small enough to prune, wi
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
 """
+import contextlib
 import dataclasses
-import shutil
+import itertools
+import json
+import os
+import time
 from collections import Counter
 from types import SimpleNamespace
 
@@ -18,6 +22,9 @@ import pytest
 import facts
 import go_explore
 import hoard
+import replay
+import replay_cache
+import supplies
 import states
 from archive import Archive
 from column import Column
@@ -27,17 +34,16 @@ from replay import replayed
 from routes import ROOT
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
-SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTE = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), 300
+SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-COVERED = Counter()  # what the seeds' sequences went through, summed: test_the_seeds_cover_what_broke_resumes
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "run", "find_rates", "supply_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "fresh_when_more", "dry_context", "kit_context", "debt_context", "run", "find_rates", "supply_verdicts"}
 
 
 def described(archive):
@@ -66,6 +72,40 @@ def assert_same_archive(live, replay):
                 raise AssertionError(f"{name} differs first at {k} of {len(a[name])} (live) / {len(b[name])} (replayed): "
                                      f"live {a[name][k:k + 1]!r:.500}, replayed {b[name][k:k + 1]!r:.500}")
             raise AssertionError(f"{name} differs: live {a[name]!r:.500}, replayed {b[name]!r:.500}")
+
+
+class Unfolded(Exception):
+    pass
+
+
+def unfoldable(*_, **__):
+    raise Unfolded
+
+
+def assert_replayed(live, connection):
+    replayed_archive = replayed(connection, 1)
+    assert_same_archive(live, replayed_archive)
+    assert go_explore.fingerprint(replayed_archive) == go_explore.fingerprint(live)
+
+
+def assert_replays(live, connection, rng):
+    """live is the archive its facts fold to (replay_cache.py): on from the file an earlier step left; from nothing; from
+    the file that fold left; and on from a fold cut off at a random event, mid-try or not. Other code folds from nothing."""
+    assert_replayed(live, connection)
+    replay_cache._path(connection, 1).unlink()
+    assert_replayed(live, connection)
+    events = sum(1 for _ in replay._events(connection, 1, replay.BEFORE_ALL))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(replay, "_events", lambda *args, folded=replay._events, cut=int(rng.integers(1, events + 1)): itertools.islice(folded(*args), cut))
+        with contextlib.suppress(replay.Diverged):  # the states the facts hold are the whole run's
+            replayed(connection, 1)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(replay, "Archive", unfoldable)  # a fold from nothing
+        assert_replayed(live, connection)
+        assert_replayed(live, connection)
+        patch.setattr(replay_cache, "_code", lambda: "other code")
+        with pytest.raises(Unfolded):
+            replayed(connection, 1)
 
 
 class Killed(Exception):
@@ -128,7 +168,7 @@ class Script:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
-            place = (("record", ("room", int(x) // 4, 0), RECORD_BYTE, int(rng.integers(0, 6))) if rng.random() < 0.15 else
+            place = (("record", ("room", int(x) // 4, 0), RECORD_BYTES[int(x) < 2], int(rng.integers(0, 6))) if rng.random() < 0.15 else
                      ("scroll", int(x) // 4, 0, int(x), int(y)))
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
@@ -171,14 +211,18 @@ def begun(script, database, monkeypatch, ucb):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = set(ITEM_BYTES)
+    monkeypatch.setattr(facts, "frozen", lambda *_: True)  # a fold's file, as a snapshot's replay keeps
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
+    monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
+    monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else [])
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--ucb"] if ucb else []) + (
+                               ["--give-up", "20", "--dry-context"] if script.seed % 4 < 2 else []) + (["--kit-share", "1", "--kit-context"] if script.seed % 4 in (0, 3) else []) + (["--bucket-share", "0.5", "--outranked", "0.3"] if script.seed % 4 == 3 else []) + (["--debt-share", "0.1", "--debt-context"] if script.seed % 4 in (1, 2) else []) + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + ([] if ucb else ["--stronger-finds"])
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -188,21 +232,35 @@ def begun(script, database, monkeypatch, ucb):
     return go_explore.Explorer(connection, game, settings, 1, None, start, archive), connection, order
 
 
+@pytest.fixture(scope="session")
+def coverage_folder(tmp_path_factory):
+    """One folder for the whole session: under pytest-xdist each worker's base folder sits inside the session's."""
+    base = tmp_path_factory.getbasetemp()
+    folder = (base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base) / "replayed-equals-live-covered"
+    folder.mkdir(exist_ok=True)
+    return folder
+
+
 @pytest.fixture
-def counting_prunes(monkeypatch):
-    prune = Archive.prune
-    monkeypatch.setattr(Archive, "prune", lambda archive, i: (COVERED.update(["prunes"]), prune(archive, i)))
+def covered(seed, coverage_folder, monkeypatch):
+    """What this seed's sequence went through, left for test_the_seeds_cover_what_broke_resumes (maybe in another process)."""
+    counts, prune = Counter(), Archive.prune
+    monkeypatch.setattr(Archive, "prune", lambda archive, i: (counts.update(["prunes"]), prune(archive, i)))
+    yield counts
+    unfinished = coverage_folder / f"{seed}.part"
+    unfinished.write_text(json.dumps(counts))
+    unfinished.rename(coverage_folder / f"{seed}.json")
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, counting_prunes):
+def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, covered):
     script = Script(seed)
     explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch, ucb=seed % 2)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
-        assert_same_archive(explorer.archive, replayed(connection, 1))
+        assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
         for _ in range(STEPS):
             steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
             if steps[-1] == "restart":
@@ -217,18 +275,30 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 except Killed:
                     explorer = None
             if explorer:
-                assert_same_archive(explorer.archive, replayed(connection, 1))
-        COVERED.update({"ucb": seed % 2, "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+                assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
+        again = replayed(connection, 1)
+        records = again.records
+        covered.update({"dry streaks": int(np.count_nonzero(again.crowds.dry_at.view())), "streaks ended": int(again.crowds.tried_at.view().sum() - again.crowds.dry_at.view().sum()),
+                        "pairs gone dry": int(np.count_nonzero(again.crowds.pair_dry.view())), "pairs in debt": len(again.crowds.pairs_owed(np.flatnonzero(again.active.view()))),
+                        "ucb": seed % 2, "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
     finally:
         states.use(None)
         connection.close()
-        shutil.rmtree(f"runs/{NAME}", ignore_errors=True)
 
 
-def test_the_seeds_cover_what_broke_resumes():
-    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind and ran
-    --ucb (run after them)."""
-    assert all(COVERED[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries")), COVERED
+def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
+    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind, ran
+    --ucb, left room groups dry and ended dry streaks, left pairs in debt and dry, and had a record byte set records in only some record rooms."""
+    seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
+    if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
+        pytest.skip("only some seeds were selected")
+    reports = lambda: list(coverage_folder.glob("*.json"))
+    deadline = time.time() + 120  # other workers may still be playing their seeds
+    while len(reports()) < len(SEEDS):
+        assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
+        time.sleep(0.05)
+    total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
+    assert all(total[k] > 0 for k in ("prunes", "ucb", "kind 1", "relearns adding entries", "rooms a record byte lacks", "dry streaks", "streaks ended", "pairs gone dry", "pairs in debt")), total

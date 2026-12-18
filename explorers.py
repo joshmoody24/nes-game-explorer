@@ -55,9 +55,9 @@ class Settings:
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     place_grain: int = 1
-    # Temporary (--quiet-records): a record counts only if the byte doesn't go on moving that way with no input; enemy
-    # countdowns (250, 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
-    quiet_records: bool = False
+    # Temporary (--record-budget): a record earns the part of its byte's range (of 256) it newly covers in its measure, so a
+    # measure is worth at most one map place; Kraid's hit points ~0.38, an ordinary enemy's a few hundredths.
+    record_budget: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -363,17 +363,31 @@ class RecordSpotter:
 
 
 _records = RecordSpotter()
-IDLE_FRAMES = 60  # a second: an enemy countdown ticks within it; a boss's hit points don't fall without a shot
+SETTLE_FRAMES = 120  # shots already in flight land first
+# Then a byte that changes within these frames with nobody playing moves on its own: S2's rooms, Dec 16, windows of
+# 1-30 s: the play clock flagged in 21% of rooms at 1 s, 76% from 5 s on; enemy hit points and Kraid's never until 30 s.
+DRIFT_FRAMES = 300
+_drifting = {}  # per worker process: (room, byte) -> whether it moves with no input (drifts), tested once
 
 
-def keeps_going(emulator, state, b, value, down):
-    """Whether byte b goes on moving the way its record went (down or up) with no input from state: a countdown, not
-    progress. Leaves the emulator at state; returns (countdown, frames spent)."""
+def drifts(emulator, state, b):
+    """Whether byte b changes with no input from state, after the settle: a clock or a timer, not progress; None (can't
+    tell) when the game ends meanwhile, as a death changes everything (audit Dec 16 19:10: a near-dead save next to
+    Kraid marked his hit points a clock for good). Leaves the emulator at state; returns (drifts, frames spent)."""
     emulator.load(state)
-    emulator.run(0, IDLE_FRAMES)
-    now = int(emulator.memory()[b])
+    emulator.run(0, SETTLE_FRAMES)
+    before, moved = int(emulator.memory()[b]), False
+    for _ in range(DRIFT_FRAMES):
+        emulator.run(0, 1)
+        memory = emulator.memory()
+        if GAME.game_over(memory):
+            moved = None
+            break
+        if int(memory[b]) != before:
+            moved = True
+            break
     emulator.load(state)
-    return (now < value if down else now > value), IDLE_FRAMES
+    return moved, SETTLE_FRAMES + DRIFT_FRAMES
 
 
 class Pickups:
@@ -553,12 +567,16 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale += 1
         if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
             for b, value, down in _records.step(room, changed, changed_before, full_memory):
-                if settings.quiet_records and not unsure:
-                    countdown, frames = keeps_going(emulator, state, b, value, down)
+                # A record counts only if the byte doesn't go on moving that way with no input: enemy countdowns (250,
+                # 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
+                if unsure:
+                    continue
+                if (room, b) not in _drifting:
+                    verdict, frames = drifts(emulator, state, b)
                     record_probe_frames += frames
-                    if countdown:
-                        continue
-                if not unsure:
+                    if verdict is not None:  # can't tell: tested again at the measure's next record
+                        _drifting[(room, b)] = verdict
+                if not _drifting.get((room, b)):
                     keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)

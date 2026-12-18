@@ -22,8 +22,8 @@ import hashlib
 import facts
 import replay
 import served
-from choice import Choice, context as choice_context, credited
-from value import Inputs, Value
+from choice import Choice, acquiring, context as choice_context, credited, supplies_carried
+from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
 import json
@@ -46,6 +46,7 @@ from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Setti
 import game
 import grading
 from archive import Archive
+from keep import holds_all
 from records import records_to_keep
 from nes import world_position
 from places import is_record, measure, room_of, value
@@ -122,10 +123,45 @@ def trim(archive, budget):
             archive.prune(i)
 
 
+def leading_kits(crowds):
+    """(the kit holding the most items, the newest kit) among those live saves hold, by kit number: reported only."""
+    live = [(len(items), number) for items, number in crowds.kit_numbers.items() if crowds.kit_saves[number]]
+    return max(live)[1], max(number for _, number in live)
+
+
+LONG_DRY = 1000  # tries: reported only (the chunk's last line)
+FRESH_PAIR = 100  # tries, likewise
+
+
+def count_pick(picks, crowds, index):
+    """Counts the pick just made of save index in the chunk's reported shares, whatever the options. The streak and the
+    pair's tries have this pick in them already: over LONG_DRY, the group was at it before; at FRESH_PAIR, under it."""
+    picks["all"] += 1
+    picks["long dry"] += crowds.dry([index])[0] > LONG_DRY
+    picks["in debt"] += bool(crowds.owed([index]))
+    picks["fresh pair"] += crowds.least_pair_tries([index])[0] <= FRESH_PAIR
+
+
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
-    return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_context,
-                  policy.value_narrow, frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
+    return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), policy.dry_context, policy.kit_context, policy.debt_context)
+
+
+CONTEXT_FLAGS = ("dry_context", "kit_context", "debt_context")
+
+
+def learned_value_of(archive, policy):
+    """The value a chunk under policy chooses by: the archive's own, a new one (the archive then says why its own was
+    not used: value_not_loaded), or under --value-off one that never learns in place of whatever the archive brought."""
+    if policy.value_off:
+        return Value(chance=policy.ucb, off=True)
+    brought = archive.learned_value
+    if brought and brought.model and any(getattr(brought.model.inputs, name) != getattr(policy, name) for name in CONTEXT_FLAGS):
+        archive.value_not_loaded = "it was fit on another context (--dry-context, --kit-context, --debt-context) than this chunk's"
+        print(f"{facts.VALUE_NOT_LOADED}: {archive.value_not_loaded}; the value starts afresh", flush=True)
+        return Value(chance=policy.ucb)
+    return brought or Value(chance=policy.ucb)
 
 
 def value_trim(archive, value, few):
@@ -149,6 +185,43 @@ def value_trim(archive, value, few):
     for i in pruned:
         archive.prune(i)
     return len(pruned)
+
+
+def log_thin(archive):
+    """Keeps one live save per age band of each (room, item set) group, bands doubling with age (saves made since: 1,
+    2-3, 4-7, 8-15 ...), and retires the group's other saves that a kept one holds at least as much as (keep.holds_all),
+    between chunks; record places are left alone (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
+    value grade the rest). Its retirements go to the facts and a replay does them again, like value_trim's. Returns how
+    many it retired."""
+    groups = {}
+    made = len(archive.places)
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        if is_record(archive.places[i]):
+            continue  # a measure's records are its progress (Kraid's lowest hit points): keep.beats and records prune them
+        key = (room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))
+        groups.setdefault(key, []).append(i)
+    retired = []
+    for group in groups.values():
+        # One save per age band, bands doubling with age (saves made since): a save that survived keeps its band, so
+        # repeated passes don't wear a group down to its newest two (audit Dec 16 19:10).
+        newest_first = sorted(group, reverse=True)
+        bands = {}
+        for i in newest_first:  # each band keeps its newest save
+            bands.setdefault((made - i).bit_length(), i)
+        # Only a save some kept one holds as much as goes: missiles are a supply, not an item, so keeping the newest per
+        # band whatever it held retired 26 of 33 armed saves at Kraid's door (door race audit, Dec 17).
+        banded = set(bands.values())
+        kept = list(banded)
+        for i in newest_first:
+            if i in banded:
+                continue
+            if any(holds_all(archive.holdings[k], archive.holdings[i]) for k in kept):
+                retired.append(i)
+            else:
+                kept.append(i)
+    for i in retired:
+        archive.prune(i)
+    return len(retired)
 
 
 def resumed(connection, run, keep_saves, fork=None):
@@ -241,9 +314,25 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
     parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (choice.FindRates); not under --ucb, whose value predicts a chance")
+    parser.add_argument("--steep-finds", action="store_true", help="temporary, with --find-weights: a kind of find is worth as many spots as spots are found per find of it (tries per find, without the log), a spot its surprise as before (choice.FindRates.weighed)")
+    parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures; not under --ucb")
+    parser.add_argument("--stronger-finds", action="store_true", help="temporary: the learned value also counts how much more of the run's supplies (the spendables it has judged supplies, supplies.Verdicts) a try brought to a known place than the save it beat there held, at the place it raised most, a full load of one supply like a new map spot (choice.supplies_carried; a kind of its own under --find-weights); not under --ucb")
+    parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (choice.acquiring: the hoard list's item entries), as choice.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else; not under --ucb")
+    parser.add_argument("--give-up", type=float, default=0.0, metavar="C", help="temporary: a save's choice weight is divided by 1 + dry / C, dry the tries from its room group (room, item set) since one last found a place new under every item set (choice.Crowds.dry); 0: off")
+    parser.add_argument("--give-up-shuffled", action="store_true", help="placebo for --give-up: each room group gets another's dry streak, dealt in a fixed random order (choice.Choice.dry)")
+    parser.add_argument("--kit-context", action="store_true", help="temporary: the learned value reads two more context columns about the save's item set: its age (saves made since a save first held it) and its live saves (choice.context); targets and choice weights are otherwise as before")
+    parser.add_argument("--kit-share", type=float, default=0.0, metavar="P", help="temporary: a save's choice weight is divided by the live saves holding its item set, to the power P (choice.Crowds.kit_crowd): 1 gives every item set the same total, 0.5 a square-root split; 0: off")
+    parser.add_argument("--bucket-share", type=float, default=0.0, metavar="P", help="temporary: like --kit-share with the live saves of the save's room group (room, item set) (choice.Crowds.room_group_crowd): at 1 a room group is picked, then a save in it; 0: off")
+    parser.add_argument("--outranked", type=float, default=0.0, metavar="W", help="temporary: a save's choice weight is multiplied by W (0 < W < 1) once a save holding more item entries has stood in its room (choice.Crowds.outranked); 0: off, like every option")
+    parser.add_argument("--debt-share", type=float, default=0.0, metavar="F", help="temporary: the share F (0 <= F < 1) of picks kept for saves in debt: holding an item entry whose holders have never stood in some room next to theirs (choice.Crowds.owed_in), split evenly over (item entry, room) pairs, a pair's part falling as its tries go dry (choice.Choice.in_debt); 0: off")
+    parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
+    parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
+    parser.add_argument("--debt-context", action="store_true", help="temporary: the learned value reads the save's debt, how many item entries it holds that are owed a room next to its own (choice.Crowds.debt), as one more context column; choice weights are otherwise as before")
+    parser.add_argument("--dry-context", action="store_true", help="temporary: the learned value reads the room group's dry streak as one more context column (choice.context); choice weights are otherwise as before")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
-    parser.add_argument("--supply-rules", action="store_true", help="temporary: a spendable stays hoarded only if a button spends it or zeroing it costs screens or lives (supplies.py)")
-    parser.add_argument("--value-context", action="store_true", help="temporary: the learned value also reads its choice group's tries, finds and saves (choice.context)")
+    parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
+    parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
+    parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--ucb", action="store_true", help="temporary (UCB bench): a save's weight is an optimistic chance that a try from it finds something (choice.optimistic_chance), not a try count times the value")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -370,14 +459,14 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, supply_rules=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, rng=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with). When the
     list changes, the archive adopts it and workers resync from a rebuilt log. Returns the settings, what happened (for
     the metrics log) and the values adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
     junk = ()
-    if supply_rules and archive.tally is not None and archive.tally["steps"]:
+    if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
         spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)) - set(items)
         junk, said = archive.supply_verdicts.judge(emulator, settings, archive, spendables, rng)
@@ -503,18 +592,41 @@ class Policy:
     refill_prior: bool
     value_few: int
     monotone_prior: bool
-    value_context: bool
     find_weights: bool
     place_grain: int
-    supply_rules: bool
     value_narrow: bool
-    quiet_records: bool
+    value_full: bool
+    record_budget: bool
+    log_thin: bool
+    rarity_scorecard: bool
+    value_off: bool
+    stronger_finds: bool
+    acquisition_finds: bool
+    give_up: float
+    give_up_shuffled: bool
+    dry_context: bool
+    kit_share: float
+    steep_finds: bool
+    kit_context: bool
+    bucket_share: float
+    outranked: float
+    debt_share: float
+    debt_context: bool
+    pair_fresh: bool
+    pair_power: float | None
 
     def __post_init__(self):
-        if self.find_weights and self.ucb:
-            raise SystemExit("--find-weights has no effect under --ucb: its value predicts a chance, not weighted finds")
-        if self.value_narrow and not self.value_context:
-            raise SystemExit("--value-narrow needs --value-context: the place comes in the context")
+        if self.steep_finds and not self.find_weights:
+            raise SystemExit("--steep-finds changes --find-weights' weights: give that too")
+        if not 0 <= self.outranked < 1:
+            raise SystemExit(f"--outranked {self.outranked}: a weight above 0 and below 1, or 0 for off")
+        if not 0 <= self.debt_share < 1:
+            raise SystemExit(f"--debt-share {self.debt_share}: a share of picks, from 0 (off) to below 1")
+        if self.give_up_shuffled and not self.give_up:
+            raise SystemExit("--give-up-shuffled is a placebo for --give-up: give it a C")
+        for name in ("find_weights", "rarity_scorecard", "stronger_finds", "acquisition_finds"):
+            if getattr(self, name) and self.ucb:
+                raise SystemExit(f"--{name.replace('_', '-')} has no effect under --ucb: its value predicts a chance, not weighted finds")
 
 
 def policy_of(args):
@@ -522,12 +634,21 @@ def policy_of(args):
 
 
 def pin_policy(connection, run, policy):
-    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one."""
-    mine = json.dumps(dataclasses.asdict(policy), sort_keys=True)
+    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
+    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in."""
+    mine = dataclasses.asdict(policy)
     noted = facts.run_row(connection, run)["policy"]
-    if noted is not None and noted != mine:
+    if noted is not None and not same_policy(json.loads(noted), mine):
         raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
-    facts.update_run(connection, run, policy=mine, ucb=int(policy.ucb))
+    facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True), ucb=int(policy.ucb))
+
+
+BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # options always on since
+
+
+def same_policy(noted, mine):
+    return all(noted.get(name) == value for name, value in mine.items()) and all(
+        bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
 
 
 def explore_chunk(explorer, args, run_dir):
@@ -542,30 +663,37 @@ def explore_chunk(explorer, args, run_dir):
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
     policy = policy_of(args)
-    archive.learned_value = archive.learned_value or Value(chance=policy.ucb)
+    archive.learned_value = learned_value_of(archive, policy)
     if archive.learned_value.chance != policy.ucb:
         raise SystemExit(f"the run's learned value predicts {'a chance (--ucb)' if archive.learned_value.chance else 'finds (no --ucb)'}: "
                          f"a fork{' with' if policy.ucb else ' without'} --ucb can't use it")
-    archive.fresh_when_more = policy.ucb
+    archive.fresh_when_more, archive.dry_context, archive.kit_context, archive.debt_context = policy.ucb, policy.dry_context, policy.kit_context, policy.debt_context
     pin_policy(connection, run, policy)
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
+    learned_value.soften = 1.0 if policy.value_full else SOFTEN
     learned_value.prefer(value_inputs(archive, policy))
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
-    if learned_value.model is not None or policy.ucb:  # every live save is scored, not given the median (after a load, all of them)
+    if (learned_value.model is not None or policy.ucb) and not policy.value_off:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()
         unseen = [i for i in live if not learned_value.knows(archive.rows[i])]
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, ucb=policy.ucb)
+    choice = Choice(archive, learned_value, ucb=policy.ucb, give_up=policy.give_up, give_up_shuffled=policy.give_up_shuffled,
+                    kit_share=policy.kit_share, bucket_share=policy.bucket_share, outranked=policy.outranked, debt_share=policy.debt_share, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
         pruned = value_trim(archive, learned_value, policy.value_few)
         journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
         print(f"value trim: {pruned} saves pruned, {policy.value_few} kept per holdings group at a place, in {time.perf_counter() - started:.0f}s", flush=True)
+    if policy.log_thin:
+        started = time.perf_counter()
+        thinned = log_thin(archive)
+        journal.taken(0)  # like value trim: stamped at the chunk's start so a replay retires them again
+        print(f"log thin: {thinned} saves retired, {int(archive.active.view().sum())} live, in {time.perf_counter() - started:.0f}s", flush=True)
     if probed:
         journal.outside(archive.in_play, 0)
     rng = np.random.default_rng(args.seed)
@@ -581,8 +709,13 @@ def explore_chunk(explorer, args, run_dir):
     # (path, start, try number, frames when chosen) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
+    picks = {"all": 0, "long dry": 0, "in debt": 0, "fresh pair": 0}
+    picks_of_kit = Counter()
+
     def assign(worker_index):
         index = choice.pick(rng)
+        count_pick(picks, archive.crowds, index)
+        picks_of_kit[archive.crowds.kit_of[index]] += 1
         number = journal.choose()
         start_paths[worker_index].append((archive.paths[index], index, number, frames, choice.chosen_context))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
@@ -665,9 +798,15 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
-                finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights)
+                finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
+                                        record_budget=policy.record_budget, rarity=policy.rarity_scorecard,
+                                        stronger=policy.stronger_finds, acquisitions=policy.acquisition_finds,
+                                        steep=policy.steep_finds)
                 learned_value.tried(archive.rows[segment.start], int(found) if policy.ucb else finds,
-                                    [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices))
+                                    [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
+                                    only="acquisition" if acquiring(archive, kept_indices)
+                                    else "stronger" if not new_places and supplies_carried(archive, new_places, kept_indices)
+                                    else "record" if new_places and all(map(is_record, new_places)) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -680,8 +819,7 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      refill=policy.refill_prior, supply_rules=policy.supply_rules,
-                                                      rng=np.random.default_rng(frames))
+                                                      refill=policy.refill_prior, rng=np.random.default_rng(frames))
                 journal.hoarding(archive.hoard_list, frames, added)
                 learned_value.prefer(value_inputs(archive, policy))
                 learned_at = frames
@@ -705,6 +843,16 @@ def explore_chunk(explorer, args, run_dir):
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["learned value"] = learned_value.summary()
+    final[facts.VALUE_NOT_LOADED] = None if policy.value_off else archive.value_not_loaded
+    final[f"share of tries from room groups {LONG_DRY}+ tries dry"] = round(picks["long dry"] / max(picks["all"], 1), 3)
+    final["live room groups"] = int(np.count_nonzero(archive.crowds.room_group_saves.view()))
+    final["share of live saves outranked"] = round(float(archive.crowds.outranked(np.flatnonzero(archive.active.view())).mean()), 3)
+    live_rows = np.flatnonzero(archive.active.view())
+    final["kit debt: (item entry, room) pairs, live saves in debt, share of tries from saves in debt"] = [
+        len(archive.crowds.pairs_owed(live_rows)), int(np.count_nonzero(archive.crowds.debt(live_rows))), round(picks["in debt"] / max(picks["all"], 1), 3)]
+    final[f"share of tries from saves whose least tried (item entry, room) pair had under {FRESH_PAIR} tries"] = round(picks["fresh pair"] / max(picks["all"], 1), 3)
+    final["share of tries from the item set holding most, and from the newest"] = [
+        round(picks_of_kit[kit] / max(picks["all"], 1), 3) for kit in leading_kits(archive.crowds)]
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     with open(run_dir / "metrics.jsonl", "a") as metrics:

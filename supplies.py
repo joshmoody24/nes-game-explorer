@@ -1,5 +1,5 @@
 """
-Which spendable bytes are supplies worth hoarding (--supply-rules, Josh, Dec 15). Two kinds, either is enough:
+Which spendable bytes are supplies worth hoarding (Josh, Dec 15). Two kinds, either is enough:
 a button spends it directly (missiles: fire, and it drops; no press, no drop), or zeroing it costs screens or lives
 (energy). Junk the spend test lets through, like an enemy's countdown or a clock, passes neither, and on the hoard
 list it only splits saves that should beat each other. Tested on R4's saves before building (FINDINGS, Dec 15).
@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.stats import binomtest, fisher_exact
 
+import hoard
 from controls import ACTIONS, FRAMES_PER_STEP, pickable
 
 SITES = 30  # saves just before the byte fell, per test
@@ -21,6 +22,27 @@ PRESSED_SPENDS = 0.5  # the button spends it at least this often...
 UNPRESSED_SPENDS = 0.05  # ...and without it, about never (769: 0.71 vs 0.19 fails; missiles: 0.85 vs 0.00 pass)
 PAIRS = 4  # tries per site with the same buttons from the save and from it with the byte at 0
 SURE = 0.01
+HELD_BY = 1000  # a scale is the most that more than one in this many of an entry's holders held
+
+
+def count_held(held, holdings, hoard_list):
+    """One kept save: held ({entry: {amount: kept saves that held it}}) counts what it holds of each spendable entry."""
+    for k, entry in hoard.spendable_entries(hoard_list):
+        if holdings[k]:
+            amounts = held.setdefault(entry, {})
+            amounts[holdings[k]] = amounts.get(holdings[k], 0) + 1
+
+
+def scale(amounts):
+    """What a full load of an entry is, from its count_held amounts: the most that more than one in HELD_BY of the kept
+    saves holding any held. Not the most ever held: 61 glitched saves of Q4's 3.6M holders read energy as 153, the
+    honest most being 41 (this gives 40, and missiles' 15 of 15)."""
+    few = sum(amounts.values()) / HELD_BY
+    above = 0
+    for amount in sorted(amounts, reverse=True):
+        above += amounts[amount]
+        if above > few:
+            return amount
 
 
 def spend_sites(emulator, archive, byte, rng, wanted=SITES):
@@ -88,12 +110,12 @@ def needed(emulator, settings, sites, byte):
 def alone(explorers, try_):
     """A probe try with fresh worker-globals, put back after: no try changes what the run's or the next probe's sees
     (code review Dec 16: swapped once per byte, the held try of each pair leaked into the zeroed one)."""
-    kept = explorers._records, explorers._seen, explorers._waits_end
+    kept = explorers._records, explorers._seen, explorers._waits_end, explorers._drifting
     try:
-        explorers._records, explorers._seen, explorers._waits_end = explorers.RecordSpotter(), None, set()
+        explorers._records, explorers._seen, explorers._waits_end, explorers._drifting = explorers.RecordSpotter(), None, set(), {}
         return try_()
     finally:
-        explorers._records, explorers._seen, explorers._waits_end = kept
+        explorers._records, explorers._seen, explorers._waits_end, explorers._drifting = kept
 
 
 def score(segment):
@@ -111,26 +133,32 @@ class Verdicts:
     supplies: dict = field(default_factory=dict)  # byte -> saves made when judged
     junk: dict = field(default_factory=dict)
     doubted: set = field(default_factory=set)  # supplies judged junk once since they were last a supply
+    unsure: dict = field(default_factory=dict)  # bytes too few sites could judge, by saves made then: kept, judged again later
 
     def judge(self, emulator, settings, archive, candidates, rng):
         """The candidates (bytes) judged junk now; and lines saying what was judged. Junk takes a decided no: enough
-        reacting sites in both button samples, and zeroing it costing nothing; "can't tell" keeps a byte. A supply
+        spend sites in both button samples and few where presses differ (spent_by_a_button), and zeroing it costing
+        nothing; "can't tell" (too few sites) keeps a byte. A supply
         leaves only after two junk verdicts in a row (S3, Dec 16: too few sites per half read as no, and missiles left
         the list at 250M frames). Judged again when the saves ever made double: --keep-saves caps live saves."""
         made = len(archive.places)
         said = []
         for byte in sorted(set(candidates)):
-            judged = self.junk.get(byte, self.supplies.get(byte))
+            judged = self.junk.get(byte, self.supplies.get(byte, self.unsure.get(byte)))
             if judged is not None and made < 2 * judged:
                 continue
             sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])] if len(sites) >= 2 * MIN_SITES else [None]
+            halves = [spent_by_a_button(emulator, half, byte) for half in (sites[0::2], sites[1::2])]
             if all(halves) or needed(emulator, settings, sites, byte):
                 self.supplies[byte] = made
                 self.doubted.discard(byte)
                 self.junk.pop(byte, None)
                 said.append(f"{byte}: supply ({'a button spends it' if all(halves) else 'zeroing it costs screens or lives'})")
             elif None in halves:
+                # Can't tell keeps a byte, a junk one too, until the saves made double (code review Dec 16: it stayed
+                # junk and was probed again at every relearn).
+                self.junk.pop(byte, None)
+                self.unsure[byte] = made
                 said.append(f"{byte}: too few spend sites a button reacts at ({len(sites)} sites), kept until it can be judged")
             elif byte in self.supplies and byte not in self.doubted:
                 self.doubted.add(byte)

@@ -11,6 +11,7 @@ class History(Watcher):
         self.known = {}  # place -> the unbeaten Visits of pruned history: see remember
         self.seen = set()  # (place, item set) of every new save (see first_sighting)
         self.room_first = {}  # (room, item set) -> the map place that first reached it (a new room: records.finds)
+        self.most = {}  # item entry -> the most any save has held of it (see holds_most)
 
     def beats(self, place, visit):
         """Whether pruned history at place beats visit: the archive turns it away."""
@@ -26,6 +27,13 @@ class History(Watcher):
         if not is_record(place):
             self.room_first.setdefault((room_of(place), items), place)
         return True
+
+    def holds_most(self, items):
+        """Whether items (hoard.items_held) hold more of some item entry than any save has before (an item, a tank: an
+        acquisition); from now on one has."""
+        more = [(entry, held) for entry, held in items if held > self.most.get(entry, 0)]
+        self.most.update(more)
+        return bool(more)
 
     def kept(self, save):
         unbeaten = [old for old in self.known.get(save.place, ()) if not beats(save.visit, old)]

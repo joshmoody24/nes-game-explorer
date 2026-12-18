@@ -1,4 +1,4 @@
-"""--supply-rules: what supplies.Verdicts keeps and drops, and hoard.learn leaving junk out. The emulator tests run in
+"""Supply rules: what supplies.Verdicts keeps and drops, and hoard.learn leaving junk out. The emulator tests run in
 checks/supply_rules_check.py on a finished run's saves (missiles and energy supplies, 1574/40/769 junk on R4)."""
 import numpy as np
 
@@ -64,7 +64,8 @@ def test_junk_is_judged_again_once_the_archive_has_twice_the_saves(monkeypatch):
 
 
 def test_a_byte_with_too_few_spend_sites_stays_hoarded(monkeypatch):
-    judged(monkeypatch, [b""] * (2 * supplies.MIN_SITES - 1), False, False)
+    assert supplies.spent_by_a_button(None, [b""] * (supplies.MIN_SITES - 1), 811) is None  # can't tell, before any emulation
+    judged(monkeypatch, [b""] * 20, None, False)
     assert Verdicts().judge(None, None, Saves(100), [811], None)[0] == set()
 
 
@@ -80,3 +81,15 @@ def test_junk_leaves_the_learned_list():
         hoard.count(tally, base, three, ("room", room + 1, 0))
     assert hoard.learn(tally, (), False) == ("1", "3")
     assert hoard.learn(tally, (), False, junk={3}) == ("1",)
+
+
+def test_a_junk_byte_too_few_sites_can_judge_is_kept_and_not_probed_again_until_the_saves_double(monkeypatch):
+    verdicts = Verdicts()
+    judged(monkeypatch, [b""] * 30, False, False)
+    assert verdicts.judge(None, None, Saves(100), [811], None)[0] == {811}
+    calls = []
+    judged(monkeypatch, [b""] * 10, None, False)
+    monkeypatch.setattr(supplies, "needed", lambda emulator, settings, s, byte: calls.append(byte) or False)
+    assert verdicts.judge(None, None, Saves(200), [811], None)[0] == set()
+    assert verdicts.judge(None, None, Saves(300), [811], None)[0] == set()
+    assert len(calls) == 1

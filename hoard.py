@@ -80,8 +80,9 @@ def _item_entries(hoard_list):
 
 
 @functools.lru_cache(maxsize=8)
-def _spendable_entries(hoard_list):
-    return tuple(k for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+def spendable_entries(hoard_list):
+    """(position, entry) of a hoard list's entries that aren't item entries."""
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
 
 
 def more_is_better(hoard_list):
@@ -92,7 +93,7 @@ def more_is_better(hoard_list):
 
 def holdings_group(held, hoard_list):
     """Which saves hold alike enough to compete on worth alone: the same items, and some (or none) of each spendable."""
-    return items_held(held, hoard_list), tuple(bool(held[k]) for k in _spendable_entries(hoard_list))
+    return items_held(held, hoard_list), tuple(bool(held[k]) for k, _ in spendable_entries(hoard_list))
 
 
 _item_sets = {}

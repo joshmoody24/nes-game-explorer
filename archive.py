@@ -5,7 +5,7 @@ import numpy as np
 
 import hoard
 from choice import FindRates, Attention, Crowds, Looks
-from supplies import Verdicts
+from supplies import Verdicts, count_held
 from column import Column
 from explorers import anchored
 from grading import Rooms
@@ -38,9 +38,14 @@ class Archive:
     holdings: list = field(default_factory=list)  # see GAME.holdings
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
+    acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     fresh_when_more: bool = False  # a live run's policy (--ucb): a save holding more than the one it beats starts untried
+    dry_context: bool = False  # a live run's policy (--dry-context): choice.context has the dry streak too
+    kit_context: bool = False  # a live run's policy (--kit-context): and the kit's age and live saves
+    debt_context: bool = False  # a live run's policy (--debt-context): and the save's debt
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
-    supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live (--supply-rules); what they decided is the stored hoard list
+    supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
+    held: dict = field(default_factory=dict)  # what kept saves have held of each spendable entry (supplies.count_held)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its visits in the lists above
     positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
@@ -54,6 +59,7 @@ class Archive:
     hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     learned_value: Value = None  # carried across chunks; written with the facts, which a resume loads it from
+    value_not_loaded: str = None  # why the facts' saved value model is not the one in use (replay.prior, go_explore.learned_value_of)
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
@@ -94,19 +100,21 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(self.active[i] and beats(self.visit(i), visit) for i in here):
             return None
-        new = self.history.first_sighting(place, hoard.items_held(held, self.hoard_list))
+        items = hoard.items_held(held, self.hoard_list)
+        new = self.history.first_sighting(place, items)
+        acquires = self.history.holds_most(items)
         beaten = [i for i in here if self.active[i] and beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items)
         for watcher in self.watchers():
             watcher.kept(saved)
         for i in self.records.superseded(saved):
             self.prune(i)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -125,17 +133,21 @@ class Archive:
         self.paths.append(path)
         self.respawned.append(respawned)
         self.holdings.append(visit.holdings)
+        count_held(self.held, visit.holdings, self.hoard_list)
         self.copy_kinds.append(visit.copy_kind)
         self.active.append(True)
+        self.acquires.append(acquires)
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0 and not (self.fresh_when_more and self.holds_more(index))
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits))
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
 
     def chosen(self, i, times=1):
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its group's."""
         self.attention.chosen(i, times)
         self.crowds.tried_at[self.crowds.group_of[i]] += times
+        self.crowds.dry_at[self.crowds.room_group_of[i]] += times
+        self.crowds.tried(i, times)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -177,5 +189,11 @@ class Archive:
             values = iter(values)
             self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
-        self.hoard_list = hoard_list
+        old_list, self.hoard_list = self.hoard_list, hoard_list
+        if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
+            self.crowds.relisted(set(hoard.item_entries_listed(hoard_list)))
+            for i in live:
+                items = hoard.items_held(self.holdings[i], hoard_list)
+                self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
+                self.crowds.holds(i, self.places[i], items)
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()

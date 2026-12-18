@@ -78,6 +78,8 @@ class _Packer:
         # Copied: the compressor's result keeps its whole worst-case buffer (the raw state's ~21 KB for ~0.6 KB packed),
         # so a chunk's unwritten states took most of the main process's memory per row.
         packed = bytes(memoryview(self.compressor.compress(raw)))
+        if not raw:  # a test's stateless save: training on 2,000 of them crashed zstd
+            return packed
         self.recent.append(packed)
         self.sizes.append(len(packed))
         if len(self.sizes) == JUDGE_OVER:

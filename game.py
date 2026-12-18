@@ -66,6 +66,7 @@ class GameProfile:
     choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
     measure_momentum: float  # record saves weigh (records their measure has set) ** this
     novelty: float  # saves weigh 1 / (saves sharing their look) ** this
+    debt_give_up: int  # tries a pair in debt goes dry before its part of --debt-share halves (choice.Choice.in_debt)
     records_kept: int  # newest records kept per measure, besides its lowest and highest
     learn_keep_frames_per_save: int  # frames per live save between hoard relearns
     press_short: int  # contingency test: steps of a short press
@@ -91,4 +92,8 @@ def load(name):
 def current():
     """The run's game: run.py names it in the run settings ("game") and passes it on to its chunks in EXPLORER_GAME.
     A module the game module imports (nes.py and what it imports) calls this at use, not at import."""
-    return load(os.environ.get("EXPLORER_GAME", "metroid"))
+    return load(current_name())
+
+
+def current_name():
+    return os.environ.get("EXPLORER_GAME", "metroid")

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import facts
+import replay_cache
 import states
 from journal import Journal
 from replay import Diverged, replayed
@@ -79,3 +80,59 @@ def test_facts_from_before_replays_fail_loudly(tmp_path):
     with pytest.raises(SystemExit):
         replayed(connection, run)
     states.use(None)
+
+
+def test_only_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced(tmp_path, monkeypatch):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    path = replay_cache._path(connection, run)
+    replayed(connection, run)
+    assert not path.exists()  # a live run's facts still grow
+    facts.update_run(connection, run, name=f"{facts.SNAPSHOT}test")
+    replayed(connection, run)
+    written = path.stat().st_ino
+    replayed(connection, run)
+    assert path.stat().st_ino == written  # nothing new: not rewritten
+    killed_mid_write = path.with_name(f"{path.name}.99999999")
+    killed_mid_write.write_bytes(b"")
+    monkeypatch.setattr(replay_cache, "_code", lambda: "other code")
+    replayed(connection, run)
+    assert path.stat().st_ino != written and sorted(tmp_path.glob(f"{path.name}*")) == [path]
+    states.use(None)
+
+
+def test_a_fold_file_is_refolded_when_its_runs_rows_were_written_anew_or_it_is_corrupt(tmp_path, capsys):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    facts.update_run(connection, run, name=f"{facts.SNAPSHOT}test")
+    path = replay_cache._path(connection, run)
+    replayed(connection, run)
+    written = path.stat().st_ino
+    with connection:  # the same facts under new rowids: a run id reused after its rows were deleted
+        connection.execute("CREATE TEMP TABLE copied AS SELECT * FROM saves WHERE run = ?", (run,))
+        connection.execute("DELETE FROM saves WHERE run = ?", (run,))
+        connection.execute("INSERT INTO saves (run, row) VALUES (?, 0)", (run + 1,))  # another run wrote since
+        connection.execute("INSERT INTO saves SELECT * FROM copied")
+    replayed(connection, run)
+    assert path.stat().st_ino != written
+    path.write_bytes(b"not a fold")
+    replayed(connection, run)
+    assert "unreadable" in capsys.readouterr().err
+    states.use(None)
+
+
+def test_the_fold_files_code_is_the_modules_a_fold_runs_and_the_game_named_as_game_py_does(monkeypatch):
+    import game
+    names = {str(p.relative_to(replay_cache.CODE)) for p in replay_cache.folding_modules("metroid")}
+    assert {"replay.py", "archive.py", "metroid/memory.py"} <= names and not names & {"go_explore.py", "forkbench.py", "run.py"}
+    monkeypatch.delenv("EXPLORER_GAME", raising=False)
+    unset = replay_cache._code()
+    monkeypatch.setenv("EXPLORER_GAME", game.current_name())
+    assert replay_cache._code() == unset
+
+
+def test_pickling_leaves_the_collector_as_it_found_it():
+    import gc
+    gc.disable()
+    with replay_cache._no_gc():
+        pass
+    assert not gc.isenabled()
+    gc.enable()

@@ -1,4 +1,5 @@
 """Pieces once tested beside the in-run chain (chain.py, removed Dec 10): acquisitions, hoarding, item bytes, the goal, run.py's guards."""
+import dataclasses
 import json
 import pickle
 import subprocess
@@ -351,3 +352,41 @@ def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
     assert set(go_explore.item_list(c, archive)) == {4215}
     assert facts.outside_pickups(c, archive) == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
     assert facts.outside_pickups(c, facts.new_run(c, "a run before its first chunk")) is None
+
+
+@pytest.mark.parametrize("dropped, resumes", [(False, True), (0, True), (None, True), (True, False), (3, False)])
+def test_a_run_resumes_after_an_option_is_deleted_only_if_it_had_it_off(tmp_path, dropped, resumes):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    stored = dataclasses.asdict(policy) | {"a_deleted_option": dropped}
+    facts.update_run(connection, run, policy=json.dumps(stored))
+    if resumes:
+        go_explore.pin_policy(connection, run, policy)
+    else:
+        with pytest.raises(SystemExit):
+            go_explore.pin_policy(connection, run, policy)
+
+
+def test_a_run_refuses_a_new_option_or_a_changed_one(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    go_explore.pin_policy(connection, run, policy)
+    with pytest.raises(SystemExit):
+        go_explore.pin_policy(connection, run, dataclasses.replace(policy, ucb=True))
+    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k != "ucb"}))
+    with pytest.raises(SystemExit):
+        go_explore.pin_policy(connection, run, policy)
+
+
+@pytest.mark.parametrize("built_in", sorted(go_explore.BUILT_IN))
+def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path, built_in):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: True}))
+    go_explore.pin_policy(connection, run, policy)
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: False}))
+    with pytest.raises(SystemExit):
+        go_explore.pin_policy(connection, run, policy)

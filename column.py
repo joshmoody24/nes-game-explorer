@@ -11,6 +11,13 @@ class Column:
         self._data = np.zeros(16, dtype)
         self._size = 0
 
+    @classmethod
+    def of(cls, values):
+        column = cls(values.dtype)
+        column._data = np.concatenate([values, np.zeros(16, values.dtype)])
+        column._size = len(values)
+        return column
+
     def append(self, value):
         if self._size == len(self._data):
             self._data = np.concatenate([self._data, np.zeros_like(self._data)])
