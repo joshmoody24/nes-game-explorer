@@ -27,6 +27,7 @@ from archive import Archive
 from column import Column
 from explorers import Settings
 from nes import holdings
+from records import MOVING
 from replay import replayed
 from routes import ROOT
 
@@ -87,6 +88,9 @@ def assert_kept_equals_scanned(archive):
         scanned.setdefault(crowds.group_of[i], []).append(i)
     assert crowds.live_at == scanned
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
+    reached = archive.records.records_per_measure
+    assert archive.records.moving() == {m for m, number in archive.records.measure_ids.items()
+                                        if reached[number] > MOVING * (sum(reached) / max(len(reached), 1))}
 
 
 def assert_replayed(live, connection):

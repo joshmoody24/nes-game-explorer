@@ -11,10 +11,10 @@ GAME = game.current()
 MOVING = 2  # a measure with over this many times the average measure's records is clearly moving
 
 
-def clearly_moving(records):
-    """The measures in records (measure -> its records) over MOVING times the average measure's records."""
-    average = sum(records.values()) / max(len(records), 1)
-    return {m for m, count in records.items() if count > MOVING * average}
+def clearly_moving(count, records, measures):
+    """Whether a measure with count records is clearly moving: it has over MOVING times the average measure's (records
+    in all, over measures)."""
+    return count > MOVING * (records / max(measures, 1))
 
 
 def records_to_keep(records, value_of):
@@ -64,10 +64,15 @@ class Records(Watcher):
         self.record_rows[place] += 1
         return number
 
+    def is_moving(self, measure):
+        """Whether measure is clearly moving (clearly_moving) by the record values the run's measures have reached: in
+        all, the record places kept so far (record_rows), so no pass over every measure (6 ms a try at Q4's snapshot)."""
+        number = self.measure_ids.get(measure)
+        return number is not None and clearly_moving(self.records_per_measure[number], len(self.record_rows), len(self.records_per_measure))
+
     def moving(self):
-        """The measures clearly moving (clearly_moving) by the record values they reached over the run."""
-        moving = clearly_moving(dict(enumerate(self.records_per_measure)))
-        return {m for m, number in self.measure_ids.items() if number in moving}
+        """The measures clearly moving (is_moving)."""
+        return {m for m in self.measure_ids if self.is_moving(m)}
 
     def superseded(self, save):
         """The older records of save's measure that save leaves unneeded (the archive prunes them: found again, one
@@ -106,5 +111,4 @@ class Records(Watcher):
 
     def counted(self, places):
         """(new map places, records of a clearly moving measure) among places just found."""
-        moving = self.moving() if any(is_record(p) for p in places) else set()
-        return sum(not is_record(p) for p in places), sum(is_record(p) and measure(p) in moving for p in places)
+        return sum(not is_record(p) for p in places), sum(is_record(p) and self.is_moving(measure(p)) for p in places)
