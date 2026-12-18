@@ -19,7 +19,6 @@ import facts
 import hoard
 import replay_cache
 from archive import Archive
-from finds import credit
 from places import read
 from routes import ROOT
 from states import Store
@@ -102,7 +101,7 @@ class Fold:
             self.point = order
             folded += 1
             if self.trying and (event != SAVE or fact["found_by"] != self.trying[0]):
-                credit(archive, self.trying[1], _found(connection, run, self.trying[0]))
+                archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
                 self.trying = None
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
@@ -131,7 +130,7 @@ class Fold:
         """The archive, its last try credited (no save of it can follow), checked against the states the facts hold."""
         archive = self.archive
         if self.trying:
-            credit(archive, self.trying[1], _found(connection, run, self.trying[0]))
+            archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
         # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
         # ones whose states the facts still hold (code review, Dec 15).
         live = {archive.rows[i] for i in range(len(archive.places)) if archive.active[i]}

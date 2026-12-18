@@ -9,7 +9,8 @@ import numpy as np
 import game
 from column import Column
 from keep import Watcher
-from places import is_record, room_of
+from groups import NO_ITEM, choice_group, pair_entries, room_group
+from places import room_of
 
 GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -146,24 +147,14 @@ def spot(place):
     return screen_x, screen_y, x, y
 
 
-def choice_group(place):
-    """What choice splits weight over: a room's record places count as one place, so progress inside a fight is
-    explored without crowding out the map."""
-    return place[:2] if is_record(place) else place
-
-
-NO_ITEM = None  # stands for an item entry in the pairs of saves holding none
-
-
 class Crowds(Watcher):
-    """Each choice group's live saves (they share its weight), and the tries started there and how many found something,
-    counted once per try (context reads them). And each room group (the saves in one room holding one item set, under
-    the hoard list in force: holds), and for each item entry the rooms where a save holding it has been kept (stood):
-    an (item entry, room) pair, whose tries least_pair_tries reads. A save holding no item entry is of one pair too, its
-    room's with NO_ITEM, so its room has tries to count."""
+    """Each choice group's (groups.choice_group) live saves (they share its weight), and the tries started there and how
+    many found something, counted once per try (context reads them). And each room group (groups.room_group, under the
+    hoard list in force: holds), and for each item entry the rooms where a save holding it has been kept (stood): an
+    (item entry, room) pair (groups.pair_entries), whose tries least_pair_tries reads."""
 
     def __init__(self):
-        self.group_numbers = {}  # place -> a small number
+        self.group_numbers = {}  # choice group -> a small number
         self.group_of = Column()  # each save's group number
         self.first_of_place = {}  # place -> the first save there
         self.first_at = Column()  # each save's place's first save (context's place age)
@@ -178,7 +169,7 @@ class Crowds(Watcher):
         self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
         self.room_of_group = Column()  # room group number -> its room's number
-        self.held_by_group = []  # room group number -> the item entries its saves hold, sorted
+        self.entries_of_group = []  # room group number -> the item entries of the pairs its saves are of (groups.pair_entries)
         self.stood = {}  # item entry -> {number of a room where a save holding it has been kept: the pair's number}
         self.pair_tries = Column()  # pair number -> tries started from the pair's saves, ever
         self.pairs_of = {}  # room group number -> the numbers of the pairs its saves are of, for groups that stood since the item entries last changed
@@ -206,33 +197,35 @@ class Crowds(Watcher):
     def room_group(self, place, items):
         """The number of the room group of a save at place holding items."""
         room = self.room_numbers.setdefault(room_of(place), len(self.room_numbers))
-        number = self.room_group_numbers.setdefault((room_of(place), items), len(self.room_group_numbers))
+        number = self.room_group_numbers.setdefault(room_group(place, items), len(self.room_group_numbers))
         if number == len(self.room_of_group):
             self.room_of_group.append(room)
-            self.held_by_group.append(tuple(sorted(entry for entry, _ in items)))
+            self.entries_of_group.append(pair_entries(items))
         return number
 
     def stands(self, group):
         """A save of room group `group` stands in its room: holders of each item entry it holds have now stood there."""
         room = self.room_of_group[group]
-        for entry in self.pair_entries(group):
+        for entry in self.entries_of_group[group]:
             if room not in self.stood.setdefault(entry, {}):
                 self.stood[entry][room] = len(self.pair_tries)
                 self.pair_tries.append(0)
         if group not in self.pairs_of:
-            self.pairs_of[group] = tuple(self.stood[entry][room] for entry in self.pair_entries(group))
+            self.pairs_of[group] = tuple(self.stood[entry][room] for entry in self.entries_of_group[group])
 
     def tried(self, i, times):
-        """times tries started from save i: every (item entry, room) pair it is of is that much more tried."""
+        """times tries started from save i: its choice group and every (item entry, room) pair it is of are that much
+        more tried."""
+        self.tried_at[self.group_of[i]] += times
         group = self.room_group_of[i]
-        for entry in self.pair_entries(group):
+        for entry in self.entries_of_group[group]:
             pair = self.stood.get(entry, {}).get(self.room_of_group[group])
             if pair is not None:
                 self.pair_tries[pair] += times
 
-    def pair_entries(self, group):
-        """The entries of the pairs room group `group`'s saves are of: the item entries they hold, or NO_ITEM."""
-        return self.held_by_group[group] or (NO_ITEM,)
+    def found(self, i, found):
+        """A try from save i found something (or not): its choice group's count."""
+        self.found_at[self.group_of[i]] += found
 
     def least_pair_tries(self, rows):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:

@@ -2,7 +2,8 @@
 import numpy as np
 
 import hoard
-from places import is_record, room_of
+from groups import room_group
+from places import is_record
 
 
 def found_something(archive, finds, kept):
@@ -23,7 +24,7 @@ def new_rooms(archive, new_places, kept):
     first = archive.history.room_first
     # Distinct rooms: two saves kept at one new place (neither beating the other) are one new room (code review Dec 16).
     return len({key for i in kept if archive.places[i] in fresh and not is_record(archive.places[i])
-                for key in [(room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))]
+                for key in [room_group(archive.places[i], hoard.items_held(archive.holdings[i], archive.hoard_list))]
                 if first.get(key) == archive.places[i]})
 
 
@@ -73,13 +74,5 @@ def credited(archive, start, new_places, kept, *, weighted, rarity=False, acquis
     finds = (archive.find_rates.weighed({"spot": spots, "room": new_rooms(archive, elsewhere, kept), "record": counted_records}
                                         | ({"acquisition": len(first_holders)} if acquisitions else {}))
              if weighted else spots + counted_records + ACQUISITION_FINDS * len(first_holders)) + (archive.records.rarity(elsewhere) if rarity else 0)
-    credit(archive, start, found)
+    archive.credit(start, found)
     return finds, found
-
-
-def credit(archive, start, found):
-    """A try from save start found something (or not): credited to the save holding start's tries. Live, after
-    credited decides; in a replay, as the facts say it was decided."""
-    heir = archive.attention.heir(start)
-    archive.attention.found[heir] += found
-    archive.crowds.found_at[archive.crowds.group_of[heir]] += found

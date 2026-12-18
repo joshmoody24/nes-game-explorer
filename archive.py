@@ -138,10 +138,16 @@ class Archive:
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
 
     def chosen(self, i, times=1):
-        """Save i was picked for a try (times of them, as a replay counts them): its tries and its group's."""
+        """Save i was picked for a try (times of them, as a replay counts them): its tries and its groups'."""
         self.attention.chosen(i, times)
-        self.crowds.tried_at[self.crowds.group_of[i]] += times
         self.crowds.tried(i, times)
+
+    def credit(self, start, found):
+        """A try from save start found something (or not): credited to the save holding start's tries and its group.
+        Live, after finds.credited decides; in a replay, as the facts say it was decided."""
+        heir = self.attention.heir(start)
+        self.attention.found[heir] += found
+        self.crowds.found(heir, found)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""

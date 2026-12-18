@@ -35,7 +35,6 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
 def test_context_is_a_saves_and_its_places_tries_and_finds():
     from archive import Archive
     from choice import context
-    from finds import credit
     from states import Store
     archive = Archive(states=Store(None))
     spot, other = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
@@ -44,7 +43,7 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
         archive.offer(place, b"", held)
     archive.chosen(0, 4)
     archive.chosen(1, 2)
-    credit(archive, 1, True)
+    archive.credit(1, True)
     got = context(archive, [0, 1, 2])
     assert got.tolist() == [[6, 1, 2, 1, 1, 10, 10, 3], [6, 1, 2, 1, 1, 10, 10, 3], [0, 0, 1, 2, 2, 20, 20, 1]]
 

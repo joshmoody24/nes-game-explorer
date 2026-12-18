@@ -2,8 +2,9 @@
 import math
 
 import hoard
+from groups import room_group
 from keep import Watcher, beats, kept
-from places import is_record, room_of
+from places import is_record
 
 
 class History(Watcher):
@@ -27,7 +28,7 @@ class History(Watcher):
         self.seen.add((place, items))
         self.item_sets.add(items)
         if not is_record(place):
-            self.room_first.setdefault((room_of(place), items), place)
+            self.room_first.setdefault(room_group(place, items), place)
         return True
 
     def holds_most(self, items):

@@ -24,6 +24,7 @@ import replay
 import served
 from choice import Choice, context as choice_context
 from finds import acquiring, credited
+from groups import room_group, trim_group
 from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
@@ -149,7 +150,7 @@ def learned_value_of(archive, policy):
 
 
 def value_trim(archive, value, few):
-    """Prunes all but the few most valued live saves of each holdings group (hoard.holdings_group) at each place, between
+    """Prunes all but the few most valued live saves of each trim group (groups.trim_group), between
     chunks, so junk on the hoard list can't keep a worse save alive by vetoing keep.beats (FINDINGS Dec 15). A policy like
     trim: its retirements go to the facts and a replay does them again. Record places and saves the value hasn't scored
     are left alone. Returns how many it pruned."""
@@ -157,7 +158,7 @@ def value_trim(archive, value, few):
     for i in np.flatnonzero(archive.active.view()).tolist():
         place = archive.places[i]
         if not is_record(place):
-            key = (place, archive.copy_kinds[i], hoard.holdings_group(archive.holdings[i], archive.hoard_list))
+            key = trim_group(place, archive.copy_kinds[i], archive.holdings[i], archive.hoard_list)
             groups.setdefault(key, []).append(i)
     crowded = [g for g in groups.values() if len(g) > few]
     if not crowded:
@@ -182,7 +183,7 @@ def log_thin(archive):
     for i in np.flatnonzero(archive.active.view()).tolist():
         if is_record(archive.places[i]):
             continue  # a measure's records are its progress (Kraid's lowest hit points): keep.beats and records prune them
-        key = (room_of(archive.places[i]), hoard.items_held(archive.holdings[i], archive.hoard_list))
+        key = room_group(archive.places[i], hoard.items_held(archive.holdings[i], archive.hoard_list))
         groups.setdefault(key, []).append(i)
     retired = []
     for group in groups.values():
