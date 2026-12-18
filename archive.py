@@ -39,7 +39,6 @@ class Archive:
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
-    debt_context: bool = False  # a live run's policy (--debt-context): choice.context has the save's debt too
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     held: dict = field(default_factory=dict)  # what kept saves have held of each spendable entry (supplies.count_held)

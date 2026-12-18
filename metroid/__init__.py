@@ -65,7 +65,6 @@ PROFILE = GameProfile(
     choice_power=0.5,  # 0 and 1 were worse (FINDINGS "Search knob screen")
     measure_momentum=2,  # FINDINGS "--line-momentum P"
     novelty=1,
-    debt_give_up=3000,  # the C of the Dec 17 screening race's --give-up (since deleted); not raced itself
     records_kept=2,
     learn_keep_frames_per_save=250,  # 50 let the list flip-flop on gen6 (FINDINGS "Speed late in a run")
     press_short=3,

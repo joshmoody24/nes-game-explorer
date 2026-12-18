@@ -20,15 +20,14 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, value=None, debt_share=0.0, pair_fresh=False, pair_power=None):
+    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None):
         """value: a learned value.Value that scales each save's weight, or None.
-        debt_share (--debt-share, 0: off): the share of picks kept for saves in debt (in_debt).
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
         self.archive, self.value = archive, value
-        self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
+        self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -74,28 +73,7 @@ class Choice:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
-        return self.in_debt(rows, weights) if self.debt_share else weights
-
-    def in_debt(self, rows, weights):
-        """weights with debt_share of the total kept for the saves in debt (Crowds.debt), when there are any and any others:
-        split evenly over the (item entry, room) pairs in debt, each pair's part divided by 1 + its dry streak
-        (Crowds.pair_dry) / GAME.debt_give_up so a pair at a wall is softly given up (the share then falls short), and
-        shared among the pair's saves by the weights they had. Bomb holders got 46% of Q4's tries and 0.9% of those next
-        to a room no bomb holder had stood in; none reached Norfair, where a bomb floor blocks everything (Dec 17)."""
-        crowds = self.archive.crowds
-        groups = crowds.room_group_of.view()[rows]
-        of_group = np.bincount(groups, weights, minlength=len(crowds.room_of_group))
-        pairs = {pair: members for pair, members in crowds.pairs_owed(rows).items() if of_group[members].sum() > 0}
-        indebted = np.zeros(len(of_group), bool)
-        indebted[[group for members in pairs.values() for group in members]] = True
-        rest = of_group[~indebted].sum()
-        if not pairs or not rest > 0:
-            return weights
-        each = self.debt_share / (1 - self.debt_share) * rest / len(pairs)
-        scale = np.zeros(len(of_group))
-        for (entry, room), members in pairs.items():
-            scale[members] += each / (1 + crowds.pair_dry[crowds.stood[entry][room]] / GAME.debt_give_up) / of_group[members].sum()
-        return np.where(indebted[groups], scale[groups] * weights, weights)
+        return weights
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -192,15 +170,14 @@ def new_rooms(archive, new_places, kept):
 def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
     tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
-    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds); then under --debt-context their debt (Crowds.debt). Not a save's own tries: choice already weighs those, and
+    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds). Not a save's own tries: choice already weighs those, and
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
     groups = crowds.group_of.view()[rows]
     age = len(archive.places) - crowds.first_at.view()[rows]
-    debt = [crowds.debt(rows)] if archive.debt_context else []
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), age, *debt]).astype(np.float32)
+                            place_numbers(archive, rows), age]).astype(np.float32)
 
 
 def place_numbers(archive, rows):
@@ -293,14 +270,10 @@ NO_ITEM = None  # stands for an item entry in the pairs of saves holding none
 
 class Crowds(Watcher):
     """Each choice group's live saves (they share its weight), and the tries started there and how many found something,
-    counted once per try (context reads them). And each room group's dry streak: a room group is the saves in one room
-    holding one item set, so a save that brings a new item set into a room starts a new group, not yet dry; only a try
-    from the group finding a place new under every item set ends its streak; and its live saves. And each kit's live
-    saves: a kit is an item set (hoard.items_held). Item sets are under the hoard list in force (holds).
-    And kit debt: for each item entry, the rooms where a save holding it has been kept (stood), and which rooms are next
-    to which (crossed), so a save can be told that its room is next to one no holder of something it holds has stood in
-    (owed_in). The rooms known to the run are room_numbers. A save holding no item entry is of one pair too, its room's
-    with NO_ITEM, so its room has tries to count (least_pair_tries); it holds no entry, so it is never in debt."""
+    counted once per try (context reads them). And each room group (the saves in one room holding one item set, under
+    the hoard list in force: holds), and for each item entry the rooms where a save holding it has been kept (stood):
+    an (item entry, room) pair, whose tries least_pair_tries reads. A save holding no item entry is of one pair too, its
+    room's with NO_ITEM, so its room has tries to count."""
 
     def __init__(self):
         self.group_numbers = {}  # place -> a small number
@@ -318,15 +291,10 @@ class Crowds(Watcher):
         self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
         self.room_of_group = Column()  # room group number -> its room's number
-        self.kit_numbers = {}  # item set -> a small number
-        self.kit_of = Column()  # each save's kit number
-        self.kit_saves = Column()  # kit number -> its live saves
         self.held_by_group = []  # room group number -> the item entries its saves hold, sorted
         self.stood = {}  # item entry -> {number of a room where a save holding it has been kept: the pair's number}
         self.pair_tries = Column()  # pair number -> tries started from the pair's saves, ever
-        self.pair_dry = Column()  # pair number -> tries started from the pair's saves since a holder last entered a new room from it, or its room got a new neighbour
         self.pairs_of = {}  # room group number -> the numbers of the pairs its saves are of, for groups that stood since the item entries last changed
-        self.crossed = {}  # room number -> the rooms next to it: a try started in one has kept a save in the other
 
     def kept(self, save):
         number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
@@ -340,16 +308,13 @@ class Crowds(Watcher):
         self.saves_at[number] += 1
         self.live_at.setdefault(number, []).append(save.index)
         self.room_group_of.append(self.room_group(save.place, save.items))
-        self.stands(self.room_group_of[save.index], save.parent)
-        self.kit_of.append(self.kit(save.items))
-        self.kit_saves[self.kit_of[save.index]] += 1
+        self.stands(self.room_group_of[save.index])
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
         self.live_at[self.group_of[i]].remove(i)
         if not self.live_at[self.group_of[i]]:
             del self.live_at[self.group_of[i]]
-        self.kit_saves[self.kit_of[i]] -= 1
 
     def room_group(self, place, items):
         """The number of the room group of a save at place holding items."""
@@ -360,39 +325,23 @@ class Crowds(Watcher):
             self.held_by_group.append(tuple(sorted(entry for entry, _ in items)))
         return number
 
-    def stands(self, group, parent=-1):
-        """A save of room group `group` stands in its room, kept by a try from save parent (-1: none, or a save relisted):
-        holders of each item entry it holds have now stood there. A room new to holders of one ends the streak of that
-        entry's pair at the room the try started in; a first crossing between two rooms makes them neighbours and ends
-        every pair's streak at both, where there is somewhere new to go."""
+    def stands(self, group):
+        """A save of room group `group` stands in its room: holders of each item entry it holds have now stood there."""
         room = self.room_of_group[group]
-        first = [entry for entry in self.pair_entries(group) if room not in self.stood.setdefault(entry, {})]
-        for entry in first:
-            self.stood[entry][room] = len(self.pair_dry)
-            for counts in (self.pair_dry, self.pair_tries):
-                counts.append(0)
+        for entry in self.pair_entries(group):
+            if room not in self.stood.setdefault(entry, {}):
+                self.stood[entry][room] = len(self.pair_tries)
+                self.pair_tries.append(0)
         if group not in self.pairs_of:
             self.pairs_of[group] = tuple(self.stood[entry][room] for entry in self.pair_entries(group))
-        if parent < 0:
-            return
-        start = self.room_of_group[self.room_group_of[parent]]
-        news = [(entry, start) for entry in first]
-        if start != room and room not in self.crossed.setdefault(start, set()):
-            self.crossed[start].add(room)
-            self.crossed.setdefault(room, set()).add(start)
-            news = [(entry, end) for entry in self.stood for end in (start, room)]
-        for entry, at in news:
-            if at in self.stood[entry]:
-                self.pair_dry[self.stood[entry][at]] = 0
 
     def tried(self, i, times):
-        """times tries started from save i: every (item entry, room) pair it is of is that much more tried, and drier."""
+        """times tries started from save i: every (item entry, room) pair it is of is that much more tried."""
         group = self.room_group_of[i]
         for entry in self.pair_entries(group):
             pair = self.stood.get(entry, {}).get(self.room_of_group[group])
             if pair is not None:
-                for counts in (self.pair_dry, self.pair_tries):
-                    counts[pair] += times
+                self.pair_tries[pair] += times
 
     def pair_entries(self, group):
         """The entries of the pairs room group `group`'s saves are of: the item entries they hold, or NO_ITEM."""
@@ -415,55 +364,14 @@ class Crowds(Watcher):
         least[groups] = np.minimum.reduceat(tries, first_of_group)
         return least[of_rows]
 
-    def owed_in(self, room):
-        """The item entries whose holders have stood in room (a number) and never in some room next to it."""
-        near = self.crossed.get(room, frozenset())
-        return {entry for entry, rooms in self.stood.items() if room in rooms and not near <= rooms.keys()}
-
-    def owed(self, rows):
-        """{room group: the item entries its saves hold that are owed a room (owed_in)}, for the room groups of saves rows
-        that hold any. Per room first: few rooms owe anything, and a late archive has 10,000s of room groups."""
-        present = np.zeros(len(self.room_of_group), bool)
-        present[self.room_group_of.view()[np.asarray(rows, np.int64)]] = True
-        groups = np.flatnonzero(present)
-        rooms = self.room_of_group.view()[groups].tolist()
-        owed_in = {room: self.owed_in(room) for room in set(rooms)}
-        return {group: held for group, room in zip(groups.tolist(), rooms) if owed_in[room]
-                for held in [[entry for entry in self.held_by_group[group] if entry in owed_in[room]]] if held}
-
-    def pairs_owed(self, rows):
-        """{(item entry, room number) in debt: the room groups of saves rows that are of it}."""
-        pairs = {}
-        for group, entries in self.owed(rows).items():
-            for entry in entries:
-                pairs.setdefault((entry, self.room_of_group[group]), []).append(group)
-        return pairs
-
-    def debt(self, rows):
-        """Each of saves rows' debt: how many item entries it holds that are owed a room (owed)."""
-        of_group = np.zeros(len(self.room_of_group), np.int64)
-        for group, entries in self.owed(rows).items():
-            of_group[group] = len(entries)
-        return of_group[self.room_group_of.view()[np.asarray(rows, np.int64)]]
-
     def relisted(self, entries):
         """The hoard list's item entries changed to entries: only what live saves hold under them counts from here
         (holds), but where holders of an entry still listed have stood stays known."""
         self.stood = {entry: rooms for entry, rooms in self.stood.items() if entry in entries or entry is NO_ITEM}
         self.pairs_of = {}
 
-    def kit(self, items):
-        """The number of the kit items."""
-        number = self.kit_numbers.setdefault(items, len(self.kit_numbers))
-        if number == len(self.kit_saves):
-            self.kit_saves.append(0)
-        return number
-
     def holds(self, i, place, items):
-        """Live save i, at place, holds items under a relearned hoard list: its kit and room group are those."""
-        self.kit_saves[self.kit_of[i]] -= 1
-        self.kit_of[i] = self.kit(items)
-        self.kit_saves[self.kit_of[i]] += 1
+        """Live save i, at place, holds items under a relearned hoard list: its room group is theirs."""
         self.room_group_of[i] = self.room_group(place, items)
         self.stands(self.room_group_of[i])
 

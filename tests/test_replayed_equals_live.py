@@ -46,7 +46,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "debt_context", "run", "find_rates", "supply_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run", "find_rates", "supply_verdicts"}
 
 
 def described(archive):
@@ -249,8 +249,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (
-                               ["--debt-share", "0.1", "--debt-context"] if script.seed % 4 in (1, 2) else []) + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + ["--stronger-finds"]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + ["--stronger-finds"]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -306,7 +305,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
         again = replayed(connection, 1)
         records = again.records
-        covered.update({"pairs gone dry": int(np.count_nonzero(again.crowds.pair_dry.view())), "pairs in debt": len(again.crowds.pairs_owed(np.flatnonzero(again.active.view()))),
+        covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
                         "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0]})
     except AssertionError as error:
@@ -318,7 +317,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
-    left pairs in debt and dry, and had a record byte set records in only some record rooms."""
+    tried (item entry, room) pairs, and had a record byte set records in only some record rooms."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -328,4 +327,4 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
-    assert all(total[k] > 0 for k in ("prunes", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs gone dry", "pairs in debt")), total
+    assert all(total[k] > 0 for k in ("prunes", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried")), total
