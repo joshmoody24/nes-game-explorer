@@ -368,6 +368,15 @@ def test_a_run_resumes_after_an_option_is_deleted_only_if_it_had_it_off(tmp_path
             go_explore.pin_policy(connection, run, policy)
 
 
+def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_options_off(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    deleted = {"ucb": False, "debt_share": 0.0, "debt_context": False, "stronger_finds": False, "steep_finds": False, "record_budget": False}
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | deleted))
+    go_explore.pin_policy(connection, run, policy)
+
+
 def test_a_run_refuses_a_new_option_or_a_changed_one(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
