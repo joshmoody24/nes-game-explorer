@@ -35,7 +35,7 @@ class Choice:
         self.archive, self.value, self.ucb = archive, value, ucb
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
         self.screen_share, self.block_tries = screen_share, block_tries
-        self.block_of_group, self.block_numbers = {}, {}  # see block_weights
+        self.block_of_row, self.block_numbers = [], {}  # see block_weights
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -134,11 +134,9 @@ class Choice:
         stalled archive, a bare explorer picking ~5,000 coarse places by 1/sqrt(1 + picks) crossed into Norfair 8 of 8;
         the full explorer 0 of 16)."""
         archive = self.archive
-        groups = archive.crowds.group_of.view()[rows]
-        for g, row in zip(*np.unique(groups, return_index=True)):
-            if g not in self.block_of_group:
-                self.block_of_group[g] = self.block_numbers.setdefault(block_of(archive.places[rows[row]]), len(self.block_numbers))
-        keys = np.column_stack([np.fromiter((self.block_of_group[g] for g in groups), np.int64, len(groups)), archive.crowds.kit_of.view()[rows]])
+        while len(self.block_of_row) < len(archive.places):  # saves are only added, so each row's block is found once
+            self.block_of_row.append(self.block_numbers.setdefault(block_of(archive.places[len(self.block_of_row)]), len(self.block_numbers)))
+        keys = np.column_stack([np.asarray(self.block_of_row, np.int64)[rows], archive.crowds.kit_of.view()[rows]])
         _, block, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
         block = block.ravel()
         tries = np.bincount(block, archive.attention.times_chosen.view()[rows].astype(float))
