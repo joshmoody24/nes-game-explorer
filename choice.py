@@ -22,7 +22,7 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None, screen_share=False, block_tries=False):
+    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None, screen_share=False, block_tries=False, best_per_place=False):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
         and the value's scale give way to optimistic_chance.
         debt_share (--debt-share, 0: off): the share of picks kept for saves in debt (in_debt).
@@ -31,11 +31,13 @@ class Choice:
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         screen_share (--screen-share): each screen x item set gets an equal share of picks (screen_shares).
-        block_tries (--block-tries): tries counted per coarse block, not per save (block_weights)."""
+        block_tries (--block-tries): tries counted per coarse block, not per save (block_weights).
+        best_per_place (--best-per-place): a place's share goes to the save there carrying the most supplies (best_shares)."""
         self.archive, self.value, self.ucb = archive, value, ucb
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
         self.screen_share, self.block_tries = screen_share, block_tries
         self.block_of_row, self.block_numbers = [], {}  # see block_weights
+        self.best_per_place, self.place_of_row, self.place_numbers = best_per_place, [], {}  # see best_shares
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -71,7 +73,7 @@ class Choice:
         times_chosen = archive.attention.times_chosen.view()[rows]
         # Saves at the same place share its weight: the value scores a try from a save, so without this a crowded place
         # takes nearly every try (m10race arm O).
-        place_share = self.place_shares(rows)
+        place_share = self.best_shares(rows) if self.best_per_place else self.place_shares(rows)
         weights = (self.optimistic_chance(rows) if self.ucb else self.block_weights(rows) if self.block_tries else tries_penalty(times_chosen) * place_share)
         if self.ucb:
             weights = weights * place_share
@@ -154,6 +156,27 @@ class Choice:
         keys = np.column_stack([np.where(unknown, -1, screens[:, 0]), np.where(unknown, rows, screens[:, 1]), crowds.kit_of.view()[rows]])
         _, block, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
         return 1 / counts[block.ravel()]
+
+    def best_shares(self, rows):
+        """Each live save's share of its place and item set: all of it to the save(s) there carrying the most of the run's supplies
+        (each supply over its scale, summed: supplies_carried's measure), none to the rest. The keep rule holds every
+        save no other beats on every hoarded byte, so a place often holds a healthy save beside weak ones (Dec 18:
+        pf1stall kept 48% of its saves at places holding 5+, the best and worst a median 50 energy apart, and 72% of
+        tries from such places started from a weaker one). Item sets are kept apart: a save holding a new item is never
+        outranked by a healthier one without it. Before any supply verdict all saves at a place and item set tie."""
+        archive = self.archive
+        while len(self.place_of_row) < len(archive.places):  # saves are only added
+            self.place_of_row.append(self.place_numbers.setdefault(archive.places[len(self.place_of_row)], len(self.place_numbers)))
+        _, places = np.unique(np.column_stack([np.asarray(self.place_of_row, np.int64)[rows], archive.crowds.kit_of.view()[rows]]),
+                              axis=0, return_inverse=True)
+        places = places.ravel()
+        judged = archive.supply_verdicts.supplies
+        supplies = [(k, entry) for k, entry in hoard.spendable_entries(archive.hoard_list) if hoard.byte(entry) in judged]
+        carried = np.array([sum(archive.holdings[i][k] / scale(archive.held[entry]) for k, entry in supplies) for i in rows]) if supplies else np.zeros(len(rows))
+        best_of_place = np.full(places.max() + 1 if len(places) else 0, -np.inf)
+        np.maximum.at(best_of_place, places, carried)
+        top = carried >= best_of_place[places]
+        return top / np.bincount(places, top)[places]
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
