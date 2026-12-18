@@ -325,3 +325,6 @@ move to the bottom with the date.
   in 7 forks). Still open: forkbench failing value arms whose saved model didn't load; one grading helper that lists
   every fork; replay.prior's dropped-model message in metrics. New: any score not named before a run is labelled
   "exploratory" in FINDINGS (two score swaps on Dec 17).
+- **Dec 17 ~24:00 MST: PF2 stopped by hand at ~450M frames** (hands-off, pair freshness, seed 9; 5 of 46 nodes). A
+  second seed of a demonstration; its unit slot runs strength arms (stage 3b: power-1 pair freshness +
+  --acquisition-finds, and + --stronger-finds too). PF1 continues.
