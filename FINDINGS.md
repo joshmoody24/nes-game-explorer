@@ -8647,3 +8647,19 @@ healthiest stored save per place, 4 seeds each (thinkpad, 200K tries) — separa
 7 new Lair rooms, the Lair tank taken, no Norfair; 185K of 259K new bomb-holder saves in the Lair. Same picture as the
 healed forks with pair freshness on (rooms 18/6/10, tank 2/3, Norfair 1/3): from the whole archive, healthy saves
 open the Lair and tries pile up there; pair freshness isn't what keeps them out of the corridor at this scale.
+
+## Morning results (Dec 18 08:28 MST)
+
+- Bare explorer from pf1stall, start archive = a RANDOM stored save per place (thinkpad, 100K tries): Norfair with
+  bombs 4 of 4 (82-111 places). From the healthiest save per place: 2 of 4 at 100K (unit) / 1 of 4 so far (thinkpad),
+  4 of 4 at 200K. Healthy starts are not what makes it work (answers the audit's confound): spreading picks over
+  ~5,000 coarse places is.
+- Healed, pair freshness off, laptop s99: 8 rooms (7 Lair), no Norfair. With s101: 2 of 2 no Norfair, Lair opened.
+- Bare explorer from POWER-ON (unit, 4 seeds, 250K tries ~100M frames): morph and 5-10 missiles only, no tank, no long
+  beam; the full explorer has 5 nodes by ~120M. Coarse places lose the early climbs (as grain 4 did, 3 times).
+- CN1 (full explorer, 16 px, no pair freshness, seed 31) at 1.31B: 10 nodes (bombs 779M, Kraid's Lair 1,082M, two Lair
+  packs). PF1 (with pair freshness) had 11 by 924M.
+Reading: fine places win the early climbs; spreading picks evenly over coarse map blocks wins later, when the archive
+is big. Room groups are too coarse for that (one Brinstar corridor is one room: bucket share gave it ~0.1% of picks;
+the bare explorer gives its ~50 blocks ~1%). Next: keep 16 px places for keeping saves, but share picks per coarse
+map block (generic: the scroll place at 4x grain), then a save within it.
