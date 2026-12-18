@@ -352,3 +352,9 @@ move to the bottom with the date.
   finished: PF2 stopped ~450M, PF3 changed arm, SC1 adds the supplies rule, PF1 stopped at 1,255M. NR1 (no rule) still
   runs alone. Replaced by fork tests from frozen archives (pf1stall). Re-show until acknowledged.
 - Dec 18: deleted --bucket-share, --kit-share, --outranked, --dry-context, --kit-context, --give-up(-shuffled) (all null). If give-up is revived, its scale comes from the run's own dry spells (how long spells that ended in a find lasted), not a typed C.
+- Dec 18: --fresh-when-more (branch fresh-when-more 1d19b95) tested null from pf1stall; not merged; the CG1/CN1/CG2
+  power-on runs pin that commit with the option off. Delete the branch after those runs.
+- Dec 18: CG1/CG2 use --place-grain 4, which lost twice before (Dec 15, Dec 16); I relaunched it without checking.
+  Kept while CG1 keeps pace with CN1; win rule: both CG runs beat the best grain-1 run at 0.5B frames.
+- Dec 18 (audit): ~35 stale branches (autochain-heads 52, long-lived 18, merge-study 16 ...) still owe a merge-or-delete
+  pass with a line here each.
