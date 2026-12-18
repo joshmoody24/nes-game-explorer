@@ -8811,3 +8811,15 @@ when the kernel kills a worker and the main exits 1 (fix: read the scope's memor
 Main's speed merge and the supply-probe pool traced equivalent; the pool briefly doubles processes during a relearn.
 Still open from 01:30: --record-budget's first record earns 0; supply verdicts start empty after a resume.
 Housekeeping: 16 old explorer-review worktrees removed.
+
+## Where and why energy is lost (Dec 18 14:23 MST; energy_loss.py on PF1's stored saves, damage_cause.py probes, screenshots in reports/lava/)
+
+- Where (offline, 39 s, 646K bomb-holder parent->child steps): no single hotspot; losses spread over the Lair (20-38% of
+  steps in its worst cells lose energy) and Brinstar's long row-7 corridor (~25% of steps); a losing step costs 13-21.
+- Why (probes from bomb holders, the game's own flags 4 SamusInLava / /bin/bash30A SamusHit, 1,040 tries of 300 steps):
+  Brinstar row 7 / row 11 cells: lava 75% of energy lost (9,440 small ticks), enemies 25%; Lair hotspot cells: lava/acid
+  47%, enemies 53% (types 0x09 and 0x07 most). Positive control: screenshots at the flagged moments show Samus in the
+  orange lava floor under the pillars of Brinstar's corridor (7,25).
+- Reading: random pressing keeps dropping off the pillars into lava floors; a human hops pillar to pillar and never
+  touches it. Health at arrival is lost mostly to lava, not to fights. A healthy lineage is one whose tries never fell
+  in: the explorer has to prefer and extend exactly those (what best-per-place does; running now).
