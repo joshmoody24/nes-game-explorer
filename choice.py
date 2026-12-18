@@ -196,25 +196,25 @@ def found_something(archive, finds, kept):
 
 
 def supplies_carried(archive, new_places, kept):
-    """How much more of the run's supplies a try brought to known places (none of new_places, which count as finds
-    already) than the saves it beat there held, in full loads: at each place, for a save it kept (indices) against the
-    save that one replaced before the try, each supply's rise over its scale (supplies.scale), at most 1 (a freak
-    reading, a new most), summed over supplies; the place's largest counts, however often the try raised it.
+    """How much more of the run's supplies a try brought to a known place (none of new_places, which count as finds
+    already) than the save it beat there held, in full loads: for a save it kept (indices) against the save that one
+    replaced before the try, each supply's rise over its scale (supplies.scale), at most 1 (a freak reading, a new
+    most), summed over supplies. The largest over the places it raised: a try carries one body of supplies, and
+    walking it through nine known places is not nine times the carrying.
     Supplies are the spendable entries the run has judged supplies so far (supplies.Verdicts): before any verdict
     nothing is carried, and item entries and bytes not judged supplies never are."""
     judged = archive.supply_verdicts.supplies
     supplies = [(k, entry) for k, entry in hoard.spendable_entries(archive.hoard_list) if hoard.byte(entry) in judged]
-    mine, known = set(kept), {archive.places[i] for i in kept} - set(new_places)
-    carried = dict.fromkeys(known, 0.0)
-    for i in kept if supplies else ():
-        before = archive.replaces[i]
-        while before in mine:
-            before = archive.replaces[before]
-        if before >= 0 and archive.places[i] in known:
-            new, old = archive.holdings[i], archive.holdings[before]
-            carried[archive.places[i]] = max(carried[archive.places[i]], sum(
-                min((new[k] - old[k]) / scale(archive.held[entry]), 1) for k, entry in supplies if new[k] > old[k]))
-    return sum(carried.values())
+    mine, found = set(kept), set(new_places)
+
+    def before_the_try(i):
+        while archive.replaces[i] in mine:
+            i = archive.replaces[i]
+        return archive.replaces[i]
+    return max((sum(min((new[k] - old[k]) / scale(archive.held[entry]), 1) for k, entry in supplies if new[k] > old[k])
+                for i in kept if supplies and archive.places[i] not in found
+                for before in [before_the_try(i)] if before >= 0
+                for new, old in [(archive.holdings[i], archive.holdings[before])]), default=0)
 
 
 def acquiring(archive, kept):

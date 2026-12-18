@@ -59,6 +59,14 @@ def test_nothing_is_paid_before_the_run_has_judged_any_supply_and_only_judged_on
     assert brought(archive(judged=(4217,)), KNOWN, (60, 5, 0, 0, 0), stronger=True) == pytest.approx(0.5)
 
 
+def test_a_try_that_raises_several_known_places_is_paid_for_the_one_it_raised_most():
+    a = archive()
+    for place, held in ((KNOWN, (20, 0, 0, 0, 0)), (OTHER, (50, 5, 0, 0, 0))):
+        a.offer(place, b"", held)
+    assert supplies_carried(a, [], [3, 4]) == 1 == credited(a, -1, [], [3, 4], weighted=False, stronger=True)[0]
+    assert supplies_carried(a, [], [3]) == pytest.approx(0.2)
+
+
 def test_a_shorter_path_to_the_same_holdings_and_a_save_that_beats_nothing_are_worth_nothing():
     a = archive()
     assert a.offer(KNOWN, b"", NOTHING, path=a.routes.add(-1, [0])) == "better"
