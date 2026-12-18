@@ -8472,3 +8472,16 @@ Per node: where the run's bomb holders got (with energy), what stands between, f
   holders never did. Bin A.
 Count: B 8 (Norfair 5, Kraid 2, Lair pack), C 3 (upper tank, pack 2, Lair tank, the last also weak), A 2.
 Checks running: button/refill probes from (4,30) and from the Lair tunnel and pack neighbours.
+
+## Give-up from PF1's stalled archive (Dec 18 03:17 MST; unit, 5ac90f4, one seed per arm, unpaired)
+
+| arm (seed) | items gained | new rooms | tries from 1,000+ dry groups | bomb-holder energy median / 50+ |
+|---|---|---|---|---|
+| fresh1 (99) | 0 | 1 (Brinstar 2,3) | 46% | 30 / 25% |
+| + --give-up 1000 (1099) | 0 | 3 (Brinstar 17-19, 8-9) | 23% | 20 / 21% |
+| placebo, live groups only (2099) | 0 | 0 | 32% | 30 / 25% |
+Declared: no items in any arm; rooms 3 v 1 v 0 (one seed: not a result); give-up halves the dry share as built.
+Energy (energy_gain.py on PF1): energy rose in 0.5% of saves, fell in 16.3% (its tank split is broken on PF1).
+Next (started): DIAGNOSTIC fork from a copy of pf1stall with every bomb holder's energy set to 99 (heal_snapshot.py,
+111,832 states), fresh1 seeds 99-100, seed 99 paired with the unhealed fresh1 s99 above. Declared: items gained;
+bomb holders in Norfair; new rooms.
