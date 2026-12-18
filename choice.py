@@ -481,13 +481,10 @@ class Crowds(Watcher):
     def least_pair_tries(self, rows):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:
         a group's saves are of the same pairs."""
-        groups = self.room_group_of.view()[np.asarray(rows, np.int64)]
-        tries = self.pair_tries.view().tolist()
-        of_group = np.zeros(len(self.dry_at), np.int64)
-        for group in np.unique(groups).tolist():
-            room = self.room_of_group[group]
-            of_group[group] = min(tries[self.stood[entry][room]] for entry in self.pair_entries(group))
-        return of_group[groups]
+        groups, group_of_row = np.unique(self.room_group_of.view()[np.asarray(rows, np.int64)], return_inverse=True)
+        least = [min(self.pair_tries[self.stood[entry][room]] for entry in self.pair_entries(group))
+                 for group, room in zip(groups.tolist(), self.room_of_group.view()[groups].tolist())]
+        return np.array(least, np.int64)[group_of_row]
 
     def owed_in(self, room):
         """The item entries whose holders have stood in room (a number) and never in some room next to it."""
