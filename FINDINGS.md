@@ -8518,3 +8518,18 @@ Same code, seed and options; the only difference is every stored bomb holder's e
 Weakness is the main wall (Josh's view). Healthy arrivals were never made in PF1: at the corridor end (11,20)/(11,21)
 the healthiest bomb holder ever had under 10 energy; Lair approaches max 30-40; the column-13 shaft foot max 40
 (scripts/approach_energy.py). Seed 100 healed and the thinkpad pair (seed 101) still running.
+
+## Night results, Dec 18 04:00-05:20 (Dec 18 05:00 MST)
+
+- Healed seed 100 (paired design as s99): 6 new Lair rooms incl. the pack-4 cell, no Norfair. With s99 (18 rooms,
+  Norfair, Lair tank): full energy at the front opens new rooms in 2 of 2 seeds; plain forks 0-3 rooms, never Norfair.
+- --fresh-when-more (branch fresh-when-more 1d19b95: a healthier replacement starts untried; was --ucb only), paired s99:
+  no change. Corridor best energy (11,17) 30 v 40, (11,20)-(11,21) 0 v 0; 1 new room; no Norfair. Null.
+- Where the tries go: a 100M fork makes ~200K tries of ~500 frames; corridor row 11 gets ~1,000 (0.5%), almost all
+  from bomb holders under 50 energy (approach_forks2.py), though 50+ saves exist one shaft up at (7,13)/(7,14).
+- Small explorer from the healthiest (7,14) save (toy_explore.py, 100-step tries, 64 px places, 10K tries = 4M
+  frames, all local): keeping the healthiest save per place reached (11,21) with 42 energy (seed 1) and (11,19) with 35
+  (seed 3), energy rising on the way (drops picked up: 83 -> 106); keeping the first save per place never passed
+  (11,18) with more than 12. (Seed 2 of each stalled before the shaft; runs stopped at 10K when their ssh closed.)
+- Started: toy_whole.py, a bare Go-Explore from all of pf1stall's stored saves (healthiest-per-place v first),
+  4 seeds each, 200K tries (~80M frames) — compare with the full explorer's 100M forks from the same saves.
