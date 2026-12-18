@@ -320,3 +320,8 @@ move to the bottom with the date.
   Not rerun alone: --stronger-finds becomes one arm of the capability screening race. Early reading from its fit
   lines only: with the flag, energy (263) and missiles (4217) became top value inputs; stronger-only tries were many
   (~3,000 per fit) with mean target 13.3 vs 3.9 for record-only tries (swamping risk).
+- **Dec 17 ~22:00 MST: open audit items closed.** Dropped as overtaken by capability-first: the Kraid shuffled-value
+  bench (done: 2/6 vs 2/6), crossing chance vs try length (done), the Q4 honest-arrival fight bench (stopped: 0 kills
+  in 7 forks). Still open: forkbench failing value arms whose saved model didn't load; one grading helper that lists
+  every fork; replay.prior's dropped-model message in metrics. New: any score not named before a run is labelled
+  "exploratory" in FINDINGS (two score swaps on Dec 17).

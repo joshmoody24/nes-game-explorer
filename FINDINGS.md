@@ -8190,3 +8190,32 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   tries from bomb holders, 32% from ice holders). The predictor had the order right and the sizes low (it scored the
   fork's first moment; the share grows as holders spread). Next: hands-off from power-on with the rule, scored by the
   progress graph, against NV1 (same seed, no rule).
+
+## Audit (Dec 17 ~22:00 MST; stage 2, pair freshness, PF1/PF2, progress graph)
+
+- **Stage 2 is a null on every score it declared** (audit): bomb holder in Norfair: never, in any arm; run-level new
+  rooms 1-2 in every arm; items/tanks gained: none (progress nodes gained per fork: 0). "New rooms entered by ice
+  holders" was added in the same commit as its first result, after the bomb version of it came back flat (4, 2, 2, 3,
+  8): a score swap again, the second in a day. It is mostly a manipulation check: the rule up-weights those saves, so
+  they get tries and enter rooms; rooms per point of ice try share are similar in every arm (counts + rule 1.6, value
+  + rule 3.8, power 1: 1.95). **What is shown: the rule does what it was built to do, and an ice kit can be carried
+  ~40-60 known rooms per 120M frames. Not shown: any new map, item, tank or graph node; any movement of bomb holders
+  toward Norfair.**
+- **"The value multiplies the rule ~10x" is withdrawn as stated.** 43 vs 4 rooms is 4.6x more tries times ~2.4x per
+  try, one long seed; the value arm differs by three flags; the process compounds; a place is new again for a new
+  item set, so a from-scratch value just learns "ice bit = paid finds". Missing arm: shuffled value + rule.
+- **PF1 vs NV1 is not a pair** (picks differ from the second try; commits differ; NV1 was the slowest old run to a 2nd
+  item, so it is a low bar). PF1/PF2 are demonstrations. A claim needs 3 rule seeds vs 3 no-rule seeds on one commit
+  and machine, declared now: frames to bombs; frames to a bomb holder past the Norfair floor; graph nodes at 0.5, 1.0,
+  1.5B frames (all 3 beating all 3: p = 1/20).
+- **Risks of --pair-power 1:** pickup-history bytes and opened doors are item entries, so each pickup can start a
+  full-map wave (~0.5-0.8B frames per re-flood at the measured pace); 29% of picks on one bucket at 750M in the
+  predictor; min over entries; and a pair with 10,000 tries weighs 1/10,000, which starves rooms that need thousands
+  of tries (a boss room).
+- **Progress graph caveats:** the score is a union over lineages (Q4's 13 has Ice on another lineage than its best
+  save): report the best single save beside it; 30 of 48 nodes are packs and tanks, so a run can out-score another
+  while further from bombs or Norfair; forks write no labels, so area nodes can't score in forks.
+- **Acting on:** corridor probe from bomb-holding saves toward the Norfair elevator (running: is it attention at
+  all?); the declared 3 v 3 hands-off design above (PF1, PF2 count as rule seeds 1-2 on 078148a; no-rule seeds on the
+  same commit to be started as slots free); Kraid-era audit items dropped in ACK; "exploratory" label from now on for
+  any score not named before the run.
