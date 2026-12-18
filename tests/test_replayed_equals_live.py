@@ -93,6 +93,10 @@ def assert_kept_equals_scanned(archive):
     live = np.flatnonzero(archive.active.view())
     read_from_places = np.array([spot(archive.places[i]) for i in live], np.float32).reshape(len(live), 4)
     assert np.array_equal(place_numbers(archive, live), read_from_places, equal_nan=True)
+    rooms = crowds.room_of_group
+    assert crowds.least_pair_tries(live).tolist() == [
+        min(crowds.pair_tries[crowds.stood[entry][rooms[group]]] for entry in crowds.pair_entries(group))
+        for group in crowds.room_group_of.view()[live].tolist()]
     reached = archive.records.records_per_measure
     assert archive.records.moving() == {m for m, number in archive.records.measure_ids.items()
                                         if reached[number] > MOVING * (sum(reached) / max(len(reached), 1))}

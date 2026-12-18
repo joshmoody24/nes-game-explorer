@@ -2,6 +2,8 @@
 Choice: which save a worker tries next, drawn from the archive's live saves by their weights().
 Choice reads the archive; the archive doesn't know about it.
 """
+import itertools
+
 import numpy as np
 import scipy.special
 
@@ -398,6 +400,7 @@ class Crowds(Watcher):
         self.stood = {}  # item entry -> {number of a room where a save holding it has been kept: the pair's number}
         self.pair_tries = Column()  # pair number -> tries started from the pair's saves, ever
         self.pair_dry = Column()  # pair number -> tries started from the pair's saves since a holder last entered a new room from it, or its room got a new neighbour
+        self.pairs_of = {}  # room group number -> the numbers of the pairs its saves are of, for groups that stood since the item entries last changed
         self.crossed = {}  # room number -> the rooms next to it: a try started in one has kept a save in the other
 
     def kept(self, save):
@@ -453,6 +456,8 @@ class Crowds(Watcher):
             self.stood[entry][room] = len(self.pair_dry)
             for counts in (self.pair_dry, self.pair_tries):
                 counts.append(0)
+        if group not in self.pairs_of:
+            self.pairs_of[group] = tuple(self.stood[entry][room] for entry in self.pair_entries(group))
         if parent < 0:
             return
         start = self.room_of_group[self.room_group_of[parent]]
@@ -480,11 +485,20 @@ class Crowds(Watcher):
 
     def least_pair_tries(self, rows):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:
-        a group's saves are of the same pairs."""
-        groups, group_of_row = np.unique(self.room_group_of.view()[np.asarray(rows, np.int64)], return_inverse=True)
-        least = [min(self.pair_tries[self.stood[entry][room]] for entry in self.pair_entries(group))
-                 for group, room in zip(groups.tolist(), self.room_of_group.view()[groups].tolist())]
-        return np.array(least, np.int64)[group_of_row]
+        a group's saves are of the same pairs (pairs_of), whose tries are read in one pass (group by group in Python
+        it was most of each recomputing of the weights)."""
+        of_rows = self.room_group_of.view()[np.asarray(rows, np.int64)]
+        if not len(of_rows):
+            return np.zeros(0, np.int64)
+        present = np.zeros(len(self.dry_at), bool)
+        present[of_rows] = True
+        groups = np.flatnonzero(present)
+        pairs = [self.pairs_of[group] for group in groups.tolist()]
+        first_of_group = np.cumsum([0] + [len(of_group) for of_group in pairs[:-1]])
+        tries = self.pair_tries.view()[np.fromiter(itertools.chain.from_iterable(pairs), np.int64)]
+        least = np.zeros(len(self.dry_at), np.int64)
+        least[groups] = np.minimum.reduceat(tries, first_of_group)
+        return least[of_rows]
 
     def owed_in(self, room):
         """The item entries whose holders have stood in room (a number) and never in some room next to it."""
@@ -522,6 +536,7 @@ class Crowds(Watcher):
         (holds), but where holders of an entry still listed have stood stays known."""
         self.most_items_in.view()[:] = 0
         self.stood = {entry: rooms for entry, rooms in self.stood.items() if entry in entries or entry is NO_ITEM}
+        self.pairs_of = {}
 
     def outranked(self, rows):
         """Whether a save holding more item entries than each of saves rows has stood in its room: any save kept there,
