@@ -31,3 +31,15 @@ def test_a_save_off_the_scroll_map_is_a_screen_of_its_own():
     a.offer(("scroll", 1, 1, 16, 17), b"", (0, 0))
     rows = np.arange(len(a.places))
     assert np.allclose(Choice(a, screen_share=True).weights(rows), Choice(a).weights(rows))
+
+
+def test_block_tries_prefer_a_new_block_over_a_well_tried_one_however_its_saves_were_tried():
+    a = archive()
+    for k in range(4):  # four places in one block (x 16-19), each tried 25 times
+        a.offer(("scroll", 1, 1, 16 + k, 17), b"", (0, 0))
+        a.chosen(k, 25)
+    a.offer(("scroll", 1, 1, 24, 17), b"", (0, 0))  # a new block on the same screen, untried
+    rows = np.arange(len(a.places))
+    plain, blocks = Choice(a).weights(rows), Choice(a, block_tries=True).weights(rows)
+    assert blocks[4] / blocks[:4].sum() == pytest.approx((1 + 100) ** 0.5)
+    assert blocks[4] / blocks[:4].sum() > plain[4] / plain[:4].sum()

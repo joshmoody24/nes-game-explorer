@@ -22,7 +22,7 @@ OPTIMISM = 0.9  # the share of the chance's spread below the weight: hopeful, no
 
 
 class Choice:
-    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None, screen_share=False):
+    def __init__(self, archive, value=None, ucb=False, debt_share=0.0, pair_fresh=False, pair_power=None, screen_share=False, block_tries=False):
         """value: a learned value.Value that scales each save's weight, or None. ucb (temporary, UCB bench): the try count
         and the value's scale give way to optimistic_chance.
         debt_share (--debt-share, 0: off): the share of picks kept for saves in debt (in_debt).
@@ -30,10 +30,11 @@ class Choice:
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
-        screen_share (--screen-share): each screen x item set gets an equal share of picks (screen_shares)."""
+        screen_share (--screen-share): each screen x item set gets an equal share of picks (screen_shares).
+        block_tries (--block-tries): tries counted per coarse block, not per save (block_weights)."""
         self.archive, self.value, self.ucb = archive, value, ucb
         self.debt_share, self.pair_fresh, self.pair_power = debt_share, pair_fresh, pair_power
-        self.screen_share = screen_share
+        self.screen_share, self.block_tries = screen_share, block_tries
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
@@ -70,7 +71,9 @@ class Choice:
         # Saves at the same place share its weight: the value scores a try from a save, so without this a crowded place
         # takes nearly every try (m10race arm O).
         place_share = self.place_shares(rows)
-        weights = (self.optimistic_chance(rows) if self.ucb else tries_penalty(times_chosen)) * place_share
+        weights = (self.optimistic_chance(rows) if self.ucb else self.block_weights(rows) if self.block_tries else tries_penalty(times_chosen) * place_share)
+        if self.ucb:
+            weights = weights * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
         weights = weights * counts_at(archive.records.records_per_measure, archive.records.measure_of.view()[rows]) ** GAME.measure_momentum
@@ -121,6 +124,21 @@ class Choice:
         guess = np.clip(np.where(known, per_try, rate), 1e-6, 1 - 1e-6)
         strength = prior_tries(attention.times_chosen.view()[live], attention.found.view()[live])
         return scipy.special.betaincinv(strength * guess + found, strength * (1 - guess) + tried - found, OPTIMISM)
+
+    def block_weights(self, rows):
+        """Each live save's weight from its block (4 x 4 places of one screen, with one item set): the block's tries
+        penalty, shared by the block's live saves. Tries counted per save leave ~1 try on each of a big archive's saves,
+        so a new save at the front is barely preferred; counted per block, a new block is preferred as much as a bare
+        explorer prefers a new place (Dec 18: from PF1's stalled archive, a bare explorer picking ~5,000 coarse places by
+        1/sqrt(1 + picks) crossed into Norfair 8 of 8; the full explorer 0 of 16)."""
+        spots = place_numbers(self.archive, rows)
+        unknown = np.isnan(spots).any(axis=1)
+        coarse = np.where(unknown[:, None], 0, np.floor_divide(np.nan_to_num(spots), [1, 1, 4, 4]))
+        keys = np.column_stack([coarse, np.where(unknown, rows, -1), self.archive.crowds.kit_of.view()[rows]])
+        _, block, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
+        block = block.ravel()
+        tries = np.bincount(block, self.archive.attention.times_chosen.view()[rows].astype(float))
+        return tries_penalty(tries)[block] / counts[block]
 
     def screen_shares(self, rows):
         """Each live save's share of its screen x item set: 1 / the live saves there, so every screen a kit has stood on
