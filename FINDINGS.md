@@ -8421,3 +8421,25 @@ Tried and reverted: rejecting ignored option combinations (--pair-power without 
 Not fixed: context width in five places and stale values under the context switches (both go if the losing context
 switches are deleted); supply verdicts start empty after a resume; still open from Dec 17: --record-budget pays per
 item set, a first record earns 0.
+
+## Button and weakness probes (Dec 18 02:31 MST; scripts/button_probe.py, reach_probe.py, closest_shots.py; PF1's saves)
+
+Josh challenged "weakness doesn't matter" as cherry-picked: it was (3 spots). Now:
+- Norfair corridor, 450 tries of 1,000 steps from bomb holders at (11,18)-(11,20): reaching (11,21) random 6.2% v
+  refilled 14.2%; the elevator cell (11,22) 0.7% v 1.1%. Weakness matters here (as the Dec 17 probe said).
+- Lair: bomb holders next to the tank and fourth pack have 2-30 energy (often 2-10); screenshots show acid floors and
+  enemies. Random tries reach neither cell, refilled or not (1 of 500 with refill + bomb sequences).
+- Brinstar upper tank / second pack: the saves "two cells below" stand in a corridor with a solid ceiling (screenshots
+  in reports/shots/); map-cell distance was meaningless there. No mode reaches rows 3-4.
+- Ice beam (9,19): 0 v 0 from 7 start cells (probe killed partway).
+- Hand bomb sequences (DOWN, then B every 1-12 steps with one direction, 3-12 taps, 3% of steps): no gain anywhere.
+  Caveat: not checked that the sequence actually bomb-jumps; it may be the wrong rhythm.
+Reading: refills help where the way is known and costly (corridor); elsewhere random tries from the nearest saves
+don't get there at all, so a wall-aware distance (the run's own walked paths) is needed before saying why.
+
+## Bomb rhythm check (Dec 18 02:34 MST; scripts/bomb_jump_check.py, 30 bomb holders at Brinstar (5,27))
+
+Morph, then tap B (2 frames) every G frames, 25 times: Samus rises a median 19 px (one bounce) at every gap from 5 to
+24 frames, against 0 with no taps; best single save 72 px. No fixed rhythm climbs: chaining bombs needs timing that
+reacts to where Samus is, not a metronome. So the button probe's bomb sequences did bounce Samus; they just can't
+climb, and a fixed-rhythm "word" won't learn a bomb climb either. Not known: whether any stuck item needs one.
