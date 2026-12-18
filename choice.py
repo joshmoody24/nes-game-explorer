@@ -163,8 +163,12 @@ class Choice:
         keep rule still keeps them (Dec 18: pf1stall held 48% of its saves at places holding 5+, the best and worst a
         median 50 energy apart, and 72% of tries from such places started from a weaker one)."""
         archive = self.archive
-        places = archive.crowds.group_of.view()[rows]  # the groups place_shares shares by (a room's records are one)
-        _, rank = np.unique(lasting_worth(archive, rows).T, axis=0, return_inverse=True)  # rows sort by the first tier first
+        # The groups place_shares shares by (a room's records are one), each item set apart: what an item is worth
+        # before it has opened anything is still open (Dec 18: by the tally alone ~80 pickup-history bits look like
+        # upgrades), so a new item is never ranked against an old one; only supplies are.
+        _, places = np.unique(np.column_stack([archive.crowds.group_of.view()[rows], archive.crowds.kit_of.view()[rows]]), axis=0, return_inverse=True)
+        places = places.ravel()
+        _, rank = np.unique(lasting_worth(archive, rows)[1:].T, axis=0, return_inverse=True)
         rank = rank.ravel()
         best_of_place = np.full(places.max() + 1 if len(places) else 0, -1)
         np.maximum.at(best_of_place, places, rank)

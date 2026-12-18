@@ -29,17 +29,6 @@ def test_before_a_tally_every_save_at_a_place_shares_alike():
     assert np.allclose(Choice(a, best_per_place=True).best_shares(rows), Choice(a).place_shares(rows))
 
 
-def test_an_item_outweighs_more_of_a_supply_spent_all_the_time():
-    a = archive("263,4216&1", {263: 100})  # energy falls as often as it rises; the item bit never falls
-    a.offer(PLACE, b"", (90, 0))
-    a.offer(PLACE, b"", (20, 1))  # weaker, but holding the item
-    rows = np.flatnonzero(a.active.view())
-    assert len(rows) == 2
-    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
-    holder = next(r for r in rows if a.holdings[r][1])
-    assert shares[holder] == 1 and sum(shares.values()) == 1
-
-
 def test_with_the_same_items_the_healthier_save_takes_the_place():
     a = archive("263,4217", {263: 100, 4217: 100})
     a.offer(PLACE, b"", (90, 1))
@@ -47,16 +36,6 @@ def test_with_the_same_items_the_healthier_save_takes_the_place():
     rows = np.flatnonzero(a.active.view())
     shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
     assert len(rows) == 2 and sum(shares.values()) == 1
-
-
-def test_a_never_falling_counter_outranks_a_supply_and_toggling_items_rank_between():
-    a = archive("263,4215,4216&64,4216&128", {263: 100, 4216: 3})  # energy; tanks never fall; two beam bits that swap
-    a.offer(PLACE, b"", (99, 0, 1, 0))  # healthy, one beam
-    a.offer(PLACE, b"", (10, 1, 0, 0))  # weak, but a tank
-    rows = np.flatnonzero(a.active.view())
-    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
-    tank = next(r for r in rows if a.holdings[r][1])
-    assert len(rows) == 2 and shares[tank] == 1 and sum(shares.values()) == 1
 
 
 def test_a_rooms_records_share_one_place_share_as_without_the_flag():
@@ -69,10 +48,11 @@ def test_a_rooms_records_share_one_place_share_as_without_the_flag():
     assert np.isclose(Choice(a, best_per_place=True).best_shares(rows)[records].sum(), Choice(a).place_shares(rows)[records].sum())
 
 
-def test_more_tanks_outrank_fewer():
-    a = archive("263,4215&255", {263: 100})  # tanks listed whole, a counter that never falls
-    a.offer(PLACE, b"", (90, 1))
-    a.offer(PLACE, b"", (20, 3))
+
+
+def test_saves_holding_different_items_each_keep_a_share():
+    a = archive("263,4216&1", {263: 100})
+    a.offer(PLACE, b"", (90, 0))
+    a.offer(PLACE, b"", (20, 1))  # weaker, but holding the item: its own item set, so its own share
     rows = np.flatnonzero(a.active.view())
-    shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
-    assert shares[next(r for r in rows if a.holdings[r][1] == 3)] == 1
+    assert len(rows) == 2 and (Choice(a, best_per_place=True).best_shares(rows) == 1).all()
