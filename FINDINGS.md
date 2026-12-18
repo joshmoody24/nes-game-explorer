@@ -8279,3 +8279,18 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   attributable:** the thinkpad's --stronger-finds arm (same switches but for the item reward, which fired in neither)
   put 0 bomb holders past the corridor, and two baselines differ 10x. One fork in seven on these settings got through;
   it shows the corridor is crossable under power-1 freshness, not which switch did it.
+- **Guards branch (guards 277f24b, from pair-fresh; 250 tests, refcheck unchanged; Dec 18 ~03:30 MST).** (1) The
+  chunk line "share of tries from room groups 1000+ tries dry" reading 0.0 under --pair-fresh is right: a group's
+  streak can't exceed the tries of its least tried pair, and at power 1 such a group's weight is divided by 1,000+.
+  **But the live dry streak is not the one the soft give-up case was made on:** replaying Q4's tries through the real
+  Archive gives 10.9% of tries from groups 1,000+ dry (3.6-23.8% per 250M frames), against 35.7% (17.8-59.4%) if a
+  streak ends only at a place new under every item set, and 50-65% in the lost offline analysis. The live streak also
+  ends when an old place is reached with a new item set, and each of the 26 relists of item entries restarts groups
+  at 0. So --give-up and --dry-context were raced on much shorter streaks than their case assumed: their null in
+  stage 1 is not a fair test of Josh's idea. (2) Audit guards: chunk metrics and forkbench rows now say when a saved
+  value model was not loaded (per-arm line in the race summary); checks/forks.py lists every fork and refuses a
+  scoring set that leaves one out. (3) Pickup-history entries in --pair-fresh: a perfect filter (truth as the rule)
+  is worth ~4x for bomb holders right after the pickup (10.5% -> 39% of picks at 750M) and ~1.1-1.2x later; none of
+  four general criteria (packed bits; gained in 2+ rooms; lock evidence; write-once bytes) is clean, so nothing was
+  built. Found on the way: history slots stand in for counter levels (a 2nd tank makes nothing fresh once history is
+  dropped), and each relist resets pairs. reports/dry-share-line.md, reports/pair-entries.md in metroid-work.
