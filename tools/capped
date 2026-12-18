@@ -18,7 +18,19 @@ fi
 high=$(numfmt --from=iec "$limit" | awk '{printf "%d", $1 * 0.92}')
 started=$(date +%s)
 status=0
-systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@" || status=$?
+systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@" <&0 &
+job=$!
+# A stop sent to this wrapper must reach the job (it used to exec into it); then the wrapper ends by the same signal.
+stopped=""
+for signal in TERM INT HUP; do
+  trap "stopped=$signal; kill -$signal $job 2>/dev/null" $signal
+done
+wait "$job" || status=$?
+if [ -n "$stopped" ]; then
+  wait "$job" || true
+  trap - "$stopped"
+  kill -"$stopped" $$
+fi
 # A job stopped at the time cap otherwise just ends (Dec 18: three probes died silently at 4 minutes).
 if [ "$status" -ne 0 ] && [ $(( $(date +%s) - started )) -ge "$seconds" ]; then
   echo "capped: stopped at the $(( seconds / 60 ))-minute cap; set LONG and LONG_MINUTES for a longer job" >&2
