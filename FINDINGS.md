@@ -8721,3 +8721,9 @@ With value (s99) and without (s1099): no Norfair, no rooms, nothing gained; trie
 per room) don't separate the two explorers: the bare explorer's tries by area are probably much the same (its places
 by area are in similar proportion). Next: ablate the bare explorer toward the full one, one difference at a time,
 starting with 16 px places (running, 4 seeds); thinkpad runs block-tries v2 seed 98 for completeness.
+
+## Bare explorer at 16 px places (Dec 18 10:45 MST; 4 seeds, random starts, 50K tries)
+
+~47K start places (10x the 64 px version); Norfair with bombs already 1 of 4 at 50K tries (running to 200K). Fine
+places don't stop the bare explorer, so the grain isn't the difference either. Corridor tries in the full explorer's
+block-tries forks stay at a few hundred per cell, nearly all from bomb holders under 50 energy.
