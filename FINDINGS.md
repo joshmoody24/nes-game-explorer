@@ -8577,3 +8577,10 @@ Started: pf1stall fork with pair freshness off, seed 99 (paired with fresh1 s99)
   bomb-holder saves are in Kraid's Lair. So at whole-archive scale the full explorer's tries sink into the Lair
   whatever pair freshness does; the bare explorer spreads them and gets through.
 - Started: full explorer with --value-off from pf1stall (s99).
+
+## Value off from pf1stall (Dec 18 05:55 MST; s99, 1d19b95, --value-off, no pair freshness)
+
+No Norfair; 3 new rooms (Brinstar 17/19,8 and the Lair tank cell, tank not taken); 48K of 67K new bomb-holder saves
+in the Lair. Neither the value nor pair freshness is what pulls tries into the Lair: picking per save is (the Lair
+holds ~3x more live saves than Brinstar). Running next: --bucket-share 1 (each room group an equal share; from
+2ce5039, before its deletion), with and without the value.
