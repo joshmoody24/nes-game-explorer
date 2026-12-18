@@ -8750,3 +8750,12 @@ block-tries forks stay at a few hundred per cell, nearly all from bomb holders u
   x item set) seeds 99-100.
 - The region-cut test could not run: replay checks retirements against the run's own decisions and rejected the
   injected ones (replay.Diverged). The copy was restored to the plain archive (count checked).
+
+## Midday (Dec 18 12:21 MST)
+
+- Best-per-place v1 (3310719: best supplies within each place x item set), thinkpad s99/s100: no rooms, nothing gained,
+  no Norfair. Null.
+- CN1 (16 px, no pair freshness, power-on) was killed by its own memory cap at 08:38 at 1.31B frames, 10 nodes (bombs
+  779M, Kraid's Lair 1,082M). I didn't see it for ~4 hours. PF1 (pair freshness) had 11 by 924M.
+- Bare explorer at 16 px, 100K tries: Norfair 1 of 4 (s2, 423 places).
+- Running: tiered best-per-place (25f4775), laptop seeds 99-100 and unit 101-102.
