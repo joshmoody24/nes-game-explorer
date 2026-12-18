@@ -8735,3 +8735,18 @@ block-tries forks stay at a few hundred per cell, nearly all from bomb holders u
 - Started (laptop): forks from a copy of pf1stall with every live save outside Brinstar rows 5-11, cols 12-30 retired
   (81K of 263K kept; hoard list, value and records as they were), value options, seeds 99-100. If these cross, the
   whole archive's size/spread is the problem; if not, something the run carries (value, hoard list, records) is.
+
+## Keeping many saves per place, and one best save instead (Dec 18 11:23 MST)
+
+- pf1stall keeps 263K live saves at 119K places: median 1 per place but 48% of saves sit at places holding 5+; where a
+  place holds 2+, its best and worst saves are a median 50 energy apart (90th pct 170). In the plainvalue s99 fork only
+  28% of tries from such places started from the place's healthiest save (saves_per_place.py).
+- Josh: a player keeps one best save per spot, items first, then supplies — the longer an upgrade lasts, the more it
+  is worth. Built as --best-per-place (branch best-per-place 6a38ceb): a place's whole share of picks goes to its save
+  worth most, each hoarded byte weighed by how long a gain of it lasts in the run's own tally, (rises + falls + 1) /
+  (falls + 1): an item bit that never falls outweighs a counter that rarely does, which outweighs a supply spent all
+  the time. No hand numbers; the keep rule is unchanged (picks only).
+- Running: laptop, v2 seeds 99-100 from pf1stall; thinkpad, the first version (3310719: best supplies within each place
+  x item set) seeds 99-100.
+- The region-cut test could not run: replay checks retirements against the run's own decisions and rejected the
+  injected ones (replay.Diverged). The copy was restored to the plain archive (count checked).
