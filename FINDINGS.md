@@ -8759,3 +8759,22 @@ block-tries forks stay at a few hundred per cell, nearly all from bomb holders u
   779M, Kraid's Lair 1,082M). I didn't see it for ~4 hours. PF1 (pair freshness) had 11 by 924M.
 - Bare explorer at 16 px, 100K tries: Norfair 1 of 4 (s2, 423 places).
 - Running: tiered best-per-place (25f4775), laptop seeds 99-100 and unit 101-102.
+
+## Audit (Dec 18 12:53 MST; covers 07:24-12:21 and the share branches)
+
+1. --best-per-place v1 and v3 had block-tries v1's bug: shares keyed by the raw place, so every record place (40% of
+   saves) got a full share instead of its room's records sharing one. Their results don't count (v1 "null" withdrawn).
+   Also: tanks/capacity counted as "have any" (counter entries carry '&'), and tiers were really one byte each, so a
+   missile could outrank 90 energy. Acting: fixed as v4 (ecd3403): shares by the choice group place_shares uses;
+   lasting holdings (bytes that never fell) first, then the rest weighed by how long gains last; counters by amount.
+   Tests now cover record places. Running: unit 101-102, thinkpad 99-100.
+2. Correction: "fine places don't stop the bare explorer" (10:45) was on 1 of 4 at 50K; at 100K, 16 px is still 1 of 4 v
+   4 of 4 at 64 px. Grain matters for the bare explorer; block-tries only made picks coarse, not keeping.
+3. Untested differences between the explorers: try mechanics (styles, long tries, a start kept every 8 steps), record
+   saves, keep rule, item key, value/momentum, tries inherited by forks. Next best test: give the bare explorer the full
+   explorer's try generator; if it stops crossing, the gap is in the tries, not in choice (5 choice nulls so far).
+4. Guards owed: one helper for share-rule grouping + a test that record saves' total share matches the default; a
+   first-chunk print of the record share of tries; capped to report memory-cap kills (CN1 died unseen 4 h) and the
+   status check to flag logs that stopped growing; tries_by_area.py as the standard fork read.
+5. Stale branches still owe their merge-or-delete pass; screen-share, block-tries and fresh-when-more (all null) get an
+   ACK line and deletion.
