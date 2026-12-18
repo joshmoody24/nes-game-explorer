@@ -8387,3 +8387,13 @@ Top points and what I'm doing:
 Seed-98 pair, decided now: supplies takes the Lair tank and fresh1 doesn't -> 2 v 0, worth a third pair with shared
 seeds; both take it -> the tank story is dropped (it's reachable by plain search in 100M); neither -> the seed-97 tank
 was luck, story dropped unless the probe shows healing matters; only fresh1 -> dropped.
+
+## Reach probe (Dec 18 00:56 MST; scripts/reach_probe.py, PF1's saves, 200 random tries of 1,000 steps per start cell)
+
+Share of tries from bomb-holding saves near a target that stand on the target cell, real energy vs energy set to 99:
+- Lair tank (22,10), from the 5 neighbouring cells (median energy 10-28): 0 of 1,000 real, 1 of 1,000 healed.
+- Brinstar upper tank (3,27): PF1 has no bomb holder in rows 3-4 at all; from row 5 (median ~30): 0 v 0.
+- Varia (2,15): no bomb-holding saves within 2 cells to start from.
+Reading: random pressing from next door almost never reaches these cells, healed or not, so this probe gives no sign
+that weakness is what keeps them closed; it can't rule weakness out either (a 1,000-step random walk is a crude proxy
+for the explorer's chained tries). The upper tank and varia gaps are about getting there at all, not about energy.
