@@ -71,7 +71,6 @@ def test_a_rooms_records_share_one_place_share_as_without_the_flag():
 
 def test_more_tanks_outrank_fewer():
     a = archive("263,4215&255", {263: 100})  # tanks listed whole, a counter that never falls
-    a.held["4215&255"] = {1: 5, 3: 5}
     a.offer(PLACE, b"", (90, 1))
     a.offer(PLACE, b"", (20, 3))
     rows = np.flatnonzero(a.active.view())

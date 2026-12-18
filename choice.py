@@ -292,7 +292,10 @@ def lasting_worth(archive, rows):
     changes = np.array([tally["up"][hoard.byte(e)] + tally["down"][hoard.byte(e)] for e in entries], float)
     amounts = np.asarray([archive.holdings[i] for i in rows], float).reshape(len(rows), len(entries))
     bits = np.array(["&" in e and hoard.mask(e) != hoard.COUNTER for e in entries])
-    scales = np.array([1.0 if b else scale(archive.held[e]) for b, e in zip(bits, entries)])
+    # Supplies' scales come from what saves have held (archive.held, kept for spendables only); a counter's is the most
+    # any of these saves holds.
+    scales = np.array([1.0 if b else scale(archive.held[e]) if e in archive.held else max(amounts[:, k].max(initial=0), 1)
+                       for k, (b, e) in enumerate(zip(bits, entries))])
     held = np.where(bits, amounts > 0, np.minimum(amounts / scales, 1.0))
     lasting = falls == 0
     return np.array([held[:, lasting].sum(axis=1), held[:, ~lasting] @ ((changes[~lasting] + 1) / (falls[~lasting] + 1))])
