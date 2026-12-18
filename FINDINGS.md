@@ -8257,3 +8257,17 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   is the same in all five forks.
 - **PF1 (hands-off, pair freshness power 1, seed 7) at 808M frames: 6 of 46 nodes (2 items, 1 tank, 2 packs), 121
   rooms, flat since ~300M.** No bombs yet (old runs: 732M, 1,085M).
+- **Energy map of Q4 (Dec 18 ~02:00 MST; reports/energy-map.md in metroid-work; exact energy from the labels table).**
+  Lost 2.50 vs gained 0.07 per kept save (35 to 1); gains match the game's drops (+5: 23,202; +20: 4,711; largest +40),
+  seen in 195 of 234 cells; no cell has a positive mean. The 15 most damaging cells are all in Kraid's Lair. The best
+  gain cells are the Norfair corridor itself, Brinstar (11,20) and (11,19); (11,18) is heavy damage, few drops. A
+  ratchet (always continue from the healthiest save) would climb 10 -> 50 energy in ~500-1,000 tries there; blind
+  picking never climbs. **Carriers:** all 42 bomb holders at (11,19) descend from one pickup save (735M, 70 energy)
+  through one chain of 95 kept saves over 1.5B frames; it held 69 energy at (7,13) and lost 64 in its last 17 steps;
+  the whole road got ~10,600 of 4.5M tries. **Tanks:** a pickup takes energy from a median 8 to 199; the refill is
+  spent in ~50-100 kept steps. Open and untaken: upper Brinstar (3,27): healthy bomb holders (median 126 energy, 3,874
+  tries) sat 3 cells away at (4,30) for 1.7B frames and nobody stood on its row; Kraid's room tank: 1,020 saves in the
+  cell, all at 14 energy or less; ceiling tank: no ice holder within 4 cells. **Does health pay:** the cliff is below
+  30: tries from 0-9 energy die 47% of the time vs 4% at 30-59 (within the same cell, epoch and bomb status; shuffled
+  control 0), and 17% of ALL tries start at 0-9. Above 30 the gain is modest. New places per try do not rise with
+  health, so a value trained on new places has no reason to want it.
