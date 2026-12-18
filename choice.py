@@ -82,10 +82,8 @@ class Choice:
         weights = (self.optimistic_chance(rows) if self.ucb else tries_penalty(times_chosen)) * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
-        records_set = np.append(np.array(archive.records.records_per_measure, float), 1.0)  # index -1 (not a record): weight 1
-        weights = weights * records_set[archive.records.measure_of.view()[rows]] ** GAME.measure_momentum
-        counts = np.append(np.array(archive.looks.counts, float), 1.0)  # index -1 (no look): weight 1
-        weights = weights * counts[archive.looks.look_of.view()[rows]] ** -GAME.novelty
+        weights = weights * counts_at(archive.records.records_per_measure, archive.records.measure_of.view()[rows]) ** GAME.measure_momentum
+        weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.view()[rows]) ** -GAME.novelty
         if self.value is not None and not self.ucb:
             weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
         if self.give_up:
@@ -155,6 +153,14 @@ class Choice:
         """Each live save's share of its place: equal."""
         crowds = self.archive.crowds
         return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.view()[rows]], 1)
+
+
+def counts_at(counts, numbers):
+    """What counts (a Column) holds at each of numbers, as floats: 1 where the number is -1 (not a record; no look)."""
+    known = numbers >= 0
+    found = np.ones(len(numbers))
+    found[known] = counts.view()[numbers[known]]
+    return found
 
 
 def tries_penalty(tries, power=None):
@@ -583,7 +589,7 @@ class Looks(Watcher):
         self.look_of = Column()  # each save's look number; -1: none, or retired (a count can reach 0, and 0 ** -novelty is infinite)
         self.ids = {}  # look -> its number
         self.looks = []  # ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
-        self.counts = []  # look number -> live saves showing it
+        self.counts = Column()  # look number -> live saves showing it
 
     def kept(self, save):
         if save.look is None:

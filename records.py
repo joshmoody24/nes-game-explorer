@@ -34,7 +34,7 @@ class Records(Watcher):
     def __init__(self):
         self.measure_of = Column()  # per save: its measure's number (-1: not a record)
         self.measure_ids = {}  # measure (room, byte) -> number
-        self.records_per_measure = []  # per measure: record values it has reached
+        self.records_per_measure = Column()  # per measure: record values it has reached
         self.record_rows = Counter()  # record place -> rows ever kept there
         self.records_of_measure = {}  # measure -> (save, value) of its records the run keeps, oldest first
         self.extent = {}  # measure -> (lowest, highest) record value reached
