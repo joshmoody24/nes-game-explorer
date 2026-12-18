@@ -8219,3 +8219,14 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   all?); the declared 3 v 3 hands-off design above (PF1, PF2 count as rule seeds 1-2 on 078148a; no-rule seeds on the
   same commit to be started as slots free); Kraid-era audit items dropped in ACK; "exploratory" label from now on for
   any score not named before the run.
+- **The corridor to Norfair is blocked by weakness, not attention (Dec 17 ~23:00 MST; unit, Q4's live saves, sticky
+  random tries of 1,000 steps, 180 per cell; front_probe*.py; grading only).** Share of tries that get at least one
+  map cell further east along Brinstar row 11 toward the elevator at (11,22): saves WITHOUT bombs: (11,18) 36%,
+  (11,19) 41%, (11,20) 32%, (11,21) 9% (4% reach Norfair), (11,22) 47% reach Norfair. Saves WITH bombs: (11,18) 0-12%,
+  (11,19) 3-4%, (11,20) 0%; no bomb holder stands in (11,21) or (11,22). Same places in the cells; the difference is
+  energy: bomb holders there hold a median 11-21 total energy, non-holders 71-81. **Diagnostic (hand edit, energy set
+  to 99 on the same bomb-holding saves): (11,18) 27%, (11,19) 21%, (11,20) 2%.** So most of the gap is energy: the
+  lineage that carries the item arrives nearly dead and dies in a corridor an ordinary save crosses a third of the
+  time. Same shape as Kraid (arrivals at ~25 energy). The pair-freshness rule gave bomb holders 87% of tries and could
+  not fix this. The lever now is strength: carry the item on healthy saves (--stronger-finds pays a try for leaving a
+  stronger save at a known place; built Dec 17, never raced).
