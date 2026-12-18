@@ -8485,3 +8485,15 @@ Energy (energy_gain.py on PF1): energy rose in 0.5% of saves, fell in 16.3% (its
 Next (started): DIAGNOSTIC fork from a copy of pf1stall with every bomb holder's energy set to 99 (heal_snapshot.py,
 111,832 states), fresh1 seeds 99-100, seed 99 paired with the unhealed fresh1 s99 above. Declared: items gained;
 bomb holders in Norfair; new rooms.
+
+## Energy probes (Dec 18 03:49 MST; scripts/energy_probe.py, PF1 bomb holders, 600-step (40 s) sticky random tries)
+
+| start | tries | energy ever rose | died within 40 s |
+|---|---|---|---|
+| Norfair corridor (11,18-20) | 600 | 1.8% (fire every other step: 3.2%) | 94% |
+| Lair (21-25, 9-10) | 1,000 | 1.0% (fire: 1.3%) | 94% |
+| Brinstar (7,20-25), (5,27), healthier | 800 | 0.8% (fire: 1.9%) | 79% |
+Random pressing dies within 40 s most of the time, even from healthier Brinstar saves, and almost never picks up
+energy (median rise 0 at the 90th percentile). Intuition: the explorer's tries spend energy and never earn it back;
+a save's energy is set by how little damage its ancestry took, so "arrive healthy" = a lineage that avoided damage
+(or took a tank). Firing more raises pickups only a little.
