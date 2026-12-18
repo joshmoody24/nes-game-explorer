@@ -302,6 +302,8 @@ def lasting_worth(archive, rows):
                        for k, (b, e) in enumerate(zip(bits, entries))])
     held = np.where(bits, amounts > 0, np.minimum(amounts / scales, 1.0))
     lasting = falls == 0
+    judged = archive.supply_verdicts.supplies  # only the run's judged supplies count past the lasting tier
+    held[:, [not lasting[k] and hoard.byte(e) not in judged for k, e in enumerate(entries)]] = 0
     return np.array([held[:, lasting].sum(axis=1), held[:, ~lasting] @ ((changes[~lasting] + 1) / (falls[~lasting] + 1))])
 
 

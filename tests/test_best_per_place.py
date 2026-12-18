@@ -32,10 +32,11 @@ def test_before_a_tally_every_save_at_a_place_shares_alike():
 def test_with_the_same_items_the_healthier_save_takes_the_place():
     a = archive("263,4217", {263: 100, 4217: 100})
     a.offer(PLACE, b"", (90, 1))
-    a.offer(PLACE, b"", (20, 5))  # more of another supply, far less energy
+    a.offer(PLACE, b"", (20, 5))  # more of another byte, far less energy
+    a.supply_verdicts.supplies = {263}  # only energy judged a supply
     rows = np.flatnonzero(a.active.view())
     shares = dict(zip(rows, Choice(a, best_per_place=True).best_shares(rows)))
-    assert len(rows) == 2 and sum(shares.values()) == 1
+    assert len(rows) == 2 and shares[next(r for r in rows if a.holdings[r][0] == 90)] == 1
 
 
 def test_a_rooms_records_share_one_place_share_as_without_the_flag():
