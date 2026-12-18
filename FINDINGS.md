@@ -8316,3 +8316,15 @@ supply by the pre-fix rules; byte 125 sat undecided 17 chunks; tries/s fell 4x w
   over places, gave 13.9). Known limits: an early wrong supply verdict gets paid until re-judged (one smoke run judged
   an unrelated byte a supply for a while); early scales are small. Hands-off run SC1 (unit, seed 13) started with it
   on top of power-1 pair freshness; PF3 (item reward) stopped for the slot at ~400M frames, 5 of 46 nodes.
+- **Fair give-up built (branch give-up-fair fb1ecd9, from guards; 251 tests, refcheck unchanged; Dec 18 ~08:00 MST;
+  reports/give-up-fair.md).** The streak --give-up and --dry-context read now ends only when a try from the (room,
+  item set) group finds a place new under every item set, and survives a relist of item entries. Replaying Q4: 50.0%
+  of tries started in a group 1,000+ dry (old streak: 10.9%; the original offline case: 50-65%), and those tries found
+  1.4% of the new places. Predicted effect of 1 / (1 + dry/1000) on a control archive: 24-27% of picks move; picks
+  from 1,000+ dry groups 76 / 53 / 69% -> 54 / 29 / 43% at 750M / 1400M / end, going to bomb holders and the Lair.
+  Cost side clean on Q4: bomb-floor crossings came at streaks 0-133 and Kraid's door entries at 16-303 (no delay); 0
+  of 291 new rooms delayed 2x or more; before bombs it would have removed 56% of the wasted bomb-floor tries. On top
+  of --pair-fresh --pair-power 1: nearly redundant early (7% of picks move at 750M), not late (17% at 1400M, 24% at
+  the end; 1.2-1.7x for the bomb front, Kraid's door and frontier rooms; shuffled placebo 0.9-1.0x). A room-only
+  streak restarting on a new item entry was worse (it gives up on bomb holders with their crowded room). Suggested
+  race: power-1 pair freshness with and without --give-up 1000, plus --give-up-shuffled, forked late. Not raced yet.
