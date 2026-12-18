@@ -8353,3 +8353,15 @@ Cells are map cells; "near" = same area, within N cells. Energy = tanks x 100 + 
 - Varia (2,15): no bomb holder within 2 cells (19,411 non-holders 1 cell away).
 - Norfair packs (15,17)/(15,19)/(15,20): no bomb holder within 2 cells (no bomb holder in Norfair at all).
 Caveat: cell distance ignores walls; "1 cell away" may be a long walk.
+
+## Dec 18 00:30 — Supplies rule from PF1's stalled archive: took the Lair tank (one seed each, exploratory strength)
+
+Unit, ~/forkpf1, a00b83f, snapshot pf1stall (PF1 at 1,255M, 11 nodes), 100M frames each. The race tool gave the arms
+different seeds (fresh1 97, supplies 1097).
+| arm | new bomb-holder saves | median energy | with 50+ | in Norfair | new rooms | gained |
+|---|---|---|---|---|---|---|
+| fresh1 (pair freshness only) | 98,440 | 20 | 17% | 0 | 0 | nothing |
+| + --stronger-finds (supplies carried) | 110,451 | 30 | 22% | 0 | 1: Lair (22,10) | second energy tank (the Lair tank) |
+- Declared scores: energy up a little (20 -> 30, 17% -> 22%), Norfair 0 v 0, rooms 1 v 0.
+- Not declared, so exploratory: the supplies arm took the Lair tank, a node PF1 stood one cell from for 390M frames.
+- One seed per arm; confirmation pair (seed 98, Lair tank now a declared score) started 00:32, log ~/forkpf1/race2.log.
