@@ -9086,3 +9086,17 @@ few reject (only arm that crosses, loses Ridley); effort reject (Ridley 2/4; cav
 Takeaway: the corridor only moves when saves per place are cut, and the rules that cut them throw away fight saves.
 Next: value-based keep with uncertainty-gated pruning (arms A/B/C, being built) — a single learned worth per save
 that can weigh boss HP against health. Limit: 4 seeds only catch big effects.
+
+## Value-keep too cautious: why (probe, Dec 19 03:19 MST; reports/vk2/)
+
+Value-keep batch stage 1 (ecaa1d4): corridor 0/3 crossed, live 84-89K (retired 5.5-6.8K); Ridley about as D; Kraid
+mixed. Stopped after stage 1. Probe (corridor 3M frames, ~170K new-save/old-save pairs per seed):
+- H1 holds (main): the bar is single-try noise. Median gap 0.40-0.48 v median bar 3.9-4.3; 44-45% of pairs have a
+  positive gap under the bar.
+- H4 holds: 32-33% of pairs have the new save worth less, and nothing ever retires the old pile (12-13K saves at
+  places no new save reached).
+- H2 partial: 18-19% of pairs have no track record; few misses per group (~430 groups / 4.9K tries) keep bars wide.
+- H3 doesn't hold: gap ~0 in only 4%.
+What-if: bar = 2 SE of the group's signed residual would retire 14.8K (current 2.5-2.9K). Fix being built: that bar +
+a sweep after each fit (each place's best retires the clear losers). Caveat: still ~48K live at 3M, not 10-15K.
+Kraid: half the pairs had no value before the first fit; gaps tiny (0.0009 v bar 0.1) — fights should barely change.
