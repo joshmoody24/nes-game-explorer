@@ -9231,3 +9231,12 @@ with more health (same count); Ice came back at 2,660M. Screw Attack — 126 liv
 (the one real thin-attention case). Fix in progress: retire only when the new save holds every item the old one holds
 (item superset); incomparable item sets don't compete. Open: missiles v energy in the supply comparison (Kraid);
 hidden walls (no signal before a breakthrough).
+
+## Default gate: Kraid not worse in a real run; real resume matches (Dec 19 13:15 MST; reports/or3-kraid/)
+
+Kraid's lowest HP from stored saves (96 = full): OR3 (room at 1.10B) 95/95/94/92 at 1.5/2.0/2.5/3.0B; GA1 (room at
+2.03B) 95/95 at 2.5/3.0B, then 84 (5B), 45 (6B), 41 at 6.44B; GB1 (room at 1.26B) 96/96/94 at 1.5/2.0/3.0B, 66 at
+3.75B. Up to 3.0B all three barely scratch him; defaults only hurt him after 3.7B. Caveat: retired saves lose states,
+so lows may be undercounted. Resume: OR3's 12:57 restart resumed 7,232,661 saves with archive deeba17dd5a56f2f, the
+hash it printed at the chunk-19 boundary (resuming needs ~8 GB). Rescore 13:50: OR3 35/48 at 2.99B; OC3 12/48 at 2.19B
+(stopped); OR4 217 rooms at ~0.55B v OC1 123 rooms at ~1.1B.
