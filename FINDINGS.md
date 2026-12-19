@@ -9100,3 +9100,13 @@ mixed. Stopped after stage 1. Probe (corridor 3M frames, ~170K new-save/old-save
 What-if: bar = 2 SE of the group's signed residual would retire 14.8K (current 2.5-2.9K). Fix being built: that bar +
 a sweep after each fit (each place's best retires the clear losers). Caveat: still ~48K live at 3M, not 10-15K.
 Kraid: half the pairs had no value before the first fit; gaps tiny (0.0009 v bar 0.1) — fights should barely change.
+
+## Value-keep with a standard-error bar + re-judging: Kraid safe, corridor still stuck (Dec 19 03:45 MST; reports/vk2/)
+
+value-keep-se 82dcb97 (bar = 2 SE of a room group's signed value misses; a place's best retires clearly lower saves;
+every shared place re-judged after each fit). Corridor 0/4, live 36-42K (retired 56-72K per run; old rule 4-7K; R gets
+10-15K). Kraid-full median lowest HP 35.5 v D 35 (no harm). Ridley 0/4 — but D rerun on the same code and machine got
+1/4, against 4/4 at 84a1c4a earlier: possible regression or a noisy bench; being checked (84a1c4a v main, 8 seeds each).
+Why ~40K live: ~430 room groups and ~22K tries in 12M frames keep group bars wide; fits only every 5,000 tries. Next
+idea from the builder: per-pair gap uncertainty from a small bootstrap ensemble. In parallel: a live-save cap sweep
+(1K-40K) on the thinkpad and laptop to find the best count directly (Josh: push the count down; find the optimum).
