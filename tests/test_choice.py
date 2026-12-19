@@ -1,6 +1,7 @@
 """Choice (choice.py): which save each worker tries next; and what the learned value counts as a find."""
 import numpy as np
 
+import keep
 from archive import Archive
 from choice import Attention, Choice
 from finds import found_something
@@ -9,8 +10,8 @@ from states import Store
 A, B, C = ("scroll", 0, 0, 1, 1), ("scroll", 0, 0, 1, 0), ("scroll", 0, 0, 5, 5)
 
 
-def archive_of(places):
-    archive = Archive(states=Store(None))
+def archive_of(places, keep_rule=keep.RULE):
+    archive = Archive(states=Store(None), keep_rule=keep_rule)
     for place in places:
         archive.offer(place, b"state", ())
     return archive
@@ -31,7 +32,7 @@ def test_a_pick_draws_live_saves_by_their_weights():
 def test_map_places_and_a_clearly_moving_measures_records_are_finds():
     boss = [("record", ("room", 1, 1), 300, v) for v in range(20, 0, -1)]  # Kraid's HP: a new value each time
     noise = [("record", ("room", 2, k), 400 + k, 5) for k in range(10)]  # one record each
-    archive = archive_of([A] + boss + noise)
+    archive = archive_of([A] + boss + noise, keep_rule=keep.UNBEATEN)  # record saves: runs before Dec 19 kept them
     stuck = [("record", ("room", 0, 0), 1573, 0)] * 50  # many saves, one value (a byte stuck at 0, m2race)
     for k, place in enumerate(stuck):
         archive.offer(place, b"state", (k, 49 - k))  # supplies none of the others beats: all kept

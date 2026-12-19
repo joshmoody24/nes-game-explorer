@@ -1,4 +1,5 @@
 """A find the run already had, pruned or superseded, isn't news again: not to the archive, its workers or its rooms."""
+import keep
 from archive import Archive
 from states import Store
 
@@ -9,8 +10,8 @@ def record(value):
     return ("record", (2, 29, 8), 1035, value)
 
 
-def archive_of(*holdings):
-    archive = Archive(states=Store(None))
+def archive_of(*holdings, keep_rule=keep.RULE):
+    archive = Archive(states=Store(None), keep_rule=keep_rule)
     for held in holdings:
         archive.offer(SPOT, b"state", held)
     return archive
@@ -39,7 +40,7 @@ def test_a_save_beside_a_pruned_one_keeps_it_known():
 
 
 def test_every_pruned_visit_at_a_place_stays_known():
-    archive = archive_of((5, 1), (1, 5))
+    archive = archive_of((5, 1), (1, 5), keep_rule=keep.UNBEATEN)  # two saves at one place, as runs before Dec 19 kept
     archive.prune(0)
     archive.prune(1)
     assert archive.offer(SPOT, b"state", (4, 0)) is None

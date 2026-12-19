@@ -1,5 +1,6 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
 from archive import Archive
+from keep import Visit
 from go_explore import healthiest, kept_within, productive, retire_still_records, valued
 from records import records_to_keep
 from states import Store
@@ -87,13 +88,31 @@ def test_pruning_by_worth_drops_the_lowest_valued_and_keeps_the_unscored_and_the
     assert [i in kept for i in scored_spots] == sorted(i in kept for i in scored_spots)  # the lowest valued went first
 
 
+ITEMS = "263,4216&1,4216&32"  # energy, Ice Beam, High Jump
+
+
+def visits(*held):
+    return [Visit(h, 0, 0) for h in held]
+
+
 def test_pruning_by_health_drops_the_least_healthy_at_a_crowded_place_first():
     crowded, alone = ("scroll", 0, 0, 1, 2), ("scroll", 0, 0, 9, 2)
     places = [crowded, crowded, alone, crowded, record(50)]
-    healths = [(1, 30), (1, 90), (0, 0), (1, 60), (0, 0)]
-    assert kept_within(places, 4, set(), healthiest(places, healths)) == {0, 1, 2, 3}  # the record goes first
-    assert kept_within(places, 3, set(), healthiest(places, healths)) == {1, 2, 3}  # then the crowded place's least healthy
-    assert kept_within(places, 2, set(), healthiest(places, healths)) == {1, 2}  # a save alone at its place goes last
+    rank = healthiest(places, visits((30, 1, 0), (90, 1, 0), (0, 0, 0), (60, 1, 0), (0, 0, 0)), ITEMS)
+    assert kept_within(places, 4, set(), rank) == {0, 1, 2, 3}  # the record goes first
+    assert kept_within(places, 3, set(), rank) == {1, 2, 3}  # then the crowded place's least healthy
+    assert kept_within(places, 2, set(), rank) == {1, 2}  # a save alone at its place goes last
+
+
+def test_pruning_by_health_ranks_saves_only_against_their_rivals():
+    """A save holding the Ice Beam doesn't rank below a healthier one holding High Jump at its place (keep.rivals): OR3
+    lost the Ice Beam so, by the keep rule."""
+    spot = ("scroll", 0, 0, 1, 2)
+    places = [spot] * 3
+    rank = healthiest(places, visits((10, 1, 0), (90, 0, 32), (50, 0, 32)), ITEMS)
+    assert rank[0][1] == rank[1][1] == 0 and rank[2][1] == -1  # the weaker High Jump save is outranked, the Ice save not
+    assert kept_within(places, 2, set(), rank) == {0, 1}
+    assert kept_within(places, 1, set(), rank) == {1}  # then by age, as for saves alone at their places
 
 
 def test_moving_records_retires_only_the_records_of_measures_not_moving():

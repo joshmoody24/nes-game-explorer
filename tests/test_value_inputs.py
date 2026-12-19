@@ -33,10 +33,11 @@ def test_a_value_reading_context_learns_what_memory_cannot_say():
 
 
 def test_context_is_a_saves_and_its_places_tries_and_finds():
+    import keep
     from archive import Archive
     from choice import context
     from states import Store
-    archive = Archive(states=Store(None))
+    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept
     spot, other = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
     archive.hoard_list = "263,4217"
     for place, held in ((spot, (1, 0)), (spot, (0, 1)), (other, (1, 1))):  # neither save at spot beats the other

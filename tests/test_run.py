@@ -106,7 +106,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
         return {"rooms": 1, "items": 0, "frames": 0, "places": 1}
 
     class NothingNew:
-        def new_in(self, chunk, count_records):
+        def new_in(self, chunk):
             return set()
     for name, stub in {"client": lambda code: run.SOURCE, "explore": chunk, "Discoveries": lambda run_id: NothingNew(), "report": lambda *_: None}.items():
         monkeypatch.setattr(run, name, stub)
@@ -237,16 +237,6 @@ class World:
         facts.update_run(c, run, outcome={"chunk frames": frames, "chunk": chunk})
 
 
-def test_a_record_found_again_is_no_discovery(tmp_path, monkeypatch):
-    world = World(facts.connect(tmp_path / "facts.sqlite"))
-    monkeypatch.setattr(run, "connect", lambda: world.c)
-    record = repr(("record", ("room", 1, 0), 1035, 7))
-    world.found(world.run, 4, [(record, 0, None)])
-    assert run.Discoveries(world.run).new_in(4, True) == {("record", ("room", 1, 0), 1035, 7)}
-    world.found(world.run, 6, [(record, 0, None)])
-    assert run.Discoveries(world.run).new_in(6, True) == set()
-
-
 def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the_last_look(tmp_path, wins_stand, monkeypatch):
     """Every place of the run was read again at each chunk (a minute and a half at gen17's 19M rows), and every row's
     place for the win at each boundary. Reading only new rows finds what reading them all finds, also with rows of a chunk
@@ -265,9 +255,9 @@ def test_a_chunks_discoveries_and_the_win_are_read_from_the_rows_added_since_the
         assert bool(run.confirmed_wins(world.run, rows)) == (chunk == 8) and not run.confirmed_wins(world.run, run.saves_rows(world.run))
         if chunk % 2 == 0:
             del read[:]
-            new = kept.new_in(chunk, False)
+            new = kept.new_in(chunk)
             assert len(read) == {2: 4, 4: 3, 6: 2, 8: 2}[chunk], (chunk, read)  # the whole run at first; at 4 chunk 3's row too
-            assert new == run.Discoveries(world.run).new_in(chunk, False), chunk
+            assert new == run.Discoveries(world.run).new_in(chunk), chunk
             assert len(new) == {2: 1, 4: 1, 6: 1, 8: 1}[chunk], (chunk, new)
 
 

@@ -1,6 +1,7 @@
 """Kinds (GameProfile.kind): saves holding the same at a place compete (the shortest path wins) only within one kind."""
 from explorers import keep_unless_beaten
 from archive import Archive
+import keep
 from keep import Visit, beats
 from states import Store
 
@@ -13,7 +14,9 @@ def test_holding_the_same_a_shorter_path_beats_only_its_own_kind_and_holding_mor
 
 
 def test_the_archive_keeps_a_save_of_each_kind_until_one_holding_more_comes():
-    archive = Archive(states=Store(None))
+    # By the rule runs before Dec 19 kept saves by: from then on saves holding the same compete whatever their kind, as
+    # all NES saves are of one kind (nes.copy_kind).
+    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)
     shorter, longer = (archive.routes.add(-1, bytes(n)) for n in (5, 50))
     assert archive.offer(A, b"state", (4,), path=shorter, copy_kind=1)
     assert archive.offer(A, b"state", (4,), path=longer, copy_kind=2)  # longer, but another kind: kept beside it

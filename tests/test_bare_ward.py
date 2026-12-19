@@ -1,11 +1,12 @@
-"""Bare-ward options (FINDINGS Dec 18 "Bisect"): one save per place, a place's own tries, item places, plain tries, no
-records, and a run started from another run's stored saves (go_explore --start-saves)."""
+"""Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), a place's own
+tries, item places, plain tries, and a run started from another run's stored saves (go_explore --start-saves)."""
 import os
 
 import numpy as np
 
 import explorers
 import facts
+import keep
 import states
 from archive import Archive
 from choice import Choice
@@ -17,12 +18,13 @@ from shared_places import Known
 from states import Store
 
 LIST = "263,4217,4216&1"  # two spendables and an item bit
+ITEMS = "263,4216&1,4216&32"  # a spendable and two item bits: Ice Beam, High Jump
 SPOT, ELSEWHERE = ("scroll", 1, 1, 10, 10), ("scroll", 2, 1, 40, 10)
 STATE = "cache/col11-bottom.state"
 
 
-def test_one_per_place_keeps_the_healthiest_save_items_first_and_a_replacement_takes_its_tries():
-    a = Archive(states=Store(None), one_per_place=True)
+def test_a_place_keeps_its_healthiest_save_items_first_and_a_replacement_takes_its_tries():
+    a = Archive(states=Store(None))
     a.hoard_list = LIST
     assert a.offer(SPOT, b"", (5, 0, 0)) == "new"
     a.chosen(0, 4)
@@ -33,29 +35,48 @@ def test_one_per_place_keeps_the_healthiest_save_items_first_and_a_replacement_t
     assert a.index[SPOT] == [2] and a.attention.times_chosen[2] == 0
 
 
-def test_without_it_a_place_keeps_every_unbeaten_save():
+def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both_retires_them():
+    """OR3 (Dec 19): a save holding the Ice Beam lost its place to one holding High Jump and more energy, and the run held
+    no Ice Beam for 1.4B frames."""
     a = Archive(states=Store(None))
-    a.hoard_list = LIST
-    for held in ((5, 0, 0), (3, 4, 0), (6, 0, 0)):
-        a.offer(SPOT, b"", held)
-    assert a.index[SPOT] == [1, 2]
+    a.hoard_list = ITEMS
+    assert a.offer(SPOT, b"", (10, 1, 0)) == "new"  # Ice Beam
+    assert a.offer(SPOT, b"", (90, 0, 32)) == "new"  # High Jump, healthier
+    assert a.offer(SPOT, b"", (1, 1, 0)) is None  # Ice Beam, less healthy than the Ice Beam save
+    assert a.index[SPOT] == [0, 1] and all(a.active[i] for i in (0, 1))
+    assert a.offer(SPOT, b"", (0, 1, 32)) == "new"  # both: more items than either, though fewer supplies
+    assert a.index[SPOT] == [2] and not a.active[0] and not a.active[1]
+    assert a.offer(SPOT, b"", (99, 1, 0)) is None  # Ice Beam alone, however healthy, competes with the save holding both
 
 
-def test_one_per_place_retires_every_save_a_place_had():
-    a = Archive(states=Store(None))
+def test_a_replay_keeps_saves_by_its_runs_rule():
+    held = ((10, 1, 0), (90, 0, 32), (95, 0, 32))
+    kept = {}
+    for rule in (keep.UNBEATEN, keep.HEALTHIEST, keep.NESTED_ITEMS):
+        a = Archive(states=Store(None), keep_rule=rule)
+        a.hoard_list = ITEMS
+        for h in held:
+            a.offer(SPOT, b"", h)
+        kept[rule] = a.index[SPOT]
+    assert kept == {keep.UNBEATEN: [0, 2], keep.HEALTHIEST: [2], keep.NESTED_ITEMS: [0, 2]}
+    assert keep.rule_of({}) == keep.UNBEATEN and keep.rule_of({"one_per_place": True}) == keep.HEALTHIEST
+
+
+def test_a_fork_of_an_older_run_retires_every_save_a_place_had_it_competes_with():
+    a = Archive(states=Store(None), keep_rule=keep.UNBEATEN)
     a.hoard_list = LIST
     for held in ((5, 0, 0), (3, 4, 0), (0, 9, 0)):
         a.offer(SPOT, b"", held)
-    a.one_per_place = True
+    a.keep_rule = keep.RULE
     assert a.offer(SPOT, b"", (9, 9, 0)) == "better"
     assert a.index[SPOT] == [3] and not any(a.active[i] for i in range(3))
 
 
 def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():
     a = Archive(states=Store(None))
-    a.hoard_list = LIST
-    a.offer(SPOT, b"", (5, 0, 0))
-    a.offer(SPOT, b"", (3, 4, 0))
+    a.hoard_list = ITEMS
+    a.offer(SPOT, b"", (5, 1, 0))
+    a.offer(SPOT, b"", (3, 0, 32))  # items neither way: both stay
     a.offer(ELSEWHERE, b"", (1, 0, 0))
     a.chosen(0, 8)
     weights = Choice(a, place_tries=True).weights(np.arange(3))
@@ -101,13 +122,6 @@ def test_item_places_are_as_long_as_a_resume_checks():
     width = place_width(emulator, open(STATE, "rb").read(), settings)
     places = [place for place, _ in tried(settings).candidates if place[0] == "scroll"]
     assert places and {len(place) for place in places} == {width}
-
-
-def test_no_records_keeps_no_record_places_and_counts_nothing(monkeypatch):
-    monkeypatch.setattr(explorers, "_records", explorers.RecordSpotter())
-    segment = tried(Settings(records=False))
-    assert not any(place[0] == "record" for place, _ in segment.candidates)
-    assert explorers._records.room_changes == {}
 
 
 def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_path):

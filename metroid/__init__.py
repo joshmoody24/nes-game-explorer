@@ -57,10 +57,6 @@ PROFILE = GameProfile(
     # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
     beaten_steps=1000,
     start_every=8,
-    room_rare_rate=0.05,  # FINDINGS "Fight-aware records"
-    room_warmup_steps=500,
-    dominance=2,  # a boss that heals still counts
-    progress_records=3,  # junk bytes stop sooner
     rise_steps=3,
     choice_power=0.5,  # 0 and 1 were worse (FINDINGS "Search knob screen")
     measure_momentum=2,  # FINDINGS "--line-momentum P"
