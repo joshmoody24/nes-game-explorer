@@ -41,8 +41,9 @@ WALLS = {
     "kraid-room":     ("cache/scout-kraid-door.state", lambda v: v[0x74] == 0x12 and cell(v) == (29, 8)),
     # Both bosses beaten in one save: from a Ridley-killer at Kraid's door (scout run travel60, Dec 2).
     "both-bosses":    ("cache/scout-kraid-door.state", lambda v: kraid_dead(v) and ridley_dead(v)),
-    # Up the first shaft (column 11) from row 13 to row 12: generic places stalled here from power-on (Dec 3).
-    "shaft-climb":    ("cache/shaft-r13.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
+    # Up the first shaft (column 11) from row 13 to row 12: generic places stalled here from power-on (Dec 3). The start
+    # is a power-on run's save there with 94 energy; the old one (shaft-r13.state) was saved as Samus died.
+    "shaft-climb":    ("cache/shaft-r13-healthy.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 12),
     # From power-on up the first shaft to row 10: the early wall full runs pass or stall at (120M frames: 80 vs 17 rooms).
     "shaft-from-start": ("cache/power-on.state", lambda v: brinstar(v) and cell(v)[1] == 11 and cell(v)[0] <= 10),
     # The same climb from the hand run's highest save still in row 13: just the crossing, cheap to test.
