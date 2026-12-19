@@ -16,9 +16,11 @@ fi
 # MemoryHigh a little under the cap: past it the kernel reclaims file cache (a 5 GB checkpoint just written and read
 # back) early, instead of the hard cap killing a run whose own memory was well under it.
 high=$(numfmt --from=iec "$limit" | awk '{printf "%d", $1 * 0.92}')
-started=$(date +%s)
+# A unit name of its own, so its result (time or memory cap) can be read once the job has ended.
+unit="capped-$$-$(date +%s%N).scope"
 status=0
-systemd-run --user --scope --quiet -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p RuntimeMaxSec="$seconds" "$@" <&0 &
+# bash starts a script's & jobs with INT and QUIT ignored; the job must not inherit that.
+( trap - INT QUIT; exec systemd-run --user --scope --quiet --unit="$unit" -p MemoryMax="$limit" -p MemoryHigh="$high" -p MemorySwapMax=0 -p OOMPolicy=stop -p RuntimeMaxSec="$seconds" "$@" ) <&0 &
 job=$!
 # A stop sent to this wrapper must reach the job (it used to exec into it); then the wrapper ends by the same signal.
 stopped=""
@@ -28,14 +30,19 @@ done
 wait "$job" || status=$?
 if [ -n "$stopped" ]; then
   wait "$job" || true
+fi
+# systemd keeps a capped scope as failed, with its result, until reset.
+result=$(systemctl --user show -p Result --value "$unit" 2>/dev/null || true)
+systemctl --user reset-failed "$unit" 2>/dev/null || true
+if [ -n "$stopped" ]; then
   trap - "$stopped"
   kill -"$stopped" $$
 fi
-# A job stopped at the time cap otherwise just ends (Dec 18: three probes died silently at 4 minutes).
-if [ "$status" -ne 0 ] && [ $(( $(date +%s) - started )) -ge "$seconds" ]; then
+# Otherwise a capped job just ends (Dec 18: three probes died silently at 4 minutes; CN1 died at its 16G cap and went
+# unseen for 4 hours). A memory kill of any process in the scope stops the whole scope (OOMPolicy=stop).
+if [ "$result" = timeout ]; then
   echo "capped: stopped at the $(( seconds / 60 ))-minute cap; set LONG and LONG_MINUTES for a longer job" >&2
-elif [ "$status" -eq 137 ]; then
-  # A job killed at its memory cap otherwise just ends too (Dec 18: CN1 died at its 16G cap and went unseen for 4 hours).
-  echo "capped: killed (status 137) at $(date +%H:%M), most likely at the $limit memory cap" >&2
+elif [ "$result" = oom-kill ]; then
+  echo "capped: a process was killed at the $limit memory cap at $(date +%H:%M) (status $status)" >&2
 fi
 exit "$status"
