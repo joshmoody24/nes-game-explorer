@@ -26,6 +26,8 @@ kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN) only keeps small files (metrics, the furthest save, the goal's steps).
 """
+import one_thread  # noqa: F401  (first: before numpy loads, here and in every chunk's processes)
+
 import fcntl
 import json
 import os
@@ -81,6 +83,8 @@ def pin_code(name, ref):
     (runs/, videos/) linked to the repo's."""
     code = RUNS / name / "code"
     if not code.exists():
+        # A deleted runs/<name> leaves its worktree registered, and git then refuses to add one at that path again.
+        subprocess.run(["git", "-C", str(REPO), "worktree", "prune"], check=True)
         subprocess.run(["git", "-C", str(REPO), "worktree", "add", "-q", "--detach", str(code), "HEAD"], check=True)
     (REPO / "videos").mkdir(exist_ok=True)
     for linked, target in (("roms", REPO / "roms"), ("cache", REPO / "cache"), ("videos", REPO / "videos"), ("runs", RUNS)):
@@ -100,6 +104,18 @@ def go_explore_command(settings, folder, seed, run_id, *extra):
     if settings.get("start_state"):
         command += ["--start-state", settings["start_state"]]
     return command + list(extra) + ["--facts", str(facts.DATABASE)]
+
+
+def refused_flags(code, settings):
+    """Why go_explore in code would refuse the settings' command line (None: it takes it): read by its own argument
+    parser, nothing explored. A launch once passed an empty flag, and code from another commit may lack a flag."""
+    arguments = go_explore_command(settings, "check", 0, 0)[3:]
+    parsed = subprocess.run([sys.executable, "-c", "import go_explore, sys; go_explore.parse_arguments(sys.argv[1:])", *arguments],
+                            cwd=code, capture_output=True, text=True)
+    if parsed.returncode == 0:
+        return None
+    error = (parsed.stderr.strip().splitlines() or ["(no message)"])[-1]
+    return f"go_explore at {short_sha(code)} refuses the settings' flags {settings['flags']}: {error}"
 
 
 def explore(code, settings, folder, chunk, run_id):
@@ -360,6 +376,8 @@ def run(name):
         settings = settings_of(name)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk
         code = pin_code(name, settings.get("code", "HEAD"))
+        if refused := refused_flags(code, settings):
+            sys.exit(refused)
         sha = pinned(code, settings, state, state_path)
         if over_memory(sha, watch):
             # Clean, at a boundary: the facts hold every finished chunk, and a restart continues from them.
