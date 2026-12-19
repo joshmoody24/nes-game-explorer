@@ -8984,3 +8984,12 @@ and areas reached), item keys compared, instead of a race to one target.
 - GB1 hit its 20G cap (peak 17.6 GB at the boundary). Facts moved from /dev/shm into ~/pw1disk (out of the memory
   scope, ~4 GB headroom) and relaunched (chain4.sh); GA1 follows when it stops. GB1's chunk 21 line said bosses 1 and
   missile capacity 90, but progress.py shows no Kraid kill (kraid still "available") — likely a misread measure; to look at.
+
+## Bisection: first crossing by the full explorer (Dec 18 23:31 MST)
+
+From the corridor region's saves (--start-saves, 12M-frame budget): ctrl (defaults) 0/2; all-on 0/1; placeskeep
+(--place-grain 4 --item-places --gear-items --no-records --one-per-place) s1 no, s2 CROSSED at 2.8M frames (4,268 places).
+Caveat: the bare explorer itself crosses only ~50% within 12M, so per-seed results are coin-flip noisy; cross/no-cross
+alone needs ~6 seeds per arm to separate 0% from 50%. queue6: placeskeep s3-4, then split A1 (place size + item places)
+v A2 (gear key + no records + one per place), seeds 1-2, ctrl s3. all-on s2-4 dropped for now: a crossing already shows
+the setup can detect one. Overnight ~23:30: GA1 18 nodes, GB1 15, GC1 14.
