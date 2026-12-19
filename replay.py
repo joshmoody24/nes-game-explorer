@@ -44,14 +44,15 @@ def replayed(connection, run, fork=None):
         _check_replayable(connection, run)
         fold = replay_cache.load(connection, run)
         if fold is None or _counted(connection, run, fold.point) != fold.counted:
-            fold = Fold(Archive(states=Store(connection), run=run))
+            # The keep rule the run pinned (go_explore.pin_policy): a resume keeps saves as the run did.
+            fold = Fold(Archive(states=Store(connection), run=run, one_per_place=facts.policy(connection, run).get("one_per_place", False)))
             fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
         if fold.through(connection, run) and replay_cache.keeps(connection, run):
             fold.counted = _counted(connection, run, fold.point)
             replay_cache.save(connection, run, fold)
         archive = fold.finished(connection, run)
         archive.run = fork or run
-        _load_the_rest(connection, run, archive)
+        load_the_rest(connection, run, archive)
     return archive
 
 
@@ -206,8 +207,8 @@ def prior(model):
         return None, str(reason)
 
 
-def _load_the_rest(connection, run, archive):
-    """What the archive carries besides its saves, as the facts hold it last."""
+def load_the_rest(connection, run, archive):
+    """What the archive carries besides its saves, as run's facts hold it last (a run importing run's saves takes it too: go_explore.imported)."""
     archive.tally = facts.tally(connection, run)
     model = facts.value_model(connection, run)
     archive.learned_value, archive.value_not_loaded = prior(model) if model else (None, None)

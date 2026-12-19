@@ -44,13 +44,13 @@ import numpy as np
 from emulator import Emulator
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Settings, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Settings, place_of, place_of_state, place_width
 import game
 import grading
 from archive import Archive
 from keep import holds_all
 from records import records_to_keep
-from nes import world_position
+from nes import sprite_look, world_position
 from places import is_record, measure, room_of, value
 import states
 import supplies
@@ -305,6 +305,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
+    parser.add_argument("--one-per-place", action="store_true", help="bare-ward: a place keeps one save, the healthiest (keep.healthier), not every unbeaten one")
+    parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
@@ -320,6 +322,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
+    parser.add_argument("--start-saves", type=int, help="a facts run id: start from that run's live saves as fresh saves of a new run (imported), instead of power-on")
+    parser.add_argument("--start-rows", help="with --start-saves: a file of the save rows to take (one per line; default: every live save)")
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
@@ -340,6 +344,8 @@ def start_of(args):
     """(start_kind, start_detail) for a runs row."""
     if args.resume:
         return "run", args.resume
+    if args.start_saves is not None:
+        return "run saves", f"{args.start_saves}{' rows in ' + args.start_rows if args.start_rows else ''}"
     return ("state file", args.start_state) if args.start_state else ("power-on", None)
 
 
@@ -533,7 +539,7 @@ def started(args, settings):
     if args.run_id is None:
         kind, detail = start_of(args)
         run = facts.new_run(connection, args.purpose or generated_purpose(args, sys.argv[1:]), name=args.name,
-                            settings=config, start_kind=kind, start_detail=detail)
+                            settings=config, start_kind=kind, start_detail=detail, parent_run=args.start_saves)
     else:
         run = args.run_id
         with connection:
@@ -558,14 +564,42 @@ def started(args, settings):
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
+    elif args.start_saves is not None:
+        if args.run_id is not None:
+            raise SystemExit("--start-saves starts a new run: a chunk of a run (--run-id) resumes it instead")
+        load_started = time.perf_counter()
+        rows = None if not args.start_rows else {int(line) for line in Path(args.start_rows).read_text().split()}
+        archive = imported(connection, emulator, settings, run, args.start_saves, rows, args.one_per_place)
+        print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
+              f"{time.perf_counter() - load_started:.0f}s", file=sys.stderr, flush=True)
     else:
-        archive = Archive(states=Store(connection), run=run)
+        archive = Archive(states=Store(connection), run=run, one_per_place=args.one_per_place)
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
+
+
+def imported(connection, emulator, settings, run, source, rows=None, one_per_place=False):
+    """A new run's archive holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
+    route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
+    tally, value model, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
+    archive = Archive(states=Store(connection), run=run, one_per_place=one_per_place)
+    archive.hoard_list = facts.latest_hoarding(connection, source)[1]
+    replay.load_the_rest(connection, source, archive)
+    settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
+    query = "SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
+    for row, x, y, packed in connection.execute(query, (source,)):
+        if rows is not None and row not in rows:
+            continue
+        state = states.unpack(packed)
+        memory = emulator.view(state)
+        held = GAME.holdings(memory, settings)
+        archive.offer(place_of(GAME.place((x, y), emulator.scroll(state), memory, settings), held, settings), state, held,
+                      path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+    return archive
 
 
 @dataclass(frozen=True)
@@ -587,6 +621,11 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
+    one_per_place: bool
+    place_tries: bool
+    records: bool
+    item_places: bool
+    plain_tries: bool
 
 
 def policy_of(args):
@@ -595,10 +634,11 @@ def policy_of(args):
 
 def pin_policy(connection, run, policy):
     """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
-    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in."""
+    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in;
+    one newer than the run only at its default."""
     mine = dataclasses.asdict(policy)
-    noted = facts.run_row(connection, run)["policy"]
-    if noted is not None and not same_policy(json.loads(noted), mine):
+    noted = facts.policy(connection, run)
+    if noted and not same_policy(noted, mine):
         raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
     facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True))
 
@@ -607,7 +647,9 @@ BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # opti
 
 
 def same_policy(noted, mine):
-    return all(noted.get(name) == value for name, value in mine.items()) and all(
+    """An option newer than the run's pinning counts as its default: the run ran without it."""
+    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))
+    return all(noted.get(name, defaults[name]) == value for name, value in mine.items()) and all(
         bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
 
 
@@ -637,7 +679,8 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power)
+    archive.one_per_place = policy.one_per_place
+    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
@@ -690,7 +733,7 @@ def explore_chunk(explorer, args, run_dir):
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
-    sources = list(dict.fromkeys(r for r in (resumed_run, run) if r is not None))
+    sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes

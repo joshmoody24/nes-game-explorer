@@ -20,6 +20,7 @@ HOLDS_A, HOLDS_B, HOLDS_NONE = (1, 0), (0, 1), (0, 0)
 class Rule(NamedTuple):
     options: dict  # Choice keywords
     moves_between_groups: bool  # it may change a choice group's total weight
+    own_group_weights: bool = False  # it weighs each choice group by a formula of its own (records too: see its own test)
 
 
 # Every Choice option must have a rule here (test_every_choice_option_has_a_rule).
@@ -27,6 +28,7 @@ RULES = {
     "value off": Rule({"value": Value(off=True)}, moves_between_groups=False),
     "pair fresh": Rule({"pair_fresh": True}, moves_between_groups=True),
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
+    "place tries": Rule({"place_tries": True}, moves_between_groups=True, own_group_weights=True),  # test_bare_ward
 }
 
 
@@ -62,7 +64,7 @@ def world():
     return World(a, 0, [1, 2, 3])
 
 
-def problems(w, default, weights, moves_between_groups):
+def problems(w, default, weights, moves_between_groups, own_group_weights=False):
     """What is wrong with a rule's weights of every save beside the default's."""
     found = []
     if not np.all(weights[default > 0] > 0):
@@ -72,7 +74,7 @@ def problems(w, default, weights, moves_between_groups):
     if not moves_between_groups and not np.allclose(share(weights), share(default)):
         found.append("changes a choice group's total weight")
     records_beside_roommate = lambda weights: weights[w.records].sum() / weights[w.roommate]
-    if not np.isclose(records_beside_roommate(weights), records_beside_roommate(default)):
+    if not own_group_weights and not np.isclose(records_beside_roommate(weights), records_beside_roommate(default)):
         found.append("weighs the room's record saves as more or less than one choice group")
     return found
 
@@ -84,7 +86,7 @@ def weights_with(a, options=None, choice=Choice):
 @pytest.mark.parametrize("name", sorted(RULES))
 def test_a_rule_keeps_group_shares_record_saves_as_one_group_and_every_save_weighed(name):
     w, rule = world(), RULES[name]
-    assert problems(w, weights_with(w.archive), weights_with(w.archive, rule.options), rule.moves_between_groups) == []
+    assert problems(w, weights_with(w.archive), weights_with(w.archive, rule.options), rule.moves_between_groups, rule.own_group_weights) == []
 
 
 def test_the_world_has_what_the_rules_are_checked_on():

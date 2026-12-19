@@ -191,6 +191,12 @@ def run_row(connection, run):
     return None if found is None else dict(zip((d[0] for d in cursor.description), found))
 
 
+def policy(connection, run):
+    """The run's pinned policy (go_explore.Policy) as {option: value}; {} before its first chunk."""
+    noted = run_row(connection, run)["policy"]
+    return {} if noted is None else json.loads(noted)
+
+
 def parent_run(connection, run):
     """The run a run resumed or forked, or None."""
     found = connection.execute("SELECT parent_run FROM runs WHERE id = ?", (run,)).fetchone()

@@ -1,6 +1,8 @@
 """The keep rule: which saves at one place are worth keeping, judged by their visits alone."""
 from typing import NamedTuple
 
+import hoard
+
 
 class Visit(NamedTuple):
     """What the keep rule compares about a save."""
@@ -18,6 +20,16 @@ def beats(a, b):
     """Whether visit a makes visit b unnecessary: a holds at least as much of everything, and either more of something
     or the same, of the same kind, with a path no longer."""
     return holds_all(a.holdings, b.holdings) and (a.holdings != b.holdings or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
+
+
+def healthier(a, b, hoard_list):
+    """One save per place (--one-per-place): whether visit a replaces b, the place's save. It beats b, or isn't beaten and
+    holds more items (hoard.items_held), or as many and more of the spendables all told: items first, then supplies
+    (Josh, Dec 18); the bare explorer kept a place's healthiest save."""
+    def worth(visit):
+        spendables = sum(visit.holdings[k] for k, _ in hoard.spendable_entries(hoard_list))
+        return len(hoard.items_held(visit.holdings, hoard_list)), spendables
+    return beats(a, b) or (not beats(b, a) and worth(a) > worth(b))
 
 
 def kept(visits, visit):
