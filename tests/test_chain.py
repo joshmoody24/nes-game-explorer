@@ -389,6 +389,18 @@ def test_a_run_refuses_a_new_option_or_a_changed_one(tmp_path):
         go_explore.pin_policy(connection, run, policy)
 
 
+@pytest.mark.parametrize("option", ["one_per_place", "place_tries", "records", "item_places", "plain_tries"])
+def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    args = go_explore.parse_arguments(["test"])[0]
+    policy = go_explore.policy_of(args)
+    go_explore.pin_policy(connection, run, policy)
+    go_explore.pin_policy(connection, run, policy)
+    with pytest.raises(SystemExit):
+        go_explore.pin_policy(connection, run, dataclasses.replace(policy, **{option: not getattr(policy, option)}))
+
+
 @pytest.mark.parametrize("built_in", sorted(go_explore.BUILT_IN))
 def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path, built_in):
     connection = facts.connect(tmp_path / "facts.sqlite")

@@ -23,6 +23,7 @@ import pytest
 import facts
 import go_explore
 import hoard
+import keep
 import replay
 import replay_cache
 import supplies
@@ -40,6 +41,8 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
+# --no-records, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
+BARE_WARD = [[], ["--one-per-place", "--no-records"], ["--one-per-place", "--place-tries", "--item-places", "--plain-tries"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -253,7 +256,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else [])
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -277,6 +280,12 @@ def covered(seed, coverage_folder, monkeypatch):
     """What this seed's sequence went through, left for test_the_seeds_cover_what_broke_resumes (maybe in another process)."""
     counts, prune = Counter(), Archive.prune
     monkeypatch.setattr(Archive, "prune", lambda archive, i: (counts.update(["prunes"]), prune(archive, i)))
+
+    def healthier(a, b, hoard_list):
+        replaces = keep.healthier(a, b, hoard_list)
+        counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
+        return replaces
+    monkeypatch.setattr("archive.healthier", healthier)
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -310,7 +319,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         again = replayed(connection, 1)
         records = again.records
         covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
-                        "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0), "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+                        "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0),
+                        "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
     except AssertionError as error:
@@ -323,7 +333,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items)."""
+    gear (--gear-items), and replaced a place's save with a healthier one it didn't beat (--one-per-place)."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -334,4 +344,4 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear")), total
+                                                 "lists with entries not gear", "healthier, not beating")), total

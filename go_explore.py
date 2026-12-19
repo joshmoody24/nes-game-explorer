@@ -621,6 +621,11 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
+    one_per_place: bool
+    place_tries: bool
+    records: bool
+    item_places: bool
+    plain_tries: bool
 
 
 def policy_of(args):
@@ -631,8 +636,8 @@ def pin_policy(connection, run, policy):
     """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
     code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in."""
     mine = dataclasses.asdict(policy)
-    noted = facts.run_row(connection, run)["policy"]
-    if noted is not None and not same_policy(json.loads(noted), mine):
+    noted = facts.policy(connection, run)
+    if noted and not same_policy(noted, mine):
         raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
     facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True))
 
@@ -671,8 +676,8 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    archive.one_per_place = args.one_per_place
-    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=args.place_tries)
+    archive.one_per_place = policy.one_per_place
+    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()
