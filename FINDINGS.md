@@ -9199,3 +9199,10 @@ at 810M: 14 of 48 nodes, 268 rooms, ~16K live saves — bombs 533M, Kraid's Lair
 662M. OC3 (unchanged) at 875M: 5 of 48, 120 rooms, ~100K live saves — no bombs yet. For scale, GA1 (best so far)
 reached lower Norfair at 2,880M and Ridley's Lair at 4,345M: OR3 got there ~4-6x sooner. One pair only; the declared
 score is read at each 0.5B both have played (0.5B: OR3 ahead on nodes). Kraid harm from no-records still to watch.
+
+## OR3 kills Ridley at 1.29B; thinkpad arm switched (Dec 19 09:51 MST)
+
+OR3 (one-per-place + no-records) at ~1.3B: Ice Beam 1,223M, High Jump 1,284M, Ridley killed 1,285M, tank behind Ridley
+1,334M; OC3 (same seed, unchanged): Long Beam 1,379M, 5 nodes. Thinkpad: OR1 (one-per-place alone) no edge over OC1
+at ~0.6B (113 v 119 rooms) — stopped, facts kept; OR4 = one-per-place + no-records, same seed 71, now paired with OC1
+at equal frames (replication of pair 3). Laptop OR2 (one-per-place alone) 85 v OC2 19 rooms at ~0.13B, slow machine.

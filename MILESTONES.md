@@ -135,3 +135,9 @@ save (runs/GA1/c34/furthest.state) reads ridley_dead True (the same test the rid
 capacity 85 = 10 + Ridley's +75 reward; it stands in Ridley's Lair (area 4, map 27,30) with 4 tanks, 16 energy, 0
 missiles. Also: Ridley's Lair energy tank, the tank behind Ridley, 372 rooms, 23 progress nodes. Kraid not killed yet.
 progress.py misses the kill (its "ridley" node reads a capacity jump the facts didn't record) — scorer to fix.
+
+## Dec 19 ~09:50 MST — Ridley killed at 1.29B frames from power-on, ~4x faster than GA1 (OR3)
+OR3 (unit, cap-sweep 24437da, seed 73, 8 workers, --one-per-place --no-records, hands-off): bombs 533M, Kraid's Lair
+546M, lower Norfair 644M, Ridley's Lair 662M, Ice Beam 1,223M, High Jump 1,284M, Ridley dead 1,285M (scored by
+metroid.progress from kill flags), tank behind Ridley 1,334M. Its same-seed control OC3 had only Long Beam (1,379M).
+GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's ~100K.
