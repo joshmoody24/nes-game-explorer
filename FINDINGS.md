@@ -9075,3 +9075,14 @@ starts (median 72) did far worse than from the bench's single save (median 35) â
   --coarse-records' doubling steps, which got too coarse at the end of a fight (seed 1: Kraid 68 v D 39, no Ridley
   kill). Added to the hypothesis batch as a fourth arm. Caveat: imported --start-saves have 0 tries, so most imported
   record saves drop at import.
+
+## Keep-rule hypothesis batch: none keeps the corridor gain without hurting a fight (Dec 19 02:55 MST; reports/hypo-batch/)
+
+4 walls, seeds 1-4 (coarse 1-2), D = unchanged. Corridor crosses: D 0/4, coarse 0/2, earned 0/4, few 2/4, effort 0/4.
+Ridley kills: D 4/4, coarse 0/2, earned 4/4, few 1/4, effort 2/4. Kraid-full median lowest HP: D 35, coarse 64,
+earned 46.5, few 55.5, effort 48.5. Kraid-arrival: D 66.5, coarse 73.5, earned 66, few 76, effort 71.5. Corridor live
+saves: D ~90K, few 13-18K, the rest 86-98K. Verdicts: coarse reject; earned neutral (no wall clearly worse, no gain);
+few reject (only arm that crosses, loses Ridley); effort reject (Ridley 2/4; caveat: imported saves have 0 tries).
+Takeaway: the corridor only moves when saves per place are cut, and the rules that cut them throw away fight saves.
+Next: value-based keep with uncertainty-gated pruning (arms A/B/C, being built) â€” a single learned worth per save
+that can weigh boss HP against health. Limit: 4 seeds only catch big effects.
