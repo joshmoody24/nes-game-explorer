@@ -2,7 +2,7 @@
 A run's archive from its facts (facts.py): the run's events replayed in the order they happened through the same
 Archive the run kept its saves with (Josh, Dec 14: "Replay facts, same code"), so a resumed run goes on as if it had
 never stopped. Each saves row is offered again as it was kept, and the keep rule retires again what it retired then. A
-retirement the replay didn't do itself was a pruning between chunks (go_explore.trim), done again. A relearned hoard
+retirement the replay didn't do itself was a pruning (go_explore.Cap, value_trim, log_thin), done again. A relearned hoard
 list is adopted with the values its live saves held then (hoardings.added). A try counts when it was chosen, and is
 credited with what the run decided it found (tries.found) once its saves are in. Every decision a replay needs is a fact (Josh, Dec 15): it never decides again.
 States stay in the facts, read when explored from.
@@ -21,7 +21,7 @@ import facts
 import hoard
 import replay_cache
 from archive import Archive
-from places import read
+from places import is_record, measure, read
 from routes import ROOT
 from states import Store
 from supplies import Verdicts
@@ -148,6 +148,10 @@ class Fold:
     def through(self, connection, run):
         """Folds the run's events after point; how many facts rows they were."""
         archive, folded = self.archive, 0
+        policy = facts.policy(connection, run)
+        cap = policy.get("keep_saves")  # None: pinned before the cap held during chunks
+        moving_records = policy.get("moving_records", False)
+        trimmed = None  # the (frames, chunk) whose prunes passed the check below
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
         for *order, key, fact in _events(connection, run, self.point):
@@ -170,8 +174,13 @@ class Fold:
                     self.trying = self.trying or (fact["found_by"], fact["parent"])
             elif event == RETIREMENT:
                 if archive.active[key]:
-                    if chunk == self.chunk_saving:
-                        raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it")
+                    still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
+                    if chunk == self.chunk_saving and trimmed != order[:2] and not still:
+                        # Once a chunk's saves begin, only the cap prunes (when live saves pass it) and --moving-records
+                        # (a record of a measure not moving: go_explore.retire_still_records).
+                        if cap is None or np.count_nonzero(archive.active.view()) <= cap:
+                            raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it")
+                        trimmed = order[:2]
                     archive.prune(key)
             elif event == TRY:
                 archive.chosen(key, fact["times"])
