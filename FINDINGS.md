@@ -9146,3 +9146,11 @@ Corridor crossings, 4 seeds each, cap x order: productive 0/28 (1K-uncapped); va
 only crossings. Kraid-full: no order or cap clearly worse or better (medians 39.5-52; caps >= 10K rarely bind there).
 Next: decompose one-per-place + no-records on both walls (which switch crosses, which hurts Kraid) and test health
 order + no-records, 6 seeds each, with Kraid-full as the fight guard (Ridley is noise).
+
+## Decomposing one-per-place + no-records: corridor needs both; no-records hurts Kraid (Dec 19 06:39 MST; reports/cap-sweep/b2/)
+
+6 seeds, code 9b746c0. Corridor crossed: oneperrec 4/6 (5.2-11.6M), oneper 1/6, norec 0/6, health-cap+norec 1/6.
+Kraid-full lowest HP median: D 36 (15-52), oneper 38.5, norec 50.5, oneperrec 64.5, healthnorec 66. No-records arms
+reach ~700 Kraid places v ~1.9K with records. So records are clutter in the corridor and the fight's progress at
+Kraid. Next: --records moving (records only for measures still moving one way) + one-per-place; pass = corridor >= 3/6
+and Kraid median not > 15 HP worse than 36.
