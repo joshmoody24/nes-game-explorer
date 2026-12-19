@@ -6,14 +6,10 @@ Places are generic: the player's position in the world, tracked from the scroll 
 Usage: python go_explore.py <run name> [--minutes M] [--workers N] [settings flags, see --help]
 """
 
+import one_thread  # noqa: F401  (first: before numpy loads)
+
 import math
 import os
-
-# One thread per process for numpy's math library: each worker is one emulator on one core, and a per-step matrix
-# multiply (learned places) that spawns a thread per core in every worker ran 16 parallel runs at 70 frames/s each.
-for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ.setdefault(_variable, "1")
-
 import argparse
 import ctypes
 import dataclasses

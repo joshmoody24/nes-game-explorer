@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Waits until the process with this exact PID exits, then prints the last lines of file (if given).
+# Wait on a PID, never a pattern: `pgrep -f <pattern>` in a wait loop matches the waiter's own command line, which holds
+# the pattern, so it waits on itself for ever (a waiter stalled 3 h so).
+# Usage: tools/waitpid <pid> [file] [lines (default 20)]
+set -euo pipefail
+pid=$1
+file=${2:-}
+[ -d "/proc/$pid" ] || echo "tools/waitpid: no process $pid (already gone)" >&2
+tail --pid="$pid" -f /dev/null
+[ -z "$file" ] || tail -n "${3:-20}" "$file"

@@ -1,3 +1,7 @@
+# One maths thread per process: tests run side by side (tools/test), and every library taking every core made each
+# test 2-5x slower there (and a quarter slower alone).
+import one_thread  # noqa: F401  (first: before numpy loads)
+
 import os
 import tempfile
 
@@ -5,9 +9,6 @@ import pytest
 
 # Tests run go_explore in subprocesses: they write facts to a throwaway database, never the machine's real one.
 os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite")  # never a value left in the shell
-# One maths thread per process: tests run side by side (tools/test), and every library taking every core made each
-# test 2-5x slower there (and a quarter slower alone).
-os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 # These play real chunks in subprocesses (or many real tries), most of the suite's time: tools/test leaves them out,
 # tools/test all runs them.

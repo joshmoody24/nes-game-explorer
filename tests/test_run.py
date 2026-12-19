@@ -1,7 +1,10 @@
 """run.py's memory guard (the last cycle's peak against a share of the scope's cap: above it a stop tools/supervise
 restarts unless restarts can't help), its wins and discoveries."""
+import ast
 import json
 import re
+import shutil
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -58,7 +61,8 @@ def made_up_run(tmp_path, monkeypatch):
     monkeypatch.setenv("EXPLORER_GAME", "metroid")
     monkeypatch.setattr(run, "RUNS", tmp_path)
     connection = facts.connect(tmp_path / "facts.sqlite")
-    for name, value in {"facts_run": 1, "settings_of": {}, "connect": lambda: connection, "own_cgroup": scope(tmp_path), "pin_code": tmp_path, "pinned": "abc1234"}.items():
+    for name, value in {"facts_run": 1, "settings_of": {}, "connect": lambda: connection, "own_cgroup": scope(tmp_path), "pin_code": tmp_path,
+                        "pinned": "abc1234", "refused_flags": lambda code, settings: None}.items():
         monkeypatch.setattr(run, name, value if callable(value) else lambda *_, value=value: value)
     (tmp_path / "test-run").mkdir()
     return tmp_path / "test-run" / "state.json"
@@ -302,3 +306,34 @@ def test_chunks_are_started_with_the_settings_flags():
     command = run.go_explore_command({"flags": ["--workers", "2"]}, "test/c01", 1, 7, "--chunk", "2")
     assert command[3:] == ["test/c01", "--seed", "1", "--run-id", "7", "--workers", "2", "--chunk", "2",
                            "--facts", str(facts.DATABASE)], command
+
+
+def test_flags_go_explore_at_the_pinned_code_would_refuse_stop_the_run_before_it_starts():
+    """A launch once passed an empty flag; another nearly ran settings written for a commit with other flags."""
+    code = Path(run.__file__).parent
+    assert run.refused_flags(code, {"flags": ["--workers", "2"], "start_state": "cache/x.state"}) is None
+    for flags in (["--no-such-flag"], ["--workers", "2", ""]):
+        refused = run.refused_flags(code, {"flags": flags})
+        assert refused and "unrecognized arguments" in refused and repr(flags) in refused, refused
+
+
+def test_a_deleted_run_folder_no_longer_blocks_pinning_its_code_again(tmp_path, monkeypatch):
+    """Deleting runs/<name> left its worktree registered, and the run's restart failed at `git worktree add`."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    for command in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "start"]):
+        subprocess.run(git + command, check=True)
+    monkeypatch.setattr(run, "REPO", repo)
+    monkeypatch.setattr(run, "RUNS", tmp_path / "runs")
+    code = run.pin_code("gone", "HEAD")
+    shutil.rmtree(tmp_path / "runs" / "gone")
+    assert run.pin_code("gone", "HEAD") == code and (code / ".git").exists()
+
+
+def test_programs_that_run_numpy_set_its_threads_before_anything_else_is_imported():
+    """numpy reads its thread counts only when it loads: a wrapper that loaded it first took ~6 cores per run."""
+    root = Path(run.__file__).parent
+    for program in ("run.py", "go_explore.py", "tests/conftest.py"):
+        first = next(node for node in ast.parse((root / program).read_text()).body if isinstance(node, (ast.Import, ast.ImportFrom)))
+        assert isinstance(first, ast.Import) and first.names[0].name == "one_thread", program
