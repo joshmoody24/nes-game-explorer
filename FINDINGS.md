@@ -8961,3 +8961,11 @@ Hourly at ~19:00: GA1 13 nodes, GB1 14 (both past PF1's 11), GC1 6 (restarted 18
 - Laptop half (8 at once): cross race arms the audit asked for, seeds 1-10 like the earlier arms: gear (GC1's judged
   bytes $6877/$6878/$687A), gear4255 (GB1's key since 19:00), items-random (items key with start saves not chosen by
   health). scripts/cross2.sh -> reports/cross2/results.txt. Earlier: items 6/10 (~14K tries), history 5/10 (~47K).
+
+## Score for the overnight comparison, final (Dec 18 19:36 MST; Josh: "overall progress", one powerup is myopic)
+
+Primary: overall progress — progress-graph nodes (progress.py, 48) reached at equal frames, read at every 0.5B both
+runs have played, compared run by run (GA1 v GB1 on the unit; GC1 against GA1/GB1's curves at the same frames).
+No single milestone is the score. Bombs->Norfair and bombs->Varia frames are reported as context only.
+Next laptop test after cross2: a progress race (bare explorer from the stuck archive, fixed tries, score = new pickups
+and areas reached), item keys compared, instead of a race to one target.
