@@ -8969,3 +8969,18 @@ runs have played, compared run by run (GA1 v GB1 on the unit; GC1 against GA1/GB
 No single milestone is the score. Bombs->Norfair and bombs->Varia frames are reported as context only.
 Next laptop test after cross2: a progress race (bare explorer from the stuck archive, fixed tries, score = new pickups
 and areas reached), item keys compared, instead of a race to one target.
+
+## Evening results (Dec 18 22:30 MST)
+
+- Cross race, GC1's judged gear key (bare explorer, corridor region, 60K budget, seeds 1-10): 6/10 crossed (8,656;
+  10,565; 16,131; 17,322; 27,465; 43,498), 4 >60K. Same as the items-byte arm (6/10, middle ~14K) and better than
+  history (5/10, ~47K). The judge picks a key as good as the hand one. gear4255 (GB1's leaked history byte) is identical
+  try for try so far: that byte doesn't vary in this archive.
+- Bisection (branch bare-ward 84a1c4a, pushed; reports/bisect/PLAN.md): full explorer with defaults started fresh from
+  the corridor region's saves (--start-saves, 54K live saves, ~6,300 places): 0/2 crossed in 12M frames. The bare
+  explorer usually crosses from the same saves in ~6M. Whole-archive size is not the cause; the explorer's rules are.
+  Running: all-on (positive control), then half A (places+keep) and half B (choice+tries).
+- Overnight at ~22:30: GA1 15 nodes, GB1 15, GC1 14 (GC1 caught up after a late start on a slower machine).
+- GB1 hit its 20G cap (peak 17.6 GB at the boundary). Facts moved from /dev/shm into ~/pw1disk (out of the memory
+  scope, ~4 GB headroom) and relaunched (chain4.sh); GA1 follows when it stops. GB1's chunk 21 line said bosses 1 and
+  missile capacity 90, but progress.py shows no Kraid kill (kraid still "available") — likely a misread measure; to look at.
