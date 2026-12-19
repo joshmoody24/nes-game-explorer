@@ -10,7 +10,7 @@ import game
 from column import Column
 from keep import Watcher
 from groups import NO_ITEM, choice_group, pair_entries, room_group
-from places import room_of
+from places import is_record, room_of
 
 GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -19,15 +19,16 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None, place_tries=False, earned_records=False):
         """value: a learned value.Value that scales each save's weight, or None.
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no record momentum or look novelty."""
-        self.archive, self.value, self.place_tries = archive, value, place_tries
+        split evenly among its saves, with no record momentum or look novelty.
+        earned_records (--earned-records): record saves' weights are scaled by what tries from them earn (Crowds.earned)."""
+        self.archive, self.value, self.place_tries, self.earned_records = archive, value, place_tries, earned_records
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -57,6 +58,13 @@ class Choice:
         return index
 
     def weights(self, rows):
+        weights = self.unearned_weights(rows)
+        if self.earned_records:
+            crowds = self.archive.crowds
+            weights = weights * np.where(crowds.record_group.view()[crowds.group_of.view()[rows]], crowds.earned(), 1.0)
+        return weights
+
+    def unearned_weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, its measure
         moving, valued. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
         history."""
@@ -168,6 +176,7 @@ class Crowds(Watcher):
         self.live_at = {}  # group number -> its live saves (pick: scanning every save ever made for them took 4 ms a pick at 4M)
         self.tried_at = Column()  # group number -> tries started from its saves, ever
         self.found_at = Column()  # group number -> those that found something
+        self.record_group = Column(bool)  # group number -> whether it is a room's record places (groups.choice_group)
         # group number -> its place's screen and spot, 4 numbers each (place_numbers; nan: not a scroll place). Kept: read
         # out of 250K live saves' places, they took 0.75 s of every recomputing of the weights.
         self.spot_at = Column(np.float32)
@@ -187,6 +196,7 @@ class Crowds(Watcher):
         if number == len(self.saves_at):
             for counts in (self.saves_at, self.tried_at, self.found_at):
                 counts.append(0)
+            self.record_group.append(is_record(save.place))
             for coordinate in spot(save.place):
                 self.spot_at.append(coordinate)
         self.saves_at[number] += 1
@@ -232,6 +242,13 @@ class Crowds(Watcher):
     def found(self, i, found):
         """A try from save i found something (or not): its choice group's count."""
         self.found_at[self.group_of[i]] += found
+
+    def earned(self):
+        """--earned-records: how often tries from record saves found something over how often tries from other saves did,
+        each (found + 1) / (tries + 2): record saves as a group get tries as they pay, as measured in the run."""
+        records, tried, found = self.record_group.view(), self.tried_at.view(), self.found_at.view()
+        rate = lambda groups: (found[groups].sum() + 1) / (tried[groups].sum() + 2)
+        return rate(records) / rate(~records)
 
     def least_pair_tries(self, rows):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:

@@ -47,7 +47,7 @@ import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Settings, place_of, place_of_state, place_width
 import game
 import grading
-from archive import Archive
+from archive import Archive, keep_options
 from keep import holds_all
 from records import records_to_keep
 from nes import sprite_look, world_position
@@ -306,6 +306,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--one-per-place", action="store_true", help="bare-ward: a place keeps one save, the healthiest (keep.healthier), not every unbeaten one")
+    parser.add_argument("--few-per-place", action="store_true", help="hypothesis: --one-per-place, and a record measure keeps only its frontier record's save: the furthest value from its first record (records.Records.at_frontier)")
+    parser.add_argument("--coarse-records", action="store_true", help="hypothesis: a new record place is kept only when its value lies past its measure's span of record values so far by at least that span: each new record at least doubles its distance from the first (records.Records.coarse_enough)")
+    parser.add_argument("--earned-records", action="store_true", help="hypothesis: record saves' choice weights are scaled by how often tries from record saves found something over how often tries from other saves did (choice.Crowds.earned)")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
@@ -569,11 +572,11 @@ def started(args, settings):
             raise SystemExit("--start-saves starts a new run: a chunk of a run (--run-id) resumes it instead")
         load_started = time.perf_counter()
         rows = None if not args.start_rows else {int(line) for line in Path(args.start_rows).read_text().split()}
-        archive = imported(connection, emulator, settings, run, args.start_saves, rows, args.one_per_place)
+        archive = imported(connection, emulator, settings, run, args.start_saves, rows, keep_options(vars(args)))
         print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
               f"{time.perf_counter() - load_started:.0f}s", file=sys.stderr, flush=True)
     else:
-        archive = Archive(states=Store(connection), run=run, one_per_place=args.one_per_place)
+        archive = Archive(states=Store(connection), run=run, **keep_options(vars(args)))
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
@@ -582,11 +585,11 @@ def started(args, settings):
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
 
 
-def imported(connection, emulator, settings, run, source, rows=None, one_per_place=False):
+def imported(connection, emulator, settings, run, source, rows=None, keeping=None):
     """A new run's archive holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
     tally, value model, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
-    archive = Archive(states=Store(connection), run=run, one_per_place=one_per_place)
+    archive = Archive(states=Store(connection), run=run, **(keeping or {}))
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
@@ -622,6 +625,9 @@ class Policy:
     pair_power: float | None
     gear_items: bool
     one_per_place: bool
+    few_per_place: bool
+    coarse_records: bool
+    earned_records: bool
     place_tries: bool
     records: bool
     item_places: bool
@@ -679,8 +685,10 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    archive.one_per_place = policy.one_per_place
-    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    for name, on in keep_options(dataclasses.asdict(policy)).items():
+        setattr(archive, name, on)
+    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries,
+                    earned_records=policy.earned_records)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()

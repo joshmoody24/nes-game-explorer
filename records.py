@@ -39,6 +39,7 @@ class Records(Watcher):
         self.records_of_measure = {}  # measure -> (save, value) of its records the run keeps, oldest first
         self.record_rooms = set()  # rooms with a measure
         self.rooms_of_byte = Counter()  # byte -> rooms where it is a measure
+        self.spans = {}  # measure -> (its first, lowest and highest record value kept)
 
     def kept(self, save):
         self.measure_of.append(self.count(save.place) if is_record(save.place) else -1)
@@ -55,8 +56,28 @@ class Records(Watcher):
             self.rooms_of_byte[byte] += 1
         if self.record_rows[place] == 0:
             self.records_per_measure[number] += 1
+            first, low, high = self.spans.get(measure(place), (value(place),) * 3)
+            self.spans[measure(place)] = first, min(low, value(place)), max(high, value(place))
         self.record_rows[place] += 1
         return number
+
+    def coarse_enough(self, place):
+        """--coarse-records: whether a record place is worth keeping: one kept before, or a value past its measure's span of
+        values kept so far by at least that span (at least 1). Its first record being an end of the span, each new record
+        at least doubles the measure's distance from it: a byte ticking one step at a time stops setting records after a
+        few, at any scale, with no step size typed in."""
+        if self.record_rows[place] or measure(place) not in self.spans:
+            return True
+        _, low, high = self.spans[measure(place)]
+        return max(low - value(place), value(place) - high) >= max(high - low, 1)
+
+    def at_frontier(self, place):
+        """--few-per-place: whether a record place is at or past its measure's frontier, the end of its span away from its
+        first record (either end while all its records have one value)."""
+        if measure(place) not in self.spans:
+            return True
+        first, low, high = self.spans[measure(place)]
+        return value(place) <= low if low < first else value(place) >= high if high > first else True
 
     def is_moving(self, measure):
         """Whether measure is clearly moving (clearly_moving) by the record values the run's measures have reached: in

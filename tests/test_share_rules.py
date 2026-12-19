@@ -29,6 +29,7 @@ RULES = {
     "pair fresh": Rule({"pair_fresh": True}, moves_between_groups=True),
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
     "place tries": Rule({"place_tries": True}, moves_between_groups=True, own_group_weights=True),  # test_bare_ward
+    "earned records": Rule({"earned_records": True}, moves_between_groups=True, own_group_weights=True),  # test_record_keeping
 }
 
 

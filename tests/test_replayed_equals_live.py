@@ -29,11 +29,11 @@ import replay_cache
 import supplies
 import states
 from archive import Archive
-from choice import place_numbers, spot
+from choice import Crowds, place_numbers, spot
 from column import Column
 from explorers import Settings
 from nes import holdings
-from records import MOVING
+from records import MOVING, Records
 from replay import replayed
 from routes import ROOT
 
@@ -42,7 +42,8 @@ SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 2
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --no-records, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
-BARE_WARD = [[], ["--one-per-place", "--no-records"], ["--one-per-place", "--place-tries", "--item-places", "--plain-tries"]]
+BARE_WARD = [[], ["--one-per-place", "--no-records"], ["--one-per-place", "--place-tries", "--item-places", "--plain-tries"],
+             ["--coarse-records", "--earned-records"], ["--few-per-place"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -286,6 +287,11 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
         return replaces
     monkeypatch.setattr("archive.healthier", healthier)
+    for method, turned_away in (("coarse_enough", "records too fine (--coarse-records)"), ("at_frontier", "records behind the frontier (--few-per-place)")):
+        monkeypatch.setattr(Records, method, lambda records, place, kept=getattr(Records, method), name=turned_away:
+                            kept(records, place) or counts.update([name]))
+    earned = Crowds.earned
+    monkeypatch.setattr(Crowds, "earned", lambda crowds: (counts.update(["records earning (--earned-records)"]), earned(crowds))[1])
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -333,7 +339,9 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items), and replaced a place's save with a healthier one it didn't beat (--one-per-place)."""
+    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), turned records away
+    as too fine (--coarse-records) and behind their measure's frontier (--few-per-place), and weighed records by what they
+    earn (--earned-records)."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -344,4 +352,5 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating")), total
+                                                 "lists with entries not gear", "healthier, not beating", "records too fine (--coarse-records)",
+                                                 "records behind the frontier (--few-per-place)", "records earning (--earned-records)")), total

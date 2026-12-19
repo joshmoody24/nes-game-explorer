@@ -18,7 +18,7 @@ import numpy as np
 import facts
 import hoard
 import replay_cache
-from archive import Archive
+from archive import Archive, keep_options
 from places import read
 from routes import ROOT
 from states import Store
@@ -45,7 +45,7 @@ def replayed(connection, run, fork=None):
         fold = replay_cache.load(connection, run)
         if fold is None or _counted(connection, run, fold.point) != fold.counted:
             # The keep rule the run pinned (go_explore.pin_policy): a resume keeps saves as the run did.
-            fold = Fold(Archive(states=Store(connection), run=run, one_per_place=facts.policy(connection, run).get("one_per_place", False)))
+            fold = Fold(Archive(states=Store(connection), run=run, **keep_options(facts.policy(connection, run))))
             fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
         if fold.through(connection, run) and replay_cache.keeps(connection, run):
             fold.counted = _counted(connection, run, fold.point)

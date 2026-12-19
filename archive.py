@@ -12,11 +12,21 @@ from explorers import anchored
 from grading import Rooms
 from history import History
 from keep import Kept, Visit, beats, healthier
+from places import is_record, measure
 from records import Records
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
 from value import Value
+
+# The options the keep rule reads, pinned in the run's policy (go_explore.Policy): a replay keeps saves as the run did.
+KEEP_OPTIONS = ("one_per_place", "few_per_place", "coarse_records")
+
+
+def keep_options(policy):
+    """The keep rule's options (KEEP_OPTIONS) in a policy (a dict, as the facts hold it), each off unless it says on."""
+    return {name: bool(policy.get(name, False)) for name in KEEP_OPTIONS}
+
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
 
@@ -68,6 +78,8 @@ class Archive:
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     one_per_place: bool = False  # a place keeps one save, the healthiest (keep.healthier), not every unbeaten one (--one-per-place)
+    few_per_place: bool = False  # one per place, and a measure's records only at its frontier (Records.at_frontier; --few-per-place)
+    coarse_records: bool = False  # a new record place only past its measure's span by the span (Records.coarse_enough; --coarse-records)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log
@@ -98,13 +110,20 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
-        if self.one_per_place:
-            if not all(healthier(visit, self.visit(i), self.hoard_list) for i in here):
-                return None
+        if self.coarse_records and is_record(place) and not self.records.coarse_enough(place):
+            return None
+        one_per_place = self.one_per_place or self.few_per_place
+        if one_per_place and not all(healthier(visit, self.visit(i), self.hoard_list) for i in here):
+            return None
+        frontier = self.few_per_place and is_record(place)
+        if frontier and not self.records.at_frontier(place):
+            return None
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         acquires = self.history.holds_most(items)
-        beaten = list(here) if self.one_per_place else [i for i in here if beats(visit, self.visit(i))]
+        beaten = list(here) if one_per_place else [i for i in here if beats(visit, self.visit(i))]
+        if frontier:
+            beaten += [i for i, _ in self.records.records_of_measure.get(measure(place), []) if self.active[i] and i not in here]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)

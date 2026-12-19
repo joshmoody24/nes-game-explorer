@@ -386,7 +386,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, pair_fresh=True))
 
 
-NEWER = ["gear_items", "one_per_place", "place_tries", "records", "item_places", "plain_tries"]
+NEWER = ["gear_items", "one_per_place", "place_tries", "records", "item_places", "plain_tries", "few_per_place", "coarse_records", "earned_records"]
 
 
 def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_only(tmp_path):
@@ -400,7 +400,7 @@ def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_on
     go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("option", ["one_per_place", "place_tries", "records", "item_places", "plain_tries"])
+@pytest.mark.parametrize("option", ["one_per_place", "place_tries", "records", "item_places", "plain_tries", "few_per_place", "coarse_records", "earned_records"])
 def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
