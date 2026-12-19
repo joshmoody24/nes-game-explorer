@@ -9219,3 +9219,36 @@ at equal frames (replication of pair 3). Laptop OR2 (one-per-place alone) 85 v O
 3. Fight-records: benched on fresh seeds (7-12) with D at 8+ seeds; the bench harm hasn't been seen in a real run yet.
 4. Report reworded: "about 4x" is one run each; the corridor segment (OR3 111M v 676M-1,840M) is the fair number; OR3
    has sat in Kraid's Lair since 546M without a kill. Merging cap-sweep to main (switches off) now.
+
+## Why OR3 misses the remaining upgrades (Dec 19 13:09 MST; reports/or3-missing/, 31 screenshots)
+
+At 2,986M: Varia — no save ever entered its cell; 156 live saves at the shaft top below it with bombs + High Jump, 0.19%
+of tries (hidden bomb wall, no signal). Lower Norfair tank / missiles / Wave Beam — rooms never entered or 4-6 cells
+away, 0% of tries (hidden walls). Kraid — 144 live saves in his room, 125 with 0 missiles, 127 under 10 energy; lowest
+Kraid HP 92/96; tries normal (0.21%, 0.82% with neighbours): the kept saves are crippled. Ice Beam — first taken at
+1,223M, its save retired after 7 tries: one-per-place compares item COUNT then supplies, so Ice lost to a High Jump save
+with more health (same count); Ice came back at 2,660M. Screw Attack — 126 live Ice saves one cell away got 116 tries
+(the one real thin-attention case). Fix in progress: retire only when the new save holds every item the old one holds
+(item superset); incomparable item sets don't compete. Open: missiles v energy in the supply comparison (Kraid);
+hidden walls (no signal before a breakthrough).
+
+## Default gate: Kraid not worse in a real run; real resume matches (Dec 19 13:15 MST; reports/or3-kraid/)
+
+Kraid's lowest HP from stored saves (96 = full): OR3 (room at 1.10B) 95/95/94/92 at 1.5/2.0/2.5/3.0B; GA1 (room at
+2.03B) 95/95 at 2.5/3.0B, then 84 (5B), 45 (6B), 41 at 6.44B; GB1 (room at 1.26B) 96/96/94 at 1.5/2.0/3.0B, 66 at
+3.75B. Up to 3.0B all three barely scratch him; defaults only hurt him after 3.7B. Caveat: retired saves lose states,
+so lows may be undercounted. Resume: OR3's 12:57 restart resumed 7,232,661 saves with archive deeba17dd5a56f2f, the
+hash it printed at the chunk-19 boundary (resuming needs ~8 GB). Rescore 13:50: OR3 35/48 at 2.99B; OC3 12/48 at 2.19B
+(stopped); OR4 217 rooms at ~0.55B v OC1 123 rooms at ~1.1B.
+
+## Code review (Dec 19 13:28 MST; main 0c53379..0a3fc3b, cap-sweep 24437da, default-change WIP)
+
+Sent to the merge agent (fix before the default lands): (1) the --keep-by health cap ranking ignores item sets
+(would prune an Ice save for a healthier High Jump save once a cap binds); (2) productive-order ties now keep the newest
+(old main kept the oldest); (3) replay accepts every prune at a trim moment once one passes the over-cap check. Also:
+OR3 is pinned to the pre-superset rule and must keep resuming at 24437da — OR3 results are old-rule results; don't pool
+them with new-rule runs. Possible: the checkpoint's first measuring replay doubles peak memory for big imported runs;
+gear verdicts on imported runs re-judge immediately; --moving-records keeps pruned records in the extremes slots.
+Still unfixed from earlier: --start-saves imports only the source run's own states; --place-tries drops --pair-fresh;
+--plain-tries repeat chance at the low end; keep.health sums raw spendables (junk counters can outweigh energy — the
+missiles v energy question for Kraid); parent acquisitions counted every chunk; records.superseded slots.
