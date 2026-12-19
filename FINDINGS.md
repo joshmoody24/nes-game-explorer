@@ -8918,3 +8918,13 @@ bomb holders' corridor tries and energy after bombs. Hourly log: scripts/overnig
 At 64 px a block spans more than one platform, so landing on the next platform isn't new and the climb never registers
 as progress; at 16 px each platform is a new place and the climb chains (slowly). Place grain matters per terrain:
 coarse for wide corridors, fine for vertical platforming. The full explorer keeps 16 px places.
+
+## Gear judge merged (off by default); GC1 relaunched (Dec 18 18:02 MST)
+
+- GC1's crash (shared_places "a snapshot's supplies follow one hoard list") came from a general bug the gear judge
+  exposed: pruning a record already beaten and retired put a stale-width visit into pruned history; any change to the
+  hoard list's entries used to rebuild history and hide it. Fix 6ed118d (pruning a retired save remembers nothing) +
+  replay-test width check (7 --gear-items seeds failed before). Smoke run passed a chunk boundary.
+- gear-judge merged to main (d57e356): --gear-items off by default; full suite 233 passed, refA unchanged.
+- GC1 relaunched on the thinkpad at 6ed118d (~18:05); laptop GA2/GC2 start at 19:00 on 6ed118d.
+- Hourly check ~18:00: GA1 8 nodes (bombs 909M, 116 item sets), GB1 9 nodes (bombs 1,119M, 55 item sets).
