@@ -9240,3 +9240,15 @@ Kraid's lowest HP from stored saves (96 = full): OR3 (room at 1.10B) 95/95/94/92
 so lows may be undercounted. Resume: OR3's 12:57 restart resumed 7,232,661 saves with archive deeba17dd5a56f2f, the
 hash it printed at the chunk-19 boundary (resuming needs ~8 GB). Rescore 13:50: OR3 35/48 at 2.99B; OC3 12/48 at 2.19B
 (stopped); OR4 217 rooms at ~0.55B v OC1 123 rooms at ~1.1B.
+
+## Code review (Dec 19 13:28 MST; main 0c53379..0a3fc3b, cap-sweep 24437da, default-change WIP)
+
+Sent to the merge agent (fix before the default lands): (1) the --keep-by health cap ranking ignores item sets
+(would prune an Ice save for a healthier High Jump save once a cap binds); (2) productive-order ties now keep the newest
+(old main kept the oldest); (3) replay accepts every prune at a trim moment once one passes the over-cap check. Also:
+OR3 is pinned to the pre-superset rule and must keep resuming at 24437da — OR3 results are old-rule results; don't pool
+them with new-rule runs. Possible: the checkpoint's first measuring replay doubles peak memory for big imported runs;
+gear verdicts on imported runs re-judge immediately; --moving-records keeps pruned records in the extremes slots.
+Still unfixed from earlier: --start-saves imports only the source run's own states; --place-tries drops --pair-fresh;
+--plain-tries repeat chance at the low end; keep.health sums raw spendables (junk counters can outweigh energy — the
+missiles v energy question for Kraid); parent acquisitions counted every chunk; records.superseded slots.
