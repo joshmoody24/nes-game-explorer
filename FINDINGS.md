@@ -8949,3 +8949,15 @@ Audit points and actions:
 6. Guards: hourly check now built from one list of all runs (GA1, GB1, GC1, GA2, GC2) with log age; owed: launch
    scripts in git, smoke-before-launch gate, scorer in git, record-share print, capped oom_kill read, stale branches.
 Hourly at ~19:00: GA1 13 nodes, GB1 14 (both past PF1's 11), GC1 6 (restarted 18:05).
+
+## Overnight changes (Dec 18 19:33 MST)
+
+- Laptop cut to half at Josh's ask: GC2 then GA2 stopped (GA2 at 4 workers made ~6M frames a chunk; no chance of bombs by
+  morning). Both resumable from their facts.
+- GB1's hoard list gained 4255&255 at its 19:00 resume: a pickup-history byte past the dropped range 4231-4252 (the leak the
+  audit predicted). From then on GB1 is "gear + one history byte", not pure gear-only. Scored with that label.
+- Power-on races can't be short: the thinkpad does ~110M frames per 15-min chunk, bombs come at 0.8-1.1B, so GC1 itself
+  (restarted 18:05) is the thinkpad's race to the first Norfair bomb holder, around 22:00-24:00.
+- Laptop half (8 at once): cross race arms the audit asked for, seeds 1-10 like the earlier arms: gear (GC1's judged
+  bytes $6877/$6878/$687A), gear4255 (GB1's key since 19:00), items-random (items key with start saves not chosen by
+  health). scripts/cross2.sh -> reports/cross2/results.txt. Earlier: items 6/10 (~14K tries), history 5/10 (~47K).
