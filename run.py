@@ -19,6 +19,8 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
 Each boundary logs the scope's peak anonymous memory over the last chunk and the disk use; a peak above
 STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
 rebuilt from the facts). Stopped so again at its first main chunk after such a stop, it ends for good (exit MEMORY_STUCK).
+After each chunk a resources line (also the last line of its metrics.jsonl) says what the run takes of a light
+computer (Josh's design goal, Dec 19): live saves, saves made, peak memory, facts size and growth, the last resume's time.
 The run's own state (its facts run id, the chunk of its last stop for memory) is
 kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
