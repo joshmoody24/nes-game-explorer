@@ -41,8 +41,8 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-# --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
-BARE_WARD = [[], ["--place-tries", "--item-places", "--plain-tries"]]
+# --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
+BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--item-places", "--plain-tries"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 

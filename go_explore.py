@@ -678,7 +678,7 @@ class Policy:
     value_few: int
     monotone_prior: bool
     find_weights: bool
-    place_grain: int
+    place_grain: float
     value_narrow: bool
     value_full: bool
     log_thin: bool
