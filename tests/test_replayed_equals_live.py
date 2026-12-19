@@ -271,7 +271,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--keep-by", "value"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -326,7 +326,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 chunk += 1
                 script.tries_until_kill = int(rng.integers(0, 40)) if steps[-1] == "kill" else None
                 # A new process resumes the run before its order, as started() does.
-                explorer = explorer or go_explore.Explorer(connection, game, settings, 1, 1, start, go_explore.resumed(connection, 1, int(KEEP)))
+                explorer = explorer or go_explore.Explorer(connection, game, settings, 1, 1, start, go_explore.resumed(connection, 1))
                 try:
                     go_explore.take_order(explorer, order(chunk))
                 except Killed:

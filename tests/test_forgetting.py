@@ -37,7 +37,7 @@ def test_pruning_at_resume_keeps_a_moving_measures_extremes_and_map_saves():
     kept = {places[i] for i in most_productive(places, [0] * n, [0] * n, budget=8, moving={FIGHT})}
     assert record(13) in kept and record(96) in kept  # the best fight survives however old
     assert all(spot in kept for spot in spots)
-    assert all(q not in kept for q in quiet[1:])  # past the budget, quiet records go first
+    assert all(q not in kept for q in quiet[:-2])  # past the budget, quiet records go first, the oldest first
 
 
 def test_pruning_keeps_everything_within_budget():
@@ -67,3 +67,21 @@ def test_a_fight_moves_beside_quiet_measures():
     for place in [record(v) for v in [96, 90, 80, 70, 13]] + [("record", (0, 1, k), 5, 0) for k in range(20)]:
         archive.offer(place, b"state", ())
     assert archive.records.moving() == {FIGHT}
+
+
+def test_pruning_drops_the_oldest_of_equally_productive_saves():
+    spots = [("scroll", 0, 0, x, 2) for x in range(10)]  # oldest first, none tried: a run's fresh saves
+    assert most_productive(spots, [0] * 10, [0] * 10, budget=4, moving=set()) == {6, 7, 8, 9}
+
+
+def test_pruning_by_worth_drops_the_lowest_valued_and_keeps_the_unscored_and_the_best_fight():
+    fight = [record(v) for v in [96, 90, 80, 70, 60, 50, 13, 40, 45, 55, 65, 75]]
+    spots = [("scroll", 0, 0, x, 2) for x in range(10)]
+    places = fight + spots
+    n = len(places)
+    worth = [0.0] * len(fight) + [float("nan"), float("nan")] + [float(k) for k in range(8)]
+    kept = most_productive(places, [0] * n, [0] * n, budget=12, moving={FIGHT}, worth=worth)
+    assert {record(13), record(96)} <= {places[i] for i in kept}
+    assert {len(fight), len(fight) + 1} <= kept  # unscored
+    scored_spots = [len(fight) + 2 + k for k in range(8)]
+    assert [i in kept for i in scored_spots] == sorted(i in kept for i in scored_spots)  # the lowest valued went first
