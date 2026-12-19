@@ -110,13 +110,17 @@ def assert_kept_equals_scanned(archive):
                                         if reached[number] > MOVING * (sum(reached) / max(len(reached), 1))}
 
 
+ALL_SAVES = ("active", "alive")  # whether each save made is live: kept for all of them
+PER_GROUP = ("tried_at", "found_at", "saves_at", "spot_at", "room_of_group", "pair_tries", "counts", "records_per_measure")
+
+
 def assert_holds_live_saves_only(archive):
     """Between chunks every per-save column, the archive's and its watchers', holds only live saves (Archive.forget_retired),
     and the route tree only their routes. Only the live marks are kept for every save made."""
     live = np.flatnonzero(archive.active.view()).tolist()
     for owner in (archive, archive.states, *archive.watchers()):
         for name, value in vars(owner).items():
-            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ("active", "alive"):
+            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ALL_SAVES + PER_GROUP:
                 assert value.indices().tolist() == live, f"{type(owner).__name__}.{name} holds retired saves"
     assert not archive.attention.took_over
     paths = [archive.paths[i] for i in live if archive.paths[i] is not None]
