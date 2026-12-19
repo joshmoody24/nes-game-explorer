@@ -98,6 +98,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     def chunk(code, settings, folder, chunk, run_id):
         with run.connect() as connection:
             facts.append(connection, "tries", {"run": [run_id], "try": [chunk], "chunk": [chunk]})
+        (run.RUNS / folder).mkdir(parents=True)  # where explore's metrics are
         return {"rooms": 1, "items": 0, "frames": 0, "places": 1}
 
     class NothingNew:

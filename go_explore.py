@@ -21,6 +21,7 @@ import hashlib
 
 import facts
 import replay
+import replay_cache
 import served
 from choice import Choice, context as choice_context
 from finds import acquiring, credited
@@ -491,6 +492,7 @@ class Explorer:
     archive: Archive
     conventions: str = None
     chunks: int = 0  # chunks explored
+    resume_seconds: float = None  # what resuming the archive from the facts took (None: not resumed)
 
 
 def player_settings(emulator, game_start, settings):
@@ -545,11 +547,15 @@ def started(args, settings):
         with connection:
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
     print(f"facts run {run}", flush=True)
+    resume_seconds = None
     if args.resume:
         if run != resumed_run and not args.fork:
             raise SystemExit("--resume into another run is for forks (--fork): a chain's chunks resume their own run")
         load_started = time.perf_counter()
+        if run == resumed_run:
+            replay_cache.note_resume(connection, run)
         archive = resumed(connection, resumed_run, args.keep_saves, fork=run if run != resumed_run else None)
+        resume_seconds = time.perf_counter() - load_started
         # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place_of_state
         # key is longer under player_world.
@@ -562,7 +568,7 @@ def started(args, settings):
             raise SystemExit(f"run {resumed_run}'s places are {json.loads(noted).get('place_grain', 1)} blocks wide; this chunk "
                              f"asked for {settings.place_grain} (--place-grain): resume or fork with the same grain")
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
-              f"{time.perf_counter() - load_started:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
+              f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
     elif args.start_saves is not None:
         if args.run_id is not None:
@@ -579,7 +585,8 @@ def started(args, settings):
         memory = emulator.view(start)
         archive.offer(place_of_state(emulator, start, settings), start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
-    return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None)), run_dir
+    return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
+                    resume_seconds=resume_seconds), run_dir
 
 
 def imported(connection, emulator, settings, run, source, rows=None, one_per_place=False):
@@ -834,8 +841,12 @@ def explore_chunk(explorer, args, run_dir):
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
+    checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
+    final["checkpoint seconds"] = checkpoint_seconds
+    final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")
     final["learned value"] = learned_value.summary()
     final[facts.VALUE_NOT_LOADED] = None if policy.value_off else archive.value_not_loaded
     final[f"share of tries from saves whose least tried (item entry, room) pair had under {FRESH_PAIR} tries"] = round(picks["fresh pair"] / max(picks["all"], 1), 3)

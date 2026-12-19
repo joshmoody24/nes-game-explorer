@@ -82,11 +82,16 @@ def test_facts_from_before_replays_fail_loudly(tmp_path):
     states.use(None)
 
 
-def test_only_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced(tmp_path, monkeypatch):
+def test_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced_and_a_live_ones_not_in_memory(tmp_path, monkeypatch):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
     path = replay_cache._path(connection, run)
+    with monkeypatch.context() as patch:
+        patch.setattr(replay_cache, "IN_MEMORY", tmp_path)  # as a database in /dev/shm
+        replayed(connection, run)
+        assert not path.exists()
     replayed(connection, run)
-    assert not path.exists()  # a live run's facts still grow
+    assert path.exists()  # a live run on disk: its first fold, unmeasured, is written
+    path.unlink()
     facts.update_run(connection, run, name=f"{facts.SNAPSHOT}test")
     replayed(connection, run)
     written = path.stat().st_ino
@@ -97,6 +102,8 @@ def test_only_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced(tmp_pa
     monkeypatch.setattr(replay_cache, "_code", lambda: "other code")
     replayed(connection, run)
     assert path.stat().st_ino != written and sorted(tmp_path.glob(f"{path.name}*")) == [path]
+    replay_cache.remove(connection, run)
+    assert not list(tmp_path.glob("*.replay-*"))
     states.use(None)
 
 
@@ -136,3 +143,16 @@ def test_pickling_leaves_the_collector_as_it_found_it():
         pass
     assert not gc.isenabled()
     gc.enable()
+
+
+def test_a_live_checkpoint_is_written_when_the_odds_of_a_resume_times_its_saving_beat_the_write(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    assert replay_cache.worth_writing(connection, run, 0.0)  # the write unmeasured
+    replay_cache.note_costs(connection, run, **{"write seconds": 10.0})
+    chunks = connection.execute("SELECT coalesce(max(chunk), -1) + 1 FROM tries WHERE run = ?", (run,)).fetchone()[0]
+    odds = 1 / (chunks + 2)  # no resumes yet
+    assert not replay_cache.worth_writing(connection, run, 10.0 / odds * 0.99)
+    assert replay_cache.worth_writing(connection, run, 10.0 / odds * 1.01)
+    replay_cache.note_resume(connection, run)
+    assert replay_cache.worth_writing(connection, run, 10.0 / odds * 0.99)
+    states.use(None)

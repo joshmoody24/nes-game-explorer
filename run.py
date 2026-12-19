@@ -354,6 +354,7 @@ def run(name):
     discoveries = Discoveries(run_id)
     while True:
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
+        facts_before = facts_bytes()
         settings = settings_of(name)
         os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk
         code = pin_code(name, settings.get("code", "HEAD"))
@@ -384,6 +385,10 @@ def run(name):
         print(f"[{sha}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')}", flush=True)
+        used = resources(metrics, saves_rows(run_id), watch.highest, facts_before, facts_bytes())
+        print(f"[{sha}] resources: " + ", ".join(f"{k} {v}" for k, v in used.items()), flush=True)
+        with open(RUNS / folder / "metrics.jsonl", "a") as log:
+            log.write(json.dumps({"resources": used}) + "\n")
         report(code, name)
         for old in older_folders(RUNS / name, chunk):  # the facts hold the run: older chunks' folders only keep small files
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
@@ -392,11 +397,27 @@ def run(name):
             shutil.rmtree(old, ignore_errors=True)
 
 
+def facts_bytes():
+    import facts
+    return facts.used_bytes(connect())
+
+
+def resources(metrics, saves_made, peak_bytes, facts_before, facts_after):
+    """What the run takes of a light computer after a chunk, plain-named: Josh's design goals (Dec 19)."""
+    frames = metrics["frames"]
+    return {"live saves": metrics.get("live saves"), "saves made": saves_made, "peak memory GB": round(peak_bytes / 1e9, 1),
+            "facts GB": round(facts_after / 1e9, 2),
+            "facts GB per billion frames": round((facts_after - facts_before) / frames, 2) if frames else None,
+            "last resume s": metrics.get("resume seconds"), "checkpoint MB": round((metrics.get("checkpoint bytes") or 0) / 1e6, 1)}
+
+
 def finish(code, name, settings, run_id):
     """The final video, unless the run has it: from the start state to the run's first save that beat the game
     (confirmed_wins), its route from the facts. Rendered under another name and renamed when whole: a render that died
     leaves no final video, and the run's next start renders it again."""
     import facts
+    import replay_cache
+    replay_cache.remove(connect(), run_id)  # the run won't resume
     video = REPO / "videos" / f"{name}-final.mp4"
     if video.exists():
         return

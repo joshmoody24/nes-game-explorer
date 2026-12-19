@@ -117,10 +117,16 @@ def assert_replayed(live, connection):
 
 
 def assert_replays(live, connection, rng):
-    """live is the archive its facts fold to (replay_cache.py): on from the file an earlier step left; from nothing; from
-    the file that fold left; and on from a fold cut off at a random event, mid-try or not. Other code folds from nothing."""
-    assert_replayed(live, connection)
-    replay_cache._path(connection, 1).unlink()
+    """live is the archive its facts fold to (replay_cache.py): on from the file an earlier step left (a checkpoint the
+    live run wrote, or a resume's fold); from nothing; from the file that fold left; and on from a fold cut off at a
+    random event, mid-try or not. Other code, or a file whose facts aren't the ones it folded, folds from nothing.
+    Returns whether the file held all the facts (a checkpoint the live run just wrote): then nothing was folded anew."""
+    whole = replay_cache.rows(connection, 1) == replay._rows_in(replay._counted(connection, 1))
+    with pytest.MonkeyPatch.context() as patch:
+        if whole:
+            patch.setattr(replay, "Archive", unfoldable)
+        assert_replayed(live, connection)
+    replay_cache._path(connection, 1).unlink(missing_ok=True)
     assert_replayed(live, connection)
     events = sum(1 for _ in replay._events(connection, 1, replay.BEFORE_ALL))
     with pytest.MonkeyPatch.context() as patch:
@@ -128,12 +134,20 @@ def assert_replays(live, connection, rng):
         with contextlib.suppress(replay.Diverged):  # the states the facts hold are the whole run's
             replayed(connection, 1)
     with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(replay_cache, "worth_writing", lambda *_: True)
+        assert_replayed(live, connection)
         patch.setattr(replay, "Archive", unfoldable)  # a fold from nothing
         assert_replayed(live, connection)
         assert_replayed(live, connection)
+        if (fold := replay_cache.load(connection, 1)) is not None:
+            fold.counted = fold.counted | {replay.SAVE: (fold.counted[replay.SAVE][0] - 1, fold.counted[replay.SAVE][1])}
+            replay_cache.save(connection, 1, fold, 0)
+            with pytest.raises(Unfolded):
+                replayed(connection, 1)
         patch.setattr(replay_cache, "_code", lambda: "other code")
         with pytest.raises(Unfolded):
             replayed(connection, 1)
+    return whole
 
 
 class Killed(Exception):
@@ -244,7 +258,8 @@ def begun(script, database, monkeypatch):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = set(ITEM_BYTES)
-    monkeypatch.setattr(facts, "frozen", lambda *_: True)  # a fold's file, as a snapshot's replay keeps
+    writes = np.random.default_rng([script.seed, 1])  # apart from the script's: its sequence stays the same
+    monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: bool(writes.random() < 0.5))  # checkpoints at random
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
@@ -280,6 +295,8 @@ def covered(seed, coverage_folder, monkeypatch):
     """What this seed's sequence went through, left for test_the_seeds_cover_what_broke_resumes (maybe in another process)."""
     counts, prune = Counter(), Archive.prune
     monkeypatch.setattr(Archive, "prune", lambda archive, i: (counts.update(["prunes"]), prune(archive, i)))
+    live_fold = replay._live_fold
+    monkeypatch.setattr(replay, "_live_fold", lambda *args: (counts.update(["live checkpoints"]), live_fold(*args))[1])
 
     def healthier(a, b, hoard_list):
         replaces = keep.healthier(a, b, hoard_list)
@@ -300,7 +317,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
-        assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
+        covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         for _ in range(STEPS):
             steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
             if steps[-1] == "restart":
@@ -315,7 +332,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 except Killed:
                     explorer = None
             if explorer:
-                assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)]))
+                covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         again = replayed(connection, 1)
         records = again.records
         covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
@@ -333,7 +350,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items), and replaced a place's save with a healthier one it didn't beat (--one-per-place)."""
+    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), and wrote
+    checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -343,5 +361,5 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
-    assert all(total[k] > 0 for k in ("prunes", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
+    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
                                                  "lists with entries not gear", "healthier, not beating")), total

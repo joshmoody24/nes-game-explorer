@@ -7,7 +7,9 @@ list is adopted with the values its live saves held then (hoardings.added). A tr
 credited with what the run decided it found (tries.found) once its saves are in. Every decision a replay needs is a fact (Josh, Dec 15): it never decides again.
 States stay in the facts, read when explored from.
 """
+import dataclasses
 import heapq
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 import sqlite3
@@ -47,13 +49,66 @@ def replayed(connection, run, fork=None):
             # The keep rule the run pinned (go_explore.pin_policy): a resume keeps saves as the run did.
             fold = Fold(Archive(states=Store(connection), run=run, one_per_place=facts.policy(connection, run).get("one_per_place", False)))
             fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
-        if fold.through(connection, run) and replay_cache.keeps(connection, run):
-            fold.counted = _counted(connection, run, fold.point)
-            replay_cache.save(connection, run, fold)
+        started = time.perf_counter()
+        folded = fold.through(connection, run)
+        seconds = time.perf_counter() - started
+        if folded and replay_cache.keeps(connection, run):
+            replay_cache.note_fold(connection, run, seconds, folded)
+            if replay_cache.worth_writing(connection, run, seconds):
+                fold.counted = _counted(connection, run, fold.point)
+                replay_cache.save(connection, run, fold, _rows_in(fold.counted))
         archive = fold.finished(connection, run)
         archive.run = fork or run
         load_the_rest(connection, run, archive)
     return archive
+
+
+def checkpoint(connection, run, archive):
+    """At a chunk's end, with its facts written: keeps run's fold in its file (replay_cache.py) from archive, the live
+    archive, when a resume would otherwise spend long enough folding the facts after the file's (worth_writing).
+    Returns the seconds it wrote for, or None. Unmeasured how fast this machine folds, it folds the run once instead:
+    in practice only at a new run's first chunk, while the fold is small."""
+    if not replay_cache.keeps(connection, run):
+        return None
+    known = replay_cache.costs(connection, run)
+    if not known.get("rows folded"):
+        replayed(connection, run)
+        return None
+    with _one_view(connection):
+        rows = _rows_in(_counted(connection, run))
+        if not replay_cache.worth_writing(connection, run, (rows - replay_cache.rows(connection, run)) * known["fold seconds"] / known["rows folded"]):
+            return None
+        fold = _live_fold(connection, run, archive)
+    replay_cache.save(connection, run, fold, rows)
+    return replay_cache.costs(connection, run)["write seconds"]
+
+
+# What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and live statistics a
+# resume starts afresh (tests/test_replayed_equals_live.py's SHOWN_OTHERWISE).
+NOT_FOLDED = ("tally", "learned_value", "value_not_loaded", "in_play", "anchors", "anchor_log", "find_rates",
+              "supply_verdicts", "gear_verdicts", "retired_rows")
+
+
+def _live_fold(connection, run, archive):
+    """The fold of all run's facts, from the live archive they came from: a replay of them gives the live archive
+    (tests/test_replayed_equals_live.py), its last try credited already."""
+    point = max(_last(connection, run, event) for event in ORDER)
+    listed = connection.execute("SELECT max(id) FROM hoardings WHERE run = ?", (run,)).fetchone()[0]
+    chunk_saving = connection.execute("SELECT chunk FROM saves WHERE run = ? ORDER BY row DESC LIMIT 1", (run,)).fetchone()[0]
+    fresh = {f.name: f.default if f.default_factory is dataclasses.MISSING else f.default_factory() for f in dataclasses.fields(archive)}
+    return Fold(dataclasses.replace(archive, **{name: fresh[name] for name in NOT_FOLDED}),
+                point, _counted(connection, run), listed, None, chunk_saving)
+
+
+def _last(connection, run, event):
+    rows, place = _rows(event)
+    _, frames, tiebreak = ORDER[event]
+    return connection.execute(f"SELECT {place.strip('()')} {rows} ORDER BY {frames} DESC, chunk DESC, {tiebreak} DESC LIMIT 1",
+                              (run,)).fetchone() or BEFORE_ALL
+
+
+def _rows_in(counted):
+    return sum(count for count, _ in counted.values())
 
 
 @contextmanager
@@ -90,7 +145,7 @@ class Fold:
     chunk_saving: int = None  # the chunk of the latest save
 
     def through(self, connection, run):
-        """Folds the run's events after point; how many."""
+        """Folds the run's events after point; how many facts rows they were."""
         archive, folded = self.archive, 0
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
@@ -100,7 +155,7 @@ class Fold:
             if order < self.point:
                 raise Diverged(f"the facts' events aren't in order: {order} after {self.point}")
             self.point = order
-            folded += 1
+            folded += fact["times"] if event == TRY else 1
             if self.trying and (event != SAVE or fact["found_by"] != self.trying[0]):
                 archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
                 self.trying = None
@@ -152,11 +207,13 @@ def _rows(event):
     return f"FROM {table} WHERE run = ?{' AND id > 0' if event == RELEARN else ''}", f"({frames}, chunk, {event}, {tiebreak})"
 
 
-def _counted(connection, run, point):
-    """Facts rows up to point in the order, and the last rowid among them (a run id reused after its rows were deleted
-    numbers its rows anew), per event."""
+def _counted(connection, run, point=None):
+    """Facts rows up to point in the order (None: all of them), and the last rowid among them (a run id reused after its
+    rows were deleted numbers its rows anew), per event."""
     def count(event):
         rows, place = _rows(event)
+        if point is None:
+            return connection.execute(f"SELECT count(*), max(rowid) {rows}", (run,)).fetchone()
         return connection.execute(f"SELECT count(*), max(rowid) {rows} AND {place} <= (?, ?, ?, ?)", (run, *point)).fetchone()
     return {event: count(event) for event in ORDER}
 
