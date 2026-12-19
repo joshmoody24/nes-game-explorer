@@ -24,6 +24,7 @@ from archive import Archive
 from places import read
 from routes import ROOT
 from states import Store
+from supplies import Verdicts
 from value import Value
 
 SAVE, RETIREMENT, TRY, RELEARN = range(4)  # the order of what happened at one frame count of one chunk
@@ -270,5 +271,8 @@ def load_the_rest(connection, run, archive):
     model = facts.value_model(connection, run)
     archive.learned_value, archive.value_not_loaded = prior(model) if model else (None, None)
     archive.in_play = facts.outside_pickups(connection, run)
+    # Only the not-gear verdicts are in the facts (the list's marks), not when they were judged: judged again once the
+    # saves made double from here, never sooner than the run would have.
+    archive.gear_verdicts = Verdicts(dropped=dict.fromkeys(hoard.not_gear(archive.hoard_list), len(archive.places)))
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
