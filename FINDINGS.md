@@ -9293,3 +9293,22 @@ Weights (unit, 24437da + oneperrec, seeds 13-18), short walls: corridor from 100
 value-off 2/6, plain tries 6/6 (median 2.3M); Kraid median full 65, value-off 62 (one unverified kill), plain 72.
 Value: weak evidence it helps the corridor. Styles (--plain-tries changes several things): look like dead weight or a
 drag on travel. Power-on 0.3B runs pending.
+
+## Memory scales with live saves, not saves made (Dec 19 evening; branch live-saves-memory; /home/josh/metroid-work/livemem)
+
+At each chunk end (a replay: where the facts' chunk changes, and at its end) the archive forgets retired saves' per-save
+data (Archive.forget_retired): every per-save column (column.Column) keeps only live saves' entries, attention.took_over is
+cleared, the route tree shrinks to live saves' routes (Routes.subtree). Indices stay valid; a read of a forgotten save
+raises column.Forgotten. The facts are unchanged; replayed == live holds with the forgetting (and a new check that between
+chunks every per-save column holds only live saves); refA unchanged (652 171e2dd6c47a11bf). Only `active` and
+`states.alive` (1 byte each) stay per save made.
+The archive fingerprint (go_explore.fingerprint, logged at resumes and between chunks) now hashes live saves only
+(rows, places): every logged fingerprint changes; old and new logs can't be compared.
+OR3 facts copy folded on the unit (main process RSS after the fold; replay file size if written then):
+before -> after: chunk 3 (0.53B frames, 1.07M saves made, 16K live) 1.10 -> 0.36 GB, 60 -> 5 MB;
+chunk 9 (1.37B, 3.1M, 47K live) 2.82 -> 0.65 GB, 179 -> 18 MB; chunk 14 (2.14B, 5.0M, 56K live) 4.54 -> 0.87 GB,
+287 -> 29 MB; ALL_LINE. Fold time about the same (105/324/528 s -> 129/362/606 s on a busy unit; OR5 4 -> 4 s).
+Workers: ~125 MB RSS each (~80 MB PSS), flat across chunks in a small power-on run (laptop, 2 workers); they are rebuilt
+each chunk and share the /dev/shm snapshot, so they don't grow with saves made. Learned value: its memory bytes are held
+per slot for saves its remembered tries name (MEMORY + PAST tries: bounded, ~0.1-0.2 GB), plus slot_of, 4 bytes per facts
+row (~38 MB at OR3's 9.4M rows): left as is.

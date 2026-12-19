@@ -297,7 +297,18 @@ class Looks(Watcher):
         self.look_of[i] = -1
 
     def forget(self, live):
+        """Also forgets the looks no live save shows (a million at OR3's 5M saves made): one shown again later is
+        numbered anew, with a count from 0 as before."""
+        shown = np.flatnonzero(self.counts.view() > 0)
+        renumbered = np.full(len(self.looks), -1)
+        renumbered[shown] = np.arange(len(shown))
+        numbers = self.look_of.at(live)
         self.look_of.keep_only(live)
+        for i, number in zip(live.tolist(), numbers.tolist()):
+            self.look_of[i] = int(renumbered[number]) if number >= 0 else -1
+        self.looks = [self.looks[k] for k in shown.tolist()]
+        self.ids = {look: number for number, look in enumerate(self.looks)}
+        self.counts = Column.of(self.counts.view()[shown])
 
     def of(self, i):
         """The look save i shows (None: none, or retired)."""
