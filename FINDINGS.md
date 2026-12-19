@@ -9252,3 +9252,15 @@ gear verdicts on imported runs re-judge immediately; --moving-records keeps prun
 Still unfixed from earlier: --start-saves imports only the source run's own states; --place-tries drops --pair-fresh;
 --plain-tries repeat chance at the low end; keep.health sums raw spendables (junk counters can outweigh energy — the
 missiles v energy question for Kraid); parent acquisitions counted every chunk; records.superseded slots.
+
+## Tile-change signal: clean, but random play never breaks the hidden walls (Dec 19 13:43 MST; reports/tile-change/)
+
+emulator.nametable(state) already reads the PPU nametables (mirroring not exposed; guessed). Rule: a tile on screen
+before and after a step changed, Samus in the same room, game in play. 2000 random 600-frame tries per group from OR3's
+bomb-holding saves: 14 events per 1K steps, every one a breakable block crumbling or growing back (no enemies, doors,
+scrolling, pickups). Once per (room, tile) per run: 15,568 events -> 232 keys (Brinstar), 4,114 -> 110 (Varia wall),
+12,796 -> 322 (lower Norfair); 87-92% of keys flip back (regrowth). Positive control: the Brinstar (14,6) floor broke
+before the drop in 38 tries. But no try reached Varia (2,15) or any cell OR3 never entered: the signal can't flag a wall
+random play never breaks. Hidden walls need tries steered to unusual actions at stuck frontiers; this signal would be
+the payoff, not the cause. Also: cap-sweep merged to main (17614cb/81c0336; 2 capped-self-test failures that passed on
+rerun outside capped — to recheck); the default change (one-per-place + no-records + item-superset) is in its suite.
