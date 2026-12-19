@@ -128,3 +128,10 @@ rooms, into Kraid's room; no boss killed. From the honest Kraid save the current
   through his door, no missiles, no hand steps; whether the value itself mattered is untested: ~3 fits in 4.2M frames, no
   shuffled-value placebo yet): current code + --quiet-records, seed 2, 206 s / 4.2M frames. Seed 1 reached HP 26 in 15
   min. Started one room east of his, (2,29,10). Hands-off from power-on not yet (S2 sat at his door with thin attention); Q1/Q2 test it with quiet records.
+
+## Dec 19 ~04:00 MST — Ridley killed in a hands-off run from power-on (GA1)
+GA1 (unit, code dc71df0, seed 41, GA1 flags, no hand steps, one chained run from power-on, ~5.2B frames): its furthest
+save (runs/GA1/c34/furthest.state) reads ridley_dead True (the same test the ridley-kill bench passes on) and missile
+capacity 85 = 10 + Ridley's +75 reward; it stands in Ridley's Lair (area 4, map 27,30) with 4 tanks, 16 energy, 0
+missiles. Also: Ridley's Lair energy tank, the tank behind Ridley, 372 rooms, 23 progress nodes. Kraid not killed yet.
+progress.py misses the kill (its "ridley" node reads a capacity jump the facts didn't record) — scorer to fix.

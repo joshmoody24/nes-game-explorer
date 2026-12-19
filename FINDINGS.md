@@ -9121,3 +9121,10 @@ Rule from now on: Ridley needs 8+ seeds or isn't used as a guard.
 GA1 (power-on, dc71df0, unit): 23 of 48 nodes at ~5.2B frames — Ridley's Lair, its energy tank, 2 missile packs, and the
 energy tank in the room behind Ridley (5,160M); 5 tanks, 372 rooms. Explorer log says bosses 1 but progress.py has no
 Ridley kill — to check by looking at the save.
+
+## GA1 killed Ridley (checked by looking; Dec 19 ~04:15 MST)
+GA1's chunk-34 furthest save: ridley_dead True (bench success test), missile capacity 85 = 10 + the +75 kill reward,
+Ridley's Lair (4, 27,30), 4 tanks, 16 energy, 0 missiles; screenshot reports/ga1_furthest.png. progress.py doesn't
+count it (its ridley node needs memory 26748 nonzero or a recorded +75 capacity jump; the facts at dc71df0 don't carry
+it) — fix the scorer to read the kill flags from stored states. GB1's earlier "bosses 1 / capacity 90" fits a +75 boss
+reward too (15 + 75) — likely a real kill I dismissed as a misread; check GB1's saves.
