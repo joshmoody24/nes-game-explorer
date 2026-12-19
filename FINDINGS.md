@@ -9128,3 +9128,13 @@ Ridley's Lair (4, 27,30), 4 tanks, 16 energy, 0 missiles; screenshot reports/ga1
 count it (its ridley node needs memory 26748 nonzero or a recorded +75 capacity jump; the facts at dc71df0 don't carry
 it) — fix the scorer to read the kill flags from stored states. GB1's earlier "bosses 1 / capacity 90" fits a +75 boss
 reward too (15 + 75) — likely a real kill I dismissed as a misread; check GB1's saves.
+
+## Save-count cap sweep: count alone doesn't cross the corridor (Dec 19 04:44 MST; reports/cap-sweep/, branch cap-sweep 40977a5)
+
+--keep-saves now caps live saves during a run (prune back to the cap at 1/16 over; order "productive": never moving
+records' frontiers, then other records, then map saves with the fewest new saves per try, oldest first on ties).
+Corridor 0/28 across caps 1K, 2.5K, 5K, 10K, 20K, 40K and none (4 seeds each). Kraid-full: no clear harm or gain
+(caps >= 5K never bind there). Ridley 2 seeds: noise, unused. Peak memory 0.85 GB at 1-2.5K v 1.45 GB uncapped.
+So the one-per-place + no-records gain (7/8) comes from WHICH saves stay (healthiest per place, no records), not how
+many. Running: --keep-by value and --keep-by health (least healthy at its place first) at 2.5K/10K/40K, corridor +
+kraid-full, seeds 1-4. Fits the earliest clue: the corridor is lava, energy the bottleneck.
