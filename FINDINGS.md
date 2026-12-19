@@ -9045,3 +9045,12 @@ now include the parent run's in every chunk; --place-tries silently drops --pair
 0.90 (low end), not the middle; keep.healthier sums raw spendables (junk like clocks can outweigh energy); old:
 records.superseded leaves unreplaced beaten records counting against records_kept.
 The prune fix 6ed118d and the cleanup merge check out.
+
+## Harm check: one-per-place + no-records hurts both boss fights (Dec 19 01:25 MST; reports/bench-oneperrec/)
+
+Unit, 84a1c4a, 4 seeds per arm per wall, 1e7 frames. D = standard flags, R = D + --one-per-place --no-records.
+ridley-kill D 4/4 (0.5-2.0M) v R 0/4. kraid-full lowest Kraid HP D 39/31/27/43 v R 71/67/74/76. kraid-arrival D
+74/65/68/62 v R 76/71/75/68. shaft-climb uninformative (Samus dies at the start; bench needs fixing). Verdict: fails
+"no wall clearly worse"; the declared OR v OC full-run test is not run. Trade-off: travel walls want few saves, fights
+want records. Next (Josh to choose): records kept only for measures still moving (boss-damage-like), one per place
+elsewhere; or one per place with records kept. Note the bench used 84a1c4a, before the one-per-place aliasing fix.
