@@ -373,3 +373,9 @@ move to the bottom with the date.
 - --moving-records (records only for "moving" measures, MOVING = 2 typed) — corridor 1/6. Lives on cap-sweep, not merged.
 - Corridor-bench approach for ranking keep rules: kept, but Ridley bench needs 8+ seeds to be a guard.
 - Merged branches deleted on github: bare-ward, light-checkpoints, review-fixes-dec19, progress-boss-kills, process-guards-dec19.
+
+## Dec 19 ~17:00 MST — parked (show Josh until acknowledged)
+- Finding secret passages (hidden breakable walls: Varia, lower Norfair walls). The tile-change signal works but random
+  play never breaks these walls, so a reward alone can't find them. Parked because what Metroid misses there is optional;
+  it comes back for Zelda (bombable walls everywhere). Lead: if interior thinning works, edge saves sit against walls —
+  spend some tries there on unusual actions, with tile changes as the payoff.
