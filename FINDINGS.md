@@ -8993,3 +8993,13 @@ Caveat: the bare explorer itself crosses only ~50% within 12M, so per-seed resul
 alone needs ~6 seeds per arm to separate 0% from 50%. queue6: placeskeep s3-4, then split A1 (place size + item places)
 v A2 (gear key + no records + one per place), seeds 1-2, ctrl s3. all-on s2-4 dropped for now: a crossing already shows
 the setup can detect one. Overnight ~23:30: GA1 18 nodes, GB1 15, GC1 14.
+
+## Bisection split 1: the culprit is in how saves are kept (Dec 19 00:13 MST)
+
+From the corridor region's saves, 12M-frame budget, crossed = a bomb holder reaches Norfair (laptop + unit seeds):
+- ctrl (defaults): 0/3.  all-on: 0/1.
+- placeskeep (coarse places + item places + gear key + no records + one per place): 2/4 (2.8M, 9.4M).
+- A1 (coarse 64 px places + item places only): 0/2.
+- A2 (gear key + no records + one per place, 16 px places kept): 3/3 (6.4M, 8.5M, 8.9M) — better than bare's ~50%.
+Coarse places don't help (and may hurt: placeskeep < A2). Running on the unit: split 2, one-per-place alone v gear key +
+no records, 4 seeds each (~15 min per run there).
