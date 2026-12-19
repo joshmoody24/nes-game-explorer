@@ -152,6 +152,18 @@ def trim(archive, budget, keep_by):
             archive.prune(i)
 
 
+def retire_still_records(archive):
+    """--moving-records: prunes the live record saves of measures not clearly moving (Records.moving), so only the
+    moving ones (a boss's health going down) keep record saves, as --no-records keeps none. They are kept first and
+    pruned after the try, so their measures are counted as without the switch and can start moving."""
+    records = archive.records
+    moving = records.moving()
+    for m, kept in records.records_of_measure.items():
+        if m not in moving:
+            for i, _ in kept:
+                archive.prune(i)
+
+
 class Cap:
     """Holds a chunk's live saves to the policy's keep_saves: trims (trim) once they pass it, plus a slack so each sort
     of every live save is paid for by many new ones. Past saves trim keeps (the unscored, under keep_by value) raise the
@@ -356,6 +368,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
+    parser.add_argument("--moving-records", action="store_true", help="temporary: record saves only for clearly moving measures (retire_still_records); others are pruned after each try")
     parser.add_argument("--keep-by", choices=("productive", "value", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), the lowest learned value (valued), or the least healthy at their place (healthiest)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
@@ -676,6 +689,7 @@ class Policy:
     plain_tries: bool
     keep_saves: int
     keep_by: str
+    moving_records: bool
 
 
 def policy_of(args):
@@ -743,6 +757,8 @@ def explore_chunk(explorer, args, run_dir):
         journal.taken(0)  # like value trim: stamped at the chunk's start so a replay retires them again
         print(f"log thin: {thinned} saves retired, {int(archive.active.view().sum())} live, in {time.perf_counter() - started:.0f}s", flush=True)
     cap = Cap(archive, policy)
+    if policy.moving_records:
+        retire_still_records(archive)
     cap.hold()
     journal.taken(0)  # like value trim: stamped at the chunk's start so a replay prunes them again
     if probed:
@@ -854,6 +870,8 @@ def explore_chunk(explorer, args, run_dir):
                                     only="acquisition" if acquiring(archive, kept_indices)
                                     else "record" if new_places and all(map(is_record, new_places)) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
+                if policy.moving_records:
+                    retire_still_records(archive)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -891,6 +909,10 @@ def explore_chunk(explorer, args, run_dir):
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    live_records = [archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist() if is_record(archive.places[i])]
+    moving = archive.records.moving()
+    final["live record saves (moving measures, others)"] = [sum(measure(p) in moving for p in live_records),
+                                                            sum(measure(p) not in moving for p in live_records)]
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")

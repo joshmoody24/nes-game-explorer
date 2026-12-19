@@ -271,7 +271,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + (["--moving-records"] if script.seed % 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -303,6 +303,13 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
         return replaces
     monkeypatch.setattr("archive.healthier", healthier)
+    retire_still_records = go_explore.retire_still_records
+
+    def still_records_retired(archive):
+        live = int(archive.active.view().sum())
+        retire_still_records(archive)
+        counts.update({"still records retired": live - int(archive.active.view().sum())})
+    monkeypatch.setattr(go_explore, "retire_still_records", still_records_retired)
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -350,7 +357,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), and wrote
+    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), retired records of
+    measures not moving (--moving-records), and wrote
     checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
@@ -362,4 +370,4 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating")), total
+                                                 "lists with entries not gear", "healthier, not beating", "still records retired")), total

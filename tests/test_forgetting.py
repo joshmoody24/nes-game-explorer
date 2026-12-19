@@ -1,6 +1,6 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
 from archive import Archive
-from go_explore import healthiest, kept_within, productive, valued
+from go_explore import healthiest, kept_within, productive, retire_still_records, valued
 from records import records_to_keep
 from states import Store
 
@@ -94,3 +94,14 @@ def test_pruning_by_health_drops_the_least_healthy_at_a_crowded_place_first():
     assert kept_within(places, 4, set(), healthiest(places, healths)) == {0, 1, 2, 3}  # the record goes first
     assert kept_within(places, 3, set(), healthiest(places, healths)) == {1, 2, 3}  # then the crowded place's least healthy
     assert kept_within(places, 2, set(), healthiest(places, healths)) == {1, 2}  # a save alone at its place goes last
+
+
+def test_moving_records_retires_only_the_records_of_measures_not_moving():
+    archive = Archive(states=Store(None))
+    quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]
+    for place in [record(v) for v in [96, 90, 80, 70, 13]] + quiet + [("scroll", 0, 0, 3, 2)]:
+        archive.offer(place, b"state", ())
+    retire_still_records(archive)
+    alive = {p for p, active in zip(archive.places, archive.active) if active}
+    assert record(13) in alive and record(96) in alive and ("scroll", 0, 0, 3, 2) in alive
+    assert not alive & set(quiet)
