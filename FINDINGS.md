@@ -9054,3 +9054,11 @@ ridley-kill D 4/4 (0.5-2.0M) v R 0/4. kraid-full lowest Kraid HP D 39/31/27/43 v
 "no wall clearly worse"; the declared OR v OC full-run test is not run. Trade-off: travel walls want few saves, fights
 want records. Next (Josh to choose): records kept only for measures still moving (boss-damage-like), one per place
 elsewhere; or one per place with records kept. Note the bench used 84a1c4a, before the one-per-place aliasing fix.
+
+## Kraid from GA1's saves: no kill either way; more start saves did worse (Dec 19 01:46 MST; reports/strong-kraid/)
+
+Premise check: GA1's saves next to Kraid are not stronger than the bench's (best 299 energy, 5-17 missiles, bombs +
+morph only; its 3-tank saves are in Ridley's area). 2,225 start saves (Kraid's room + 3 cells east, energy >= 200,
+missiles >= 5), 4 seeds, 1e7 frames: D 0/4, Kraid lowest HP 62/69/75/76; R (one per place + no records) 0/4, 81/78/79/77.
+"Exploration alone beats Kraid with more power" untested (no stronger saves exist yet). Side result: D from 2,225
+starts (median 72) did far worse than from the bench's single save (median 35) — more saves, thinner tries, again.
