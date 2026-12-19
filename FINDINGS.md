@@ -9307,8 +9307,14 @@ The archive fingerprint (go_explore.fingerprint, logged at resumes and between c
 OR3 facts copy folded on the unit (main process RSS after the fold; replay file size if written then):
 before -> after: chunk 3 (0.53B frames, 1.07M saves made, 16K live) 1.10 -> 0.36 GB, 60 -> 5 MB;
 chunk 9 (1.37B, 3.1M, 47K live) 2.82 -> 0.65 GB, 179 -> 18 MB; chunk 14 (2.14B, 5.0M, 56K live) 4.54 -> 0.87 GB,
-287 -> 29 MB; ALL_LINE. Fold time about the same (105/324/528 s -> 129/362/606 s on a busy unit; OR5 4 -> 4 s).
-Workers: ~125 MB RSS each (~80 MB PSS), flat across chunks in a small power-on run (laptop, 2 workers); they are rebuilt
-each chunk and share the /dev/shm snapshot, so they don't grow with saves made. Learned value: its memory bytes are held
-per slot for saves its remembered tries name (MEMORY + PAST tries: bounded, ~0.1-0.2 GB), plus slot_of, 4 bytes per facts
-row (~38 MB at OR3's 9.4M rows): left as is.
+287 -> 29 MB; all of it (3.9B, 9.4M, 70K live) ~9 GB before (extrapolated at ~1 KB per save made: 7 GB at 7.2M; too big to fold under the 6G cap) -> 1.07 GB, OR3's own checkpoint 603 MB -> 16 MB. Fold time about the same (105/324/528 s -> 129/362/606 s on a busy unit; OR5 4 -> 4 s).
+Also forgotten at a chunk's end: looks no live save shows (1.02M looks, ~120 MB at chunk 14; renumbered, so novelty
+counts are unchanged). Left per save made: `active`, `states.alive` (1 byte each) and the value's slot_of (4 bytes).
+What's left at chunk 14 (0.30 GB reachable of 0.87 GB RSS): history.seen 48 MB, worker log 22 MB, the rest < 10 MB each.
+Workers: ~125 MB RSS (~80 MB PSS) each, flat over 11 chunks of a small power-on run (laptop, 2 workers, 30K saves made,
+main peak 0.33 GB); rebuilt each chunk, sharing the /dev/shm snapshot: they don't grow with saves made.
+Learned value: NOT measured in a fold (a replay loads the model only). Its slots hold every memory byte (~3.4 KB) of each
+save its remembered tries (MEMORY 50K + PAST 20K) name: OR3's last chunk held 359K slots x 3,449 bytes = ~1.2 GB (more
+with the doubling capacity), vs 80K live saves; in the small run "saves held" = saves made so far. Bounded by the tries
+remembered, not saves made, but the biggest part of the main process now. Not changed here (it changes what fits learn
+from); --value-narrow reads only hoarded bytes, so storing only the bytes a fit reads would cut it ~30x.
