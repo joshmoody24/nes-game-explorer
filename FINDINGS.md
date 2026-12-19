@@ -8905,3 +8905,6 @@ progress-graph milestone reached, compared at equal frame counts (0.5B, 1.0B), u
 gear-only run ahead of every current run at 1.0B (3 v 2: chance 1 in 10). Otherwise "suggestive"; follow up with
 forks from a gear-only archive. Mechanism checks: item sets and places per chunk (gear-only should be far fewer);
 bomb holders' corridor tries and energy after bombs. Hourly log: scripts/overnight_check.sh.
+- Added (laptop from 19:00 per Josh, 4 workers each, 6cf103f): GA2 (current, seed 45) and GC2 (--gear-items, seed 46).
+  Pools: current = GA1, GA2, CN1; gear-only = GB1, GC1, GC2. Clean separation at 1.0B by chance: 1 in 20.
+  Early mechanism check (chunk 2): GA1 79 item sets, 135K live saves; GB1 44 item sets, 79K live saves.
