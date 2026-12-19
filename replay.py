@@ -149,7 +149,8 @@ class Fold:
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
         cap = policy.get("keep_saves")  # None: pinned before the cap held during chunks
-        moving_records = policy.get("moving_records", False)
+        still_retired = policy.get("moving_records", False) or policy.get("fight_records", False)
+        fight = policy.get("fight_records", False)
         trimmed = None  # the (frames, chunk) whose prunes passed the check below
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
@@ -173,10 +174,10 @@ class Fold:
                     self.trying = self.trying or (fact["found_by"], fact["parent"])
             elif event == RETIREMENT:
                 if archive.active[key]:
-                    still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
+                    still = still_retired and is_record(archive.places[key]) and measure(archive.places[key]) not in archive.records.with_saves(fight)
                     if chunk == self.chunk_saving and trimmed != order[:2] and not still:
-                        # Once a chunk's saves begin, only the cap prunes (when live saves pass it) and --moving-records
-                        # (a record of a measure not moving: go_explore.retire_still_records).
+                        # Once a chunk's saves begin, only the cap prunes (when live saves pass it) and --moving-records or
+                        # --fight-records (a record of a measure without saves: go_explore.retire_still_records).
                         if cap is None or np.count_nonzero(archive.active.view()) <= cap:
                             raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it")
                         trimmed = order[:2]

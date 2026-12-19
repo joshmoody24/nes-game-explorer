@@ -17,6 +17,15 @@ def clearly_moving(count, records, measures):
     return count > MOVING * (records / max(measures, 1))
 
 
+def alone_on_top(counts, group):
+    """The keys of counts that alone hold the highest count in their group (group(key))."""
+    top = {}  # group -> (highest count, its key; None when tied)
+    for key, count in counts.items():
+        best = top.get(group(key))
+        top[group(key)] = (count, key) if best is None or count > best[0] else (count, None) if count == best[0] else best
+    return {key for _, key in top.values() if key is not None}
+
+
 def records_to_keep(records, value_of):
     """
     The one rule for which of a measure's records (oldest first) keep their state, as they come and when pruning: its
@@ -67,6 +76,18 @@ class Records(Watcher):
     def moving(self):
         """The measures clearly moving (is_moving)."""
         return {m for m in self.measure_ids if self.is_moving(m)}
+
+    def fight_like(self):
+        """The measures reaching more record values than any other measure in their room and than their byte in any other
+        room, and more than one (--fight-records). A boss's health moves most in its room and only there; a byte moving
+        in many rooms (an enemy slot's timer) tops no byte, and a room's lesser movers top no room."""
+        counts = {m: self.records_per_measure[n] for m, n in self.measure_ids.items()}
+        on_top = alone_on_top(counts, lambda m: m[0]) & alone_on_top(counts, lambda m: m[1])
+        return {m for m in on_top if counts[m] > 1}
+
+    def with_saves(self, fight):
+        """The measures whose records keep live saves: under --fight-records fight_like, under --moving-records moving."""
+        return self.fight_like() if fight else self.moving()
 
     def superseded(self, save):
         """The older records of save's measure that save leaves unneeded (the archive prunes them: found again, one

@@ -1,7 +1,7 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
 from archive import Archive
 from go_explore import healthiest, kept_within, productive, retire_still_records, valued
-from records import records_to_keep
+from records import Records, records_to_keep
 from states import Store
 
 KRAID = (2, 29, 8)
@@ -101,7 +101,33 @@ def test_moving_records_retires_only_the_records_of_measures_not_moving():
     quiet = [("record", (0, 1, k), 5, 0) for k in range(20)]
     for place in [record(v) for v in [96, 90, 80, 70, 13]] + quiet + [("scroll", 0, 0, 3, 2)]:
         archive.offer(place, b"state", ())
-    retire_still_records(archive)
+    retire_still_records(archive, fight=False)
     alive = {p for p, active in zip(archive.places, archive.active) if active}
     assert record(13) in alive and record(96) in alive and ("scroll", 0, 0, 3, 2) in alive
     assert not alive & set(quiet)
+
+
+def test_fight_like_measures_top_their_room_and_their_byte():
+    records = Records()
+    hp = [("record", KRAID, HP, v) for v in (96, 90, 80, 70)]
+    slot_elsewhere = [("record", ("room", 1), HP, v) for v in (5, 4)]
+    clock = [("record", room, 7, v) for room in (KRAID, ("room", 1), ("room", 2)) for v in (1, 2, 3, 4, 5)]
+    lone = [("record", ("room", 3), 9, 1)]
+    for place in hp + slot_elsewhere + clock + lone:
+        records.count(place)
+    assert records.fight_like() == set()  # Kraid's room: the clock ties his health; elsewhere the clock tops its room, not its byte
+    records.count(("record", KRAID, HP, 60))
+    assert records.fight_like() == set()  # tied with the clock in his room
+    records.count(("record", KRAID, HP, 50))
+    assert records.fight_like() == {FIGHT}  # one record value is no fight (lone)
+
+
+def test_fight_records_retires_records_of_measures_not_fight_like():
+    archive = Archive(states=Store(None))
+    clock = [("record", room, 7, v) for room in (("room", 1), ("room", 2)) for v in (1, 2, 3)]
+    for place in [record(v) for v in [96, 90, 80, 70, 13]] + clock + [("scroll", 0, 0, 3, 2)]:
+        archive.offer(place, b"state", ())
+    retire_still_records(archive, fight=True)
+    alive = {p for p, active in zip(archive.places, archive.active) if active}
+    assert record(13) in alive and record(96) in alive and ("scroll", 0, 0, 3, 2) in alive
+    assert not alive & set(clock)
