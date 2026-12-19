@@ -9293,3 +9293,11 @@ Weights (unit, 24437da + oneperrec, seeds 13-18), short walls: corridor from 100
 value-off 2/6, plain tries 6/6 (median 2.3M); Kraid median full 65, value-off 62 (one unverified kill), plain 72.
 Value: weak evidence it helps the corridor. Styles (--plain-tries changes several things): look like dead weight or a
 drag on travel. Power-on 0.3B runs pending.
+
+## Place size under the new default: 8 px best on the corridor (Dec 19 16:22 MST; reports/place-size/, branch place-size 504c3ab)
+
+--place-grain now takes fractions (0.5 = 8 px). One per place + no records, seeds 7-12. Corridor crossed (12M): 8 px
+6/6 (median 4.1M), 16 px 4/6 (8.9M), 32 px 3/6 (10.5M); live saves 23.8K / 11.4K / 3.1K; peak memory 1.42 / 0.62 /
+0.41 GB. Kraid lowest HP medians 64.5 / 68 / 65.5 (noise larger than gaps; no grain worse). Smaller places help travel at
+every step (fits the old 64 px loss); cost ~2x saves and memory at 8 px. Weak evidence (6/6 v 4/6); power-on runs would
+decide; deferred behind the value-rank Kraid bench.
