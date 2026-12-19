@@ -9219,3 +9219,15 @@ at equal frames (replication of pair 3). Laptop OR2 (one-per-place alone) 85 v O
 3. Fight-records: benched on fresh seeds (7-12) with D at 8+ seeds; the bench harm hasn't been seen in a real run yet.
 4. Report reworded: "about 4x" is one run each; the corridor segment (OR3 111M v 676M-1,840M) is the fair number; OR3
    has sat in Kraid's Lair since 546M without a kill. Merging cap-sweep to main (switches off) now.
+
+## Why OR3 misses the remaining upgrades (Dec 19 13:09 MST; reports/or3-missing/, 31 screenshots)
+
+At 2,986M: Varia — no save ever entered its cell; 156 live saves at the shaft top below it with bombs + High Jump, 0.19%
+of tries (hidden bomb wall, no signal). Lower Norfair tank / missiles / Wave Beam — rooms never entered or 4-6 cells
+away, 0% of tries (hidden walls). Kraid — 144 live saves in his room, 125 with 0 missiles, 127 under 10 energy; lowest
+Kraid HP 92/96; tries normal (0.21%, 0.82% with neighbours): the kept saves are crippled. Ice Beam — first taken at
+1,223M, its save retired after 7 tries: one-per-place compares item COUNT then supplies, so Ice lost to a High Jump save
+with more health (same count); Ice came back at 2,660M. Screw Attack — 126 live Ice saves one cell away got 116 tries
+(the one real thin-attention case). Fix in progress: retire only when the new save holds every item the old one holds
+(item superset); incomparable item sets don't compete. Open: missiles v energy in the supply comparison (Kraid);
+hidden walls (no signal before a breakthrough).
