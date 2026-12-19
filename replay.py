@@ -85,7 +85,7 @@ def checkpoint(connection, run, archive):
 
 # What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and live statistics a
 # resume starts afresh (tests/test_replayed_equals_live.py's SHOWN_OTHERWISE).
-NOT_FOLDED = ("tally", "learned_value", "value_not_loaded", "in_play", "anchors", "anchor_log", "find_rates", "misses",
+NOT_FOLDED = ("tally", "learned_value", "value_not_loaded", "in_play", "anchors", "anchor_log", "find_rates", "residuals",
               "supply_verdicts", "gear_verdicts", "retired_rows")
 
 

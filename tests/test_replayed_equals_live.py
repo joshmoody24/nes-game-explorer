@@ -52,7 +52,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run", "find_rates", "misses", "supply_verdicts", "gear_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run", "find_rates", "residuals", "supply_verdicts", "gear_verdicts"}
 
 
 def described(archive):
@@ -278,6 +278,8 @@ def begun(script, database, monkeypatch):
     settings = go_explore.parse_arguments(order(0))[1]
     if "--value-keep" in order(0):  # the made-up run never fits a value: one made up from the row, so saves retire mid-chunk
         monkeypatch.setattr(value.Value, "predicted", lambda self, rows, context=None: np.asarray(rows, float) * 7 % 10)
+        tried = value.Value.tried  # and a fit "lands" every few tries, so every crowded place is judged again mid-chunk
+        monkeypatch.setattr(value.Value, "tried", lambda self, *args, **kwargs: (tried(self, *args, **kwargs), setattr(self, "fits", self.fits + (self.tries_seen % 7 == 0)))[0])
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
     archive.hoard_list = settings.hoard_list
@@ -310,8 +312,10 @@ def covered(seed, coverage_folder, monkeypatch):
     monkeypatch.setattr("archive.healthier", healthier)
     retire_outvalued = value_keep.retire_outvalued
     monkeypatch.setattr(value_keep, "retire_outvalued", lambda *args: (lambda pruned: (counts.update({"value-keep retirements": len(pruned)}), pruned)[1])(retire_outvalued(*args)))
-    bar = value_keep.Misses.bar
-    monkeypatch.setattr(value_keep.Misses, "bar", lambda self, kind: (lambda b: (counts.update(["value-keep bars measured"] * int(b < np.inf)), b)[1])(bar(self, kind)))
+    crowded_places = value_keep.crowded_places
+    monkeypatch.setattr(value_keep, "crowded_places", lambda archive: (counts.update(["value-keep judged every place"]), crowded_places(archive))[1])
+    bar = value_keep.Residuals.bar
+    monkeypatch.setattr(value_keep.Residuals, "bar", lambda self, kind: (lambda b: (counts.update(["value-keep bars measured"] * int(b < np.inf)), b)[1])(bar(self, kind)))
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -360,7 +364,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
     gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), retired saves
-    mid-chunk by the value against a measured bar (--value-keep), and wrote checkpoints from the live archive."""
+    mid-chunk by the value against a measured bar (--value-keep), at kept saves' places and at every place after a fit, and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -371,4 +375,5 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "value-keep retirements", "value-keep bars measured")), total
+                                                 "lists with entries not gear", "healthier, not beating", "value-keep retirements", "value-keep bars measured",
+                                                 "value-keep judged every place")), total

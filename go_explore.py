@@ -313,7 +313,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
-    parser.add_argument("--value-keep", action="store_true", help="temporary: a save a try kept retires the saves at its place the learned value rates below it by more than the value's recent misses on saves like these (value_keep.py); none where it has no track record")
+    parser.add_argument("--value-keep", action="store_true", help="temporary: at a place a try kept a save at (and at every place when a fit lands), the save the learned value rates highest retires those it rates below it by more than two standard errors of the value's residuals on saves like these (value_keep.py); none where it has no track record")
     parser.add_argument("--value-keep-records-input", action="store_true", help="temporary: the learned value also reads how far a record is along its measure's range so far, toward where it last moved (records.Records.progress)")
     parser.add_argument("--value-keep-healthiest", action="store_true", help="temporary, with --value-keep: a save no other at its place is healthier than (keep.healthier) is never retired by it")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
@@ -714,6 +714,7 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     gaps = []
     tries_finished = 0
+    judged_at_fit = learned_value.fits  # --value-keep judges every place again when a newer fit lands
     recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
@@ -814,10 +815,12 @@ def explore_chunk(explorer, args, run_dir):
                                         rarity=policy.rarity_scorecard, acquisitions=policy.acquisition_finds)
                 kept_rows, kept_context = [archive.rows[i] for i in kept_indices], choice_context(archive, kept_indices)
                 if policy.value_keep:
-                    missed = value_keep.miss(learned_value, archive.rows[segment.start], chosen_context, finds, kept_rows, kept_context)
-                    if missed is not None:
-                        archive.misses.add(value_keep.kind(archive, segment.start), missed)
-                    value_keep.retire_outvalued(archive, learned_value, archive.misses, kept_indices, policy.value_keep_healthiest)
+                    residual = value_keep.residual(learned_value, archive.rows[segment.start], chosen_context, finds, kept_rows, kept_context)
+                    if residual is not None:
+                        archive.residuals.add(value_keep.kind(archive, segment.start), residual)
+                    judged = value_keep.crowded_places(archive) if learned_value.fits != judged_at_fit else [archive.places[i] for i in kept_indices]
+                    judged_at_fit = learned_value.fits
+                    value_keep.retire_outvalued(archive, learned_value, archive.residuals, judged, policy.value_keep_healthiest)
                 learned_value.tried(archive.rows[segment.start], finds, kept_rows, chosen_context, kept_context,
                                     only="acquisition" if acquiring(archive, kept_indices)
                                     else "record" if new_places and all(map(is_record, new_places)) else None)
