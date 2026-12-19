@@ -2,6 +2,7 @@
 import numpy as np
 
 import hoard
+import keep
 from archive import Archive
 from go_explore import value_trim
 from states import Store
@@ -54,7 +55,7 @@ class Worth:
 
 
 def test_value_trim_keeps_the_few_most_valued_of_each_holdings_group_at_a_place():
-    archive = Archive(states=Store(None))
+    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept
     archive.hoard_list = "263,4217"
     spot, elsewhere = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
     # Armed saves (4217 > 0) at spot hold different energy and junk-free supplies that none beats outright: kept by
@@ -69,7 +70,7 @@ def test_value_trim_keeps_the_few_most_valued_of_each_holdings_group_at_a_place(
 
 
 def test_value_trim_leaves_saves_the_value_has_not_scored():
-    archive = Archive(states=Store(None))
+    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept
     archive.hoard_list = "263,4217"
     spot = ("scroll", 1, 1, 10, 10)
     for held in ((10, 5), (40, 3), (30, 4)):

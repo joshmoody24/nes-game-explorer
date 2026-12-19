@@ -1,6 +1,7 @@
 """--find-weights: finds weighed by their kind's surprise in the run (FindRates); unweighted finds are as before."""
 import numpy as np
 
+import keep
 from archive import Archive
 from finds import FindRates, credited
 from states import Store
@@ -8,8 +9,8 @@ from states import Store
 SCREEN_A1, SCREEN_A2, SCREEN_B = ("scroll", 1, 1, 17, 17), ("scroll", 1, 1, 18, 17), ("scroll", 2, 1, 33, 17)
 
 
-def archive():
-    a = Archive(states=Store(None))
+def archive(keep_rule=keep.RULE):
+    a = Archive(states=Store(None), keep_rule=keep_rule)
     a.hoard_list = "4217"
     return a
 
@@ -59,7 +60,7 @@ def test_a_coarser_grain_puts_nearby_spots_in_one_place():
 
 def test_two_saves_kept_at_one_new_place_are_one_new_room():
     from finds import new_rooms
-    a = archive()
+    a = archive(keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept
     a.hoard_list = "263,4217"
     a.offer(SCREEN_A1, b"", (1, 0))
     a.offer(SCREEN_A1, b"", (0, 1))  # neither beats the other: both kept
