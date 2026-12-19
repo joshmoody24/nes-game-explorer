@@ -168,7 +168,10 @@ class Archive:
     def prune(self, i):
         """Retires save i though nothing beats it: to keep the archive within a budget (go_explore.trim), or a record
         superseded (Records.superseded). Its visit stays known (History.remember): finding its place again isn't news
-        unless better."""
+        unless better. A save already retired (a superseded record another save had beaten) is left alone: its supplies
+        follow the hoard list of when it retired, and remembered they reached workers' snapshots (--gear-items, GC1)."""
+        if not self.active[i]:
+            return
         self.retire(i)
         self.history.remember(self.places[i], self.visit(i))
 

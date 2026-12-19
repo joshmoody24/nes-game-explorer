@@ -218,6 +218,8 @@ class Tries:
         return ThreadPoolExecutor(1)
 
     def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+        # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
+        assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))
 
     def finished(self):

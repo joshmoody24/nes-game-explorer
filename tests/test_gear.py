@@ -49,6 +49,18 @@ def test_relisting_an_entry_not_gear_regroups_the_live_saves():
     assert a.holdings == [(1, 0), (1, 2)]
 
 
+def test_pruning_a_save_already_retired_remembers_nothing():
+    """GC1 (Dec 18): a superseded record another save had beaten was pruned, and its supplies, under an older hoard
+    list, reached a worker snapshot."""
+    a = Archive(states=Store(None))
+    a.hoard_list = BOMBS
+    a.offer(PLACE, b"", (0,))
+    a.offer(PLACE, b"", (1,))
+    assert not a.active[0]
+    a.prune(0)
+    assert a.history.visits() == []
+
+
 def test_an_entry_is_gear_when_clearing_it_changes_how_tries_end_from_enough_saves(monkeypatch):
     same, other = Outcome(frozenset({PLACE}), False), Outcome(frozenset(), False)
     def outcomes(changed_sites):
