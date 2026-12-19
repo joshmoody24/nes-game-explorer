@@ -63,11 +63,18 @@ class Column:
             raise Forgotten(f"entries {indices[~found][:5].tolist()} were forgotten (their saves retired in an earlier chunk)")
         return slots
 
+    def _slot(self, index):
+        """_slots of one index, without arrays: offer reads several entries of old live saves per visit."""
+        slot = int(self._kept.searchsorted(index))
+        if slot == len(self._kept) or self._kept.item(slot) != index:
+            raise Forgotten(f"entry {index} was forgotten (its save retired in an earlier chunk)")
+        return slot
+
     def keep_only(self, indices):
         """Forgets every entry but those at indices (ascending): from here only they, and entries appended later, are read."""
         indices = np.asarray(indices, np.int64)
         self._kept_values = self.at(indices)
-        self._kept = indices.copy()
+        self._kept = indices
         self._start = len(self)
         self._data = np.zeros(16, self._data.dtype)
         self._size = 0
@@ -96,7 +103,7 @@ class Column:
             if 0 <= index - self._start < self._size:
                 return self._data.item(index - self._start)
             if 0 <= index < self._start:
-                return self._kept_values.item(int(self._slots(np.array([index]))[0]))
+                return self._kept_values.item(self._slot(index))
         value = self.view()[index]
         return value.item() if np.ndim(value) == 0 else value
 
@@ -106,7 +113,7 @@ class Column:
         if type(index) is int and index < 0:
             index += len(self)
         if type(index) is int and 0 <= index < self._start:
-            self._kept_values[int(self._slots(np.array([index]))[0])] = value
+            self._kept_values[self._slot(index)] = value
         elif type(index) is int and self._start and index >= self._start:
             self._data[:self._size][index - self._start] = value
         else:

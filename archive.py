@@ -217,9 +217,9 @@ class Archive:
         new = hoard.entries(hoard_list)
         live = np.flatnonzero(self.active.view()).tolist()
         added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
-        for i, values in zip(live, added.tolist()):
+        for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
             values = iter(values)
-            self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
+            self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
