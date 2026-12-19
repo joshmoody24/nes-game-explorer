@@ -9277,3 +9277,19 @@ tree (Routes.subtree); keep the row counter; facts unchanged; guard that fails o
 ~7G -> ~0.2G; replay file 405MB -> a few MB. Disk: facts 3.6G, saves table 2.0G; compressed per-chunk columns would
 take chunks 0-18's saves rows 2.3G -> 0.28G (half is retired saves' styles nobody reads); labels (0.27G, viewer only)
 and two indexes (0.27G) could go.
+
+## New default on main; fight-records and weights results (Dec 19 14:29 MST)
+
+DEFAULT (main f5e9302+): one save per line of item sets at a place (a save retires only saves whose items it holds all
+of, or that hold all of its own, and only if healthier; incomparable item sets both stay) and no record saves; switches
+and record spotting deleted; old runs replay by their pinned rule, resuming them on new code is refused. refA -> 652
+171e2dd6c47a11bf. Full suite 266 passed, 1 failed: test_capped stop-signal [HUP] — flaky under load (5/5 alone, also
+failed on main before this change); to fix.
+--fight-records (branch fight-records 84cf9a9; records only for a measure with more record values than every other byte
+in its room and its own byte elsewhere, and > 1): corridor 5/6 from 100 holders (oneperrec 6/6), 3/6 standard
+(oneperrec 4/6) — fails the declared bar by one run each, different commits/seeds; Kraid median 47.5 v same-commit D 54
+(D killed Kraid twice, F never). Within noise either way. Not adopted.
+Weights (unit, 24437da + oneperrec, seeds 13-18), short walls: corridor from 100 holders full 4/6 (median 4.6M),
+value-off 2/6, plain tries 6/6 (median 2.3M); Kraid median full 65, value-off 62 (one unverified kill), plain 72.
+Value: weak evidence it helps the corridor. Styles (--plain-tries changes several things): look like dead weight or a
+drag on travel. Power-on 0.3B runs pending.
