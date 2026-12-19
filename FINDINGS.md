@@ -9264,3 +9264,16 @@ before the drop in 38 tries. But no try reached Varia (2,15) or any cell OR3 nev
 random play never breaks. Hidden walls need tries steered to unusual actions at stuck frontiers; this signal would be
 the payoff, not the cause. Also: cap-sweep merged to main (17614cb/81c0336; 2 capped-self-test failures that passed on
 rerun outside capped — to recheck); the default change (one-per-place + no-records + item-superset) is in its suite.
+
+## Where OR3's memory goes (Dec 19 13:50 MST; /home/josh/metroid-work/or3-mem)
+
+Main process grows ~1 KB per save MADE, not per live save: replays to chunk 4/9/14 = 1.44M/3.11M/4.97M saves made
+(29K/47K/56K live) -> 1.54/3.16/4.94 GB; ~7.2 GB at 7.23M. Per-save columns kept forever for retired saves: styles
+(button odds) 0.9G, positions 0.8G, route tree 0.8G, state keys 0.7G, 11 number columns 0.9G, parents+paths 0.5G,
+took_over 0.4G, other 0.4G; live-only parts < 0.05G; history.seen 0.06G. Writing the replay file adds ~2G briefly.
+Workers and the value's data not measured (the rest of the 16G kill). Proposed fix: a retired save's data is only read
+during its own chunk, so drop it at each chunk end (and at chunk changes in replay); clear took_over; shrink the route
+tree (Routes.subtree); keep the row counter; facts unchanged; guard that fails on a read of a dropped row. Expected
+~7G -> ~0.2G; replay file 405MB -> a few MB. Disk: facts 3.6G, saves table 2.0G; compressed per-chunk columns would
+take chunks 0-18's saves rows 2.3G -> 0.28G (half is retired saves' styles nobody reads); labels (0.27G, viewer only)
+and two indexes (0.27G) could go.
