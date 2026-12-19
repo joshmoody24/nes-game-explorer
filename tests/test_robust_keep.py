@@ -1,11 +1,14 @@
 """--refill-prior and --value-few (FINDINGS Dec 15): junk on the hoard list mustn't keep worse saves alive."""
 import numpy as np
+import pytest
 
 import hoard
 import keep
+import value
 from archive import Archive
-from go_explore import value_trim
+from go_explore import value_rank, value_trim
 from states import Store
+from value import Value
 
 
 def test_the_refill_prior_keeps_a_spendable_topped_up_where_held_and_drops_one_that_never_is():
@@ -103,3 +106,58 @@ def test_the_refill_prior_refuses_a_tally_from_before_refill_counting():
     import pytest
     with pytest.raises(SystemExit):
         hoard.refilled(tally)
+
+
+class Memory:
+    """A stand-in emulator: a state is its memory."""
+
+    @staticmethod
+    def memory(state):
+        return np.frombuffer(state, np.uint8)
+
+
+def rich_in(worth_more, worth_less, fitted, monkeypatch):
+    """A value that has seen saves like worth_more find something on every try and saves like worth_less never; or,
+    unless fitted, one before its first fit."""
+    monkeypatch.setattr(value, "FIT_EVERY", 400)
+    monkeypatch.setattr(value, "PARAMS", value.PARAMS | {"nthread": 1})
+    v = Value(log=lambda _: None)
+    v.remember(100, worth_less)
+    v.remember(101, worth_more)
+    for k in range(400 if fitted else 399):
+        v.tried(100 + k % 2, k % 2, [])
+    if v.fitting:
+        v.fitting.join()
+    return v
+
+
+@pytest.mark.parametrize("fitted", [True, False])
+@pytest.mark.parametrize("first", [0, 1])
+def test_value_rank_keeps_the_save_the_model_values_higher_and_both_before_a_fit(first, fitted, monkeypatch):
+    """--value-rank: of two saves at a place none beats, keep.health keeps the one with more spendables all told
+    (energy 40 + missiles 3); the learned value, here rating missiles, keeps the other whichever came first. Before the
+    first fit both stay."""
+    archive = Archive(states=Store(None))
+    archive.hoard_list = "263,4217"
+    spot = ("scroll", 1, 1, 10, 10)
+    memories = {}
+    for held in ((40, 3), (20, 5)):
+        memories[held] = np.zeros(4300, np.uint8)
+        memories[held][[263, 4217]] = held
+    v = rich_in(memories[20, 5], memories[40, 3], fitted, monkeypatch)
+    order = [(40, 3), (20, 5)][::1 - 2 * first]
+    outcomes = [archive.offer(spot, memories[held].tobytes(), held, rank=value_rank(archive, v, Memory, memories[held].tobytes()))
+                for held in order]
+    live = [archive.holdings[i] for i in archive.index[spot]]
+    if fitted:
+        assert live == [(20, 5)]
+        last_won = order[-1] == (20, 5)
+        assert outcomes[-1] if last_won else outcomes[-1] is None
+        assert archive.contests[-1] == (1 if last_won else None)
+    else:
+        assert live == order and archive.contests == [None, 0]
+    health = Archive(states=Store(None))
+    health.hoard_list = archive.hoard_list
+    for held in order:
+        health.offer(spot, b"", held)
+    assert [health.holdings[i] for i in health.index[spot]] == [(40, 3)]  # the control: keep.health's choice

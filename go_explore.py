@@ -199,6 +199,18 @@ def value_inputs(archive, policy):
                   frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
 
 
+def value_rank(archive, value, emulator, state):
+    """--value-rank's decision for a save offered with this state (Archive.offer's rank): whether the learned value rates
+    it above each contested rival, judged in that rival's context; None before a fit."""
+    def rank(contested):
+        rows = [archive.rows[i] for i in contested]
+        for i, row in zip(contested, rows):
+            if not value.knows(row):  # resumed before the first fit: live saves are remembered only once a model exists
+                value.remember(row, emulator.memory(archive.state(i)))
+        return value.outranks(emulator.memory(state), rows, choice_context(archive, contested))
+    return rank
+
+
 def learned_value_of(archive, policy):
     """The value a chunk under policy chooses by: the archive's own, a new one when it has none (replay says why in
     value_not_loaded), or under --value-off one that never learns in place of whatever the archive brought."""
@@ -370,6 +382,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--moving-records", action="store_true", help="temporary: record saves only for clearly moving measures (retire_still_records); others are pruned after each try")
+    parser.add_argument("--value-rank", action="store_true", help="temporary: rival saves at a place (keep.rivals) none beats compete by the learned value, not keep.health; before the first fit all are kept (value_rank)")
     parser.add_argument("--keep-by", choices=("productive", "value", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), the lowest learned value (valued), or the least healthy at their place (healthiest)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
@@ -392,6 +405,8 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.value_rank and args.value_off:
+        parser.error("--value-rank needs the learned value: with --value-off it never fits and every contest keeps both saves")
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
 
@@ -690,6 +705,7 @@ class Policy:
     keep_saves: int
     keep_by: str
     moving_records: bool
+    value_rank: bool
     keep_rule: str = keep.RULE  # not an option: older runs pinned older rules (keep.rule_of)
 
 
@@ -850,7 +866,8 @@ def explore_chunk(explorer, args, run_dir):
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
-                                                  position=position, respawned=respawned, copy_kind=alike))
+                                                  position=position, respawned=respawned, copy_kind=alike,
+                                                  rank=value_rank(archive, learned_value, emulator, state) if policy.value_rank else None))
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))

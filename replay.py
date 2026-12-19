@@ -273,11 +273,18 @@ def _offered(archive, fact, place, listed, run):
     outcome = archive.offer(place, None, hoard.stored_holdings(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
                             path=path, position=None if fact["x"] is None else (fact["x"], fact["y"]), style=fact["style"],
                             stored=(run, row), look=fact["look"], row=row, respawned=bool(fact["respawned"]), copy_kind=fact["kind"] or 0,
-                            inherits=bool(fact["inherits"]))
+                            inherits=bool(fact["inherits"]), rank=_decided(fact["contest"]))
     replaces = -1 if fact["replaces"] is None else fact["replaces"]
+    if outcome and archive.contests[row] != fact["contest"]:
+        raise Diverged(f"row {row} at {place}: the run's --value-rank contest was {fact['contest']}, the replay's {archive.contests[row]}")
     if not outcome or archive.replaces[row] != replaces:
         raise Diverged(f"row {row} at {place}: the run kept it replacing {replaces}, the replay {'replacing ' + str(archive.replaces[row]) if outcome else 'turned it away'}")
     return outcome
+
+
+def _decided(contest):
+    """offer's rank for a save whose --value-rank contest went as the facts say (None: no contest, ranked by health)."""
+    return None if contest is None else lambda _: True if contest else None
 
 
 def prior(model):

@@ -246,6 +246,19 @@ class Value:
         with self.lock:
             return self._predicted(rows, context)[0]
 
+    def outranks(self, memory, rows, contexts):
+        """Whether a save with this memory is worth more than each of the remembered saves rows, each pair judged in
+        that save's context (choice.context), so only their memory differs (--value-rank); None before a fit."""
+        with self.lock:
+            if self.model is None:
+                return None
+            width = self.model.width
+            theirs = self.data[self.slot_of[np.asarray(rows, np.int64)], :width]
+            data = np.vstack([theirs, np.tile(memory[self.columns[:width]], (len(rows), 1))])
+            contexts = np.asarray(contexts, np.float32)
+            values = predict(self.model, self.columns, data, np.arange(len(data)), np.vstack([contexts, contexts]))
+        return bool((values[len(rows):] > values[:len(rows)]).all())
+
     def _predicted(self, rows, context=None):
         """predicted(), the model's mean value and the rows' slots (-1: not remembered), under the lock."""
         mean = self.model.mean

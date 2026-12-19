@@ -405,8 +405,8 @@ def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_on
     go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("option", ["place_tries", "item_places", "plain_tries"])
-def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
+@pytest.mark.parametrize("option", ["place_tries", "item_places", "plain_tries", "value_rank"])
+def test_a_run_keeps_its_boolean_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     args = go_explore.parse_arguments(["test"])[0]

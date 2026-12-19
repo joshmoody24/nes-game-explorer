@@ -28,6 +28,7 @@ import replay
 import replay_cache
 import supplies
 import states
+import value
 from archive import Archive
 from choice import place_numbers, spot
 from column import Column
@@ -43,6 +44,20 @@ NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
 BARE_WARD = [[], ["--place-tries", "--item-places", "--plain-tries"]]
+VALUE_RANK = [["--value-rank"], [], ["--value-rank"]]
+FIT_EVERY = 40  # tries: a few fits a seed, so --value-rank's contests are decided before and after the first
+
+
+class Inline:
+    """value.Value's fitting thread, run at once: a seed plays out the same every time."""
+
+    def __init__(self, target, args, daemon):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
+
+
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -267,11 +282,14 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(): ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
+    monkeypatch.setattr(value, "FIT_EVERY", FIT_EVERY)
+    monkeypatch.setattr(value, "PARAMS", value.PARAMS | {"nthread": 1})
+    monkeypatch.setattr(value.threading, "Thread", Inline)
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + (["--moving-records"] if script.seed % 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + (["--moving-records"] if script.seed % 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)] + VALUE_RANK[script.seed % len(VALUE_RANK)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -310,6 +328,17 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["items neither way"] if len(competing) < len(visits) else [])
         return competing
     monkeypatch.setattr(keep, "rivals", some_not_rivals)
+    value_rank = go_explore.value_rank
+
+    def counted_rank(*args):
+        rank = value_rank(*args)
+
+        def counted(contested):
+            won = rank(contested)
+            counts.update([{True: "won by value", False: "turned away by value", None: "kept beside before a fit"}[won]])
+            return won
+        return counted
+    monkeypatch.setattr(go_explore, "value_rank", counted_rank)
     retire_still_records = go_explore.retire_still_records
 
     def still_records_retired(archive):
@@ -378,7 +407,8 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "still records retired")), total
+                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "still records retired",
+                                                 "won by value", "turned away by value", "kept beside before a fit")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark

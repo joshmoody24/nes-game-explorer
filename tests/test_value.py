@@ -175,3 +175,20 @@ def test_a_saved_value_scores_saves_as_it_did_and_refits_on_the_usual_schedule(m
 
 def test_no_model_nothing_to_save():
     assert Value(discount=0.9).to_bytes() is None
+
+
+def test_a_save_outranks_its_rival_only_if_the_model_values_it_higher(monkeypatch):
+    """--value-rank: of two saves at a place, the one the model values higher wins; before a fit, neither does."""
+    fast(monkeypatch, 400)
+    v = Value(discount=0.9, log=lambda _: None)
+    rich, poor = np.array([9, 7, 7, 7], np.uint8), np.array([0, 7, 7, 7], np.uint8)
+    v.remember(0, poor)
+    v.remember(1, rich)
+    context = np.zeros((1, value.CONTEXT), np.float32)
+    assert v.outranks(rich, [0], context) is None
+    for k in range(400):
+        v.tried(k % 2, k % 2, [])  # the rich save finds something on every try, the poor one never
+    finish(v)
+    assert v.outranks(rich, [0], context) is True
+    assert v.outranks(poor, [1], context) is False
+    assert v.outranks(rich, [1], context) is False  # a tie keeps the save already there

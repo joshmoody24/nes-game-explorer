@@ -40,6 +40,7 @@ class Archive:
     holdings: list = field(default_factory=list)  # see GAME.holdings
     copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
+    contests: list = field(default_factory=list)  # per save, its contest under --value-rank (offer's rank): 1 won, 0 kept beside its rivals (no fit yet), None none
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
@@ -88,23 +89,35 @@ class Archive:
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, copy_kind=0, inherits=None):
+              respawned=False, copy_kind=0, inherits=None, rank=None):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
+        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind.
+        rank (--value-rank): decides a contest with the rivals it doesn't beat in place of keep.health: True, it wins and
+        retires them; False, it is turned away; None (no fit yet), all are kept. A replay passes what the run decided."""
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
+        contest = None
         if self.keep_rule == keep.UNBEATEN:
             beaten = [i for i in here if beats(visit, self.visit(i))]
         else:
             beaten = [here[k] for k in keep.rivals(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)]
-            if not all(healthier(visit, self.visit(i), self.hoard_list) for i in beaten):
-                return None
+            contested = [i for i in beaten if not beats(visit, self.visit(i))]
+            if rank is None:
+                if not all(healthier(visit, self.visit(i), self.hoard_list) for i in contested):
+                    return None
+            elif contested:
+                won = rank(contested)
+                if won is False:
+                    return None
+                contest = int(bool(won))
+                if won is None:
+                    beaten = [i for i in beaten if i not in contested]
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         acquires = self.history.holds_most(items)
@@ -112,6 +125,7 @@ class Archive:
         for i in beaten:
             self.retire(i)
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items)
+        self.contests.append(contest)
         for watcher in self.watchers():
             watcher.kept(saved)
         for i in self.records.superseded(saved):

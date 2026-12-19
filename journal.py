@@ -77,7 +77,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             route_from, tail, hoard.holdings_blob(a.holdings[i], a.hoard_list), self.hoarding_id,
-            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i])))
+            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i]), a.contests[i]))
         if self.fork:
             return
         if memory is None:
