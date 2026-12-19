@@ -13,7 +13,6 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     chunk_minutes    length of a chunk
     code_rollback    true: let "code" name a commit older than the one the run last ran (refused otherwise)
     seed             runs that differ only in this explore differently (default 0)
-    count_records    new records (e.g. a boss's lowest health) count as discoveries, not just new rooms
     purpose          why the run: one plain sentence for its facts runs row (default: from the settings)
     game             the game module whose profile the run uses (game.py; default "metroid")
 Each boundary logs the scope's peak anonymous memory over the last chunk and the disk use; a peak above
@@ -138,26 +137,22 @@ def saves_rows(run_id):
 
 
 class Discoveries:
-    """What each chunk found new to the run: rooms, and with count_records each record too. It keeps what the run found
-    and reads only the rows added since its last look: every place of the run, read again at each chunk, took a minute
-    and a half at gen17's 19M rows. A changed count_records counts every place anew: then, as at its first look, it
-    reads the whole run."""
+    """What each chunk found new to the run: rooms. It keeps what the run found and reads only the rows added since its
+    last look: every place of the run, read again at each chunk, took a minute and a half at gen17's 19M rows."""
 
     def __init__(self, run_id):
-        self.run_id, self.count_records, self.known, self.rows = run_id, None, set(), 0
+        self.run_id, self.known, self.rows = run_id, set(), 0
 
-    def new_in(self, chunk, count_records):
+    def new_in(self, chunk):
         """The discoveries of chunk (just written: the run's last rows) that no other chunk made."""
         import places
         connection = connect()
-        if self.count_records != count_records:
-            self.count_records, self.known, self.rows = count_records, set(), 0
         rows = saves_rows(self.run_id)
         found = {True: set(), False: set()}
         for in_chunk, text in connection.execute("SELECT DISTINCT chunk = ?, place FROM saves WHERE run = ? AND row >= ? AND row < ?",
                                                  (chunk, self.run_id, self.rows, rows)):
             place = places.read(text)
-            found[bool(in_chunk)].add(tuple(place[:4]) if count_records and places.is_record(place) else places.room_of(place))
+            found[bool(in_chunk)].add(places.room_of(place))
         new = found[True] - found[False] - self.known
         self.known, self.rows = self.known | found[True] | found[False], rows
         return new
@@ -400,8 +395,7 @@ def run(name):
         metrics = explore(code, settings, folder, chunk, run_id)
         if confirmed_wins(run_id, rows_before):
             return finish(code, name, settings, run_id)
-        count_records = settings.get("count_records", False)
-        found = len(discoveries.new_in(chunk, count_records))
+        found = len(discoveries.new_in(chunk))
         print(f"[{sha}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')}", flush=True)

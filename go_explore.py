@@ -45,6 +45,7 @@ from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Setti
 import game
 import grading
 from archive import Archive
+import keep
 from keep import health, holds_all
 from records import records_to_keep
 from nes import sprite_look, world_position
@@ -119,15 +120,20 @@ def valued(worth):
     return [(w, i) if np.isfinite(w) else None for i, w in enumerate(worth)]
 
 
-def healthiest(places, healths):
-    """Ranks for --keep-by health: other records go first, then map saves, each the least healthy among its place's
-    saves (keep.health; one alone at its place is the healthiest there) first, then the oldest. One save per place, the
-    healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
+def healthiest(places, visits, hoard_list):
+    """Ranks for --keep-by health: other records go first, then map saves, each the least healthy among the saves at its
+    place it competes with (keep.rivals, keep.health; one alone is the healthiest there) first, then the oldest. One save
+    per place, the healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
     at = {}
-    for i in sorted(range(len(places)), key=lambda i: (healths[i], i), reverse=True):
-        at.setdefault(places[i], []).append(i)
-    place_rank = {i: k for here in at.values() for k, i in enumerate(here)}
-    return [(not is_record(p), -place_rank[i], i) for i, p in enumerate(places)]
+    for i, p in enumerate(places):
+        at.setdefault(p, []).append(i)
+    healths = [health(v, hoard_list) for v in visits]
+    outranked = [0] * len(places)
+    for here in (here for here in at.values() if len(here) > 1):
+        for i in here:
+            rivals = keep.rivals(keep.RULE, visits[i], [visits[j] for j in here], hoard_list)
+            outranked[i] = sum((healths[here[k]], here[k]) > (healths[i], i) for k in rivals)
+    return [(not is_record(p), -outranked[i], i) for i, p in enumerate(places)]
 
 
 def trim(archive, budget, keep_by):
@@ -138,7 +144,7 @@ def trim(archive, budget, keep_by):
     if keep_by == "value":
         rank = valued(archive.learned_value.predicted(np.asarray(archive.rows.view())[live], choice_context(archive, live)))
     elif keep_by == "health":
-        rank = healthiest(places, [health(archive.visit(i), archive.hoard_list) for i in live])
+        rank = healthiest(places, [archive.visit(i) for i in live], archive.hoard_list)
     else:
         attention = archive.attention
         rank = productive(places, [attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
@@ -150,7 +156,7 @@ def trim(archive, budget, keep_by):
 
 def retire_still_records(archive):
     """--moving-records: prunes the live record saves of measures not clearly moving (Records.moving), so only the
-    moving ones (a boss's health going down) keep record saves, as --no-records keeps none. They are kept first and
+    moving ones (a boss's health going down) keep record saves. They are kept first and
     pruned after the try, so their measures are counted as without the switch and can start moving."""
     records = archive.records
     moving = records.moving()
@@ -354,7 +360,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
-    parser.add_argument("--one-per-place", action="store_true", help="bare-ward: a place keeps one save, the healthiest (keep.healthier), not every unbeaten one")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
@@ -603,6 +608,7 @@ def started(args, settings):
             raise SystemExit("--resume into another run is for forks (--fork): a chain's chunks resume their own run")
         load_started = time.perf_counter()
         if run == resumed_run:
+            check_policy(connection, run, policy_of(args))  # before a replay that may take minutes
             replay_cache.note_resume(connection, run)
         archive = resumed(connection, resumed_run, fork=run if run != resumed_run else None)
         resume_seconds = time.perf_counter() - load_started
@@ -625,11 +631,11 @@ def started(args, settings):
             raise SystemExit("--start-saves starts a new run: a chunk of a run (--run-id) resumes it instead")
         load_started = time.perf_counter()
         rows = None if not args.start_rows else {int(line) for line in Path(args.start_rows).read_text().split()}
-        archive = imported(connection, emulator, settings, run, args.start_saves, rows, args.one_per_place)
+        archive = imported(connection, emulator, settings, run, args.start_saves, rows)
         print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
               f"{time.perf_counter() - load_started:.0f}s", file=sys.stderr, flush=True)
     else:
-        archive = Archive(states=Store(connection), run=run, one_per_place=args.one_per_place)
+        archive = Archive(states=Store(connection), run=run)
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
@@ -639,11 +645,11 @@ def started(args, settings):
                     resume_seconds=resume_seconds), run_dir
 
 
-def imported(connection, emulator, settings, run, source, rows=None, one_per_place=False):
+def imported(connection, emulator, settings, run, source, rows=None):
     """A new run's archive holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
     tally, value model, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
-    archive = Archive(states=Store(connection), run=run, one_per_place=one_per_place)
+    archive = Archive(states=Store(connection), run=run)
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
@@ -678,37 +684,52 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
-    one_per_place: bool
     place_tries: bool
-    records: bool
     item_places: bool
     plain_tries: bool
     keep_saves: int
     keep_by: str
     moving_records: bool
+    keep_rule: str = keep.RULE  # not an option: older runs pinned older rules (keep.rule_of)
 
 
 def policy_of(args):
-    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy)})
+    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"})
 
 
 def pin_policy(connection, run, policy):
-    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
-    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in;
-    one newer than the run only at its default."""
-    mine = dataclasses.asdict(policy)
-    noted = facts.policy(connection, run)
-    if noted and not same_policy(noted, mine):
-        raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
-    facts.update_run(connection, run, policy=json.dumps(mine, sort_keys=True))
+    """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one (check_policy)."""
+    check_policy(connection, run, policy)
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy), sort_keys=True))
+
+
+def check_policy(connection, run, policy):
+    """Refuses a chunk of run with another policy than the run's. An option the code no longer has is the same policy
+    only if the run had it as the code now does: off if deleted, on if built in; one newer than the run only at its default."""
+    mine, noted = dataclasses.asdict(policy), facts.policy(connection, run)
+    if not noted or same_policy(noted, mine):
+        return
+    now = as_named_now(noted)
+    if now["keep_rule"] != mine["keep_rule"] or now["records"]:
+        raise SystemExit(f"run {run} is pinned to the pre-superset rule: it kept saves by the {now['keep_rule']!r} rule"
+                         f"{' and kept record saves' if now['records'] else ''}, this code by the {mine['keep_rule']!r} rule with no "
+                         f"record saves (Dec 19). Resume it with its pinned commit, or fork it (a fork replays it by its own rule)")
+    raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
 
 
 BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # options always on since
 
 
+def as_named_now(noted):
+    """A pinned policy as this code names it: its keep rule (keep.rule_of), and whether it kept record saves. A run pinned
+    before Dec 19 noted neither (it kept them); one pinned since the keep rule is noted keeps none."""
+    return {"records": "keep_rule" not in noted, **noted, "keep_rule": keep.rule_of(noted)}
+
+
 def same_policy(noted, mine):
     """An option newer than the run's pinning counts as its default: the run ran without it."""
     defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))
+    noted = as_named_now(noted)
     return all(noted.get(name, defaults[name]) == value for name, value in mine.items()) and all(
         bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
 
@@ -739,7 +760,7 @@ def explore_chunk(explorer, args, run_dir):
         for i in unseen:
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
-    archive.one_per_place = policy.one_per_place
+    archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:

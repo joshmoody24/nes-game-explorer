@@ -31,7 +31,9 @@ import states
 # 2026-12-15, places were 64 px blocks by default (Josh: "64px seems like a good default"): -> 157 bf83ac4c27f976e3;
 # back to 16 px the same night (64 px reached 15 rooms vs 42 in 85M frames: the climb's small steps weren't kept).
 # 2026-12-17, --quiet-records built in: -> 720 1ae2d9b7e91e2c30, the same as the code before with --quiet-records on.
-REFERENCE = "720 saves 1ae2d9b7e91e2c30"
+# 2026-12-19, one save per line of item sets at a place (keep.NESTED_ITEMS) and no record saves built in (Josh: OR3 killed
+# Ridley ~4x faster with --one-per-place --no-records): -> 652 171e2dd6c47a11bf.
+REFERENCE = "652 saves 171e2dd6c47a11bf"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

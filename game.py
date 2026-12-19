@@ -58,10 +58,6 @@ class GameProfile:
     start_every: int  # ... pressed once every this many steps
 
     # Records and attention (explorers.py, choice.py), and the contingency test's presses
-    room_rare_rate: float  # a byte changing on fewer of a room's steps than this is rare there (records)
-    room_warmup_steps: int  # steps watched in a room before its change rates are trusted
-    dominance: int  # a record byte's direction must lead the other this many times over
-    progress_records: int  # one-way records a byte must set in a room before its records count
     rise_steps: int  # a byte that rose on any of the last this many steps is a pickup candidate at a quiet step
     choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
     measure_momentum: float  # record saves weigh (records their measure has set) ** this

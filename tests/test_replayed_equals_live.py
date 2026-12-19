@@ -41,8 +41,8 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-# --no-records, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
-BARE_WARD = [[], ["--one-per-place", "--no-records"], ["--one-per-place", "--place-tries", "--item-places", "--plain-tries"]]
+# --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
+BARE_WARD = [[], ["--place-tries", "--item-places", "--plain-tries"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -303,6 +303,13 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
         return replaces
     monkeypatch.setattr("archive.healthier", healthier)
+    rivals = keep.rivals
+
+    def some_not_rivals(rule, visit, visits, hoard_list):
+        competing = rivals(rule, visit, visits, hoard_list)
+        counts.update(["items neither way"] if len(competing) < len(visits) else [])
+        return competing
+    monkeypatch.setattr(keep, "rivals", some_not_rivals)
     retire_still_records = go_explore.retire_still_records
 
     def still_records_retired(archive):
@@ -357,7 +364,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), retired records of
+    gear (--gear-items), replaced a place's save with a healthier one it didn't beat, kept saves at one place holding items neither holds all
+    of the other's (keep.rivals), retired records of
     measures not moving (--moving-records), and wrote
     checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
@@ -370,7 +378,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "still records retired")), total
+                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "still records retired")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark
@@ -396,3 +404,12 @@ def test_a_resumed_run_keeps_its_gear_verdicts(seed, tmp_path, monkeypatch):
     unbroken = hoard_lists(None)
     assert any(hoard.NOT_GEAR in listed for listed in unbroken)
     assert hoard_lists(4) == unbroken
+
+
+def test_a_replay_takes_no_more_prunes_at_one_moment_than_the_cap_needs():
+    """Once one prune at a moment passed the cap check, every other one at that moment used to pass unchecked."""
+    trim = replay.CapTrim(10)
+    assert [trim.allows((5, 1), live) for live in (13, 12, 11)] == [True, True, True]
+    assert not trim.allows((5, 1), 10)  # a fourth would go below the cap
+    assert not trim.allows((6, 1), 10)  # at the cap: nothing to prune
+    assert not replay.CapTrim(None).allows((5, 1), 99)  # a run pinned before the cap held during chunks

@@ -354,11 +354,16 @@ def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
     assert facts.outside_pickups(c, facts.new_run(c, "a run before its first chunk")) is None
 
 
+def all_off():
+    """A policy with every option off, and the keep rule the code runs."""
+    return go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy) if f.name != "keep_rule"})
+
+
 @pytest.mark.parametrize("dropped, resumes", [(False, True), (0, True), (None, True), (True, False), (3, False)])
 def test_a_run_resumes_after_an_option_is_deleted_only_if_it_had_it_off(tmp_path, dropped, resumes):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    policy = all_off()
     stored = dataclasses.asdict(policy) | {"a_deleted_option": dropped}
     facts.update_run(connection, run, policy=json.dumps(stored))
     if resumes:
@@ -371,7 +376,7 @@ def test_a_run_resumes_after_an_option_is_deleted_only_if_it_had_it_off(tmp_path
 def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_options_off(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    policy = all_off()
     deleted = {"ucb": False, "debt_share": 0.0, "debt_context": False, "stronger_finds": False, "steep_finds": False, "record_budget": False}
     facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | deleted))
     go_explore.pin_policy(connection, run, policy)
@@ -380,13 +385,13 @@ def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_
 def test_a_run_refuses_a_changed_option(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    policy = all_off()
     go_explore.pin_policy(connection, run, policy)
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, pair_fresh=True))
 
 
-NEWER = ["gear_items", "one_per_place", "place_tries", "records", "item_places", "plain_tries"]
+NEWER = ["gear_items", "place_tries", "item_places", "plain_tries"]
 
 
 def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_only(tmp_path):
@@ -400,7 +405,7 @@ def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_on
     go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("option", ["one_per_place", "place_tries", "records", "item_places", "plain_tries"])
+@pytest.mark.parametrize("option", ["place_tries", "item_places", "plain_tries"])
 def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
@@ -416,9 +421,26 @@ def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
 def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path, built_in):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
+    policy = all_off()
     facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: True}))
     go_explore.pin_policy(connection, run, policy)
     facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: False}))
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, policy)
+
+
+@pytest.mark.parametrize("noted", [{}, {"one_per_place": False, "records": True}, {"one_per_place": True, "records": False},
+                                   {"one_per_place": True, "records": True}])
+def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(tmp_path, noted):
+    """Before Dec 19 runs kept every unbeaten save and record saves; on Dec 19 --one-per-place kept a place's healthiest
+    save. Neither is this code's, which a replay still rebuilds (keep.rule_of) but a chunk can't go on."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
+    old = {k: v for k, v in dataclasses.asdict(policy).items() if k != "keep_rule"} | noted
+    facts.update_run(connection, run, policy=json.dumps(old))
+    with pytest.raises(SystemExit, match="pinned to the pre-superset rule"):
+        go_explore.check_policy(connection, run, policy)
+    facts.update_run(connection, run, policy=None)
+    go_explore.pin_policy(connection, run, policy)
+    go_explore.pin_policy(connection, run, policy)

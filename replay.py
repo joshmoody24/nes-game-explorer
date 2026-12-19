@@ -19,6 +19,7 @@ import numpy as np
 
 import facts
 import hoard
+import keep
 import replay_cache
 from archive import Archive
 from places import is_record, measure, read
@@ -35,6 +36,23 @@ ORDER = {SAVE: ("saves", "found_at_frames", "row"), RETIREMENT: ("retirements", 
 BEFORE_ALL = (-1, -1, -1, -1)
 
 
+class CapTrim:
+    """The prunes a cap of cap live saves may make at one moment (go_explore.Cap): while live saves pass it, and no more
+    than bring them down to it."""
+
+    def __init__(self, cap):
+        self.cap, self.moment, self.left = cap, None, 0
+
+    def allows(self, moment, live):
+        """Whether a prune at moment (frames, chunk), with live saves live before it, can be the cap's; counts it if so."""
+        if self.cap is None:
+            return False
+        if moment != self.moment:
+            self.moment, self.left = moment, live - self.cap
+        self.left -= 1
+        return self.left >= 0
+
+
 class Diverged(Exception):
     """The replay did something other than what the facts say the run did."""
 
@@ -47,8 +65,8 @@ def replayed(connection, run, fork=None):
         _check_replayable(connection, run)
         fold = replay_cache.load(connection, run)
         if fold is None or _counted(connection, run, fold.point) != fold.counted:
-            # The keep rule the run pinned (go_explore.pin_policy): a resume keeps saves as the run did.
-            fold = Fold(Archive(states=Store(connection), run=run, one_per_place=facts.policy(connection, run).get("one_per_place", False)))
+            # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
+            fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(facts.policy(connection, run))))
             fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
         started = time.perf_counter()
         folded = fold.through(connection, run)
@@ -149,9 +167,8 @@ class Fold:
         """Folds the run's events after point; how many facts rows they were."""
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
-        cap = policy.get("keep_saves")  # None: pinned before the cap held during chunks
         moving_records = policy.get("moving_records", False)
-        trimmed = None  # the (frames, chunk) whose prunes passed the check below
+        trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
         for *order, key, fact in _events(connection, run, self.point):
@@ -175,12 +192,11 @@ class Fold:
             elif event == RETIREMENT:
                 if archive.active[key]:
                     still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
-                    if chunk == self.chunk_saving and trimmed != order[:2] and not still:
-                        # Once a chunk's saves begin, only the cap prunes (when live saves pass it) and --moving-records
-                        # (a record of a measure not moving: go_explore.retire_still_records).
-                        if cap is None or np.count_nonzero(archive.active.view()) <= cap:
-                            raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it")
-                        trimmed = order[:2]
+                    # Once a chunk's saves begin, only the cap prunes and --moving-records (a record of a measure not
+                    # moving: go_explore.retire_still_records).
+                    if chunk == self.chunk_saving and not still and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
+                        raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it "
+                                       f"(the cap of {trim.cap} doesn't prune it)")
                     archive.prune(key)
             elif event == TRY:
                 archive.chosen(key, fact["times"])

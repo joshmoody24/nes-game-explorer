@@ -58,7 +58,6 @@ class Settings:
     place_grain: int = 1
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
-    records: bool = True  # keep a save at each new record of a rare byte in a room (RecordSpotter), as a place of its own
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
 
@@ -319,84 +318,6 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
-class RecordSpotter:
-    """
-    Records: a save is kept whenever a byte that rarely changes in its room sets a new record low or high there (e.g. a
-    boss's hit points dropping), as its own place: progress that rooms and positions can't see. "Rarely" is judged per
-    room: a boss's health byte is a shared enemy slot that changes all over the map (FINDINGS "Fight-aware records").
-    One per worker process: its counts pile up over all the worker's tries.
-    """
-
-    def __init__(self):
-        self.last_values = {}  # (room, byte) -> its value the last time it changed there
-        self.room_changes = {}  # room -> (how often each byte changed there, steps watched)
-        self.extremes = {}  # (room, byte) -> (lowest, highest, went down, went up, records)
-
-    def step(self, room, changed, changed_before, memory):
-        """The (byte, value) of each record set in room by a step that changed bytes changed (after changed_before)."""
-        # Records need a room-sized grouping to pile up (GAME.progress_records per room): a place's screen, not its 16 px
-        # cell (which split one room's records 600 ways and grew a change count per cell per worker).
-        counts, seen = self.room_changes.get(room, (np.zeros(len(memory), np.int64), 0))
-        counts[changed] += 1
-        seen += 1
-        self.room_changes[room] = (counts, seen)
-        # Only isolated changes: a hit lowers hit points in one jump; moving things change step after step.
-        if changed_before is None:
-            isolated = changed
-        else:
-            was = np.zeros(len(memory), bool)
-            was[changed_before] = True
-            isolated = changed[~was[changed]]
-        rare = isolated[counts[isolated] < GAME.room_rare_rate * seen] if seen > GAME.room_warmup_steps else []
-        set_now = []
-        for b in rare:
-            b, value = int(b), int(memory[b])
-            low, high, went_down, went_up, count = self.extremes.get((room, b), (value, value, 0, 0, 0))
-            # Dominant direction: went_down / went_up count this room's jumps each way, and progress is whichever way
-            # it jumps more (a boss that heals still counts; one-way-only would drop him).
-            last = self.last_values.get((room, b), value)
-            went_down, went_up = went_down + (value < last), went_up + (value > last)
-            self.last_values[(room, b)] = value
-            down = went_down > went_up
-            one_way = max(went_down, went_up) >= GAME.dominance * min(went_down, went_up) + 1  # a clear lead, not a coin flip
-            count += value < low or value > high
-            # A save matching the record is offered too, under the same place, so the keep rule (beats) swaps in one
-            # that got there holding more: the cheapest way to each level of progress.
-            at_record = value <= low if down else value >= high
-            if at_record and one_way and count >= GAME.progress_records:
-                set_now.append((b, value, down))
-            self.extremes[(room, b)] = (min(low, value), max(high, value), went_down, went_up, count)
-        return set_now
-
-
-_records = RecordSpotter()
-SETTLE_FRAMES = 120  # shots already in flight land first
-# Then a byte that changes within these frames with nobody playing moves on its own: S2's rooms, Dec 16, windows of
-# 1-30 s: the play clock flagged in 21% of rooms at 1 s, 76% from 5 s on; enemy hit points and Kraid's never until 30 s.
-DRIFT_FRAMES = 300
-_drifting = {}  # per worker process: (room, byte) -> whether it moves with no input (drifts), tested once
-
-
-def drifts(emulator, state, b):
-    """Whether byte b changes with no input from state, after the settle: a clock or a timer, not progress; None (can't
-    tell) when the game ends meanwhile, as a death changes everything (audit Dec 16 19:10: a near-dead save next to
-    Kraid marked his hit points a clock for good). Leaves the emulator at state; returns (drifts, frames spent)."""
-    emulator.load(state)
-    emulator.run(0, SETTLE_FRAMES)
-    before, moved = int(emulator.memory()[b]), False
-    for _ in range(DRIFT_FRAMES):
-        emulator.run(0, 1)
-        memory = emulator.memory()
-        if GAME.game_over(memory):
-            moved = None
-            break
-        if int(memory[b]) != before:
-            moved = True
-            break
-    emulator.load(state)
-    return moved, SETTLE_FRAMES + DRIFT_FRAMES
-
-
 class Pickups:
     """
     A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (brings) while the game ignores
@@ -483,7 +404,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     died = False
     emulator.load(start_state)
     pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.hoard_list)
-    record_probe_frames = 0
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(emulator.memory(start_state)))
     changed = None
@@ -579,24 +499,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale = 0
         else:
             stale += 1
-        if changed is not None and not lost and settings.records:  # a lost try's room is a guess: its records would land in the wrong room
-            for b, value, down in _records.step(room, changed, changed_before, full_memory):
-                # A record counts only if the byte doesn't go on moving that way with no input: enemy countdowns (250,
-                # 249, ... per room) were most of S2's record places (FINDINGS Dec 16).
-                if unsure:
-                    continue
-                if (room, b) not in _drifting:
-                    verdict, frames = drifts(emulator, state, b)
-                    record_probe_frames += frames
-                    if verdict is not None:  # can't tell: tested again at the measure's next record
-                        _drifting[(room, b)] = verdict
-                if not _drifting.get((room, b)):
-                    keep_unless_beaten(found, known, ("record", room, b, value), alike, (state, length, held, tuple(position)))
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames + record_probe_frames
+    probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
