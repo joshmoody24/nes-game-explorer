@@ -53,7 +53,7 @@ class Choice:
             # The context is the group's: one pick changes it for every save in the group (code review Dec 16). Its
             # live saves: no value is ever asked of a retired one again.
             crowds = self.archive.crowds
-            self.value.stale(self.archive.rows.view()[crowds.live_at[crowds.group_of[index]]])
+            self.value.stale(self.archive.rows.at(crowds.live_at[crowds.group_of[index]]))
         return index
 
     def weights(self, rows):
@@ -61,21 +61,21 @@ class Choice:
         moving, valued. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
         history."""
         archive = self.archive
-        times_chosen = archive.attention.times_chosen.view()[rows]
+        times_chosen = archive.attention.times_chosen.at(rows)
         # Saves in the same choice group (groups.choice_group) share its weight: the value scores a try from a save, so
         # without this a crowded place takes nearly every try (m10race arm O).
         place_share = self.place_shares(rows)
         if self.place_tries:
             crowds = archive.crowds
-            weights = tries_penalty(crowds.tried_at.view()[crowds.group_of.view()[rows]]) * place_share
-            return weights * (self.value.scale(archive.rows.view()[rows], context(archive, rows)) if self.value is not None else 1)
+            weights = tries_penalty(crowds.tried_at.view()[crowds.group_of.at(rows)]) * place_share
+            return weights * (self.value.scale(archive.rows.at(rows), context(archive, rows)) if self.value is not None else 1)
         weights = tries_penalty(times_chosen) * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.
-        weights = weights * counts_at(archive.records.records_per_measure, archive.records.measure_of.view()[rows]) ** GAME.measure_momentum
-        weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.view()[rows]) ** -GAME.novelty
+        weights = weights * counts_at(archive.records.records_per_measure, archive.records.measure_of.at(rows)) ** GAME.measure_momentum
+        weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
         if self.value is not None:
-            weights = weights * self.value.scale(archive.rows.view()[rows], context(archive, rows))
+            weights = weights * self.value.scale(archive.rows.at(rows), context(archive, rows))
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
         return weights
@@ -83,7 +83,7 @@ class Choice:
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
         crowds = self.archive.crowds
-        return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.view()[rows]], 1)
+        return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.at(rows)], 1)
 
 
 def counts_at(counts, numbers):
@@ -120,6 +120,11 @@ class Attention(Watcher):
     def chosen(self, i, times=1):
         self.times_chosen[i] += times
 
+    def forget(self, live):
+        for counts in (self.times_chosen, self.found, self.children):
+            counts.keep_only(live)
+        self.took_over.clear()  # it holds only retired saves (the ones beaten)
+
     def heir(self, i):
         """The save that now holds save i's tries: i, or the save that beat it and took them over (again and again).
         A try's find is credited there: a save beaten while a try from it ran had passed its tries on already."""
@@ -135,8 +140,8 @@ def context(archive, rows):
     as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
-    groups = crowds.group_of.view()[rows]
-    age = len(archive.places) - crowds.first_at.view()[rows]
+    groups = crowds.group_of.at(rows)
+    age = len(archive.places) - crowds.first_at.at(rows)
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
                             place_numbers(archive, rows), age]).astype(np.float32)
 
@@ -144,7 +149,7 @@ def context(archive, rows):
 def place_numbers(archive, rows):
     """Each save's screen and spot in it (spot): its choice group's, as Crowds keeps it."""
     crowds = archive.crowds
-    return crowds.spot_at.view().reshape(-1, 4)[crowds.group_of.view()[rows]]
+    return crowds.spot_at.view().reshape(-1, 4)[crowds.group_of.at(rows)]
 
 
 def spot(place):
@@ -200,6 +205,10 @@ class Crowds(Watcher):
         if not self.live_at[self.group_of[i]]:
             del self.live_at[self.group_of[i]]
 
+    def forget(self, live):
+        for column in (self.group_of, self.first_at, self.room_group_of):
+            column.keep_only(live)
+
     def room_group(self, place, items):
         """The number of the room group of a save at place holding items."""
         room = self.room_numbers.setdefault(room_of(place), len(self.room_numbers))
@@ -237,7 +246,7 @@ class Crowds(Watcher):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:
         a group's saves are of the same pairs (pairs_of), whose tries are read in one pass (group by group in Python
         it was most of each recomputing of the weights)."""
-        of_rows = self.room_group_of.view()[np.asarray(rows, np.int64)]
+        of_rows = self.room_group_of.at(rows)
         if not len(of_rows):
             return np.zeros(0, np.int64)
         present = np.zeros(len(self.room_of_group), bool)
@@ -286,6 +295,9 @@ class Looks(Watcher):
         if self.look_of[i] >= 0:
             self.counts[self.look_of[i]] -= 1
         self.look_of[i] = -1
+
+    def forget(self, live):
+        self.look_of.keep_only(live)
 
     def of(self, i):
         """The look save i shows (None: none, or retired)."""

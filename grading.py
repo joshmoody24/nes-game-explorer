@@ -7,6 +7,8 @@ run on what it sees (run control, not search).
 import json
 from pathlib import Path
 
+import numpy as np
+
 import game
 from keep import Watcher
 from places import is_record, room_of
@@ -64,7 +66,7 @@ class Grader:
         self.stop_when = args.stop_when
         self.stop_new_rooms = args.stop_new_rooms
         self.known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
-        heights = [p[1] for i, p in enumerate(archive.positions) if p is not None and archive.active[i]]
+        heights = [p[1] for p in archive.positions.at(np.flatnonzero(archive.active.view())).tolist() if p is not None]
         self.ladder_px = args.ladder_px
         self.ladder_top = min(heights) if heights and args.stop_new_rooms and args.ladder_px else None  # dead-reckoned y grows down
         self.rooms, self.rungs, self.through_at = set(), {}, None
@@ -102,7 +104,7 @@ def save_furthest(run_dir, archive, emulator):
     Small files, since loading a big checkpoint starved readers. Returns how far it got, or None with no candidates.
     """
     frontier = set(list(archive.rooms.order)[-FRONTIER_ROOMS:])
-    live = [i for i, p in enumerate(archive.places) if p is not None and archive.active[i] and archive.states.live(i) and archive.paths[i] is not None]
+    live = [i for i in np.flatnonzero(archive.active.view()).tolist() if archive.places[i] is not None and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
     scored = [(GAME.progress(emulator.memory(archive.state(i))), i) for i in candidates]

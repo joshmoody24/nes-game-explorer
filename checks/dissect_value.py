@@ -38,7 +38,7 @@ def main():
     labels = {r: (y, x) for r, y, x in connection.execute("SELECT row, map_y, map_x FROM labels WHERE run = ? AND game_mode = 3", (run,))}
     emulator = Emulator(__import__("os").environ["QUICKNES_CORE"], ROM)
     pick = np.random.default_rng(0).choice(live, min(sample, len(live)), replace=False)
-    rows = np.asarray(archive.rows.view())[pick]
+    rows = archive.rows.at(pick)
     armed = []
     for index, row in zip(pick, rows):
         memory = emulator.memory(archive.state(index))

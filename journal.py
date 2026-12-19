@@ -36,8 +36,8 @@ class Journal:
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
         self.hoarding(archive.hoard_list, 0)
         # Saves already in the archive that this run's facts don't hold: the start state, another run's resumed saves.
-        for i in range(len(archive.places) if adopt else 0):
-            if archive.rows[i] >= first_new_row:
+        for i, row in archive.rows.items() if adopt else ():
+            if row >= first_new_row:
                 self.save(i, 0)
         archive.next_row = max(archive.next_row, first_new_row)
         self.taken(0)
@@ -103,7 +103,7 @@ class Journal:
         if parent >= 0 and node == a.paths[parent]:
             return a.rows[parent], a.routes.tail[path]
         if self.route_owner is None:
-            self.route_owner = {p: k for k, p in enumerate(a.paths) if p is not None}
+            self.route_owner = {p: k for k, p in a.paths.items() if p is not None}
         pieces = [a.routes.tail[path]]
         while node != ROOT and self.route_owner.get(node, i) >= i:  # the nearest earlier save on the way back
             pieces.append(a.routes.tail[node])

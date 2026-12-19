@@ -30,7 +30,7 @@ import supplies
 import states
 from archive import Archive
 from choice import place_numbers, spot
-from column import Column
+from column import Column, Forgotten
 from explorers import Settings
 from nes import holdings
 from records import MOVING
@@ -53,16 +53,16 @@ SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run",
 
 
 def described(archive):
-    """Everything the archive holds and its watchers count, by name: per-save lists (routes as their buttons, states
-    unpacked), dicts in their order."""
-    numbers = lambda column: [None if x != x else x for x in column]  # nan (no number) as None: nan != nan
+    """Everything the archive holds and its watchers count, by name: per-save columns as the (index, entry) they hold
+    (routes as their buttons, states unpacked), dicts in their order."""
+    numbers = lambda column: [(i, None if x != x else x) for i, x in column.items()]  # nan (no number) as None: nan != nan
     plain = lambda v: numbers(v) if isinstance(v, Column) else list(v.items()) if isinstance(v, dict) else v
     watchers = {id(w) for w in archive.watchers()}  # compared field by field below
     out = {f.name: plain(getattr(archive, f.name)) for f in dataclasses.fields(archive)
            if f.name not in SHOWN_OTHERWISE and id(getattr(archive, f.name)) not in watchers}
-    out["routes"] = [None if p is None else archive.routes.buttons(p) for p in archive.paths]
-    out["path lengths"] = [archive.path_length(i) for i in range(len(archive.places))]
-    out["states"] = [archive.state(i) for i in range(len(archive.places))]
+    out["routes"] = [(i, None if p is None else archive.routes.buttons(p)) for i, p in archive.paths.items()]
+    out["path lengths"] = [(i, archive.path_length(i)) for i, _ in archive.paths.items()]
+    out["states"] = [(i, archive.state(i)) for i, _ in archive.paths.items()]
     out["tally steps"] = archive.tally["steps"]
     for watcher in archive.watchers():
         out |= {f"{type(watcher).__name__}.{name}": plain(value) for name, value in vars(watcher).items()}
@@ -95,7 +95,8 @@ def assert_kept_equals_scanned(archive):
     for i in np.flatnonzero(archive.active.view()).tolist():
         scanned.setdefault(crowds.group_of[i], []).append(i)
     assert crowds.live_at == scanned
-    assert archive.index == {place: [i for i, at in enumerate(archive.places) if at == place and archive.active[i]] for place in archive.places}
+    live = np.flatnonzero(archive.active.view()).tolist()
+    assert {place: at for place, at in archive.index.items() if at} == {place: [i for i in live if archive.places[i] == place] for place in archive.places.at(live)}
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
     live = np.flatnonzero(archive.active.view())
     read_from_places = np.array([spot(archive.places[i]) for i in live], np.float32).reshape(len(live), 4)
@@ -103,16 +104,35 @@ def assert_kept_equals_scanned(archive):
     rooms = crowds.room_of_group
     assert crowds.least_pair_tries(live).tolist() == [
         min(crowds.pair_tries[crowds.stood[entry][rooms[group]]] for entry in crowds.entries_of_group[group])
-        for group in crowds.room_group_of.view()[live].tolist()]
+        for group in crowds.room_group_of.at(live).tolist()]
     reached = archive.records.records_per_measure
     assert archive.records.moving() == {m for m, number in archive.records.measure_ids.items()
                                         if reached[number] > MOVING * (sum(reached) / max(len(reached), 1))}
+
+
+def assert_holds_live_saves_only(archive):
+    """Between chunks every per-save column, the archive's and its watchers', holds only live saves (Archive.forget_retired),
+    and the route tree only their routes. Only the live marks are kept for every save made."""
+    live = np.flatnonzero(archive.active.view()).tolist()
+    for owner in (archive, archive.states, *archive.watchers()):
+        for name, value in vars(owner).items():
+            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ("active", "alive"):
+                assert value.indices().tolist() == live, f"{type(owner).__name__}.{name} holds retired saves"
+    assert not archive.attention.took_over
+    paths = [archive.paths[i] for i in live if archive.paths[i] is not None]
+    assert len(archive.routes.tail) == len(archive.routes.subtree(paths)[0].tail)
+    retired = next((i for i in range(len(archive.places)) if not archive.active[i]), None)
+    if retired is not None:
+        with pytest.raises(Forgotten):
+            archive.places[retired]
 
 
 def assert_replayed(live, connection):
     replayed_archive = replayed(connection, 1)
     assert_same_archive(live, replayed_archive)
     assert_kept_equals_scanned(live)
+    assert_holds_live_saves_only(live)
+    assert_holds_live_saves_only(replayed_archive)
     assert go_explore.fingerprint(replayed_archive) == go_explore.fingerprint(live)
 
 

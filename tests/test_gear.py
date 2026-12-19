@@ -46,7 +46,7 @@ def test_relisting_an_entry_not_gear_regroups_the_live_saves():
     assert a.crowds.room_group_of[0] != a.crowds.room_group_of[1]
     a.rehoard(hoard.marked(a.hoard_list, {HISTORY}), [[] for _ in range(2)])
     assert a.crowds.room_group_of[0] == a.crowds.room_group_of[1]
-    assert a.holdings == [(1, 0), (1, 2)]
+    assert list(a.holdings) == [(1, 0), (1, 2)]
 
 
 def test_pruning_a_save_already_retired_remembers_nothing():
