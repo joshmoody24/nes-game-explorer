@@ -9206,3 +9206,16 @@ OR3 (one-per-place + no-records) at ~1.3B: Ice Beam 1,223M, High Jump 1,284M, Ri
 1,334M; OC3 (same seed, unchanged): Long Beam 1,379M, 5 nodes. Thinkpad: OR1 (one-per-place alone) no edge over OC1
 at ~0.6B (113 v 119 rooms) — stopped, facts kept; OR4 = one-per-place + no-records, same seed 71, now paired with OC1
 at equal frames (replication of pair 3). Laptop OR2 (one-per-place alone) 85 v OC2 19 rooms at ~0.13B, slow machine.
+
+## Audit (Dec 19 12:52 MST; midday) — acting on
+
+1. The 2v2 is three hypotheses now; scored separately. H1 one-per-place alone: no edge (OR1 113 v 119 rooms at 0.6B,
+   stopped; OR2 98 v 95, stopped). H2 one-per-place + no-records: pair 3 (declared 07:12) clean; OR4 v OC1 and OR5 v OC2
+   (laptop, seed 72, 12:51) are replications declared before their own data. OC3's cap raise to 24G was not declared
+   (favors the control). Declarations now in pairs/DECLARED (laptop), one line per change, before the change.
+2. Gate for default: OR4 (and OR5) beat their controls on nodes at 0.5B and 1.0B; OR3 not worse than defaults at Kraid
+   in a real run (checking lowest Kraid HP v GA1/GB1 at matched frames + screenshots); one real resume of a no-records
+   run matches its archive hash (checking on a copy). Kill-Kraid can't be the gate: no default run has killed him.
+3. Fight-records: benched on fresh seeds (7-12) with D at 8+ seeds; the bench harm hasn't been seen in a real run yet.
+4. Report reworded: "about 4x" is one run each; the corridor segment (OR3 111M v 676M-1,840M) is the fair number; OR3
+   has sat in Kraid's Lair since 546M without a kill. Merging cap-sweep to main (switches off) now.
