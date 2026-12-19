@@ -9026,3 +9026,22 @@ Audit points and actions:
    script (ROM, cache, commit), kill-by-PID-file helper, a power line in experiment plans.
 5. Unmerged >1 day: supply-probe, ammo-novelty, push, swarm, records-per-try, value-data, weight-arms, closeness,
    item-sets(-v2), item-default. bare-ward merges as default-off switches once its suite passes.
+
+## Code review (Dec 19 01:17 MST; main 21ffc73..0c53379, bare-ward 84a1c4a + e78cc24)
+
+Confirmed by reading the code, sent to the resume-fix agent (bare-ward):
+1. archive.offer with --one-per-place: `beaten = here` aliases the place's index list and retire() removes from it during
+   the loop, so with 2+ saves at a place only every other one is retired. Bisection arms started from imported saves
+   (many per place) so their one-per-place arms kept some beaten saves; the comparison (switch on v off) still stands,
+   but the arm wasn't exactly "one per place".
+2. same_policy (main since d57e356): an option missing from a stored policy compares as None v its off value, so runs
+   pinned before an option existed can't continue (fails loudly; no skew).
+3. --item-places: place_width leaves out the item tuple (resume likely asserts); places not re-keyed on relists; it
+   makes --gear-items call every entry gear.
+Owed (not yet fixed): gear verdicts reset on resume (stored only in memory); --start-saves imports only states under
+the source run's own id (forks/arms miss parent saves) and imported saves have no route; tools/capped: forwarded INT is
+ignored by the background job (bash ignores SIGINT for & jobs) and oom_kill of a worker isn't reported; acquisitions
+now include the parent run's in every chunk; --place-tries silently drops --pair-fresh; --plain-tries repeat chance
+0.90 (low end), not the middle; keep.healthier sums raw spendables (junk like clocks can outweigh energy); old:
+records.superseded leaves unreplaced beaten records counting against records_kept.
+The prune fix 6ed118d and the cleanup merge check out.
