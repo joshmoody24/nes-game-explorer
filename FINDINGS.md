@@ -9003,3 +9003,26 @@ From the corridor region's saves, 12M-frame budget, crossed = a bomb holder reac
 - A2 (gear key + no records + one per place, 16 px places kept): 3/3 (6.4M, 8.5M, 8.9M) — better than bare's ~50%.
 Coarse places don't help (and may hurt: placeskeep < A2). Running on the unit: split 2, one-per-place alone v gear key +
 no records, 4 seeds each (~15 min per run there).
+
+## Audit (Dec 19 00:52 MST) and bisection result (splits 2-3)
+
+Results (laptop + unit pooled, 12M-frame budget from the corridor region): without --one-per-place 0/10 (ctrl 0/4, A1
+0/2, gearnorec 0/4); with it 11/23 (Fisher p~0.007; both machines agree). Within one-per-place: +no-records 7/8
+(A2 4/4 — laptop s1 crossed at 7.47M, correcting "3/3" above — and oneperrec 3/4), with records 2/8 (oneper 1/4,
+onepergear 1/4; p~0.04). Gear key adds nothing visible; coarse places hurt (placeskeep 2/6).
+Audit points and actions:
+1. "Live saves predict crossing" is circular (under one-per-place live = places) and compares at unequal frames. Not
+   separate evidence. Owed: offline share of tries from corridor bomb holders in the first 2M frames per arm; a placebo
+   arm (one random/newest save per place + no records, 6 seeds) to separate "few saves" from "healthiest save"
+   (best-per-place E was null). Score future crossing tests as frames-to-cross with censoring (log-rank), 6+ seeds.
+2. Crossing one wall doesn't show better full runs. Records won the first Kraid kill and the Ridley kills; the Pareto
+   keep holds missile/energy trade-offs. Before a long run: bench walls kraid-full, kraid-arrival, ridley-kill,
+   shaft-climb, oneperrec v defaults, 4+ seeds, 1e7 frames; no wall clearly worse.
+3. DECLARED for the power-on test: OR (GA1 flags + --one-per-place --no-records) v OC (same commit, machine, workers,
+   defaults), started together, >= 2 v 2. Primary: progress nodes at each 0.5B both have played. Secondary: frames from
+   first bomb holder to first Norfair bomb holder. Harm guards: Kraid's lowest HP, Kraid kill frames. Adopt only if OR
+   >= OC at 0.5B and 1.0B in both pairs with no guard worse. GA1 is context only.
+4. The new switches aren't in Policy (a resume could drop them); fix agent told. Guards owed: shared preflight
+   script (ROM, cache, commit), kill-by-PID-file helper, a power line in experiment plans.
+5. Unmerged >1 day: supply-probe, ammo-novelty, push, swarm, records-per-try, value-data, weight-arms, closeness,
+   item-sets(-v2), item-default. bare-ward merges as default-off switches once its suite passes.
