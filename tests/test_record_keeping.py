@@ -46,6 +46,31 @@ def test_without_coarse_records_every_record_is_kept():
         assert a.offer(record(value), b"", (1, 0, 0)) == "new"
 
 
+def offer_after(a, tries, place, held=(1, 0, 0)):
+    a.chosen(0, tries)
+    return a.offer(place, b"", held)
+
+
+def test_effort_records_keep_a_new_record_only_when_it_took_more_tries_than_the_measures_median():
+    a = archive(effort_records=True)
+    a.offer(SPOT, b"", (1, 0, 0))
+    kept = [value for tries, value in ((0, 100), (1, 99), (0, 98), (0, 97), (3, 96), (0, 95), (0, 94), (1, 93), (5, 92))
+            if offer_after(a, tries, record(value))]
+    assert kept == [100, 99, 96, 92]  # 96 took 3 tries since 99 (median 1), 93 took 1 (median 2), 92 took 6
+
+
+def test_effort_records_count_tries_since_the_newest_kept_record_and_judge_measures_apart():
+    a = archive(effort_records=True)
+    a.offer(SPOT, b"", (1, 0, 0))
+    offer_after(a, 0, record(100))
+    offer_after(a, 3, record(99))  # takes 3
+    assert offer_after(a, 2, record(98)) is None
+    assert offer_after(a, 0, record(99), (2, 0, 0)) == "better"  # not a new record: the keep rule as ever
+    assert offer_after(a, 0, record(50, byte=301)) == "new"  # another measure's first record
+    assert offer_after(a, 2, record(97)) == "new"  # 4 tries since 99, turned-away gains not resetting the count
+    assert kept_values(a) == [97, 99, 100]
+
+
 def test_few_per_place_keeps_one_save_per_place_and_one_per_measure_at_its_frontier():
     a = archive(few_per_place=True)
     a.offer(SPOT, b"", (5, 0, 0))

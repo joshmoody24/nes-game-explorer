@@ -1,4 +1,5 @@
 """Records: saves at a new value of a measure (places.py), the stepping stones at the edge of its progress."""
+import bisect
 import math
 from collections import Counter
 
@@ -40,6 +41,8 @@ class Records(Watcher):
         self.record_rooms = set()  # rooms with a measure
         self.rooms_of_byte = Counter()  # byte -> rooms where it is a measure
         self.spans = {}  # measure -> (its first, lowest and highest record value kept)
+        self.tries = 0  # tries chosen in the run so far
+        self.efforts = {}  # measure -> (tries when its newest record value was kept, sorted tries each of its new record values took)
 
     def kept(self, save):
         self.measure_of.append(self.count(save.place) if is_record(save.place) else -1)
@@ -58,6 +61,10 @@ class Records(Watcher):
             self.records_per_measure[number] += 1
             first, low, high = self.spans.get(measure(place), (value(place),) * 3)
             self.spans[measure(place)] = first, min(low, value(place)), max(high, value(place))
+            last, efforts = self.efforts.get(measure(place), (None, []))
+            if last is not None:
+                bisect.insort(efforts, self.tries - last)
+            self.efforts[measure(place)] = self.tries, efforts
         self.record_rows[place] += 1
         return number
 
@@ -70,6 +77,22 @@ class Records(Watcher):
             return True
         _, low, high = self.spans[measure(place)]
         return max(low - value(place), value(place) - high) >= max(high - low, 1)
+
+    def tried(self, times):
+        self.tries += times
+
+    def hard_won(self, place):
+        """--effort-records: whether a record place is worth keeping: one kept before, or a new value of its measure that
+        took more tries since the measure's newest record value than the median of what its record values took so far. Easy
+        gains (a boss's first hits, the low steps of a shaft) go unsaved; hard ones (its last hits, a high ledge) are kept,
+        by the measure's own pace, with no step size typed in."""
+        if self.record_rows[place] or measure(place) not in self.efforts:
+            return True
+        last, efforts = self.efforts[measure(place)]
+        if not efforts:
+            return True
+        middle = len(efforts) // 2
+        return self.tries - last > (efforts[middle] + efforts[~middle]) / 2
 
     def at_frontier(self, place):
         """--few-per-place: whether a record place is at or past its measure's frontier, the end of its span away from its

@@ -20,7 +20,7 @@ from states import Store, pack, unpack
 from value import Value
 
 # The options the keep rule reads, pinned in the run's policy (go_explore.Policy): a replay keeps saves as the run did.
-KEEP_OPTIONS = ("one_per_place", "few_per_place", "coarse_records")
+KEEP_OPTIONS = ("one_per_place", "few_per_place", "coarse_records", "effort_records")
 
 
 def keep_options(policy):
@@ -80,6 +80,7 @@ class Archive:
     one_per_place: bool = False  # a place keeps one save, the healthiest (keep.healthier), not every unbeaten one (--one-per-place)
     few_per_place: bool = False  # one per place, and a measure's records only at its frontier (Records.at_frontier; --few-per-place)
     coarse_records: bool = False  # a new record place only past its measure's span by the span (Records.coarse_enough; --coarse-records)
+    effort_records: bool = False  # a new record place only when it took more tries than its measure's typical (Records.hard_won; --effort-records)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log
@@ -111,6 +112,8 @@ class Archive:
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
         if self.coarse_records and is_record(place) and not self.records.coarse_enough(place):
+            return None
+        if self.effort_records and is_record(place) and not self.records.hard_won(place):
             return None
         one_per_place = self.one_per_place or self.few_per_place
         if one_per_place and not all(healthier(visit, self.visit(i), self.hoard_list) for i in here):
@@ -165,6 +168,7 @@ class Archive:
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its groups'."""
         self.attention.chosen(i, times)
         self.crowds.tried(i, times)
+        self.records.tried(times)
 
     def credit(self, start, found):
         """A try from save start found something (or not): credited to the save holding start's tries and its group.

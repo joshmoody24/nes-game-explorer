@@ -308,6 +308,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--one-per-place", action="store_true", help="bare-ward: a place keeps one save, the healthiest (keep.healthier), not every unbeaten one")
     parser.add_argument("--few-per-place", action="store_true", help="hypothesis: --one-per-place, and a record measure keeps only its frontier record's save: the furthest value from its first record (records.Records.at_frontier)")
     parser.add_argument("--coarse-records", action="store_true", help="hypothesis: a new record place is kept only when its value lies past its measure's span of record values so far by at least that span: each new record at least doubles its distance from the first (records.Records.coarse_enough)")
+    parser.add_argument("--effort-records", action="store_true", help="hypothesis: a new record place is kept only when the tries since its measure's newest record value outnumber the median its record values took so far (records.Records.hard_won)")
     parser.add_argument("--earned-records", action="store_true", help="hypothesis: record saves' choice weights are scaled by how often tries from record saves found something over how often tries from other saves did (choice.Crowds.earned)")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
@@ -627,6 +628,7 @@ class Policy:
     one_per_place: bool
     few_per_place: bool
     coarse_records: bool
+    effort_records: bool
     earned_records: bool
     place_tries: bool
     records: bool
