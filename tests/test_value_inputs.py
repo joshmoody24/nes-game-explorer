@@ -45,7 +45,23 @@ def test_context_is_a_saves_and_its_places_tries_and_finds():
     archive.chosen(1, 2)
     archive.credit(1, True)
     got = context(archive, [0, 1, 2])
-    assert got.tolist() == [[6, 1, 2, 1, 1, 10, 10, 3], [6, 1, 2, 1, 1, 10, 10, 3], [0, 0, 1, 2, 2, 20, 20, 1]]
+    assert got[:, :-1].tolist() == [[6, 1, 2, 1, 1, 10, 10, 3], [6, 1, 2, 1, 1, 10, 10, 3], [0, 0, 1, 2, 2, 20, 20, 1]]
+    assert np.isnan(got[:, -1]).all()  # no record progress off a record
+
+
+def test_record_progress_runs_from_the_far_end_to_the_newest_extreme_of_any_measure():
+    """--value-keep-records-input: a record's place along its measure's range, direction-normalized, read by no byte."""
+    from archive import Archive
+    from choice import context
+    from states import Store
+    archive = Archive(states=Store(None))
+    archive.hoard_list = "263"
+    boss = lambda hp: ("record", ("room", 3, 0), 77, hp)
+    for hp in (90, 80, 60, 70):  # a boss's health going down: 60 is the newest extreme
+        archive.offer(boss(hp), b"", (0,))
+    archive.offer(("record", ("room", 5, 0), 78, 4), b"", (0,))  # a measure with one value: no range yet
+    assert archive.records.progress([0, 1, 2, 3, 4]).tolist()[:4] == [0, 1 / 3, 1, 2 / 3]
+    assert np.isnan(context(archive, [4])[0, -1])
 
 
 @pytest.mark.parametrize("inputs", [Inputs(), Inputs(more_is_better=frozenset({LOOKS}))])
@@ -225,3 +241,22 @@ def test_a_resume_on_code_with_another_context_width_starts_the_value_afresh(mon
     monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
     loaded, why_not = prior(saved)
     assert loaded is None and "choice.context changed" in why_not
+
+
+def test_a_value_reading_record_progress_reads_one_more_context_column_and_loads_back():
+    rng = np.random.default_rng(7)
+    value = Value(log=lambda *a: None)
+    tries = []
+    for row in range(600):
+        value.remember(row, np.zeros(8, np.uint8))
+        progress = rng.random()
+        context = np.array([0, 0, 1, 1, 1, 1, 1, 1, progress], np.float32)
+        tries.append((value.slot_of[row], float(rng.poisson(0.2 + 3 * progress)), np.zeros(0, np.int64), context))
+    value._fit(tries, value.data, None, Inputs(record_progress=True))
+    assert value.model.booster.num_features() == value.model.width + 9
+    near, far = (np.array([[0, 0, 1, 1, 1, 1, 1, 1, p]], np.float32) for p in (0.95, 0.05))
+    value.values[:] = np.nan
+    a = value.predicted([0], near)[0]
+    value.values[:] = np.nan
+    assert a > value.predicted([0], far)[0]
+    assert Value.from_bytes(value.to_bytes(), log=lambda *a: None).model.inputs.record_progress

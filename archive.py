@@ -17,6 +17,7 @@ from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
 from value import Value
+from value_keep import Misses
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
 
@@ -41,6 +42,7 @@ class Archive:
     inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
+    misses: Misses = field(default_factory=Misses)  # likewise (--value-keep): the learned value's recent misses
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     gear_verdicts: Verdicts = field(default_factory=Verdicts)  # likewise (--gear-items: its NOT_GEAR marks)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it

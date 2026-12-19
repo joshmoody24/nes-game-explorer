@@ -2,6 +2,8 @@
 import math
 from collections import Counter
 
+import numpy as np
+
 import game
 from column import Column
 from keep import Watcher
@@ -33,6 +35,9 @@ class Records(Watcher):
 
     def __init__(self):
         self.measure_of = Column()  # per save: its measure's number (-1: not a record)
+        self.level_of = Column(float)  # per save: its record's value (nan: not a record)
+        self.low, self.high = Column(float), Column(float)  # per measure: the lowest and highest values its records reached
+        self.toward = Column()  # per measure: which way it last reached a new extreme (1 up, -1 down; 0: one value yet)
         self.measure_ids = {}  # measure (room, byte) -> number
         self.records_per_measure = Column()  # per measure: record values it has reached
         self.record_rows = Counter()  # record place -> rows ever kept there
@@ -42,21 +47,43 @@ class Records(Watcher):
 
     def kept(self, save):
         self.measure_of.append(self.count(save.place) if is_record(save.place) else -1)
+        self.level_of.append(value(save.place) if is_record(save.place) else math.nan)
 
     def count(self, place):
         """Notes a kept save at a record place; returns its measure's number. A measure moves when it reaches new values:
         counting saves had a byte stuck at 0 (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit,
         Dec 12)."""
         number = self.measure_ids.setdefault(measure(place), len(self.measure_ids))
+        level = value(place)
         if number == len(self.records_per_measure):
             self.records_per_measure.append(0)
             room, byte = measure(place)
             self.record_rooms.add(room)
             self.rooms_of_byte[byte] += 1
+            self.low.append(level)
+            self.high.append(level)
+            self.toward.append(0)
+        if level > self.high[number]:
+            self.high[number], self.toward[number] = level, 1
+        elif level < self.low[number]:
+            self.low[number], self.toward[number] = level, -1
         if self.record_rows[place] == 0:
             self.records_per_measure[number] += 1
         self.record_rows[place] += 1
         return number
+
+    def progress(self, rows):
+        """How far each of saves rows' record is along its measure's range so far, toward the end it last moved to: 0
+        at the far end, 1 at the newest extreme (Kraid's lowest health so far). nan for a save not at a record, and for a
+        measure that has reached one value: a general reading of any measure, not which byte it is (--value-keep-records-input)."""
+        numbers = self.measure_of.view()[np.asarray(rows, np.int64)]
+        out = np.full(len(numbers), np.nan)
+        at = numbers >= 0
+        low, high, toward = (column.view()[numbers[at]] for column in (self.low, self.high, self.toward))
+        level = self.level_of.view()[np.asarray(rows, np.int64)[at]]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out[at] = np.where(toward > 0, level - low, high - level) / np.where(toward != 0, high - low, np.nan)
+        return out
 
     def is_moving(self, measure):
         """Whether measure is clearly moving (clearly_moving) by the record values the run's measures have reached: in

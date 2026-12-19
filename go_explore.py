@@ -55,6 +55,7 @@ from nes import sprite_look, world_position
 from places import is_record, measure, room_of, value
 import states
 import supplies
+import value_keep
 from states import Store
 
 GAME = game.current()
@@ -140,7 +141,7 @@ def count_pick(picks, crowds, index):
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
-                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)), record_progress=policy.value_keep_records_input)
 
 
 def learned_value_of(archive, policy):
@@ -312,6 +313,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
+    parser.add_argument("--value-keep", action="store_true", help="temporary: a save a try kept retires the saves at its place the learned value rates below it by more than the value's recent misses on saves like these (value_keep.py); none where it has no track record")
+    parser.add_argument("--value-keep-records-input", action="store_true", help="temporary: the learned value also reads how far a record is along its measure's range so far, toward where it last moved (records.Records.progress)")
+    parser.add_argument("--value-keep-healthiest", action="store_true", help="temporary, with --value-keep: a save no other at its place is healthier than (keep.healthier) is never retired by it")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -629,6 +633,9 @@ class Policy:
     pair_power: float | None
     gear_items: bool
     one_per_place: bool
+    value_keep: bool
+    value_keep_records_input: bool
+    value_keep_healthiest: bool
     place_tries: bool
     records: bool
     item_places: bool
@@ -636,6 +643,8 @@ class Policy:
 
 
 def policy_of(args):
+    if args.value_keep_healthiest and not args.value_keep:
+        raise SystemExit("--value-keep-healthiest is a safety net for --value-keep")
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy)})
 
 
@@ -803,8 +812,13 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         rarity=policy.rarity_scorecard, acquisitions=policy.acquisition_finds)
-                learned_value.tried(archive.rows[segment.start], finds,
-                                    [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
+                kept_rows, kept_context = [archive.rows[i] for i in kept_indices], choice_context(archive, kept_indices)
+                if policy.value_keep:
+                    missed = value_keep.miss(learned_value, archive.rows[segment.start], chosen_context, finds, kept_rows, kept_context)
+                    if missed is not None:
+                        archive.misses.add(value_keep.kind(archive, segment.start), missed)
+                    value_keep.retire_outvalued(archive, learned_value, archive.misses, kept_indices, policy.value_keep_healthiest)
+                learned_value.tried(archive.rows[segment.start], finds, kept_rows, chosen_context, kept_context,
                                     only="acquisition" if acquiring(archive, kept_indices)
                                     else "record" if new_places and all(map(is_record, new_places)) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)

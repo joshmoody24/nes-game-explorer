@@ -3,7 +3,7 @@ import numpy as np
 import xgboost
 
 import hoard
-from value import AGE, CONTEXT, Inputs, fit_params
+from value import AGE, Inputs, context_read, fit_params
 
 
 def test_more_is_better_is_the_spendables_and_counters_not_the_item_bits():
@@ -23,9 +23,9 @@ def test_the_trees_keep_the_prior_against_data_that_says_otherwise():
     held = rng.integers(0, 10, 4000)
     other = rng.integers(0, 10, 4000)
     finds = rng.poisson(np.where(held > 5, 0.2, 1.0) + 0.1 * other)  # in this data, holding more looks worse
-    data = np.column_stack([held, other, np.zeros((4000, CONTEXT))]).astype(float)
+    data = np.column_stack([held, other, np.zeros((4000, context_read(Inputs())))]).astype(float)
     columns = np.array([4217, 99])
     booster = xgboost.train(fit_params(columns, Inputs(frozenset({4217}))), xgboost.DMatrix(data, label=finds), 30)
-    grid = np.column_stack([np.arange(10), np.full(10, 5), np.zeros((10, CONTEXT))]).astype(float)
+    grid = np.column_stack([np.arange(10), np.full(10, 5), np.zeros((10, context_read(Inputs())))]).astype(float)
     values = booster.predict(xgboost.DMatrix(grid))
     assert np.all(np.diff(values) >= -1e-9)

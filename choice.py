@@ -132,13 +132,14 @@ def context(archive, rows):
     """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
     tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
     saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds). Not a save's own tries: choice already weighs those, and
-    as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
+    as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15). Last, how far its record is
+    along its measure (Records.progress), which only a value under --value-keep-records-input reads (value.context_read)."""
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
     groups = crowds.group_of.view()[rows]
     age = len(archive.places) - crowds.first_at.view()[rows]
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), age]).astype(np.float32)
+                            place_numbers(archive, rows), age, archive.records.progress(rows)]).astype(np.float32)
 
 
 def place_numbers(archive, rows):

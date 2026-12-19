@@ -27,6 +27,8 @@ import keep
 import replay
 import replay_cache
 import supplies
+import value
+import value_keep
 import states
 from archive import Archive
 from choice import place_numbers, spot
@@ -43,13 +45,14 @@ NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --no-records, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
 BARE_WARD = [[], ["--one-per-place", "--no-records"], ["--one-per-place", "--place-tries", "--item-places", "--plain-tries"]]
+VALUE_KEEP = [[], ["--value-keep", "--value-keep-records-input"], ["--value-keep", "--value-keep-healthiest"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
 # (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
 # the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run", "find_rates", "supply_verdicts", "gear_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run", "find_rates", "misses", "supply_verdicts", "gear_verdicts"}
 
 
 def described(archive):
@@ -271,8 +274,10 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + BARE_WARD[script.seed % len(BARE_WARD)] + VALUE_KEEP[script.seed // 2 % len(VALUE_KEEP)]
     settings = go_explore.parse_arguments(order(0))[1]
+    if "--value-keep" in order(0):  # the made-up run never fits a value: one made up from the row, so saves retire mid-chunk
+        monkeypatch.setattr(value.Value, "predicted", lambda self, rows, context=None: np.asarray(rows, float) * 7 % 10)
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
     archive.hoard_list = settings.hoard_list
@@ -303,6 +308,10 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
         return replaces
     monkeypatch.setattr("archive.healthier", healthier)
+    retire_outvalued = value_keep.retire_outvalued
+    monkeypatch.setattr(value_keep, "retire_outvalued", lambda *args: (lambda pruned: (counts.update({"value-keep retirements": len(pruned)}), pruned)[1])(retire_outvalued(*args)))
+    bar = value_keep.Misses.bar
+    monkeypatch.setattr(value_keep.Misses, "bar", lambda self, kind: (lambda b: (counts.update(["value-keep bars measured"] * int(b < np.inf)), b)[1])(bar(self, kind)))
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -350,8 +359,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), and wrote
-    checkpoints from the live archive."""
+    gear (--gear-items), replaced a place's save with a healthier one it didn't beat (--one-per-place), retired saves
+    mid-chunk by the value against a measured bar (--value-keep), and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -362,4 +371,4 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating")), total
+                                                 "lists with entries not gear", "healthier, not beating", "value-keep retirements", "value-keep bars measured")), total
