@@ -6,7 +6,7 @@
   "confidence": "sure: the disassembly or our runs show it, or two sources agree. likely: one walkthrough plus the layout or run data. unknown: thin or conflicting; listed under unknowns with what would settle it.",
   "cell": "[map_y, map_x] on the game's world map ($4F, $50), as in the labels table. area: 0 Brinstar, 1 Norfair, 2 Kraid's Lair, 3 Tourian, 4 Ridley's Lair.",
   "gate": "A wall several nodes share; done when a save stands past it.",
-  "done_when": "gear_bit ($6878), pickup [type, y, x] / pickup_type (unique item history at $6887: 8 tank, 9 missiles, 14 Mother Brain), reached (labels), memory_nonzero (byte index = address - $6000 + 2048)."
+  "done_when": "gear_bit ($6878), pickup [type, y, x] / pickup_type (unique item history at $6887: 8 tank, 9 missiles, 14 Mother Brain), reached (labels), boss_dead (metroid.memory's kraid_dead / ridley_dead on a save's memory), memory_nonzero (an address: 26755 is $6883)."
  },
  "counts": {
   "nodes": 48,
@@ -1083,7 +1083,7 @@
     "findings"
    ],
    "done_when": {
-    "memory_nonzero": 26747,
+    "boss_dead": "kraid",
     "or_missile_capacity_jump": 75
    },
    "why": "Red door (29,8). Any weapon hurts him."
@@ -1217,7 +1217,7 @@
     "om_ridley"
    ],
    "done_when": {
-    "memory_nonzero": 26748,
+    "boss_dead": "ridley",
     "or_missile_capacity_jump": 75
    },
    "why": "The purple door at (29,16) takes 10 missile hits (sure). The count starts again when the room reloads, so capacity 10 is the plain reading. The way to the door is one guide."

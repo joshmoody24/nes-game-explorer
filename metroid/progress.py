@@ -1,8 +1,8 @@
 """
-A run's progress through NES Metroid, read off the requirement graph in metroid_progress.json (version 2: hard gates
+A run's progress through NES Metroid, read off the requirement graph in progress.json (version 2: hard gates
 only). GRADING ONLY: nothing here is ever shown to the explorer.
 
-    cd /home/josh/code/explorer-cleanup && nix develop -c python /home/josh/metroid-work/progress/progress.py <facts.sqlite> [run]
+    tools/dev python -m metroid.progress <facts.sqlite> [run] [--furthest runs/<name>]
 
 Prints a one-line score, the nodes done (and when), the frontier (not done, requirement met by what the run has held,
 and for how long) and the blocked nodes with what they miss. "The run holds X" is a union over its saves.
@@ -13,27 +13,27 @@ done before its requirement was met, or a live save holding a pickup without the
 Twins are told apart by the game's own list of unique pickups (type, map y, map x at $6887), read from the live
 saves' states and from the acquisitions rows on those bytes. Only when that names nothing does the cell the acquiring
 save stood in (labels) decide, and the line says so.
+
+A boss is dead when a save's memory says so (metroid.memory.kraid_dead / ridley_dead): a live save's state, an
+acquisitions row on his statue byte, or with --furthest the furthest saves a chain's chunks wrote (c*/furthest.state),
+which can outlive the lineage that killed him. Else his +75 missile capacity jump.
 """
+import argparse
 import json
 import math
 import re
 import sqlite3
-import sys
 import zlib
 from collections import defaultdict
 from pathlib import Path
 
-GRAPH = Path(__file__).with_name("metroid_progress.json")
+from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead
+
+GRAPH = Path(__file__).with_name("progress.json")
 AREAS = ["Brinstar", "Norfair", "Kraid's Lair", "Tourian", "Ridley's Lair"]
-
-
-def index(address):
-    return address - 0x6000 + 0x800
-
-
-TANKS, GEAR, CAPACITY, HISTORY_COUNT, HISTORY = index(0x6877), index(0x6878), index(0x687A), index(0x6886), index(0x6887)
-HISTORY_END = index(0x68FC)
-WATCHED = (index(0x687B), index(0x687C), index(0x6883))  # Kraid's and Ridley's statues, the ending
+TANKS, GEAR, CAPACITY, HISTORY_COUNT, HISTORY = at(ENERGY_TANKS), at(ITEMS), at(MAX_MISSILES), at(0x6886), at(0x6887)
+HISTORY_END = at(0x68FC)
+DEAD = {"kraid": kraid_dead, "ridley": ridley_dead}
 ICE, WAVE = 128, 64
 BITS = (1, 2, 4, 8, 16, 32, 64, 128)
 PLAYING_MODES = (3, 9)  # 9: the wait while an item's jingle plays
@@ -77,8 +77,9 @@ def fold(needs, atom, all_of, any_of):
 class Evidence:
     """What the run's facts show, each with the earliest frame count it is known by."""
 
-    def __init__(self):
-        self.gear, self.pickups, self.cells, self.memory, self.areas = {}, {}, {}, {}, {}
+    def __init__(self, watched):
+        self.watched = watched  # the addresses memory_nonzero nodes ask about
+        self.gear, self.pickups, self.cells, self.memory, self.areas, self.bosses = {}, {}, {}, {}, {}, {}
         self.capacity, self.tanks = [], []  # (frames, value) each time the run's most rose
         self.pickups_by_cell = {}  # (type, area, y, x) of the acquiring save: used only when the history names nothing
         self.boss_rewards = {}
@@ -87,6 +88,15 @@ class Evidence:
 
     def first(self, known, key, frames):
         known[key] = min(frames, known.get(key, frames))
+
+    def look(self, memory, frames):
+        """What one save's memory (indexable like Emulator.memory()) shows about bosses and watched bytes."""
+        for boss, dead in DEAD.items():
+            if dead(memory):
+                self.first(self.bosses, boss, frames)
+        for address in self.watched:
+            if memory[at(address)]:
+                self.first(self.memory, address, frames)
 
 
 def read_cells(connection, run, evidence):
@@ -117,9 +127,7 @@ def read_acquisitions(connection, run, evidence):
             jump, most_capacity = raised[CAPACITY] - most_capacity, raised[CAPACITY]
             evidence.capacity.append((frames, raised[CAPACITY]))
             evidence.first(evidence.boss_rewards if jump >= 75 else evidence.pickups_by_cell, area if jump >= 75 else (9, area, y, x), frames)
-        for byte in WATCHED:
-            if raised.get(byte):
-                evidence.first(evidence.memory, byte, frames)
+        evidence.look(defaultdict(int, raised), frames)
         for low in range(HISTORY, HISTORY_END, 2):
             if low in raised and low + 1 in raised:
                 evidence.first(evidence.pickups, pickup(raised[low], raised[low + 1]), frames)
@@ -142,16 +150,18 @@ def state_reader(connection):
             unpackers[number] = zstandard.ZstdDecompressor(dict_data=zstandard.ZstdCompressionDict(data[0])) if data else zstandard.ZstdDecompressor()
         return unpackers[number].decompress(packed)
 
-    def memory(packed):
-        state, blocks, offset = unpack(packed), {}, 8
-        while offset + 8 <= len(state):
-            size = int.from_bytes(state[offset + 4:offset + 8], "little")
-            blocks[state[offset:offset + 4]] = (offset + 8, size)
-            offset += 8 + size
-        system, cartridge = blocks[b"LRAM"], blocks[b"SRAM"]
-        return state[system[0]:system[0] + system[1]] + state[cartridge[0]:cartridge[0] + cartridge[1]]
+    return lambda packed: memory_of(unpack(packed))
 
-    return memory
+
+def memory_of(state):
+    """An unpacked state's system RAM then cartridge RAM."""
+    blocks, offset = {}, 8
+    while offset + 8 <= len(state):
+        size = int.from_bytes(state[offset + 4:offset + 8], "little")
+        blocks[state[offset:offset + 4]] = (offset + 8, size)
+        offset += 8 + size
+    system, cartridge = blocks[b"LRAM"], blocks[b"SRAM"]
+    return state[system[0]:system[0] + system[1]] + state[cartridge[0]:cartridge[0] + cartridge[1]]
 
 
 def read_states(connection, run, evidence):
@@ -173,9 +183,7 @@ def read_states(connection, run, evidence):
                 evidence.first(evidence.gear, bit, frames)
         for entry in history:
             evidence.first(evidence.pickups, entry, frames)
-        for byte in WATCHED:
-            if held[byte]:
-                evidence.first(evidence.memory, byte, frames)
+        evidence.look(held, frames)
         kit = evidence.kits[(gear, held[CAPACITY], history)]
         kit[0], kit[1] = kit[0] + 1, min(kit[1], frames)
         strength = (bin(gear).count("1") + held[TANKS] + held[CAPACITY] // 5, frames)
@@ -183,6 +191,22 @@ def read_states(connection, run, evidence):
             evidence.best = (strength, {"gear": gear, "tanks": held[TANKS], "capacity": held[CAPACITY], "frames": frames})
     evidence.notes.append(f"{read:,} live saves' states read ({len(evidence.kits)} different kits)" if read else
                           "no states for this run: pickups come from acquisitions and cells, and saves are not checked one by one")
+
+
+def read_furthest(connection, run, chain, evidence):
+    """The furthest save each chunk of a chain wrote (grading.save_furthest): raw states, their row in furthest.json."""
+    read = 0
+    for chunk in sorted(Path(chain).glob("c*")):
+        if not (chunk / "furthest.state").exists():
+            continue
+        row = json.loads((chunk / "furthest.json").read_text())["save"]
+        found = connection.execute("SELECT found_at_frames FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        if found is None:
+            evidence.notes.append(f"{chunk}/furthest.json names save {row}, which run {run} doesn't have: skipped")
+            continue
+        evidence.look(memory_of((chunk / "furthest.state").read_bytes()), found[0])
+        read += 1
+    evidence.notes.append(f"{read} furthest saves read from {chain}")
 
 
 def done_frames(node, graph, evidence):
@@ -217,7 +241,9 @@ def done_frames(node, graph, evidence):
         stood = [f for (a, y, x), f in evidence.cells.items()
                  if a == spot["area"] and spot["y"][0] <= y <= spot["y"][1] and spot["x"][0] <= x <= spot["x"][1]]
         return (min(stood), "labels") if stood else None
-    if when["memory_nonzero"] in evidence.memory:
+    if when.get("boss_dead") in evidence.bosses:
+        return evidence.bosses[when["boss_dead"]], "a save's memory"
+    if when.get("memory_nonzero") in evidence.memory:
         return evidence.memory[when["memory_nonzero"]], "memory"
     if "or_missile_capacity_jump" in when and node["area"] in evidence.boss_rewards:
         return evidence.boss_rewards[node["area"]], "+75 missile capacity in its area"
@@ -336,15 +362,22 @@ def report(graph, evidence, name):
 
 
 def main():
-    database, run = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else None
+    parser = argparse.ArgumentParser(description="A run's progress through NES Metroid (grading only)")
+    parser.add_argument("database")
+    parser.add_argument("run", type=int, nargs="?")
+    parser.add_argument("--furthest", help="a chain's runs folder (runs/<name>): also read its chunks' furthest saves")
+    args = parser.parse_args()
+    database, run = args.database, args.run
     graph = json.loads(GRAPH.read_text())
     connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     run = run if run is not None else connection.execute("SELECT MIN(id) FROM runs").fetchone()[0]
     (name,) = connection.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()
-    evidence = Evidence()
+    evidence = Evidence({n["done_when"]["memory_nonzero"] for n in graph["nodes"] if "memory_nonzero" in n["done_when"]})
     read_cells(connection, run, evidence)
     read_acquisitions(connection, run, evidence)
     read_states(connection, run, evidence)
+    if args.furthest:
+        read_furthest(connection, run, args.furthest, evidence)
     report(graph, evidence, f"{run} ({name})")
 
 
