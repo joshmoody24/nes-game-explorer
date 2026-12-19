@@ -9154,3 +9154,21 @@ Kraid-full lowest HP median: D 36 (15-52), oneper 38.5, norec 50.5, oneperrec 64
 reach ~700 Kraid places v ~1.9K with records. So records are clutter in the corridor and the fight's progress at
 Kraid. Next: --records moving (records only for measures still moving one way) + one-per-place; pass = corridor >= 3/6
 and Kraid median not > 15 HP worse than 36.
+
+## Audit (Dec 19 06:54 MST; morning) — acting on
+
+1. The 2v2 wasn't fair: control OC1 ran main 9e87457, the test arm needs cap-sweep (which also changes --keep-saves
+   from between-chunk trim to an in-run cap). OC1 stopped; both arms will start from one merge commit with the in-run
+   cap behind its own default-off switch. DECLARED for the 2v2: same seeds offset, workers and caps per machine (in
+   MARK); memory deaths are resumes, compare frames actually played; pass = total node lead summed over pairs or a
+   strict win in at least one pair with no pair behind; Kraid lowest HP and kill frames scored from saves.
+2. Maybe chasing one wall: full runs GA1/GB1/GC1 crossed the corridor with default rules; the bench starts from 54K
+   imported saves, which one-per-place clears at once. Running: bomb -> Norfair-bomb-holder frames in GA1/GB1/GC1/PF1
+   (offline), and the corridor bench from a small start (1 and ~100 saves), D v oneperrec, 6 seeds.
+3. "Count alone doesn't cross" is confounded (the productive order prunes records last). Kraid noise is large (D
+   15-52; 6v6 medians only catch ~25 HP harm): rerun D on the same commit, 8+ seeds, score HP over frames.
+4. progress.py can't see boss kills — being fixed (read kill flags from stored saves) and moved into git.
+5. MOVING = 2 is a typed constant (and flags noisy counters as moving). Guards owed: thread env in run.py, worktree
+   prune in run.py, waitpid helper, launch-time flag parse with the pinned commit, hand-backs with N/N jobs done.
+6. Branches: merge cap-sweep (switch default off); log and delete rejected hypo-keep/effort, value-keep v1, value-keep-se
+   (ACK), stale list unchanged.
