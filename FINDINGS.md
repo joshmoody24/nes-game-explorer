@@ -9138,3 +9138,11 @@ Corridor 0/28 across caps 1K, 2.5K, 5K, 10K, 20K, 40K and none (4 seeds each). K
 So the one-per-place + no-records gain (7/8) comes from WHICH saves stay (healthiest per place, no records), not how
 many. Running: --keep-by value and --keep-by health (least healthy at its place first) at 2.5K/10K/40K, corridor +
 kraid-full, seeds 1-4. Fits the earliest clue: the corridor is lava, energy the bottleneck.
+
+## Which saves: health order crosses 2/12; count alone 0/28 (Dec 19 05:47 MST; reports/cap-sweep/, cap-sweep 9b746c0)
+
+Corridor crossings, 4 seeds each, cap x order: productive 0/28 (1K-uncapped); value 0/12 (2.5K, 10K, 40K); health
+(least healthy at a crowded place first) 2/12 (2.5K: 10.9M; 10K: 6.7M; both seed 4 on the unit). Weak (p~0.1) but the
+only crossings. Kraid-full: no order or cap clearly worse or better (medians 39.5-52; caps >= 10K rarely bind there).
+Next: decompose one-per-place + no-records on both walls (which switch crosses, which hurts Kraid) and test health
+order + no-records, 6 seeds each, with Kraid-full as the fight guard (Ridley is noise).
