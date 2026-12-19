@@ -9182,3 +9182,12 @@ constant) lets 228 of 5,262 measures through, spread over many rooms; 500-700 re
 thinkpad OR1/OC1 seed 71, laptop OR2/OC2 seed 72, 4 workers and 8G each; OR = --one-per-place (simplest candidate:
 corridor bench 1/6 v 0, Kraid median 38.5 v 36, fewer saves), OC = unchanged. Score as declared in the morning audit
 entry. Pair 3 on the unit when it frees up. GA1 is over (memory; Ridley killed).
+
+## The corridor is a real full-run wall; pair 3 launched (Dec 19 07:12 MST)
+
+Frames from first bomb holder to first Norfair bomb holder: GA1 960M, GB1 1,840M, GC1 676M, PF1 never (425M after
+bombs). Small-start corridor bench (12M, 6 seeds): from the single healthiest save D 0/6 v oneperrec 1/6; from 100
+random bomb holders D 2/6 v oneperrec 6/6 (median ~5.4M). The oneperrec edge isn't an artifact of the 54K import.
+Scorer fix (progress-boss-kills): boss nodes read the wrong index, so kills never counted; GA1 now 24/48 with Ridley
+at 5,086M. Pair 3 on the unit, 24437da, seed 73, 8 workers, 16G: OR3 = --one-per-place --no-records (strong corridor
+candidate; its Kraid cost comes after the corridor in a real run), OC3 = unchanged.
