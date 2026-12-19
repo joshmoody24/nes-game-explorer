@@ -9172,3 +9172,13 @@ and Kraid median not > 15 HP worse than 36.
    prune in run.py, waitpid helper, launch-time flag parse with the pinned commit, hand-backs with N/N jobs done.
 6. Branches: merge cap-sweep (switch default off); log and delete rejected hypo-keep/effort, value-keep v1, value-keep-se
    (ACK), stale list unchanged.
+
+## Moving-records fails; 2v2 power-on test launched (Dec 19 06:58 MST)
+
+--moving-records + one-per-place (cap-sweep 24437da), 6 seeds: corridor 1/6, Kraid median 47 (D 36): fails the
+declared corridor bar. Its "moving" test (more than MOVING = 2 times the average measure's record values, a typed
+constant) lets 228 of 5,262 measures through, spread over many rooms; 500-700 record saves stay in the corridor.
+2v2 started 06:57, all on cap-sweep 24437da (in-run --keep-saves 250000 cap, same for both arms):
+thinkpad OR1/OC1 seed 71, laptop OR2/OC2 seed 72, 4 workers and 8G each; OR = --one-per-place (simplest candidate:
+corridor bench 1/6 v 0, Kraid median 38.5 v 36, fewer saves), OC = unchanged. Score as declared in the morning audit
+entry. Pair 3 on the unit when it frees up. GA1 is over (memory; Ridley killed).
