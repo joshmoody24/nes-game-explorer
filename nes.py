@@ -37,7 +37,9 @@ def player_part(values):
 
 def scroll_place(position, grain=1):
     """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records and room order count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
-    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // (BLOCK * grain) for p in position)
+    cell = BLOCK * grain
+    assert cell == int(cell) >= 1, f"a place's cell must be whole pixels (--place-grain {grain})"
+    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // int(cell) for p in position)
 
 
 def place(position, scroll, memory, settings):

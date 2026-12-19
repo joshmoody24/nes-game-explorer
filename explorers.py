@@ -55,7 +55,8 @@ class Settings:
     # Places in blocks of this many BLOCKs (--place-grain; 64 px reached 15 rooms vs 42 at 16 px in 85M frames, Dec 15): R4 kept ~140 16-px places per map room and their
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
-    place_grain: int = 1
+    # Below 1 is finer than BLOCK: 0.5 is 8 px.
+    place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     records: bool = True  # keep a save at each new record of a rare byte in a room (RecordSpotter), as a place of its own
@@ -510,7 +511,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     new_anchors = {}
     anchors = {} if anchors is None else anchors
     previous_scroll = emulator.scroll(start_state)
-    assert start_position is not None or settings.place_grain == 1, "a coarse place can't stand for an exact position (--place-grain)"
+    assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     pressed = bytearray()
     if settings.plain_tries:
