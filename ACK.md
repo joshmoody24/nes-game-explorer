@@ -364,3 +364,12 @@ move to the bottom with the date.
 - Dec 18: deleted --ucb, --debt-share, --debt-context, --stronger-finds, --steep-finds, --record-budget and the kit
   report lines (cleanup-choice: choice.py 549 -> 293 lines, finds.py and groups.py split out, share-rule registry
   test). Kept: --pair-fresh (to be decided after items-first best-save), --acquisition-finds (power-on test owed).
+
+## Dec 19 ~08:30 MST — dropped tonight (show Josh until acknowledged)
+- --coarse-records (doubling steps), --earned-records, --few-per-place, --effort-records (Josh's idea; Ridley results were
+  noise, but no corridor gain) — none kept the corridor gain without a fight loss. Tag archive/hypo-keep.
+- --value-keep (two versions: per-try-noise bar; standard-error bar + re-judging) — too cautious, corridor never crossed
+  (~40K live at best). Tags archive/value-keep, archive/value-keep-se. Idea parked: per-pair gap uncertainty (ensemble).
+- --moving-records (records only for "moving" measures, MOVING = 2 typed) — corridor 1/6. Lives on cap-sweep, not merged.
+- Corridor-bench approach for ranking keep rules: kept, but Ridley bench needs 8+ seeds to be a guard.
+- Merged branches deleted on github: bare-ward, light-checkpoints, review-fixes-dec19, progress-boss-kills, process-guards-dec19.
