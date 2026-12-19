@@ -8908,3 +8908,13 @@ bomb holders' corridor tries and energy after bombs. Hourly log: scripts/overnig
 - Added (laptop from 19:00 per Josh, 4 workers each, 6cf103f): GA2 (current, seed 45) and GC2 (--gear-items, seed 46).
   Pools: current = GA1, GA2, CN1; gear-only = GB1, GC1, GC2. Clean separation at 1.0B by chance: 1 in 20.
   Early mechanism check (chunk 2): GA1 79 item sets, 135K live saves; GB1 44 item sets, 79K live saves.
+
+## Shaft climb race (Dec 18 17:03 MST; climb_race.py, bare explorer from bomb holders at the column-13 shaft foot, stop at row 3, 60K tries, thinkpad)
+
+| block size | reached the top | tries | places at the end |
+|---|---|---|---|
+| 64 px | 0 of 4 | >60K | ~1,200 |
+| 16 px | 3 of 4 | 43,874 / 52,079 / 53,126 | ~11,000 |
+At 64 px a block spans more than one platform, so landing on the next platform isn't new and the climb never registers
+as progress; at 16 px each platform is a new place and the climb chains (slowly). Place grain matters per terrain:
+coarse for wide corridors, fine for vertical platforming. The full explorer keeps 16 px places.
