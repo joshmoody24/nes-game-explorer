@@ -125,7 +125,7 @@ def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0)) + player_part(values))
+    return len(place_of(scroll_place((0, 0)) + player_part(values), (), dataclasses.replace(settings, hoard_list="")))
 
 
 def place_of(place, held, settings):

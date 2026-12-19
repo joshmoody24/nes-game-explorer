@@ -104,7 +104,7 @@ class Archive:
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         acquires = self.history.holds_most(items)
-        beaten = here if self.one_per_place else [i for i in here if beats(visit, self.visit(i))]
+        beaten = list(here) if self.one_per_place else [i for i in here if beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)

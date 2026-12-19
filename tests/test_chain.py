@@ -377,16 +377,27 @@ def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_
     go_explore.pin_policy(connection, run, policy)
 
 
-def test_a_run_refuses_a_new_option_or_a_changed_one(tmp_path):
+def test_a_run_refuses_a_changed_option(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy)})
     go_explore.pin_policy(connection, run, policy)
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, pair_fresh=True))
-    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k != "pair_fresh"}))
-    with pytest.raises(SystemExit):
-        go_explore.pin_policy(connection, run, policy)
+
+
+NEWER = ["gear_items", "one_per_place", "place_tries", "records", "item_places", "plain_tries"]
+
+
+def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_only(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
+    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k not in NEWER}))
+    for name in NEWER:
+        with pytest.raises(SystemExit):
+            go_explore.pin_policy(connection, run, dataclasses.replace(policy, **{name: not getattr(policy, name)}))
+    go_explore.pin_policy(connection, run, policy)
 
 
 @pytest.mark.parametrize("option", ["one_per_place", "place_tries", "records", "item_places", "plain_tries"])

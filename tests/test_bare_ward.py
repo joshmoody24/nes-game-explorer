@@ -11,7 +11,7 @@ from archive import Archive
 from choice import Choice
 from controls import actions, pickable
 from emulator import Emulator
-from explorers import ROM, Settings, explore, place_of, place_of_state
+from explorers import ROM, Settings, explore, place_of, place_of_state, place_width
 from go_explore import imported
 from shared_places import Known
 from states import Store
@@ -39,6 +39,16 @@ def test_without_it_a_place_keeps_every_unbeaten_save():
     for held in ((5, 0, 0), (3, 4, 0), (6, 0, 0)):
         a.offer(SPOT, b"", held)
     assert a.index[SPOT] == [1, 2]
+
+
+def test_one_per_place_retires_every_save_a_place_had():
+    a = Archive(states=Store(None))
+    a.hoard_list = LIST
+    for held in ((5, 0, 0), (3, 4, 0), (0, 9, 0)):
+        a.offer(SPOT, b"", held)
+    a.one_per_place = True
+    assert a.offer(SPOT, b"", (9, 9, 0)) == "better"
+    assert a.index[SPOT] == [3] and not any(a.active[i] for i in range(3))
 
 
 def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():
@@ -83,6 +93,14 @@ def test_plain_tries_press_only_the_plain_buttons_for_one_length():
         segment = tried(settings, seed)
         assert len(segment.actions) == 100
         assert all(a < pickable(actions(False)) or a == start for a in segment.actions)
+
+
+def test_item_places_are_as_long_as_a_resume_checks():
+    settings = Settings(item_places=True, hoard_list=LIST)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    width = place_width(emulator, open(STATE, "rb").read(), settings)
+    places = [place for place, _ in tried(settings).candidates if place[0] == "scroll"]
+    assert places and {len(place) for place in places} == {width}
 
 
 def test_no_records_keeps_no_record_places_and_counts_nothing(monkeypatch):

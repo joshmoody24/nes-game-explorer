@@ -634,7 +634,8 @@ def policy_of(args):
 
 def pin_policy(connection, run, policy):
     """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one. An option the
-    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in."""
+    code no longer has is the same policy only if the run had it as the code now does: off if deleted, on if built in;
+    one newer than the run only at its default."""
     mine = dataclasses.asdict(policy)
     noted = facts.policy(connection, run)
     if noted and not same_policy(noted, mine):
@@ -646,7 +647,9 @@ BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # opti
 
 
 def same_policy(noted, mine):
-    return all(noted.get(name) == value for name, value in mine.items()) and all(
+    """An option newer than the run's pinning counts as its default: the run ran without it."""
+    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))
+    return all(noted.get(name, defaults[name]) == value for name, value in mine.items()) and all(
         bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
 
 
