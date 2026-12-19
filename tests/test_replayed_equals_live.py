@@ -363,3 +363,28 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
                                                  "lists with entries not gear", "healthier, not beating")), total
+
+
+@pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark
+def test_a_resumed_run_keeps_its_gear_verdicts(seed, tmp_path, monkeypatch):
+    """Gear verdicts lived only in memory: after a resume an entry marked not gear, with too few holders to judge again,
+    silently rejoined item sets."""
+    monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(e for e, saves in held_by.items() if len(saves) >= 3))
+
+    def hoard_lists(restart_at):
+        script = Script(seed)
+        (tmp_path / str(restart_at)).mkdir()
+        explorer, connection, order = begun(script, tmp_path / str(restart_at) / "facts.sqlite", monkeypatch)
+        try:
+            for chunk in range(8):
+                if chunk == restart_at:
+                    explorer = go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start,
+                                                   go_explore.resumed(connection, 1, int(KEEP)))
+                go_explore.take_order(explorer, order(chunk))
+            return [row[0] for row in connection.execute("SELECT list FROM hoardings ORDER BY id")]
+        finally:
+            states.use(None)
+            connection.close()
+    unbroken = hoard_lists(None)
+    assert any(hoard.NOT_GEAR in listed for listed in unbroken)
+    assert hoard_lists(4) == unbroken
