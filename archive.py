@@ -11,7 +11,7 @@ from column import Column
 from explorers import anchored
 from grading import Rooms
 from history import History
-from keep import Kept, Visit, beats
+from keep import Kept, Visit, beats, healthier
 from records import Records
 from routes import Routes
 from shared_places import WorkerLog
@@ -67,6 +67,7 @@ class Archive:
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
+    one_per_place: bool = False  # a place keeps one save, the healthiest (keep.healthier), not every unbeaten one (--one-per-place)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log
@@ -97,10 +98,13 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
+        if self.one_per_place:
+            if not all(healthier(visit, self.visit(i), self.hoard_list) for i in here):
+                return None
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         acquires = self.history.holds_most(items)
-        beaten = [i for i in here if beats(visit, self.visit(i))]
+        beaten = here if self.one_per_place else [i for i in here if beats(visit, self.visit(i))]
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)

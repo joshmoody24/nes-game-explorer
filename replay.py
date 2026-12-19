@@ -51,7 +51,7 @@ def replayed(connection, run, fork=None):
             replay_cache.save(connection, run, fold)
         archive = fold.finished(connection, run)
         archive.run = fork or run
-        _load_the_rest(connection, run, archive)
+        load_the_rest(connection, run, archive)
     return archive
 
 
@@ -206,8 +206,8 @@ def prior(model):
         return None, str(reason)
 
 
-def _load_the_rest(connection, run, archive):
-    """What the archive carries besides its saves, as the facts hold it last."""
+def load_the_rest(connection, run, archive):
+    """What the archive carries besides its saves, as run's facts hold it last (a run importing run's saves takes it too: go_explore.imported)."""
     archive.tally = facts.tally(connection, run)
     model = facts.value_model(connection, run)
     archive.learned_value, archive.value_not_loaded = prior(model) if model else (None, None)

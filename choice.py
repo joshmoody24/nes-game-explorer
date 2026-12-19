@@ -19,13 +19,15 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None):
+    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None, place_tries=False):
         """value: a learned value.Value that scales each save's weight, or None.
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
-        set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None."""
-        self.archive, self.value = archive, value
+        set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
+        place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
+        split evenly among its saves, with no record momentum or look novelty."""
+        self.archive, self.value, self.place_tries = archive, value, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -63,6 +65,10 @@ class Choice:
         # Saves in the same choice group (groups.choice_group) share its weight: the value scores a try from a save, so
         # without this a crowded place takes nearly every try (m10race arm O).
         place_share = self.place_shares(rows)
+        if self.place_tries:
+            crowds = archive.crowds
+            weights = tries_penalty(crowds.tried_at.view()[crowds.group_of.view()[rows]]) * place_share
+            return weights * (self.value.scale(archive.rows.view()[rows], context(archive, rows)) if self.value is not None else 1)
         weights = tries_penalty(times_chosen) * place_share
         # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
         # and stopped is likely noise.

@@ -56,6 +56,10 @@ class Settings:
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     place_grain: int = 1
+    # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
+    item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
+    records: bool = True  # keep a save at each new record of a rare byte in a room (RecordSpotter), as a place of its own
+    plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -122,6 +126,11 @@ def place_width(emulator, state, settings):
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
     return len(scroll_place((0, 0)) + player_part(values))
+
+
+def place_of(place, held, settings):
+    """A save's place: where it is (GAME.place), and under item_places what items it holds (hoard.items_held)."""
+    return place + (tuple(sorted(hoard.items_held(held, settings.hoard_list))),) if settings.item_places else place
 
 
 def place_of_state(emulator, state, settings):
@@ -484,9 +493,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
-    choices = pickable(buttons)
-    inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-    style = inherited + rng.normal(0, GAME.style_mutation, choices)
+    if settings.plain_tries:
+        choices = pickable(actions(False))  # the plain buttons come first in actions(True)
+        style = np.zeros(choices)
+    else:
+        choices = pickable(buttons)
+        inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
+        style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = np.exp(style - style.max())
     odds /= odds.sum()
     action = rng.choice(choices, p=odds)
@@ -500,8 +513,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     assert start_position is not None or settings.place_grain == 1, "a coarse place can't stand for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     pressed = bytearray()
-    repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-    length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    if settings.plain_tries:
+        repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
+    else:
+        repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
+        length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
@@ -550,10 +566,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 respawned_at = step
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
-        place = GAME.place(position, scroll, memory, settings)
+        held = GAME.holdings(memory, settings)
+        place = place_of(GAME.place(position, scroll, memory, settings), held, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
-        held = GAME.holdings(memory, settings)
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
         if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
@@ -563,7 +579,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             stale = 0
         else:
             stale += 1
-        if changed is not None and not lost:  # a lost try's room is a guess: its records would land in the wrong room
+        if changed is not None and not lost and settings.records:  # a lost try's room is a guess: its records would land in the wrong room
             for b, value, down in _records.step(room, changed, changed_before, full_memory):
                 # A record counts only if the byte doesn't go on moving that way with no input: enemy countdowns (250,
                 # 249, ... per room) were most of S2's record places (FINDINGS Dec 16).

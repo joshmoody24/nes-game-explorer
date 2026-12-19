@@ -57,6 +57,9 @@ WALLS = {
     # One step short of it: armed at (8,13) with energy to spare. C1 (old keep rule) had 284 armed saves there, none
     # above 14 energy; R4 had 5,065, up to 98 (fork race rk2's endpoint, fixed before its forks ran).
     "healthy-climb":  (None, lambda v: armed(v) and cell(v) == (8, 13) and energy_of(v) >= 30),
+    # A Bombs holder in Norfair: through Brinstar's lava corridor, where the full explorer stalled and a bare one
+    # crossed (FINDINGS Dec 18 "Cross race"; the start is a set of stored saves, go_explore --start-saves).
+    "norfair-bombs":  (None, lambda v: int(v[0x74]) & 0x0F == 1 and int(v[at(0x6878)]) & 0x01),
     # Carrying 5 missiles into the room beside the Long Beam's red door (reddoor.py; the start is a snapshot).
     "red-door":       (None, lambda v: armed(v) and cell(v) == (5, 8)),
 }
