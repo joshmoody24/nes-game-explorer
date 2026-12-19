@@ -19,9 +19,22 @@ import numpy as np
 import game
 
 
+NOT_GEAR = "~"  # ends an item entry judged not gear (--gear-items, supplies.gear_test): hoarded, but in no item set
+
+
 def entries(hoard_list):
-    """A hoard list's entries ("byte" or "byte:scale")."""
-    return [e for e in hoard_list.split(",") if e and e != "none"]
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their NOT_GEAR marks."""
+    return [e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e and e != "none"]
+
+
+def not_gear(hoard_list):
+    """The item entries a hoard list marks NOT_GEAR."""
+    return frozenset(e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e.endswith(NOT_GEAR))
+
+
+def marked(hoard_list, not_gear):
+    """hoard_list with the entries in not_gear marked NOT_GEAR."""
+    return ",".join(e + NOT_GEAR if e in not_gear else e for e in entries(hoard_list)) or hoard_list
 
 
 @functools.lru_cache(maxsize=8)
@@ -81,6 +94,17 @@ def _item_entries(hoard_list):
 
 
 @functools.lru_cache(maxsize=8)
+def _gear_entries(hoard_list):
+    left_out = not_gear(hoard_list)
+    return tuple((k, e) for k, e in _item_entries(hoard_list) if e not in left_out)
+
+
+def gear_entries_listed(hoard_list):
+    """A hoard list's item entries that item sets are made of (items_held): those not marked NOT_GEAR."""
+    return tuple(e for _, e in _gear_entries(hoard_list))
+
+
+@functools.lru_cache(maxsize=8)
 def spendable_entries(hoard_list):
     """(position, entry) of a hoard list's entries that aren't item entries."""
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
@@ -101,8 +125,9 @@ _item_sets = {}
 
 
 def items_held(held, hoard_list):
-    """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
-    found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
+    """The items a save holds (its supplies under hoard_list): (entry, value) of its gear entries (gear_entries_listed)
+    that aren't 0."""
+    found = frozenset((e, held[k]) for k, e in _gear_entries(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
 
 

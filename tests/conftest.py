@@ -9,8 +9,10 @@ os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite") 
 # test 2-5x slower there (and a quarter slower alone).
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
-# These play real chunks in subprocesses, most of the suite's time: tools/test leaves them out, tools/test all runs them.
-SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk"}
+# These play real chunks in subprocesses (or many real tries), most of the suite's time: tools/test leaves them out,
+# tools/test all runs them.
+SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk",
+        "test_clearing_metroids_bombs_changes_tries_and_clearing_a_pickup_history_bit_does_not"}
 
 
 def pytest_configure(config):

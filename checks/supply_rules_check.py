@@ -13,7 +13,7 @@ import numpy as np
 import states
 from emulator import Emulator
 from explorers import ROM, Settings
-from supplies import Verdicts
+from supplies import Verdicts, supply_test
 
 
 class Saves:
@@ -46,7 +46,7 @@ def main():
     candidates = [int(b) for b in sys.argv[2].split(",")]
     junk_counts = {b: 0 for b in candidates}
     for seed in range(seeds):
-        junk, said = Verdicts().judge(emulator, settings, saves, candidates, np.random.default_rng(seed))
+        junk, said = Verdicts().judge(len(saves.places), candidates, supply_test(emulator, settings, saves, np.random.default_rng(seed), map))
         print(f"seed {seed}: " + "; ".join(said), flush=True)
         for b in junk:
             junk_counts[b] += 1
