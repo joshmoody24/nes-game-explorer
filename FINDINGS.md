@@ -9191,3 +9191,11 @@ random bomb holders D 2/6 v oneperrec 6/6 (median ~5.4M). The oneperrec edge isn
 Scorer fix (progress-boss-kills): boss nodes read the wrong index, so kills never counted; GA1 now 24/48 with Ridley
 at 5,086M. Pair 3 on the unit, 24437da, seed 73, 8 workers, 16G: OR3 = --one-per-place --no-records (strong corridor
 candidate; its Kraid cost comes after the corridor in a real run), OC3 = unchanged.
+
+## Pair 3 at ~0.8B: one-per-place + no-records far ahead (Dec 19 08:54 MST)
+
+Unit, cap-sweep 24437da, seed 73, 8 workers each, fixed scorer (metroid.progress). OR3 (--one-per-place --no-records)
+at 810M: 14 of 48 nodes, 268 rooms, ~16K live saves — bombs 533M, Kraid's Lair 546M, lower Norfair 644M, Ridley's Lair
+662M. OC3 (unchanged) at 875M: 5 of 48, 120 rooms, ~100K live saves — no bombs yet. For scale, GA1 (best so far)
+reached lower Norfair at 2,880M and Ridley's Lair at 4,345M: OR3 got there ~4-6x sooner. One pair only; the declared
+score is read at each 0.5B both have played (0.5B: OR3 ahead on nodes). Kraid harm from no-records still to watch.
