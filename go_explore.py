@@ -142,7 +142,7 @@ def trim(archive, budget, keep_by):
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
     if keep_by == "value":
-        rank = valued(archive.learned_value.predicted(np.asarray(archive.rows.view())[live], choice_context(archive, live)))
+        rank = valued(archive.learned_value.predicted(archive.rows.at(live), choice_context(archive, live)))
     elif keep_by == "health":
         rank = healthiest(places, [archive.visit(i) for i in live], archive.hoard_list)
     else:
@@ -222,7 +222,7 @@ def value_trim(archive, value, few):
     if not crowded:
         return 0
     rows = [i for g in crowded for i in g]
-    worth = dict(zip(rows, value.predicted(np.asarray(archive.rows.view())[rows], choice_context(archive, rows))))
+    worth = dict(zip(rows, value.predicted(archive.rows.at(rows), choice_context(archive, rows))))
     scored = [[i for i in g if np.isfinite(worth[i])] for g in crowded]  # unscored saves stay, and take no place of the few
     pruned = [i for g in scored for i in sorted(g, key=lambda i: -worth[i])[few:]]
     for i in pruned:
@@ -329,19 +329,22 @@ class Recordings:
 
 
 def fingerprint(archive):
-    """A short hash of the archive's saves (rows, which are live, places), logged where one is put together: a served
-    archive trimmed between chunks and a resume from the same facts print the same (tests/test_side_by_side.py)."""
-    digest = hashlib.sha256(archive.rows.view().tobytes() + archive.active.view().tobytes())
-    digest.update("\n".join(map(repr, archive.places)).encode())
+    """A short hash of the archive's live saves (rows, places), logged where one is put together: a served archive
+    trimmed between chunks and a resume from the same facts print the same (tests/test_side_by_side.py). Live saves
+    only (Dec 19): retired saves' data is forgotten (Archive.forget_retired)."""
+    live = np.flatnonzero(archive.active.view())
+    digest = hashlib.sha256(archive.rows.at(live).tobytes())
+    digest.update("\n".join(map(repr, archive.places.at(live).tolist())).encode())
     return digest.hexdigest()[:16]
 
 
 def logged_fingerprint(archive):
     """The archive's fingerprint, for the log. With EXPLORER_ARCHIVE_DUMPS (a folder) its saves are also written there
-    as <fingerprint>.txt, a line each (row, live, place): tests/test_side_by_side.py names the saves two archives differ by."""
+    as <fingerprint>.txt, a line per live save (row, place): tests/test_side_by_side.py names the saves two archives differ by."""
     name = fingerprint(archive)
     if folder := os.environ.get("EXPLORER_ARCHIVE_DUMPS"):
-        Path(folder, f"{name}.txt").write_text("".join(f"{row}\t{int(live)}\t{place!r}\n" for row, live, place in zip(archive.rows, archive.active, archive.places)))
+        live = np.flatnonzero(archive.active.view())
+        Path(folder, f"{name}.txt").write_text("".join(f"{row}\t{place!r}\n" for row, place in zip(archive.rows.at(live).tolist(), archive.places.at(live).tolist())))
     return name
 
 
@@ -616,7 +619,8 @@ def started(args, settings):
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place_of_state
         # key is longer under player_world.
         width = place_width(emulator, start, settings)
-        widths = Counter(len(p) for i, p in enumerate(archive.places) if p[0] == "scroll" and archive.path_length(i) > 0)
+        widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
+                         if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
         assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         noted = facts.run_row(connection, resumed_run)["policy"]
         if noted is not None and json.loads(noted).get("place_grain", 1) != settings.place_grain:
@@ -923,6 +927,7 @@ def explore_chunk(explorer, args, run_dir):
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
+    archive.forget_retired()
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))

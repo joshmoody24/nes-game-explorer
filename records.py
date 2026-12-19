@@ -43,6 +43,9 @@ class Records(Watcher):
     def kept(self, save):
         self.measure_of.append(self.count(save.place) if is_record(save.place) else -1)
 
+    def forget(self, live):
+        self.measure_of.keep_only(live)
+
     def count(self, place):
         """Notes a kept save at a record place; returns its measure's number. A measure moves when it reaches new values:
         counting saves had a byte stuck at 0 (1,910 saves, one value) outrank Kraid's HP (62 saves, 51 values) (audit,

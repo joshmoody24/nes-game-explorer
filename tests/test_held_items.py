@@ -72,7 +72,7 @@ def test_a_known_spot_holding_a_new_item_set_is_new_once():
     assert offer(a, SPOT, ICE_BEAM, missiles=9) == "better"  # that item set again: it beats the first Ice Beam save
     assert offer(a, SPOT, ICE_BEAM, missiles=1) is None
     assert offer(a, SPOT, 0, missiles=20) is None  # fewer items than the Long Beam save, as many missiles: beaten
-    assert a.places == [SPOT] * 3 and list(a.active) == [True, False, True]
+    assert list(a.places) == [SPOT] * 3 and list(a.active) == [True, False, True]
 
 
 def test_saves_at_one_spot_holding_different_items_share_its_place_in_choice():

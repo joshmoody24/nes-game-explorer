@@ -121,7 +121,7 @@ class Store:
 
     def __init__(self, connection):
         self.connection = connection
-        self.keys = []  # per save: (run, row) its state is kept under
+        self.keys = Column(object)  # per save: (run, row) its state is kept under
         self.alive = Column(bool)
         self.waiting = {}  # save -> packed state not yet written
 
@@ -148,6 +148,10 @@ class Store:
 
     def live(self, i):
         return self.alive[i]
+
+    def keep_only(self, saves):
+        """Forgets the keys of all but saves (ascending; every live one): see Archive.forget_retired."""
+        self.keys.keep_only(saves)
 
     def __len__(self):
         return len(self.keys)

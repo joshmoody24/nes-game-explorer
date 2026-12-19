@@ -9301,3 +9301,28 @@ drag on travel. Power-on 0.3B runs pending.
 0.41 GB. Kraid lowest HP medians 64.5 / 68 / 65.5 (noise larger than gaps; no grain worse). Smaller places help travel at
 every step (fits the old 64 px loss); cost ~2x saves and memory at 8 px. Weak evidence (6/6 v 4/6); power-on runs would
 decide; deferred behind the value-rank Kraid bench.
+
+## Memory scales with live saves, not saves made (Dec 19 evening; branch live-saves-memory; /home/josh/metroid-work/livemem)
+
+At each chunk end (a replay: where the facts' chunk changes, and at its end) the archive forgets retired saves' per-save
+data (Archive.forget_retired): every per-save column (column.Column) keeps only live saves' entries, attention.took_over is
+cleared, the route tree shrinks to live saves' routes (Routes.subtree). Indices stay valid; a read of a forgotten save
+raises column.Forgotten. The facts are unchanged; replayed == live holds with the forgetting (and a new check that between
+chunks every per-save column holds only live saves); refA unchanged (652 171e2dd6c47a11bf). Only `active` and
+`states.alive` (1 byte each) stay per save made.
+The archive fingerprint (go_explore.fingerprint, logged at resumes and between chunks) now hashes live saves only
+(rows, places): every logged fingerprint changes; old and new logs can't be compared.
+OR3 facts copy folded on the unit (main process RSS after the fold; replay file size if written then):
+before -> after: chunk 3 (0.53B frames, 1.07M saves made, 16K live) 1.10 -> 0.36 GB, 60 -> 5 MB;
+chunk 9 (1.37B, 3.1M, 47K live) 2.82 -> 0.65 GB, 179 -> 18 MB; chunk 14 (2.14B, 5.0M, 56K live) 4.54 -> 0.87 GB,
+287 -> 29 MB; all of it (3.9B, 9.4M, 70K live) ~9 GB before (extrapolated at ~1 KB per save made: 7 GB at 7.2M; too big to fold under the 6G cap) -> 1.07 GB, OR3's own checkpoint 603 MB -> 16 MB. Fold time about the same (105/324/528 s -> 129/362/606 s on a busy unit; OR5 4 -> 4 s).
+Also forgotten at a chunk's end: looks no live save shows (1.02M looks, ~120 MB at chunk 14; renumbered, so novelty
+counts are unchanged). Left per save made: `active`, `states.alive` (1 byte each) and the value's slot_of (4 bytes).
+What's left at chunk 14 (0.30 GB reachable of 0.87 GB RSS): history.seen 48 MB, worker log 22 MB, the rest < 10 MB each.
+Workers: ~125 MB RSS (~80 MB PSS) each, flat over 11 chunks of a small power-on run (laptop, 2 workers, 30K saves made,
+main peak 0.33 GB); rebuilt each chunk, sharing the /dev/shm snapshot: they don't grow with saves made.
+Learned value: NOT measured in a fold (a replay loads the model only). Its slots hold every memory byte (~3.4 KB) of each
+save its remembered tries (MEMORY 50K + PAST 20K) name: OR3's last chunk held 359K slots x 3,449 bytes = ~1.2 GB (more
+with the doubling capacity), vs 80K live saves; in the small run "saves held" = saves made so far. Bounded by the tries
+remembered, not saves made, but the biggest part of the main process now. Not changed here (it changes what fits learn
+from); --value-narrow reads only hoarded bytes, so storing only the bytes a fit reads would cut it ~30x.

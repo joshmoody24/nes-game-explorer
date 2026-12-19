@@ -162,6 +162,7 @@ class Fold:
     listed: int = 0  # the hoard list saves come under
     trying: tuple = None  # (try, its start): credited (its stored found) once its saves are in
     chunk_saving: int = None  # the chunk of the latest save
+    chunk: int = None  # the chunk of the last event folded
 
     def through(self, connection, run):
         """Folds the run's events after point; how many facts rows they were."""
@@ -181,6 +182,10 @@ class Fold:
             if self.trying and (event != SAVE or fact["found_by"] != self.trying[0]):
                 archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
                 self.trying = None
+            if chunk != self.chunk:
+                if self.chunk is not None:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
+                    archive.forget_retired()
+                self.chunk = chunk
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
                     raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {self.listed}")
@@ -213,6 +218,7 @@ class Fold:
         archive = self.archive
         if self.trying:
             archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
+        archive.forget_retired()  # the facts end at a chunk's end
         # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
         # ones whose states the facts still hold (code review, Dec 15).
         live = {archive.rows[i] for i in range(len(archive.places)) if archive.active[i]}

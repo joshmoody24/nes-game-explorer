@@ -89,3 +89,7 @@ class Watcher:
 
     def retired(self, i):
         pass
+
+    def forget(self, live):
+        """Only saves live (ascending) are read from here (Archive.forget_retired)."""
+        pass

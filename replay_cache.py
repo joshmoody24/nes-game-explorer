@@ -26,7 +26,6 @@ import zstandard
 
 import facts
 import game
-from column import Column
 from states import Store
 
 CODE = Path(__file__).parent
@@ -140,7 +139,6 @@ def save(connection, run, fold, rows_folded):
         compressed = zstandard.ZstdCompressor().stream_writer(file, closefd=False)
         pickler = pickle.Pickler(compressed, pickle.HIGHEST_PROTOCOL)
         pickler.dispatch_table = copyreg.dispatch_table | {
-            Column: lambda c: (Column.of, (c.view(),)),  # a numpy array, not Column's plain list
             Store: lambda s: (_store, (s.keys, s.alive)),  # without its connection
         }
         pickler.dump(fold)

@@ -28,27 +28,27 @@ class Archive:
     Visits worth keeping: for each place, every visit that no other visit there beats (see keep.beats).
     Rows are only ever added: a visit that beats kept ones is a new row, and the beaten rows are retired (others refer
     to saves by row), never overwritten. Each kept and retired save is told to the watchers, which count what the
-    rest of the explorer reads.
+    rest of the explorer reads. A retired save's own data is forgotten when its chunk ends (forget_retired).
     """
-    places: list = field(default_factory=list)
+    places: Column = field(default_factory=lambda: Column(object))
     states: Store = None  # each save's packed state (states.py), b"" once retired
-    parents: list = field(default_factory=list)  # archive index of the visit whose segment found this one (-1: start)
+    parents: Column = field(default_factory=Column)  # archive index of the visit whose segment found this one (-1: start)
     # Buttons (indices into controls.actions(True)) from the start state to the kept state: every visit
     # has a replayable route. None for places resumed from an older run, which didn't keep paths.
-    paths: list = field(default_factory=list)  # each visit's route id in routes (see routes.py), or None
+    paths: Column = field(default_factory=lambda: Column(object))  # each visit's route id in routes (see routes.py), or None
     routes: Routes = field(default_factory=Routes)
-    holdings: list = field(default_factory=list)  # see GAME.holdings
-    copy_kinds: list = field(default_factory=list)  # see GAME.copy_kind
-    inherits: list = field(default_factory=list)  # whether each save took over the tries of the save it replaced
+    holdings: Column = field(default_factory=lambda: Column(object))  # see GAME.holdings
+    copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
+    inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
     acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
     find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     gear_verdicts: Verdicts = field(default_factory=Verdicts)  # likewise (--gear-items: its NOT_GEAR marks)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
-    positions: list = field(default_factory=list)  # each visit's exact dead-reckoned position (scroll places), or None
-    respawned: list = field(default_factory=list)  # per save: its lineage passed through a respawn (explorers.explore)
-    styles: list = field(default_factory=list)  # each visit's inherited button odds (see explorers.explore), or None
+    positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
+    respawned: Column = field(default_factory=lambda: Column(bool))  # per save: its lineage passed through a respawn (explorers.explore)
+    styles: Column = field(default_factory=lambda: Column(object))  # each visit's inherited button odds (see explorers.explore), or None
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
     next_row: int = 0
@@ -182,6 +182,26 @@ class Archive:
         self.retire(i)
         self.history.remember(self.places[i], self.visit(i))
 
+    def forget_retired(self):
+        """
+        Forgets the per-save data of every retired save, and the routes only they used: kept, it grew ~1 KB per save made
+        (OR3: 7 GB at 7.2M saves made, 16K live). A retired save is read only in the chunk it retired in (the tries
+        started from it end, and are credited, in that chunk), so at a chunk's end (a replay: where the facts' chunk
+        changes) nothing reads it again; a read of a forgotten save raises column.Forgotten. The facts keep all of it.
+        """
+        live = np.flatnonzero(self.active.view())
+        paths = self.paths.at(live).tolist()
+        self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
+        for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits, self.acquires,
+                       self.positions, self.respawned, self.styles, self.rows, self.replaces):
+            column.keep_only(live)
+        for i, path in zip(live.tolist(), paths):
+            if path is not None:
+                self.paths[i] = renumbered[path]
+        self.states.keep_only(live)
+        for watcher in self.watchers():
+            watcher.forget(live)
+
     def adopt_anchor(self, look, origin):
         """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a
         screen from the one kept (it saw the look before syncing), stays ambiguous."""
@@ -197,9 +217,9 @@ class Archive:
         new = hoard.entries(hoard_list)
         live = np.flatnonzero(self.active.view()).tolist()
         added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
-        for i, values in zip(live, added.tolist()):
+        for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
             values = iter(values)
-            self.holdings[i] = hoard.shared(tuple(self.holdings[i][old[e]] if e in old else next(values) for e in new))
+            self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
