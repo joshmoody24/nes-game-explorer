@@ -9062,3 +9062,16 @@ morph only; its 3-tank saves are in Ridley's area). 2,225 start saves (Kraid's r
 missiles >= 5), 4 seeds, 1e7 frames: D 0/4, Kraid lowest HP 62/69/75/76; R (one per place + no records) 0/4, 81/78/79/77.
 "Exploration alone beats Kraid with more power" untested (no stronger saves exist yet). Side result: D from 2,225
 starts (median 72) did far worse than from the bench's single save (median 35) — more saves, thinner tries, again.
+
+## Lightweight groundwork merged; effort-based records built (Dec 19 02:31 MST)
+
+- Checkpoints for live runs (light-checkpoints 730c8c9, on main): one zstd-compressed fold per run, replaced whole,
+  written at a chunk's end when (replay seconds since the last checkpoint) x (this run's resume odds per chunk) > the
+  last write's seconds; none for facts in /dev/shm; deleted when the run ends. Smoke: resume 0.14 s v 1.38 s, checkpoint
+  10% of facts. Each chunk now prints a resources line (live saves, saves made, peak memory, facts GB per billion
+  frames, last resume s, checkpoint MB). Full suite 252 passed, refA unchanged.
+- --effort-records (hypo-keep 69bd0d8, Josh's idea): a new record value is kept only if the tries since its measure's
+  last kept value exceed the median tries of its earlier kept gains; first two values always kept. Replaces
+  --coarse-records' doubling steps, which got too coarse at the end of a fight (seed 1: Kraid 68 v D 39, no Ridley
+  kill). Added to the hypothesis batch as a fourth arm. Caveat: imported --start-saves have 0 tries, so most imported
+  record saves drop at import.
