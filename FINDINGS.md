@@ -8928,3 +8928,24 @@ coarse for wide corridors, fine for vertical platforming. The full explorer keep
 - gear-judge merged to main (d57e356): --gear-items off by default; full suite 233 passed, refA unchanged.
 - GC1 relaunched on the thinkpad at 6ed118d (~18:05); laptop GA2/GC2 start at 19:00 on 6ed118d.
 - Hourly check ~18:00: GA1 8 nodes (bombs 909M, 116 item sets), GB1 9 nodes (bombs 1,119M, 55 item sets).
+
+## Audit (Dec 18 18:51 MST; evening) and changes to the overnight comparison before results
+
+Audit points and actions:
+1. GB1 "gear-only" checked: its hoard list's history entries are 4231-4252 (all dropped by DIAG_NOT_ITEMS) and the
+   count byte 4230 is a whole-byte spendable, not an item entry — GB1 is gear-only so far (a list byte past 4252 could
+   still appear later). GC1's judge: long beam (4216&4) gear, history bits not gear.
+2. PRIMARY SCORE CHANGED (before any post-bombs result): frames from the run's first bomb holder to its first bomb
+   holder in Norfair, unreached = censored at run end, compared by rank. Nodes at 0.5B/1.0B are secondary. Hand
+   (GB1) and judged (GC1, GC2) gear arms reported separately; CN1 is secondary context only (older code, known result,
+   died and resumed). Without CN1: 2 current v 3 gear (full separation by chance 1 in 10).
+3. Laptop runs (4 workers): measure frames/s at ~20:00; if they can't pass bombs by morning they count only at 0.5B,
+   or the laptop switches to the audit's faster test (full explorer from a fresh bombs-room save, gear v current, 5+
+   seeds, scored by the corridor crossing).
+4. Cross race caveats: "~3x" compares crossers only (direction solid, size uncertain); the items arm also got healthier
+   starts; neither overnight arm uses exactly the winning key. Owed: rerun with random starts and with GB1's/GC's keys.
+5. Gear judge: verdicts live only in the running process — after a restart, a marked entry with <15 holders loses its
+   mark. Owed: rebuild dropped entries from the stored hoard list on resume.
+6. Guards: hourly check now built from one list of all runs (GA1, GB1, GC1, GA2, GC2) with log age; owed: launch
+   scripts in git, smoke-before-launch gate, scorer in git, record-share print, capped oom_kill read, stale branches.
+Hourly at ~19:00: GA1 13 nodes, GB1 14 (both past PF1's 11), GC1 6 (restarted 18:05).
