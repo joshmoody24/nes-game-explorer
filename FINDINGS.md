@@ -9110,3 +9110,14 @@ every shared place re-judged after each fit). Corridor 0/4, live 36-42K (retired
 Why ~40K live: ~430 room groups and ~22K tries in 12M frames keep group bars wide; fits only every 5,000 tries. Next
 idea from the builder: per-pair gap uncertainty from a small bootstrap ensemble. In parallel: a live-save cap sweep
 (1K-40K) on the thinkpad and laptop to find the best count directly (Josh: push the count down; find the optimum).
+
+## Ridley bench is noise at 4 seeds; GA1 at 23 nodes (Dec 19 04:07 MST)
+
+ridley-kill, unchanged explorer, unit, fresh facts copies, exact bench command, seeds 1-8: 84a1c4a 3/8, main a0a85b9 3/8;
+the same commit and seed flip between runs (async workers). True pass rate ~40-60%; tonight's "D 4/4" was luck. Re-read:
+few 1/4 and effort 2/4 are within noise (their Ridley-based rejections don't hold); R 0/4 is weak evidence (p~0.13 at
+0.4). Kraid-full stays the usable fight guard: R worse on all seeds (72 v 35); few mixed (23/49/65/62 v 31-43).
+Rule from now on: Ridley needs 8+ seeds or isn't used as a guard.
+GA1 (power-on, dc71df0, unit): 23 of 48 nodes at ~5.2B frames — Ridley's Lair, its energy tank, 2 missile packs, and the
+energy tank in the room behind Ridley (5,160M); 5 tanks, 372 rooms. Explorer log says bosses 1 but progress.py has no
+Ridley kill — to check by looking at the save.
