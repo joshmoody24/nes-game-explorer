@@ -49,7 +49,7 @@ from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Setti
 import game
 import grading
 from archive import Archive
-from keep import holds_all
+from keep import health, holds_all
 from records import records_to_keep
 from nes import sprite_look, world_position
 from places import is_record, measure, room_of, value
@@ -96,37 +96,57 @@ def record_frontier(places, newest_first, moving):
     return keep
 
 
-def most_productive(places, times_chosen, children, budget, moving, worth=None):
+def kept_within(places, budget, moving, rank):
     """
-    Which saves keep their state: all of them while they fit the budget; past it, the least valuable go first.
-    Never dropped: each moving measure's (moving: Records.moving) extremes and newest records (record_frontier), and
-    under worth (the learned value per save) the saves it hasn't scored. Dropped first under worth: the lowest valued,
-    then the oldest. Otherwise: other records, then map saves, each those tried most for the fewest new saves first,
-    then the oldest. Pruning by age lost Kraid's best fight four times, and a pruned save stays known, so finding it
-    again counts for nothing. Map saves were never dropped, so the budget bound nothing: gen16's archive resumed 346K
-    states under a budget of 100K, and its main run's scope peaked at 37 GB.
+    Which saves keep their state: all of them while they fit the budget; past it, those of lowest rank (a sort key per
+    save; None: always kept) go first. Never dropped either: each moving measure's (moving: Records.moving) extremes
+    and newest records (record_frontier). Pruning by age lost Kraid's best fight four times, and a pruned save stays
+    known, so finding it again counts for nothing. Map saves were never dropped, so the budget bound nothing: gen16's
+    archive resumed 346K states under a budget of 100K, and its main run's scope peaked at 37 GB.
     """
     alive = [i for i, p in enumerate(places) if p is not None]
     if len(alive) <= budget:
         return set(alive)
-    keep = record_frontier(places, alive[::-1], moving)
-    if worth is None:
-        rank = lambda i: (not is_record(places[i]), (1 + children[i]) / (1 + times_chosen[i]), i)
-    else:
-        keep |= {i for i in alive if not np.isfinite(worth[i])}
-        rank = lambda i: (worth[i], i)
-    rest = sorted((i for i in alive if i not in keep), key=rank, reverse=True)
+    keep = record_frontier(places, alive[::-1], moving) | {i for i in alive if rank[i] is None}
+    rest = sorted((i for i in alive if i not in keep), key=rank.__getitem__, reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def trim(archive, budget, value=None):
-    """Prunes the live saves past budget, the least valuable first (most_productive; by value's worth when given).
-    A policy, not the keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
+def productive(places, times_chosen, children):
+    """Ranks (kept_within) for --keep-by productive: other records go first, then map saves, each those tried most for
+    the fewest new saves first, then the oldest."""
+    return [(not is_record(p), (1 + c) / (1 + t), i) for i, (p, t, c) in enumerate(zip(places, times_chosen, children))]
+
+
+def valued(worth):
+    """Ranks for --keep-by value: the lowest learned value first, then the oldest; a save it hasn't scored stays."""
+    return [(w, i) if np.isfinite(w) else None for i, w in enumerate(worth)]
+
+
+def healthiest(places, healths):
+    """Ranks for --keep-by health: other records go first, then map saves, each the least healthy among its place's
+    saves (keep.health; one alone at its place is the healthiest there) first, then the oldest. One save per place, the
+    healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
+    at = {}
+    for i in sorted(range(len(places)), key=lambda i: (healths[i], i), reverse=True):
+        at.setdefault(places[i], []).append(i)
+    place_rank = {i: k for here in at.values() for k, i in enumerate(here)}
+    return [(not is_record(p), -place_rank[i], i) for i, p in enumerate(places)]
+
+
+def trim(archive, budget, keep_by):
+    """Prunes the live saves past budget, the lowest ranked by keep_by (Cap) first (kept_within). A policy, not the
+    keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
-    attention = archive.attention
-    worth = None if value is None else value.predicted(np.asarray(archive.rows.view())[live], choice_context(archive, live))
-    kept = most_productive([archive.places[i] for i in live], [attention.times_chosen[i] for i in live],
-                           [attention.children[i] for i in live], budget, archive.records.moving(), worth)
+    places = [archive.places[i] for i in live]
+    if keep_by == "value":
+        rank = valued(archive.learned_value.predicted(np.asarray(archive.rows.view())[live], choice_context(archive, live)))
+    elif keep_by == "health":
+        rank = healthiest(places, [health(archive.visit(i), archive.hoard_list) for i in live])
+    else:
+        attention = archive.attention
+        rank = productive(places, [attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
+    kept = kept_within(places, budget, archive.records.moving(), rank)
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
@@ -138,15 +158,14 @@ class Cap:
     bar, or each try would sort again."""
     SLACK = 1 / 16
 
-    def __init__(self, archive, policy, value):
-        self.archive, self.budget = archive, policy.keep_saves
-        self.value = value if policy.keep_by == "value" else None
+    def __init__(self, archive, policy):
+        self.archive, self.budget, self.keep_by = archive, policy.keep_saves, policy.keep_by
         self.bar = self.budget
 
     def hold(self):
         live = np.count_nonzero(self.archive.active.view())
         if live > self.bar * (1 + self.SLACK):
-            trim(self.archive, self.budget, self.value)
+            trim(self.archive, self.budget, self.keep_by)
             self.bar = max(self.budget, np.count_nonzero(self.archive.active.view()))
 
 
@@ -337,7 +356,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
-    parser.add_argument("--keep-by", choices=("productive", "value"), default="productive", help="which saves --keep-saves prunes first: the least productive (most_productive), or the lowest learned value (saves it hasn't scored stay)")
+    parser.add_argument("--keep-by", choices=("productive", "value", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), the lowest learned value (valued), or the least healthy at their place (healthiest)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
     parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen (grading.Grader); no checkpoints (a throwaway fork, forkbench.py)")
@@ -723,7 +742,7 @@ def explore_chunk(explorer, args, run_dir):
         thinned = log_thin(archive)
         journal.taken(0)  # like value trim: stamped at the chunk's start so a replay retires them again
         print(f"log thin: {thinned} saves retired, {int(archive.active.view().sum())} live, in {time.perf_counter() - started:.0f}s", flush=True)
-    cap = Cap(archive, policy, learned_value)
+    cap = Cap(archive, policy)
     cap.hold()
     journal.taken(0)  # like value trim: stamped at the chunk's start so a replay prunes them again
     if probed:
