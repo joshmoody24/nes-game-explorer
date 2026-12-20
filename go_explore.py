@@ -862,7 +862,7 @@ def explore_chunk(explorer, args, run_dir):
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
                 "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)],
-                "loops undone": loops}
+                "loops undone": loops, "START at still pictures": starts}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
@@ -870,12 +870,13 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
-    loops = 0  # flips back onto the screen just left (explorers.flipped), this chunk
+    loops = starts = 0  # flips back onto the screen just left (explorers.flipped), this chunk
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames
                 loops += segment.loops
+                starts += segment.starts
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)

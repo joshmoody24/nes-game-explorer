@@ -267,6 +267,25 @@ def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidate
     return waiting, frozen_since, frozen_at, acquired
 
 
+def picture_key(emulator, state, memory):
+    """What is on screen: the visible background and the sprites."""
+    return screen_look(emulator.nametable(state), emulator.scroll(state)), sprite_look(memory)
+
+
+def unresponsive(emulator, state, buttons):
+    """Whether no direction, A or B (alone or together) makes the picture differ from pressing nothing, over a probe's
+    steps: a title, a menu waiting for START, a pause. SELECT is left out with START: menus move their cursor with it."""
+    def after(button):
+        emulator.load(state)
+        for _ in range(GAME.frozen_steps):
+            emulator.run(button, FRAMES_PER_STEP)
+        return picture_key(emulator, emulator.save(), emulator.view(emulator.save()))
+    idle = after(0)
+    moved = any(after(b) != idle for b in buttons if b and not b & (button_mask("SELECT") | button_mask("START")))
+    emulator.load(state)
+    return not moved
+
+
 def presses_start(idle_steps, waiting, frozen_for):
     """Whether a try presses START: after GAME.idle_steps of the game waiting, but not during a freeze that may be a pickup's
     jingle (waiting: bytes that rose in it) until it has lasted GAME.listen_steps: a jingle freezes 54-56 steps, past GAME.idle_steps
@@ -459,7 +478,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         choices = len(actions(False)) - 1  # the plain buttons come first in actions(True); START, last in both, is left out
         style = np.zeros(choices)
     else:
-        choices = len(buttons)
+        choices = len(buttons) - 1  # START is kept for screens nothing else moves (unresponsive)
         inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
         style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = np.exp(style - style.max())
@@ -467,11 +486,16 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
+    # START waits for a still picture that no other button moves (not a pickup's jingle: see presses_start). A picture
+    # is probed once while it stays: a pause that shows the picture it paused on isn't unpaused again and again.
+    previous_picture = probed = None
+    start_next = False
     settling = still = 0
     # The camera and the player on screen: the step before (rest), and before the camera's latest move from a stop
     # (move_from); and the look at the last stop. A flip that shows the screen it left is a loop (Zelda's Lost Woods).
     rest = move_from = left_look = None
     loops = 0
+    started, probe_frames_start = 0, 0  # START presses at unresponsive pictures, and their probes' frames
     lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
     anchors = {} if anchors is None else anchors
@@ -487,7 +511,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
+        press = len(buttons) - 1 if start_next or presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action
+        start_next = False  # START: see the idle check below
         if press != action and not lost:
             lost_at = position
         lost = lost or press != action
@@ -512,6 +537,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if runs is not None and changed is not None:
             went_down = full_memory[changed] < previous_memory[changed]
         previous_memory = full_memory
+        picture = picture_key(emulator, state, memory)
+        if picture == previous_picture and picture != probed and not pickups.waiting:
+            probed = picture
+            start_next = unresponsive(emulator, state, actions(False))
+            probe_frames_start += (len(actions(False)) - 4) * GAME.frozen_steps * FRAMES_PER_STEP
+            started += start_next
+        previous_picture = picture
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():
             if test(full_memory):
@@ -567,13 +599,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, holdings_at(emulator.view(state), BEATEN, settings), tuple(position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames
+    probe_frames = pickups.probe_frames + items.probe_frames + frames + probe_frames_start
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     segment.loops = loops
+    segment.starts = started
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
