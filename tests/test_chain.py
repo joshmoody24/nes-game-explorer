@@ -303,6 +303,19 @@ def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
     assert hoard.item_bytes(tally, freezes, in_play={3}) == [1]
 
 
+def test_an_item_held_in_one_room_is_flagged_until_held_in_two():
+    import numpy as np
+    import hoard
+    tally = hoard.new_tally(np.zeros(8, np.uint8))
+    tally["steps"] = 1000
+    tally["up"][1] = 3
+    tally["away"] = {"a": np.array([0, 1, 0, 0, 0, 0, 0, 0], bool), "b": np.zeros(8, bool)}
+    freezes = [{1: 16}]
+    assert hoard.item_bytes(tally, freezes) == [] and hoard.held_in_too_few_rooms(tally, freezes) == [1]
+    tally["away"]["b"][1] = True
+    assert hoard.item_bytes(tally, freezes) == [1] and hoard.held_in_too_few_rooms(tally, freezes) == []
+
+
 
 def test_run_py_starts_only_in_a_memory_capped_scope(tmp_path):
     """An uncapped run that outgrows the machine takes it down; capped, only its scope goes."""

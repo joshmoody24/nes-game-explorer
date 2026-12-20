@@ -263,14 +263,21 @@ def acquired(tally, freezes):
     return {int(b) for f in freezes for b in f if gained[int(b)]}
 
 
-def item_bytes(tally, freezes, in_play=()):
+def item_bytes(tally, freezes, in_play=(), min_rooms=None):
     """The bytes that say which items a save holds: raised in a pickup's freeze (freezes, as acquired), of the
     gained kind, not seen dropping in small steps (ammo), and never seen changing outside a pickup (in_play: clocks,
     lists that also record other events). Items can also be lost (one item can replace another), so a save's item set is
-    these bytes' current values, not a running best."""
-    _, gained, _ = byte_roles(tally)
+    these bytes' current values, not a running best. min_rooms: see byte_roles."""
+    _, gained, _ = byte_roles(tally, min_rooms)
     drops = seen_dropping(tally)
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
+
+
+def held_in_too_few_rooms(tally, freezes, in_play=()):
+    """Acquired bytes that pass every item test but the rooms one (min_rooms). A keep rule blind to an unlisted item
+    retires its holders wherever a non-holder got there first, so it can stay unlisted for good (plain s13, Dec 19:
+    the Morph Ball, kept in 1 room for 318M frames)."""
+    return sorted(set(item_bytes(tally, freezes, in_play, min_rooms=1)) - set(item_bytes(tally, freezes, in_play)))
 
 
 def why_not_listed(tally, byte):
@@ -290,14 +297,14 @@ def why_not_listed(tally, byte):
 REFILLED_SHARE = 0.2
 
 
-def byte_roles(tally):
-    """(how often each byte changes per step, the gained ones, the spent ones)."""
+def byte_roles(tally, min_rooms=None):
+    """(how often each byte changes per step, the gained ones, the spent ones). min_rooms: overrides the game's."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
     rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(up))
     profile = game.current()
-    seen = rooms >= profile.min_rooms
+    seen = rooms >= (profile.min_rooms if min_rooms is None else min_rooms)
     gained = seen & (rate <= profile.rare) & (up > down) & (one_way >= profile.one_way)  # items, tanks, capacity: go up and stay
     # Spendables (missiles, energy): spent in many small drops, refilled now and then. More is better, as with
     # items; hoarding only what goes up and stays had dropped missiles from the list, so saves at red doors held
