@@ -9383,3 +9383,21 @@ Verdict (declared rule): 8 px and 8 px + thin keep the corridor win at the lowes
 a tie). 4 px and 2 px cost more and win less. Six seeds only show big effects. A one-chunk bench can't show thinning's
 memory gain (retired saves' data is dropped at chunk ends); at full-run scale its ~20% fewer live saves would apply to
 the 8 px estimate above (3.9 GB main process -> ~3.2 GB, extrapolated, not measured).
+
+## Audit (Dec 20 ~00:50 MST; night) — acting on
+
+1. Value snapshot test (Part 2) handicaps the off arm: imported saves have no tries, so the plain chooser picks ~evenly
+   while the on arm keeps OR4's history via its prior; place age follows OR4's order. Also off logged 276/15
+   acquisitions v on 0-1. ACTING: told the dissect helper (fair off arm, on-v-shuffled, look at acquisitions).
+2. NS16/NS8/NS8T is one seed per arm: a memory/disk measurement, not a verdict. 8 px arms would hit --keep-saves 250000
+   and the 5G cap first. ACTED: NS8/NS8T stopped, relaunched as NT8/NT8T (7G, --keep-saves 10M); NS16 continues.
+3. Second wall in existing data: 3/10 runs per arm of the item-trap race stall at 15-18 rooms; 4 of 6 list 4230 bit by
+   bit and lack 4215/4218/4233/4234. ACTING: autopsy (offline) first.
+4. Grain verdict from a 10-seed early race (item-trap setup: 30M, 3 workers) instead of one long seed. ACTING (unit).
+5. Value slots store every changed byte (~1.2 GB at OR3's end); store only what a fit reads. ACTING.
+6. OR5/OC2 are trap-era and OC2 died at the 900-min capped limit (22:01). ACTED: OR5 stopped. Value-rank lane stopped
+   (power-on arms on trap-era code).
+7. Challenge (Josh's call): value v a fixed "prefer young places" weight; if they tie, the fit and ~1.2 GB don't pay yet.
+Guards owed: lane scripts refuse code missing required fixes (merge-base check); a Kraid kill counts only if HP stays 0
+and a screenshot is saved; watchdog reports capped/OOM deaths; one lane runner + scorer in tools/ (asked 3 times).
+Thinning stays default-off unless NT8T shows a real full-scale memory gain.
