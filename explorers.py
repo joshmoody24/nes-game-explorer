@@ -104,7 +104,7 @@ def flipped(camera_move, player_move):
     """Whether a camera move was a flip to the next screen: the camera moved at least half a screen along an axis while
     the player, on screen, was carried at least half a screen the other way (a Zelda screen change, a Metroid door). A
     scrolling camera follows the player instead."""
-    return any(abs(c) >= s / 2 and abs(p) >= s / 2 and c * p < 0 for c, p, s in zip(camera_move, player_move, SCREEN_SIZE))
+    return False  # race arm: no loop rule
 
 
 def recognise(anchors, noted, look, position, scroll, settled, lost):
