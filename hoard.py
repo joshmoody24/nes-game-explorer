@@ -138,8 +138,8 @@ def new_tally(origin):
             "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
 
 
-def count(tally, parent, child, room, parent_room=None):
-    """One kept save: child's memory, its parent's (None if unknown), its room and its parent's."""
+def count(tally, parent, child, room):
+    """One kept save: child's memory, its parent's (None if unknown), and its room."""
     child = np.asarray(child)
     if parent is not None:
         # Only the bytes that changed count below, and few of memory's 10K do from a save to the next: each rule
@@ -151,11 +151,6 @@ def count(tally, parent, child, room, parent_room=None):
         tally.setdefault("cleared", np.zeros(len(child), np.int64))  # tallies made before Dec 11 lack it
         for name, counted in (("up", up), ("down", ~up), ("small", small), ("cleared", up & ((now & was) != was))):
             tally[name][changed[counted]] += 1
-        if parent_room == room:
-            net = tally.setdefault("net_in_room", {}).get(room)
-            if net is None:
-                net = tally["net_in_room"][room] = np.zeros(len(child), np.int32)
-            net[changed] += np.where(up, -1, 1).astype(np.int32)
         tally["steps"] += 1
         tally.setdefault("refilled", {})  # tallies made before Dec 15 lack it
         refilled = tally["refilled"].get(room)
@@ -175,44 +170,75 @@ def room_key(room):
     return "_".join(map(str, room))
 
 
-def room_leader(net, excluded):
-    """The byte that went one way most often from a save's parent to it within a room (net: down minus up), alone on
-    top and more than once; or None."""
-    moves = np.abs(net)
-    moves[list(excluded)] = 0
-    top = int(np.argmax(moves))
-    return top if moves[top] > 1 and np.count_nonzero(moves == moves[top]) == 1 else None
+DOWN, UP, BOTH = range(3)  # per byte in a room's tally["runs"]: tries it moved there only down, only up, both ways
+
+
+def count_runs(tally, runs):
+    """A try's runs (explorers.Runs): in its start room, the bytes that moved at 2+ steps all one way, and those that
+    moved both ways."""
+    room, downs, ups, both = runs
+    counts = tally.setdefault("runs", {}).setdefault(room, {})
+    for way, found in ((DOWN, downs), (UP, ups), (BOTH, both)):
+        for b in found:
+            counts.setdefault(b, [0, 0, 0])[way] += 1
+
+
+def room_leader(counts, excluded):
+    """
+    (byte, whether down is further) of the byte that went one way within the most tries in a room (counts: count_runs),
+    alone on top and more than once, and in more tries than it went both ways (one-way runs, not a byte that wanders); or
+    None. A boss's health only goes down while his fight lasts and moves only when he is hit. Offline from OR3's strong
+    Kraid saves this left his HP slot and the missiles (FINDINGS Dec 20, fight progress).
+    """
+    def runs(b):
+        down, up, both = counts[b]
+        return max(down, up) if max(down, up) > both + min(down, up) else 0
+    ranked = sorted(((runs(b), b) for b in counts if b not in excluded), reverse=True)[:2] + [(0, None)] * 2
+    (best, b), (second, _) = ranked[0], ranked[1]
+    return (b, counts[b][DOWN] > counts[b][UP]) if best > 1 and best > second else None
+
+
+def judged_leader(tally, room, excluded):
+    """room's room_leader among bytes not seen moving by themselves there (tally["idle"]: (room, byte))."""
+    idle = {b for r, b in tally.get("idle", ()) if r == room}
+    return room_leader(tally["runs"][room], set(excluded) | idle)
+
+
+def progress_entry(tally, room, excluded):
+    """room's progress entry: its judged_leader once seen still while nobody plays (tally["still"], judge_still); or None."""
+    leader = judged_leader(tally, room, excluded)
+    if leader is None or (room, leader[0]) not in tally.get("still", ()):
+        return None
+    return f"{leader[0]}{PROGRESS}{'<' if leader[1] else '>'}{room_key(room)}"
 
 
 def progress_entries(tally, excluded):
-    """
-    Each room's progress entry (room_progress), sorted. A boss's health only goes down while his fight lasts, and moves
-    most in his room (the test fight-records judged a measure by, branch fight-records). excluded: bytes never progress
-    (the hoarded ones, the clocks: Archive.in_play).
-    """
-    nets = (tally or {}).get("net_in_room", {})
-    return sorted(e for e in (room_progress(nets, room, excluded) for room in nets) if e is not None)
+    """Each room's progress entry (progress_entry), sorted."""
+    return sorted(e for e in (progress_entry(tally, room, excluded) for room in (tally or {}).get("runs", {})) if e is not None)
 
 
-def room_progress(nets, room, excluded):
-    """room's progress entry, or None: its room_leader, if that byte went one way there more than in any other room."""
-    net = nets[room]
-    b = room_leader(net, excluded)
-    if b is None or any(abs(int(other[b])) >= abs(int(net[b])) for r, other in nets.items() if r != room):
-        return None
-    return f"{b}{PROGRESS}{'<' if net[b] > 0 else '>'}{room_key(room)}"
+def unjudged(tally, excluded):
+    """(room, byte) of each room's judged_leader not yet seen still or moving by itself (judge_still)."""
+    rooms = (tally or {}).get("runs", {})
+    leaders = ((room, judged_leader(tally, room, excluded)) for room in rooms)
+    return [(room, leader[0]) for room, leader in leaders if leader is not None and (room, leader[0]) not in tally.get("still", ())]
 
 
-def progress_moved(tally, hoard_list, rooms, clocks):
-    """Whether one of rooms has another progress entry (room_progress) than hoard_list lists for it: worth relearning at once."""
-    nets = tally.get("net_in_room", {})
+def judge_still(tally, room, b, moves_by_itself):
+    """Notes whether byte b moves by itself in room (moves_by_itself: a bool)."""
+    tally.setdefault("idle" if moves_by_itself else "still", set()).add((room, b))
+
+
+def progress_moved(tally, hoard_list, room, clocks):
+    """Whether room's progress entry (progress_entry), or its leader still to be judged (unjudged), isn't what hoard_list
+    lists for it: worth relearning at once."""
+    if room not in tally.get("runs", {}):
+        return False
     excluded = {byte(e) for e in entries(hoard_list) if PROGRESS not in e} | set(clocks)
-    listed = {room for _, room, _ in _progress_entries(hoard_list)}
-    for room in set(rooms) & nets.keys():
-        entry = room_progress(nets, room, excluded)
-        if (entry is None) == (room_key(room) in listed) or (entry is not None and entry not in entries(hoard_list)):
-            return True
-    return False
+    listed = [entries(hoard_list)[k] for k, r, _ in _progress_entries(hoard_list) if r == room_key(room)]
+    leader = judged_leader(tally, room, excluded)
+    return listed != [e for e in [progress_entry(tally, room, excluded)] if e] or (
+        leader is not None and (room, leader[0]) not in tally.get("still", ()))
 
 
 @functools.lru_cache(maxsize=8)

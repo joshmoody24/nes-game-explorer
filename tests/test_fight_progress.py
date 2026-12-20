@@ -1,6 +1,4 @@
 """--fight-progress: a room's one-way byte counts in the keep order (FINDINGS Dec 20: OR3's keep rule erased Kraid's fight)."""
-import numpy as np
-
 import hoard
 import keep
 from keep import Visit
@@ -10,28 +8,26 @@ ENERGY, BOSS = 10, 20
 LISTED = f"{ENERGY},{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"
 
 
-def tally_of(pairs):
-    tally = hoard.new_tally(np.zeros(64, np.uint8))
-    for parent, child, room, parent_room in pairs:
-        hoard.count(tally, np.array(parent, np.uint8), np.array(child, np.uint8), room, parent_room)
+def tally_of(runs):
+    tally = {}
+    for try_runs in runs:
+        hoard.count_runs(tally, try_runs)
     return tally
 
 
-def memory(**bytes_):
-    m = np.zeros(64, np.uint8)
-    for b, v in bytes_.items():
-        m[int(b[1:])] = v
-    return m
-
-
-def test_a_boss_byte_going_down_in_its_room_is_its_rooms_progress():
-    hits = [(memory(b20=96 - k, b30=k % 2), memory(b20=95 - k, b30=(k + 1) % 2), ROOM, ROOM) for k in range(5)]
-    elsewhere = [(memory(b20=5), memory(b20=4), OTHER, OTHER), (memory(b20=96), memory(b20=90), OTHER, ROOM)]  # entering doesn't count
-    tally = tally_of(hits + elsewhere)
-    assert hoard.progress_entries(tally, set()) == [f"20{hoard.PROGRESS}<{hoard.room_key(ROOM)}"]
-    assert hoard.progress_entries(tally, {20}) == []  # a hoarded byte or clock is never progress
-    moves_more_elsewhere = tally_of(hits + [(memory(b20=k), memory(b20=k + 9), OTHER, OTHER) for k in range(9)])
-    assert hoard.progress_entries(moves_more_elsewhere, set()) == [f"20{hoard.PROGRESS}>{hoard.room_key(OTHER)}"]
+def test_a_byte_going_one_way_in_tries_in_its_room_is_its_rooms_progress_once_seen_still():
+    hits = [(ROOM, [BOSS, 31], [], [40])] * 5 + [(ROOM, [], [], [31])] * 5 + [(ROOM, [], [40], [])] * 3
+    tally = tally_of(hits + [(OTHER, [], [BOSS], [])] * 9)
+    assert hoard.room_leader(tally["runs"][ROOM], set()) == (BOSS, True)  # 31 wanders (both ways as often); 40 too
+    assert hoard.room_leader(tally["runs"][ROOM], {BOSS}) is None  # a hoarded byte or clock is never progress
+    assert hoard.progress_entries(tally, set()) == []  # not judged still yet
+    assert hoard.unjudged(tally, set()) == [(ROOM, BOSS), (OTHER, BOSS)]
+    hoard.judge_still(tally, ROOM, BOSS, moves_by_itself=False)
+    hoard.judge_still(tally, OTHER, BOSS, moves_by_itself=True)  # a timer there: the next leader, none
+    assert hoard.progress_entries(tally, set()) == [f"{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"]
+    assert hoard.unjudged(tally, set()) == []
+    assert not hoard.progress_moved(tally, LISTED, ROOM, ())
+    assert hoard.progress_moved(tally, str(ENERGY), ROOM, ())
 
 
 def test_progress_reads_how_far_its_byte_went_in_its_room_only():

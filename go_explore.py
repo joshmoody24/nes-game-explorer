@@ -41,6 +41,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
+from controls import FRAMES_PER_STEP
 from explorers import BEATEN, NOTHING_SEEN, ROM, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
 import game
 import grading
@@ -358,7 +359,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
-    parser.add_argument("--fight-progress", choices=("line", "first"), help="temporary: list each room's progress byte (hoard.progress_entries) and keep saves further on it: one per line of progress (line), or progress ranked after items, before supplies (first)")
     parser.add_argument("--keep-by", choices=("productive", "value", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), the lowest learned value (valued), or the least healthy at their place (healthiest)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
@@ -489,6 +489,22 @@ def changed_while_idle(emulator, state):
     return changed
 
 
+def judge_progress(archive, settings, emulator, excluded):
+    """Judges each room's progress leader (hoard.unjudged) by whether it moves while nobody plays for one try's frames
+    from a live save in that room; one that does (a timer) gives way to the next leader, which is judged in turn."""
+    live_in = {}
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        live_in.setdefault(room_of(archive.places[i]), i)
+    while waiting := [(room, b) for room, b in hoard.unjudged(archive.tally, excluded) if room in live_in]:
+        for room, b in waiting:
+            emulator.load(archive.state(live_in[room]))
+            before, moved = int(emulator.memory()[b]), False
+            for _ in range(settings.steps_per_segment):
+                emulator.run(0, FRAMES_PER_STEP)
+                moved = moved or int(emulator.memory()[b]) != before
+            hoard.judge_still(archive.tally, room, b, moved)
+
+
 def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
@@ -510,7 +526,10 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
-    clocks = archive.in_play if archive.keep_rule in keep.LISTS_PROGRESS else None
+    clocks = None
+    if archive.keep_rule in keep.LISTS_PROGRESS:
+        clocks = archive.in_play
+        judge_progress(archive, settings, emulator, {hoard.byte(e) for e in hoard.entries(hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk))} | clocks)
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk, clocks=clocks)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
@@ -707,7 +726,7 @@ class Policy:
 
 
 def policy_of(args):
-    rule = {None: keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}[args.fight_progress]
+    rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}[args.fight_progress]
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
 
 
@@ -877,7 +896,7 @@ def explore_chunk(explorer, args, run_dir):
                                                   position=position, respawned=respawned, copy_kind=alike))
                     if outcomes[-1]:
                         memory = emulator.memory(state)
-                        hoard.count(archive.tally, parent_memory, memory, room_of(place), room_of(archive.places[segment.start]))
+                        hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         kept_indices.append(len(archive.places) - 1)
@@ -903,9 +922,10 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
-                if archive.keep_rule in keep.LISTS_PROGRESS and hoard.progress_moved(
-                        archive.tally, archive.hoard_list, {room_of(place) for (place, _), _ in segment.candidates}, in_play):
-                    learned_at = -math.inf  # likewise a room's new progress byte: a fight is over long before a relearn
+                if segment.runs is not None:
+                    hoard.count_runs(archive.tally, segment.runs)
+                    if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
+                        learned_at = -math.inf  # likewise a room's new progress byte: a fight is over long before a relearn
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         acquisitions=policy.acquisition_finds)
