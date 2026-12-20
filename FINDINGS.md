@@ -9470,3 +9470,29 @@ Each claim checked cheaply before any fix (branch review-fixes-dec20).
 6. why_not_listed v item_bytes: refuted. why_not_listed explains why hoard.learn leaves a byte out, and learn (and
    acquired) still use the game's 2-room test; a 1-room freeze byte gets item_bytes [4216], learn no, why_not_listed
    gained False, rooms 1, which is what learn does. Switching it to 1 room would make it disagree with learn. Not changed.
+
+## Record machinery deleted (Dec 20 ~03:00 MST; Josh OK)
+
+Since 95726f5 (Dec 19) no code made ("record", ...) places, so for any new run these did nothing: records.py
+(Records: superseded, moving, finds, rarity), --moving-records (retire_still_records), --rarity-scorecard, the record
+frontier in kept_within, the is_record terms in the productive and health trim ranks, value_trim and log_thin, the
+measure-momentum choice weight (GAME.measure_momentum, records_kept), groups.choice_group (now just the place), the
+"record" find kind and value health line, the replay's still-record branch, and the final metric "live record saves",
+always [0, 0]. All deleted: 31 files, +244 / -639 lines (net -395), 13 record-only tests gone, the rest rebuilt on map
+places (test_share_rules now checks a rule that gives each save a whole group's share; the --value-off tests moved to
+test_value_off.py).
+
+Effects checked before deleting (design guardrail 4): every removed term was constant for a run with no record
+places (the dropped rank element was always True; momentum and moving counts multiplied by 1; record find counts were 0),
+so choice, trim and the value's targets are unchanged; refA 652 saves 171e2dd6c47a11bf, unchanged; full suite 281 passed.
+
+What still reads record-era facts, kept: places.room_of maps an old ("record", room, ...) place to its room, because
+checks.door_effort grades old snapshots' facts (test_door_effort uses one); the viewer reads old places by SQL only.
+imported (--start-saves) places each save anew from its state, so a new run can still start from an old run's saves.
+
+Refusals: a resume of a pre-Dec-19 run that kept record saves stops at check_policy, and a fork of one stops in the
+replay (replay._check_replayable: the run's policy may have kept them and its saves hold a record place), both with
+replay.records_gone ("resume or fork it with its pinned commit, or start a new run from its saves"). A run pinned
+with --moving-records or --rarity-scorecard on is refused naming the option. Runs pinned without records (OR3 and
+later) resume and fork as before.
+

@@ -82,6 +82,9 @@ move to the bottom with the date.
   more health to (26,7) in 3 of 4 seeds, but never reached (28,9) or Kraid. Not merged.
 
 ## Acknowledged
+- Dec 20: deleted record machinery, Josh OK (~02:00 MST: "yes you can delete it"). Nothing had made record saves since
+  95726f5 (Dec 19); records.py, --moving-records, --rarity-scorecard, measure momentum and the record find kind went with
+  it. Pre-Dec-19 runs that kept record saves now resume or fork only by their pinned commit. FINDINGS "Record machinery deleted".
 - Dec 5 (Josh: "Ok to all"):
   - **--room-yield deleted** (a room's saves weigh by new saves per try started there, to write off the finished
     corridor). Offline it barely moved attention near the climb's top (0.49 -> 0.38%, 2.35 -> 3.83%, 0.36 -> 0.47%); on
