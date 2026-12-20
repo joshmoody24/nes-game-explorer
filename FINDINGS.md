@@ -9847,3 +9847,40 @@ flags, 3 workers, 4G, unit at nice 19 beside other runs (benches in `~/code/game
   cartridge-RAM bytes (save-file data the hoard tally sees changing). Not looked into.
 - `playthrough.py` defaulted to Metroid's `cache/power-on.state`: any other game's best-so-far video would replay
   from the wrong state. Now it defaults to the game's own `start_game`.
+
+## 2026-12-20: Code review (Dec 20 afternoon)
+
+Each finding, the check that showed it, and the fix. Each fix has a test that fails without it.
+- **check_policy, wrong advice.** Any keep-rule mismatch got the "pre-superset rule (Dec 19)" message, so a run pinned
+  with `--fight-progress line` and resumed without the flag was told to use its pinned commit. Check: a test pinning
+  `line` then asking for no flag (and the reverse). Fix: when either rule is a `--fight-progress` rule, the refusal
+  names the flag the run ran with (`go_explore.FIGHT_PROGRESS_RULES`, `as_flag`). Test: test_chain.
+- **lanes, kill_leftovers.** It ran with cwd runs/<name>/code; if run.py died before making that folder, the
+  FileNotFoundError replaced the job's result line with FAILED. Check: a run_job test with fake subprocesses and no
+  code folder. Fix: skip kill_leftovers when the folder is missing (no run code, no workers to kill). Test: test_lanes.
+- **lanes, unknown commit.** `merge-base --is-ancestor` exits 128 for a commit the repo lacks, reported as "lacks
+  fixes". Fix: `lanes.unknown_commits` first; the job is refused with "unknown commit X, fetch first". Test: test_lanes.
+- **--fight-progress, rooms dropped at chunk end.** `due` started empty each chunk, so a room still unjudged when a
+  chunk ended was only judged again if a later try moved its leader again. Chose to carry them over rather than change
+  the docstring, by deriving instead of storing: a chunk starts with `go_explore.unjudged_rooms` (every room in the
+  tally where `hoard.progress_moved` holds), so nothing new is saved. Without `--fight-progress` the tally has no rooms
+  and nothing changes. Test: test_fight_progress.
+- **Unused names** removed: `explorers` in test_bare_ward, `Attention` in test_choice, `crashed` in test_forks.
+
+**Flaky test_forkbench (test_a_fork_resumes_a_snapshot_of_a_run).** Reproduced 1 of 4 (4 copies side by side, own
+facts files); the fork died with `Diverged: row 796 ... the run kept it replacing 795, the replay replacing -1`.
+Check: on the failing facts file, replaying the source run worked and replaying the snapshot (a row-for-row copy) did
+not. The only difference: `facts.copy_run` copied every table but not the runs row's policy, so the snapshot replayed
+by `keep.rule_of({})`, the oldest rule (UNBEATEN), not the run's. It only fails when the source run (2 workers, not
+deterministic) happens to keep a save the two rules judge differently. Positive control: copying the policy onto the
+failing snapshot made it replay. Fix: copy_run copies the policy.
+
+**F2 import (same kind of bug, other path).** `go_explore.imported` offered the source's saves into an archive built
+with the default rule; the run's own rule (`--fight-progress line`) was set only after, at the chunk's start. The
+replay at the checkpoint keeps by the pinned rule, so a source listing progress (where the rules differ) diverged:
+F2's "row 38822 ... kept it replacing 28909, the replay replacing -1". OR3's import didn't, since its list has no
+progress, so the rules agree. Fix: `go_explore.new_archive` builds the archive with the policy's keep rule and thin
+grain from the start, for imports and fresh starts. Not yet checked on F2's real saves (needs the unit copy); worth an
+import of F2 before F3 is relaunched from it. Test (both paths): test_chain::test_a_copy_and_an_import_keep_saves_by_the_runs_rule.
+
+Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `|||||||` conflict marker, now removed.
