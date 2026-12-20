@@ -12,7 +12,8 @@ from explorers import anchored
 from grading import Rooms
 from history import History
 import keep
-from keep import Kept, Visit, beats, healthier
+from keep import Kept, Visit, beats, covers, healthier
+from nes import scroll_neighbours
 from records import Records
 from routes import Routes
 from shared_places import WorkerLog
@@ -181,6 +182,13 @@ class Archive:
             return
         self.retire(i)
         self.history.remember(self.places[i], self.visit(i))
+
+    def interior(self, i, grain):
+        """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain
+        BLOCKs wide) holds a live save that covers it (keep.covers)."""
+        place, visit = self.places[i], self.visit(i)
+        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list) for j in self.index.get(n, ()))
+                                            for n in scroll_neighbours(place, grain))
 
     def forget_retired(self):
         """

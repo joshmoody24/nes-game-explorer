@@ -41,8 +41,9 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-# --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
-BARE_WARD = [[], ["--place-tries", "--item-places", "--plain-tries"]]
+# --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
+# --thin-interior with --place-grain 4: the script's places are then the grid's (screen x is cell x // 4).
+BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--item-places", "--plain-tries"], ["--thin-interior", "--place-grain", "4"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -341,6 +342,8 @@ def covered(seed, coverage_folder, monkeypatch):
         retire_still_records(archive)
         counts.update({"still records retired": live - int(archive.active.view().sum())})
     monkeypatch.setattr(go_explore, "retire_still_records", still_records_retired)
+    thin_interior = go_explore.thin_interior
+    monkeypatch.setattr(go_explore, "thin_interior", lambda *args: (n := thin_interior(*args), counts.update({"saves thinned": n}))[0])
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -390,7 +393,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
     gear (--gear-items), replaced a place's save with a healthier one it didn't beat, kept saves at one place holding items neither holds all
     of the other's (keep.rivals), retired records of
-    measures not moving (--moving-records), and wrote
+    measures not moving (--moving-records), thinned saves between saves (--thin-interior), and wrote
     checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
@@ -402,7 +405,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "still records retired")), total
+                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "still records retired", "saves thinned")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark

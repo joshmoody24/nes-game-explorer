@@ -58,6 +58,12 @@ def test_a_coarser_grain_puts_nearby_spots_in_one_place():
     assert scroll_place(near, 4)[1:3] == scroll_place(near)[1:3]  # the screen (records' room) is the same at any grain
 
 
+def test_a_finer_grain_splits_a_place_into_whole_8px_cells():
+    from nes import scroll_place
+    assert scroll_place((70, 50), 0.5) == ("scroll", 0, 0, 8, 6) and scroll_place((79, 50), 0.5) != scroll_place((70, 50), 0.5)
+    assert scroll_place((70, 50)) == scroll_place((79, 50))
+
+
 def test_two_saves_kept_at_one_new_place_are_one_new_room():
     from finds import new_rooms
     a = archive(keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept

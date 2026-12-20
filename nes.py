@@ -37,7 +37,17 @@ def player_part(values):
 
 def scroll_place(position, grain=1):
     """("scroll", screen x, screen y, cell x, cell y): the screen (SCREEN px) is the room that records and room order count in; deleting grid levels once dropped it, and every 16 px cell counted as a room."""
-    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // (BLOCK * grain) for p in position)
+    cell = BLOCK * grain
+    assert cell == int(cell) >= 1, f"a place's cell must be whole pixels (--place-grain {grain})"
+    return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // int(cell) for p in position)
+
+
+def scroll_neighbours(place, grain=1):
+    """The scroll places one cell left, right, up and down of place (scroll_place under player_world), on another screen
+    if the step crosses into one; what place holds after its cells is carried."""
+    cell = int(BLOCK * grain)
+    x, y = place[3:5]
+    return [scroll_place(((x + dx) * cell, (y + dy) * cell), grain) + place[5:] for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))]
 
 
 def place(position, scroll, memory, settings):
