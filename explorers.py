@@ -597,7 +597,8 @@ class Explorers:
         self.hoard_list = settings.hoard_list
         shared_places.remove_orphans(SNAPSHOTS)
         atexit.register(self._remove_snapshots)  # /dev/shm is memory: an explorer stopped mid-chunk mustn't leave them
-        self._snapshots, self._stale, self._unshared = {}, True, [False] * count  # snapshot number -> path
+        self._snapshots, self._unshared = {}, [False] * count  # snapshot number -> path
+        self._shared_log = None  # the log list the newest snapshot is of
         # Per worker: the snapshot it holds, and the one it will hold after each task it was sent. A snapshot goes once
         # every worker holds a newer one: a worker still starting up may not have opened the one before.
         self._holding, self._after_task = [0] * count, [deque() for _ in range(count)]
@@ -608,23 +609,23 @@ class Explorers:
         return ProcessPoolExecutor(self.count, mp_context=get_context("spawn"))
 
     def relearned(self, hoard_list):
-        """Workers hoard hoard_list from their next task on, with a snapshot of the main process's rebuilt log."""
+        """Workers hoard hoard_list from their next task on (with a snapshot of the rebuilt log: see send)."""
         self.hoard_list = hoard_list
-        self._stale = True
 
     def _share(self, updates):
         """The log so far as the workers' shared snapshot: each takes it with its next task, then only what follows."""
         number = max(self._snapshots, default=0) + 1
         self._snapshots[number] = shared_places.write(updates, f"{SNAPSHOTS}-{os.getpid()}-{id(self)}-{number}")
         self._updates_sent = [len(updates)] * self.count
-        self._unshared, self._stale = [True] * self.count, False
+        self._unshared, self._shared_log = [True] * self.count, updates
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
         """
-        updates is the main process's full, append-only log of (place, Visit) updates: shared with the
-        workers as a snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time.
+        updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
+        snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
+        (Archive.restart_worker_log): it goes as a new snapshot.
         """
-        if self._stale:
+        if updates is not self._shared_log:
             self._share(updates)
         newest = max(self._snapshots)
         snapshot = self._snapshots[newest] if self._unshared[worker_index] else None

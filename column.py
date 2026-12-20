@@ -46,9 +46,11 @@ class Column:
         indices = np.asarray(indices, np.int64)
         if not self._start:
             return self.view()[indices]
+        outside = (indices < -len(self)) | (indices >= len(self))
+        if np.any(outside):
+            raise IndexError(f"indices {indices[outside][:5].tolist()} outside the column's {len(self)} entries")
+        indices = np.where(indices < 0, indices + len(self), indices)
         recent = indices >= self._start
-        if np.any(indices[recent] >= len(self)):
-            raise IndexError(f"index {indices[recent].max()} past the column's {len(self)} entries")
         out = np.empty(len(indices), self._data.dtype)
         out[recent] = self._data[indices[recent] - self._start]
         out[~recent] = self._kept_values[self._slots(indices[~recent])]
@@ -97,27 +99,44 @@ class Column:
     def __getitem__(self, index):
         if type(index) is not int and isinstance(index, np.integer):
             index = int(index)
-        if type(index) is int:  # 0.24 us instead of 1.6: offer reads several per visit
-            if index < 0:
-                index += len(self)
-            if 0 <= index - self._start < self._size:
-                return self._data.item(index - self._start)
-            if 0 <= index < self._start:
-                return self._kept_values.item(self._slot(index))
-        value = self.view()[index]
-        return value.item() if np.ndim(value) == 0 else value
+        if type(index) is int:  # 0.24 us instead of 1.6: offer reads several per visit (so _position inlined)
+            position = index + len(self) if index < 0 else index
+            if 0 <= position - self._start < self._size:
+                return self._data.item(position - self._start)
+            if 0 <= position < self._start:
+                return self._kept_values.item(self._slot(position))
+            raise IndexError(f"index {index} outside the column's {len(self)} entries")
+        if not self._start:
+            value = self.view()[index]
+            return value.item() if np.ndim(value) == 0 else value
+        return self.at(np.arange(len(self))[index])
 
     def __setitem__(self, index, value):
         if type(index) is not int and isinstance(index, np.integer):
             index = int(index)
-        if type(index) is int and index < 0:
-            index += len(self)
-        if type(index) is int and 0 <= index < self._start:
-            self._kept_values[self._slot(index)] = value
-        elif type(index) is int and self._start and index >= self._start:
-            self._data[:self._size][index - self._start] = value
-        else:
+        if type(index) is int:
+            position = self._position(index)
+            if position >= self._start:
+                self._data[position - self._start] = value
+            else:
+                self._kept_values[self._slot(position)] = value
+        elif not self._start:
             self.view()[index] = value
+        else:
+            positions = np.arange(len(self))[index]
+            values = np.empty(np.shape(positions), self._data.dtype)
+            values[...] = value
+            recent = positions >= self._start
+            slots = self._slots(positions[~recent])  # before any write: a forgotten entry leaves the column as it was
+            self._data[positions[recent] - self._start] = values[recent]
+            self._kept_values[slots] = values[~recent]
+
+    def _position(self, index):
+        """An int index (negative: from the end) as a position from 0; IndexError past either end."""
+        position = index + len(self) if index < 0 else index
+        if not 0 <= position < len(self):
+            raise IndexError(f"index {index} outside the column's {len(self)} entries")
+        return position
 
     def __iter__(self):
         return iter(self.view().tolist())

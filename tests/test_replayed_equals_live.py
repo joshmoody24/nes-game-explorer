@@ -117,7 +117,8 @@ PER_GROUP = ("tried_at", "found_at", "saves_at", "spot_at", "room_of_group", "pa
 
 def assert_holds_live_saves_only(archive):
     """Between chunks every per-save column, the archive's and its watchers', holds only live saves (Archive.forget_retired),
-    and the route tree only their routes. Only the live marks are kept for every save made."""
+    the route tree only their routes, and the workers' log only their visits and pruned history's. Only the live marks
+    are kept for every save made."""
     live = np.flatnonzero(archive.active.view()).tolist()
     for owner in (archive, archive.states, *archive.watchers()):
         for name, value in vars(owner).items():
@@ -126,6 +127,7 @@ def assert_holds_live_saves_only(archive):
     assert not archive.attention.took_over
     paths = [archive.paths[i] for i in live if archive.paths[i] is not None]
     assert len(archive.routes.tail) == len(archive.routes.subtree(paths)[0].tail)
+    assert archive.worker_log.updates == [(archive.places[i], archive.visit(i)) for i in live] + archive.history.visits()
     retired = next((i for i in range(len(archive.places)) if not archive.active[i]), None)
     if retired is not None:
         with pytest.raises(Forgotten):
@@ -440,3 +442,22 @@ def test_a_replay_takes_no_more_prunes_at_one_moment_than_the_cap_needs():
     assert not trim.allows((5, 1), 10)  # a fourth would go below the cap
     assert not trim.allows((6, 1), 10)  # at the cap: nothing to prune
     assert not replay.CapTrim(None).allows((5, 1), 99)  # a run pinned before the cap held during chunks
+
+
+def test_a_run_started_from_stored_saves_replays_its_first_chunks_prunes(tmp_path, monkeypatch):
+    """Saves imported with --start-saves are noted at chunk 0, frame 0 (journal.Journal), like the prunes --log-thin makes
+    of them before the chunk's tries: a replay must take those prunes as the run's, not as a divergence."""
+    script = Script(0)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
+    archive, settings = explorer.archive, explorer.settings
+    for k in range(20):  # one room, one item set: log thin keeps one save per age band
+        memory = np.zeros(MEMORY, np.uint8)
+        memory[X], memory[Y] = 1 + k % 3, k // 3
+        archive.offer(("scroll", 0, 0, int(memory[X]), int(memory[Y])), memory.tobytes(), holdings(memory, settings), path=archive.routes.add(ROOT, b""))
+    try:
+        go_explore.take_order(explorer, order(0) + ["--log-thin"])
+        assert connection.execute("SELECT count(*) FROM retirements WHERE chunk = 0 AND at_frames = 0").fetchone()[0]
+        assert_same_archive(explorer.archive, replayed(connection, 1))
+    finally:
+        states.use(None)
+        connection.close()

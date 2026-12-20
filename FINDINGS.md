@@ -9416,3 +9416,33 @@ byte the hoard list named since the value was loaded, as float16 so a byte can b
   byte named mid-chunk has no history in older slots; they give it as missing (or the first save's value if it never
   differed), where the full store had the real values. A run under it is needed before it can be the default.
 - Rerun: `python ~/metroid-work/value-slim/measure_value.py <facts copy>` (unit, from the repo, PYTHONPATH=.).
+
+## Code review (Dec 20 ~01:15 MST; main 0a3fc3b..8915136)
+
+Each claim checked cheaply before any fix (branch review-fixes-dec20).
+1. WorkerLog.updates grows with every save made: confirmed, but bounded by relearns. It was rebuilt only in
+   Archive.rehoard; forget_retired left it. OR3 relearned its hoard list 281 times, so the log held at most one stretch of
+   saves: median 21.6K, max 1.26M saves made between relearns (OR3.sqlite, read-only). OC3's checkpoint (3.74M saves made,
+   253K live): 792K entries, 483K compacted, 0.07 GB freed. OR3's 1.2 GB checkpoint couldn't be loaded under 6G (OOM), so
+   its log wasn't measured directly: at OC3's ~230 B an entry, ~0.3 GB at OR3's worst stretch, not 0.5-1 GB; a run whose
+   list settles would grow it with no bound. Workers start each chunk from position 0 (a new Explorers shares the whole
+   log). Fix: forget_retired rebuilds it as rehoard did (Archive.restart_worker_log: live saves' visits + pruned history),
+   and Explorers.send shares a new snapshot whenever the log is a new list, so a rebuild can't leave workers reading a
+   stale position. Not outcome-neutral in every case: a retired save's visit no longer filters a worker's finds (as after
+   any relearn already); refA (one chunk) unchanged. Test: the live-saves-only check between chunks covers the log.
+2. False Diverged for --start-saves runs: confirmed. A tiny test (20 saves in one room, --log-thin, chunk 0) raised
+   "row 18 was retired in chunk 0 after its saves began". Imported saves are journaled at chunk 0's first frame, so
+   "the chunk's saves began" was true before its between-chunk prunes. Fix: the replay checks prunes once the chunk's
+   tries begin, i.e. after the frame count its first event came at (Fold.chunk_began). --value-few has the same stamp;
+   not separately tested (the made-up game has no value model in chunk 0).
+3. healthiest used keep.RULE, not the archive's pinned rule: confirmed (trim passed only the hoard list). Now
+   trim passes archive.keep_rule; a test checks a run pinned to one save a place ranks all its saves as rivals.
+4. Column errors: confirmed. After a forget, c[20], c[-20] and every slice raised Forgotten ("the whole column read"),
+   c.at([-1]) raised Forgotten. Now an index outside the column is IndexError, negative indices count from the end in
+   at() too, and a slice or index array reads/writes only what it names (Forgotten only for a forgotten entry; a failed
+   write changes nothing). The int read stays inlined (same speed). tests/test_column.py.
+5. Python loop over every save made: confirmed, ~5 s per 2M saves on the laptop (~50 s at OR3's 20.8M, twice per resumed
+   chunk). go_explore.explore_chunk and replay.Fold.finished now use np.flatnonzero(active).
+6. why_not_listed v item_bytes: refuted. why_not_listed explains why hoard.learn leaves a byte out, and learn (and
+   acquired) still use the game's 2-room test; a 1-room freeze byte gets item_bytes [4216], learn no, why_not_listed
+   gained False, rooms 1, which is what learn does. Switching it to 1 room would make it disagree with learn. Not changed.
