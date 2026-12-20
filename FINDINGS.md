@@ -9326,3 +9326,22 @@ save its remembered tries (MEMORY 50K + PAST 20K) name: OR3's last chunk held 35
 with the doubling capacity), vs 80K live saves; in the small run "saves held" = saves made so far. Bounded by the tries
 remembered, not saves made, but the biggest part of the main process now. Not changed here (it changes what fits learn
 from); --value-narrow reads only hoarded bytes, so storing only the bytes a fit reads would cut it ~30x.
+
+## Audit (Dec 19 ~18:00 MST; evening) — acting on
+
+1. Plain-tries power-on (s13: 9 rooms, 873 live by 0.3B) is not evidence about styles: --plain-tries also fixes repeat
+   chance 0.90 and drops long tries. Possible general trap: the Morph Ball was picked up at 164K but never became an
+   item byte (needs holders in 2 rooms; holders lose to healthier non-holders until it is one). ACTING: checking the
+   tally; guard line (acquired bytes not yet items, with why) if real.
+2. Value on/off isn't answered; 2 power-on seeds can't answer it. Weights valueoff s18 Kraid "kill" unverified. Better
+   test suggested: ~20 frontier snapshots from OR3/OR4, short forks value on v off (each its own control). ACTING: the
+   missing s13 scores now; the snapshot test next.
+3. Place-size memory can't be measured on 12M benches. Fine sweep s13-15: 16 px 2/3, 8 px 2/3, 4 px 3/3, 2 px 0/3
+   (190K+ places: search, not memory, fails). 8 px edge is weak (pooled 8/9 v 6/9, mixed commits). ACTING: offline
+   full-run memory estimate per grain from OR3/OR4 positions.
+4. No full run used the current default. ACTED: OR4 stopped (pair settled), NR16 v NR8 on main 102bd0e, seed 74,
+   thinkpad (5G caps, 2 workers each).
+5. Split --plain-tries so it removes only styles/turbo (keep repeat spread and long tries). Not yet.
+Smaller: per-bench script copies carry bugs (score_mid.sh, place-size run.sh undercount) — move to tools/; each PLAN
+lists every setting an arm changes; Kraid HP is a guard only (gameable by crippled saves); thinning cuts ~35-40% at
+8 px so it can't make 4 px as light as 8 px — stop after one seed batch unless clearly ahead.
