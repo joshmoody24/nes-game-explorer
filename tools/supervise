@@ -2,18 +2,24 @@
 # Keeps a run going: reruns `python run.py <name>` (it continues from its last complete chunk) after a crash, at most
 # MAX_RESTARTS times per hour, then gives up. Stops when the run ends on its own (its goal passed) or when another copy
 # of it is already running. A stop for memory (run.py's MEMORY_STOP) is restarted like a crash, unless the run says
-# restarts won't help (MEMORY_STUCK). Usage: tools/supervise <name> [settings.json]   (inside nix develop)
+# restarts won't help (MEMORY_STUCK). Giving up also appends its line to REPORT_TO when set (as tools/capped does: a
+# stop by tools/capped's own caps ends this script too, so only capped can say so).
+# Usage: [REPORT_TO=file] tools/supervise <name> [settings.json]   (inside nix develop)
 name=$1
 settings=$2
 MAX_RESTARTS=${MAX_RESTARTS:-3}
 starts=()
+gave_up() {
+  echo "supervise: $name $1" >&2
+  [ -n "${REPORT_TO:-}" ] && echo "supervise: $name $1 at $(date '+%b %d %H:%M')" >> "$REPORT_TO"
+  exit "$2"
+}
 while true; do
   now=$(date +%s)
   recent=0
   for t in "${starts[@]}"; do [ $((now - t)) -lt 3600 ] && recent=$((recent + 1)); done
   if [ "$recent" -gt "$MAX_RESTARTS" ]; then
-    echo "supervise: $name crashed $recent times in an hour; giving up" >&2
-    exit 1
+    gave_up "crashed $recent times in an hour; giving up" 1
   fi
   starts+=("$now")
   python -u run.py "$name" $settings
@@ -22,7 +28,7 @@ while true; do
   case $status in
     0) echo "supervise: $name finished"; exit 0 ;;
     3) echo "supervise: $name is already running elsewhere"; exit 3 ;;
-    5) echo "supervise: $name stopped for memory again right after a restart; giving up (see its log)" >&2; exit 5 ;;
+    5) gave_up "stopped for memory again right after a restart; giving up (see its log)" 5 ;;
     4) echo "supervise: $name stopped before its memory ran out at $(date +%H:%M); restarting in 60 s" >&2 ;;
     *) echo "supervise: $name exited $status at $(date +%H:%M); restarting in 60 s" >&2 ;;
   esac

@@ -1,4 +1,5 @@
 """tools/capped wraps every long job: a stop sent to it reaches the job, and a job it capped says so."""
+import os
 import signal
 import subprocess
 import sys
@@ -37,12 +38,26 @@ def test_a_stop_sent_to_capped_reaches_its_job_and_capped_ends_by_it(tmp_path, s
 
 
 @pytest.mark.slow  # the kernel throttles the worker past MemoryHigh for some 20 s before the kill
-def test_capped_says_when_a_worker_of_its_job_was_killed_at_the_memory_cap():
+def test_capped_says_when_a_worker_of_its_job_was_killed_at_the_memory_cap(tmp_path):
     """Only a job ending with status 137 was reported; a worker's kill stops the whole scope with another status."""
     worker = f'{sys.executable} -c "bytearray(400 * 2**20)"'
-    capped = subprocess.run([str(CAPPED), "100M", "bash", "-c", f"{worker}; sleep 60"], capture_output=True, text=True, timeout=55)
+    report = tmp_path / "MARK.txt"
+    capped = subprocess.run([str(CAPPED), "100M", "bash", "-c", f"{worker}; sleep 60"], capture_output=True, text=True,
+                            timeout=55, env=os.environ | {"REPORT_TO": str(report)})
     assert capped.returncode != 0
-    assert "capped: a process was killed at the 100M memory cap" in capped.stderr, capped.stderr
+    assert "a process was killed for memory (the 100M cap" in capped.stderr, capped.stderr
+    assert report.read_text() == capped.stderr.splitlines()[-1] + "\n"
+
+
+def test_a_job_stopped_at_the_time_cap_says_so_in_one_line_of_its_report_file(tmp_path):
+    """OC2 died at its 900-minute cap (Dec 19) and only its log's last line said so: nobody read it for hours."""
+    report = tmp_path / "results.txt"
+    report.write_text("earlier line\n")
+    capped = subprocess.run([str(CAPPED), "1G", "sleep", "60"], capture_output=True, text=True, timeout=55, cwd=tmp_path,
+                            env=os.environ | {"LONG": "OC2 power-on", "LONG_MINUTES": "0.05", "REPORT_TO": str(report)})
+    assert capped.returncode != 0
+    earlier, line = report.read_text().splitlines()
+    assert line.startswith("capped: OC2 power-on: stopped at the 0.05-minute cap") and line in capped.stderr
 
 
 def test_a_job_that_ends_by_itself_passes_its_status_through_and_capped_says_nothing():

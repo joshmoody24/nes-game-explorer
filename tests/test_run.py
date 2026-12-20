@@ -136,7 +136,7 @@ def test_a_second_stop_for_memory_at_the_first_main_chunk_after_the_last_ends_th
     hour, under the supervisor's limit for ever."""
     assert started()[0] == run.MEMORY_STOP
     assert started()[0] == run.MEMORY_STUCK and run.MEMORY_STUCK not in (0, run.ALREADY_RUNNING, run.MEMORY_STOP)
-    assert "exit" in supervised(run.MEMORY_STUCK) and "restarting" not in supervised(run.MEMORY_STUCK)
+    assert "giving up" in supervised(run.MEMORY_STUCK) and "restarting" not in supervised(run.MEMORY_STUCK)
 
 
 def test_stuck_counts_chunks_since_the_last_stop():

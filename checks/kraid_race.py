@@ -3,7 +3,7 @@ Race at Kraid: one go_explore run resumed from exported saves (an "oracle" run, 
 for <frames> or 9 minutes. Reports (grading bytes, reported only):
 - from the per-try log (runs/<run folder>/watch.jsonl, metroid.grading.watch's values over each try, written by go_explore): the
   lowest real Kraid HP (metroid.memory.kraid_hp, only in his room) any try saw by each frame count, the final lowest, the frames
-  reached and the first kill (Kraid dead at the end of a try that began with him alive). Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
+  reached and the first kill (a try that killed him and he stayed dead to its end: go_explore.noted_milestones). Kept saves undercount: a damaged Kraid that also spent missiles or energy is dominated by
   an unspent save at the same place and its state is deleted.
 - from the kept saves: the lowest HP and any kill among them, missiles and energy at the first save inside Kraid's room,
   and the most energy held inside (100 x full tanks per $6877 and the energy byte, in play).
@@ -51,7 +51,7 @@ log = sorted((json.loads(line) for folder in log_folders(name) if (folder / "wat
 lows = [(e["frames"], e["kraid hp"][0]) for e in log if "kraid hp" in e]
 checkpoints = [1, 2, 5, 10, 20, 30, 40, 60, 90, 150, 200, 270]
 tries_low = {f: min((low for at, low in lows if at <= f * 1e6), default=None) for f in checkpoints if f * 1e6 <= reached}
-tries_kill = next((e["frames"] for e in log if e.get("kraid dead") == [0, 1]), None)
+tries_kill = next((e["frames"] for e in log if "kraid killed" in e.get("milestones", {})), None)
 final_low = min((low for _, low in lows), default=None)
 
 found = dict(c.execute("SELECT row, found_at_frames FROM saves WHERE run = ?", (run,)))
