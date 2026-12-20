@@ -303,17 +303,15 @@ def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
     assert hoard.item_bytes(tally, freezes, in_play={3}) == [1]
 
 
-def test_an_item_held_in_one_room_is_flagged_until_held_in_two():
+def test_an_item_held_in_one_room_is_listed_though_a_supply_there_is_not():
     import numpy as np
     import hoard
     tally = hoard.new_tally(np.zeros(8, np.uint8))
     tally["steps"] = 1000
-    tally["up"][1] = 3
-    tally["away"] = {"a": np.array([0, 1, 0, 0, 0, 0, 0, 0], bool), "b": np.zeros(8, bool)}
-    freezes = [{1: 16}]
-    assert hoard.item_bytes(tally, freezes) == [] and hoard.held_in_too_few_rooms(tally, freezes) == [1]
-    tally["away"]["b"][1] = True
-    assert hoard.item_bytes(tally, freezes) == [1] and hoard.held_in_too_few_rooms(tally, freezes) == []
+    tally["up"][[1, 2]] = 3  # 1: a pickup raised it; 2: goes up and stays, but no pickup raised it
+    tally["away"] = {"a": np.array([0, 1, 1, 0, 0, 0, 0, 0], bool), "b": np.zeros(8, bool)}
+    assert hoard.item_bytes(tally, [{1: 16}]) == [1]
+    assert "2" not in hoard.learn(tally, (), refill=False)
 
 
 

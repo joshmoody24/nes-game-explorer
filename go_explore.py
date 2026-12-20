@@ -738,7 +738,7 @@ def check_policy(connection, run, policy):
     raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
 
 
-BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # options always on since
+BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context", "freeze_items"})  # options always on since
 
 
 def as_named_now(noted):
@@ -950,10 +950,6 @@ def explore_chunk(explorer, args, run_dir):
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     archive.forget_retired()
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
-    if archive.tally is not None and archive.tally["steps"]:
-        if stuck := hoard.held_in_too_few_rooms(archive.tally, freezes, in_play):
-            print(f"WARNING: acquired bytes held in too few rooms to count as items: {[hoard.why_not_listed(archive.tally, b) for b in stuck]}",
-                  file=sys.stderr, flush=True)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     if policy.thin_interior:
