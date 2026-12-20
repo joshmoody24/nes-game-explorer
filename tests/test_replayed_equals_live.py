@@ -276,6 +276,9 @@ class Tries:
         worker, self.turn = self.turn, (self.turn + 1) % self.count
         return [(worker, script.tried(self.tasks[worker].pop(0)))]
 
+    def pids(self):
+        return []
+
     def close(self):
         pass
 
