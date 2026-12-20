@@ -6,6 +6,7 @@ import functools
 
 import numpy as np
 
+from emulator import button_mask
 import hoard
 from places import SCREEN
 
@@ -88,3 +89,18 @@ def copy_kind(memory, settings):
     the NES all of them. Keeping one per sprite look (a dropped missile on screen) didn't help at the red door and cost
     2-3x the saves (FINDINGS lk1, Dec 14)."""
     return 0
+
+
+def start_game(emulator):
+    """From power-on, waits out the intro and presses START a few times: the way into most NES games, reading nothing.
+    What comes after (a menu, a name screen) is left to the explorer's own play."""
+    emulator.run(frames=3000)
+    for _ in range(4):
+        emulator.run(button_mask("START"), frames=5)
+        emulator.run(frames=120)
+    return emulator.save()
+
+
+def no_labels(memory):
+    """labels for a game read for nothing: every save in play in one room (grading's rooms then say nothing)."""
+    return 0, 0, 0, 0, 0
