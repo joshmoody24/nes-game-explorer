@@ -9,10 +9,7 @@ import nes
 
 def start_game(emulator):
     """From power-on, presses START through the title screens and returns the save state once play begins."""
-    emulator.run(frames=3000)
-    for _ in range(4):
-        emulator.run(button_mask("START"), frames=5)
-        emulator.run(frames=120)
+    nes.start_game(emulator)
     for _ in range(600):
         if emulator.ram[GAME_MODE] == PLAYING:
             return emulator.save()
