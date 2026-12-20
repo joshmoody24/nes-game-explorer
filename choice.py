@@ -19,15 +19,17 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None, place_tries=False, prefer_young=False):
         """value: a learned value.Value that scales each save's weight, or None.
         pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no record momentum or look novelty."""
-        self.archive, self.value, self.place_tries = archive, value, place_tries
+        split evenly among its saves, with no record momentum or look novelty.
+        prefer_young (--prefer-young): a save's weight also scales with its place's youngness (a fixed, unlearned rule
+        to race the learned value against, which reads place age too)."""
+        self.archive, self.value, self.place_tries, self.prefer_young = archive, value, place_tries, prefer_young
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
         self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
@@ -78,6 +80,8 @@ class Choice:
             weights = weights * self.value.scale(archive.rows.at(rows), context(archive, rows))
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
+        if self.prefer_young:
+            weights = weights * youngness(group_age(archive, rows))
         return weights
 
     def place_shares(self, rows):
@@ -92,6 +96,13 @@ def counts_at(counts, numbers):
     found = np.ones(len(numbers))
     found[known] = counts.view()[numbers[known]]
     return found
+
+
+def youngness(ages):
+    """Each age's share of ages at least as old: 1 for the youngest, falling linearly by rank to the oldest's ties' share.
+    A rank, so no scale to pick; ties share one value."""
+    ordered = np.sort(ages)
+    return (len(ages) - ordered.searchsorted(ages, side="left")) / max(len(ages), 1)
 
 
 def tries_penalty(tries, power=None):
@@ -141,9 +152,21 @@ def context(archive, rows):
     crowds = archive.crowds
     rows = np.asarray(rows, np.int64)
     groups = crowds.group_of.at(rows)
-    age = len(archive.places) - crowds.first_at.at(rows)
     return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), age]).astype(np.float32)
+                            place_numbers(archive, rows), place_age(archive, rows)]).astype(np.float32)
+
+
+def place_age(archive, rows):
+    """Each save's place's age: saves made since the place was first found."""
+    return len(archive.places) - archive.crowds.first_at.at(np.asarray(rows, np.int64))
+
+
+def group_age(archive, rows):
+    """Each of live saves rows' choice group's age: its oldest place's (place_age), so a room's record saves age as one."""
+    groups = archive.crowds.group_of.at(rows)
+    oldest = np.zeros(len(archive.crowds.saves_at), np.int64)
+    np.maximum.at(oldest, groups, place_age(archive, rows))
+    return oldest[groups]
 
 
 def place_numbers(archive, rows):

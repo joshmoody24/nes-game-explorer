@@ -378,6 +378,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
+    parser.add_argument("--prefer-young", action="store_true", help="temporary (a race arm against the learned value): a save's choice weight also scales with its place's youngness rank among live saves, 1 for the youngest (choice.youngness)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
@@ -706,6 +707,7 @@ class Policy:
     pair_power: float | None
     gear_items: bool
     place_tries: bool
+    prefer_young: bool
     item_places: bool
     plain_tries: bool
     keep_saves: int
@@ -783,7 +785,8 @@ def explore_chunk(explorer, args, run_dir):
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries,
+                    prefer_young=policy.prefer_young)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
         started = time.perf_counter()

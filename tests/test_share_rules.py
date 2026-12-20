@@ -28,6 +28,7 @@ RULES = {
     "value off": Rule({"value": Value(off=True)}, moves_between_groups=False),
     "pair fresh": Rule({"pair_fresh": True}, moves_between_groups=True),
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
+    "prefer young": Rule({"prefer_young": True}, moves_between_groups=True, own_group_weights=True),  # test_prefer_young
     "place tries": Rule({"place_tries": True}, moves_between_groups=True, own_group_weights=True),  # test_bare_ward
 }
 
