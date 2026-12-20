@@ -115,10 +115,9 @@ def _live_fold(connection, run, archive):
     (tests/test_replayed_equals_live.py), its last try credited already."""
     point = max(_last(connection, run, event) for event in ORDER)
     listed = connection.execute("SELECT max(id) FROM hoardings WHERE run = ?", (run,)).fetchone()[0]
-    chunk_saving = connection.execute("SELECT chunk FROM saves WHERE run = ? ORDER BY row DESC LIMIT 1", (run,)).fetchone()[0]
     fresh = {f.name: f.default if f.default_factory is dataclasses.MISSING else f.default_factory() for f in dataclasses.fields(archive)}
     return Fold(dataclasses.replace(archive, **{name: fresh[name] for name in NOT_FOLDED}),
-                point, _counted(connection, run), listed, None, chunk_saving)
+                point, _counted(connection, run), listed)
 
 
 def _last(connection, run, event):
@@ -163,8 +162,8 @@ class Fold:
     counted: dict = None  # per event: the facts rows up to point, and the last rowid among them (_counted)
     listed: int = 0  # the hoard list saves come under
     trying: tuple = None  # (try, its start): credited (its stored found) once its saves are in
-    chunk_saving: int = None  # the chunk of the latest save
     chunk: int = None  # the chunk of the last event folded
+    chunk_began: int = None  # the run's frame count when that chunk began: its first event's (its first tries are chosen then)
 
     def through(self, connection, run):
         """Folds the run's events after point; how many facts rows they were."""
@@ -187,23 +186,23 @@ class Fold:
             if chunk != self.chunk:
                 if self.chunk is not None:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
                     archive.forget_retired()
-                self.chunk = chunk
+                self.chunk, self.chunk_began = chunk, order[0]
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
                     raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {self.listed}")
                 place = places.get(fact["place"]) or places.setdefault(fact["place"], read(fact["place"]))
                 _offered(archive, fact, place, lists[self.listed], run)
-                self.chunk_saving = chunk
                 if fact["found_by"] is not None:
                     self.trying = self.trying or (fact["found_by"], fact["parent"])
             elif event == RETIREMENT:
                 if archive.active[key]:
                     still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
                     thinned = archive.thin_grain is not None and archive.interior(key, archive.thin_grain)
-                    # Once a chunk's saves begin, only the cap prunes, --moving-records (a record of a measure not
-                    # moving: go_explore.retire_still_records) and --thin-interior (go_explore.thin_interior).
-                    if chunk == self.chunk_saving and not still and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
-                        raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it "
+                    # Once a chunk's tries begin, only the cap prunes, --moving-records (a record of a measure not
+                    # moving: go_explore.retire_still_records) and --thin-interior (go_explore.thin_interior). Before
+                    # them (value_trim, log_thin), at the chunk's first frame, saves imported then (--start-saves) may go.
+                    if order[0] > self.chunk_began and not still and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
+                        raise Diverged(f"row {key} was retired in chunk {chunk} after its tries began, but the replay keeps it "
                                        f"(the cap of {trim.cap} doesn't prune it)")
                     archive.prune(key)
             elif event == TRY:
@@ -224,7 +223,7 @@ class Fold:
         archive.forget_retired()  # the facts end at a chunk's end
         # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
         # ones whose states the facts still hold (code review, Dec 15).
-        live = {archive.rows[i] for i in range(len(archive.places)) if archive.active[i]}
+        live = set(archive.rows.at(np.flatnonzero(archive.active.view())).tolist())
         stored = {row for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (run,))}
         if live != stored:
             raise Diverged(f"the replay keeps {len(live - stored)} saves the run retired and retired {len(stored - live)} it kept")

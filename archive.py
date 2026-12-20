@@ -201,6 +201,7 @@ class Archive:
         (OR3: 7 GB at 7.2M saves made, 16K live). A retired save is read only in the chunk it retired in (the tries
         started from it end, and are credited, in that chunk), so at a chunk's end (a replay: where the facts' chunk
         changes) nothing reads it again; a read of a forgotten save raises column.Forgotten. The facts keep all of it.
+        The workers' log starts over too (restart_worker_log): it grew by every save made (OR3: 20.8M entries).
         """
         live = np.flatnonzero(self.active.view())
         paths = self.paths.at(live).tolist()
@@ -214,6 +215,7 @@ class Archive:
         self.states.keep_only(live)
         for watcher in self.watchers():
             watcher.forget(live)
+        self.restart_worker_log(live.tolist())
 
     def adopt_anchor(self, look, origin):
         """First sighting wins. A look found ambiguous (None), here or by a worker whose first sighting was more than a
@@ -241,4 +243,9 @@ class Archive:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
                 self.crowds.holds(i, self.places[i], items)
+        self.restart_worker_log(live)
+
+    def restart_worker_log(self, live):
+        """The workers' log (WorkerLog) anew: the visits of the live saves (indices, ascending) and of pruned history,
+        none of saves retired since. Workers take it as a new snapshot (explorers.Explorers.send)."""
         self.worker_log.updates = [(self.places[i], self.visit(i)) for i in live] + self.history.visits()
