@@ -290,10 +290,8 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
-    def made_up_list(tally, freezes, items=(), refill=False, junk=(), clocks=None):
-        listed = [script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]
-        progress = [] if clocks is None else hoard.progress_entries(tally, {hoard.byte(e) for e in hoard.entries(",".join(listed))} | set(clocks))
-        return ",".join(listed + progress)
+    def made_up_list(tally, freezes, items=(), refill=False, junk=()):
+        return ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)])
     monkeypatch.setattr(hoard, "hoard_list", made_up_list)
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")

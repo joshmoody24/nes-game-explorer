@@ -489,22 +489,20 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def judge_progress(archive, settings, emulator, excluded):
-    """Judges each room's progress leader (hoard.unjudged): it moves by itself if it moves while nobody plays, for the
-    longest a try plays (moves_while_idle), from some live save in that room (one that does is a timer, and gives way to the next leader,
-    judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so all are tried."""
-    live_in = {}
-    for i in np.flatnonzero(archive.active.view()).tolist():
-        live_in.setdefault(room_of(archive.places[i]), []).append(i)
-    steps = settings.steps_per_segment * GAME.long_try_factor
-    while waiting := [(room, b) for room, b in hoard.unjudged(archive.tally, excluded) if room in live_in]:
-        for room, b in waiting:
-            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in live_in[room]))
+def judge_progress(archive, emulator, segment, start_state, clocks, settings):
+    """Counts a try's runs (explorers.Runs) and judges its room's new progress leaders (hoard.unjudged) from the state it
+    started from: one that moves while nobody plays (moves_while_idle) is a timer and gives way to the next. Whether the
+    room's progress entry now differs from the listed one (worth listing at once: a fight is over long before a relearn)."""
+    hoard.count_runs(archive.tally, segment.runs)
+    room, excluded = segment.runs[0], hoard.never_progress(archive.hoard_list, clocks)
+    while start_state and (b := hoard.unjudged(archive.tally, room, excluded)) is not None:
+        hoard.judge_still(archive.tally, room, b, moves_while_idle(emulator, start_state, b, settings.steps_per_segment * GAME.long_try_factor))
+    return hoard.progress_moved(archive.tally, archive.hoard_list, room, clocks)
 
 
 def moves_while_idle(emulator, state, b, steps):
-    """Whether byte b moves while nobody plays for steps steps, after as many to let what was under way (a shot in
-    flight) finish: from some Kraid saves his HP moved in the first ones."""
+    """Whether byte b moves while nobody plays for steps steps (the longest try), after as many to let what was under way
+    (a shot in flight) finish: from some Kraid saves his HP moved in the first ones."""
     emulator.load(state)
     emulator.run(0, steps * FRAMES_PER_STEP)
     before = emulator.memory()[b]
@@ -536,11 +534,9 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
-    clocks = None
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
     if archive.keep_rule in keep.LISTS_PROGRESS:
-        clocks = archive.in_play
-        judge_progress(archive, settings, emulator, {hoard.byte(e) for e in hoard.entries(hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk))} | clocks)
-    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk, clocks=clocks)
+        hoard_list = hoard.with_progress(hoard_list, archive.tally, archive.in_play)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
@@ -860,6 +856,7 @@ def explore_chunk(explorer, args, run_dir):
             assign(worker_index)
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
+    relist = False  # a room's progress entry changed (judge_progress): list it before the next try is sent
     deadline = started + args.minutes * 60
     grader = grading.Grader(args, archive)
     def metrics_line(now):
@@ -933,9 +930,7 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 if segment.runs is not None:
-                    hoard.count_runs(archive.tally, segment.runs)
-                    if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
-                        learned_at = -math.inf  # likewise a room's new progress byte: a fight is over long before a relearn
+                    relist = judge_progress(archive, emulator, segment, parent_state, in_play, settings) or relist
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         acquisitions=policy.acquisition_finds)
@@ -955,6 +950,12 @@ def explore_chunk(explorer, args, run_dir):
                     break
                 assign(worker_index)
             now = time.perf_counter()
+            if relist and frames - learned_at <= max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
+                settings, added = adopt_hoarded(archive, hoard.with_progress(archive.hoard_list, archive.tally, in_play), settings, emulator)
+                explorers.relearned(archive.hoard_list)
+                journal.hoarding(archive.hoard_list, frames, added)
+                metrics.write(json.dumps({"frames": frames, "progress relisted": hoard.progress_listed_entries(archive.hoard_list)}) + "\n")
+            relist = False
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,

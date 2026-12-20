@@ -21,13 +21,14 @@ def test_a_byte_going_one_way_in_tries_in_its_room_is_its_rooms_progress_once_se
     assert hoard.room_leader(tally["runs"][ROOM], set()) == (BOSS, True)  # 31 went both ways once, 40 the other way
     assert hoard.room_leader(tally["runs"][ROOM], {BOSS}) is None  # a hoarded byte or clock is never progress
     assert hoard.progress_entries(tally, set()) == []  # not judged still yet
-    assert hoard.unjudged(tally, set()) == [(ROOM, BOSS), (OTHER, BOSS)]
+    assert (hoard.unjudged(tally, ROOM, set()), hoard.unjudged(tally, OTHER, set())) == (BOSS, BOSS)
     hoard.judge_still(tally, ROOM, BOSS, moves_by_itself=False)
     hoard.judge_still(tally, OTHER, BOSS, moves_by_itself=True)  # a timer there: the next leader, none
     assert hoard.progress_entries(tally, set()) == [f"{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"]
-    assert hoard.unjudged(tally, set()) == []
+    assert (hoard.unjudged(tally, ROOM, set()), hoard.unjudged(tally, OTHER, set())) == (None, None)
     assert not hoard.progress_moved(tally, LISTED, ROOM, ())
     assert hoard.progress_moved(tally, str(ENERGY), ROOM, ())
+    assert hoard.with_progress(str(ENERGY), tally, ()) == LISTED
 
 
 def test_progress_reads_how_far_its_byte_went_in_its_room_only():

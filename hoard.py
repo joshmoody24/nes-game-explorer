@@ -217,11 +217,21 @@ def progress_entries(tally, excluded):
     return sorted(e for e in (progress_entry(tally, room, excluded) for room in (tally or {}).get("runs", {})) if e is not None)
 
 
-def unjudged(tally, excluded):
-    """(room, byte) of each room's judged_leader not yet seen still or moving by itself (judge_still)."""
-    rooms = (tally or {}).get("runs", {})
-    leaders = ((room, judged_leader(tally, room, excluded)) for room in rooms)
-    return [(room, leader[0]) for room, leader in leaders if leader is not None and (room, leader[0]) not in tally.get("still", ())]
+def never_progress(hoard_list, clocks):
+    """The bytes never progress: those hoard_list hoards otherwise, and the clocks (Archive.in_play)."""
+    return {byte(e) for e in entries(hoard_list) if PROGRESS not in e} | set(clocks)
+
+
+def with_progress(hoard_list, tally, clocks):
+    """hoard_list with the progress entries the tally gives now (progress_entries) in place of its own."""
+    kept = [e for e in hoard_list.split(",") if e and PROGRESS not in e]
+    return ",".join(kept + progress_entries(tally, never_progress(hoard_list, clocks)))
+
+
+def unjudged(tally, room, excluded):
+    """room's judged_leader if not yet seen still or moving by itself (judge_still), else None."""
+    leader = judged_leader(tally, room, excluded) if room in tally.get("runs", {}) else None
+    return None if leader is None or (room, leader[0]) in tally.get("still", ()) else leader[0]
 
 
 def judge_still(tally, room, b, moves_by_itself):
@@ -229,16 +239,14 @@ def judge_still(tally, room, b, moves_by_itself):
     tally.setdefault("idle" if moves_by_itself else "still", set()).add((room, b))
 
 
+def progress_listed_entries(hoard_list):
+    return [e for e in entries(hoard_list) if PROGRESS in e]
+
+
 def progress_moved(tally, hoard_list, room, clocks):
-    """Whether room's progress entry (progress_entry), or its leader still to be judged (unjudged), isn't what hoard_list
-    lists for it: worth relearning at once."""
-    if room not in tally.get("runs", {}):
-        return False
-    excluded = {byte(e) for e in entries(hoard_list) if PROGRESS not in e} | set(clocks)
-    listed = [entries(hoard_list)[k] for k, r, _ in _progress_entries(hoard_list) if r == room_key(room)]
-    leader = judged_leader(tally, room, excluded)
-    return listed != [e for e in [progress_entry(tally, room, excluded)] if e] or (
-        leader is not None and (room, leader[0]) not in tally.get("still", ()))
+    """Whether room's progress entry (progress_entry) isn't the one hoard_list lists for it."""
+    listed = [e for e in progress_listed_entries(hoard_list) if e.partition(PROGRESS)[2][1:] == room_key(room)]
+    return listed != [e for e in [progress_entry(tally, room, never_progress(hoard_list, clocks))] if e]
 
 
 @functools.lru_cache(maxsize=8)
@@ -339,15 +347,11 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, refill, junk=(), clocks=None):
+def hoard_list(tally, freezes, items, refill, junk=()):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries). refill: see kinds. clocks: with --fight-progress, the bytes progress_entries leaves out
-    besides the listed ones; None: no progress entries."""
-    listed = [e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
-              for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,))]
-    if clocks is not None:
-        listed += progress_entries(tally, {byte(e) for e in listed} | set(clocks))
-    return ",".join(listed)
+    (items, see item_entries). refill: see kinds."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
+                    for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 
 def seen_dropping(tally):
