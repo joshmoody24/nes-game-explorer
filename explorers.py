@@ -188,6 +188,7 @@ class Segment:
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
     runs: tuple = None  # --fight-progress: (start room, bytes that moved there at 2+ steps only down, only up, both ways) (Runs)
+    stretches: int = 1  # --valley momentum: the try's length went on this many times
 
 
 def watching(ranges, values):
@@ -574,6 +575,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
     segment.runs = None if runs is None else runs.found()
+    segment.stretches = (step + 1) // try_steps
     segment.milestones = {name: (since, at, step - since + 1) for name, (since, at) in holding.items()}
     segment.blips = blips
     return segment

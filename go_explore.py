@@ -804,6 +804,7 @@ def explore_chunk(explorer, args, run_dir):
     rng = np.random.default_rng(args.seed)
     frames = 0
     gaps = []
+    stretches = 0  # --valley momentum: stretches tries went on for past their own length
     tries_finished = 0
     thinned = 0
     recordings = Recordings()
@@ -851,6 +852,7 @@ def explore_chunk(explorer, args, run_dir):
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames
+                stretches += getattr(segment, "stretches", 1) - 1
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
@@ -957,6 +959,11 @@ def explore_chunk(explorer, args, run_dir):
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     if policy.thin_interior:
         final["saves thinned"] = thinned
+    if policy.valley:  # whether its mechanism fired (reports/valley/PLAN.md)
+        live = [i for i, active in archive.active.items() if active]
+        final["valley"] = {"momentum": {"stretches past a try's length": stretches},
+                           "newest": {"live saves kept as newest": sum(bool(archive.newest[i]) for i in live)},
+                           "tenure": {"live saves young": sum(archive.tenure.young(i) for i in live)}}[policy.valley]
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")
