@@ -455,7 +455,9 @@ def read(memory, columns, slots, contexts, hidden=None):
     data, where = memory.data, memory.where(columns)
     if hidden is None:
         assert (where >= 0).all(), "a model reads every byte, and some are not stored"
-        return lambda part: np.hstack([data[np.ix_(slots[part], where)].astype(np.float32), contexts[part]])
+        if np.array_equal(where, np.arange(len(where))):  # stored as read (not slim): a slice, not a gather of every byte
+            where = slice(len(where))
+        return lambda part: np.hstack([data[slots[part]][:, where].astype(np.float32), contexts[part]])
     # A sparse matrix of the bytes read and the contexts only: 25 of Q4's 3,367 bytes are read, and as floats with the
     # rest at 0, scoring 250K saves after each fit stopped the run for ~40 s. xgboost takes a value left out as missing;
     # no tree splits on a byte that is missing in every save (nor did one on a byte that was 0 in every save), so fits
