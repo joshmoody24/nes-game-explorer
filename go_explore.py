@@ -166,9 +166,10 @@ def retire_still_records(archive):
                 archive.prune(i)
 
 
-def thin_interior(archive, kept, grain):
+def thin_interior(archive, kept):
     """--thin-interior: retires the live saves that sit between saves (Archive.interior) at the places of saves kept
     (indices) and their grid neighbours, the only places whose saves a try can put between saves. Returns how many."""
+    grain = archive.thin_grain
     places = dict.fromkeys(n for i in kept for p in [archive.places[i]] if p[0] == "scroll" for n in [p, *scroll_neighbours(p, grain)])
     thinned = 0
     for i in [i for p in places for i in list(archive.index.get(p, ()))]:
@@ -781,6 +782,7 @@ def explore_chunk(explorer, args, run_dir):
             learned_value.remember(archive.rows[i], emulator.memory(archive.state(i)))
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
+    archive.thin_grain = policy.place_grain if policy.thin_interior else None
     choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.value_few and learned_value.model is not None:
@@ -911,7 +913,7 @@ def explore_chunk(explorer, args, run_dir):
                 if policy.moving_records:
                     retire_still_records(archive)
                 if policy.thin_interior:
-                    thinned += thin_interior(archive, kept_indices, policy.place_grain)
+                    thinned += thin_interior(archive, kept_indices)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:

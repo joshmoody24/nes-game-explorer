@@ -70,6 +70,7 @@ class Archive:
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
+    thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log
@@ -180,8 +181,12 @@ class Archive:
         follow the hoard list of when it retired, and remembered they reached workers' snapshots (--gear-items, GC1)."""
         if not self.active[i]:
             return
+        # Under --thin-interior a save between saves is remembered as if reached for free, so only one holding more
+        # comes back: a shorter path to the same came back at once (4 px: 77.6K thinned for 17K fewer live saves).
+        free = self.thin_grain is not None and self.interior(i, self.thin_grain)
+        visit = self.visit(i)
         self.retire(i)
-        self.history.remember(self.places[i], self.visit(i))
+        self.history.remember(self.places[i], visit._replace(path_length=0) if free else visit)
 
     def interior(self, i, grain):
         """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain

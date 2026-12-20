@@ -66,7 +66,9 @@ def replayed(connection, run, fork=None):
         fold = replay_cache.load(connection, run)
         if fold is None or _counted(connection, run, fold.point) != fold.counted:
             # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
-            fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(facts.policy(connection, run))))
+            policy = facts.policy(connection, run)
+            fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy),
+                                thin_grain=policy.get("place_grain", 1) if policy.get("thin_interior") else None))
             fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
         started = time.perf_counter()
         folded = fold.through(connection, run)
@@ -169,7 +171,6 @@ class Fold:
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
         moving_records = policy.get("moving_records", False)
-        thin_grain = policy.get("place_grain", 1) if policy.get("thin_interior") else None
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
@@ -198,7 +199,7 @@ class Fold:
             elif event == RETIREMENT:
                 if archive.active[key]:
                     still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
-                    thinned = thin_grain is not None and archive.interior(key, thin_grain)
+                    thinned = archive.thin_grain is not None and archive.interior(key, archive.thin_grain)
                     # Once a chunk's saves begin, only the cap prunes, --moving-records (a record of a measure not
                     # moving: go_explore.retire_still_records) and --thin-interior (go_explore.thin_interior).
                     if chunk == self.chunk_saving and not still and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
