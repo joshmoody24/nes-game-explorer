@@ -491,15 +491,24 @@ def changed_while_idle(emulator, state):
 
 def judge_progress(archive, settings, emulator, excluded):
     """Judges each room's progress leader (hoard.unjudged): it moves by itself if it moves while nobody plays, for the
-    longest a try plays (moves_while_idle), from some live save in that room (one that does is a timer, and gives way to the next leader,
-    judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so all are tried."""
+    longest a try plays (moves_while_idle), from a live save in that room (one that does is a timer, and gives way to
+    the next leader, judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so
+    one save per value the byte holds there is tried: every save cost about a chunk's frames in F2's 88K-save archive,
+    and one per value caught every timer an offline probe found but those moving only from a rare save that dies
+    while idle (FINDINGS Dec 20, fast fight progress)."""
     live_in = {}
     for i in np.flatnonzero(archive.active.view()).tolist():
         live_in.setdefault(room_of(archive.places[i]), []).append(i)
     steps = settings.steps_per_segment * GAME.long_try_factor
     while waiting := [(room, b) for room, b in hoard.unjudged(archive.tally, excluded) if room in live_in]:
         for room, b in waiting:
-            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in live_in[room]))
+            tried = one_per_value(emulator, [archive.state(i) for i in live_in[room]], b)
+            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, state, b, steps) for state in tried))
+
+
+def one_per_value(emulator, states, b):
+    """The first of states holding each value of byte b."""
+    return list({emulator.memory(state)[b]: state for state in reversed(states)}.values())
 
 
 def moves_while_idle(emulator, state, b, steps):
@@ -860,6 +869,7 @@ def explore_chunk(explorer, args, run_dir):
             assign(worker_index)
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
+    progress_due = False  # a try's room has a new or unjudged progress leader (hoard.progress_moved)
     deadline = started + args.minutes * 60
     grader = grading.Grader(args, archive)
     def metrics_line(now):
@@ -934,8 +944,7 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 if segment.runs is not None:
                     hoard.count_runs(archive.tally, segment.runs)
-                    if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
-                        learned_at = -math.inf  # likewise a room's new progress byte: a fight is over long before a relearn
+                    progress_due = progress_due or hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play)
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         acquisitions=policy.acquisition_finds)
@@ -955,7 +964,11 @@ def explore_chunk(explorer, args, run_dir):
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
+            # A room's new progress byte (--fight-progress) waits only as long as a list change's cost asks, not for the
+            # floor: a fight is over long before that. Relearning at each one stalled F2 (88K saves) at ~500 frames/s.
+            wait = GAME.learn_keep_frames_per_save * len(archive.index)
+            if frames - learned_at > (wait if progress_due else max(LEARN_KEEP_EVERY_FRAMES, wait)):
+                progress_due = False
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
                                                       rng=np.random.default_rng(frames))
