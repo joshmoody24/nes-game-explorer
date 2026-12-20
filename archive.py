@@ -12,7 +12,7 @@ from explorers import anchored
 from grading import Rooms
 from history import History
 import keep
-from keep import Kept, Visit, beats, covers, healthier
+from keep import Kept, Visit, beats, covers
 from nes import scroll_neighbours
 from routes import Routes
 from shared_places import WorkerLog
@@ -102,9 +102,10 @@ class Archive:
         if self.keep_rule == keep.UNBEATEN:
             beaten = [i for i in here if beats(visit, self.visit(i))]
         else:
-            beaten = [here[k] for k in keep.rivals(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)]
-            if not all(healthier(visit, self.visit(i), self.hoard_list) for i in beaten):
+            kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
+            if kept_out:
                 return None
+            beaten = [here[k] for k in retired]
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         acquires = self.history.holds_most(items)
@@ -187,7 +188,7 @@ class Archive:
         """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain
         BLOCKs wide) holds a live save that covers it (keep.covers)."""
         place, visit = self.places[i], self.visit(i)
-        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list) for j in self.index.get(n, ()))
+        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list, self.keep_rule) for j in self.index.get(n, ()))
                                             for n in scroll_neighbours(place, grain))
 
     def forget_retired(self):

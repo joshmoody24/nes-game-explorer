@@ -26,6 +26,7 @@ from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
+from places import room_of
 import shared_places
 
 import game
@@ -131,6 +132,11 @@ def place_width(emulator, state, settings):
 def place_of(place, held, settings):
     """A save's place: where it is (GAME.place), and under item_places what items it holds (hoard.items_held)."""
     return place + (tuple(sorted(hoard.items_held(held, settings.hoard_list))),) if settings.item_places else place
+
+
+def holdings_at(memory, place, settings):
+    """What a save at place holds (GAME.holdings), its room's progress entries read as how far they went (hoard.placed)."""
+    return hoard.placed(GAME.holdings(memory, settings), room_of(place), settings.hoard_list)
 
 
 def place_of_state(emulator, state, settings):
@@ -499,6 +505,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_scroll = scroll
         held = GAME.holdings(memory, settings)
         place = place_of(GAME.place(position, scroll, memory, settings), held, settings)
+        held = hoard.placed(held, room_of(place), settings.hoard_list)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
@@ -513,7 +520,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
+        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, holdings_at(emulator.view(state), BEATEN, settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())

@@ -50,7 +50,7 @@ def listed(hoard_list):
 
 def byte(entry):
     """The memory byte a hoard list entry reads."""
-    return int(entry.partition(":")[0].partition("&")[0])
+    return int(entry.partition("@")[0].partition(":")[0].partition("&")[0])
 
 
 COUNTER = 255  # the mask of an item byte listed whole
@@ -106,14 +106,14 @@ def gear_entries_listed(hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def spendable_entries(hoard_list):
-    """(position, entry) of a hoard list's entries that aren't item entries."""
-    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+    """(position, entry) of a hoard list's entries that aren't item or progress entries."""
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e and PROGRESS not in e)
 
 
 def more_is_better(hoard_list):
     """The memory bytes a hoard list says are better higher: its spendables and counters (tanks, capacity), not its
     item bits (one beam can replace another)."""
-    return frozenset(byte(e) for e in entries(hoard_list) if mask(e) == COUNTER)
+    return frozenset(byte(e) for e in entries(hoard_list) if mask(e) == COUNTER and PROGRESS not in e)
 
 
 def holdings_group(held, hoard_list):
@@ -138,8 +138,8 @@ def new_tally(origin):
             "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
 
 
-def count(tally, parent, child, room):
-    """One kept save: child's memory, its parent's (None if unknown), and its room."""
+def count(tally, parent, child, room, parent_room=None):
+    """One kept save: child's memory, its parent's (None if unknown), its room and its parent's."""
     child = np.asarray(child)
     if parent is not None:
         # Only the bytes that changed count below, and few of memory's 10K do from a save to the next: each rule
@@ -151,6 +151,11 @@ def count(tally, parent, child, room):
         tally.setdefault("cleared", np.zeros(len(child), np.int64))  # tallies made before Dec 11 lack it
         for name, counted in (("up", up), ("down", ~up), ("small", small), ("cleared", up & ((now & was) != was))):
             tally[name][changed[counted]] += 1
+        if parent_room == room:
+            net = tally.setdefault("net_in_room", {}).get(room)
+            if net is None:
+                net = tally["net_in_room"][room] = np.zeros(len(child), np.int32)
+            net[changed] += np.where(up, -1, 1).astype(np.int32)
         tally["steps"] += 1
         tally.setdefault("refilled", {})  # tallies made before Dec 15 lack it
         refilled = tally["refilled"].get(room)
@@ -159,6 +164,80 @@ def count(tally, parent, child, room):
         tally["refilled"][room] = topped_up
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
+
+
+# A progress entry ("byte@<room" or "byte@>room", --fight-progress) reads its byte only in its room, as how far it
+# went there: down (<) or up (>). Saves elsewhere hold 0 of it (placed).
+PROGRESS = "@"
+
+
+def room_key(room):
+    return "_".join(map(str, room))
+
+
+def room_leader(net, excluded):
+    """The byte that went one way most often from a save's parent to it within a room (net: down minus up), alone on
+    top and more than once; or None."""
+    moves = np.abs(net)
+    moves[list(excluded)] = 0
+    top = int(np.argmax(moves))
+    return top if moves[top] > 1 and np.count_nonzero(moves == moves[top]) == 1 else None
+
+
+def progress_entries(tally, excluded):
+    """
+    Each room's progress entry (room_progress), sorted. A boss's health only goes down while his fight lasts, and moves
+    most in his room (the test fight-records judged a measure by, branch fight-records). excluded: bytes never progress
+    (the hoarded ones, the clocks: Archive.in_play).
+    """
+    nets = (tally or {}).get("net_in_room", {})
+    return sorted(e for e in (room_progress(nets, room, excluded) for room in nets) if e is not None)
+
+
+def room_progress(nets, room, excluded):
+    """room's progress entry, or None: its room_leader, if that byte went one way there more than in any other room."""
+    net = nets[room]
+    b = room_leader(net, excluded)
+    if b is None or any(abs(int(other[b])) >= abs(int(net[b])) for r, other in nets.items() if r != room):
+        return None
+    return f"{b}{PROGRESS}{'<' if net[b] > 0 else '>'}{room_key(room)}"
+
+
+def progress_moved(tally, hoard_list, rooms, clocks):
+    """Whether one of rooms has another progress entry (room_progress) than hoard_list lists for it: worth relearning at once."""
+    nets = tally.get("net_in_room", {})
+    excluded = {byte(e) for e in entries(hoard_list) if PROGRESS not in e} | set(clocks)
+    listed = {room for _, room, _ in _progress_entries(hoard_list)}
+    for room in set(rooms) & nets.keys():
+        entry = room_progress(nets, room, excluded)
+        if (entry is None) == (room_key(room) in listed) or (entry is not None and entry not in entries(hoard_list)):
+            return True
+    return False
+
+
+@functools.lru_cache(maxsize=8)
+def _progress_entries(hoard_list):
+    """(position, room key, whether down is further) of a hoard list's progress entries."""
+    return tuple((k, e.partition(PROGRESS)[2][1:], e.partition(PROGRESS)[2][0] == "<")
+                 for k, e in enumerate(entries(hoard_list)) if PROGRESS in e)
+
+
+def progress_listed(hoard_list):
+    """The positions of a hoard list's progress entries."""
+    return tuple(k for k, _, _ in _progress_entries(hoard_list))
+
+
+def placed(held, room, hoard_list):
+    """A save's supplies as read from memory (GAME.holdings) at a place in room (places.room_of; None: no room), each
+    progress entry made how far its byte went (more is further) if room is its room, else 0."""
+    progress = _progress_entries(hoard_list)
+    if not progress:
+        return held
+    key = None if room is None else room_key(room)
+    held = list(held)
+    for k, entry_room, down in progress:
+        held[k] = (255 - held[k] if down else held[k]) if entry_room == key else 0
+    return tuple(held)
 
 
 def learn(tally, keep, refill, junk=()):
@@ -234,11 +313,15 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, refill, junk=()):
+def hoard_list(tally, freezes, items, refill, junk=(), clocks=None):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries). refill: see kinds."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
-                    for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
+    (items, see item_entries). refill: see kinds. clocks: with --fight-progress, the bytes progress_entries leaves out
+    besides the listed ones; None: no progress entries."""
+    listed = [e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
+              for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,))]
+    if clocks is not None:
+        listed += progress_entries(tally, {byte(e) for e in listed} | set(clocks))
+    return ",".join(listed)
 
 
 def seen_dropping(tally):

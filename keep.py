@@ -22,16 +22,23 @@ def beats(a, b):
     return holds_all(a.holdings, b.holdings) and (a.holdings != b.holdings or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
 
 
-def health(visit, hoard_list):
-    """How healthy a save is: the items it holds (hoard.items_held), then the spendables all told (Josh, Dec 18)."""
+def progress(visit, hoard_list):
+    """How far a save went on its room's progress entries (hoard.placed): 0 for each elsewhere."""
+    return tuple(visit.holdings[k] for k in hoard.progress_listed(hoard_list))
+
+
+def health(visit, hoard_list, rule=None):
+    """How healthy a save is: the items it holds (hoard.items_held), then the spendables all told (Josh, Dec 18). Under
+    PROGRESS_FIRST, how far it went on progress (hoard.placed) comes between."""
     spendables = sum(visit.holdings[k] for k, _ in hoard.spendable_entries(hoard_list))
-    return len(hoard.items_held(visit.holdings, hoard_list)), spendables
+    items = len(hoard.items_held(visit.holdings, hoard_list))
+    return (items, sum(progress(visit, hoard_list)), spendables) if rule == PROGRESS_FIRST else (items, spendables)
 
 
-def healthier(a, b, hoard_list):
+def healthier(a, b, hoard_list, rule=None):
     """Whether visit a replaces b, a save at its place it competes with (rivals). It beats b, or isn't beaten and is
     healthier (health); the bare explorer kept a place's healthiest save."""
-    return beats(a, b) or (not beats(b, a) and health(a, hoard_list) > health(b, hoard_list))
+    return beats(a, b) or (not beats(b, a) and health(a, hoard_list, rule) > health(b, hoard_list, rule))
 
 
 # How a place's saves compete (Archive.keep_rule). A run keeps its rule for good (go_explore.pin_policy), and a replay
@@ -39,7 +46,12 @@ def healthier(a, b, hoard_list):
 UNBEATEN = "unbeaten"  # runs pinned before Dec 19: every save no other save there beats
 HEALTHIEST = "healthiest"  # Dec 19 --one-per-place: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
+# --fight-progress (temporary): rooms' progress entries listed (hoard.progress_entries). OR3 never killed Kraid: a save
+# that hurt him had spent missiles or energy, and the next healthier arrival at its place retired it (FINDINGS Dec 20).
+PROGRESS_LINE = "healthiest of nested items, one per line of progress"  # a save further on progress isn't retired by a healthier one
+PROGRESS_FIRST = "healthiest of nested items, progress before supplies"  # health counts progress after items
 RULE = NESTED_ITEMS
+LISTS_PROGRESS = (PROGRESS_LINE, PROGRESS_FIRST)
 
 
 def rule_of(policy):
@@ -68,11 +80,27 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
-def covers(a, b, hoard_list):
+def contest(rule, visit, visits, hoard_list):
+    """visit joining visits (the saves at its place) under rule (not UNBEATEN): (whether a rival keeps it out, the
+    positions of the rivals it retires). It must be healthier than each rival; under PROGRESS_LINE only rivals at least
+    as far on progress keep it out, and it retires only those no further."""
+    competing = rivals(rule, visit, visits, hoard_list)
+    if rule == PROGRESS_LINE:
+        went = progress(visit, hoard_list)
+        ahead = [k for k in competing if holds_all(progress(visits[k], hoard_list), went)]
+        competing = [k for k in competing if holds_all(went, progress(visits[k], hoard_list))]
+    else:
+        ahead = competing
+    if not all(healthier(visit, visits[k], hoard_list, rule) for k in ahead):
+        return True, []
+    return False, [k for k in competing if healthier(visit, visits[k], hoard_list, rule)]
+
+
+def covers(a, b, hoard_list, rule=None):
     """Whether visit a, at a neighbouring place, makes b's save one between saves (--thin-interior): a holds every item b
     holds and b isn't ahead of it in the keep order (healthier). Path lengths aside: two places' paths don't compare."""
     a, b = a._replace(path_length=0), b._replace(path_length=0)
-    return holds_every_item(a.holdings, b.holdings, hoard_list) and (healthier(a, b, hoard_list) or not healthier(b, a, hoard_list))
+    return holds_every_item(a.holdings, b.holdings, hoard_list) and (healthier(a, b, hoard_list, rule) or not healthier(b, a, hoard_list, rule))
 
 
 def kept(visits, visit):
