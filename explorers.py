@@ -486,10 +486,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
-    # START waits for a still picture that no other button moves (not a pickup's jingle: see presses_start). A picture
-    # is probed once while it stays: a pause that shows the picture it paused on isn't unpaused again and again.
-    previous_picture = probed = None
-    start_next = False
+    # START waits for a game no direction, A or B has moved for GAME.listen_steps (a title, a menu, a pause; an intro or a
+    # jingle ends sooner by itself), probed at still pictures every GAME.listen_every steps.
+    previous_picture = unmoved_since = None
+    next_probe, start_next = 0, False
     settling = still = 0
     # The camera and the player on screen: the step before (rest), and before the camera's latest move from a stop
     # (move_from); and the look at the last stop. A flip that shows the screen it left is a loop (Zelda's Lost Woods).
@@ -538,10 +538,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             went_down = full_memory[changed] < previous_memory[changed]
         previous_memory = full_memory
         picture = picture_key(emulator, state, memory)
-        if picture == previous_picture and picture != probed and not pickups.waiting:
-            probed = picture
-            start_next = unresponsive(emulator, state, actions(False))
-            probe_frames_start += (len(actions(False)) - 4) * GAME.frozen_steps * FRAMES_PER_STEP
+        if picture == previous_picture and step >= next_probe and not pickups.waiting:
+            next_probe = step + GAME.listen_every
+            unmoved = unresponsive(emulator, state, actions(False))
+            probe_frames_start += len(actions(False)) * GAME.frozen_steps * FRAMES_PER_STEP
+            unmoved_since = (step if unmoved_since is None else unmoved_since) if unmoved else None
+            start_next = unmoved and step - unmoved_since >= GAME.listen_steps
+            unmoved_since = None if start_next else unmoved_since
             started += start_next
         previous_picture = picture
         watched = watching(watched, GAME.watch(full_memory))
