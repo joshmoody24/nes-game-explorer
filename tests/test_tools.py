@@ -1,4 +1,5 @@
 """Small shell tools in tools/."""
+import shutil
 import subprocess
 import sys
 import threading
@@ -31,7 +32,7 @@ def test_supervise_giving_up_on_a_stuck_run_says_so_in_its_report_file(tmp_path)
     (tmp_path / "run.py").write_text("import sys; sys.exit(5)\n")  # run.MEMORY_STUCK
     report = tmp_path / "MARK.txt"
     supervise = WAITPID.with_name("supervise")
-    ended = subprocess.run(["bash", str(supervise), "OC9"], capture_output=True, text=True, timeout=30, cwd=tmp_path,
+    ended = subprocess.run([shutil.which("bash"), str(supervise), "OC9"], capture_output=True, text=True, timeout=30, cwd=tmp_path,
                            env={"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "REPORT_TO": str(report)})
     assert ended.returncode == 5
     assert report.read_text().startswith("supervise: OC9 stopped for memory again right after a restart; giving up")
