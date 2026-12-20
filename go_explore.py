@@ -720,7 +720,7 @@ class Policy:
 
 def policy_of(args):
     rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST, "stalled": keep.PROGRESS_LINE,
-            "stalled-unjudged": keep.PROGRESS_LINE}[args.fight_progress]
+            "stalled-unjudged": keep.PROGRESS_LINE, "stalled-ahead": keep.PROGRESS_LINE}[args.fight_progress]
     rule = keep.VALLEY_RULES.get(args.valley, rule)
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
 
@@ -790,7 +790,8 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries,
+                    progress_ahead=settings.fight_progress == "stalled-ahead")
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.log_thin:
         started = time.perf_counter()

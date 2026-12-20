@@ -102,6 +102,19 @@ def contest(rule, visit, visits, hoard_list, young=()):
     return False, [k for k in competing if k not in young and healthier(visit, visits[k], hoard_list, rule)]
 
 
+def reason(rule, new, newest, healthier_rival, retired):
+    """Why a save was kept, in a word (facts saves.reason): the first at its place holding its items; the newest turned
+    away on health (NEWEST); kept though a rival there is healthier: for its progress (PROGRESS_LINE) or a young rival's
+    tenure; else healthier than those it retired, or beside rivals it doesn't compete with."""
+    if new:
+        return "first"
+    if newest:
+        return "newest"
+    if healthier_rival:
+        return {PROGRESS_LINE: "progress", TENURE: "tenure"}.get(rule, "beside")
+    return "healthier" if retired else "beside"
+
+
 def lost_on_health(visit, visits, hoard_list):
     """Whether one of visits (saves at its place) holding the same items is healthier than visit, which holds other
     supplies than any of them (not a copy): turned away on health alone, as a save mid-fight is (NEWEST, --valley momentum)."""

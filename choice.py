@@ -8,7 +8,7 @@ import numpy as np
 
 import game
 from column import Column
-from keep import Watcher
+from keep import Watcher, progress
 from groups import NO_ITEM, pair_entries, room_group
 from places import room_of
 
@@ -19,14 +19,16 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, progress_ahead=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
-        self.archive, self.place_tries = archive, place_tries
+        split evenly among its saves, with no look novelty.
+        progress_ahead (--fight-progress stalled-ahead): a save's weight also scales with its rank in its room by how far
+        it went on the room's listed progress (furthest 1), as youngness ranks places."""
+        self.archive, self.place_tries, self.progress_ahead = archive, place_tries, progress_ahead
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -66,12 +68,25 @@ class Choice:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
-        return weights * youngness(place_age(archive, rows))
+        weights = weights * youngness(place_age(archive, rows))
+        return weights * ahead(archive, rows) if self.progress_ahead else weights
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
         crowds = self.archive.crowds
         return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.at(rows)], 1)
+
+
+def ahead(archive, rows):
+    """Each live save's rank in its room by how far it went on the room's progress entries (keep.progress): 1 for the
+    furthest, as youngness ranks; 1 for all in a room with none listed."""
+    went = np.array([sum(progress(archive.visit(i), archive.hoard_list)) for i in rows.tolist()], float)
+    rooms = archive.tenure.room_of.at(rows)
+    out = np.ones(len(rows))
+    for room in np.unique(rooms[went > 0]):
+        here = rooms == room
+        out[here] = youngness(-went[here])
+    return out
 
 
 def counts_at(counts, numbers):

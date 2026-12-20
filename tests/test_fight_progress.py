@@ -65,3 +65,17 @@ def test_stalled_gates_a_room_until_it_went_longer_without_a_new_place_than_it_t
     assert hoard.progress_entries(tally, set()) == []  # judged still first
     tally["gate"] = "stalled-unjudged"
     assert hoard.progress_entries(tally, set()) == [f"{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"] and hoard.unjudged(tally, set()) == []
+
+
+def test_stalled_ahead_ranks_a_rooms_saves_by_how_far_they_went_and_the_facts_say_why_each_was_kept():
+    import numpy as np
+    from archive import Archive
+    from choice import ahead
+    from states import Store
+    a = Archive(states=Store(None), keep_rule=keep.PROGRESS_LINE)
+    a.hoard_list = LISTED
+    spot = ("scroll", 3, -1, 50, 60)
+    for energy, hp in ((90, 96), (20, 80), (10, 60)):
+        a.offer(spot, b"state", hoard.placed((float(energy), float(hp)), ROOM, LISTED))
+    assert list(a.reasons) == ["first", "progress", "progress"]
+    assert ahead(a, np.arange(3)).tolist() == [1 / 3, 2 / 3, 1.0]

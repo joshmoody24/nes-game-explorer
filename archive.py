@@ -64,6 +64,7 @@ class Archive:
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
+    reasons: Column = field(default_factory=lambda: Column(object))  # per save: why the keep rule kept it (keep.reason), a fact for reading lineages
     newest: Column = field(default_factory=lambda: Column(bool))  # per save: kept as its place's newest arrival turned away on health (keep.NEWEST)
 
     def watchers(self):
@@ -114,10 +115,12 @@ class Archive:
                 beaten = [here[k] for k in retired]
         new = self.history.first_sighting(place, items)
         replaces = beaten[0] if beaten and not new else -1
+        healthier_rival = any(keep.healthier(old, visit, self.hoard_list, self.keep_rule) for old in rivals)
         for i in beaten:
             self.retire(i)
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
         self.newest.append(newest)
+        self.reasons.append(keep.reason(self.keep_rule, new, newest, healthier_rival, bool(beaten)))
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
@@ -207,7 +210,7 @@ class Archive:
         paths = self.paths.at(live).tolist()
         self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
         for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits,
-                       self.positions, self.respawned, self.styles, self.rows, self.replaces, self.newest):
+                       self.positions, self.respawned, self.styles, self.rows, self.replaces, self.newest, self.reasons):
             column.keep_only(live)
         for i, path in zip(live.tolist(), paths):
             if path is not None:

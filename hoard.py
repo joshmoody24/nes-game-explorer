@@ -202,7 +202,7 @@ def gated(tally, room):
 
 def unjudged_gate(tally):
     """--fight-progress stalled-unjudged: a stalled room's leader is listed without idle judging."""
-    return tally.get("gate") == "stalled-unjudged"
+    return tally.get("gate") in ("stalled-unjudged", "stalled-ahead")
 
 
 def judged_leader(tally, room, excluded):
