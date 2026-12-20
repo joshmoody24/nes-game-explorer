@@ -9532,3 +9532,28 @@ This doesn't touch the finding above ("Why OR3 can't kill Kraid"), which shows O
 Kraid 2/3 v 0/2 without: what made record saves (RecordSpotter) was already deleted in 95726f5, and nothing here
 changes behaviour. A general rule for one-way progress in the keep order would be new code; the record-era version
 to read is 95726f5^ (spotter) and ec7f575^ (Records, --moving-records).
+
+## 2026-12-20 (~04:00 MST): the 15-18 room stalls are the first shaft; 10-seed place-grain race
+
+Reports: /home/josh/metroid-work/reports/item-trap/PLAN.md (Log, Dec 20) and reports/place-size/PLAN.md (Ten-seed
+early race). Facts: unit ~/itemtrap/facts, ~/grain/facts.
+
+- **Stall autopsy (item-trap race, offline): no second trap.** All 6 stalled runs sit in the first Brinstar shaft
+  (column 11), below the door at row 7; 4 were still there at 52-57M, fix s103/s108 got through at 44/31M. The byte
+  pattern is a symptom: 4230 (pickup-log pointer) goes 0 -> 2 at the Morph Ball, which clears no bit, so it lists as
+  bits until a second pickup; 4215/4218/4233/4234 never changed in those runs (tally up = down = 0) and listed at the
+  pickup frame when fix s103 finally got them. The keep rule never retired the frontier (the highest save ever made
+  was live at every 5M step). The top saves are dead ends: 0-0.06% of random tries from them reach the next map row
+  (row below: 30-68%; other runs at the same rows: 22-56%; fix s103's own tops before it got through: 0.0%). They are
+  mid-jump under a platform at 1-11 energy, draw ~7-10% of tries, and found ~0 new places for 20-40M frames; a run gets
+  through when a fresh lineage climbs past them. This is the Dec 3-4 first-shaft wall, slower in some seeds.
+- **Place grain race (main 15078f4, NS16 flags, 3 workers, power-on, 30M, seeds 201-210, 5G cap):** rooms at 30M,
+  median g16 18, g8 66, g8 + thin 49.5; g8 ahead in 8 of 10 pairs, one-sided Wilcoxon p = 0.004. Past the first shaft
+  by 30M: 16 px 2/10, 8 px 8/10, 8 px + thin 8/10 (everyone left the start rooms by 3.4M). Live saves at 30M: 2.1K /
+  26.5K / 15.9K. Memory, measured on all 16 px runs but only 4 of 10 8 px runs (the peak line is written at chunk end
+  and 8 px passes 30M mid-chunk: a measurement flaw): 16 px median 1.15 GB, 8 px 1.5-2.6 (median 2.25, ~2x; ~1.5x
+  between stuck runs), one 8 px run killed once at the 5G cap. Verdict by the declared rule: 8 px is ahead on rooms but
+  over the 1.5x memory line, so the default stays 16 px pending Josh's call; thinning not adopted (-32% live saves,
+  rooms -5 median). Caveat: 16 px got past the shaft in 2/10 here v 7/10 for the item-trap fix arm (same code, seeds
+  101-110), so 16 px may have drawn hard seeds. First run at the 3G cap failed for 8 px (killed before a chunk ended);
+  the whole race was rerun at 5G, all arms.
