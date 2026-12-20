@@ -9580,3 +9580,32 @@ default off (--fight-progress line|first). No game bytes, no typed constants.
   Cost: line keeps 1.2-3.0K live saves v R 0.8-1.1K (junk progress bytes in other screens split lines), peak 0.47-0.50
   GB v 0.40-0.42 (1.2x). first fails: progress ranked above supplies favours crippled saves.
 Guards (corridor from 100 holders, power-on 30M x 10) running; results to follow in reports/fight-progress/PLAN.md.
+
+## Does the learned value earn its place? (Dec 20 ~05:00 MST; reports/value-dissect/, PLAN.md has the dated log)
+
+Part 1, offline (OR4's 4.8M tries replayed through main's Fold; a real value.Value refit on them with the run's
+settings, 912 fits; each point scored on the next 100K tries). AUC for "the try found a new place", at 20/40/60/80/95%
+of the run: value 0.43/0.60/0.41/0.61/0.50; placebo (another try's outcome) 0.43/0.50/0.46/0.48/0.30; youngest place
+0.42/0.57/0.42/0.48/0.49; chooser without the value 0.60/0.74/0.62/0.59/0.79; simple-fit (7 counts incl. place age,
+items, keep.health, same trees, one step) 0.65/0.81/0.54/0.62/0.84; fewest tries of this save 0.70/0.84/0.68/0.68/0.87;
+positive control 0.96-0.99. Same order on Spearman with finds and with what the try's kept saves led to.
+**The value does not beat the simple-rules baseline on held-out tries; it is near a coin flip.** It reads context
+first (group tries, place age, spot), then items (4216), 4252, energy (263); no input moves its held-out ranking by more
+than 0.04 rho. A depth-2 rule on place age + spendables copies it (rank agreement 0.43-0.84) and is just as weak. It
+moves 35-65% of the choice probability, and its top 10% overlaps keep.health's or the chooser's by 0-23%. The best
+single predictor, a save's own tries, is one the value is not given (choice.context leaves it out on purpose).
+Caveat: tries were chosen with the value on, which can make a scorer look worse on its own picks.
+
+Part 2, snapshot forks (unit, main 14ce77e; 20 blocks of OR4's and OR2's final archives by area, imported with
+--start-saves; value on v --value-off v --value-shuffled, same seed per set). Cold (5M frames, 2 seeds): on beats off
+on new places in 20/20 blocks (x1.55) and beats shuffled 20/20 (x1.84). The night audit pointed out the off chooser
+starts with no tries history there (imported saves have none) and place age carries the source run's discovery order
+that only the value reads. Amended before scoring (PLAN): warm lane, 10M frames, score only frames 5M-10M, seed 3.
+**Warm verdict: on v off x1.20 median, 11 up / 9 down, p 0.35; new rooms x0.85, p 0.90. No measurable advantage once
+the plain chooser has its own history.** The whole-fork win (x1.46, 20/20) comes almost all from the first half.
+Acquired bytes (mostly not items): value arms fewer (whole warm forks 129 v off 819 v shuffled 616; cold 1,422 v 1,823);
+item-byte acquisitions too few to judge (warm 6 v 2 v 2, cold 0 v 2 v 0).
+Reading: the value learns true but shallow things (young places and places that paid recently are worth trying),
+which helps a fresh archive and adds nothing a tries count doesn't already give a running one. Next idea worth a
+check, not done: give the value the save's own tries as an input (it is the strongest held-out signal), or drop the
+value's scale and keep a place-age term in the chooser; either needs Josh's call.
