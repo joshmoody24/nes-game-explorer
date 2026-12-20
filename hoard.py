@@ -217,6 +217,13 @@ def progress_entries(tally, excluded):
     return sorted(e for e in (progress_entry(tally, room, excluded) for room in (tally or {}).get("runs", {})) if e is not None)
 
 
+def with_progress(hoard_list, tally, clocks):
+    """hoard_list with the progress entries the tally gives now (progress_entries) in place of its own, last, where
+    hoard_list (the function) puts them."""
+    kept = [e for e in entries(hoard_list) if PROGRESS not in e]
+    return ",".join(kept + progress_entries(tally, {byte(e) for e in kept} | set(clocks)))
+
+
 def unjudged(tally, excluded):
     """(room, byte) of each room's judged_leader not yet seen still or moving by itself (judge_still)."""
     rooms = (tally or {}).get("runs", {})

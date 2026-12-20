@@ -501,7 +501,9 @@ def judge_progress(archive, settings, emulator, excluded, due, seconds):
     no live save to judge from, leaves due; one not reached waits for the next relearn. A leader moves by itself if it
     moves while nobody plays, for the longest a try plays (moves_while_idle), from some live save in that room (one that
     does is a timer, and gives way to the next leader, judged in turn). Timers move from some saves and not others
-    (Kraid's screens, FINDINGS Dec 20), so all are tried."""
+    (Kraid's screens, FINDINGS Dec 20): one save per value the byte holds there is tried. Every save took ~7 s a verdict
+    in his screens, which delays listing by that much play, and in an offline probe one per value caught every timer
+    but bytes moving only from a rare save that dies while idle (FINDINGS Dec 20, fast fight progress)."""
     deadline = time.perf_counter() + seconds
     live_in = {}
     for i in np.flatnonzero(archive.active.view()).tolist():
@@ -513,8 +515,33 @@ def judge_progress(archive, settings, emulator, excluded, due, seconds):
         while room in live_in and (leader := hoard.judged_leader(archive.tally, room, excluded)) is not None and (
                 (room, leader[0]) not in archive.tally.get("still", ())):
             b = leader[0]
-            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in live_in[room]))
+            tried = one_per_value(emulator, [archive.state(i) for i in live_in[room]], b)
+            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, state, b, steps) for state in tried))
         due.discard(room)
+
+
+def one_per_value(emulator, states, b):
+    """The first of states holding each value of byte b."""
+    first = {}
+    for state in states:
+        first.setdefault(int(emulator.memory(state)[b]), state)
+    return list(first.values())
+
+
+def relist_progress(archive, settings, explorers, emulator, due, judging_seconds):
+    """--fight-progress between relearns (relearn_keep): judges the rooms in due for about judging_seconds
+    (judge_progress) and lists the progress entries that gives, the rest of the hoard list as it is (supply rules cost
+    a process pool's start each time). Returns what relearn_keep returns."""
+    started = time.perf_counter()
+    listed = {hoard.byte(e) for e in hoard.entries(archive.hoard_list) if hoard.PROGRESS not in e}
+    judge_progress(archive, settings, emulator, listed | archive.in_play, due, judging_seconds)
+    hoard_list = hoard.with_progress(archive.hoard_list, archive.tally, archive.in_play)
+    changed = hoard_list != archive.hoard_list
+    settings, added = adopt_hoarded(archive, hoard_list, settings, emulator)
+    if changed:
+        explorers.relearned(hoard_list)
+    return settings, {"relearned": hoard_list, "changed": changed, "progress only": True, "steps": archive.tally["steps"],
+                      "seconds": round(time.perf_counter() - started, 2)}, added
 
 
 def moves_while_idle(emulator, state, b, steps):
@@ -879,7 +906,7 @@ def explore_chunk(explorer, args, run_dir):
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     due = set()  # rooms whose tries found a new or unjudged progress leader (hoard.progress_moved)
-    relearned_at, relearn_seconds = time.perf_counter(), 0.0  # when the last relearn ended, and how long it took
+    relisted_at, relist_seconds = time.perf_counter(), 0.0  # when the last relearn or relist (relist_progress) ended, and how long it took
     deadline = started + args.minutes * 60
     grader = grading.Grader(args, archive)
     def metrics_line(now):
@@ -975,21 +1002,23 @@ def explore_chunk(explorer, args, run_dir):
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            # A room's new progress leader (--fight-progress) relearns as soon as the main process has explored as long
-            # as the last relearn took: a fight is over long before the next scheduled one, and relearning at each new
-            # leader at once stalled F2 (88K saves, 483 rooms) at ~500 frames/s.
-            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)) or (
-                    due and now - relearned_at >= relearn_seconds):
+            # A room's new progress leader (--fight-progress) is listed as soon as the main process has explored as long
+            # as the last relearn or relist took: a fight is over long before the next relearn, and relearning at each
+            # new leader at once stalled F2 (88K saves, 483 rooms) at ~500 frames/s.
+            event = None
+            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames), due=due, judging_seconds=now - relearned_at)
+                                                      rng=np.random.default_rng(frames), due=due, judging_seconds=now - relisted_at)
+                learned_at = frames
+            elif due and now - relisted_at >= relist_seconds:
+                settings, event, added = relist_progress(archive, settings, explorers, emulator, due, now - relisted_at)
+            if event:
                 journal.hoarding(archive.hoard_list, frames, added)
                 learned_value.prefer(value_inputs(archive, policy))
-                learned_at = frames
-                relearned_at = time.perf_counter()
-                relearn_seconds = relearned_at - now
-                if event:
-                    metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
+                relisted_at = time.perf_counter()
+                relist_seconds = relisted_at - now
+                metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
                 line = metrics_line(now)
                 metrics.write(json.dumps(line) + "\n")
