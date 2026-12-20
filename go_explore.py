@@ -460,7 +460,7 @@ def judge_progress(archive, settings, emulator, excluded, due, seconds):
         if time.perf_counter() > deadline:
             break
         while room in live_in and (leader := hoard.judged_leader(archive.tally, room, excluded)) is not None and (
-                (room, leader[0]) not in archive.tally.get("still", ())):
+                (room, leader[0]) not in archive.tally.get("still", ())) and not hoard.unjudged_gate(archive.tally):
             b = leader[0]
             tried = one_per_value(emulator, [archive.state(i) for i in live_in[room]], b)
             hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, state, b, steps) for state in tried))
@@ -719,7 +719,8 @@ class Policy:
 
 
 def policy_of(args):
-    rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}[args.fight_progress]
+    rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST, "stalled": keep.PROGRESS_LINE,
+            "stalled-unjudged": keep.PROGRESS_LINE}[args.fight_progress]
     rule = keep.VALLEY_RULES.get(args.valley, rule)
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
 
@@ -903,11 +904,12 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
+                new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 if segment.runs is not None:
-                    hoard.count_runs(archive.tally, segment.runs)
+                    archive.tally["gate"] = settings.fight_progress
+                    hoard.count_runs(archive.tally, segment.runs, bool(new_places))
                     if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
                         due.add(segment.runs[0])
-                new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 found = credited(archive, segment.start, new_places, kept_indices)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 if policy.thin_interior:

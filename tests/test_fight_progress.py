@@ -53,3 +53,15 @@ def test_first_ranks_progress_before_supplies():
     hurt, fresh = visit(20, 80), visit(90, 96)
     assert keep.contest(keep.PROGRESS_FIRST, hurt, [fresh], LISTED) == (False, [0])
     assert keep.contest(keep.PROGRESS_FIRST, fresh, [hurt], LISTED) == (True, [])
+
+
+def test_stalled_gates_a_room_until_it_went_longer_without_a_new_place_than_it_took_to_find_its_last():
+    tally = {"gate": "stalled"}
+    for found in (False, True, False, False):  # last find at try 2; tries 3-4 dry: 2 dry v 2 to find, not yet
+        hoard.count_runs(tally, (ROOM, [BOSS], [], []), found)
+    assert hoard.room_leader(tally["runs"][ROOM], set()) == (BOSS, True) and hoard.judged_leader(tally, ROOM, set()) is None
+    hoard.count_runs(tally, (ROOM, [BOSS], [], []))
+    assert hoard.judged_leader(tally, ROOM, set()) == (BOSS, True)
+    assert hoard.progress_entries(tally, set()) == []  # judged still first
+    tally["gate"] = "stalled-unjudged"
+    assert hoard.progress_entries(tally, set()) == [f"{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"] and hoard.unjudged(tally, set()) == []

@@ -162,10 +162,14 @@ def room_key(room):
 DOWN, UP, BOTH = range(3)  # per byte in a room's tally["runs"]: tries it moved there only down, only up, both ways
 
 
-def count_runs(tally, runs):
+def count_runs(tally, runs, found=False):
     """A try's runs (explorers.Runs): in its start room, the bytes that moved at 2+ steps all one way, and those that
-    moved both ways."""
+    moved both ways. found: whether the try found a new place (stalled)."""
     room, downs, ups, both = runs
+    tries = tally.setdefault("room tries", {}).setdefault(room, [0, 0])  # tries started there, tries when one last found a new place
+    tries[0] += 1
+    if found:
+        tries[1] = tries[0]
     counts = tally.setdefault("runs", {}).setdefault(room, {})
     for way, found in ((DOWN, downs), (UP, ups), (BOTH, both)):
         for b in found:
@@ -187,8 +191,24 @@ def room_leader(counts, excluded):
     return (b, counts[b][DOWN] > 0) if best > 1 and best > second else None
 
 
+def gated(tally, room):
+    """Whether room's progress counts: always under --fight-progress line; under "stalled" and "stalled-unjudged" only
+    once it is stalled: it has gone more tries without a new place than it took to find its last one (its own pace)."""
+    if not str(tally.get("gate", "")).startswith("stalled"):
+        return True
+    tries, last = tally.get("room tries", {}).get(room, (0, 0))
+    return tries - last > last
+
+
+def unjudged_gate(tally):
+    """--fight-progress stalled-unjudged: a stalled room's leader is listed without idle judging."""
+    return tally.get("gate") == "stalled-unjudged"
+
+
 def judged_leader(tally, room, excluded):
     """room's room_leader among bytes not seen moving by themselves there (tally["idle"]: (room, byte))."""
+    if not gated(tally, room):
+        return None
     idle = {b for r, b in tally.get("idle", ()) if r == room}
     return room_leader(tally["runs"][room], set(excluded) | idle)
 
@@ -196,7 +216,7 @@ def judged_leader(tally, room, excluded):
 def progress_entry(tally, room, excluded):
     """room's progress entry: its judged_leader once seen still while nobody plays (tally["still"], judge_still); or None."""
     leader = judged_leader(tally, room, excluded)
-    if leader is None or (room, leader[0]) not in tally.get("still", ()):
+    if leader is None or ((room, leader[0]) not in tally.get("still", ()) and not unjudged_gate(tally)):
         return None
     return f"{leader[0]}{PROGRESS}{'<' if leader[1] else '>'}{room_key(room)}"
 
@@ -217,7 +237,8 @@ def unjudged(tally, excluded):
     """(room, byte) of each room's judged_leader not yet seen still or moving by itself (judge_still)."""
     rooms = (tally or {}).get("runs", {})
     leaders = ((room, judged_leader(tally, room, excluded)) for room in rooms)
-    return [(room, leader[0]) for room, leader in leaders if leader is not None and (room, leader[0]) not in tally.get("still", ())]
+    return [(room, leader[0]) for room, leader in leaders if leader is not None and (room, leader[0]) not in tally.get("still", ())
+            and not unjudged_gate(tally)]
 
 
 def judge_still(tally, room, b, moves_by_itself):
@@ -234,7 +255,7 @@ def progress_moved(tally, hoard_list, room, clocks):
     listed = [entries(hoard_list)[k] for k, r, _ in _progress_entries(hoard_list) if r == room_key(room)]
     leader = judged_leader(tally, room, excluded)
     return listed != [e for e in [progress_entry(tally, room, excluded)] if e] or (
-        leader is not None and (room, leader[0]) not in tally.get("still", ()))
+        leader is not None and (room, leader[0]) not in tally.get("still", ()) and not unjudged_gate(tally))
 
 
 @functools.lru_cache(maxsize=8)

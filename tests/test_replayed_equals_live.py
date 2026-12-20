@@ -38,7 +38,7 @@ from routes import ROOT
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 FIGHT = 400  # goes up now and then (with the try's x, so the script's draws stay the same): a progress byte under --fight-progress
-KEEP_RULES = [[], ["--fight-progress", "line"], ["--fight-progress", "first"], ["--valley", "tenure"], ["--valley", "newest"]]
+KEEP_RULES = [[], ["--fight-progress", "line"], ["--fight-progress", "first"], ["--valley", "tenure"], ["--valley", "newest"], ["--fight-progress", "stalled"], ["--fight-progress", "stalled-unjudged"]]
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
