@@ -185,17 +185,17 @@ def count_runs(tally, runs):
 
 def room_leader(counts, excluded):
     """
-    (byte, whether down is further) of the byte that went one way within the most tries in a room (counts: count_runs),
-    alone on top and more than once, and in more tries than it went both ways (one-way runs, not a byte that wanders); or
-    None. A boss's health only goes down while his fight lasts and moves only when he is hit. Offline from OR3's strong
-    Kraid saves this left his HP slot and the missiles (FINDINGS Dec 20, fight progress).
+    (byte, whether down is further) of the byte that went one way within the most tries in a room (counts: count_runs)
+    and never otherwise there (no try saw it go the other way or both ways), alone on top and more than once; or None.
+    A boss's health only goes down while his fight lasts, a hit at a time. In OR3-style tries in Kraid's screens, every
+    byte that went one way in more tries than his HP also went both ways in some (FINDINGS Dec 20, fight progress).
     """
     def runs(b):
         down, up, both = counts[b]
-        return max(down, up) if max(down, up) > both + min(down, up) else 0
+        return 0 if both or (down and up) else down + up
     ranked = sorted(((runs(b), b) for b in counts if b not in excluded), reverse=True)[:2] + [(0, None)] * 2
     (best, b), (second, _) = ranked[0], ranked[1]
-    return (b, counts[b][DOWN] > counts[b][UP]) if best > 1 and best > second else None
+    return (b, counts[b][DOWN] > 0) if best > 1 and best > second else None
 
 
 def judged_leader(tally, room, excluded):

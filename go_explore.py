@@ -490,19 +490,26 @@ def changed_while_idle(emulator, state):
 
 
 def judge_progress(archive, settings, emulator, excluded):
-    """Judges each room's progress leader (hoard.unjudged) by whether it moves while nobody plays for one try's frames
-    from a live save in that room; one that does (a timer) gives way to the next leader, which is judged in turn."""
+    """Judges each room's progress leader (hoard.unjudged): it moves by itself if it moves while nobody plays, for the
+    longest a try plays, from some live save in that room (one that does is a timer, and gives way to the next leader,
+    judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so all are tried."""
     live_in = {}
     for i in np.flatnonzero(archive.active.view()).tolist():
-        live_in.setdefault(room_of(archive.places[i]), i)
+        live_in.setdefault(room_of(archive.places[i]), []).append(i)
+    steps = settings.steps_per_segment * GAME.long_try_factor
     while waiting := [(room, b) for room, b in hoard.unjudged(archive.tally, excluded) if room in live_in]:
         for room, b in waiting:
-            emulator.load(archive.state(live_in[room]))
-            before, moved = int(emulator.memory()[b]), False
-            for _ in range(settings.steps_per_segment):
-                emulator.run(0, FRAMES_PER_STEP)
-                moved = moved or int(emulator.memory()[b]) != before
-            hoard.judge_still(archive.tally, room, b, moved)
+            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in live_in[room]))
+
+
+def moves_while_idle(emulator, state, b, steps):
+    emulator.load(state)
+    before = emulator.memory()[b]
+    for _ in range(steps):
+        emulator.run(0, FRAMES_PER_STEP)
+        if emulator.memory()[b] != before:
+            return True
+    return False
 
 
 def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
