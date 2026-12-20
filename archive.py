@@ -60,12 +60,14 @@ class Archive:
     looks: Looks = field(default_factory=Looks)
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
+    tenure: keep.Tenure = field(default_factory=keep.Tenure)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
+    newest: Column = field(default_factory=lambda: Column(bool))  # per save: kept as its place's newest arrival turned away on health (keep.NEWEST)
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log, self.tenure
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -91,21 +93,31 @@ class Archive:
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
-        if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
+        if self.history.beats(place, visit):
             return None
+        rivals = [self.visit(i) for i in here]
+        items = hoard.items_held(held, self.hoard_list)
+        newest = False
         if self.keep_rule == keep.UNBEATEN:
+            if any(beats(old, visit) for old in rivals):
+                return None
             beaten = [i for i in here if beats(visit, self.visit(i))]
         else:
-            kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
-            if kept_out:
-                return None
-            beaten = [here[k] for k in retired]
-        items = hoard.items_held(held, self.hoard_list)
+            young = [k for k, i in enumerate(here) if self.tenure.young(i)] if self.keep_rule == keep.TENURE else ()
+            kept_out, retired = keep.contest(self.keep_rule, visit, rivals, self.hoard_list, young)
+            if kept_out or any(beats(old, visit) for old in rivals):
+                if not (self.keep_rule == keep.NEWEST and keep.lost_on_health(visit, rivals, self.hoard_list)):
+                    return None
+                newest = True  # it takes the place of the newest kept before it holding the same items
+                beaten = [i for i in here if self.newest[i] and hoard.items_held(self.holdings[i], self.hoard_list) == items]
+            else:
+                beaten = [here[k] for k in retired]
         new = self.history.first_sighting(place, items)
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
+        self.newest.append(newest)
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
@@ -140,6 +152,7 @@ class Archive:
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its groups'."""
         self.attention.chosen(i, times)
         self.crowds.tried(i, times)
+        self.tenure.tried(i, times)
 
     def credit(self, start, found):
         """A try from save start found something (or not): credited to the save holding start's tries.
@@ -194,7 +207,7 @@ class Archive:
         paths = self.paths.at(live).tolist()
         self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
         for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits,
-                       self.positions, self.respawned, self.styles, self.rows, self.replaces):
+                       self.positions, self.respawned, self.styles, self.rows, self.replaces, self.newest):
             column.keep_only(live)
         for i, path in zip(live.tolist(), paths):
             if path is not None:

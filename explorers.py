@@ -8,6 +8,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 
 import atexit
 import dataclasses
+import itertools
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 import cProfile
@@ -24,7 +25,7 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
-from keep import Visit, beats
+from keep import Visit, beats, lost_on_health
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 from places import room_of
 import shared_places
@@ -62,6 +63,7 @@ class Settings:
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
+    valley: str = ""  # temporary: "tenure", "newest" (keep.VALLEY_RULES) or "momentum" (explore chains a try on while it ends turned away on health)
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -469,11 +471,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     pressed = bytearray()
     if settings.plain_tries:
-        repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
+        repeat_probability, try_steps = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
     else:
         repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-        length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    for step in range(length):
+        try_steps = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    stretch, stretch_held = try_steps, holdings_at(emulator.view(start_state), start_place, settings)
+    latest = {}  # (place, kind) -> the try's latest find there that a kept save turned away on health (--valley newest)
+    for step in itertools.count():
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
         press = len(buttons) - 1 if presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
@@ -537,13 +541,25 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
-        if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
+        find = (state, length, held, tuple(position))
+        if not unsure and keep_unless_beaten(found, known, place, alike, find):
             found_places.add(place)
+        elif not unsure and settings.valley == "newest" and lost_on_health(Visit(held, length, alike), known.get(place, []), settings.hoard_list):
+            latest[place, alike] = find
         if new:
             gaps.append(stale + 1)
             stale = 0
         else:
             stale += 1
+        if step == stretch - 1:
+            # --valley momentum: a try ending where a kept save turned it away on health alone (mid-fight) goes on from
+            # there for another try's length, for as long as each stretch changes what it holds.
+            if not (settings.valley == "momentum" and not unsure and not died and held != stretch_held
+                    and lost_on_health(Visit(held, length, alike), known.get(place, []), settings.hoard_list)):
+                break
+            stretch, stretch_held = stretch + try_steps, held
+    for key, find in latest.items():
+        found.setdefault(key, [find])
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:

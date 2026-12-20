@@ -327,6 +327,10 @@ def parse_arguments(argv=None):
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
+    if settings.valley not in ("", "momentum", *keep.VALLEY_RULES):
+        parser.error(f"--valley is one of momentum, {', '.join(keep.VALLEY_RULES)}")
+    if settings.valley and settings.fight_progress:
+        parser.error("--valley and --fight-progress each pick a keep rule: one at a time")
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
     return args, settings
@@ -710,11 +714,13 @@ class Policy:
     plain_tries: bool
     keep_saves: int
     keep_by: str
-    keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of); --fight-progress picks one of its own
+    valley: str = ""
+    keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of); --fight-progress and --valley pick their own
 
 
 def policy_of(args):
     rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}[args.fight_progress]
+    rule = keep.VALLEY_RULES.get(args.valley, rule)
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
 
 

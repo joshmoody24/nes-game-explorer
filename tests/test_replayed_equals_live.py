@@ -38,7 +38,7 @@ from routes import ROOT
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 FIGHT = 400  # goes up now and then (with the try's x, so the script's draws stay the same): a progress byte under --fight-progress
-FIGHT_PROGRESS = [[], ["--fight-progress", "line"], ["--fight-progress", "first"]]
+KEEP_RULES = [[], ["--fight-progress", "line"], ["--fight-progress", "first"], ["--valley", "tenure"], ["--valley", "newest"]]
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
@@ -239,7 +239,7 @@ class Script:
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
-            acquired=acquired, watched=None, milestones=None, blips=None, runs=None if not FIGHT_PROGRESS[self.seed // 3 % len(FIGHT_PROGRESS)] else (
+            acquired=acquired, watched=None, milestones=None, blips=None, runs=None if "--fight-progress" not in KEEP_RULES[self.seed // 3 % len(KEEP_RULES)] else (
                 ("room", 0, 0), [], [FIGHT] if steps > 1 else [], []),
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
@@ -298,7 +298,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + FIGHT_PROGRESS[script.seed // 3 % len(FIGHT_PROGRESS)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + KEEP_RULES[script.seed // 3 % len(KEEP_RULES)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -339,6 +339,14 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["items neither way"] if len(competing) < len(visits) else [])
         return competing
     monkeypatch.setattr(keep, "rivals", some_not_rivals)
+    contest = keep.contest
+
+    def contest_noting_valleys(rule, visit, visits, hoard_list, young=()):
+        kept_out, retired = contest(rule, visit, visits, hoard_list, young)
+        counts.update(["young kept beside a healthier arrival"] * len([k for k in young if keep.healthier(visit, visits[k], hoard_list, rule)]))
+        counts.update(["kept as newest"] if rule == keep.NEWEST and kept_out and keep.lost_on_health(visit, visits, hoard_list) else [])
+        return kept_out, retired
+    monkeypatch.setattr(keep, "contest", contest_noting_valleys)
     thin_interior = go_explore.thin_interior
     monkeypatch.setattr(go_explore, "thin_interior", lambda *args: (n := thin_interior(*args), counts.update({"saves thinned": n}))[0])
     yield counts
@@ -387,7 +395,8 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     tried (item entry, room) pairs, marked item entries not gear (--gear-items), replaced a place's save with a healthier
     one it didn't beat, kept saves at one place holding items neither holds all of the other's (keep.rivals), thinned
-    saves between saves (--thin-interior), and wrote checkpoints from the live archive."""
+    saves between saves (--thin-interior), kept a young save beside a healthier arrival (--valley tenure) and a newest
+    arrival turned away on health (--valley newest), and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -398,7 +407,8 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned")), total
+                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned",
+                                                 "young kept beside a healthier arrival", "kept as newest")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark

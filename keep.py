@@ -1,7 +1,9 @@
 """The keep rule: which saves at one place are worth keeping, judged by their visits alone."""
 from typing import NamedTuple
 
+from column import Column
 import hoard
+from places import room_of
 
 
 class Visit(NamedTuple):
@@ -52,6 +54,10 @@ PROGRESS_LINE = "healthiest of nested items, one per line of progress"  # a save
 PROGRESS_FIRST = "healthiest of nested items, progress before supplies"  # health counts progress after items
 RULE = NESTED_ITEMS
 LISTS_PROGRESS = (PROGRESS_LINE, PROGRESS_FIRST)
+# --valley (temporary): ways across a valley, where going on (a boss fight) first costs health, with no byte named.
+TENURE = "healthiest of nested items, none retired before its share of tries"  # a save is judged by what it leads to first (Tenure)
+NEWEST = "healthiest of nested items, and the newest that lost on health"  # one more save per place: the latest arrival a rival turned away on health
+VALLEY_RULES = {"tenure": TENURE, "newest": NEWEST}
 
 
 def rule_of(policy):
@@ -80,10 +86,10 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
-def contest(rule, visit, visits, hoard_list):
+def contest(rule, visit, visits, hoard_list, young=()):
     """visit joining visits (the saves at its place) under rule (not UNBEATEN): (whether a rival keeps it out, the
     positions of the rivals it retires). It must be healthier than each rival; under PROGRESS_LINE only rivals at least
-    as far on progress keep it out, and it retires only those no further."""
+    as far on progress keep it out, and it retires only those no further. young: positions it may not retire (TENURE)."""
     competing = rivals(rule, visit, visits, hoard_list)
     if rule == PROGRESS_LINE:
         went = progress(visit, hoard_list)
@@ -93,7 +99,15 @@ def contest(rule, visit, visits, hoard_list):
         ahead = competing
     if not all(healthier(visit, visits[k], hoard_list, rule) for k in ahead):
         return True, []
-    return False, [k for k in competing if healthier(visit, visits[k], hoard_list, rule)]
+    return False, [k for k in competing if k not in young and healthier(visit, visits[k], hoard_list, rule)]
+
+
+def lost_on_health(visit, visits, hoard_list):
+    """Whether one of visits (saves at its place) holding the same items is healthier than visit, which holds other
+    supplies than any of them (not a copy): turned away on health alone, as a save mid-fight is (NEWEST, --valley momentum)."""
+    items = hoard.items_held(visit.holdings, hoard_list)
+    return all(old.holdings != visit.holdings for old in visits) and any(
+        hoard.items_held(old.holdings, hoard_list) == items and healthier(old, visit, hoard_list) for old in visits)
 
 
 def covers(a, b, hoard_list, rule=None):
@@ -134,3 +148,38 @@ class Watcher:
     def forget(self, live):
         """Only saves live (ascending) are read from here (Archive.forget_retired)."""
         pass
+
+
+class Tenure(Watcher):
+    """The tries each save has had since it was kept, and per room the tries started there and its live saves. Under
+    TENURE a save is young, and no arrival retires it, while its own tries are under its room's tries per live save: its
+    fair share of the room's attention, measured from the run."""
+
+    def __init__(self):
+        self.own, self.room_of = Column(), Column()  # per save: tries since kept; its room's number
+        self.rooms = {}  # room -> its number
+        self.tries, self.live = Column(), Column()  # per room number: tries started from its saves, ever; its live saves
+
+    def kept(self, save):
+        number = self.rooms.setdefault(room_of(save.place), len(self.rooms))
+        if number == len(self.tries):
+            self.tries.append(0)
+            self.live.append(0)
+        self.own.append(0)
+        self.room_of.append(number)
+        self.live[number] += 1
+
+    def retired(self, i):
+        self.live[self.room_of[i]] -= 1
+
+    def tried(self, i, times):
+        self.own[i] += times
+        self.tries[self.room_of[i]] += times
+
+    def forget(self, live):
+        self.own.keep_only(live)
+        self.room_of.keep_only(live)
+
+    def young(self, i):
+        room = self.room_of[i]
+        return self.own[i] * self.live[room] < self.tries[room]
