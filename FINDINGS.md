@@ -9609,3 +9609,21 @@ Reading: the value learns true but shallow things (young places and places that 
 which helps a fresh archive and adds nothing a tries count doesn't already give a running one. Next idea worth a
 check, not done: give the value the save's own tries as an input (it is the strongest held-out signal), or drop the
 value's scale and keep a place-age term in the chooser; either needs Josh's call.
+
+## Fight progress guards: the merged rule is slow in many-room areas; cheap judging loses Kraid (Dec 20 ~06:40 MST; reports/fight-progress/)
+
+Verdict on --fight-progress line (main f215434, default off): NOT default on. It kills Kraid (4/6 v 0/6) but fails the
+lightweight bar outside his room. Use it for Kraid-stage runs and forks.
+- Cost: judging each room's leader from every live save there (idle for the longest try, twice) is 5-6x slower in
+  wall time on the lava corridor (2.25M frames in ~35 min v R ~13K fps) and 2-5x in power-on runs once rooms grow
+  (17K fps then 6.5K at ~6M frames v R ~33K). Bench peak memory ~1.2x, live saves ~2.6x on Kraid's bench. Corridor
+  crossings for line could not be scored (each 12M run ~3 h); R crossed 4/6 (2.8-9.7M).
+- Cheaper judging fails Kraid: from each try's start save only, 1/4 (200d0a0) and 1/5 (b67f4d1): the start save is
+  often already retired (no judge, leader stuck) or a timer passes from one save, so his HP slot isn't listed in the
+  screens Samus fights from (5-7); only screen 8 lists it. Two other cost fixes on branch fight-progress (not merged):
+  ONE progress holdings slot for all rooms (the corridor listed 167 rooms in 2.3M frames, one slot each) and relisting
+  progress without a full relearn (029c4b4 did 364 full relearns in 2.3M corridor frames, every one a list change).
+- Power-on 30M (unit, merged code, seeds 301-303): line escaped 2.0/4.8/1.1M, rooms 19/34/18; R (same seeds)
+  4.4/2.6/2.8M, rooms 17/64/19. Seeds 304-310 still running (~/fp-poweron2 on the unit).
+- Next: a cheap, reliable "moves by itself" test. One option: each save's idle-moving bytes found once, in one idle
+  run, at the first judge in its room (all candidates at once), forgotten with the save.
