@@ -26,6 +26,7 @@ from value import SOFTEN, Inputs, Value
 from journal import Journal
 from routes import ROOT
 import json
+import memory_use
 import shutil
 import signal
 import sqlite3
@@ -42,7 +43,7 @@ from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from controls import FRAMES_PER_STEP
-from explorers import BEATEN, NOTHING_SEEN, ROM, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -1024,6 +1025,7 @@ def explore_chunk(explorer, args, run_dir):
                 metrics.write(json.dumps(line) + "\n")
                 metrics.flush()
                 last_log = now
+    memory = memory_use.breakdown(archive, learned_value, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
     for queue in start_paths:  # chosen, but the chunk ended first
         for _, start, number, chosen_at, _ in queue:
@@ -1044,6 +1046,7 @@ def explore_chunk(explorer, args, run_dir):
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")
     final["learned value"] = learned_value.summary()
+    final["memory"] = memory
     final[facts.VALUE_NOT_LOADED] = None if policy.value_off else archive.value_not_loaded
     final[f"share of tries from saves whose least tried (item entry, room) pair had under {FRESH_PAIR} tries"] = round(picks["fresh pair"] / max(picks["all"], 1), 3)
     if not args.fork:  # a fork writes no labels

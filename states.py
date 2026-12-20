@@ -156,6 +156,9 @@ class Store:
     def __len__(self):
         return len(self.keys)
 
+    def waiting_bytes(self):
+        return sum(map(len, self.waiting.values()))
+
     def take_waiting(self):
         """(run, row, packed state) of the states not yet written; they are the database's from now on."""
         taken = [(*self.keys[i], packed) for i, packed in self.waiting.items()]

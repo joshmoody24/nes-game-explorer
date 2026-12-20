@@ -13,6 +13,7 @@ pickup's parent is soon beaten and retired, so its pair leaves the pool, and the
 change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (Dec 3, late night)").
 """
 import functools
+import sys
 
 import numpy as np
 
@@ -344,6 +345,11 @@ def shared(held):
             _shared.clear()
         own = tuple([_numbers.setdefault(x, x) for x in held])
         return _shared.setdefault(own, own)
+
+
+def shared_bytes():
+    """The bytes of the supplies tuples shared keeps (the floats in them are shared too)."""
+    return sum(map(sys.getsizeof, _shared))
 
 
 def holdings_by_byte(hoard_list, blob):

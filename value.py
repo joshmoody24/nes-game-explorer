@@ -292,6 +292,10 @@ class Value:
         return {"fits": self.fits, "saves remembered": int((self.slot_of >= 0).sum()),
                 "saves held": int((self.slot_users > 0).sum()), "bytes": len(self.columns), "latest fit": self.last_fit}
 
+    def nbytes(self):
+        """The bytes its slots take, spare slots included (its remembered tries aside: small beside them)."""
+        return sum(a.nbytes for a in (self.data, self.values, self.key, self.slot_users, self.slot_of))
+
     def knows(self, row):
         return row < len(self.slot_of) and self.slot_of[row] >= 0
 

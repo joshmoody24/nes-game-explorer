@@ -81,6 +81,10 @@ class Column:
         self._data = np.zeros(16, self._data.dtype)
         self._size = 0
 
+    def nbytes(self):
+        """The bytes its arrays take, spare room included (for an object column, its pointers only)."""
+        return self._data.nbytes + self._kept.nbytes + self._kept_values.nbytes
+
     def indices(self):
         """The indices whose entries are held, ascending."""
         return np.concatenate([self._kept, np.arange(self._start, len(self))])

@@ -700,6 +700,9 @@ class Explorers:
             self._done(worker_index)
         return results
 
+    def pids(self):
+        return [process.pid for process in self._processes]
+
     def close(self):
         """Ends the workers at once: their unfinished tries are thrown away, and waiting for each to finish cost
         about a minute per run."""
