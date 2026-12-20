@@ -1,4 +1,4 @@
-"""Room anchors (explorers.recognise): a look's first sighting places later ones, unless the look turns out ambiguous."""
+"""Room anchors (explorers.recognise), flips back onto the screen just left (explorers.flipped)."""
 from archive import Archive
 
 
@@ -17,3 +17,13 @@ def test_a_near_sighting_keeps_the_first():
     assert archive.anchors[123] == (0, 0) and archive.anchor_log == [(123, (0, 0))]
     archive.adopt_anchor(123, (0, 250))  # more than a screen (240 px) down
     assert archive.anchors[123] is None
+
+
+def test_a_flip_carries_the_player_across_while_a_scroll_follows_them():
+    from explorers import flipped
+    assert flipped((-256, 0), (240, 0))  # Zelda: off the left edge, in at the right
+    assert flipped((0, 240), (0, -200))  # down a screen
+    assert not flipped((-256, 0), (0, 0))  # a scrolling corridor: the camera follows the player
+    assert not flipped((-64, 0), (60, 0))  # the camera catching up: less than half a screen
+    assert not flipped((-256, 0), (-240, 0))  # carried the same way as the camera
+

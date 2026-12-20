@@ -108,6 +108,7 @@ def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
     position = travelled(place_of_state(emulator, state, Settings()), emulator.scroll(state))
+    finer = []
     for seed in range(3):
         tries = {}
         for grain in (0.5, 1.0):
@@ -115,8 +116,10 @@ def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
             segment = explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), position)
             tries[grain] = bytes(segment.actions), {place for place, _ in segment.candidates if place[0] == "scroll"}
         (fine_actions, fine), (actions_16, coarse) = tries[0.5], tries[1.0]
-        assert fine_actions == actions_16 and len(fine) > len(coarse)
+        assert fine_actions == actions_16 and len(fine) >= len(coarse)
         assert {p[:3] + (p[3] // 2, p[4] // 2) + p[5:] for p in fine} == coarse
+        finer.append(len(fine) > len(coarse))
+    assert any(finer)  # a try that barely moves (a pause) splits no 16 px place
 
 
 def test_item_places_are_as_long_as_a_resume_checks():
