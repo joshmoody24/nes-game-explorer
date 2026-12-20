@@ -9627,3 +9627,28 @@ lightweight bar outside his room. Use it for Kraid-stage runs and forks.
   4.4/2.6/2.8M, rooms 17/64/19. Seeds 304-310 still running (~/fp-poweron2 on the unit).
 - Next: a cheap, reliable "moves by itself" test. One option: each save's idle-moving bytes found once, in one idle
   run, at the first judge in its room (all candidates at once), forgotten with the save.
+
+## 2026-12-20 (~06:50 MST): learned value v a fixed "prefer young places" rule: no big difference at 10 pairs
+
+Report: /home/josh/metroid-work/reports/value-v-young/PLAN.md (rule declared before scoring; score.txt). Facts: unit
+~/vy/facts. Code 3335d9b: --prefer-young (merged default off, main fe8923e): choice weight x the choice group's place
+age as a rank among live saves (1 youngest, linear to ~1/n oldest; no typed scale; the same age the value reads).
+Power-on, NS16's flags, 3 workers, 40M frames, seeds 301-310, all 30 runs on the unit. Arms: on (value), off
+(--value-off), young (--value-off --prefer-young).
+
+| arm | median rooms at 40M | median nodes | past the first shaft | median live saves | median peak GB | tries from the newest 10% of places |
+|---|---|---|---|---|---|---|
+| on | 57.5 | 2.5 | 9/10 | 6.8K | 0.9 | 0.20 |
+| off | 38.5 | 2.0 | 5/10 | 4.8K | 0.75 | 0.14 |
+| young | 56.0 | 3.0 | 7/10 | 6.5K | 0.7 | 0.22 |
+
+- Primary (on v young rooms, paired): on ahead 6/10, Wilcoxon one-sided p 0.24 (young ahead p 0.78). Verdict by the
+  declared rule: no big difference at 10 pairs; the value is not shown to beat a fixed age rank at 40M.
+- Side reads: on v off rooms p 0.125, past the shaft 9/10 v 5/10 (Fisher 0.07); young v off p 0.22, 7/10 v 5/10.
+  Everyone left the start rooms by 7M. Runs are bimodal: stuck at the first shaft (16-19 rooms) or 42-86 rooms.
+- Valid: start cells usual in all 30; the young switch moved tries (newest-10% share above off's in 9/10 seeds); every on
+  run fit 14-28 times, no blind fits, onward share 32-52%. The value's top input stays place age (context 7).
+- Cost: the value adds ~0.15-0.2 GB peak at 40M. Not measured: later walls (Kraid, items), where its byte inputs
+  could matter; ~1.2 GB slots at OR3 scale (value-slim now on main targets that).
+- Reading: both the value and the age rank push tries to young places and both look better than plain off at the first
+  shaft; 10 seeds can't tell them apart. Budget cut from 60M to 40M before any score (unit lanes were late).
