@@ -375,7 +375,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (finds.acquiring: the hoard list's item entries), as finds.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
-    parser.add_argument("--freeze-items", action="store_true", help="temporary: a pickup's freeze stands in for the rooms test (game.min_rooms) for item bytes, so a byte a pickup raised is an item once saves hold it in one room (hoard.item_bytes); without it a just-picked item is unlisted, its holders tie with non-holders and lose (the start item trap, reports/item-trap/PLAN.md)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
@@ -484,11 +483,10 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def items_with(inherited, tally, freezes, in_play, freeze_items=False):
-    """A run's item bytes, ascending: its own (hoard.item_bytes; freeze_items: see --freeze-items) and those inherited
-    from its parent run (inherited_items)."""
-    own = (hoard.item_bytes(tally, freezes, in_play, min_rooms=1 if freeze_items else None)
-           if tally is not None and tally["steps"] else ())
+def items_with(inherited, tally, freezes, in_play):
+    """A run's item bytes, ascending: its own (hoard.item_bytes) and those inherited from its parent run
+    (inherited_items)."""
+    own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
     return sorted(set(own) | set(inherited))
 
 
@@ -502,7 +500,7 @@ def inherited_items(connection, run):
 def item_list(connection, run):
     """The item bytes a run's facts give (items_with)."""
     return items_with(inherited_items(connection, run), facts.tally(connection, run), acquisition_freezes(connection, run),
-                      facts.outside_pickups(connection, run) or (), (facts.policy(connection, run) or {}).get("freeze_items", False))
+                      facts.outside_pickups(connection, run) or ())
 
 
 def changed_while_idle(emulator, state):
@@ -517,14 +515,13 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None,
-                 freeze_items=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
-    items = items_with(inherited, archive.tally, freezes, in_play, freeze_items)
+    items = items_with(inherited, archive.tally, freezes, in_play)
     junk = ()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
@@ -708,7 +705,6 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
-    freeze_items: bool
     place_tries: bool
     item_places: bool
     plain_tries: bool
@@ -742,7 +738,7 @@ def check_policy(connection, run, policy):
     raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
 
 
-BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context"})  # options always on since
+BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context", "freeze_items"})  # options always on since
 
 
 def as_named_now(noted):
@@ -903,7 +899,7 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     journal.outside(outside, frames)
                     in_play |= outside
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, policy.freeze_items))
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
@@ -931,7 +927,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames), freeze_items=policy.freeze_items)
+                                                      rng=np.random.default_rng(frames))
                 journal.hoarding(archive.hoard_list, frames, added)
                 learned_value.prefer(value_inputs(archive, policy))
                 learned_at = frames
@@ -954,10 +950,6 @@ def explore_chunk(explorer, args, run_dir):
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     archive.forget_retired()
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
-    if archive.tally is not None and archive.tally["steps"]:
-        if stuck := hoard.held_in_too_few_rooms(archive.tally, freezes, in_play):
-            print(f"WARNING: acquired bytes held in too few rooms to count as items: {[hoard.why_not_listed(archive.tally, b) for b in stuck]}",
-                  file=sys.stderr, flush=True)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     if policy.thin_interior:

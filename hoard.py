@@ -263,21 +263,16 @@ def acquired(tally, freezes):
     return {int(b) for f in freezes for b in f if gained[int(b)]}
 
 
-def item_bytes(tally, freezes, in_play=(), min_rooms=None):
+def item_bytes(tally, freezes, in_play=()):
     """The bytes that say which items a save holds: raised in a pickup's freeze (freezes, as acquired), of the
     gained kind, not seen dropping in small steps (ammo), and never seen changing outside a pickup (in_play: clocks,
     lists that also record other events). Items can also be lost (one item can replace another), so a save's item set is
-    these bytes' current values, not a running best. min_rooms: see byte_roles."""
-    _, gained, _ = byte_roles(tally, min_rooms)
+    these bytes' current values, not a running best. Saves in one room are enough: the freeze vouches for an item, as
+    nothing does for a supply (game.min_rooms), and the keep rule can't tell an unlisted item's holders from non-holders,
+    so they lost and a 2-room test kept the Morph Ball unlisted for up to 417M frames (FINDINGS, start item trap)."""
+    _, gained, _ = byte_roles(tally, min_rooms=1)
     drops = seen_dropping(tally)
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
-
-
-def held_in_too_few_rooms(tally, freezes, in_play=()):
-    """Acquired bytes that pass every item test but the rooms one (min_rooms). A keep rule blind to an unlisted item
-    retires its holders wherever a non-holder got there first, so it can stay unlisted for good (plain s13, Dec 19:
-    the Morph Ball, kept in 1 room for 318M frames)."""
-    return sorted(set(item_bytes(tally, freezes, in_play, min_rooms=1)) - set(item_bytes(tally, freezes, in_play)))
 
 
 def why_not_listed(tally, byte):
