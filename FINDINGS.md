@@ -9401,3 +9401,18 @@ the 8 px estimate above (3.9 GB main process -> ~3.2 GB, extrapolated, not measu
 Guards owed: lane scripts refuse code missing required fixes (merge-base check); a Kraid kill counts only if HP stays 0
 and a screenshot is saved; watchdog reports capped/OOM deaths; one lane runner + scorer in tools/ (asked 3 times).
 Thinning stays default-off unless NT8T shows a real full-scale memory gain.
+
+## 2026-12-20: the value's memory, --value-slim (default off)
+
+The value kept every byte that ever differed (3,482 in OR3) per remembered save: 3.5 KB a slot, 1.25 GB at 359K slots,
+2.0 GB at the 572K slots OR3's c62 held at its end. Under --value-narrow a fit reads only the hoard list's bytes
+(value.read gives xgboost only those; a slim value that stores nothing else fits split for split the same:
+tests/test_value_inputs.py). --value-slim (needs --value-narrow) keeps per slot only the bytes some fit may read: every
+byte the hoard list named since the value was loaded, as float16 so a byte can be missing.
+- On OR3's facts (a copy, run 1 at 88,132 live saves, resumed as a chunk starts): 32 bytes stored, 64 B a slot v 3,482;
+  0.31 GB -> 0.006 GB for the live saves, 2.0 GB -> 0.04 GB at 572K slots. Worst case, every list OR3 ever named (154
+  bytes): 0.18 GB. The loaded model's values of every live save: identical.
+- Not the same behaviour, so off by default: the hoard list churns (282 lists in OR3, bytes leave and come back) and a
+  byte named mid-chunk has no history in older slots; they give it as missing (or the first save's value if it never
+  differed), where the full store had the real values. A run under it is needed before it can be the default.
+- Rerun: `python ~/metroid-work/value-slim/measure_value.py <facts copy>` (unit, from the repo, PYTHONPATH=.).
