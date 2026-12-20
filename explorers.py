@@ -25,7 +25,7 @@ from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
-from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
+from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look, world_position
 from places import room_of
 import shared_places
 
@@ -98,6 +98,13 @@ def moved(position, previous_scroll, scroll, block):
 
 def within_a_screen(a, b):
     return all(abs(p - q) <= size for p, q, size in zip(a, b, SCREEN_SIZE))
+
+
+def flipped(camera_move, player_move):
+    """Whether a camera move was a flip to the next screen: the camera moved at least half a screen along an axis while
+    the player, on screen, was carried at least half a screen the other way (a Zelda screen change, a Metroid door). A
+    scrolling camera follows the player instead."""
+    return any(abs(c) >= s / 2 and abs(p) >= s / 2 and c * p < 0 for c, p, s in zip(camera_move, player_move, SCREEN_SIZE))
 
 
 def recognise(anchors, noted, look, position, scroll, settled, lost):
@@ -461,6 +468,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     stale = 0
     idle_steps = 0
     settling = still = 0
+    # The camera and the player on screen: the step before (rest), and before the camera's latest move from a stop
+    # (move_from); and the look at the last stop. A flip that shows the screen it left is a loop (Zelda's Lost Woods).
+    rest = move_from = left_look = None
+    loops = 0
     lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
     anchors = {} if anchors is None else anchors
@@ -511,7 +522,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or GAME.game_over(memory)
         scroll = emulator.scroll(state)
         position = moved(position, previous_scroll, scroll, BLOCK)
-        still = still + 1 if scroll == previous_scroll else 0
+        was_still, still = still, still + 1 if scroll == previous_scroll else 0
+        on_screen = tuple(w - p for w, p in zip(world_position(position, scroll, memory, settings), position)) if settings.player_bytes else (0, 0)
+        move_from = rest if not still and was_still >= GAME.settle_steps else move_from
+        rest = (position, on_screen)
         settled = False
         if room_load(previous_scroll, scroll):
             settling = GAME.settle_steps
@@ -520,8 +534,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             settled = not settling
         if settled or (still == GAME.settle_steps and not settling):
             was_lost = lost
-            position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
-                                       position, scroll, settled, lost)
+            look = screen_look(emulator.nametable(state), scroll)
+            camera_move = (0, 0) if move_from is None else tuple(p - q for p, q in zip(position, move_from[0]))
+            if move_from is not None and look == left_look and flipped(camera_move, tuple(o - q for o, q in zip(on_screen, move_from[1]))):
+                position, loops = tuple(p - m for p, m in zip(position, camera_move)), loops + 1
+            left_look, move_from = look, None
+            position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost)
             # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
@@ -554,6 +572,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.anchors = new_anchors
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
+    segment.loops = loops
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
