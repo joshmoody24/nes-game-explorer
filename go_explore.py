@@ -120,9 +120,9 @@ def valued(worth):
     return [(w, i) if np.isfinite(w) else None for i, w in enumerate(worth)]
 
 
-def healthiest(places, visits, hoard_list):
+def healthiest(places, visits, hoard_list, rule):
     """Ranks for --keep-by health: other records go first, then map saves, each the least healthy among the saves at its
-    place it competes with (keep.rivals, keep.health; one alone is the healthiest there) first, then the oldest. One save
+    place it competes with under keep rule rule (keep.rivals, keep.health; one alone is the healthiest there) first, then the oldest. One save
     per place, the healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
     at = {}
     for i, p in enumerate(places):
@@ -131,7 +131,7 @@ def healthiest(places, visits, hoard_list):
     outranked = [0] * len(places)
     for here in (here for here in at.values() if len(here) > 1):
         for i in here:
-            rivals = keep.rivals(keep.RULE, visits[i], [visits[j] for j in here], hoard_list)
+            rivals = keep.rivals(rule, visits[i], [visits[j] for j in here], hoard_list)
             outranked[i] = sum((healths[here[k]], here[k]) > (healths[i], i) for k in rivals)
     return [(not is_record(p), -outranked[i], i) for i, p in enumerate(places)]
 
@@ -144,7 +144,7 @@ def trim(archive, budget, keep_by):
     if keep_by == "value":
         rank = valued(archive.learned_value.predicted(archive.rows.at(live), choice_context(archive, live)))
     elif keep_by == "health":
-        rank = healthiest(places, [archive.visit(i) for i in live], archive.hoard_list)
+        rank = healthiest(places, [archive.visit(i) for i in live], archive.hoard_list, archive.keep_rule)
     else:
         attention = archive.attention
         rank = productive(places, [attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
@@ -797,7 +797,7 @@ def explore_chunk(explorer, args, run_dir):
     if policy.value_slim:
         learned_value.slim_down()
     learned_value.prefer(value_inputs(archive, policy))
-    live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
+    live = [i for i in np.flatnonzero(archive.active.view()).tolist() if archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
     if learned_value.model is not None and not policy.value_off:  # every live save is scored, not given the median (after a load, all of them)
         started = time.perf_counter()

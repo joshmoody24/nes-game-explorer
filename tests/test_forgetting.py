@@ -1,5 +1,6 @@
 """The forgetting rules that lost progress before (Kraid's best fight, four times)."""
 from archive import Archive
+import keep
 from keep import Visit
 from go_explore import healthiest, kept_within, productive, retire_still_records, valued
 from records import records_to_keep
@@ -98,7 +99,7 @@ def visits(*held):
 def test_pruning_by_health_drops_the_least_healthy_at_a_crowded_place_first():
     crowded, alone = ("scroll", 0, 0, 1, 2), ("scroll", 0, 0, 9, 2)
     places = [crowded, crowded, alone, crowded, record(50)]
-    rank = healthiest(places, visits((30, 1, 0), (90, 1, 0), (0, 0, 0), (60, 1, 0), (0, 0, 0)), ITEMS)
+    rank = healthiest(places, visits((30, 1, 0), (90, 1, 0), (0, 0, 0), (60, 1, 0), (0, 0, 0)), ITEMS, keep.NESTED_ITEMS)
     assert kept_within(places, 4, set(), rank) == {0, 1, 2, 3}  # the record goes first
     assert kept_within(places, 3, set(), rank) == {1, 2, 3}  # then the crowded place's least healthy
     assert kept_within(places, 2, set(), rank) == {1, 2}  # a save alone at its place goes last
@@ -109,10 +110,11 @@ def test_pruning_by_health_ranks_saves_only_against_their_rivals():
     lost the Ice Beam so, by the keep rule."""
     spot = ("scroll", 0, 0, 1, 2)
     places = [spot] * 3
-    rank = healthiest(places, visits((10, 1, 0), (90, 0, 32), (50, 0, 32)), ITEMS)
+    rank = healthiest(places, visits((10, 1, 0), (90, 0, 32), (50, 0, 32)), ITEMS, keep.NESTED_ITEMS)
     assert rank[0][1] == rank[1][1] == 0 and rank[2][1] == -1  # the weaker High Jump save is outranked, the Ice save not
     assert kept_within(places, 2, set(), rank) == {0, 1}
     assert kept_within(places, 1, set(), rank) == {1}  # then by age, as for saves alone at their places
+    assert healthiest(places, visits((10, 1, 0), (90, 0, 32), (50, 0, 32)), ITEMS, keep.HEALTHIEST)[0][1] == -2  # a run pinned to one save a place
 
 
 def test_moving_records_retires_only_the_records_of_measures_not_moving():

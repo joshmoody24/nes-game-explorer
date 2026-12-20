@@ -47,6 +47,7 @@ def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
             explorers.send(worker, 0, start, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, updates)
         first = explorers._snapshots[1]
         explorers.relearned("")
+        updates = list(updates)  # rebuilt under the new list (Archive.restart_worker_log)
         explorers.send(0, 0, start, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, updates)  # worker 1 still holds only the first
         results = 0
         while results < 3:
