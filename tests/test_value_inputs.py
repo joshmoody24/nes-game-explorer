@@ -137,11 +137,11 @@ def test_a_narrow_value_given_only_the_bytes_it_reads_fits_and_predicts_as_with_
     trees, split for split, and the values are the same, through a first fit and one that builds on it."""
     import value as value_module
 
-    def rest_at_0(data, slots, contexts, hidden=None):
+    def rest_at_0(memory, columns, slots, contexts, hidden=None):
         contexts = np.asarray(contexts, np.float32)
 
         def reading(part):
-            x = data[slots[part]].astype(np.float32)
+            x = memory.data[np.ix_(slots[part], memory.where(columns))].astype(np.float32)
             x[:, hidden] = 0
             return np.hstack([x, contexts[part]])
         return reading
@@ -226,3 +226,84 @@ def test_a_resume_on_code_with_another_context_width_starts_the_value_afresh(mon
     monkeypatch.setattr(value_module, "CONTEXT", value_module.CONTEXT + 1)
     loaded, why_not = prior(saved)
     assert loaded is None and "choice.context changed" in why_not
+
+
+def narrow_tries(value, rng, rows, contexts, inputs=None, told_at=0):
+    """Random saves and tries where finds follow hoarded bytes 9 and 40 and context; inputs are told at row told_at."""
+    tries = []
+    for row in rows:
+        if row == told_at and inputs is not None:
+            value.prefer(inputs)
+        memory = rng.integers(0, 4, 48).astype(np.uint8)
+        value.remember(row, memory)
+        contexts.append(np.where(rng.random(8) < 0.2, np.nan, rng.integers(0, 50, 8)).astype(np.float32))
+        kept = value.slot_of[rng.integers(0, row + 1, rng.integers(0, 3))].astype(np.int64)
+        tries.append((value.slot_of[row], float(rng.poisson(0.1 + memory[9] + (memory[40] == 2) + np.nan_to_num(contexts[-1][1]) / 25)),
+                      kept, contexts[-1], np.array(contexts)[rng.integers(0, row + 1, len(kept))]))
+    return tries
+
+
+def test_a_slim_value_fits_and_predicts_as_a_full_one_when_no_byte_is_named_late():
+    """--value-slim keeps only the hoarded bytes: told the list before any save, the trees, split for split, and the
+    values are the same as with every byte kept, through a first fit and one that builds on it, and through a save
+    and load."""
+    inputs = Inputs(narrow=True, only=frozenset({3, 9, 17, 40}), more_is_better=frozenset({9}))
+
+    def fitted(slim):
+        rng = np.random.default_rng(5)
+        value = Value(log=lambda *a: None)
+        if slim:
+            value.slim_down()
+        contexts = []
+        tries = narrow_tries(value, rng, range(6000), contexts, inputs)
+        value._fit(tries[:4000], value.data, None, inputs)
+        first = value.model
+        value._fit(tries, value.data, first, inputs)
+        loaded = Value.from_bytes(value.to_bytes(), log=lambda *a: None)
+        if slim:
+            loaded.slim_down()
+        loaded.prefer(inputs)
+        probes = np.random.default_rng(7).integers(0, 4, (50, 48)).astype(np.uint8)
+        for row, memory in enumerate(probes):
+            loaded.remember(row, memory)
+        return value.data.shape[1], [first.booster.get_dump(with_stats=True), value.model.booster.get_dump(with_stats=True),
+                                     value.predicted(np.arange(6000), np.array(contexts)).tolist(),
+                                     loaded.predicted(np.arange(50), np.array(contexts[:50])).tolist()]
+    (slim_width, slim), (full_width, full) = fitted(True), fitted(False)
+    assert slim == full
+    assert slim_width == 4 and full_width == 48
+
+
+def test_a_byte_named_late_is_missing_in_older_slim_slots_unless_it_never_differed():
+    value = Value(log=lambda *a: None)
+    value.slim_down()
+    value.prefer(Inputs(narrow=True, only=frozenset({1})))
+    first, other = np.zeros(8, np.uint8), np.zeros(8, np.uint8)
+    other[1], other[2] = 5, 6
+    value.remember(0, first)
+    value.remember(1, other)
+    value.prefer(Inputs(narrow=True, only=frozenset({2, 3})))  # 2 has differed, 3 never has
+    value.remember(2, other)
+    assert value.stored.tolist() == [1, 2, 3]  # 1 stays: it may come back
+    assert np.array_equal(value._bytes(1), [5, np.nan, 0], equal_nan=True)
+    assert value._bytes(2).tolist() == [5, 6, 0]
+
+
+def test_a_loaded_value_slimmed_down_keeps_what_its_model_reads_and_predicts_the_same():
+    inputs = Inputs(narrow=True, only=frozenset({9, 40}))
+    rng = np.random.default_rng(6)
+    value = Value(log=lambda *a: None)
+    value.prefer(inputs)
+    contexts = []
+    tries = narrow_tries(value, rng, range(3000), contexts)
+    value._fit(tries, value.data, None, inputs)
+    loaded = Value.from_bytes(value.to_bytes(), log=lambda *a: None)
+    loaded.slim_down()
+    assert sorted(loaded.stored.tolist()) == [9, 40]
+    for row in range(0, 3000, 11):
+        loaded.remember(row, rng.integers(0, 4, 48).astype(np.uint8))
+    probe = rng.integers(0, 4, 48).astype(np.uint8)
+    for v in (value, loaded):
+        v.remember(9000, probe)
+        v.values[:] = np.nan
+    assert np.allclose(value.predicted([9000], np.array(contexts[:1])), loaded.predicted([9000], np.array(contexts[:1])))
