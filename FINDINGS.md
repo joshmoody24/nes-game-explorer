@@ -9652,3 +9652,21 @@ Power-on, NS16's flags, 3 workers, 40M frames, seeds 301-310, all 30 runs on the
   could matter; ~1.2 GB slots at OR3 scale (value-slim now on main targets that).
 - Reading: both the value and the age rank push tries to young places and both look better than plain off at the first
   shaft; 10 seeds can't tell them apart. Budget cut from 60M to 40M before any score (unit lanes were late).
+
+## Audit (Dec 20 ~06:50 MST; morning) — acting on
+
+1. F2's handover script had unquoted SQL ('F2/c00', '0f23755'): chunk 0 would hand over to a broken state.json.
+   ACTING: launch helper fixes it by hand after chunk 0. Guard owed: launch runs through one tested launcher (dry run).
+2. F1 memory: stop line 13.4 GB; main grows ~0.09 GB/chunk; c4-c6 peaks spiked ~4.3 GB above main (cause unknown).
+   Plan: STOPPED -> supervise restarts once; STUCK -> resume at 20G cap. Owed: memory line says what a peak is made of.
+3. F1 (8 px) v OR3 (16 px) at equal frames: 227 v 221 rooms at ~0.67B, both 2 items, with 6.6x the live saves and ~2x
+   slower. 8 px's early first-shaft edge may not pay at full scale. ACTING: compare again at 1B and 2B.
+4. Offline AUC can't settle the value: the plain chooser out-predicts it held out, yet value-off ran worst (5/10 past the
+   shaft). Value v young-places: tie (6/10, p 0.24). Challenger for Josh: --prefer-young default, drop the value,
+   unless it wins at a later wall (Kraid bench / more warm forks).
+5. Grain, young and item-trap races all measured one wall (first Brinstar shaft). Sharper: 30+ forks per arm from
+   pre-shaft saves, frames-to-cross as a survival curve.
+6. F2 may not spend enough on Kraid inside its window (0.26% of imported saves; fight-progress 2-5x slower). Check fps
+   and Kraid-room try share at chunk 1. Junk progress bytes (1024/1094/1099) likely counters and cause save bloat.
+Also (value + tries input, offline): no better than fewest-tries, and its targets blew up (fresh saves feed on
+themselves) — the Dec 15 reason for leaving tries out holds.
