@@ -424,7 +424,14 @@ def resources(metrics, saves_made, peak_bytes, facts_before, facts_after):
     return {"live saves": metrics.get("live saves"), "saves made": saves_made, "peak memory GB": round(peak_bytes / 1e9, 1),
             "facts GB": round(facts_after / 1e9, 2),
             "facts GB per billion frames": round((facts_after - facts_before) / frames, 2) if frames else None,
-            "last resume s": metrics.get("resume seconds"), "checkpoint MB": round((metrics.get("checkpoint bytes") or 0) / 1e6, 1)}
+            "last resume s": metrics.get("resume seconds"), "checkpoint MB": round((metrics.get("checkpoint bytes") or 0) / 1e6, 1)} | memory_at_end(metrics)
+
+
+def memory_at_end(metrics):
+    """What the chunk's memory was made of near its end (memory_use.breakdown), flat for the resources line."""
+    memory = dict(metrics.get("memory") or {})
+    biggest = memory.pop("main's biggest GB", {})
+    return memory | ({"main's biggest GB": ", ".join(f"{name} {gb}" for name, gb in biggest.items())} if biggest else {})
 
 
 def finish(code, name, settings, run_id):

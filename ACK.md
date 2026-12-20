@@ -6,6 +6,11 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 20: learned value retired, Josh decision** ("let's retire learning value"). The young-places rank (was
+  --prefer-young) is now how choice weighs saves. Gone with it: value.py, value_trim/--value-few, --keep-by value,
+  --monotone-prior, --value-narrow/-full/-slim/-off/-shuffled, --find-weights, --acquisition-finds, the value_models
+  facts, xgboost. Runs pinned with the value are refused (F1, F2 run pinned commits). FINDINGS "learned value retired".
+  It comes back only if a learned value wins a race at a real wall.
 - **Dec 12: focused chunks removed (core db17218), at Josh's call.** Focus (every other chunk, choose only in the 10% of
   rooms with the latest finds) did the learned value's job as a hand rule that overrode it half the time; in m2race
   stalls it sent 91-98% of tries to the start corridor and none to the frontier. It once beat whole-archive chunks
