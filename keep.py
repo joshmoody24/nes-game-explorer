@@ -23,7 +23,7 @@ def beats(a, b):
 
 
 def progress(visit, hoard_list):
-    """How far a save went on its room's progress entries (hoard.placed): 0 for each elsewhere."""
+    """How far a save went on its room's progress byte (hoard.placed), as a tuple (empty: none listed)."""
     return tuple(visit.holdings[k] for k in hoard.progress_listed(hoard_list))
 
 
@@ -46,7 +46,7 @@ def healthier(a, b, hoard_list, rule=None):
 UNBEATEN = "unbeaten"  # runs pinned before Dec 19: every save no other save there beats
 HEALTHIEST = "healthiest"  # Dec 19 --one-per-place: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
-# --fight-progress (temporary): rooms' progress entries listed (hoard.progress_entries). OR3 never killed Kraid: a save
+# --fight-progress (temporary): each room's progress byte listed (hoard.progress_entry). OR3 never killed Kraid: a save
 # that hurt him had spent missiles or energy, and the next healthier arrival at its place retired it (FINDINGS Dec 20).
 PROGRESS_LINE = "healthiest of nested items, one per line of progress"  # a save further on progress isn't retired by a healthier one
 PROGRESS_FIRST = "healthiest of nested items, progress before supplies"  # health counts progress after items

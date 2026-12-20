@@ -185,7 +185,7 @@ def count_pick(picks, crowds, index):
 def value_inputs(archive, policy):
     """What the learned value is told besides memory bytes (value.Inputs), from the run's hoard list and policy."""
     return Inputs(hoard.more_is_better(archive.hoard_list) if policy.monotone_prior else frozenset(), policy.value_narrow,
-                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list)))
+                  frozenset(hoard.byte(e) for e in hoard.entries(archive.hoard_list) if not e.startswith(hoard.PROGRESS)))
 
 
 def learned_value_of(archive, policy):
@@ -449,7 +449,7 @@ def adopt_hoarded(archive, hoard_list, settings, emulator):
 def leaving(old, new, tally, acquired=()):
     """A line naming the bytes that leave the hoard list (old -> new), loud when one is a byte the run acquired or a
     spendable (a spendable leaving is rare: gen13's missiles left through a bad tally merge and nobody saw); or None."""
-    left = sorted({hoard.byte(e) for e in hoard.entries(old)} - {hoard.byte(e) for e in hoard.entries(new)})
+    left = sorted(hoard.never_progress(old, ()) - hoard.never_progress(new, ()))
     if not left:
         return None
     alarming = [b for b in left if b in acquired]
@@ -954,7 +954,7 @@ def explore_chunk(explorer, args, run_dir):
                 settings, added = adopt_hoarded(archive, hoard.with_progress(archive.hoard_list, archive.tally, in_play), settings, emulator)
                 explorers.relearned(archive.hoard_list)
                 journal.hoarding(archive.hoard_list, frames, added)
-                metrics.write(json.dumps({"frames": frames, "progress relisted": hoard.progress_listed_entries(archive.hoard_list)}) + "\n")
+                metrics.write(json.dumps({"frames": frames, "progress relisted": hoard.progress_map(archive.hoard_list)[1]}) + "\n")
             relist = False
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,

@@ -156,8 +156,8 @@ class Runs:
 
 
 def holdings_at(memory, place, settings):
-    """What a save at place holds (GAME.holdings), its room's progress entries read as how far they went (hoard.placed)."""
-    return hoard.placed(GAME.holdings(memory, settings), room_of(place), settings.hoard_list)
+    """What a save at place holds (GAME.holdings), with how far its room's progress byte went (hoard.placed)."""
+    return hoard.placed(GAME.holdings(memory, settings), room_of(place), memory, settings.hoard_list)
 
 
 def place_of_state(emulator, state, settings):
@@ -530,7 +530,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_scroll = scroll
         held = GAME.holdings(memory, settings)
         place = place_of(GAME.place(position, scroll, memory, settings), held, settings)
-        held = hoard.placed(held, room_of(place), settings.hoard_list)
+        held = hoard.placed(held, room_of(place), memory, settings.hoard_list)
         room = ("room",) + place[1:3]
         if runs is not None and changed is not None:
             runs.step(room_of(place), lost, changed, went_down)
