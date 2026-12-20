@@ -669,11 +669,11 @@ def started(args, settings):
             raise SystemExit("--start-saves starts a new run: a chunk of a run (--run-id) resumes it instead")
         load_started = time.perf_counter()
         rows = None if not args.start_rows else {int(line) for line in Path(args.start_rows).read_text().split()}
-        archive = imported(connection, emulator, settings, run, args.start_saves, rows)
+        archive = imported(connection, emulator, settings, new_archive(connection, run, policy_of(args)), args.start_saves, rows)
         print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
               f"{time.perf_counter() - load_started:.0f}s", file=sys.stderr, flush=True)
     else:
-        archive = Archive(states=Store(connection), run=run)
+        archive = new_archive(connection, run, policy_of(args))
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
@@ -684,11 +684,17 @@ def started(args, settings):
                     resume_seconds=resume_seconds), run_dir
 
 
-def imported(connection, emulator, settings, run, source, rows=None):
-    """A new run's archive holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
+def new_archive(connection, run, policy):
+    """An empty archive that keeps saves by policy from its first offer: the run's replay keeps them by it
+    (replay.replayed), and an import kept by another rule diverged from it (F2's saves, Dec 20)."""
+    return Archive(states=Store(connection), run=run, keep_rule=policy.keep_rule,
+                   thin_grain=policy.place_grain if policy.thin_interior else None)
+
+
+def imported(connection, emulator, settings, archive, source, rows=None):
+    """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
     tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
-    archive = Archive(states=Store(connection), run=run)
     archive.hoard_list = hoard.folded(facts.latest_hoarding(connection, source)[1])
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)

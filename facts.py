@@ -273,6 +273,8 @@ def copy_run(connection, source, run):
                 names = ", ".join(f'"{n}"' for n in columns)
                 picked = ", ".join("?" if n == "run" else f'"{n}"' for n in columns)
                 connection.execute(f"INSERT INTO {table} ({names}) SELECT {picked} FROM {table} WHERE run = ?", (run, source))
+        # Its replay keeps saves by the policy's rule: without it a snapshot replayed by the oldest rule and diverged.
+        connection.execute("UPDATE runs SET policy = (SELECT policy FROM runs WHERE id = ?) WHERE id = ?", (source, run))
 
 
 def new_experiment(connection, question, arms):

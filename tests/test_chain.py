@@ -11,6 +11,7 @@ import pytest
 import go_explore
 import facts
 import hoard
+import keep
 
 
 def tally_with_gained(gained, size=4096):
@@ -500,3 +501,18 @@ def test_a_run_pinned_with_a_deleted_record_option_on_is_refused_by_name(tmp_pat
     facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {deleted: True}))
     with pytest.raises(SystemExit, match=f"--{deleted.replace('_', '-')} on, which this code no longer has"):
         go_explore.pin_policy(connection, run, policy)
+
+
+def test_a_copy_and_an_import_keep_saves_by_the_runs_rule(tmp_path):
+    """A replay keeps saves by the policy's rule (replay.replayed). A snapshot (facts.copy_run) without the policy
+    replayed by the oldest rule, and an import (go_explore.imported) offered its saves by the default rule before the
+    run's rule was set: both diverged (forkbench test flake, F2's import, Dec 20)."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    source = facts.new_run(connection, "source")
+    policy = dataclasses.replace(all_off(), keep_rule=keep.PROGRESS_LINE, thin_interior=True, place_grain=2.0)
+    go_explore.pin_policy(connection, source, policy)
+    copy = facts.new_run(connection, "snapshot")
+    facts.copy_run(connection, source, copy)
+    assert facts.policy(connection, copy) == facts.policy(connection, source)
+    archive = go_explore.new_archive(connection, copy, policy)
+    assert (archive.keep_rule, archive.thin_grain) == (keep.PROGRESS_LINE, 2.0)

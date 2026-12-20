@@ -139,7 +139,7 @@ def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_pa
             connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (source, row, states.pack(state)))
     run = facts.new_run(connection, "importer", parent_run=source)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    archive = imported(connection, emulator, Settings(), run, source, rows={0, 2})  # row 2 has no position: left out
+    archive = imported(connection, emulator, Settings(), Archive(states=Store(connection), run=run), source, rows={0, 2})  # row 2 has no position: left out
     assert archive.hoard_list == "263" and len(archive.places) == 1 and archive.active[0]
     assert archive.positions[0] == (100, 30) and archive.places[0][0] == "scroll"  # placed anew, not the source's place
     assert archive.attention.times_chosen[0] == 0 and archive.path_length(0) == 0 and archive.states[0]
