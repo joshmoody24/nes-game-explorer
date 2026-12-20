@@ -9798,3 +9798,14 @@ Checks:
   two (stuck at the shaft with 19-36 rooms, or 45-73 rooms), as in the Dec 20 race. So: no big drop; 6 seeds can't see
   a small one. Peak memory 0.6-0.7 GB new v 0.7-0.8 GB old (the old code still loads xgboost and keeps the value object).
 ||||||| 9257a6d
+
+## Audit (Dec 20 afternoon) — acting on
+
+1. Retiring the value may have cost the Kraid kill: line went 0/6 on the valley bench without the value v 4/6 with it;
+   the retirement sanity race only measured the first shaft. ACTING: control (183ce43 v e891aec, line, 3M, s1-6).
+2. Valley bench mixes commits across arms; 10M round is 3 seeds (no verdict). ACTING: one SHA per table, exact intervals.
+3. Cheaper Kraid idea (no learning): in stalled rooms, prefer saves where the room's one-way byte is further along. ACTING.
+4. Drop newest/tenure (13x / 4.7x saves, no signal). ACTED.
+5. Faster metric: Kraid HP lost per 100K frames at 1M, checked against known kills. ACTING. 8 px: compare F1 v OR3 at
+   equal frames from logs (free). Guards owed: retirement checklist per wall; reference arm rerun on the bench commit
+   every round; SHA per job; tests/test_forkbench flaky under load; launch through one tested launcher.
