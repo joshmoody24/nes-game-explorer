@@ -526,6 +526,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         on_screen = tuple(w - p for w, p in zip(world_position(position, scroll, memory, settings), position)) if settings.player_bytes else (0, 0)
         move_from = rest if not still and was_still >= GAME.settle_steps else move_from
         rest = (position, on_screen)
+        camera_move = (0, 0) if move_from is None else tuple(p - q for p, q in zip(position, move_from[0]))
+        flipping = move_from is not None and flipped(camera_move, tuple(o - q for o, q in zip(on_screen, move_from[1])))
         settled = False
         if room_load(previous_scroll, scroll):
             settling = GAME.settle_steps
@@ -535,16 +537,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if settled or (still == GAME.settle_steps and not settling):
             was_lost = lost
             look = screen_look(emulator.nametable(state), scroll)
-            camera_move = (0, 0) if move_from is None else tuple(p - q for p, q in zip(position, move_from[0]))
-            if move_from is not None and look == left_look and flipped(camera_move, tuple(o - q for o, q in zip(on_screen, move_from[1]))):
+            if flipping and look == left_look:
                 position, loops = tuple(p - m for p, m in zip(position, camera_move)), loops + 1
-            left_look, move_from = look, None
+            left_look, move_from, flipping = look, None, False
             position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost)
             # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
                 respawned_at = step
-        unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
+        unsure = settling or lost or flipping  # no save is kept between a jump and its settle, through a flip to its stop, or while the try is lost
         previous_scroll = scroll
         held = GAME.holdings(memory, settings)
         place = place_of(GAME.place(position, scroll, memory, settings), held, settings)
