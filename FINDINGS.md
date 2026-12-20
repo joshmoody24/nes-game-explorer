@@ -9716,6 +9716,38 @@ alone are not enough. Cheaper idea (untested): keep progress (records or the one
 not everywhere. A crowded-places trigger would aim at nothing. Mixing fresh-style tries into stalled rooms is free but
 not enough on its own.
 
+## What the ~7 GB main process is made of (Dec 20 ~11:00 MST; /home/josh/metroid-work/membreak)
+
+F1 (power-on, 8 px, 282K live saves, 9.9M made, 609K made per chunk) measured live on the unit (smaps, metrics) and by
+folding a copy of its facts on the laptop through its last chunk, before and after forget_retired. Main process ~6.7-6.9
+GB anon near a chunk's end:
+
+| part | GB | B per live save | how measured |
+|---|---|---|---|
+| learned value slots (`Value.data`: 1,048,576 slots x 3,423 bytes; 935K in use) + slot_of etc. | ~3.7 | ~13,000 | one 3,423 MiB mapping in smaps; metrics "saves held" 934,711 |
+| archive, reachable (before the chunk's forget; 0.66 after) | 1.15 | 4,060 | fold, deep sizes |
+| &nbsp; history.seen (2M (place, item set) pairs) | 0.18-0.21 | 630 | |
+| &nbsp; object columns of the chunk's saves (styles, positions, places, state keys) | ~0.35 | ~1,200 | before forget; ~0.13 after |
+| &nbsp; routes, worker log, index, crowds, hoard._shared, looks | ~0.35 | ~1,200 | |
+| unwritten facts (journal.rows: 609K saves ~0.52, 444K tries 0.11, retirements 0.09, labels 0.08) | ~0.80 | 2,800 | rows x sampled Python size |
+| unwritten states (states.waiting, 145K live new saves x ~0.9 KB) | 0.16 | 560 | |
+| unreached: interpreter + libraries, pymalloc/glibc slack, sqlite cache | ~1.3 | ~4,600 | fold RSS 2.62 GB v 1.15 reachable |
+
+Without the value it is ~3.2 GB, ~11 KB per live save: the bench figure. The gap to ~27 KB is the value: it keeps a
+slot for every save remembered since the chunk began (keep_only runs only at a chunk's start), so ~935K slots for 282K
+live saves, and its array doubles (to 1M slots). Two parts scale with saves made per chunk, not live saves: the value's
+slots and the unwritten facts.
+
+F2's workers (~0.9 GB each v F1's 0.37): F2's hoard list is 528 entries wide (F1: 66; read from its /dev/shm snapshot
+header): --fight-progress line adds one progress entry per room with a judged leader (~460). Every supplies tuple is then
+4.3 KB (F1: 0.6 KB). A worker's anon memory climbs through each chunk (sampled each minute: 240 -> 444 MB in 6 minutes,
+811 at the end), as it builds Visit tuples for the places it is told about (shared_places.Known.add) and hoard.shared
+keeps up to SHARED_AT_MOST = 200K of them (0.86 GB at 4.3 KB). F1's workers grow ~3 MB a minute. Not confirmed inside a
+worker (no probing of running runs).
+
+Logging (merged): each chunk's resources line now ends with main GB, workers GB, snapshots GB and the main process's
+three biggest parts (memory_use.breakdown, taken just before the workers close: array sizes and sampled rows only).
+
 ## 2026-12-20 (~11:40 MST): learned value retired (Josh: "let's retire learning value")
 
 Why: held out, the value ranked saves at AUC ~0.43-0.61, below "fewest tries" (0.68-0.87) (6b7fb82); snapshot forks
@@ -9765,3 +9797,4 @@ Checks:
   The paired seeds split 3-3, and past the first shaft (more than 40 rooms) was 3/6 new v 4/6 old. The runs split in
   two (stuck at the shaft with 19-36 rooms, or 45-73 rooms), as in the Dec 20 race. So: no big drop; 6 seeds can't see
   a small one. Peak memory 0.6-0.7 GB new v 0.7-0.8 GB old (the old code still loads xgboost and keeps the value object).
+||||||| 9257a6d
