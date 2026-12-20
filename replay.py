@@ -169,6 +169,7 @@ class Fold:
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
         moving_records = policy.get("moving_records", False)
+        thin_grain = policy.get("place_grain", 1) if policy.get("thin_interior") else None
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
@@ -197,9 +198,10 @@ class Fold:
             elif event == RETIREMENT:
                 if archive.active[key]:
                     still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
-                    # Once a chunk's saves begin, only the cap prunes and --moving-records (a record of a measure not
-                    # moving: go_explore.retire_still_records).
-                    if chunk == self.chunk_saving and not still and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
+                    thinned = thin_grain is not None and archive.interior(key, thin_grain)
+                    # Once a chunk's saves begin, only the cap prunes, --moving-records (a record of a measure not
+                    # moving: go_explore.retire_still_records) and --thin-interior (go_explore.thin_interior).
+                    if chunk == self.chunk_saving and not still and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
                         raise Diverged(f"row {key} was retired in chunk {chunk} after its saves began, but the replay keeps it "
                                        f"(the cap of {trim.cap} doesn't prune it)")
                     archive.prune(key)

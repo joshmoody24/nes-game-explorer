@@ -1,0 +1,49 @@
+"""--thin-interior: a save whose 4 grid neighbours each hold a live save covering it is retired, and its place stays visited."""
+from archive import Archive
+from go_explore import thin_interior
+from nes import scroll_neighbours
+from states import Store
+
+CENTRE = ("scroll", 0, 0, 2, 2)
+
+
+def grid(held_at_centre=(0,)):
+    """A 3x3 block of 16 px places with a save each, all holding (0,) but the centre."""
+    a = Archive(states=Store(None))
+    a.hoard_list = "4217"
+    for x in (1, 2, 3):
+        for y in (1, 2, 3):
+            a.offer(("scroll", 0, 0, x, y), b"", held_at_centre if (x, y) == (2, 2) else (0,))
+    return a
+
+
+def live_places(a):
+    return {a.places[i] for i, alive in enumerate(a.active.view()) if alive}
+
+
+def test_neighbours_are_one_cell_over_on_whatever_screen_that_is():
+    assert scroll_neighbours(("scroll", 0, 0, 15, 3)) == [("scroll", 0, 0, 14, 3), ("scroll", 1, 0, 16, 3), ("scroll", 0, 0, 15, 2), ("scroll", 0, 0, 15, 4)]
+    assert scroll_neighbours(("scroll", 0, 0, 31, 0), 0.5)[1] == ("scroll", 1, 0, 32, 0)
+    assert scroll_neighbours(("scroll", 0, 0, 1, 1, ("items",)))[0] == ("scroll", 0, 0, 0, 1, ("items",))
+
+
+def test_only_a_save_between_saves_is_thinned():
+    a = grid()
+    assert thin_interior(a, range(9), 1) == 1
+    assert CENTRE not in live_places(a) and len(live_places(a)) == 8
+    assert thin_interior(a, range(9), 1) == 0  # its neighbours now border an empty place
+
+
+def test_a_save_healthier_than_its_neighbours_stays():
+    a = grid(held_at_centre=(1,))
+    assert thin_interior(a, range(9), 1) == 0
+
+
+def test_a_thinned_place_stays_visited():
+    a = grid()
+    thin_interior(a, range(9), 1)
+    places = len(a.index)
+    assert a.offer(CENTRE, b"", (0,)) is None  # the same save again is turned away: it doesn't simply come back
+    assert len(a.index) == places
+    assert a.offer(CENTRE, b"", (1,)) == "better"  # only one that beats it is kept, and it is no new place
+    assert thin_interior(a, [len(a.places) - 1], 1) == 0  # healthier than its neighbours

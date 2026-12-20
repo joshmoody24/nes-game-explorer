@@ -48,7 +48,7 @@ from archive import Archive
 import keep
 from keep import health, holds_all
 from records import records_to_keep
-from nes import sprite_look, world_position
+from nes import scroll_neighbours, sprite_look, world_position
 from places import is_record, measure, room_of, value
 import states
 import supplies
@@ -164,6 +164,18 @@ def retire_still_records(archive):
         if m not in moving:
             for i, _ in kept:
                 archive.prune(i)
+
+
+def thin_interior(archive, kept, grain):
+    """--thin-interior: retires the live saves that sit between saves (Archive.interior) at the places of saves kept
+    (indices) and their grid neighbours, the only places whose saves a try can put between saves. Returns how many."""
+    places = dict.fromkeys(n for i in kept for p in [archive.places[i]] if p[0] == "scroll" for n in [p, *scroll_neighbours(p, grain)])
+    thinned = 0
+    for i in [i for p in places for i in list(archive.index.get(p, ()))]:
+        if archive.interior(i, grain):  # one at a time: a save retired here leaves its neighbours with a gap
+            archive.prune(i)
+            thinned += 1
+    return thinned
 
 
 class Cap:
@@ -368,6 +380,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
+    parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -396,6 +409,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
+    if args.thin_interior and not settings.player_world:
+        parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
     return args, settings
 
 
@@ -682,6 +697,7 @@ class Policy:
     value_narrow: bool
     value_full: bool
     log_thin: bool
+    thin_interior: bool
     rarity_scorecard: bool
     value_off: bool
     acquisition_finds: bool
@@ -788,6 +804,7 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     gaps = []
     tries_finished = 0
+    thinned = 0
     recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
@@ -893,6 +910,8 @@ def explore_chunk(explorer, args, run_dir):
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 if policy.moving_records:
                     retire_still_records(archive)
+                if policy.thin_interior:
+                    thinned += thin_interior(archive, kept_indices, policy.place_grain)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 if rng.random() < RECORDED_SHARE:
@@ -931,6 +950,8 @@ def explore_chunk(explorer, args, run_dir):
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    if policy.thin_interior:
+        final["saves thinned"] = thinned
     live_records = [archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist() if is_record(archive.places[i])]
     moving = archive.records.moving()
     final["live record saves (moving measures, others)"] = [sum(measure(p) in moving for p in live_records),
