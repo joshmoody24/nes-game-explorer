@@ -9798,3 +9798,26 @@ Checks:
   two (stuck at the shaft with 19-36 rooms, or 45-73 rooms), as in the Dec 20 race. So: no big drop; 6 seeds can't see
   a small one. Peak memory 0.6-0.7 GB new v 0.7-0.8 GB old (the old code still loads xgboost and keeps the value object).
 ||||||| 9257a6d
+
+## 2026-12-20: first runs on other games (The Legend of Zelda, Super Mario Bros.)
+
+Smoke test of how far the generic explorer gets off Metroid. Profiles `zelda/` and `smb/` read nothing from RAM: no
+labels, progress, walls or game-over test; every tuned number is Metroid's, borrowed (`dataclasses.replace` of
+Metroid's profile); only the ROM, the start and `player_axes` differ (Zelda: UP/DOWN; SMB: A, as Metroid). Default
+flags, 3 workers, 4G, unit at nice 19 beside other runs (benches in `~/code/games-wt/benches/{zelda,smb}`, job 2).
+
+- **The start is the weak spot.** `nes.start_game` (power-on, 4 STARTs, Metroid's start without its mode check) left
+  Zelda on the name screen and SMB paused. The explorer never got out by itself: 15M frames each, Zelda 13 places
+  (every save on the name screen), SMB 2 places. Cause: START is never a random press, and the idle rule (exactly the
+  same bytes changing step after step) never fires on a menu or pause screen, because random presses change the
+  controller's own bytes. Fixed per game with button-only scripts (Zelda: A, SELECT x3, START x2; SMB: one more
+  START). A generic fix is open (see ACK).
+- **SMB (e67f826, 20.7M frames):** reached World 1-4 (Bowser's castle) as Super Mario, 41 screens held, 7.9K places.
+  Video: `videos/smb-furthest.mp4` (4x).
+- **Zelda (e67f826, ~18.8M frames):** 246 dead-reckoned screens held across the overworld, no sword (the start cave
+  wasn't entered by the furthest save). Video: `videos/zelda-furthest.mp4` (4x). Player bytes found by contingency
+  include Link's real x and y; on the name screen they were cursor bytes.
+- Speed: Zelda's main process ran at 4-20K frames/s (vs 45-58K once settled), busy in supply-rule judging of many
+  cartridge-RAM bytes (save-file data the hoard tally sees changing). Not looked into.
+- `playthrough.py` defaulted to Metroid's `cache/power-on.state`: any other game's best-so-far video would replay
+  from the wrong state. Now it defaults to the game's own `start_game`.
