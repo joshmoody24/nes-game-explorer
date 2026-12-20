@@ -19,20 +19,16 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, value=None, pair_fresh=False, pair_power=None, place_tries=False, prefer_young=False):
-        """value: a learned value.Value that scales each save's weight, or None.
-        pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+        """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty.
-        prefer_young (--prefer-young): a save's weight also scales with its place's youngness (a fixed, unlearned rule
-        to race the learned value against, which reads place age too)."""
-        self.archive, self.value, self.place_tries, self.prefer_young = archive, value, place_tries, prefer_young
+        split evenly among its saves, with no look novelty."""
+        self.archive, self.place_tries = archive, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
-        self.chosen_context = None  # the last pick's context just before it was chosen: what a value reading context learns from
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -49,36 +45,28 @@ class Choice:
             self.cached = None
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
-        self.chosen_context = context(self.archive, [index])[0]
         self.archive.chosen(index)
-        if self.value is not None:
-            # The context is the group's: one pick changes it for every save in the group (code review Dec 16). Its
-            # live saves: no value is ever asked of a retired one again.
-            crowds = self.archive.crowds
-            self.value.stale(self.archive.rows.at(crowds.live_at[crowds.group_of[index]]))
         return index
 
     def weights(self, rows):
-        """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, valued. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
+        """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
+        place. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
         history."""
         archive = self.archive
         times_chosen = archive.attention.times_chosen.at(rows)
-        # Saves in the same choice group (a place) share its weight: the value scores a try from a save, so
-        # without this a crowded place takes nearly every try (m10race arm O).
+        # Saves in the same choice group (a place) share its weight: without this a crowded place takes nearly every
+        # try (m10race arm O).
         place_share = self.place_shares(rows)
         if self.place_tries:
             crowds = archive.crowds
-            weights = tries_penalty(crowds.tried_at.view()[crowds.group_of.at(rows)]) * place_share
-            return weights * (self.value.scale(archive.rows.at(rows), context(archive, rows)) if self.value is not None else 1)
+            return tries_penalty(crowds.tried_at.view()[crowds.group_of.at(rows)]) * place_share
         weights = tries_penalty(times_chosen) * place_share
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
-        if self.value is not None:
-            weights = weights * self.value.scale(archive.rows.at(rows), context(archive, rows))
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
-        if self.prefer_young:
-            weights = weights * youngness(place_age(archive, rows))
-        return weights
+        # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
+        # replaced (FINDINGS Dec 20).
+        return weights * youngness(place_age(archive, rows))
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -140,38 +128,14 @@ class Attention(Watcher):
         return i
 
 
-def context(archive, rows):
-    """What the archive knows of saves rows that their memory can't say (what the learned value reads besides memory): their choice group's
-    tries, tries that found something, and live saves (Crowds); where they are (place_numbers); and their place's age,
-    saves made since it was first found (in S2 the youngest tenth of places paid 10-100x the oldest in map finds). Not a save's own tries: choice already weighs those, and
-    as the value's top input they only rebuilt a worse try penalty (K1 dissection, Dec 15)."""
-    crowds = archive.crowds
-    rows = np.asarray(rows, np.int64)
-    groups = crowds.group_of.at(rows)
-    return np.column_stack([crowds.tried_at.view()[groups], crowds.found_at.view()[groups], crowds.saves_at.view()[groups],
-                            place_numbers(archive, rows), place_age(archive, rows)]).astype(np.float32)
-
-
 def place_age(archive, rows):
     """Each save's place's age: saves made since the place was first found."""
     return len(archive.places) - archive.crowds.first_at.at(np.asarray(rows, np.int64))
 
 
-def place_numbers(archive, rows):
-    """Each save's screen and spot in it (spot): its choice group's, as Crowds keeps it."""
-    crowds = archive.crowds
-    return crowds.spot_at.view().reshape(-1, 4)[crowds.group_of.at(rows)]
-
-
-def spot(place):
-    """A place's screen and spot in it: a scroll place's four numbers; unknown (nan) for other places."""
-    screen_x, screen_y, x, y = place[1:5] if place[0] == "scroll" else (np.nan,) * 4
-    return screen_x, screen_y, x, y
-
-
 class Crowds(Watcher):
-    """Each choice group's (a place's) live saves (they share its weight), and the tries started there and how
-    many found something, counted once per try (context reads them). And each room group (groups.room_group, under the
+    """Each choice group's (a place's) live saves (they share its weight), and the tries started there (--place-tries
+    reads them), counted once per try. And each room group (groups.room_group, under the
     hoard list in force: holds), and for each item entry the rooms where a save holding it has been kept (stood): an
     (item entry, room) pair (groups.pair_entries), whose tries least_pair_tries reads."""
 
@@ -179,14 +143,10 @@ class Crowds(Watcher):
         self.group_numbers = {}  # choice group -> a small number
         self.group_of = Column()  # each save's group number
         self.first_of_place = {}  # place -> the first save there
-        self.first_at = Column()  # each save's place's first save (context's place age)
+        self.first_at = Column()  # each save's place's first save (place_age)
         self.saves_at = Column()  # group number -> how many live saves it has
         self.live_at = {}  # group number -> its live saves (pick: scanning every save ever made for them took 4 ms a pick at 4M)
         self.tried_at = Column()  # group number -> tries started from its saves, ever
-        self.found_at = Column()  # group number -> those that found something
-        # group number -> its place's screen and spot, 4 numbers each (place_numbers; nan: not a scroll place). Kept: read
-        # out of 250K live saves' places, they took 0.75 s of every recomputing of the weights.
-        self.spot_at = Column(np.float32)
         self.room_group_numbers = {}  # (room, item set) -> a small number
         self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
@@ -201,10 +161,8 @@ class Crowds(Watcher):
         self.group_of.append(number)
         self.first_at.append(self.first_of_place.setdefault(save.place, save.index))
         if number == len(self.saves_at):
-            for counts in (self.saves_at, self.tried_at, self.found_at):
+            for counts in (self.saves_at, self.tried_at):
                 counts.append(0)
-            for coordinate in spot(save.place):
-                self.spot_at.append(coordinate)
         self.saves_at[number] += 1
         self.live_at.setdefault(number, []).append(save.index)
         self.room_group_of.append(self.room_group(save.place, save.items))
@@ -248,10 +206,6 @@ class Crowds(Watcher):
             pair = self.stood.get(entry, {}).get(self.room_of_group[group])
             if pair is not None:
                 self.pair_tries[pair] += times
-
-    def found(self, i, found):
-        """A try from save i found something (or not): its choice group's count."""
-        self.found_at[self.group_of[i]] += found
 
     def least_pair_tries(self, rows):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:

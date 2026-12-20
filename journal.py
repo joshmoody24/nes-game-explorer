@@ -140,10 +140,6 @@ class Journal:
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, *_ in self.rows["retirements"]))
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                     (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
-            model = a.learned_value and a.learned_value.to_bytes()
-            if model:
-                self.connection.execute("INSERT OR REPLACE INTO value_models (run, at_frames, model) VALUES (?, ?, ?)",
-                                        (self.run, self.frames(frames), model))
         facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()

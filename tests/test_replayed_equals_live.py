@@ -29,7 +29,6 @@ import replay_cache
 import supplies
 import states
 from archive import Archive
-from choice import place_numbers, spot
 from column import Column, Forgotten
 from explorers import Settings, holdings_at
 from nes import holdings
@@ -48,10 +47,10 @@ BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--item-places", "-
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
-# Archive fields compared some other way below (states, routes, tally), or not facts of the run: the learned value
-# (a replay loads the run's last model, not the one the live run holds mid-chunk), the live run's own policy setting,
-# the run id (a fork's replay is numbered as the fork), and find_rates (a live statistic a resume starts afresh). Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "learned_value", "run", "find_rates", "supply_verdicts", "gear_verdicts"}
+# Archive fields compared some other way below (states, routes, tally), or not facts of the run: the run id (a fork's
+# replay is numbered as the fork), and the supply and gear verdicts (live; what they decided is the stored hoard list).
+# Every other field is compared, new ones included.
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "run", "supply_verdicts", "gear_verdicts"}
 
 
 def described(archive):
@@ -101,8 +100,6 @@ def assert_kept_equals_scanned(archive):
     assert {place: at for place, at in archive.index.items() if at} == {place: [i for i in live if archive.places[i] == place] for place in archive.places.at(live)}
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
     live = np.flatnonzero(archive.active.view())
-    read_from_places = np.array([spot(archive.places[i]) for i in live], np.float32).reshape(len(live), 4)
-    assert np.array_equal(place_numbers(archive, live), read_from_places, equal_nan=True)
     rooms = crowds.room_of_group
     assert crowds.least_pair_tries(live).tolist() == [
         min(crowds.pair_tries[crowds.stood[entry][rooms[group]]] for entry in crowds.entries_of_group[group])
@@ -110,7 +107,7 @@ def assert_kept_equals_scanned(archive):
 
 
 ALL_SAVES = ("active", "alive")  # whether each save made is live: kept for all of them
-PER_GROUP = ("tried_at", "found_at", "saves_at", "spot_at", "room_of_group", "pair_tries", "counts")
+PER_GROUP = ("tried_at", "saves_at", "room_of_group", "pair_tries", "counts")
 
 
 def assert_holds_live_saves_only(archive):
@@ -301,7 +298,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + BARE_WARD[script.seed % len(BARE_WARD)] + FIGHT_PROGRESS[script.seed // 3 % len(FIGHT_PROGRESS)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + FIGHT_PROGRESS[script.seed // 3 % len(FIGHT_PROGRESS)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)

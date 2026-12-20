@@ -5,7 +5,6 @@ import numpy as np
 
 import hoard
 from choice import Attention, Crowds, Looks
-from finds import FindRates
 from supplies import Verdicts
 from column import Column
 from explorers import anchored
@@ -17,7 +16,6 @@ from nes import scroll_neighbours
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
-from value import Value
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
 
@@ -40,8 +38,6 @@ class Archive:
     holdings: Column = field(default_factory=lambda: Column(object))  # see GAME.holdings
     copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
-    acquires: Column = field(default_factory=lambda: Column(bool))  # whether each save was the run's first to hold what it does of an item entry (History.holds_most)
-    find_rates: FindRates = field(default_factory=FindRates)  # a live statistic (--find-weights), not a fact
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     gear_verdicts: Verdicts = field(default_factory=Verdicts)  # likewise (--gear-items: its NOT_GEAR marks)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
@@ -56,8 +52,6 @@ class Archive:
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    learned_value: Value = None  # carried across chunks; written with the facts, which a resume loads it from
-    value_not_loaded: str = None  # why the facts' saved value model is not the one in use (replay.prior, go_explore.learned_value_of)
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
     in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
@@ -108,16 +102,15 @@ class Archive:
             beaten = [here[k] for k in retired]
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
-        acquires = self.history.holds_most(items)
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -138,7 +131,6 @@ class Archive:
         self.holdings.append(visit.holdings)
         self.copy_kinds.append(visit.copy_kind)
         self.active.append(True)
-        self.acquires.append(acquires)
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
@@ -150,11 +142,10 @@ class Archive:
         self.crowds.tried(i, times)
 
     def credit(self, start, found):
-        """A try from save start found something (or not): credited to the save holding start's tries and its group.
+        """A try from save start found something (or not): credited to the save holding start's tries.
         Live, after finds.credited decides; in a replay, as the facts say it was decided."""
         heir = self.attention.heir(start)
         self.attention.found[heir] += found
-        self.crowds.found(heir, found)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -202,7 +193,7 @@ class Archive:
         live = np.flatnonzero(self.active.view())
         paths = self.paths.at(live).tolist()
         self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
-        for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits, self.acquires,
+        for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits,
                        self.positions, self.respawned, self.styles, self.rows, self.replaces):
             column.keep_only(live)
         for i, path in zip(live.tolist(), paths):
@@ -237,7 +228,6 @@ class Archive:
             self.crowds.relisted(set(hoard.gear_entries_listed(hoard_list)))
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
-                self.history.holds_most(items)  # an entry that joins the list is no acquisition: saves held it already
                 self.crowds.holds(i, self.places[i], items)
         self.restart_worker_log(live)
 

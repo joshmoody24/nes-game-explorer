@@ -39,7 +39,6 @@ chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
-value_models  the run's latest learned value model (value.py), replaced at each write: what a restart or fork goes on from.
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
 nothing behind, then folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file); run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
@@ -80,7 +79,6 @@ TABLES = {
     "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT", "chunk": "INTEGER", "added": "BLOB"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
-    "value_models": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "model": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
@@ -173,8 +171,6 @@ def new_arm(connection, purpose, name, parent_run, flags, **fields):
     return new_run(connection, purpose, name=name, parent_run=parent_run, settings={"flags": list(flags)}, **{"start_kind": "run", **fields})
 
 
-VALUE_NOT_LOADED = "saved value model not loaded"  # a chunk's metrics and outcome key: why (replay.prior), None if it was
-
 SNAPSHOT = "bench/"  # a fork-bench snapshot's name starts with this (forkbench.snapshot)
 
 
@@ -246,12 +242,6 @@ def tally(connection, run):
     import zlib
     found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
     return found and pickle.loads(zlib.decompress(found[0]))
-
-
-def value_model(connection, run):
-    """The run's latest learned value model (value.Value.to_bytes), or None."""
-    found = connection.execute("SELECT model FROM value_models WHERE run = ?", (run,)).fetchone()
-    return found and found[0]
 
 
 def outside_pickups(connection, run):

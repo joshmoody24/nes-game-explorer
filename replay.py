@@ -2,7 +2,7 @@
 A run's archive from its facts (facts.py): the run's events replayed in the order they happened through the same
 Archive the run kept its saves with (Josh, Dec 14: "Replay facts, same code"), so a resumed run goes on as if it had
 never stopped. Each saves row is offered again as it was kept, and the keep rule retires again what it retired then. A
-retirement the replay didn't do itself was a pruning (go_explore.Cap, value_trim, log_thin), done again. A relearned hoard
+retirement the replay didn't do itself was a pruning (go_explore.Cap, log_thin), done again. A relearned hoard
 list is adopted with the values its live saves held then (hoardings.added). A try counts when it was chosen, and is
 credited with what the run decided it found (tries.found) once its saves are in. Every decision a replay needs is a fact (Josh, Dec 15): it never decides again.
 States stay in the facts, read when explored from.
@@ -26,7 +26,6 @@ from places import read
 from routes import ROOT
 from states import Store
 from supplies import Verdicts
-from value import Value
 
 SAVE, RETIREMENT, TRY, RELEARN = range(4)  # the order of what happened at one frame count of one chunk
 # Each event's table and its frames and tiebreak columns: a row's place in the order is (frames, chunk, event, tiebreak).
@@ -106,8 +105,7 @@ def checkpoint(connection, run, archive):
 
 # What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and live statistics a
 # resume starts afresh (tests/test_replayed_equals_live.py's SHOWN_OTHERWISE).
-NOT_FOLDED = ("tally", "learned_value", "value_not_loaded", "in_play", "anchors", "anchor_log", "find_rates",
-              "supply_verdicts", "gear_verdicts", "retired_rows")
+NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "supply_verdicts", "gear_verdicts", "retired_rows")
 
 
 def _live_fold(connection, run, archive):
@@ -206,7 +204,7 @@ class Fold:
                 if archive.active[key]:
                     thinned = archive.thin_grain is not None and archive.interior(key, archive.thin_grain)
                     # Once a chunk's tries begin, only the cap prunes, and --thin-interior (go_explore.thin_interior).
-                    # Before them (value_trim, log_thin), at the chunk's first frame, saves imported then (--start-saves) may go.
+                    # Before them (log_thin), at the chunk's first frame, saves imported then (--start-saves) may go.
                     if order[0] > self.chunk_began and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
                         raise Diverged(f"row {key} was retired in chunk {chunk} after its tries began, but the replay keeps it "
                                        f"(the cap of {trim.cap} doesn't prune it)")
@@ -294,21 +292,9 @@ def _offered(archive, fact, place, listed, run):
     return outcome
 
 
-def prior(model):
-    """(the run's saved value model as a prior, None), or (None, why not) when this code reads other inputs than it
-    was fit on (a fork on newer code): a loaded model is only a prior (Josh, Dec 15), and the next fit starts afresh."""
-    try:
-        return Value.from_bytes(model), None
-    except SystemExit as reason:
-        print(f"{facts.VALUE_NOT_LOADED}: {reason}; the value starts afresh", flush=True)
-        return None, str(reason)
-
-
 def load_the_rest(connection, run, archive):
     """What the archive carries besides its saves, as run's facts hold it last (a run importing run's saves takes it too: go_explore.imported)."""
     archive.tally = facts.tally(connection, run)
-    model = facts.value_model(connection, run)
-    archive.learned_value, archive.value_not_loaded = prior(model) if model else (None, None)
     archive.in_play = facts.outside_pickups(connection, run)
     # Only the not-gear verdicts are in the facts (the list's marks), not when they were judged: judged again once the
     # saves made double from here, never sooner than the run would have.

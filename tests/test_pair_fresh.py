@@ -5,9 +5,8 @@ import pytest
 
 import go_explore
 from archive import Archive
-from choice import Choice, tries_penalty
+from choice import Choice, place_age, tries_penalty, youngness
 from states import Store
-from value import Value
 
 LIST = "4216&1,4216&2,4217"
 MANY = 10_000
@@ -34,7 +33,9 @@ def least(a):
 
 
 def weights(a, **options):
-    return Choice(a, **options).weights(np.arange(len(a.places)))
+    """Choice's weights without its young-places rank, which these saves' ages would mix in."""
+    rows = np.arange(len(a.places))
+    return Choice(a, **options).weights(rows) / youngness(place_age(a, rows))
 
 
 def test_a_holder_of_an_untried_pair_outweighs_one_of_a_tried_pair_as_an_untried_save_does_a_tried_one_and_not_without_the_flag():
@@ -82,11 +83,10 @@ def test_a_new_item_entry_makes_every_room_fresh_for_its_holders():
 
 def test_it_goes_with_the_other_options():
     a = world()
-    for options in ({}, {"value": Value(off=True)}):
-        assert (weights(a, pair_fresh=True, **options) / weights(a, **options)).tolist() == pytest.approx(tries_penalty(np.array(least(a))).tolist())
+    assert (weights(a, pair_fresh=True) / weights(a)).tolist() == pytest.approx(tries_penalty(np.array(least(a))).tolist())
     policy = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not policy().pair_fresh
-    assert policy("--pair-fresh", "--value-off").pair_fresh
+    assert policy("--pair-fresh").pair_fresh
 
 
 def test_pair_power_sets_how_fast_a_tried_pair_fades():

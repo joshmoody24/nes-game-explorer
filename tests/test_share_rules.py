@@ -9,7 +9,6 @@ import pytest
 from archive import Archive
 from choice import Choice
 from states import Store
-from value import Value
 
 LIST = "4216&1,4216&2"
 HOLDS_A, HOLDS_B, HOLDS_NONE = (1, 0), (0, 1), (0, 0)
@@ -22,10 +21,8 @@ class Rule(NamedTuple):
 
 # Every Choice option must have a rule here (test_every_choice_option_has_a_rule).
 RULES = {
-    "value off": Rule({"value": Value(off=True)}, moves_between_groups=False),
     "pair fresh": Rule({"pair_fresh": True}, moves_between_groups=True),
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
-    "prefer young": Rule({"prefer_young": True}, moves_between_groups=True),  # test_prefer_young
     "place tries": Rule({"place_tries": True}, moves_between_groups=True),  # test_bare_ward
 }
 

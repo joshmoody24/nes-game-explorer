@@ -33,7 +33,9 @@ import states
 # 2026-12-17, --quiet-records built in: -> 720 1ae2d9b7e91e2c30, the same as the code before with --quiet-records on.
 # 2026-12-19, one save per line of item sets at a place (keep.NESTED_ITEMS) and no record saves built in (Josh: OR3 killed
 # Ridley ~4x faster with --one-per-place --no-records): -> 652 171e2dd6c47a11bf.
-REFERENCE = "652 saves 171e2dd6c47a11bf"
+# 2026-12-20, the learned value retired for the young-places rank built into choice (Josh): -> 818 b089bcf7407fd5c1, the
+# same as the code before with --prefer-young (with or without --value-off: refA's 300 tries end before the value's first fit).
+REFERENCE = "818 saves b089bcf7407fd5c1"
 REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
 
 

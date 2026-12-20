@@ -1,7 +1,7 @@
 """The forgetting rules: which live saves a budget keeps."""
 import keep
 from keep import Visit
-from go_explore import healthiest, kept_within, productive, valued
+from go_explore import healthiest, kept_within, productive
 
 
 def test_pruning_keeps_everything_within_budget():
@@ -21,14 +21,6 @@ def test_pruning_past_the_budget_drops_the_saves_tried_most_for_the_fewest_finds
 def test_pruning_drops_the_oldest_of_equally_productive_saves():
     spots = [("scroll", 0, 0, x, 2) for x in range(10)]  # oldest first, none tried: a run's fresh saves
     assert kept_within(spots, 4, productive([0] * 10, [0] * 10)) == {6, 7, 8, 9}
-
-
-def test_pruning_by_worth_drops_the_lowest_valued_and_keeps_the_unscored():
-    spots = [("scroll", 0, 0, x, 2) for x in range(10)]
-    worth = [float("nan"), float("nan")] + [float(k) for k in range(8)]
-    kept = kept_within(spots, 6, valued(worth))
-    assert {0, 1} <= kept  # unscored
-    assert [i in kept for i in range(2, 10)] == sorted(i in kept for i in range(2, 10))  # the lowest valued went first
 
 
 ITEMS = "263,4216&1,4216&32"  # energy, Ice Beam, High Jump

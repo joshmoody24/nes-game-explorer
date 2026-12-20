@@ -1,4 +1,4 @@
-"""Choice (choice.py): which save each worker tries next; and what the learned value counts as a find."""
+"""Choice (choice.py): which save each worker tries next; and what counts as a try finding something."""
 import numpy as np
 
 from archive import Archive
@@ -67,26 +67,6 @@ def test_a_find_from_a_save_beaten_while_its_try_ran_is_credited_to_the_save_tha
     memory[4217] = 5
     archive.offer(A, b"state", holdings(memory, settings), path=shorter)  # beaten again: the tries pass on again
     assert archive.attention.heir(0) == 2 and archive.attention.times_chosen[2] == 3
-
-
-def test_a_pick_makes_its_whole_groups_values_stale():
-    class Recorder:
-        model = None
-        def __init__(self):
-            self.stale_rows = None
-        def stale(self, rows):
-            self.stale_rows = sorted(int(r) for r in rows)
-        def scale(self, rows, context=None):
-            return np.ones(len(rows))
-        def predicted(self, rows, context=None):
-            return np.full(len(rows), np.nan)
-    archive = archive_of([A, A, B])
-    recorder = Recorder()
-    choice = Choice(archive, recorder)
-    groups = archive.crowds.group_of.view()
-    index = choice.pick(np.random.default_rng(0))
-    same = sorted(int(archive.rows[i]) for i in np.flatnonzero(groups == groups[index]))
-    assert recorder.stale_rows == same
 
 
 def test_log_thin_keeps_one_save_per_doubling_age_band_and_a_second_pass_keeps_them():

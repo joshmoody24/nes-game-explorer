@@ -393,6 +393,25 @@ def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_
     go_explore.pin_policy(connection, run, policy)
 
 
+# What a policy pinned before Dec 20 named of the learned value, all off.
+VALUE_ERA = {"value_shuffled": False, "value_few": 0, "monotone_prior": False, "find_weights": False, "value_narrow": False,
+             "value_full": False, "value_slim": False, "acquisition_finds": False}
+
+
+@pytest.mark.parametrize("value_off, prefer_young, refused", [(False, False, "learned value"), (False, True, "learned value"),
+                                                              (True, False, "--prefer-young off"), (True, True, None)])
+def test_a_run_that_chose_by_the_learned_value_is_refused(tmp_path, value_off, prefer_young, refused):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = all_off()
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | VALUE_ERA | {"value_off": value_off, "prefer_young": prefer_young}))
+    if refused is None:
+        go_explore.pin_policy(connection, run, policy)
+        return
+    with pytest.raises(SystemExit, match=refused):
+        go_explore.pin_policy(connection, run, policy)
+
+
 def test_a_run_refuses_a_changed_option(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")

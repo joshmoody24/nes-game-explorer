@@ -1,11 +1,7 @@
-"""--refill-prior and --value-few (FINDINGS Dec 15): junk on the hoard list mustn't keep worse saves alive."""
+"""--refill-prior (FINDINGS Dec 15): junk on the hoard list mustn't keep worse saves alive."""
 import numpy as np
 
 import hoard
-import keep
-from archive import Archive
-from go_explore import value_trim
-from states import Store
 
 
 def test_the_refill_prior_keeps_a_spendable_topped_up_where_held_and_drops_one_that_never_is():
@@ -42,41 +38,6 @@ def test_with_the_refill_prior_a_byte_that_goes_up_and_stays_counts_only_if_a_pi
         hoard.count(tally, plain, flag, ("room", room, 0))
     assert hoard.learn(tally, {1}, False) == ("1", "2")
     assert hoard.learn(tally, {1}, True) == ("1",)
-
-
-class Worth:
-    """A stand-in value: each facts row's worth."""
-
-    def __init__(self, worth):
-        self.worth = worth
-
-    def predicted(self, rows, context=None):
-        return np.array([self.worth.get(int(r), np.nan) for r in rows])
-
-
-def test_value_trim_keeps_the_few_most_valued_of_each_holdings_group_at_a_place():
-    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept
-    archive.hoard_list = "263,4217"
-    spot, elsewhere = ("scroll", 1, 1, 10, 10), ("scroll", 2, 2, 20, 20)
-    # Armed saves (4217 > 0) at spot hold different energy and junk-free supplies that none beats outright: kept by
-    # beats, trimmed by worth. The unarmed one is in another group and the save elsewhere is alone: both stay.
-    saved = [archive.offer(spot, b"", held) for held in ((10, 6), (20, 5), (30, 4), (40, 3))]
-    archive.offer(spot, b"", (99, 0))
-    archive.offer(elsewhere, b"", (5, 5))
-    assert all(saved)
-    pruned = value_trim(archive, Worth({0: 0.1, 1: 0.9, 2: 0.5, 3: 0.2, 4: 0.0, 5: 0.0}), 2)
-    assert pruned == 2
-    assert [bool(a) for a in archive.active.view()] == [False, True, True, False, True, True]
-
-
-def test_value_trim_leaves_saves_the_value_has_not_scored():
-    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)  # several saves at one place none beats, as runs before Dec 19 kept
-    archive.hoard_list = "263,4217"
-    spot = ("scroll", 1, 1, 10, 10)
-    for held in ((10, 5), (40, 3), (30, 4)):
-        archive.offer(spot, b"", held)
-    assert value_trim(archive, Worth({0: 0.9, 2: 0.1}), 1) == 1
-    assert [bool(a) for a in archive.active.view()] == [True, True, False]  # the unscored save takes no place of the few
 
 
 def test_top_ups_count_only_in_rooms_where_the_byte_is_held():

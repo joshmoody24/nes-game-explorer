@@ -2,7 +2,6 @@
 import math
 
 import hoard
-from groups import room_group
 from keep import Watcher, beats, kept
 
 
@@ -11,8 +10,6 @@ class History(Watcher):
         self.known = {}  # place -> the unbeaten Visits of pruned history: see remember
         self.seen = set()  # (place, item set) of every new save (see first_sighting)
         self.item_sets = set()  # the item sets in seen (the metrics line counts them; seen holds millions)
-        self.room_first = {}  # (room, item set) -> the map place that first reached it (a new room: finds.new_rooms)
-        self.most = {}  # item entry -> the most any save has held of it (see holds_most)
 
     def beats(self, place, visit):
         """Whether pruned history at place beats visit: the archive turns it away."""
@@ -26,15 +23,7 @@ class History(Watcher):
             return False
         self.seen.add((place, items))
         self.item_sets.add(items)
-        self.room_first.setdefault(room_group(place, items), place)
         return True
-
-    def holds_most(self, items):
-        """Whether items (hoard.items_held) hold more of some item entry than any save has before (an item, a tank: an
-        acquisition); from now on one has."""
-        more = [(entry, held) for entry, held in items if held > self.most.get(entry, 0)]
-        self.most.update(more)
-        return bool(more)
 
     def kept(self, save):
         unbeaten = [old for old in self.known.get(save.place, ()) if not beats(save.visit, old)]
