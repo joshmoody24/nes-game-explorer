@@ -151,8 +151,10 @@ def count(tally, parent, child, room):
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-# A progress entry ("byte@<room" or "byte@>room", --fight-progress) reads its byte only in its room, as how far it
-# went there: down (<) or up (>). Saves elsewhere hold 0 of it (placed).
+# The progress entry (--fight-progress) is one entry for every room: "@" then "byte<room" or "byte>room" per room with a
+# leader, joined by ";". A save reads its own room's byte, as how far it went there: down (<) or up (>); a save in a
+# room without one holds 0 (placed). Saves only compete within a place, so one entry is enough: an entry per room made
+# F2's supplies 528 wide (FINDINGS Dec 20, F2 slowdown).
 PROGRESS = "@"
 
 
@@ -194,24 +196,42 @@ def judged_leader(tally, room, excluded):
     return room_leader(tally["runs"][room], set(excluded) | idle)
 
 
-def progress_entry(tally, room, excluded):
-    """room's progress entry: its judged_leader once seen still while nobody plays (tally["still"], judge_still); or None."""
+def room_progress(tally, room, excluded):
+    """(byte, whether down is further) of room's judged_leader once seen still while nobody plays (tally["still"],
+    judge_still); or None."""
     leader = judged_leader(tally, room, excluded)
-    if leader is None or (room, leader[0]) not in tally.get("still", ()):
-        return None
-    return f"{leader[0]}{PROGRESS}{'<' if leader[1] else '>'}{room_key(room)}"
+    return None if leader is None or (room, leader[0]) not in tally.get("still", ()) else leader
 
 
 def progress_entries(tally, excluded):
-    """Each room's progress entry (progress_entry), sorted."""
-    return sorted(e for e in (progress_entry(tally, room, excluded) for room in (tally or {}).get("runs", {})) if e is not None)
+    """The progress entry the rooms' leaders give (room_progress), alone in a list; [] when no room has one."""
+    leaders = {room_key(room): leader for room in (tally or {}).get("runs", {})
+               if (leader := room_progress(tally, room, excluded)) is not None}
+    if not leaders:
+        return []
+    return [PROGRESS + ";".join(f"{b}{'<' if down else '>'}{key}" for key, (b, down) in sorted(leaders.items()))]
 
 
 def with_progress(hoard_list, tally, clocks):
-    """hoard_list with the progress entries the tally gives now (progress_entries) in place of its own, last, where
-    hoard_list (the function) puts them."""
-    kept = [e for e in entries(hoard_list) if PROGRESS not in e]
+    """hoard_list with the progress entry the tally gives now (progress_entries) in place of its own, last, where
+    hoard_list (the function) puts it."""
+    kept = supply_entries(hoard_list)
     return ",".join(kept + progress_entries(tally, {byte(e) for e in kept} | set(clocks)))
+
+
+def folded(hoard_list):
+    """hoard_list with a progress entry per room ("byte@<room", runs before Dec 20 ~13:00) as the one progress entry, for
+    a run importing such a run's saves (go_explore.imported)."""
+    per_room = [e for e in hoard_list.split(",") if PROGRESS in e and not e.startswith(PROGRESS)]
+    if not per_room:
+        return hoard_list
+    specs = sorted((way_room[1:], f"{b}{way_room[0]}{way_room[1:]}") for b, _, way_room in (e.partition(PROGRESS) for e in per_room))
+    return ",".join([e for e in hoard_list.split(",") if PROGRESS not in e] + [PROGRESS + ";".join(spec for _, spec in specs)])
+
+
+def supply_entries(hoard_list):
+    """A hoard list's entries but its progress entry: each reads one byte."""
+    return [e for e in entries(hoard_list) if PROGRESS not in e]
 
 
 def unjudged(tally, excluded):
@@ -227,44 +247,56 @@ def judge_still(tally, room, b, moves_by_itself):
 
 
 def progress_moved(tally, hoard_list, room, clocks):
-    """Whether room's progress entry (progress_entry), or its leader still to be judged (unjudged), isn't what hoard_list
+    """Whether room's progress (room_progress), or its leader still to be judged (unjudged), isn't what hoard_list
     lists for it: worth relearning at once."""
     if room not in tally.get("runs", {}):
         return False
-    excluded = {byte(e) for e in entries(hoard_list) if PROGRESS not in e} | set(clocks)
-    listed = [entries(hoard_list)[k] for k, r, _ in _progress_entries(hoard_list) if r == room_key(room)]
+    excluded = {byte(e) for e in supply_entries(hoard_list)} | set(clocks)
     leader = judged_leader(tally, room, excluded)
-    return listed != [e for e in [progress_entry(tally, room, excluded)] if e] or (
+    return progress_map(hoard_list).get(room_key(room)) != room_progress(tally, room, excluded) or (
         leader is not None and (room, leader[0]) not in tally.get("still", ()))
 
 
 @functools.lru_cache(maxsize=8)
-def _progress_entries(hoard_list):
-    """(position, room key, whether down is further) of a hoard list's progress entries."""
-    return tuple((k, e.partition(PROGRESS)[2][1:], e.partition(PROGRESS)[2][0] == "<")
-                 for k, e in enumerate(entries(hoard_list)) if PROGRESS in e)
+def _progress(hoard_list):
+    """(position, {room key: (byte, whether down is further)}) of a hoard list's progress entry; None: it has none."""
+    found = [(k, e) for k, e in enumerate(entries(hoard_list)) if PROGRESS in e]
+    if not found:
+        return None
+    if len(found) > 1 or not found[0][1].startswith(PROGRESS):
+        raise SystemExit(f"hoard list with a progress entry per room (code before Dec 20 ~13:00): {found[:2]}...; resume or "
+                         f"fork its run with its pinned commit")
+    (k, entry), = found
+    leaders = {}
+    for spec in entry.removeprefix(PROGRESS).split(";"):
+        at = min(spec.index(c) for c in "<>" if c in spec)
+        leaders[spec[at + 1:]] = (int(spec[:at]), spec[at] == "<")
+    return k, leaders
 
 
 def progress_listed(hoard_list):
-    """The positions of a hoard list's progress entries."""
-    return tuple(k for k, _, _ in _progress_entries(hoard_list))
+    """The position of a hoard list's progress entry, alone in a tuple; () when it has none."""
+    progress = _progress(hoard_list)
+    return () if progress is None else (progress[0],)
 
 
-def progress_rooms(hoard_list):
-    """{position: room key} of a hoard list's progress entries."""
-    return {k: room for k, room, _ in _progress_entries(hoard_list)}
+def progress_map(hoard_list):
+    """{room key: (byte, whether down is further)} of a hoard list's progress entry."""
+    progress = _progress(hoard_list)
+    return {} if progress is None else progress[1]
 
 
-def placed(held, room, hoard_list):
-    """A save's supplies as read from memory (GAME.holdings) at a place in room (places.room_of; None: no room), each
-    progress entry made how far its byte went (more is further) if room is its room, else 0."""
-    progress = _progress_entries(hoard_list)
-    if not progress:
+def placed(held, memory, room, hoard_list):
+    """A save's supplies as read from memory (GAME.holdings, which reads 0 for the progress entry) at a place in room
+    (places.room_of; None: no room), its progress entry made how far its room's byte went (more is further), or 0 in a
+    room without one."""
+    progress = _progress(hoard_list)
+    if progress is None:
         return held
-    key = None if room is None else room_key(room)
+    k, leaders = progress
+    leader = None if room is None else leaders.get(room_key(room))
     held = list(held)
-    for k, entry_room, down in progress:
-        held[k] = (255 - held[k] if down else held[k]) if entry_room == key else 0
+    held[k] = 0 if leader is None else float(255 - memory[leader[0]] if leader[1] else memory[leader[0]])
     return tuple(held)
 
 

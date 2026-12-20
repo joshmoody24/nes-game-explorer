@@ -384,12 +384,14 @@ def adopt_hoarded(archive, hoard_list, settings, emulator):
     old = set(hoard.entries(archive.hoard_list))
     added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
     live = np.flatnonzero(archive.active.view()).tolist()
-    progress = hoard.progress_rooms(hoard_list)
-    # A save holds 0 of a progress entry outside its room (hoard.placed): a list adding only those reads only their rooms' saves.
-    rooms = {progress[k] for k in added} if all(k in progress for k in added) else None
+    # A save reads the progress entry by its own room's byte (hoard.placed): a list changing only that entry reads only
+    # the saves in rooms whose byte changed; the others keep what they held of it (0 if the old list had none).
+    was, now = hoard.progress_map(archive.hoard_list), hoard.progress_map(hoard_list)
+    rooms = {r for r in was.keys() | now.keys() if was.get(r) != now.get(r)} if added == list(hoard.progress_listed(hoard_list)) else None
+    old_progress = hoard.progress_listed(archive.hoard_list)
     def values_of(i):
         if rooms is not None and hoard.room_key(room_of(archive.places[i])) not in rooms:
-            return [0] * len(added)
+            return [archive.holdings[i][old_progress[0]] if old_progress else 0] * len(added)
         held = holdings_at(emulator.memory(archive.state(i)), archive.places[i], settings)
         return [held[k] for k in added]
     values = [values_of(i) for i in live]
@@ -400,7 +402,7 @@ def adopt_hoarded(archive, hoard_list, settings, emulator):
 def leaving(old, new, tally, acquired=()):
     """A line naming the bytes that leave the hoard list (old -> new), loud when one is a byte the run acquired or a
     spendable (a spendable leaving is rare: gen13's missiles left through a bad tally merge and nobody saw); or None."""
-    left = sorted({hoard.byte(e) for e in hoard.entries(old)} - {hoard.byte(e) for e in hoard.entries(new)})
+    left = sorted({hoard.byte(e) for e in hoard.supply_entries(old)} - {hoard.byte(e) for e in hoard.supply_entries(new)})
     if not left:
         return None
     alarming = [b for b in left if b in acquired]
@@ -474,10 +476,10 @@ def one_per_value(emulator, states, b):
 
 def relist_progress(archive, settings, explorers, emulator, due, judging_seconds):
     """--fight-progress between relearns (relearn_keep): judges the rooms in due for about judging_seconds
-    (judge_progress) and lists the progress entries that gives, the rest of the hoard list as it is (supply rules cost
+    (judge_progress) and lists the progress entry that gives, the rest of the hoard list as it is (supply rules cost
     a process pool's start each time). Returns what relearn_keep returns."""
     started = time.perf_counter()
-    listed = {hoard.byte(e) for e in hoard.entries(archive.hoard_list) if hoard.PROGRESS not in e}
+    listed = {hoard.byte(e) for e in hoard.supply_entries(archive.hoard_list)}
     judge_progress(archive, settings, emulator, listed | archive.in_play, due, judging_seconds)
     hoard_list = hoard.with_progress(archive.hoard_list, archive.tally, archive.in_play)
     changed = hoard_list != archive.hoard_list
@@ -534,7 +536,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
-    if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
+    if rescued := {hoard.byte(e) for e in hoard.supply_entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = hoard_list != archive.hoard_list
@@ -680,7 +682,7 @@ def imported(connection, emulator, settings, run, source, rows=None):
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
     tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
     archive = Archive(states=Store(connection), run=run)
-    archive.hoard_list = facts.latest_hoarding(connection, source)[1]
+    archive.hoard_list = hoard.folded(facts.latest_hoarding(connection, source)[1])
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
     query = "SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"

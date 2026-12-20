@@ -1,11 +1,13 @@
 """--fight-progress: a room's one-way byte counts in the keep order (FINDINGS Dec 20: OR3's keep rule erased Kraid's fight)."""
+import pytest
+
 import hoard
 import keep
 from keep import Visit
 
 ROOM, OTHER = ("room", 3, -1), ("room", 4, -1)
-ENERGY, BOSS = 10, 20
-LISTED = f"{ENERGY},{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"
+ENERGY, BOSS, OTHER_BOSS = 10, 20, 30
+LISTED = f"{ENERGY},{hoard.PROGRESS}{BOSS}<{hoard.room_key(ROOM)}"
 
 
 def tally_of(runs):
@@ -24,20 +26,37 @@ def test_a_byte_going_one_way_in_tries_in_its_room_is_its_rooms_progress_once_se
     assert hoard.unjudged(tally, set()) == [(ROOM, BOSS), (OTHER, BOSS)]
     hoard.judge_still(tally, ROOM, BOSS, moves_by_itself=False)
     hoard.judge_still(tally, OTHER, BOSS, moves_by_itself=True)  # a timer there: the next leader, none
-    assert hoard.progress_entries(tally, set()) == [f"{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"]
+    assert hoard.progress_entries(tally, set()) == [f"{hoard.PROGRESS}{BOSS}<{hoard.room_key(ROOM)}"]
     assert hoard.unjudged(tally, set()) == []
     assert not hoard.progress_moved(tally, LISTED, ROOM, ())
     assert hoard.progress_moved(tally, str(ENERGY), ROOM, ())
 
 
-def test_progress_reads_how_far_its_byte_went_in_its_room_only():
-    assert hoard.placed((50.0, 80.0), ROOM, LISTED) == (50.0, 175.0)
-    assert hoard.placed((50.0, 80.0), OTHER, LISTED) == (50.0, 0)
+def memory(boss_hp, other_hp=0):
+    found = [0] * 40
+    found[BOSS], found[OTHER_BOSS] = boss_hp, other_hp
+    return found
+
+
+def test_progress_reads_how_far_its_rooms_byte_went_in_one_entry():
+    both = f"{ENERGY},{hoard.PROGRESS}{BOSS}<{hoard.room_key(ROOM)};{OTHER_BOSS}>{hoard.room_key(OTHER)}"
+    assert hoard.placed((50.0, 0.0), memory(80, 7), ROOM, both) == (50.0, 175.0)
+    assert hoard.placed((50.0, 0.0), memory(80, 7), OTHER, both) == (50.0, 7.0)
+    assert hoard.placed((50.0, 0.0), memory(80, 7), ("room", 9, 9), both) == (50.0, 0)
+    assert hoard.progress_map(both) == {hoard.room_key(ROOM): (BOSS, True), hoard.room_key(OTHER): (OTHER_BOSS, False)}
     assert keep.health(Visit((50.0, 175.0), 1, 0), LISTED) == (0, 50.0)  # not a supply
 
 
+def test_a_list_with_an_entry_per_room_is_refused_but_folds_on_import():
+    per_room = f"{ENERGY},{OTHER_BOSS}{hoard.PROGRESS}>{hoard.room_key(OTHER)},{BOSS}{hoard.PROGRESS}<{hoard.room_key(ROOM)}"
+    with pytest.raises(SystemExit):
+        hoard.progress_map(per_room)
+    assert hoard.folded(per_room) == f"{ENERGY},{hoard.PROGRESS}{BOSS}<{hoard.room_key(ROOM)};{OTHER_BOSS}>{hoard.room_key(OTHER)}"
+    assert hoard.folded(LISTED) == LISTED
+
+
 def visit(energy, boss_hp):
-    return Visit(hoard.placed((float(energy), float(boss_hp)), ROOM, LISTED), 10, 0)
+    return Visit(hoard.placed((float(energy), 0.0), memory(boss_hp), ROOM, LISTED), 10, 0)
 
 
 def test_line_keeps_a_save_further_in_the_fight_beside_a_healthier_one():
