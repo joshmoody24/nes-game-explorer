@@ -10,7 +10,6 @@ import os
 from controls import FRAMES_PER_STEP, actions
 from emulator import TURBO, TURBO_BUTTONS, Emulator
 from explorers import ROM
-import game
 
 SCALE = 3
 
@@ -54,11 +53,11 @@ if __name__ == "__main__":
     parser.add_argument("--steps", required=True, help="a file of action indices from the start state (a run's furthest.steps); "
                                                        "the .state file beside it is what the replay must end at")
     parser.add_argument("--speed", type=int, default=1, help="timelapse: picture every N-th frame (all are still played)")
-    parser.add_argument("--start-state", help="default: the game's own start (GameProfile.start_game)")
+    parser.add_argument("--start-state", help="default: power-on, where runs start")
     args = parser.parse_args()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     buttons_of = actions(True)
-    first_start = Path(args.start_state).read_bytes() if args.start_state else game.current().start_game(emulator)
+    first_start = Path(args.start_state).read_bytes() if args.start_state else emulator.save()
     steps, end = Path(args.steps).read_bytes(), Path(args.steps).with_suffix(".state").read_bytes()
     buttons = [buttons_of[s] for s in steps]
     emulator.load(first_start)

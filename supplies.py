@@ -17,7 +17,7 @@ import numpy as np
 from scipy.stats import binomtest, fisher_exact
 
 import hoard
-from controls import ACTIONS, FRAMES_PER_STEP, pickable
+from controls import ACTIONS, FRAMES_PER_STEP
 
 SITES = 30  # saves just before the byte fell, per test
 EXAMINED = 4000  # saves looked at to find them
@@ -53,7 +53,7 @@ def spent_by_a_button(sites, byte, map_):
     runs the presses, as in paired_reaches."""
     if len(sites) < MIN_SITES:
         return None
-    actions = ACTIONS[:pickable(ACTIONS)]
+    actions = ACTIONS
     bits = sorted({bit for action in actions for bit in range(16) if action >> bit & 1})
     pressed, unpressed = np.zeros((16, 2)), np.zeros((16, 2))  # [spends, presses]
     reacting = 0
@@ -73,11 +73,11 @@ def spent_by_a_button(sites, byte, map_):
 
 
 def spent_by_each_action(byte, state):
-    """Per pickable action, whether pressing it from state spends byte, on this process's emulator (workers.emulator)."""
+    """Per action, whether pressing it from state spends byte, on this process's emulator (workers.emulator)."""
     import workers
     emulator = workers.emulator()
     spends = []
-    for action in ACTIONS[:pickable(ACTIONS)]:
+    for action in ACTIONS:
         emulator.load(state)
         before = int(emulator.memory()[byte])
         emulator.run(action, FRAMES_PER_STEP * PRESS_STEPS)

@@ -19,6 +19,42 @@ def _after(emulator, state, buttons, steps):
     return emulator.memory().astype(np.int16)
 
 
+SCREEN_STEPS = 256 // FRAMES_PER_STEP  # a player moving at least 1 px a frame crosses a screen in this many steps
+
+
+def steering(emulator, state):
+    """Where holding one way along an axis leaves the game from state, when that scrolls the screen differently than
+    holding the other way (the player steers the camera); None if no axis does. Title screens and menus never scroll by
+    the directions (a title that scrolls by itself scrolls the same either way), so this is the first sign of play."""
+    def held(buttons):
+        emulator.load(state)
+        seen = []
+        for _ in range(SCREEN_STEPS):
+            emulator.run(buttons, FRAMES_PER_STEP)
+            seen.append(emulator.scroll(emulator.save()))
+        return seen, emulator.save()
+    for press, opposite in GAME.player_axes.values():
+        (one_way, end), (other_way, _) = held(press), held(opposite)
+        if one_way != other_way:
+            return end
+    return None
+
+
+def in_play(emulator, start_state, rng):
+    """A state in play, reached from start_state (power-on) by pressing random buttons, START among them, each for a
+    step, until the player steers the camera: the contingency tests need the player on screen, not a menu's cursor."""
+    buttons = actions(True)
+    emulator.load(start_state)
+    while True:
+        for _ in range(SCREEN_STEPS):
+            emulator.run(buttons[rng.integers(len(buttons))], FRAMES_PER_STEP)
+        state = emulator.save()
+        steered = steering(emulator, state)
+        if steered is not None:
+            return steered
+        emulator.load(state)
+
+
 def varied_saves(emulator, start_state, rng, count, turbo, steps=300):
     """Saves spread around the start by random play, so the probe isn't fooled by one spot (e.g. a wall)."""
     buttons, saves = actions(turbo), []

@@ -15,7 +15,6 @@ from typing import Callable
 class GameProfile:
     # The game
     rom: str  # the ROM file
-    start_game: Callable  # emulator -> the save state once play begins (from power-on, through the title screens)
     game_over: Callable  # system RAM -> whether the game is over (a try that reaches it died)
     watch: Callable  # memory -> {name: number}: values graders follow over each try (go_explore's watch.jsonl); never steers
     labels: Callable  # memory -> (area, map y, map x, energy, game mode): a save's labels row, for graders and the viewer

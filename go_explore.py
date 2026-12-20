@@ -39,7 +39,7 @@ from pathlib import Path
 import numpy as np
 
 from emulator import Emulator, png
-from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
+from contingency import in_play, player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from controls import FRAMES_PER_STEP
 from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
@@ -617,11 +617,11 @@ def started(args, settings):
     """The explorer for args, its archive resumed or started, and the first chunk's folder."""
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    game_start = GAME.start_game(emulator)
-    start = Path(args.start_state).read_bytes() if args.start_state else game_start
+    power_on = emulator.save()
+    start = Path(args.start_state).read_bytes() if args.start_state else power_on
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
-    settings, conventions = player_settings(emulator, game_start, settings)
+    settings, conventions = player_settings(emulator, in_play(emulator, power_on, np.random.default_rng(0)), settings)
     if conventions:
         args.conventions = conventions
     connection = facts.connect(args.facts)

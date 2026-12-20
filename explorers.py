@@ -21,7 +21,7 @@ from multiprocessing.connection import wait
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions, pickable
+from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
@@ -449,10 +449,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
     if settings.plain_tries:
-        choices = pickable(actions(False))  # the plain buttons come first in actions(True)
+        choices = len(actions(False)) - 1  # the plain buttons come first in actions(True); START, last in both, is left out
         style = np.zeros(choices)
     else:
-        choices = pickable(buttons)
+        choices = len(buttons)
         inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
         style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = np.exp(style - style.max())

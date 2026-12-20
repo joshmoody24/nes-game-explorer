@@ -3,23 +3,12 @@ from emulator import button_mask
 from game import GameProfile
 from metroid.bench import WALLS
 from metroid.grading import MILESTONES, progress, watch
-from metroid.memory import GAME_MODE, GAME_OVER, PLAYING, game_over, labels
+from metroid.memory import GAME_OVER, PLAYING, game_over, labels
 import nes
-
-
-def start_game(emulator):
-    """From power-on, presses START through the title screens and returns the save state once play begins."""
-    nes.start_game(emulator)
-    for _ in range(600):
-        if emulator.ram[GAME_MODE] == PLAYING:
-            return emulator.save()
-        emulator.run()
-    raise RuntimeError(f"Game never reached play mode; $001E = {emulator.ram[GAME_MODE]}")
 
 
 PROFILE = GameProfile(
     rom="roms/metroid.nes",
-    start_game=start_game,
     game_over=game_over,
     watch=watch,
     labels=labels,

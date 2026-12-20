@@ -9,7 +9,7 @@ import keep
 import states
 from archive import Archive
 from choice import Choice
-from controls import actions, pickable
+from controls import actions
 from emulator import Emulator
 from explorers import ROM, Settings, explore, place_of, place_of_state, place_width, travelled
 from go_explore import imported
@@ -101,7 +101,7 @@ def test_plain_tries_press_only_the_plain_buttons_for_one_length():
     for seed in range(6):
         segment = tried(settings, seed)
         assert len(segment.actions) == 100
-        assert all(a < pickable(actions(False)) or a == start for a in segment.actions)
+        assert all(a < len(actions(False)) - 1 or a == start for a in segment.actions)
 
 
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
