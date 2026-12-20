@@ -9557,3 +9557,26 @@ early race). Facts: unit ~/itemtrap/facts, ~/grain/facts.
   rooms -5 median). Caveat: 16 px got past the shaft in 2/10 here v 7/10 for the item-trap fix arm (same code, seeds
   101-110), so 16 px may have drawn hard seeds. First run at the 3G cap failed for 8 px (killed before a chunk ended);
   the whole race was rerun at 5G, all arms.
+
+## Fight progress in the keep order: --fight-progress line kills Kraid 4/6 v 0/6 (Dec 20 ~04:20 MST; reports/fight-progress/)
+
+Fix for the OR3 Kraid wall ("Why OR3 can't kill Kraid"): a room's one-way byte counts in the keep order. Branch fight-progress, merged
+default off (--fight-progress line|first). No game bytes, no typed constants.
+- Which byte (all from the run's own data): each try notes, per step while it stays in its start screen, which bytes
+  moved 2+ times only one way and which moved both ways (explorers.Runs). Per room, the leader is the byte with the most
+  one-way tries that no try ever saw go the other way or both ways (hoard.room_leader), not hoarded, not a clock. It is
+  listed only once judged still: idle for the longest try (after as long again, so shots in flight land) from every
+  live save in the room, it never moves (go_explore.judge_progress). Listed as a hoard entry `byte@<room` / `byte@>room`
+  (rides the hoardings facts, so replay reproduces it); a save holds how far it went in that room, 0 elsewhere.
+- Two simpler byte tests failed first (diagnostics only, Kraid's HP read for grading): counting a kept save's parent
+  -> it ranked his HP slots 88th-217th by one-way count (timers reset per load, event-flag groups, counters); ranking
+  one-way bytes by range picked nametable/sprite buffers. Offline per-step probe (scripts/per_step.py): only the missiles
+  and his HP slot pass "one way in tries, never both, still while idle".
+- line: a save is kept out only by a rival at least as far on progress and not less healthy; it retires only rivals no
+  further. first: health = (items, progress, supplies).
+- Kraid bench (208 OR3 strong room saves, 3 workers, 3M frames, seeds 1-6; kill = milestone proof + screenshot):
+  line 4/6 (1.03M, 1.96M, 2.73M, 2.97M; others lowest 19, 65), R (main default) 0/6 (lowest 12-72), first 1/6
+  (0.40M), references on old code: K records on 4/6 (unproved stop-when kills), FR fight-records 1/6.
+  Cost: line keeps 1.2-3.0K live saves v R 0.8-1.1K (junk progress bytes in other screens split lines), peak 0.47-0.50
+  GB v 0.40-0.42 (1.2x). first fails: progress ranked above supplies favours crippled saves.
+Guards (corridor from 100 holders, power-on 30M x 10) running; results to follow in reports/fight-progress/PLAN.md.

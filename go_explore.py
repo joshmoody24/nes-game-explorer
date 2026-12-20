@@ -41,7 +41,8 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Settings, place_of, place_of_state, place_width
+from controls import FRAMES_PER_STEP
+from explorers import BEATEN, NOTHING_SEEN, ROM, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -111,11 +112,14 @@ def healthiest(places, visits, hoard_list, rule):
     at = {}
     for i, p in enumerate(places):
         at.setdefault(p, []).append(i)
-    healths = [health(v, hoard_list) for v in visits]
+    healths = [health(v, hoard_list, rule) for v in visits]
     outranked = [0] * len(places)
     for here in (here for here in at.values() if len(here) > 1):
         for i in here:
             rivals = keep.rivals(rule, visits[i], [visits[j] for j in here], hoard_list)
+            if rule == keep.PROGRESS_LINE:  # only a save at least as far on progress outranks it (keep.contest)
+                went = keep.progress(visits[i], hoard_list)
+                rivals = [k for k in rivals if keep.holds_all(keep.progress(visits[here[k]], hoard_list), went)]
             outranked[i] = sum((healths[here[k]], here[k]) > (healths[i], i) for k in rivals)
     return [(-outranked[i], i) for i in range(len(places))]
 
@@ -436,7 +440,7 @@ def adopt_hoarded(archive, hoard_list, settings, emulator):
     old = set(hoard.entries(archive.hoard_list))
     added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
     live = np.flatnonzero(archive.active.view()).tolist()
-    read = lambda i: GAME.holdings(emulator.memory(archive.state(i)), settings)
+    read = lambda i: holdings_at(emulator.memory(archive.state(i)), archive.places[i], settings)
     values = [[held[k] for k in added] for held in map(read, live)] if added else [[] for _ in live]
     archive.rehoard(hoard_list, values)
     return settings, values
@@ -485,6 +489,32 @@ def changed_while_idle(emulator, state):
     return changed
 
 
+def judge_progress(archive, settings, emulator, excluded):
+    """Judges each room's progress leader (hoard.unjudged): it moves by itself if it moves while nobody plays, for the
+    longest a try plays (moves_while_idle), from some live save in that room (one that does is a timer, and gives way to the next leader,
+    judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so all are tried."""
+    live_in = {}
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        live_in.setdefault(room_of(archive.places[i]), []).append(i)
+    steps = settings.steps_per_segment * GAME.long_try_factor
+    while waiting := [(room, b) for room, b in hoard.unjudged(archive.tally, excluded) if room in live_in]:
+        for room, b in waiting:
+            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in live_in[room]))
+
+
+def moves_while_idle(emulator, state, b, steps):
+    """Whether byte b moves while nobody plays for steps steps, after as many to let what was under way (a shot in
+    flight) finish: from some Kraid saves his HP moved in the first ones."""
+    emulator.load(state)
+    emulator.run(0, steps * FRAMES_PER_STEP)
+    before = emulator.memory()[b]
+    for _ in range(steps):
+        emulator.run(0, FRAMES_PER_STEP)
+        if emulator.memory()[b] != before:
+            return True
+    return False
+
+
 def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
@@ -506,7 +536,11 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
-    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
+    clocks = None
+    if archive.keep_rule in keep.LISTS_PROGRESS:
+        clocks = archive.in_play
+        judge_progress(archive, settings, emulator, {hoard.byte(e) for e in hoard.entries(hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk))} | clocks)
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk, clocks=clocks)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
@@ -645,7 +679,8 @@ def started(args, settings):
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
-        archive.offer(place_of_state(emulator, start, settings), start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
+        place = place_of_state(emulator, start, settings)
+        archive.offer(place, start, holdings_at(memory, place, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
                     resume_seconds=resume_seconds), run_dir
@@ -665,8 +700,8 @@ def imported(connection, emulator, settings, run, source, rows=None):
             continue
         state = states.unpack(packed)
         memory = emulator.view(state)
-        held = GAME.holdings(memory, settings)
-        archive.offer(place_of(GAME.place((x, y), emulator.scroll(state), memory, settings), held, settings), state, held,
+        place = place_of(GAME.place((x, y), emulator.scroll(state), memory, settings), GAME.holdings(memory, settings), settings)
+        archive.offer(place, state, holdings_at(memory, place, settings),
                       path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
     return archive
 
@@ -697,11 +732,12 @@ class Policy:
     plain_tries: bool
     keep_saves: int
     keep_by: str
-    keep_rule: str = keep.RULE  # not an option: older runs pinned older rules (keep.rule_of)
+    keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of); --fight-progress picks one of its own
 
 
 def policy_of(args):
-    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"})
+    rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}[args.fight_progress]
+    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
 
 
 def pin_policy(connection, run, policy):
@@ -860,7 +896,7 @@ def explore_chunk(explorer, args, run_dir):
                     learned_value.remember(archive.rows[segment.start], parent_memory)
                 for (place, alike), (state, length, held, position, look) in segment.candidates:
                     if segment.hoard_list != settings.hoard_list:  # explored before a relearn
-                        held = GAME.holdings(emulator.memory(state), settings)
+                        held = holdings_at(emulator.memory(state), place, settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
                         segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
@@ -896,6 +932,10 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
+                if segment.runs is not None:
+                    hoard.count_runs(archive.tally, segment.runs)
+                    if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
+                        learned_at = -math.inf  # likewise a room's new progress byte: a fight is over long before a relearn
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         acquisitions=policy.acquisition_finds)
