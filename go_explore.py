@@ -491,7 +491,7 @@ def changed_while_idle(emulator, state):
 
 def judge_progress(archive, settings, emulator, excluded):
     """Judges each room's progress leader (hoard.unjudged): it moves by itself if it moves while nobody plays, for the
-    longest a try plays, from some live save in that room (one that does is a timer, and gives way to the next leader,
+    longest a try plays (moves_while_idle), from some live save in that room (one that does is a timer, and gives way to the next leader,
     judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so all are tried."""
     live_in = {}
     for i in np.flatnonzero(archive.active.view()).tolist():
@@ -503,7 +503,10 @@ def judge_progress(archive, settings, emulator, excluded):
 
 
 def moves_while_idle(emulator, state, b, steps):
+    """Whether byte b moves while nobody plays for steps steps, after as many to let what was under way (a shot in
+    flight) finish: from some Kraid saves his HP moved in the first ones."""
     emulator.load(state)
+    emulator.run(0, steps * FRAMES_PER_STEP)
     before = emulator.memory()[b]
     for _ in range(steps):
         emulator.run(0, FRAMES_PER_STEP)
