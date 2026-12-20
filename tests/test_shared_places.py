@@ -10,7 +10,7 @@ from keep import Visit, kept
 def test_a_snapshot_and_what_follows_know_what_the_whole_log_says(tmp_path, monkeypatch):
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     rng = np.random.default_rng(0)
-    places = [("scroll", int(x), 0, int(y), 1) for x, y in rng.integers(0, 6, (40, 2))] + [("record", ("room", 1, 2), 4217, 3)]
+    places = [("scroll", int(x), 0, int(y), 1) for x, y in rng.integers(0, 6, (40, 2))] + [("scroll", 1, 2, 3, 4, (("4216&1", 1),))]
     log = [(places[rng.integers(len(places))], Visit(tuple(float(v) for v in rng.integers(0, 3, 4)), int(rng.integers(1, 50)), int(rng.integers(0, 2)))) for _ in range(400)]
     whole = {}
     for place, visit in log:
@@ -60,20 +60,20 @@ def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
         explorers.close()
 
 
-def test_places_and_records_keep_distinct_keys_the_same_in_every_process(tmp_path, monkeypatch):
+def test_places_and_item_places_keep_distinct_keys_the_same_in_every_process(tmp_path, monkeypatch):
     import os
     import subprocess
     import sys
     places = [("scroll", x, y, 3, 4) for x in range(20) for y in range(20)]
-    places += [("record", ("room", 1, y), 1035, v) for y in range(4) for v in range(50)]
+    places += [("scroll", 1, y, 3, 4, (("4216&1", 1), ("4215&255", v))) for y in range(4) for v in range(50)]  # --item-places
     assert len({shared_places.key(p) for p in places}) == len(places)
-    assert shared_places.key(("record", ("room", 1, np.int64(2)), 1035, 7)) == shared_places.key(("record", ("room", 1, 2), 1035, 7))
+    assert shared_places.key(("scroll", 1, 2, 3, 4, (("4215&255", np.int64(7)),))) == shared_places.key(("scroll", 1, 2, 3, 4, (("4215&255", 7),)))
     monkeypatch.setattr(shared_places, "ROOT", tmp_path)
     known = shared_places.write([(p, Visit((1.0,), 5, 0)) for p in places], "places")
     # Another process (another string-hash seed) maps the snapshot and finds every place, and no unseen one.
     script = (f"import shared_places; from pathlib import Path; shared_places.ROOT = Path({str(tmp_path)!r}); "
               f"k = shared_places.Known(Path({str(known)!r})); places = {places!r}; "
-              f"assert all(p in k for p in places); assert ('record', ('room', 1, 9), 1035, 7) not in k")
+              f"assert all(p in k for p in places); assert ('scroll', 1, 9, 3, 4, (('4216&1', 1), ('4215&255', 7))) not in k")
     subprocess.run([sys.executable, "-c", script], check=True, env=dict(os.environ, PYTHONHASHSEED="123"))
 
 

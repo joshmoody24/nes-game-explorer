@@ -9,7 +9,7 @@ import numpy as np
 import game
 from column import Column
 from keep import Watcher
-from groups import NO_ITEM, choice_group, pair_entries, room_group
+from groups import NO_ITEM, pair_entries, room_group
 from places import room_of
 
 GAME = game.current()
@@ -26,7 +26,7 @@ class Choice:
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no record momentum or look novelty."""
+        split evenly among its saves, with no look novelty."""
         self.archive, self.value, self.place_tries = archive, value, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
@@ -57,12 +57,11 @@ class Choice:
         return index
 
     def weights(self, rows):
-        """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, its measure
-        moving, valued. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
+        """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, valued. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
         history."""
         archive = self.archive
         times_chosen = archive.attention.times_chosen.at(rows)
-        # Saves in the same choice group (groups.choice_group) share its weight: the value scores a try from a save, so
+        # Saves in the same choice group (a place) share its weight: the value scores a try from a save, so
         # without this a crowded place takes nearly every try (m10race arm O).
         place_share = self.place_shares(rows)
         if self.place_tries:
@@ -70,9 +69,6 @@ class Choice:
             weights = tries_penalty(crowds.tried_at.view()[crowds.group_of.at(rows)]) * place_share
             return weights * (self.value.scale(archive.rows.at(rows), context(archive, rows)) if self.value is not None else 1)
         weights = tries_penalty(times_chosen) * place_share
-        # A measure that keeps setting records (a boss's health going down) is worth pushing; one that set a record or two
-        # and stopped is likely noise.
-        weights = weights * counts_at(archive.records.records_per_measure, archive.records.measure_of.at(rows)) ** GAME.measure_momentum
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
         if self.value is not None:
             weights = weights * self.value.scale(archive.rows.at(rows), context(archive, rows))
@@ -87,7 +83,7 @@ class Choice:
 
 
 def counts_at(counts, numbers):
-    """What counts (a Column) holds at each of numbers, as floats: 1 where the number is -1 (not a record; no look)."""
+    """What counts (a Column) holds at each of numbers, as floats: 1 where the number is -1 (no look)."""
     known = numbers >= 0
     found = np.ones(len(numbers))
     found[known] = counts.view()[numbers[known]]
@@ -159,7 +155,7 @@ def spot(place):
 
 
 class Crowds(Watcher):
-    """Each choice group's (groups.choice_group) live saves (they share its weight), and the tries started there and how
+    """Each choice group's (a place's) live saves (they share its weight), and the tries started there and how
     many found something, counted once per try (context reads them). And each room group (groups.room_group, under the
     hoard list in force: holds), and for each item entry the rooms where a save holding it has been kept (stood): an
     (item entry, room) pair (groups.pair_entries), whose tries least_pair_tries reads."""
@@ -186,7 +182,7 @@ class Crowds(Watcher):
         self.pairs_of = {}  # room group number -> the numbers of the pairs its saves are of, for groups that stood since the item entries last changed
 
     def kept(self, save):
-        number = self.group_numbers.setdefault(choice_group(save.place), len(self.group_numbers))
+        number = self.group_numbers.setdefault(save.place, len(self.group_numbers))
         self.group_of.append(number)
         self.first_at.append(self.first_of_place.setdefault(save.place, save.index))
         if number == len(self.saves_at):

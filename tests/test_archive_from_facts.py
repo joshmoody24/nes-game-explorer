@@ -73,6 +73,18 @@ def test_a_respawned_lineage_is_written_respawned(tmp_path):
     states.use(None)
 
 
+def test_a_run_that_kept_record_saves_is_refused_and_one_pinned_to_none_is_not_searched(tmp_path):
+    """Record saves were deleted Dec 20: their replay needs the run's pinned code. A run pinned since Dec 19 kept none,
+    so its saves aren't searched for them."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, ("record", ("room", 1, 1), 300, 5)])
+    fork = facts.new_run(connection, "fork", parent_run=run)
+    with pytest.raises(SystemExit, match="kept record saves"):
+        replayed(connection, run, fork=fork)
+    facts.update_run(connection, run, policy='{"keep_rule": "healthiest of nested items"}')
+    assert replayed(connection, run).active.view().all()
+    states.use(None)
+
+
 def test_facts_from_before_replays_fail_loudly(tmp_path):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM])
     with connection:

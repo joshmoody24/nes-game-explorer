@@ -83,17 +83,6 @@ def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():
     assert np.allclose(weights, [1 / 3 / 2, 1 / 3 / 2, 1])  # the spot's 8 tries count for both its saves
 
 
-def test_place_tries_weigh_a_rooms_records_as_one_choice_group():
-    a = Archive(states=Store(None))
-    a.hoard_list = LIST
-    for value in (5, 7):
-        a.offer(("record", ("room", 1, 1), 300, value), b"", (1, 0, 0))
-    a.offer(SPOT, b"", (1, 0, 0))
-    a.chosen(0, 3)
-    weights = Choice(a, place_tries=True).weights(np.arange(3))
-    assert np.allclose(weights, [1 / 2 / 2, 1 / 2 / 2, 1])
-
-
 def test_item_places_add_the_items_held_to_a_place():
     held = (5, 0, 1)
     assert place_of(SPOT, held, Settings(hoard_list=LIST)) == SPOT
@@ -147,7 +136,7 @@ def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_pa
     with connection:
         facts.append(connection, "hoardings", {"run": [source] * 2, "id": [0, 1], "at_frames": [0, 9], "list": ["", "263"], "chunk": [0, 0]})
         for row, x in enumerate((100, 400, None)):
-            facts.append(connection, "saves", {"run": [source], "row": [row], "x": [x], "y": [None if x is None else 30], "place": ["('record',)"]})
+            facts.append(connection, "saves", {"run": [source], "row": [row], "x": [x], "y": [None if x is None else 30], "place": ["('elsewhere',)"]})
             connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (source, row, states.pack(state)))
     run = facts.new_run(connection, "importer", parent_run=source)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)

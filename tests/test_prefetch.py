@@ -32,7 +32,7 @@ def test_two_tasks_per_worker_with_full_update_batches():
             for worker in range(2):
                 explorers.send(worker, 0, start, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, updates)
             # The log up to a worker's first task is shared as a snapshot: only what follows crosses the pipe, a full batch.
-            updates += [(("record", (0, 1, k), 5, k), Visit((), 10, 0)) for k in range(UPDATES_PER_TASK)]
+            updates += [(("scroll", 0, 1, k, k), Visit((), 10, 0)) for k in range(UPDATES_PER_TASK)]
         results = []
         while len(results) < 4:
             assert wait(explorers._connections, timeout=60), "no result within a minute: deadlocked"

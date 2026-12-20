@@ -2,7 +2,7 @@
 A resume replays the run's facts through the same Archive the run used (replay.py): whatever happened to a run, the
 archive replayed from its facts is the one its explorer holds, save by save and place by place, watchers and all.
 Seeded random sequences of what has broken resumes before: chunks whose finds change the item list (a pickup; a byte
-seen changing outside one) and the hoard list, saves of several kinds (GameProfile.copy_kind), records that supersede older ones,
+seen changing outside one) and the hoard list, saves of several kinds (GameProfile.copy_kind),
 kills mid-chunk and restarts, under a budget of states small enough to prune.
 The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-up game, so a seed always plays out
 the same and a sequence takes about a second.
@@ -33,12 +33,11 @@ from choice import place_numbers, spot
 from column import Column, Forgotten
 from explorers import Settings
 from nes import holdings
-from records import MOVING
 from replay import replayed
 from routes import ROOT
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
-SUPPLY_BYTES, ITEM_BYTES, RECORD_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205), (300, 301)  # the second record byte: only in the first room
+SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
@@ -106,13 +105,10 @@ def assert_kept_equals_scanned(archive):
     assert crowds.least_pair_tries(live).tolist() == [
         min(crowds.pair_tries[crowds.stood[entry][rooms[group]]] for entry in crowds.entries_of_group[group])
         for group in crowds.room_group_of.at(live).tolist()]
-    reached = archive.records.records_per_measure
-    assert archive.records.moving() == {m for m, number in archive.records.measure_ids.items()
-                                        if reached[number] > MOVING * (sum(reached) / max(len(reached), 1))}
 
 
 ALL_SAVES = ("active", "alive")  # whether each save made is live: kept for all of them
-PER_GROUP = ("tried_at", "found_at", "saves_at", "spot_at", "room_of_group", "pair_tries", "counts", "records_per_measure")
+PER_GROUP = ("tried_at", "found_at", "saves_at", "spot_at", "room_of_group", "pair_tries", "counts")
 
 
 def assert_holds_live_saves_only(archive):
@@ -223,8 +219,8 @@ class Script:
             memory[b] = np.clip(int(memory[b]) + self.rng.integers(-1, 2), 0, 9)
 
     def tried(self, task):
-        """What a try from task found: saves a few steps on, some holding a new item or other supplies, some records,
-        each of one of two kinds."""
+        """What a try from task found: saves a few steps on, some holding a new item or other supplies, each of one of two
+        kinds."""
         rng = self.rng
         settings = Settings(hoard_list=task.hoard_list)
         memory, found, acquired = np.frombuffer(task.state, np.uint8), {}, []
@@ -237,8 +233,7 @@ class Script:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
-            place = (("record", ("room", int(x) // 4, 0), RECORD_BYTES[int(x) < 2], int(rng.integers(0, 6))) if rng.random() < 0.15 else
-                     ("scroll", int(x) // 4, 0, int(x), int(y)))
+            place = ("scroll", int(x) // 4, 0, int(x), int(y))
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
@@ -298,7 +293,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + (["--moving-records"] if script.seed % 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "value", "health")[script.seed % 3]] + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -337,13 +332,6 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["items neither way"] if len(competing) < len(visits) else [])
         return competing
     monkeypatch.setattr(keep, "rivals", some_not_rivals)
-    retire_still_records = go_explore.retire_still_records
-
-    def still_records_retired(archive):
-        live = int(archive.active.view().sum())
-        retire_still_records(archive)
-        counts.update({"still records retired": live - int(archive.active.view().sum())})
-    monkeypatch.setattr(go_explore, "retire_still_records", still_records_retired)
     thin_interior = go_explore.thin_interior
     monkeypatch.setattr(go_explore, "thin_interior", lambda *args: (n := thin_interior(*args), counts.update({"saves thinned": n}))[0])
     yield counts
@@ -377,9 +365,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
             if explorer:
                 covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         again = replayed(connection, 1)
-        records = again.records
         covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
-                        "rooms a record byte lacks": len(records.record_rooms) - min(records.rooms_of_byte.values(), default=0),
                         "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
@@ -392,11 +378,9 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
-    tried (item entry, room) pairs, had a record byte set records in only some record rooms, and marked item entries not
-    gear (--gear-items), replaced a place's save with a healthier one it didn't beat, kept saves at one place holding items neither holds all
-    of the other's (keep.rivals), retired records of
-    measures not moving (--moving-records), thinned saves between saves (--thin-interior), and wrote
-    checkpoints from the live archive."""
+    tried (item entry, room) pairs, marked item entries not gear (--gear-items), replaced a place's save with a healthier
+    one it didn't beat, kept saves at one place holding items neither holds all of the other's (keep.rivals), thinned
+    saves between saves (--thin-interior), and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -406,8 +390,8 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
-    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "rooms a record byte lacks", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "still records retired", "saves thinned")), total
+    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "pairs tried",
+                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark

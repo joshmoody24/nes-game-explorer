@@ -58,12 +58,10 @@ class GameProfile:
     beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
 
-    # Records and attention (explorers.py, choice.py), and the contingency test's presses
+    # Pickups and attention (explorers.py, choice.py), and the contingency test's presses
     rise_steps: int  # a byte that rose on any of the last this many steps is a pickup candidate at a quiet step
     choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
-    measure_momentum: float  # record saves weigh (records their measure has set) ** this
     novelty: float  # saves weigh 1 / (saves sharing their look) ** this
-    records_kept: int  # newest records kept per measure, besides its lowest and highest
     learn_keep_frames_per_save: int  # frames per live save between hoard relearns
     press_short: int  # contingency test: steps of a short press
     press_long: int  # ... and of a long one

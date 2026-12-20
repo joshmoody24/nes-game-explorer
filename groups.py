@@ -1,15 +1,9 @@
 """Which saves belong together: every key that groups saves by where they are and what they hold. A rule that groups saves
-takes its key from here, not from a raw place, so a room's record places stay one choice group everywhere."""
+takes its key from here, not from a raw place."""
 import hoard
-from places import is_record, room_of
+from places import room_of
 
 NO_ITEM = None  # stands for an item entry in the pairs of saves holding none
-
-
-def choice_group(place):
-    """What choice splits weight over: a room's record places count as one, ("record", room), so progress inside a
-    fight is explored without crowding out the map."""
-    return place[:2] if is_record(place) else place
 
 
 def room_group(place, items):

@@ -47,6 +47,12 @@ def rule_of(policy):
     return policy.get("keep_rule") or (HEALTHIEST if policy.get("one_per_place") else UNBEATEN)
 
 
+def kept_records(policy):
+    """Whether a run may have kept record saves (go_explore.Policy as stored): runs pinned before Dec 19 noted no keep
+    rule and kept them unless --no-records."""
+    return policy.get("records", "keep_rule" not in policy)
+
+
 def holds_every_item(a, b, hoard_list):
     """Whether holdings a hold every item holdings b hold (hoard.items_held), as many of each counter."""
     held = dict(hoard.items_held(a, hoard_list))

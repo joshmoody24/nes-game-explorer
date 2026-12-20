@@ -14,7 +14,6 @@ from history import History
 import keep
 from keep import Kept, Visit, beats, covers, healthier
 from nes import scroll_neighbours
-from records import Records
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
@@ -65,7 +64,6 @@ class Archive:
     attention: Attention = field(default_factory=Attention)
     crowds: Crowds = field(default_factory=Crowds)
     looks: Looks = field(default_factory=Looks)
-    records: Records = field(default_factory=Records)
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
@@ -73,7 +71,7 @@ class Archive:
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.records, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -116,8 +114,6 @@ class Archive:
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items)
         for watcher in self.watchers():
             watcher.kept(saved)
-        for i in self.records.superseded(saved):
-            self.prune(i)
         return "new" if new else "better"
 
     def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, acquires, items):
@@ -175,9 +171,8 @@ class Archive:
             watcher.retired(i)
 
     def prune(self, i):
-        """Retires save i though nothing beats it: to keep the archive within a budget (go_explore.trim), or a record
-        superseded (Records.superseded). Its visit stays known (History.remember): finding its place again isn't news
-        unless better. A save already retired (a superseded record another save had beaten) is left alone: its supplies
+        """Retires save i though nothing beats it: to keep the archive within a budget (go_explore.trim). Its visit stays
+        known (History.remember): finding its place again isn't news unless better. A save already retired is left alone: its supplies
         follow the hoard list of when it retired, and remembered they reached workers' snapshots (--gear-items, GC1)."""
         if not self.active[i]:
             return

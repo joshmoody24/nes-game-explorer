@@ -8,7 +8,7 @@ import value
 from archive import Archive
 from finds import ACQUISITION_FINDS, acquiring, credited
 from states import Store
-from test_rarity_scorecard import ROOMS, fit_on
+from test_value_off import fit_on
 
 LIST = "4215&255,4216&1,4217"  # a counter (tanks), an item bit, a spendable
 KNOWN, NEW, FURTHER, ELSEWHERE = (("scroll", 1, 1, x, 17) for x in (17, 18, 19, 20))
@@ -57,7 +57,7 @@ def test_an_acquisition_counts_only_under_the_flag_and_its_place_as_nothing_else
 def test_under_find_weights_an_acquisition_far_outweighs_a_spot_once_tries_far_outnumber_acquisitions():
     a = archive()
     for k in range(5000):  # a run that finds a spot every 20 tries
-        a.find_rates.weighed({"spot": int(k % 20 == 0), "room": 0, "record": 0})
+        a.find_rates.weighed({"spot": int(k % 20 == 0), "room": 0})
     a.offer(NEW, b"", (0, 1, 0))
     a.offer(FURTHER, b"", (0, 0, 1))
     spot = credited(a, -1, [FURTHER], [2], weighted=True, acquisitions=True)[0]
@@ -65,17 +65,6 @@ def test_under_find_weights_an_acquisition_far_outweighs_a_spot_once_tries_far_o
     assert acquisition == pytest.approx(np.log(5003)) and acquisition > 2.5 * spot > 0
     assert a.find_rates.found["acquisition"] == 1
     assert credited(a, -1, [NEW], [1], weighted=True)[0] > 0 and a.find_rates.found["acquisition"] == 1
-
-
-def test_it_adds_to_the_rarity_scorecard():
-    a = archive()
-    record = ("record", ROOMS[9], 1000, 1)
-    for place, held in ((NEW, (0, 1, 0)), (FURTHER, (0, 1, 0)), (KNOWN, (0, 0, 2)), (record, (0, 0, 0))):
-        a.offer(place, b"", held)
-    a.records.record_rooms |= set(ROOMS)
-    without = finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], rarity=True)
-    assert without == pytest.approx(2 + np.log(len(ROOMS)))
-    assert finds(a, [NEW, FURTHER, record], [1, 2, 3, 4], acquisitions=True, rarity=True) == pytest.approx(without - 1 + ACQUISITION_FINDS)
 
 
 def fitted(monkeypatch, flag):
@@ -100,4 +89,4 @@ def test_the_value_ranks_a_save_whose_tries_acquire_higher_under_the_flag_and_th
 def test_acquisition_finds_goes_with_its_siblings():
     args = lambda *flags: go_explore.policy_of(go_explore.parse_arguments(["name", *flags])[0])
     assert not args().acquisition_finds
-    assert args("--acquisition-finds", "--rarity-scorecard", "--find-weights").acquisition_finds
+    assert args("--acquisition-finds", "--find-weights").acquisition_finds

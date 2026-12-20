@@ -11,7 +11,7 @@ import numpy as np
 
 import game
 from keep import Watcher
-from places import is_record, room_of
+from places import room_of
 
 GAME = game.current()
 
@@ -51,8 +51,7 @@ class Rooms(Watcher):
         self.activity = 0  # new map places so far
 
     def kept(self, save):
-        # Records don't count: with generic places they come every few steps everywhere.
-        if save.new and not is_record(save.place):
+        if save.new:
             self.activity += 1
             self.order.pop(room_of(save.place), None)
             self.order[room_of(save.place)] = self.activity

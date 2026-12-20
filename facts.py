@@ -24,7 +24,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               own saves after them, so its tries' start, parent and replaces name either, never ambiguously.
 tries         one per try, numbered in the order chosen. frames_at_end and new_places are NULL for a try the run
               ended before it finished (it was still chosen: times chosen counts it).
-retirements   a save beaten at its place, superseded as a record, or pruned between chunks: no longer explored from.
+retirements   a save beaten at its place, superseded as a record (runs before Dec 19), or pruned between chunks: no longer explored from.
 labels        a grading lens from the game's RAM (GameProfile.labels), for the viewer; never read by the explorer.
 states        each live save's emulator state, packed (states.py). Not a fact: a retired save's state is deleted.
 hoardings     each list of hoarded bytes the run used (GAME.holdings), from when. added: what each save live then held of

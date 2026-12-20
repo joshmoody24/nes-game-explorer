@@ -22,7 +22,7 @@ import hoard
 import keep
 import replay_cache
 from archive import Archive
-from places import is_record, measure, read
+from places import read
 from routes import ROOT
 from states import Store
 from supplies import Verdicts
@@ -144,7 +144,16 @@ def _one_view(connection):
         connection.execute("COMMIT")
 
 
+def records_gone(run):
+    """Why a run whose facts hold record saves can't be replayed or forked by this code."""
+    return (f"run {run} kept record saves (before Dec 19); this code no longer has them (deleted Dec 20): resume or fork it "
+            f"with its pinned commit, or start a new run from its saves (--start-saves)")
+
+
 def _check_replayable(connection, run):
+    if keep.kept_records(facts.policy(connection, run)) and connection.execute(
+            "SELECT 1 FROM saves WHERE run = ? AND place LIKE '(''record''%' LIMIT 1", (run,)).fetchone():
+        raise SystemExit(records_gone(run))
     if connection.execute("SELECT count(*) FROM hoardings WHERE run = ? AND chunk IS NULL", (run,)).fetchone()[0]:
         raise SystemExit(f"run {run}'s facts are older than replaying them (hoardings without a chunk): resume it with code from before replay.py")
     if not connection.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]:
@@ -169,7 +178,6 @@ class Fold:
         """Folds the run's events after point; how many facts rows they were."""
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
-        moving_records = policy.get("moving_records", False)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
@@ -196,12 +204,10 @@ class Fold:
                     self.trying = self.trying or (fact["found_by"], fact["parent"])
             elif event == RETIREMENT:
                 if archive.active[key]:
-                    still = moving_records and is_record(archive.places[key]) and not archive.records.is_moving(measure(archive.places[key]))
                     thinned = archive.thin_grain is not None and archive.interior(key, archive.thin_grain)
-                    # Once a chunk's tries begin, only the cap prunes, --moving-records (a record of a measure not
-                    # moving: go_explore.retire_still_records) and --thin-interior (go_explore.thin_interior). Before
-                    # them (value_trim, log_thin), at the chunk's first frame, saves imported then (--start-saves) may go.
-                    if order[0] > self.chunk_began and not still and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
+                    # Once a chunk's tries begin, only the cap prunes, and --thin-interior (go_explore.thin_interior).
+                    # Before them (value_trim, log_thin), at the chunk's first frame, saves imported then (--start-saves) may go.
+                    if order[0] > self.chunk_began and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
                         raise Diverged(f"row {key} was retired in chunk {chunk} after its tries began, but the replay keeps it "
                                        f"(the cap of {trim.cap} doesn't prune it)")
                     archive.prune(key)

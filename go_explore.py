@@ -47,9 +47,8 @@ import grading
 from archive import Archive
 import keep
 from keep import health, holds_all
-from records import records_to_keep
 from nes import scroll_neighbours, sprite_look, world_position
-from places import is_record, measure, room_of, value
+from places import room_of
 import states
 import supplies
 from states import Store
@@ -80,39 +79,24 @@ def directory_gigabytes(path, skip=()):
     return sum(sizes.values()) / 1e9
 
 
-def record_frontier(places, newest_first, moving):
-    """Saves each clearly moving measure (moving) must keep (see records_to_keep)."""
-    records = {}
-    for i in newest_first:
-        p = places[i]
-        if is_record(p) and measure(p) in moving:
-            records.setdefault(measure(p), []).append(i)
-    keep = set()
-    for newest_members_first in records.values():
-        keep |= records_to_keep(newest_members_first[::-1], lambda i: value(places[i]))
-    return keep
-
-
-def kept_within(places, budget, moving, rank):
+def kept_within(places, budget, rank):
     """
     Which saves keep their state: all of them while they fit the budget; past it, those of lowest rank (a sort key per
-    save; None: always kept) go first. Never dropped either: each moving measure's (moving: Records.moving) extremes
-    and newest records (record_frontier). Pruning by age lost Kraid's best fight four times, and a pruned save stays
-    known, so finding it again counts for nothing. Map saves were never dropped, so the budget bound nothing: gen16's
-    archive resumed 346K states under a budget of 100K, and its main run's scope peaked at 37 GB.
+    save; None: always kept) go first. A pruned save stays known, so finding it again counts for nothing. Map saves
+    were never dropped, so the budget bound nothing: gen16's archive resumed 346K states under a budget of 100K, and
+    its main run's scope peaked at 37 GB.
     """
     alive = [i for i, p in enumerate(places) if p is not None]
     if len(alive) <= budget:
         return set(alive)
-    keep = record_frontier(places, alive[::-1], moving) | {i for i in alive if rank[i] is None}
+    keep = {i for i in alive if rank[i] is None}
     rest = sorted((i for i in alive if i not in keep), key=rank.__getitem__, reverse=True)
     return keep | set(rest[:max(budget - len(keep), 0)])
 
 
-def productive(places, times_chosen, children):
-    """Ranks (kept_within) for --keep-by productive: other records go first, then map saves, each those tried most for
-    the fewest new saves first, then the oldest."""
-    return [(not is_record(p), (1 + c) / (1 + t), i) for i, (p, t, c) in enumerate(zip(places, times_chosen, children))]
+def productive(times_chosen, children):
+    """Ranks (kept_within) for --keep-by productive: those tried most for the fewest new saves first, then the oldest."""
+    return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
 def valued(worth):
@@ -121,9 +105,9 @@ def valued(worth):
 
 
 def healthiest(places, visits, hoard_list, rule):
-    """Ranks for --keep-by health: other records go first, then map saves, each the least healthy among the saves at its
-    place it competes with under keep rule rule (keep.rivals, keep.health; one alone is the healthiest there) first, then the oldest. One save
-    per place, the healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
+    """Ranks for --keep-by health: the least healthy among the saves at its place it competes with under keep rule rule
+    (keep.rivals, keep.health; one alone is the healthiest there) first, then the oldest. One save per place, the
+    healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
     at = {}
     for i, p in enumerate(places):
         at.setdefault(p, []).append(i)
@@ -133,7 +117,7 @@ def healthiest(places, visits, hoard_list, rule):
         for i in here:
             rivals = keep.rivals(rule, visits[i], [visits[j] for j in here], hoard_list)
             outranked[i] = sum((healths[here[k]], here[k]) > (healths[i], i) for k in rivals)
-    return [(not is_record(p), -outranked[i], i) for i, p in enumerate(places)]
+    return [(-outranked[i], i) for i in range(len(places))]
 
 
 def trim(archive, budget, keep_by):
@@ -147,23 +131,11 @@ def trim(archive, budget, keep_by):
         rank = healthiest(places, [archive.visit(i) for i in live], archive.hoard_list, archive.keep_rule)
     else:
         attention = archive.attention
-        rank = productive(places, [attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
-    kept = kept_within(places, budget, archive.records.moving(), rank)
+        rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
+    kept = kept_within(places, budget, rank)
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
-
-
-def retire_still_records(archive):
-    """--moving-records: prunes the live record saves of measures not clearly moving (Records.moving), so only the
-    moving ones (a boss's health going down) keep record saves. They are kept first and
-    pruned after the try, so their measures are counted as without the switch and can start moving."""
-    records = archive.records
-    moving = records.moving()
-    for m, kept in records.records_of_measure.items():
-        if m not in moving:
-            for i, _ in kept:
-                archive.prune(i)
 
 
 def thin_interior(archive, kept):
@@ -223,14 +195,12 @@ def learned_value_of(archive, policy):
 def value_trim(archive, value, few):
     """Prunes all but the few most valued live saves of each trim group (groups.trim_group), between
     chunks, so junk on the hoard list can't keep a worse save alive by vetoing keep.beats (FINDINGS Dec 15). A policy like
-    trim: its retirements go to the facts and a replay does them again. Record places and saves the value hasn't scored
-    are left alone. Returns how many it pruned."""
+    trim: its retirements go to the facts and a replay does them again. Saves the value hasn't scored are left alone.
+    Returns how many it pruned."""
     groups = {}
     for i in np.flatnonzero(archive.active.view()).tolist():
-        place = archive.places[i]
-        if not is_record(place):
-            key = trim_group(place, archive.copy_kinds[i], archive.holdings[i], archive.hoard_list)
-            groups.setdefault(key, []).append(i)
+        key = trim_group(archive.places[i], archive.copy_kinds[i], archive.holdings[i], archive.hoard_list)
+        groups.setdefault(key, []).append(i)
     crowded = [g for g in groups.values() if len(g) > few]
     if not crowded:
         return 0
@@ -246,14 +216,12 @@ def value_trim(archive, value, few):
 def log_thin(archive):
     """Keeps one live save per age band of each (room, item set) group, bands doubling with age (saves made since: 1,
     2-3, 4-7, 8-15 ...), and retires the group's other saves that a kept one holds at least as much as (keep.holds_all),
-    between chunks; record places are left alone (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
+    between chunks (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas, let the
     value grade the rest). Its retirements go to the facts and a replay does them again, like value_trim's. Returns how
     many it retired."""
     groups = {}
     made = len(archive.places)
     for i in np.flatnonzero(archive.active.view()).tolist():
-        if is_record(archive.places[i]):
-            continue  # a measure's records are its progress (Kraid's lowest hit points): keep.beats and records prune them
         key = room_group(archive.places[i], hoard.items_held(archive.holdings[i], archive.hoard_list))
         groups.setdefault(key, []).append(i)
     retired = []
@@ -370,13 +338,12 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-shuffled", action="store_true", help="placebo for the learned value (value.py): its scales handed to saves in a fixed random order")
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--monotone-prior", action="store_true", help="temporary: the learned value may not fall as a hoarded spendable or counter rises (value.fit_params)")
-    parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room, moving record) counts by its surprise in the run (finds.FindRates)")
-    parser.add_argument("--rarity-scorecard", action="store_true", help="temporary: the learned value counts every new record, by how few of the rooms with records its byte sets records in (records.Records.rarity), not only records of moving measures")
+    parser.add_argument("--find-weights", action="store_true", help="temporary: each kind of find (spot, room) counts by its surprise in the run (finds.FindRates)")
     parser.add_argument("--acquisition-finds", action="store_true", help="temporary: the learned value also counts each save a try kept that was the run's first to hold an item or more of a tank or capacity counter (finds.acquiring: the hoard list's item entries), as finds.ACQUISITION_FINDS map spots (a kind of its own under --find-weights), and its place as nothing else")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
-    parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
+    parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--value-slim", action="store_true", help="temporary, with --value-narrow: the learned value keeps per save only the bytes the hoard list has named, so a byte named late has no history in older saves (value.Value.slim_down)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
@@ -387,7 +354,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
-    parser.add_argument("--moving-records", action="store_true", help="temporary: record saves only for clearly moving measures (retire_still_records); others are pruned after each try")
     parser.add_argument("--keep-by", choices=("productive", "value", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), the lowest learned value (valued), or the least healthy at their place (healthiest)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
@@ -719,7 +685,6 @@ class Policy:
     value_slim: bool
     log_thin: bool
     thin_interior: bool
-    rarity_scorecard: bool
     value_off: bool
     acquisition_finds: bool
     pair_fresh: bool
@@ -730,7 +695,6 @@ class Policy:
     plain_tries: bool
     keep_saves: int
     keep_by: str
-    moving_records: bool
     keep_rule: str = keep.RULE  # not an option: older runs pinned older rules (keep.rule_of)
 
 
@@ -751,10 +715,16 @@ def check_policy(connection, run, policy):
     if not noted or same_policy(noted, mine):
         return
     now = as_named_now(noted)
-    if now["keep_rule"] != mine["keep_rule"] or now["records"]:
-        raise SystemExit(f"run {run} is pinned to the pre-superset rule: it kept saves by the {now['keep_rule']!r} rule"
-                         f"{' and kept record saves' if now['records'] else ''}, this code by the {mine['keep_rule']!r} rule with no "
-                         f"record saves (Dec 19). Resume it with its pinned commit, or fork it (a fork replays it by its own rule)")
+    if now["records"]:
+        raise SystemExit(replay.records_gone(run))
+    if now["keep_rule"] != mine["keep_rule"]:
+        raise SystemExit(f"run {run} is pinned to the pre-superset rule: it kept saves by the {now['keep_rule']!r} rule, this "
+                         f"code by the {mine['keep_rule']!r} rule (Dec 19). Resume it with its pinned commit, or fork it (a fork "
+                         f"replays it by its own rule)")
+    gone = [f"--{name.replace('_', '-')} {'off' if name in BUILT_IN else 'on'}" for name, value in now.items()
+            if name not in mine and bool(value) != (name in BUILT_IN)]
+    if gone:
+        raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
     raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
 
 
@@ -764,7 +734,7 @@ BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context", "freeze_
 def as_named_now(noted):
     """A pinned policy as this code names it: its keep rule (keep.rule_of), and whether it kept record saves. A run pinned
     before Dec 19 noted neither (it kept them); one pinned since the keep rule is noted keeps none."""
-    return {"records": "keep_rule" not in noted, **noted, "keep_rule": keep.rule_of(noted)}
+    return {**noted, "records": keep.kept_records(noted), "keep_rule": keep.rule_of(noted)}
 
 
 def same_policy(noted, mine):
@@ -818,8 +788,6 @@ def explore_chunk(explorer, args, run_dir):
         journal.taken(0)  # like value trim: stamped at the chunk's start so a replay retires them again
         print(f"log thin: {thinned} saves retired, {int(archive.active.view().sum())} live, in {time.perf_counter() - started:.0f}s", flush=True)
     cap = Cap(archive, policy)
-    if policy.moving_records:
-        retire_still_records(archive)
     cap.hold()
     journal.taken(0)  # like value trim: stamped at the chunk's start so a replay prunes them again
     if probed:
@@ -927,14 +895,11 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
-                                        rarity=policy.rarity_scorecard, acquisitions=policy.acquisition_finds)
+                                        acquisitions=policy.acquisition_finds)
                 learned_value.tried(archive.rows[segment.start], finds,
                                     [archive.rows[i] for i in kept_indices], chosen_context, choice_context(archive, kept_indices),
-                                    only="acquisition" if acquiring(archive, kept_indices)
-                                    else "record" if new_places and all(map(is_record, new_places)) else None)
+                                    only="acquisition" if acquiring(archive, kept_indices) else None)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
-                if policy.moving_records:
-                    retire_still_records(archive)
                 if policy.thin_interior:
                     thinned += thin_interior(archive, kept_indices)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
@@ -977,10 +942,6 @@ def explore_chunk(explorer, args, run_dir):
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     if policy.thin_interior:
         final["saves thinned"] = thinned
-    live_records = [archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist() if is_record(archive.places[i])]
-    moving = archive.records.moving()
-    final["live record saves (moving measures, others)"] = [sum(measure(p) in moving for p in live_records),
-                                                            sum(measure(p) not in moving for p in live_records)]
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")

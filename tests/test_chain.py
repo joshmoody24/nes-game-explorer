@@ -440,18 +440,32 @@ def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path
         go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("noted", [{}, {"one_per_place": False, "records": True}, {"one_per_place": True, "records": False},
-                                   {"one_per_place": True, "records": True}])
-def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(tmp_path, noted):
+@pytest.mark.parametrize("noted, refusal", [({}, "kept record saves"), ({"one_per_place": False, "records": True}, "kept record saves"),
+                                            ({"one_per_place": True, "records": False}, "pinned to the pre-superset rule"),
+                                            ({"one_per_place": True, "records": True}, "kept record saves")])
+def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(tmp_path, noted, refusal):
     """Before Dec 19 runs kept every unbeaten save and record saves; on Dec 19 --one-per-place kept a place's healthiest
-    save. Neither is this code's, which a replay still rebuilds (keep.rule_of) but a chunk can't go on."""
+    save. Neither is this code's, which a replay still rebuilds (keep.rule_of) but a chunk can't go on; and since Dec 20
+    a run that kept record saves can't be replayed either (replay.records_gone)."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
     old = {k: v for k, v in dataclasses.asdict(policy).items() if k != "keep_rule"} | noted
     facts.update_run(connection, run, policy=json.dumps(old))
-    with pytest.raises(SystemExit, match="pinned to the pre-superset rule"):
+    with pytest.raises(SystemExit, match=refusal):
         go_explore.check_policy(connection, run, policy)
     facts.update_run(connection, run, policy=None)
     go_explore.pin_policy(connection, run, policy)
     go_explore.pin_policy(connection, run, policy)
+
+
+@pytest.mark.parametrize("deleted", ["moving_records", "rarity_scorecard"])
+def test_a_run_pinned_with_a_deleted_record_option_on_is_refused_by_name(tmp_path, deleted):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    policy = all_off()
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {deleted: False}))
+    go_explore.pin_policy(connection, run, policy)
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {deleted: True}))
+    with pytest.raises(SystemExit, match=f"--{deleted.replace('_', '-')} on, which this code no longer has"):
+        go_explore.pin_policy(connection, run, policy)
