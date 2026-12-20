@@ -9670,3 +9670,27 @@ Power-on, NS16's flags, 3 workers, 40M frames, seeds 301-310, all 30 runs on the
    and Kraid-room try share at chunk 1. Junk progress bytes (1024/1094/1099) likely counters and cause save bloat.
 Also (value + tries input, offline): no better than fewest-tries, and its targets blew up (fresh saves feed on
 themselves) — the Dec 15 reason for leaving tries out holds.
+
+## Fast fight progress (Dec 20 morning; merge of fast-fight-progress, 232d233)
+
+F2 (all 88K of OR3's saves, --fight-progress line) ran at ~570 frames/s. Measured on a copy of F2's facts (unit, the same
+import chunk, 3 workers, cProfile): R 52.6K frames/s, line (main) 426. Main relearned at once at every new room leader
+(54 in 447 s), judged it idling every live save in its room (213 s), and each list change rebuilt all 88K saves' supplies
+and the workers' snapshot (~110 s).
+- Change: a new or unjudged leader no longer relearns at once. A light relist (go_explore.relist_progress) judges only
+  the rooms whose tries flagged a change, from one live save per value the leader holds there, and swaps only the
+  list's progress entries (no supply rules). It runs once the main process has explored as long as the last relearn or
+  relist took, judging for about that long; rooms not reached wait. A list adding only progress entries reads only
+  those rooms' saves (others hold 0). No typed numbers: the wait is the measured cost.
+- Speed (15-min import chunk on the copy, no profiler): R 57.3K frames/s, fix 21.0K (0.37x; main 0.008x). Peak main
+  memory 3.56 v 3.09 GB, live saves 131K v 102K. (A profiled 4G run was killed for memory near its end.)
+- Kraid bench (208 strong saves, 3M, seeds 1-6): 4/6 proved kills (0.70M, 2.53M, 2.58M, 2.70M; lows 20, 33), all six
+  list his HP (1099@<room_8_14). Main line 4/6, R 0/6. Peak 0.40-0.51 GB (main 0.47-0.50).
+- Lost variants: waiting 250 frames x places for a new leader (01691bd) 0/4 though it listed the right bytes (late in
+  frames); relearning on a time budget with every-save judging (daf0889) listed late on the bench (a full relearn
+  starts a process pool; every-save verdicts ~7 s in his screens).
+- Offline probe (reports/fast-fight-progress/scripts): one save per value catches every timer but bytes that move only
+  from a rare save that dies while idle (Kraid's 8_14: one of 207 saves dies at idle step ~197 and moves 1167 bytes;
+  that save is what ruled 1040/1024/1035 out there under main). Main's every-save judge leans on such saves.
+- Tests: suite 287 passed + test_forkbench snapshot (option-off arm) failed under load, passed alone (the 04:50 flake);
+  refA 652 171e2dd6c47a11bf unchanged; live == replayed covers the relist.
