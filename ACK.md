@@ -381,3 +381,4 @@ move to the bottom with the date.
   spend some tries there on unusual actions, with tile changes as the payoff.
 - Dec 20 correction: "random play never breaks the hidden walls" was wrong at full-run scale — OR3 got Varia (4.1B) and
   Screw Attack (5.4B) behind them. They are slow, not unreachable; the secret-passage item stays parked.
+- Dec 20: dropped the secret-wall probe (Josh: not worth doing) — OR3 broke the Varia and Screw Attack walls on its own.
