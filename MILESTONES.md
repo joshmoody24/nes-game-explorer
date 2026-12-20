@@ -141,3 +141,8 @@ OR3 (unit, cap-sweep 24437da, seed 73, 8 workers, --one-per-place --no-records, 
 546M, lower Norfair 644M, Ridley's Lair 662M, Ice Beam 1,223M, High Jump 1,284M, Ridley dead 1,285M (scored by
 metroid.progress from kill flags), tank behind Ridley 1,334M. Its same-seed control OC3 had only Long Beam (1,379M).
 GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's ~100K.
+
+- Dec 20 (found ~01:30 MST): OR3 (hands-off power-on, one-per-place + no-records, pinned 24437da) holds all 9 items by
+  5.4B frames: Varia 4,096M, Wave Beam 5,201M, Screw Attack 5,413M (behind the hidden walls earlier thought never
+  broken); 42/48 progress nodes; 165 missile capacity. Ridley dead at 1,285M. Only Kraid (available since 546M) stands
+  before Tourian; no new node since ~5.4B.

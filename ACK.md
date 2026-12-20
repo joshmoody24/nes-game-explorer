@@ -379,3 +379,5 @@ move to the bottom with the date.
   play never breaks these walls, so a reward alone can't find them. Parked because what Metroid misses there is optional;
   it comes back for Zelda (bombable walls everywhere). Lead: if interior thinning works, edge saves sit against walls —
   spend some tries there on unusual actions, with tile changes as the payoff.
+- Dec 20 correction: "random play never breaks the hidden walls" was wrong at full-run scale — OR3 got Varia (4.1B) and
+  Screw Attack (5.4B) behind them. They are slow, not unreachable; the secret-passage item stays parked.
