@@ -9353,10 +9353,15 @@ holders (4216) tie with non-holders and get retired at their places; the ball ne
 no-records runs: OR4 1.4M, OR3 13.7M, valueoff s14 20M, full s14 71M, valueoff s13 161M, full s13 417M, plain s13
 never (318M); record-keeping runs 2-5M. Main has it too: NR16 stuck at 9 rooms past 13M, NR8 listed at 2.0M.
 Consequence: every power-on comparison since the no-records default (weights s13/s14, the 2v2 pairs, NR16 v NR8)
-partly measures when the trap let go. Weights power-on lane stopped (plain s14). Guard on main (e93891b). Fix being
-built and validated (reports/item-trap/); NR16/NR8 to be relaunched on the fix.
+partly measures when the trap let go. Weights power-on lane stopped (plain s14). NR16/NR8 to be relaunched on the fix.
 Memory per grain at full-run scale (positions of every save made; 11.2 KB/live save + 0.57 GB base): OR3 16/8/4/2 px
 85K/296K/932K/2.59M places -> 1.5/3.9/11.0/29.6 GB main process (+ ~1.2 GB value, ~0.1 GB/worker).
+Fix (Dec 19 ~22:40, reports/item-trap/PLAN.md): item bytes need saves in 1 room, not 2; the pickup freeze is their
+evidence (min_rooms=2 stays for supplies, which no freeze vouches for). Race on 0e69081 (--freeze-items vs off), NR16's
+flags, 3 workers, power-on seeds 101-110 paired, 30M frames: left the 9 start rooms by 30M main 8/10, fix 10/10;
+median frames to leave main 5.8M, fix 2.4M, fix sooner in all 10 pairs (log-rank p < 0.0001). Cost: saves per place
+1.00 both arms, peak 1.45 v 1.3 GB (fix holds ~2.4x the places by 30M). The one-room junk raised with the ball lists
+at first and leaves by a later relearn. Built in, the guard removed.
 
 ## Finer places and interior thinning: 8 px is the sweet spot (Dec 19 ~21:45 MST; reports/place-size/PLAN.md, main 14ce77e)
 
