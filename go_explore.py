@@ -379,6 +379,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no record momentum or look novelty (choice.Choice)")
     parser.add_argument("--value-narrow", action="store_true", help="temporary: the learned value reads only the hoarded memory bytes, with the context (value.Inputs.only)")
     parser.add_argument("--prefer-young", action="store_true", help="temporary (a race arm against the learned value): a save's choice weight also scales with its place's youngness rank among live saves, 1 for the youngest (choice.youngness)")
+    parser.add_argument("--value-slim", action="store_true", help="temporary, with --value-narrow: the learned value keeps per save only the bytes the hoard list has named, so a byte named late has no history in older saves (value.Value.slim_down)")
     parser.add_argument("--value-off", action="store_true", help="temporary (a counts-only control arm): no learned value; every save's scale is 1, nothing is fit, and a model the run brought is left unused (value.Value off)")
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
@@ -413,6 +414,8 @@ def parse_arguments(argv=None):
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
+    if args.value_slim and not args.value_narrow:
+        parser.error("--value-slim needs --value-narrow: it keeps only the bytes a narrow value reads")
     return args, settings
 
 
@@ -698,6 +701,7 @@ class Policy:
     place_grain: float
     value_narrow: bool
     value_full: bool
+    value_slim: bool
     log_thin: bool
     thin_interior: bool
     rarity_scorecard: bool
@@ -774,6 +778,8 @@ def explore_chunk(explorer, args, run_dir):
     learned_value = archive.learned_value
     learned_value.shuffled = policy.value_shuffled
     learned_value.soften = 1.0 if policy.value_full else SOFTEN
+    if policy.value_slim:
+        learned_value.slim_down()
     learned_value.prefer(value_inputs(archive, policy))
     live = [i for i in range(len(archive.places)) if archive.active[i] and archive.states.live(i)]
     learned_value.keep_only(archive.rows[i] for i in live)
