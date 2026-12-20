@@ -361,6 +361,17 @@ def report(graph, evidence, name):
         print(f"  {n['id']:26} needs {n['requires']}; missing: " + ", ".join(m + ("*" if m in open_ids else "") for m in lacks) + f"  [{where(n)}; {n['confidence']}]")
 
 
+def evidence_of(connection, run, graph, furthest=None):
+    """Everything the run's facts (and with furthest, a chain's folder) show, for done_frames."""
+    evidence = Evidence({n["done_when"]["memory_nonzero"] for n in graph["nodes"] if "memory_nonzero" in n["done_when"]})
+    read_cells(connection, run, evidence)
+    read_acquisitions(connection, run, evidence)
+    read_states(connection, run, evidence)
+    if furthest:
+        read_furthest(connection, run, furthest, evidence)
+    return evidence
+
+
 def main():
     parser = argparse.ArgumentParser(description="A run's progress through NES Metroid (grading only)")
     parser.add_argument("database")
@@ -372,13 +383,7 @@ def main():
     connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     run = run if run is not None else connection.execute("SELECT MIN(id) FROM runs").fetchone()[0]
     (name,) = connection.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()
-    evidence = Evidence({n["done_when"]["memory_nonzero"] for n in graph["nodes"] if "memory_nonzero" in n["done_when"]})
-    read_cells(connection, run, evidence)
-    read_acquisitions(connection, run, evidence)
-    read_states(connection, run, evidence)
-    if args.furthest:
-        read_furthest(connection, run, args.furthest, evidence)
-    report(graph, evidence, f"{run} ({name})")
+    report(graph, evidence_of(connection, run, graph, args.furthest), f"{run} ({name})")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,10 @@ def progress(memory):
             "energy tanks": int(memory[at(ENERGY_TANKS)]), "missile capacity": int(memory[at(MAX_MISSILES)])}
 
 
+# The game's own death flags: a bench once read Kraid's hit points dropping 94 to 0 in one try as a kill (Dec 19-20).
+MILESTONES = {"kraid killed": kraid_dead, "ridley killed": ridley_dead}
+
+
 def watch(memory):
     """Kraid's fight, for checks.kraid_race: his hit points and whether he is dead, in his room."""
     if not in_kraid_room(memory):

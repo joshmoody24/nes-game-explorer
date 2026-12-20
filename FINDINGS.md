@@ -9416,3 +9416,27 @@ byte the hoard list named since the value was loaded, as float16 so a byte can b
   byte named mid-chunk has no history in older slots; they give it as missing (or the first save's value if it never
   differed), where the full store had the real values. A run under it is needed before it can be the default.
 - Rerun: `python ~/metroid-work/value-slim/measure_value.py <facts copy>` (unit, from the repo, PYTHONPATH=.).
+
+## Guards built (Dec 20 ~01:40 MST; branch guards-dec20) — the four the audits kept asking for
+
+1. **tools/lanes + metroid.score**: one lane runner and one scorer. A bench folder holds bench.json (code, flags,
+   frames, memory, minutes, score_at) and jobs.txt (`<id> <seed> [flags]`); each job is run.py under tools/supervise
+   and tools/capped to a frame budget read from the facts (facts.frames_so_far), then one results line: played,
+   escape frames, progress nodes / rooms / live saves at each budget, proved milestones, peak memory (incl. the
+   chunks run.py moved to metrics/). Ported: reports/item-trap-lanes (10 seeds, 30M, at 9edb1e7; not launched);
+   smoke reports/item-trap-lanes-smoke ran end to end on the laptop (200K frames, resumed once). Scorer matches the old
+   score_poweron.py + escape.py on OR2 at 100M (nodes 5, rooms 78, escape 4,648,792, live 23,858). Not covered yet:
+   wall jobs (go_explore forks from start saves); the old copies stay for the running benches.
+2. **Stale-code refusal**: lanes.REQUIRED_FIXES (2dcacd1 item trap, b443b82 memory); a job whose code lacks one is
+   refused with a results line (checked: item-trap's 7531657 -> REFUSED, lacks 2dcacd1). Add each behaviour fix there
+   at merge time; a test checks HEAD holds every entry.
+3. **Kraid kills need proof**: GameProfile.milestones (Metroid: the game's own death flags). A try proves one when it
+   turns true and stays true to the try's end (the span is the rest of the try, no typed number); one that turns
+   false again is logged as a BLIP, not counted. Proved ones save the first frame's state and a PNG in
+   <chunk>/milestones (run.py keeps them). Not "HP stays 0": after a real kill Kraid's slot is gone (kraid_hp None).
+   Data: weights valueoff s18's try read "kraid dead" [0, 1] and HP [0, 96] (96 -> 0 in one try); unknown whether
+   the flag held. Probe: 500 random 600-step tries from m11-rich-full showed no flag or HP-0 reading at all.
+   Not changed: --stop-when walls still pass on one kept save's flag.
+4. **Silent deaths**: tools/capped appends its cap line (time cap, memory kill or machine OOM, with LONG's name) to
+   REPORT_TO; tools/supervise appends its give-up lines there too. tools/lanes points it at results.txt;
+   scripts/launch_power_on.sh at the pair's MARK.txt.

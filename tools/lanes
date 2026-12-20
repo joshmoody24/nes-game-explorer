@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# A bench's jobs in N lanes (lanes.py says what a bench folder holds). Usage: tools/lanes <bench folder> <lanes>
+bench=$(realpath "$1")
+shift
+cd "$(dirname "$0")/.."
+exec tools/dev python -u lanes.py "$bench" "$@"

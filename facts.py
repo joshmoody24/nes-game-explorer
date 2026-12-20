@@ -233,6 +233,13 @@ def frames_so_far(connection, run):
     return connection.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (run,)).fetchone()[0]
 
 
+def live_at(connection, run, frames):
+    """(saves, places) the run held live at its frame count frames."""
+    return connection.execute(
+        "SELECT count(*), count(DISTINCT s.place) FROM saves s LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
+        "WHERE s.run = ? AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?)", (run, frames, frames)).fetchone()
+
+
 def tally(connection, run):
     """The run's hoard tally (hoard.py), or None."""
     import pickle

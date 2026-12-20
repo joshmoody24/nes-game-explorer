@@ -2,19 +2,21 @@
 # Runs a command under a hard memory cap, so a runaway experiment gets killed instead of the machine running out of
 # memory, and under a wall-clock cap of 4 minutes (a 3-minute exploration plus startup and saving), because long runs are usually waste when a seconds-long probe from
 # a saved state would answer the question. A longer run needs LONG="why this can't be a short probe" (optionally
-# LONG_MINUTES, default 30); each one is logged to runs/long-runs.log.
-# Usage: [LONG="reason" [LONG_MINUTES=N]] tools/capped <memory limit, e.g. 16G> <command> [args...]
+# LONG_MINUTES, default 30); each one is logged to runs/long-runs.log. A job stopped by either cap says so on stderr
+# and, when REPORT_TO names a file (a bench's results, a run's MARK), in one line appended there too.
+# Usage: [LONG="reason" [LONG_MINUTES=N]] [REPORT_TO=file] tools/capped <memory limit, e.g. 16G> <command> [args...]
 set -euo pipefail
 limit="$1"
 shift
-seconds=240
+minutes=4
 if [ -n "${LONG:-}" ]; then
-  seconds=$(( ${LONG_MINUTES:-30} * 60 ))
+  minutes=${LONG_MINUTES:-30}
   mkdir -p runs
   echo "$(date -Is) ${LONG_MINUTES:-30} min: ${LONG} :: $*" >> runs/long-runs.log
 fi
 # MemoryHigh a little under the cap: past it the kernel reclaims file cache (a 5 GB checkpoint just written and read
 # back) early, instead of the hard cap killing a run whose own memory was well under it.
+seconds=$(awk -v m="$minutes" 'BEGIN {printf "%d", m * 60}')
 high=$(numfmt --from=iec "$limit" | awk '{printf "%d", $1 * 0.92}')
 # A unit name of its own, so its result (time or memory cap) can be read once the job has ended.
 unit="capped-$$-$(date +%s%N).scope"
@@ -40,9 +42,15 @@ if [ -n "$stopped" ]; then
 fi
 # Otherwise a capped job just ends (Dec 18: three probes died silently at 4 minutes; CN1 died at its 16G cap and went
 # unseen for 4 hours). A memory kill of any process in the scope stops the whole scope (OOMPolicy=stop).
-if [ "$result" = timeout ]; then
-  echo "capped: stopped at the $(( seconds / 60 ))-minute cap; set LONG and LONG_MINUTES for a longer job" >&2
-elif [ "$result" = oom-kill ]; then
-  echo "capped: a process was killed at the $limit memory cap at $(date +%H:%M) (status $status)" >&2
+# The machine's own OOM killer reads as a memory kill too (systemd can't tell them apart once the scope is gone).
+case "$result" in
+  timeout) said="stopped at the ${minutes}-minute cap; set LONG and LONG_MINUTES for a longer job" ;;
+  oom-kill) said="a process was killed for memory (the $limit cap, or the machine ran out) (status $status)" ;;
+  *) said="" ;;
+esac
+if [ -n "$said" ]; then
+  line="capped: ${LONG:+$LONG: }$said at $(date '+%b %d %H:%M')"
+  echo "$line" >&2
+  [ -n "${REPORT_TO:-}" ] && echo "$line" >> "$REPORT_TO"
 fi
 exit "$status"

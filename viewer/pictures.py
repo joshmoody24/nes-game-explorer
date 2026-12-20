@@ -2,28 +2,16 @@
 camera was. Cached as PNGs next to the facts database (runs/viewer/<run id>/)."""
 import json
 import os
-import struct
 import threading
-import zlib
 from pathlib import Path
 
-from emulator import Emulator
+from emulator import Emulator, png
 from explorers import ROM
 from states import unpack
 import game
 
 SCREEN = (256, 240)
 LAYOUT = 2  # tiles.json's layout: 2 since saves.x, saves.y are read as the camera (1 took them for the player)
-
-
-def png(image):
-    height, width, _ = image.shape
-    rows = b"".join(b"\0" + image[y].tobytes() for y in range(height))
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
 def state_of(connection, run, row):

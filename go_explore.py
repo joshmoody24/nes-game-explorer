@@ -38,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-from emulator import Emulator
+from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, brings, noted, Explorers, Settings, place_of, place_of_state, place_width
@@ -599,6 +599,22 @@ def player_settings(emulator, game_start, settings):
     return settings, conventions
 
 
+def noted_milestones(run_dir, emulator, segment, frames):
+    """A try's milestones (explorers.explore) for watch.jsonl, each one it proved saved as the state and a screenshot of
+    its first frame in run_dir/milestones (run.py keeps them past the chunk), so a person can see it happened."""
+    for name, (step, state, held) in segment.milestones.items():
+        stem = run_dir / "milestones" / f"{name.replace(' ', '-')}-{frames}"
+        stem.parent.mkdir(exist_ok=True)
+        stem.with_suffix(".state").write_bytes(state)
+        emulator.load(state)
+        stem.with_suffix(".png").write_bytes(png(emulator.frame(0)))
+        print(f"MILESTONE {name} at {frames:,} frames: true from step {step} of a try to its end ({held} steps): {stem}.png", flush=True)
+    for name, held in segment.blips.items():
+        print(f"BLIP {name} at {frames:,} frames: true for {held} steps of a try, then false again: not counted", flush=True)
+    return ({"milestones": {name: held for name, (_, _, held) in segment.milestones.items()}} if segment.milestones else {}) | (
+        {"blips": segment.blips} if segment.blips else {})
+
+
 def started(args, settings):
     """The explorer for args, its archive resumed or started, and the first chunk's folder."""
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
@@ -864,9 +880,10 @@ def explore_chunk(explorer, args, run_dir):
                 gaps.extend(segment.gaps)
                 start_path, _, number, chosen_at, chosen_context = start_paths[worker_index].popleft()
                 outcomes = []  # what offer made of each find
-                if segment.watched:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
+                if segment.watched or segment.milestones or segment.blips:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
-                        side.write(json.dumps({"frames": journal.frames(frames)} | segment.watched) + "\n")
+                        side.write(json.dumps({"frames": journal.frames(frames)} | segment.watched | noted_milestones(
+                            run_dir, emulator, segment, journal.frames(frames))) + "\n")
                 parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept

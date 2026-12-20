@@ -4,6 +4,8 @@ we use is advancing frames, save states, and the 2 KB of system RAM.
 """
 
 import ctypes
+import struct
+import zlib
 import os
 
 import numpy as np
@@ -58,6 +60,17 @@ class MemoryView:
         indices = np.asarray(indices)
         offsets = np.where(indices < 0x800, self._system_start + indices, self._cartridge_start + indices - 0x800)
         return np.frombuffer(self._state, np.uint8)[offsets]
+
+
+def png(image):
+    """An RGB picture [height, width, 3] (Emulator.frame) as PNG bytes."""
+    height, width, _ = image.shape
+    rows = b"".join(b"\0" + image[y].tobytes() for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
 def button_mask(*names):
