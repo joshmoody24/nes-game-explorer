@@ -655,9 +655,11 @@ class Explorers:
         processes start at its first task."""
         return ProcessPoolExecutor(self.count, mp_context=get_context("spawn"))
 
-    def relearned(self, hoard_list):
-        """Workers hoard hoard_list from their next task on (with a snapshot of the rebuilt log: see send)."""
+    def relearned(self, hoard_list, updates):
+        """Workers hoard hoard_list from their next task on, with a snapshot of the rebuilt log updates. Written now, not
+        at the next send: a relist's wait (go_explore.relist_progress) is its own cost, and the snapshot is most of it."""
         self.hoard_list = hoard_list
+        self._share(updates)
 
     def _share(self, updates):
         """The log so far as the workers' shared snapshot: each takes it with its next task, then only what follows."""

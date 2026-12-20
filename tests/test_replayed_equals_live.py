@@ -251,7 +251,7 @@ class Tries:
         self.script, self.count, self.hoard_list = script, count, settings.hoard_list
         self.tasks, self.turn = [[] for _ in range(count)], 0
 
-    def relearned(self, hoard_list):
+    def relearned(self, hoard_list, updates):
         self.hoard_list = hoard_list
 
     def spare(self):

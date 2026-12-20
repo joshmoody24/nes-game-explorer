@@ -485,7 +485,7 @@ def relist_progress(archive, settings, explorers, emulator, due, judging_seconds
     changed = hoard_list != archive.hoard_list
     settings, added = adopt_hoarded(archive, hoard_list, settings, emulator)
     if changed:
-        explorers.relearned(hoard_list)
+        explorers.relearned(hoard_list, archive.worker_log.updates)
     return settings, {"relearned": hoard_list, "changed": changed, "progress only": True, "steps": archive.tally["steps"],
                       "seconds": round(time.perf_counter() - started, 2)}, added
 
@@ -545,7 +545,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         print(left, file=sys.stderr, flush=True)
     settings, added = adopt_hoarded(archive, hoard_list, settings, emulator)
     if changed:
-        explorers.relearned(hoard_list)
+        explorers.relearned(hoard_list, archive.worker_log.updates)
     return settings, {"relearned": hoard_list, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
 
 @dataclass
