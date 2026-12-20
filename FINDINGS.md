@@ -9694,3 +9694,24 @@ and the workers' snapshot (~110 s).
   that save is what ruled 1040/1024/1035 out there under main). Main's every-save judge leans on such saves.
 - Tests: suite 287 passed + test_forkbench snapshot (option-off arm) failed under load, passed alone (the 04:50 flake);
   refA 652 171e2dd6c47a11bf unchanged; live == replayed covers the relist.
+
+## Why OR3 killed Ridley but not Kraid: Ridley's room allows a one-try kill (Dec 20 ~10:30 MST; reports/or3-kraid-wall/RIDLEY-V-KRAID.md)
+
+Offline replays of OR3's route tree (5,147 saves; replayed rooms match the stored labels 5,147/5,147; the replayed kill
+save shows Ridley's statue dead) and styled single-try probes (each save's inherited button odds, as OR3 pressed them).
+- One try killed Ridley at 1,285M. The start save (2772833) had Ridley at 138/140, Samus at 30 energy, 10 missiles,
+  and had been tried 6 times. In the try, Samus dropped to the step beside Ridley and held turbo LEFT+B for ~150 steps:
+  1 HP a step, no missiles, no more damage taken. The room's lineage before that: 140, 140, 138, 138. No step-down
+  through kept mid-fight saves. That lineage's style put 25-34% of its odds on that one action.
+- From 2772833: 11/10,000 styled tries kill (0.11%, all long tries with repeat >= 0.97). Holding action 29 kills at
+  step 170 (positive control). With even odds: 0/1,000. From 30 saves picked by their try counts: Ridley 0/6,000,
+  Kraid 0/6,000 (max drop 41 v 16).
+- Kraid: each of 40 actions held 800 steps from 6 strong saves (300 energy, 142 missiles): 0 kills, best 48, and Samus
+  dies. Strong Kraid saves' style: 67-86% turbo jump-left, ~0% turbo fire-left.
+- Hypotheses: (a) one try can kill Ridley but not Kraid: holds, because of a safe firing spot (Ridley has more HP, 140 v
+  96). (b) Ridley's fight spread over more places: refuted (Kraid's room has 291 places, Ridley's 186). (c) Ridley's
+  arrivals were stronger: refuted (30 energy, 10 missiles). (d) luck: partly; a rare save, about 0.7% odds on its 6 tries.
+Implication: Kraid needs damage to add up across tries. Keeping progress is necessary there; longer tries and styles
+alone are not enough. Cheaper idea (untested): keep progress (records or the one-way-byte keep) only in stalled rooms,
+not everywhere. A crowded-places trigger would aim at nothing. Mixing fresh-style tries into stalled rooms is free but
+not enough on its own.
