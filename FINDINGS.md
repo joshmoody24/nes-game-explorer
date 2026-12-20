@@ -9797,7 +9797,6 @@ Checks:
   The paired seeds split 3-3, and past the first shaft (more than 40 rooms) was 3/6 new v 4/6 old. The runs split in
   two (stuck at the shaft with 19-36 rooms, or 45-73 rooms), as in the Dec 20 race. So: no big drop; 6 seeds can't see
   a small one. Peak memory 0.6-0.7 GB new v 0.7-0.8 GB old (the old code still loads xgboost and keeps the value object).
-||||||| 9257a6d
 
 ## Audit (Dec 20 afternoon) — acting on
 
@@ -9809,3 +9808,19 @@ Checks:
 5. Faster metric: Kraid HP lost per 100K frames at 1M, checked against known kills. ACTING. 8 px: compare F1 v OR3 at
    equal frames from logs (free). Guards owed: retirement checklist per wall; reference arm rerun on the bench commit
    every round; SHA per job; tests/test_forkbench flaky under load; launch through one tested launcher.
+
+## F2 slowdown: per-room progress entries (Dec 20 ~13:30; branch f2-speed; /home/josh/metroid-work/reports/f2/RELAUNCH.md)
+
+F2 (b864da8, --fight-progress line) fell from 33M frames a chunk to 6M. Cause: one progress entry per room made the
+hoard list ~540 wide. Each list change rewrote the workers' ~0.9 GB /dev/shm snapshot near the scope's memory cap.
+Profile of a resumed chunk on a copy of F2's facts (3 workers, 6G): 523 of 774 s in shared_places.write, 86 s
+rebuilding every save's supplies. Unprofiled, the resume was killed for memory at 6G within a minute. Relist judging
+did not grow (~50% of main time, flat).
+- Fix: one progress entry for every room ("@byte<room;..."), each save reading its own room's byte (54 entries, not 538);
+  rehoard rewrites only the saves whose progress value changed; a relist writes the snapshot at once, so its wait
+  counts it. Old per-room lists are refused, and folded when a new run imports their saves.
+- Speed (F2-copy import, 3 workers, 10 min): b864da8 8.6K frames/s, fix 16.5K. b864da8 resuming the same state: <2K.
+- Kraid bench (line, 10M, seeds 1-4, no value): 4/4 proved kills (0.48M-7.87M).
+- Known bug (older than this change): a new run importing F2's saves dies at its first checkpoint (replay Diverged at
+  row 38822). Relaunch F3 from OR3's saves instead.
+- Suite 247 passed; refA 818 b089bcf7407fd5c1 unchanged.
