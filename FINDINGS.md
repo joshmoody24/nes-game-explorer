@@ -9471,6 +9471,38 @@ Each claim checked cheaply before any fix (branch review-fixes-dec20).
    acquired) still use the game's 2-room test; a 1-room freeze byte gets item_bytes [4216], learn no, why_not_listed
    gained False, rooms 1, which is what learn does. Switching it to 1 room would make it disagree with learn. Not changed.
 
+## Why OR3 can't kill Kraid: the keep rule erases fight progress (Dec 20 ~03:00 MST; reports/or3-kraid-wall/)
+
+Looked at OR3 (run 1, 24437da, one per place + no records) at ~9.0B, read-only; probes and forks on the laptop from
+its own Kraid-room saves, same code.
+- Supplies: through chunk 60 every save ever made in Kraid's room (15,133) had 0 full tanks and <= 65 missiles. No
+  save anywhere held >= 2 full tanks and >= 100 missiles before c56 (7.9B, Ridley's area); that lineage swept Norfair
+  c58, Brinstar c59, Kraid's Lair c60 (71 cells in one chunk) and his room c61 (8.69B). Now 206 of 227 live room saves
+  hold 3 full tanks (byte 263 = 0x30, so "EN 00" on screen; the value reads 263 and sees them), 140-142/165 missiles,
+  Ice + Varia. Screenshots in shots/.
+- Attention is fine: his room got 0.21% of all tries, ~0.5% since c61 (1.3-4.2K tries a chunk, ~2x its share of live
+  saves).
+- Tries: OR3's own log (c62-c63) has lowest 76/80, starts back at 96 in 116 of 130 tries in c63. From save 162, 7% of
+  single tries hurt him (best 24 HP) and all of those end with fewer missiles or less energy. Longer tries alone fail:
+  10x 0/300 (lowest 43), 40x 0/60 (lowest 56), burning 98 of 142 missiles.
+- Mid-fight saves are made and then retired: replaying 787 retired c61-c63 room saves from their nearest stored
+  ancestor (replay checked on 14 live controls, all exact) finds 6 with Kraid at 78-86, all at 141 missiles / 300.
+  Each was retired when a Kraid-at-88-96 save reached its place: three by saves with identical supplies (the
+  shorter-path tie-break), one by a save with 1 more missile. Kraid's lost HP counts for nothing, so a fight's progress
+  never outlives the next arrival.
+- Positive control (diagnostic only, Kraid's HP byte hand-picked, never a run input): OR3-style random tries chained
+  through one healthiest save per Kraid HP value kill him 5/5 from 4 OR3 saves in 156-563 tries (statue byte + still
+  playing 60 steps later + screenshots). The same chain with one healthiest save per 16 px spot (OR3's rule in
+  miniature): 0/3, lowest 53-72. From weak saves (0-24 energy) even with progress kept: 0/3, they die.
+- Real explorer, OR3's code, 208 strong room saves, 3M frames, 3 workers: K (OR3's flags minus --no-records) killed
+  2/3 (0.21M, 1.13M frames; s3 lowest 63); R (OR3's flags) 0/2 (lowest 48, 68). Kills checked by screenshot.
+Diagnosis: before 8.7B arrivals were too weak; since then the only blocker is the keep rule (no records, one
+healthiest save per place) throwing fight progress away. Not choice, not try length, not the value's energy-units
+blind spot. Also: OR3's --stop-when kraid-fight ends the run at Kraid's death.
+Next (not built): a general way for one-way progress on a byte within a room to count in the keep order, no Kraid
+bytes, no typed constants; read fight-records (84cf9a9) and moving-records (ACK) first. Separating test: K v R plus the
+candidate rule from these 208 saves, 6+ seeds each, time to kill censored at 3M.
+
 ## Record machinery deleted (Dec 20 ~03:00 MST; Josh OK)
 
 Since 95726f5 (Dec 19) no code made ("record", ...) places, so for any new run these did nothing: records.py
@@ -9496,3 +9528,7 @@ replay.records_gone ("resume or fork it with its pinned commit, or start a new r
 with --moving-records or --rarity-scorecard on is refused naming the option. Runs pinned without records (OR3 and
 later) resume and fork as before.
 
+This doesn't touch the finding above ("Why OR3 can't kill Kraid"), which shows OR3's code with records on (K) killed
+Kraid 2/3 v 0/2 without: what made record saves (RecordSpotter) was already deleted in 95726f5, and nothing here
+changes behaviour. A general rule for one-way progress in the keep order would be new code; the record-era version
+to read is 95726f5^ (spotter) and ec7f575^ (Records, --moving-records).
