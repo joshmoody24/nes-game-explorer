@@ -9345,3 +9345,15 @@ from); --value-narrow reads only hoarded bytes, so storing only the bytes a fit 
 Smaller: per-bench script copies carry bugs (score_mid.sh, place-size run.sh undercount) — move to tools/; each PLAN
 lists every setting an arm changes; Kraid HP is a guard only (gameable by crippled saves); thinning cuts ~35-40% at
 8 px so it can't make 4 px as light as 8 px — stop after one seed batch unless clearly ahead.
+
+## Start item trap (Dec 19 ~19:00 MST; reports/weights/item_trap.py, PLAN Log)
+
+A byte becomes an item only once saves hold it in 2+ rooms; the keep rule compares only listed bytes, so Morph Ball
+holders (4216) tie with non-holders and get retired at their places; the ball never reaches 2 rooms. Pickup -> listed,
+no-records runs: OR4 1.4M, OR3 13.7M, valueoff s14 20M, full s14 71M, valueoff s13 161M, full s13 417M, plain s13
+never (318M); record-keeping runs 2-5M. Main has it too: NR16 stuck at 9 rooms past 13M, NR8 listed at 2.0M.
+Consequence: every power-on comparison since the no-records default (weights s13/s14, the 2v2 pairs, NR16 v NR8)
+partly measures when the trap let go. Weights power-on lane stopped (plain s14). Guard on main (e93891b). Fix being
+built and validated (reports/item-trap/); NR16/NR8 to be relaunched on the fix.
+Memory per grain at full-run scale (positions of every save made; 11.2 KB/live save + 0.57 GB base): OR3 16/8/4/2 px
+85K/296K/932K/2.59M places -> 1.5/3.9/11.0/29.6 GB main process (+ ~1.2 GB value, ~0.1 GB/worker).
