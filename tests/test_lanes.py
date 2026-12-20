@@ -2,8 +2,11 @@
 import json
 import subprocess
 import threading
+import time
+from pathlib import Path
 
 import lanes
+import run
 from metroid.score import START_ROOMS, escape_frames
 
 
@@ -56,6 +59,18 @@ def test_peak_memory_reads_the_chunks_run_py_moved_to_metrics(tmp_path):
     (tmp_path / "c02" / "metrics.jsonl").write_text(resources(3.1))
     assert lanes.peak_memory_gb(tmp_path) == 5.5
     assert lanes.peak_memory_gb(tmp_path / "missing") is None
+
+
+def test_the_scope_is_found_under_the_capped_wrapper_and_its_memory_read():
+    capped = subprocess.Popen(["tools/capped", "100M", "sleep", "20"], cwd=Path(lanes.__file__).parent)
+    try:
+        deadline = time.monotonic() + 10
+        while (found := lanes.scope(capped.pid)) is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert found.name.startswith("capped-") and run.anon_bytes(found) is not None
+    finally:
+        capped.terminate()
+        capped.wait()
 
 
 def test_escape_is_the_first_room_past_the_start_rooms():

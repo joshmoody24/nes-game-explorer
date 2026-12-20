@@ -68,7 +68,8 @@ def replayed(connection, run, fork=None):
             # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
             policy = facts.policy(connection, run)
             fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy),
-                                thin_grain=policy.get("place_grain", 1) if policy.get("thin_interior") else None))
+                                thin_grain=policy.get("place_grain", 1) if policy.get("thin_interior") else None,
+                                thin_visited=policy.get("thin_visited", False)))
             fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
         started = time.perf_counter()
         folded = fold.through(connection, run)

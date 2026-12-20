@@ -44,7 +44,7 @@ NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
 # --thin-interior with --place-grain 4: the script's places are then the grid's (screen x is cell x // 4).
-BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--item-places", "--plain-tries"], ["--thin-interior", "--place-grain", "4"]]
+BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--item-places", "--plain-tries"], ["--thin-interior", "--place-grain", "4"], ["--thin-interior", "--thin-visited", "--place-grain", "4"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 

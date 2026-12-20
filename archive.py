@@ -69,6 +69,7 @@ class Archive:
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
+    thin_visited: bool = False  # --thin-visited: a neighbour place pruned history covers counts as held (interior)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
@@ -186,9 +187,11 @@ class Archive:
 
     def interior(self, i, grain):
         """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain
-        BLOCKs wide) holds a live save that covers it (keep.covers)."""
+        BLOCKs wide) holds a live save that covers it (keep.covers), or under --thin-visited a pruned visit that does,
+        so whole interiors can go, not only every other place."""
         place, visit = self.places[i], self.visit(i)
-        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list, self.keep_rule) for j in self.index.get(n, ()))
+        held = lambda n: [self.visit(j) for j in self.index.get(n, ())] + (self.history.known.get(n, []) if self.thin_visited else [])
+        return place[0] == "scroll" and all(any(covers(other, visit, self.hoard_list, self.keep_rule) for other in held(n))
                                             for n in scroll_neighbours(place, grain))
 
     def forget_retired(self):

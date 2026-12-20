@@ -355,6 +355,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--value-full", action="store_true", help="temporary: the value's scale counts in full, not square-rooted (value.SOFTEN; Josh, Dec 16: softening noise masks it)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
+    parser.add_argument("--thin-visited", action="store_true", help="temporary, with --thin-interior: a neighbour place whose pruned visit covers the save counts as held, so whole interiors thin (Archive.interior)")
     parser.add_argument("--value-few", type=int, default=0, help="temporary (robust keep): at each chunk's start, each place keeps its this many most valued saves per holdings group (value_trim)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -384,6 +385,8 @@ def parse_arguments(argv=None):
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
+    if args.thin_visited and not args.thin_interior:
+        parser.error("--thin-visited needs --thin-interior: it widens which saves count as between saves")
     if args.value_slim and not args.value_narrow:
         parser.error("--value-slim needs --value-narrow: it keeps only the bytes a narrow value reads")
     return args, settings
@@ -777,6 +780,7 @@ class Policy:
     plain_tries: bool
     keep_saves: int
     keep_by: str
+    thin_visited: bool = False
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of); --fight-progress picks one of its own
 
 
@@ -858,6 +862,7 @@ def explore_chunk(explorer, args, run_dir):
         print(f"learned value: {len(unseen)} live saves remembered in {time.perf_counter() - started:.0f}s", flush=True)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
+    archive.thin_visited = policy.thin_visited
     choice = Choice(archive, learned_value, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries,
                     prefer_young=policy.prefer_young)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))

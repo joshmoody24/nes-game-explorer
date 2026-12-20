@@ -8,11 +8,11 @@ from states import Store
 CENTRE = ("scroll", 0, 0, 2, 2)
 
 
-def grid(held_at_centre=(0,)):
-    """A 3x3 block of 16 px places with a save each, all holding (0,) but the centre, each 5 steps from the start."""
-    a = Archive(states=Store(None), thin_grain=1)
+def grid(held_at_centre=(0,), width=3, visited=False):
+    """A width x 3 block of 16 px places with a save each, all holding (0,) but the centre, each 5 steps from the start."""
+    a = Archive(states=Store(None), thin_grain=1, thin_visited=visited)
     a.hoard_list = "4217"
-    for x in (1, 2, 3):
+    for x in range(1, width + 1):
         for y in (1, 2, 3):
             a.offer(("scroll", 0, 0, x, y), b"", held_at_centre if (x, y) == (2, 2) else (0,), path=a.routes.add(ROOT, bytes(5)))
     return a
@@ -33,6 +33,13 @@ def test_only_a_save_between_saves_is_thinned():
     assert thin_interior(a, range(9)) == 1
     assert CENTRE not in live_places(a) and len(live_places(a)) == 8
     assert thin_interior(a, range(9)) == 0  # its neighbours now border an empty place
+
+
+def test_live_neighbours_thin_every_other_place_and_visited_ones_the_whole_interior():
+    assert thin_interior(grid(width=4), range(12)) == 1
+    hollowed = grid(width=4, visited=True)
+    assert thin_interior(hollowed, range(12)) == 2
+    assert live_places(hollowed) == {("scroll", 0, 0, x, y) for x in range(1, 5) for y in (1, 3)} | {("scroll", 0, 0, x, 2) for x in (1, 4)}
 
 
 def test_a_save_healthier_than_its_neighbours_stays():

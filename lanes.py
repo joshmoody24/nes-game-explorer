@@ -25,9 +25,10 @@ from datetime import datetime
 from pathlib import Path
 
 import facts
+import run
 
 REPO = Path(__file__).resolve().parent
-POLL_SECONDS = 30
+POLL_SECONDS = 10  # run.MEMORY_SAMPLE_SECONDS: the scope's peak is sampled as a chunk samples it
 # Fixes a bench must not run without: a job whose code lacks any of them is refused. Add each behaviour fix here when
 # it merges (its merge commit), so a bench pinned to older code can't race it again.
 REQUIRED_FIXES = {
@@ -75,6 +76,22 @@ def peak_memory_gb(folder):
     return max((json.loads(line)["resources"]["peak memory GB"] for line in lines), default=None)
 
 
+def scope(pid):
+    """The tools/capped scope (cgroup directory) of process pid's descendants, or None while none has started."""
+    children = lambda p: [int(c) for task in Path(f"/proc/{p}/task").glob("*") for c in (task / "children").read_text().split()]
+    pending = [pid]
+    while pending:
+        p = pending.pop()
+        try:
+            found = Path(f"/proc/{p}/cgroup").read_text().split("::", 1)[1].strip()
+            if Path(found).name.startswith("capped-"):
+                return Path("/sys/fs/cgroup") / found.lstrip("/")
+            pending += children(p)
+        except (OSError, IndexError):
+            continue
+    return None
+
+
 def milestones(folder):
     """The milestones the run proved (go_explore.noted_milestones), as name@frames, in its folders' order."""
     return ",".join(sorted(shot.stem for shot in [*folder.glob("milestones/*.png"), *folder.glob("c*/milestones/*.png")])) or "-"
@@ -100,8 +117,13 @@ def run_job(bench, line):
     with open(log, "a") as out:
         capped = subprocess.Popen(["nice", "-n", "19", "tools/capped", bench["memory"], "tools/dev", "tools/supervise", name, str(settings_file)],
                                   cwd=REPO, env=environment, stdout=out, stderr=subprocess.STDOUT)
+        # The scope's own peak, whole run (main process and workers): a run stopped mid-chunk logs no chunk-end peak
+        # (place-grain race, Dec 20: 6 of 10 8 px runs went unmeasured).
+        scope_peak = 0
         while capped.poll() is None and played(database) < budget:
             time.sleep(POLL_SECONDS)
+            cgroup = scope(capped.pid)
+            scope_peak = max(scope_peak, (cgroup and run.anon_bytes(cgroup)) or 0)
         if capped.poll() is None:
             capped.send_signal(signal.SIGTERM)  # tools/capped passes it to the run
         status = capped.wait()
@@ -113,7 +135,7 @@ def run_job(bench, line):
     reached = played(database)
     ended = "" if reached >= budget else f" ENDED_SHORT status={status}"
     run_folder = REPO / "runs" / name
-    note(results, f"{job} seed={seed} {score.stdout.strip()} milestones={milestones(run_folder)} peak_gb={peak_memory_gb(run_folder)}{ended}")
+    note(results, f"{job} seed={seed} {score.stdout.strip()} milestones={milestones(run_folder)} peak_gb={peak_memory_gb(run_folder)} scope_peak_gb={scope_peak / 1e9:.2f}{ended}")
 
 
 def lane(bench):
