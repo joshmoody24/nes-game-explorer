@@ -9715,3 +9715,53 @@ Implication: Kraid needs damage to add up across tries. Keeping progress is nece
 alone are not enough. Cheaper idea (untested): keep progress (records or the one-way-byte keep) only in stalled rooms,
 not everywhere. A crowded-places trigger would aim at nothing. Mixing fresh-style tries into stalled rooms is free but
 not enough on its own.
+
+## 2026-12-20 (~11:40 MST): learned value retired (Josh: "let's retire learning value")
+
+Why: held out, the value ranked saves at AUC ~0.43-0.61, below "fewest tries" (0.68-0.87) (6b7fb82); snapshot forks
+showed it only helped when starting cold; it tied the fixed young-places rank over 10 seeds (a0d4196); a tries input
+didn't help either. The young-places rank (was --prefer-young) is now simply how choice weighs saves. Branch
+retire-value, code commit 52ff8f0. 109 lines added, 1,721 removed (value.py alone was 498).
+
+What each effect of the value became (design-guardrails item 4):
+- **Choice weight:** the value's scale is replaced by youngness(place age), the same place age that was the value's top
+  input. Under --place-tries (the bare ward) the rank is not applied, the same as --prefer-young did before. Before
+  this change the value did scale bare-ward runs unless --value-off.
+- **value_trim (--value-few 3): dropped, nothing replaces it.** It kept a place's 3 most valued saves per holdings
+  group. Under the Dec 19 keep rule (one save per line of item sets) no place holds more than 3 live saves: max per place
+  was 1-3 in five value-on race archives (vy on-s301..305), and 1 in F2 (88K places). So the trim had nothing to prune;
+  the recent logs show median 0 prunes (max 90, n=19). Live saves are still bounded by --keep-saves (Cap), and
+  retired saves' data is forgotten at each chunk end. Memory only goes down: the value's per-save slots, remembered
+  tries and fit thread are gone (it cost ~0.15-0.2 GB peak at 40M, ~1.2 GB of slots at OR3 scale).
+- **--keep-by value: dropped** (productive, the default, and health stay).
+- **"Finds" weighting (--find-weights, --acquisition-finds): dropped.** They only shaped the value's training targets.
+  "Found something" (the tries.found fact, which the replay folds) is unchanged. What only they read went too:
+  FindRates, Archive.acquires, History.most/room_first, finds.new_rooms.
+- **--monotone-prior, --value-narrow/-full/-slim/-off/-shuffled: dropped.** Only the value read them.
+  --refill-prior stays: it shapes the hoard list, not the value.
+- Also gone: choice.context, Crowds' found/spot counts, groups.trim_group, hoard.more_is_better/holdings_group, the
+  value_models facts table (old databases keep theirs, unread), forkbench's "value started afresh" lines,
+  checks/dissect_value.py, the xgboost package, and "learned value" in memory_use's breakdown.
+- Left alone: Attention.found (tries that found something per save) has no reader now. It is small; it can be
+  deleted in a later cleanup.
+- **Old runs:** a run pinned with the value (any pre-Dec-20 policy without --value-off) is refused with its own
+  message. A run pinned with --value-off --prefer-young (with the other value options off) resumes. F1/F2 run pinned
+  commits and are unaffected.
+
+Checks:
+- refA -> 818 b089bcf7407fd5c1. Bit-identical to the old main (183ce43) run with --prefer-young, both with and
+  without --value-off: refA's 300 tries end before the value's first fit. This shows the deletion changed nothing
+  except turning on the age rank.
+- Full suite clean (246 passed), refA unchanged after merging main.
+- Sanity race (unit, tools/lanes; benches ~/rv-race-new and ~/rv-race-old): new (52ff8f0) v old main 183ce43 with
+  NS16's flags + --value-off --prefer-young (the Dec 20 "young" arm). Power-on, 30M frames, 3 workers, 4G, seeds
+  401-406.
+
+| seed | 401 | 402 | 403 | 404 | 405 | 406 | median |
+|---|---|---|---|---|---|---|---|
+| new rooms (nodes) | 63 (3) | 53 (3) | 60 (3) | 32 (1) | 19 (1) | 19 (1) | 42.5 (2) |
+| old rooms (nodes) | 57 (3) | 19 (1) | 45 (2) | 61 (3) | 73 (5) | 36 (1) | 51 (2.5) |
+
+  The paired seeds split 3-3, and past the first shaft (more than 40 rooms) was 3/6 new v 4/6 old. The runs split in
+  two (stuck at the shaft with 19-36 rooms, or 45-73 rooms), as in the Dec 20 race. So: no big drop; 6 seeds can't see
+  a small one. Peak memory 0.6-0.7 GB new v 0.7-0.8 GB old (the old code still loads xgboost and keeps the value object).
