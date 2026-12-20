@@ -6,6 +6,10 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 20: Zelda and SMB starts are button scripts** (zelda/, smb/ start_game). The explorer can't get through a name
+  screen or a pause by itself: START is never random, and the idle rule never fires while presses change controller
+  bytes. Open: a generic fix (e.g. let START be a rare random press, or ignore bytes that track the controller when
+  judging idle). See FINDINGS "first runs on other games".
 - **Dec 20: learned value retired, Josh decision** ("let's retire learning value"). The young-places rank (was
   --prefer-young) is now how choice weighs saves. Gone with it: value.py, value_trim/--value-few, --keep-by value,
   --monotone-prior, --value-narrow/-full/-slim/-off/-shuffled, --find-weights, --acquisition-finds, the value_models
