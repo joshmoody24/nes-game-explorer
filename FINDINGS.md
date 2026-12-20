@@ -9357,3 +9357,24 @@ partly measures when the trap let go. Weights power-on lane stopped (plain s14).
 built and validated (reports/item-trap/); NR16/NR8 to be relaunched on the fix.
 Memory per grain at full-run scale (positions of every save made; 11.2 KB/live save + 0.57 GB base): OR3 16/8/4/2 px
 85K/296K/932K/2.59M places -> 1.5/3.9/11.0/29.6 GB main process (+ ~1.2 GB value, ~0.1 GB/worker).
+
+## Finer places and interior thinning: 8 px is the sweet spot (Dec 19 ~21:45 MST; reports/place-size/PLAN.md, main 14ce77e)
+
+Corridor (100 bomb holders, 12M frames), seeds 13-18, one lane x 4 workers on the thinkpad; grain arms on 9eba401, thin
+arms on 44551c1 (same code with the option off). Crossed / median frames / live saves / peak main-process GB:
+16 px 3/6, 10.4M, 11.2K, 0.55; 8 px 5/6, 7.7M, 30.5K, 0.83; 4 px 4/6, 9.7M, 93K, 1.56; 2 px 0/6, never, 207K, 2.77.
+Below 8 px places triple per halving and crossings fall: 2 px has too much to search in 12M frames (memory isn't what
+stops it; it stays under 3 GB). With seeds 7-12 (504c3ab): 8 px 11/12 v 16 px 7/12.
+--thin-interior (new, default off): after each try, retire a save whose 4 grid neighbours (on any screen) each hold a
+live save holding every item it holds that it isn't ahead of in the keep order (path aside); the place stays visited.
+Bug found and fixed on the way (44551c1): a thinned save came back at once by a shorter path to the same holdings (65K+
+thinned for 17K fewer live saves); now it's remembered as if reached for free, so only a save holding more returns.
+Results: 8 px + thin 6/6, median 5.9M, 23.1K live of 28.5K places (-20% live), peak 0.81 GB; 4 px + thin 1/6 (plain
+4 px 4/6), -15% live, peak 2.65 GB (higher: more saves made in the chunk). The cut stays small because supplies vary:
+a neighbour with a little less energy doesn't cover a save, and a save with a little more comes back.
+Kraid guard (10M, s13-15, lowest HP): 16 px 68-72, 8 px 58/67, 8 px + thin 60-66, 4 px 51-63: no arm worse. 8 px s14's
+"kill" at 1.02M (HP 94 -> 0 in one try) is unverified, likely a misread.
+Verdict (declared rule): 8 px and 8 px + thin keep the corridor win at the lowest memory (0.81-0.83 GB on the bench,
+a tie). 4 px and 2 px cost more and win less. Six seeds only show big effects. A one-chunk bench can't show thinning's
+memory gain (retired saves' data is dropped at chunk ends); at full-run scale its ~20% fewer live saves would apply to
+the 8 px estimate above (3.9 GB main process -> ~3.2 GB, extrapolated, not measured).
