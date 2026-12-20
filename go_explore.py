@@ -490,13 +490,14 @@ def changed_while_idle(emulator, state):
 
 
 def judge_progress(archive, emulator, segment, start_state, clocks, settings):
-    """Counts a try's runs (explorers.Runs) and judges its room's new progress leaders (hoard.unjudged) from the state it
-    started from: one that moves while nobody plays (moves_while_idle) is a timer and gives way to the next. Whether the
+    """Counts a try's runs (explorers.Runs) and judges its room's progress leader (hoard.unjudged) from the state it
+    started from, if not yet from that save: one that moves while nobody plays (moves_while_idle) is a timer and gives
+    way to the next. Whether the
     room's progress entry now differs from the listed one (worth listing at once: a fight is over long before a relearn)."""
     hoard.count_runs(archive.tally, segment.runs)
-    room, excluded = segment.runs[0], hoard.never_progress(archive.hoard_list, clocks)
-    while start_state and (b := hoard.unjudged(archive.tally, room, excluded)) is not None:
-        hoard.judge_still(archive.tally, room, b, moves_while_idle(emulator, start_state, b, settings.steps_per_segment * GAME.long_try_factor))
+    room, excluded, row = segment.runs[0], hoard.never_progress(archive.hoard_list, clocks), archive.rows[segment.start]
+    while start_state and (b := hoard.unjudged(archive.tally, room, excluded, row)) is not None:
+        hoard.judge_still(archive.tally, room, b, row, moves_while_idle(emulator, start_state, b, settings.steps_per_segment * GAME.long_try_factor))
     return hoard.progress_moved(archive.tally, archive.hoard_list, room, clocks)
 
 
