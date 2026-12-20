@@ -22,37 +22,38 @@ def _after(emulator, state, buttons, steps):
 SCREEN_STEPS = 256 // FRAMES_PER_STEP  # a player moving at least 1 px a frame crosses a screen in this many steps
 
 
-def steering(emulator, state):
-    """Where holding one way along an axis leaves the game from state, when that scrolls the screen differently than
-    holding the other way (the player steers the camera); None if no axis does. Title screens and menus never scroll by
-    the directions (a title that scrolls by itself scrolls the same either way), so this is the first sign of play."""
+def steered(emulator, state):
+    """Where the player first steers the camera from state, if they do: holding one way along an axis scrolls the screen
+    differently than holding the other way. Returns the state on the way the step before the scrolls part (or None).
+    Title screens and menus never scroll by the directions (a title that scrolls by itself scrolls the same either
+    way), so this is the first sign of play."""
     def held(buttons):
         emulator.load(state)
         seen = []
         for _ in range(SCREEN_STEPS):
+            seen.append((emulator.scroll(emulator.save()), emulator.save()))
             emulator.run(buttons, FRAMES_PER_STEP)
-            seen.append(emulator.scroll(emulator.save()))
-        return seen, emulator.save()
+        return seen
     for press, opposite in GAME.player_axes.values():
-        (one_way, end), (other_way, _) = held(press), held(opposite)
-        if one_way != other_way:
-            return end
+        one_way, other_way = held(press), held(opposite)
+        parted = [k for k, ((a, _), (b, _)) in enumerate(zip(one_way, other_way)) if a != b]
+        if parted:
+            return one_way[parted[0] - 1][1]
     return None
 
 
 def in_play(emulator, start_state, rng):
-    """A state in play, reached from start_state (power-on) by pressing random buttons, START among them, each for a
-    step, until the player steers the camera: the contingency tests need the player on screen, not a menu's cursor."""
+    """The first state in play found from start_state (power-on) by random buttons (START among them), checked every
+    SCREEN_STEPS steps: where the player first steers the camera (see steered). The contingency tests need the player
+    on screen, not a menu's cursor."""
     buttons = actions(True)
-    emulator.load(start_state)
-    while True:
+    state = start_state
+    while (found := steered(emulator, state)) is None:
+        emulator.load(state)
         for _ in range(SCREEN_STEPS):
             emulator.run(buttons[rng.integers(len(buttons))], FRAMES_PER_STEP)
         state = emulator.save()
-        steered = steering(emulator, state)
-        if steered is not None:
-            return steered
-        emulator.load(state)
+    return found
 
 
 def varied_saves(emulator, start_state, rng, count, turbo, steps=300):
