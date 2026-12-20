@@ -489,15 +489,19 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def judge_progress(archive, emulator, segment, start_state, clocks, settings):
-    """Counts a try's runs (explorers.Runs) and judges its room's progress leader (hoard.unjudged) from the state it
-    started from, if not yet from that save: one that moves while nobody plays (moves_while_idle) is a timer and gives
-    way to the next. Whether the
+def judge_progress(archive, emulator, segment, clocks, settings):
+    """Counts a try's runs (explorers.Runs) and judges its room's new progress leader (hoard.unjudged), once, from every
+    live save in the room: timers move by themselves from some saves and not others (Kraid's screens; judged from the
+    try's start alone, a timer took his HP's place: FINDINGS Dec 20). One that moves while nobody plays
+    (moves_while_idle) gives way to the next. Whether the
     room's progress entry now differs from the listed one (worth listing at once: a fight is over long before a relearn)."""
     hoard.count_runs(archive.tally, segment.runs)
-    room, excluded, row = segment.runs[0], hoard.never_progress(archive.hoard_list, clocks), archive.rows[segment.start]
-    while start_state and (b := hoard.unjudged(archive.tally, room, excluded, row)) is not None:
-        hoard.judge_still(archive.tally, room, b, row, moves_while_idle(emulator, start_state, b, settings.steps_per_segment * GAME.long_try_factor))
+    room, excluded = segment.runs[0], hoard.never_progress(archive.hoard_list, clocks)
+    saves = None
+    while (b := hoard.unjudged(archive.tally, room, excluded)) is not None:
+        saves = saves or [i for place, here in archive.index.items() if room_of(place) == room for i in here]
+        steps = settings.steps_per_segment * GAME.long_try_factor
+        hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in saves))
     return hoard.progress_moved(archive.tally, archive.hoard_list, room, clocks)
 
 
@@ -931,7 +935,7 @@ def explore_chunk(explorer, args, run_dir):
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 if segment.runs is not None:
-                    relist = judge_progress(archive, emulator, segment, parent_state, in_play, settings) or relist
+                    relist = judge_progress(archive, emulator, segment, in_play, settings) or relist
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         acquisitions=policy.acquisition_finds)

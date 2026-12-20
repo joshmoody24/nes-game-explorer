@@ -21,12 +21,11 @@ def test_a_byte_going_one_way_in_tries_in_its_room_is_its_rooms_progress_once_se
     assert hoard.room_leader(tally["runs"][ROOM], set()) == (BOSS, True)  # 31 went both ways once, 40 the other way
     assert hoard.room_leader(tally["runs"][ROOM], {BOSS}) is None  # a hoarded byte or clock is never progress
     assert hoard.progress_entry(tally, set()) is None  # not judged still yet
-    assert (hoard.unjudged(tally, ROOM, set(), 7), hoard.unjudged(tally, OTHER, set(), 7)) == (BOSS, BOSS)
-    hoard.judge_still(tally, ROOM, BOSS, 7, moves_by_itself=False)
-    hoard.judge_still(tally, OTHER, BOSS, 7, moves_by_itself=False)
-    hoard.judge_still(tally, OTHER, BOSS, 8, moves_by_itself=True)  # a timer from another save: the next leader, none
+    assert (hoard.unjudged(tally, ROOM, set()), hoard.unjudged(tally, OTHER, set())) == (BOSS, BOSS)
+    hoard.judge_still(tally, ROOM, BOSS, moves_by_itself=False)
+    hoard.judge_still(tally, OTHER, BOSS, moves_by_itself=True)  # a timer there: the next leader, none
     assert hoard.progress_entry(tally, set()) == LISTED.split(",")[1]
-    assert (hoard.unjudged(tally, ROOM, set(), 7), hoard.unjudged(tally, ROOM, set(), 9), hoard.unjudged(tally, OTHER, set(), 9)) == (None, BOSS, None)
+    assert (hoard.unjudged(tally, ROOM, set()), hoard.unjudged(tally, OTHER, set())) == (None, None)
     assert not hoard.progress_moved(tally, LISTED, ROOM, ())
     assert hoard.progress_moved(tally, str(ENERGY), ROOM, ())
     assert hoard.with_progress(str(ENERGY), tally, ()) == LISTED

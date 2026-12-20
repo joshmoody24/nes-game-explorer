@@ -207,27 +207,21 @@ def judged_leader(tally, room, excluded):
 
 
 def room_progress(tally, room, excluded):
-    """room's (progress byte, whether down is further): its judged_leader once seen still while nobody plays from some
-    save (judge_still); or None."""
+    """room's (progress byte, whether down is further): its judged_leader once seen still while nobody plays
+    (judge_still); or None."""
     leader = judged_leader(tally, room, excluded) if room in tally.get("runs", {}) else None
-    return leader if leader is not None and tally.get("still", {}).get((room, leader[0])) else None
+    return leader if leader is not None and (room, leader[0]) in tally.get("still", ()) else None
 
 
-def unjudged(tally, room, excluded, row):
-    """room's judged_leader if not yet judged from save row (judge_still), else None."""
+def unjudged(tally, room, excluded):
+    """room's judged_leader if not yet judged (judge_still), else None."""
     leader = judged_leader(tally, room, excluded) if room in tally.get("runs", {}) else None
-    return None if leader is None or row in tally.get("still", {}).get((room, leader[0]), ()) else leader[0]
+    return None if leader is None or (room, leader[0]) in tally.get("still", ()) else leader[0]
 
 
-def judge_still(tally, room, b, row, moves_by_itself):
-    """Notes whether byte b moved by itself in room from save row. Once it does from any save it's a timer there for
-    good (tally["idle"]); else the saves it held still from are kept (tally["still"]). Timers move from some saves and
-    not others (Kraid's screens, FINDINGS Dec 20), so each new save a try starts from there judges the leader again."""
-    if moves_by_itself:
-        tally.setdefault("idle", set()).add((room, b))
-        tally.get("still", {}).pop((room, b), None)
-    else:
-        tally.setdefault("still", {}).setdefault((room, b), set()).add(row)
+def judge_still(tally, room, b, moves_by_itself):
+    """Notes whether byte b moves by itself in room (moves_by_itself: a bool), for good."""
+    tally.setdefault("idle" if moves_by_itself else "still", set()).add((room, b))
 
 
 def never_progress(hoard_list, clocks):
