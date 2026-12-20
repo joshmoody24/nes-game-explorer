@@ -42,6 +42,12 @@ def missing_fixes(code, repo=REPO, required=REQUIRED_FIXES):
             if subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", fix, code]).returncode != 0]
 
 
+def unknown_commits(refs, repo=REPO):
+    """Those of refs this repo has no commit for: merge-base can't say if they hold a fix (it exits 128)."""
+    return [ref for ref in refs if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{ref}^{{commit}}"],
+                                                  capture_output=True).returncode != 0]
+
+
 def note(results, line):
     with open(results, "a") as out:
         fcntl.flock(out, fcntl.LOCK_EX)
@@ -84,6 +90,8 @@ def run_job(bench, line):
     folder, settings = bench["folder"], bench["settings"]
     job, seed, *flags = shlex.split(line)
     name, results = f"{folder.name}-{job}", folder / "results.txt"
+    if unknown := unknown_commits([settings["code"], *REQUIRED_FIXES]):
+        return note(results, f"{job} REFUSED: unknown commit {', '.join(unknown)}, fetch first")
     if missing := missing_fixes(settings["code"]):
         return note(results, f"{job} REFUSED: code {settings['code']} lacks {', '.join(missing)}")
     for sub in ("logs", "facts"):
@@ -105,8 +113,9 @@ def run_job(bench, line):
         if capped.poll() is None:
             capped.send_signal(signal.SIGTERM)  # tools/capped passes it to the run
         status = capped.wait()
-        subprocess.run(["tools/dev", "python", "-c", "import run, sys; run.kill_leftovers(sys.argv[1])", name],
-                       cwd=REPO / "runs" / name / "code", env=environment, stdout=out, stderr=subprocess.STDOUT)
+        if (code := REPO / "runs" / name / "code").exists():  # run.py may die before making it
+            subprocess.run(["tools/dev", "python", "-c", "import run, sys; run.kill_leftovers(sys.argv[1])", name],
+                           cwd=code, env=environment, stdout=out, stderr=subprocess.STDOUT)
         score = subprocess.run(["tools/dev", "python", "-m", f"{settings.get('game', 'metroid')}.score", str(database),
                                 *map(str, bench["score_at"])], cwd=REPO, capture_output=True, text=True)
         out.write(score.stderr)

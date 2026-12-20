@@ -466,6 +466,13 @@ def judge_progress(archive, settings, emulator, excluded, due, seconds):
         due.discard(room)
 
 
+def unjudged_rooms(archive):
+    """The rooms whose progress leader is new or unjudged (hoard.progress_moved): at a chunk's start, those the last
+    chunk ended before judging."""
+    tally = archive.tally or {}
+    return {room for room in tally.get("runs", {}) if hoard.progress_moved(tally, archive.hoard_list, room, archive.in_play)}
+
+
 def one_per_value(emulator, states, b):
     """The first of states holding each value of byte b."""
     first = {}
@@ -717,8 +724,17 @@ class Policy:
 
 
 def policy_of(args):
-    rule = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}[args.fight_progress]
+    rule = FIGHT_PROGRESS_RULES[args.fight_progress]
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
+
+
+FIGHT_PROGRESS_RULES = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep.PROGRESS_FIRST}  # --fight-progress
+
+
+def as_flag(rule):
+    """The --fight-progress flag that runs rule, or None for a rule no flag picks (an older one)."""
+    return next((f"--fight-progress {name}" if name else "no --fight-progress"
+                 for name, r in FIGHT_PROGRESS_RULES.items() if r == rule), None)
 
 
 def pin_policy(connection, run, policy):
@@ -739,6 +755,9 @@ def check_policy(connection, run, policy):
     if now["learned_value"]:
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
+    if now["keep_rule"] != mine["keep_rule"] and {now["keep_rule"], mine["keep_rule"]} & set(keep.LISTS_PROGRESS):
+        raise SystemExit(f"run {run} ran with {as_flag(now['keep_rule']) or repr(now['keep_rule'])}, this chunk asked for "
+                         f"{as_flag(mine['keep_rule'])}: resume it with the flag it ran with")
     if now["keep_rule"] != mine["keep_rule"]:
         raise SystemExit(f"run {run} is pinned to the pre-superset rule: it kept saves by the {now['keep_rule']!r} rule, this "
                          f"code by the {mine['keep_rule']!r} rule (Dec 19). Resume it with its pinned commit, or fork it (a fork "
@@ -827,7 +846,7 @@ def explore_chunk(explorer, args, run_dir):
             assign(worker_index)
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
-    due = set()  # rooms whose tries found a new or unjudged progress leader (hoard.progress_moved)
+    due = unjudged_rooms(archive)  # rooms whose tries found a new or unjudged progress leader
     relisted_at, relist_seconds = time.perf_counter(), 0.0  # when the last relearn or relist (relist_progress) ended, and how long it took
     deadline = started + args.minutes * 60
     grader = grading.Grader(args, archive)

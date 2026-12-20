@@ -412,6 +412,18 @@ def test_a_run_that_chose_by_the_learned_value_is_refused(tmp_path, value_off, p
         go_explore.pin_policy(connection, run, policy)
 
 
+@pytest.mark.parametrize("pinned, asked, named", [("line", "", "--fight-progress line"), ("", "first", "--fight-progress first")])
+def test_a_changed_fight_progress_names_the_flag(tmp_path, pinned, asked, named):
+    """Not the pre-superset rule's advice: the run only needs its flag back."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    rule = lambda flag: dataclasses.replace(all_off(), keep_rule=go_explore.FIGHT_PROGRESS_RULES[flag])
+    go_explore.pin_policy(connection, run, rule(pinned))
+    with pytest.raises(SystemExit, match=named) as refusal:
+        go_explore.pin_policy(connection, run, rule(asked))
+    assert "pre-superset" not in str(refusal.value)
+
+
 def test_a_run_refuses_a_changed_option(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")

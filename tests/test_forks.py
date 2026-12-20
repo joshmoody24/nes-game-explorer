@@ -9,7 +9,8 @@ def test_every_fork_is_listed_and_a_set_to_score_that_leaves_one_out_is_refused(
     connection = facts.connect(tmp_path / "facts.sqlite")
     snapshot = facts.new_run(connection, "a snapshot", name="bench/s")
     fork = lambda arm: facts.new_arm(connection, "a fork", f"fork/s/{arm}", snapshot, [])
-    through, stuck, crashed = fork("a-s1"), fork("b-s2"), fork("c-s3")
+    through, stuck = fork("a-s1"), fork("b-s2")
+    fork("c-s3")  # never finished
     facts.new_arm(connection, "another snapshot's fork", "fork/t/a-s1", facts.new_run(connection, "another snapshot", name="bench/t"), [])
     facts.update_run(connection, through, outcome={"through": True, "frames": 5})
     facts.update_run(connection, stuck, outcome={"through": False, "frames": 9})

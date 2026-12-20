@@ -4,7 +4,6 @@ import os
 
 import numpy as np
 
-import explorers
 import facts
 import keep
 import states

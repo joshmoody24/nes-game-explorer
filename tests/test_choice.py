@@ -2,7 +2,7 @@
 import numpy as np
 
 from archive import Archive
-from choice import Attention, Choice
+from choice import Choice
 from finds import found_something
 from states import Store
 

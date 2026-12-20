@@ -1,6 +1,9 @@
 """--fight-progress: a room's one-way byte counts in the keep order (FINDINGS Dec 20: OR3's keep rule erased Kraid's fight)."""
+import types
+
 import pytest
 
+import go_explore
 import hoard
 import keep
 from keep import Visit
@@ -72,3 +75,12 @@ def test_first_ranks_progress_before_supplies():
     hurt, fresh = visit(20, 80), visit(90, 96)
     assert keep.contest(keep.PROGRESS_FIRST, hurt, [fresh], LISTED) == (False, [0])
     assert keep.contest(keep.PROGRESS_FIRST, fresh, [hurt], LISTED) == (True, [])
+
+
+def test_a_chunk_starts_with_the_rooms_the_last_one_left_unjudged():
+    """due lived only in a chunk: a room still unjudged at its end was never judged unless a later try moved it again."""
+    tally = tally_of([(ROOM, [BOSS], [], [])] * 5 + [(OTHER, [BOSS], [], [])] * 5)
+    hoard.judge_still(tally, ROOM, BOSS, moves_by_itself=False)
+    resumed = types.SimpleNamespace(tally=tally, hoard_list=LISTED, in_play=set())
+    assert go_explore.unjudged_rooms(resumed) == {OTHER}
+    assert go_explore.unjudged_rooms(types.SimpleNamespace(tally=hoard.new_tally([0] * 4), hoard_list="", in_play=set())) == set()

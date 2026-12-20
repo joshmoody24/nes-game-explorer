@@ -25,6 +25,30 @@ def test_a_job_on_code_without_a_required_fix_is_refused(tmp_path):
     assert lanes.missing_fixes("no-such-commit", tmp_path, required)  # unknown code is refused too
 
 
+def test_an_unknown_commit_is_named_not_called_one_lacking_fixes(tmp_path):
+    git(tmp_path, "init", "-q")
+    known = commit(tmp_path, "known")
+    assert lanes.unknown_commits([known, "no-such-commit"], tmp_path) == ["no-such-commit"]
+
+
+def test_a_job_whose_run_died_before_its_code_folder_still_reports_its_result(tmp_path, monkeypatch):
+    """kill_leftovers runs in runs/<name>/code; with no such folder its FileNotFoundError hid the result line."""
+    monkeypatch.setattr(lanes, "REPO", tmp_path)
+    monkeypatch.setattr(lanes, "unknown_commits", lambda refs: [])
+    monkeypatch.setattr(lanes, "missing_fixes", lambda code: [])
+    popen = subprocess.Popen
+    monkeypatch.setattr(lanes.subprocess, "Popen", lambda *a, **k: popen(["false"]))
+    ran = []
+    monkeypatch.setattr(lanes.subprocess, "run", lambda command, cwd, **k: ran.append(cwd) or subprocess.CompletedProcess(command, 0, "", ""))
+    folder = tmp_path / "bench"
+    folder.mkdir()
+    bench = {"folder": folder, "settings": {"code": "x", "flags": []}, "frames": 10, "memory": "1G", "minutes": 1,
+             "score_at": [10], "purpose": "test"}
+    lanes.run_job(bench, "j1 7")
+    assert ran == [tmp_path]  # the score only
+    assert "j1 seed=7" in (folder / "results.txt").read_text()
+
+
 def test_this_code_holds_every_required_fix():
     """Each entry names a real commit, and nothing merged since dropped one."""
     assert lanes.missing_fixes("HEAD") == []
