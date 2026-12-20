@@ -253,6 +253,11 @@ def progress_listed(hoard_list):
     return tuple(k for k, _, _ in _progress_entries(hoard_list))
 
 
+def progress_rooms(hoard_list):
+    """{position: room key} of a hoard list's progress entries."""
+    return {k: room for k, room, _ in _progress_entries(hoard_list)}
+
+
 def placed(held, room, hoard_list):
     """A save's supplies as read from memory (GAME.holdings) at a place in room (places.room_of; None: no room), each
     progress entry made how far its byte went (more is further) if room is its room, else 0."""

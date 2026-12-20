@@ -440,8 +440,15 @@ def adopt_hoarded(archive, hoard_list, settings, emulator):
     old = set(hoard.entries(archive.hoard_list))
     added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
     live = np.flatnonzero(archive.active.view()).tolist()
-    read = lambda i: holdings_at(emulator.memory(archive.state(i)), archive.places[i], settings)
-    values = [[held[k] for k in added] for held in map(read, live)] if added else [[] for _ in live]
+    progress = hoard.progress_rooms(hoard_list)
+    # A save holds 0 of a progress entry outside its room (hoard.placed): a list adding only those reads only their rooms' saves.
+    rooms = {progress[k] for k in added} if all(k in progress for k in added) else None
+    def values_of(i):
+        if rooms is not None and hoard.room_key(room_of(archive.places[i])) not in rooms:
+            return [0] * len(added)
+        held = holdings_at(emulator.memory(archive.state(i)), archive.places[i], settings)
+        return [held[k] for k in added]
+    values = [values_of(i) for i in live]
     archive.rehoard(hoard_list, values)
     return settings, values
 
@@ -489,26 +496,25 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def judge_progress(archive, settings, emulator, excluded):
-    """Judges each room's progress leader (hoard.unjudged): it moves by itself if it moves while nobody plays, for the
-    longest a try plays (moves_while_idle), from a live save in that room (one that does is a timer, and gives way to
-    the next leader, judged in turn). Timers move from some saves and not others (Kraid's screens, FINDINGS Dec 20), so
-    one save per value the byte holds there is tried: every save cost about a chunk's frames in F2's 88K-save archive,
-    and one per value caught every timer an offline probe found but those moving only from a rare save that dies
-    while idle (FINDINGS Dec 20, fast fight progress)."""
+def judge_progress(archive, settings, emulator, excluded, due, seconds):
+    """Judges the progress leaders (hoard.judged_leader) of the rooms in due, for about seconds: a room judged, or with
+    no live save to judge from, leaves due; one not reached waits for the next relearn. A leader moves by itself if it
+    moves while nobody plays, for the longest a try plays (moves_while_idle), from some live save in that room (one that
+    does is a timer, and gives way to the next leader, judged in turn). Timers move from some saves and not others
+    (Kraid's screens, FINDINGS Dec 20), so all are tried."""
+    deadline = time.perf_counter() + seconds
     live_in = {}
     for i in np.flatnonzero(archive.active.view()).tolist():
         live_in.setdefault(room_of(archive.places[i]), []).append(i)
     steps = settings.steps_per_segment * GAME.long_try_factor
-    while waiting := [(room, b) for room, b in hoard.unjudged(archive.tally, excluded) if room in live_in]:
-        for room, b in waiting:
-            tried = one_per_value(emulator, [archive.state(i) for i in live_in[room]], b)
-            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, state, b, steps) for state in tried))
-
-
-def one_per_value(emulator, states, b):
-    """The first of states holding each value of byte b."""
-    return list({emulator.memory(state)[b]: state for state in reversed(states)}.values())
+    for room in sorted(due):
+        if time.perf_counter() > deadline:
+            break
+        while room in live_in and (leader := hoard.judged_leader(archive.tally, room, excluded)) is not None and (
+                (room, leader[0]) not in archive.tally.get("still", ())):
+            b = leader[0]
+            hoard.judge_still(archive.tally, room, b, any(moves_while_idle(emulator, archive.state(i), b, steps) for i in live_in[room]))
+        due.discard(room)
 
 
 def moves_while_idle(emulator, state, b, steps):
@@ -524,9 +530,11 @@ def moves_while_idle(emulator, state, b, steps):
     return False
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None,
+                 due=(), judging_seconds=0):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
-    gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
+    gear_items which item entries are gear (supplies.gear_test); with --fight-progress, judging the leaders of the rooms
+    in due (judge_progress) for about judging_seconds. When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
@@ -548,7 +556,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     clocks = None
     if archive.keep_rule in keep.LISTS_PROGRESS:
         clocks = archive.in_play
-        judge_progress(archive, settings, emulator, {hoard.byte(e) for e in hoard.entries(hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk))} | clocks)
+        judge_progress(archive, settings, emulator, {hoard.byte(e) for e in hoard.entries(hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk))} | clocks,
+                       due, judging_seconds)
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk, clocks=clocks)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
@@ -869,7 +878,8 @@ def explore_chunk(explorer, args, run_dir):
             assign(worker_index)
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
-    progress_due = False  # a try's room has a new or unjudged progress leader (hoard.progress_moved)
+    due = set()  # rooms whose tries found a new or unjudged progress leader (hoard.progress_moved)
+    relearned_at, relearn_seconds = time.perf_counter(), 0.0  # when the last relearn ended, and how long it took
     deadline = started + args.minutes * 60
     grader = grading.Grader(args, archive)
     def metrics_line(now):
@@ -944,7 +954,8 @@ def explore_chunk(explorer, args, run_dir):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 if segment.runs is not None:
                     hoard.count_runs(archive.tally, segment.runs)
-                    progress_due = progress_due or hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play)
+                    if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
+                        due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 finds, found = credited(archive, segment.start, new_places, kept_indices, weighted=policy.find_weights,
                                         acquisitions=policy.acquisition_finds)
@@ -964,17 +975,19 @@ def explore_chunk(explorer, args, run_dir):
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            # A room's new progress byte (--fight-progress) waits only as long as a list change's cost asks, not for the
-            # floor: a fight is over long before that. Relearning at each one stalled F2 (88K saves) at ~500 frames/s.
-            wait = GAME.learn_keep_frames_per_save * len(archive.index)
-            if frames - learned_at > (wait if progress_due else max(LEARN_KEEP_EVERY_FRAMES, wait)):
-                progress_due = False
+            # A room's new progress leader (--fight-progress) relearns as soon as the main process has explored as long
+            # as the last relearn took: a fight is over long before the next scheduled one, and relearning at each new
+            # leader at once stalled F2 (88K saves, 483 rooms) at ~500 frames/s.
+            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)) or (
+                    due and now - relearned_at >= relearn_seconds):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames))
+                                                      rng=np.random.default_rng(frames), due=due, judging_seconds=now - relearned_at)
                 journal.hoarding(archive.hoard_list, frames, added)
                 learned_value.prefer(value_inputs(archive, policy))
                 learned_at = frames
+                relearned_at = time.perf_counter()
+                relearn_seconds = relearned_at - now
                 if event:
                     metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
