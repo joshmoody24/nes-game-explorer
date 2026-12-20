@@ -486,9 +486,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
-    # START waits for a game no direction, A or B has moved for GAME.listen_steps (a title, a menu, a pause; an intro or a
-    # jingle ends sooner by itself), probed at still pictures every GAME.listen_every steps.
-    previous_picture = unmoved_since = None
+    # START waits for a game no direction, A or B has moved for GAME.long_freeze steps (a title, a menu, a pause; an intro or a
+    # jingle ends sooner by itself), probed every GAME.listen_every steps while the try finds no new place.
+    unmoved_since = None
     next_probe, start_next = 0, False
     settling = still = 0
     # The camera and the player on screen: the step before (rest), and before the camera's latest move from a stop
@@ -537,16 +537,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if runs is not None and changed is not None:
             went_down = full_memory[changed] < previous_memory[changed]
         previous_memory = full_memory
-        picture = picture_key(emulator, state, memory)
-        if picture == previous_picture and step >= next_probe and not pickups.waiting:
+        if stale >= GAME.listen_every and step >= next_probe and not pickups.waiting:
             next_probe = step + GAME.listen_every
             unmoved = unresponsive(emulator, state, actions(False))
             probe_frames_start += len(actions(False)) * GAME.frozen_steps * FRAMES_PER_STEP
             unmoved_since = (step if unmoved_since is None else unmoved_since) if unmoved else None
-            start_next = unmoved and step - unmoved_since >= GAME.listen_steps
+            start_next = unmoved and step - unmoved_since >= GAME.long_freeze
             unmoved_since = None if start_next else unmoved_since
             started += start_next
-        previous_picture = picture
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():
             if test(full_memory):
