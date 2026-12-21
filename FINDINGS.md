@@ -10075,3 +10075,29 @@ again at 606M, 686M, 766M. Wall time spent running before the first kill ~64 min
 2 h crash gap, see audit 4), against 14 h with no kill for F3's per-room rule and 5,917 s for ktrace R (3 workers).
 Furthest after: bosses 2, missile capacity 240. Same-recipe kill times vary a lot (rrace R seed 21: none in 2 h;
 seed 22 killed), so this is one run, not a rate.
+
+## --room-rarity race: rare sights and sounds raise Kraid hits a little, kill time no better (Dec 21)
+
+Branch room-rarity (82cb118, default off, not merged). A try notes what its middle step shows and plays (visible
+sprite tiles by their pattern bytes, sounding tone channels' periods; nothing when no sprite is visible, e.g. a
+game-over screen) into the tally as a per-room set. A room's rarity = mean log(rooms / rooms that saw the token)
+(the room-interest study's measure, 5297fc7); a save's weight is multiplied by 1 + its room's rarity / the live mean.
+2-minute smoke: Kraid rooms (5,14), (6,14), (7,14) ranked 4, 6, 44 of 527 by rarity.
+
+Race: forks of OR3's live saves (~/ktrace/seed.sqlite), 3 workers, 2 h cap, stop at the kill, 2 lanes x 8G with
+rotated arms, seeds 21-24 (~/rrace). Paired X - R with 95% t intervals (n=4):
+
+| measure | R | R + rarity | X - R [95%] |
+|---|---|---|---|
+| Kraid kills | 2/4 (0.88 h, 1.55 h) | 1/4 (1.70 h) | |
+| Kraid hit-tries / wall hour | 253 | 333 | +80 [+1, +159] (+32%) |
+| new places / wall hour | 393 | 337 | -56 [-516, +404] |
+| frames / s | 57.8K | 53.9K | -3.8K [-7.5K, -0.2K] (-7%) |
+
+Verdict: not kept. Kraid gets about a third more hits, far from the ~2x+ that would matter, and the kills are no faster
+in wall time; frames/s drops 7%. The 30M power-on guard was stopped unfinished (only needed before a merge).
+Caveats (audit): the fork writes no room labels, so the score's kraid_tries/kraid_share column is dead (always 0);
+and the "rarest" health line came out null in every result line (it is only in interval lines, which the score
+didn't read), so nothing here shows that the rarity arm actually changed which saves got picked. Before any rerun,
+check rarest in metrics.jsonl and the Kraid rooms' share of tries. Meanwhile F4 (plain, 8 workers) killed Kraid
+about an hour into its run, which makes the plain recipe the bar.
