@@ -25,6 +25,8 @@ RULES = {
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
     "place tries": Rule({"place_tries": True}, moves_between_groups=True),  # test_bare_ward
     "line age": Rule({"line_age": True}, moves_between_groups=True),  # test_prefer_young
+    "findrate": Rule({"findrate": True}, moves_between_groups=True),  # test_share_focus
+    "drop outdated": Rule({"drop_outdated": True}, moves_between_groups=True),  # test_share_focus
 }
 
 

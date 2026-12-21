@@ -19,7 +19,8 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, line_age=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, line_age=False, findrate=False,
+                 drop_outdated=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
@@ -27,8 +28,13 @@ class Choice:
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
         split evenly among its saves, with no look novelty.
         line_age (--line-age): a place's age counts, for each item set, from when a save holding it first reached the place
-        (place_age), so a new item set's way back through old places is young to it."""
+        (place_age), so a new item set's way back through old places is young to it.
+        findrate (--findrate): a save's weight is also multiplied by its kind's find rate so far (FindRates.rates).
+        drop_outdated (--drop-outdated): a save whose item set another live save's set dominates (dominated) weighs no
+        more than the least weighed save of an undominated set; never 0, since domination can't order either/or items
+        (Metroid's beams)."""
         self.archive, self.place_tries, self.line_age = archive, place_tries, line_age
+        self.findrate, self.drop_outdated = findrate, drop_outdated
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -66,9 +72,16 @@ class Choice:
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
+        if self.findrate:
+            weights = weights * archive.find_rates.rates(rows)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
-        return weights * youngness(place_age(archive, rows, self.line_age))
+        weights = weights * youngness(place_age(archive, rows, self.line_age))
+        if self.drop_outdated:
+            outdated = dominated(archive.crowds, rows)
+            if not outdated.all():
+                weights[outdated] = np.minimum(weights[outdated], weights[~outdated].min())
+        return weights
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -136,6 +149,48 @@ def place_age(archive, rows, by_line=False):
     return len(archive.places) - first.at(np.asarray(rows, np.int64))
 
 
+def dominated(crowds, rows):
+    """Whether each of live saves rows holds an item set that another live save's set dominates: one holding every item
+    entry of it at least as high, and different (so more of something)."""
+    groups, of_rows = np.unique(crowds.room_group_of.at(rows), return_inverse=True)
+    sets = {crowds.items_of_group[g] for g in groups.tolist()}
+    held = {items: dict(items) for items in sets}
+    beaten = {items for items in sets if any(other != items and all(held[other].get(e, -1) >= v for e, v in items)
+                                             for other in sets)}
+    return np.array([crowds.items_of_group[g] in beaten for g in groups.tolist()], bool)[of_rows.ravel()]
+
+
+class FindRates(Watcher):
+    """How often tries from each kind of save find something (finds.found_something), counted as the run goes
+    (--findrate). A save's kind is its generation, the replacements since the last save in its lineage that replaced
+    none (mostly the first at its place holding its item set), bucketed by powers of two: 0, 1, 2-3, 4-7, ..."""
+
+    def __init__(self):
+        self.generation = Column()
+        self.tries, self.finds = (Column.of(np.zeros(65, np.int64)) for _ in range(2))  # per kind: 65 hold any int64 generation's
+
+    def kept(self, save):
+        self.generation.append(self.generation[save.replaces] + 1 if save.replaces >= 0 else 0)
+
+    def forget(self, live):
+        self.generation.keep_only(live)
+
+    def kinds(self, rows):
+        generations = self.generation.at(rows)
+        return np.where(generations > 0, np.floor(np.log2(np.maximum(generations, 1))).astype(np.int64) + 1, 0)
+
+    def chosen(self, i, times):
+        self.tries[self.kinds([i])[0]] += times
+
+    def credit(self, start, found):
+        self.finds[self.kinds([start])[0]] += found
+
+    def rates(self, rows):
+        """Each of saves rows' kind's (finds + 1) / (tries + 1): never 0."""
+        kinds = self.kinds(rows)
+        return (self.finds.view()[kinds] + 1) / (self.tries.view()[kinds] + 1)
+
+
 class Crowds(Watcher):
     """Each choice group's (a place's) live saves (they share its weight), and the tries started there (--place-tries
     reads them), counted once per try. And each room group (groups.room_group, under the
@@ -156,6 +211,7 @@ class Crowds(Watcher):
         self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
         self.room_of_group = Column()  # room group number -> its room's number
+        self.items_of_group = []  # room group number -> its item set
         self.entries_of_group = []  # room group number -> the item entries of the pairs its saves are of (groups.pair_entries)
         self.stood = {}  # item entry -> {number of a room where a save holding it has been kept: the pair's number}
         self.pair_tries = Column()  # pair number -> tries started from the pair's saves, ever
@@ -190,6 +246,7 @@ class Crowds(Watcher):
         number = self.room_group_numbers.setdefault(room_group(place, items), len(self.room_group_numbers))
         if number == len(self.room_of_group):
             self.room_of_group.append(room)
+            self.items_of_group.append(items)
             self.entries_of_group.append(pair_entries(items))
         return number
 

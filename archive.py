@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import hoard
-from choice import Attention, Crowds, Looks
+from choice import Attention, Crowds, FindRates, Looks
 from supplies import Verdicts
 from column import Column
 from explorers import anchored
@@ -58,6 +58,7 @@ class Archive:
     attention: Attention = field(default_factory=Attention)
     crowds: Crowds = field(default_factory=Crowds)
     looks: Looks = field(default_factory=Looks)
+    find_rates: FindRates = field(default_factory=FindRates)
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
@@ -65,7 +66,7 @@ class Archive:
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.find_rates, self.rooms, self.history, self.worker_log
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -140,12 +141,14 @@ class Archive:
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its groups'."""
         self.attention.chosen(i, times)
         self.crowds.tried(i, times)
+        self.find_rates.chosen(i, times)
 
     def credit(self, start, found):
         """A try from save start found something (or not): credited to the save holding start's tries.
         Live, after finds.credited decides; in a replay, as the facts say it was decided."""
         heir = self.attention.heir(start)
         self.attention.found[heir] += found
+        self.find_rates.credit(start, found)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
