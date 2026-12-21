@@ -400,17 +400,20 @@ class ItemsInPlay:
     """
     An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an item
     byte that changes with no freeze after (a clock, a list that also records other events) is reported (in_play) and
-    leaves the list (hoard.item_bytes).
+    leaves the list (hoard.item_bytes). Only a change from 0 is reported: a byte that already held
+    something keeps its entries through a later change (a boss flag changes again when his statue rises: OR3 lost
+    Ridley's that way). Clocks that tick from any value are found by go_explore.changed_while_idle.
     """
 
     def __init__(self, hoard_list):
         self.indices = np.array(hoard.items_listed(hoard_list), np.int64)
         self.unexplained, self.in_play, self.probe_frames = {}, set(), 0  # item byte -> step it changed with no freeze seen since
 
-    def step(self, emulator, state, step, changed):
+    def step(self, emulator, state, step, changed, before):
+        """before: memory a step ago."""
         if not len(self.indices):
             return
-        self.unexplained |= {int(b): step for b in np.intersect1d(changed, self.indices) if int(b) not in self.in_play}
+        self.unexplained |= {int(b): step for b in np.intersect1d(changed, self.indices) if before[b] == 0 and int(b) not in self.in_play}
         if self.unexplained:
             self.probe_frames += PROBE_FRAMES
             if frozen(emulator, state):
@@ -496,7 +499,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             idle_steps = idle_steps + 1 if changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all() else 0
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
-            items.step(emulator, state, step, changed)
+            items.step(emulator, state, step, changed, previous_memory)
             pickups.saw(fresh, full_memory)
         if runs is not None and changed is not None:
             went_down = full_memory[changed] < previous_memory[changed]
