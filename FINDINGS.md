@@ -10013,3 +10013,30 @@ kraid-trigger: --busy-rooms ignored under --place-tries; note_busy O(bytes x roo
 time (clock high bytes); busy counts stale between picks; Runs.found 5-tuple read by position. Branch likely dropped
 after the wall-clock race; fix only if kept. thin-variants: stale base (183ce43, still has the value); rebase before
 judging; --thin-visited can hollow regions with no reachable live save.
+
+## 2026-12-21: which generic signal picks out the rooms that matter (offline, OR3 run 1)
+
+Question: what makes a human focus on a room like Kraid's? Each signal scored every room (482 map cells with live
+states; up to 24 sampled states each, probed idle and under 3 random-button tries of 120 frames on the laptop). Labels
+and progress.json only grade. Rank 1 = most interesting.
+
+| signal | Kraid (of 482) | Kraid at 3B frames (of 403) | items median rank |
+|---|---|---|---|
+| sound: rare sound-chip notes (APU periods) | **1** | **1** | 239 |
+| visual: rare sprite tiles | **2** | **2** | 359 |
+| one-way bytes (kraid-trigger's busy share) | **2** | **2** | 337 |
+| danger: deaths per try | 4 | 51 | 199 |
+| danger: saves that lost a supply | 6 | 11 | 281 |
+| map: few neighbours / nothing found beyond | 33 / 46 | 28 / 36 | 167 / 218 |
+| reactivity to input | 64 | 60 | 372 |
+| visual: rare screen 8x8 blocks | 138 | 133 | 298 |
+| controls: tries spent / random | 220 / 365 | 289 / 243 | 263 / 176 |
+
+- Kraid is picked out by sound, sprite rarity and one-way bytes, at both times, while effort and random don't: these
+  are not "most explored". Sound's top 10 is Kraid, then item-room music areas (Ice Beam room, Wave Beam room, the
+  gray-brick Norfair rooms near the Wave Beam and Screw Attack).
+- No signal picks out item rooms as a set: most are sampled after the pickup, when they look and play like any room.
+- Ridley can't be graded: OR3 killed him, and 92 of 100 live states in his room show it empty. Kraid is the one clean
+  positive control, so a rank r means a chance of about r/482.
+- Background tiles, reactivity and map shape say little about bosses.
+- Report, screenshots, scripts: /home/josh/metroid-work/reports/room-interest/ (table.md, ranks.csv).
