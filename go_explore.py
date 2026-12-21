@@ -930,7 +930,7 @@ def explore_chunk(explorer, args, run_dir):
                     if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
                         due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
-                if segment.sights is not None:
+                if policy.room_rarity and segment.sights is not None:
                     note_sights(archive.tally, segment.sights)
                 found = credited(archive, segment.start, new_places, kept_indices)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)

@@ -39,6 +39,7 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 FIGHT = 400  # goes up now and then (with the try's x, so the script's draws stay the same): a progress byte under --fight-progress
 FIGHT_PROGRESS = [[], ["--fight-progress", "line"], ["--fight-progress", "first"]]
+ROOM_RARITY = [[], ["--room-rarity"]]
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
@@ -241,7 +242,8 @@ class Script:
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
             acquired=acquired, watched=None, milestones=None, blips=None, runs=None if not FIGHT_PROGRESS[self.seed // 3 % len(FIGHT_PROGRESS)] else (
                 ("room", 0, 0), [], [FIGHT] if steps > 1 else [], []),
-            in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
+            in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None,
+            sights=(("room", 0, int(rng.integers(0, 3))), frozenset(rng.integers(0, 9, 3).tolist())) if ROOM_RARITY[self.seed % len(ROOM_RARITY)] else None)
 
 
 class Tries:
@@ -301,7 +303,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + FIGHT_PROGRESS[script.seed // 3 % len(FIGHT_PROGRESS)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + FIGHT_PROGRESS[script.seed // 3 % len(FIGHT_PROGRESS)] + ROOM_RARITY[script.seed % len(ROOM_RARITY)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
