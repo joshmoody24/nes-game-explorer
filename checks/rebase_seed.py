@@ -11,11 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-import numpy as np
-
-
 import facts
-from contingency import in_play
 import game
 import go_explore
 import hoard
@@ -53,7 +49,7 @@ def main(args):
     connection = facts.connect(new)
     states.use(connection)
     emulator = workers.emulator()
-    settings, _ = go_explore.player_settings(emulator, in_play(emulator, emulator.save(), np.random.default_rng(0)), Settings())
+    settings, _ = go_explore.player_settings(emulator, emulator.save(), Settings())
     rebase(connection, emulator, settings)
 
 

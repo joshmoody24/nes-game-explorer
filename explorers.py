@@ -270,15 +270,6 @@ def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidate
     return waiting, frozen_since, frozen_at, acquired
 
 
-def picture_key(emulator, state, memory):
-    """What is on screen: the visible background and the sprites."""
-    return screen_look(emulator.nametable(state), emulator.scroll(state)), sprite_look(memory)
-
-
-
-
-
-
 def probe_input(emulator, state, steps=GAME.frozen_steps):
     """(how many memory bytes two different steps-step inputs leave apart, whether the picture moved) from state;
     puts the emulator back."""
@@ -353,8 +344,6 @@ def moves_by_itself(emulator, state, steps):
     picture = emulator.picture()
     emulator.run(0, steps * FRAMES_PER_STEP - 1, picture=True)
     return bool(np.count_nonzero(emulator.memory() != memory) > GAME.frozen_diff and not np.array_equal(emulator.picture(), picture))
-
-
 
 
 class Pickups:
@@ -499,7 +488,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if previous_memory is not None:
             # Only changed bytes: an unchanged byte holds a value already seen, and most steps change a few dozen of ~10K.
             changed_before, changed = changed, np.flatnonzero(full_memory != previous_memory)
-            waiting = changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all()
+            waiting = changed_before is not None and len(changed) > 0 and len(changed) == len(changed_before) and (changed == changed_before).all()
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
@@ -522,7 +511,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         move_from = rest if not still and was_still >= GAME.settle_steps else move_from
         rest = (position, on_screen)
         camera_move = (0, 0) if move_from is None else tuple(p - q for p, q in zip(position, move_from[0]))
-        flipping = move_from is not None and flipped(camera_move, tuple(o - q for o, q in zip(on_screen, move_from[1])))
+        flipping = settings.undo_loops and move_from is not None and flipped(camera_move, tuple(o - q for o, q in zip(on_screen, move_from[1])))
         settled = False
         if room_load(previous_scroll, scroll):
             settling = GAME.settle_steps
@@ -532,7 +521,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if settled or (still == GAME.settle_steps and not settling):
             was_lost = lost
             look = screen_look(emulator.nametable(state), scroll)
-            if settings.undo_loops and flipping and look == left_look:
+            if flipping and look == left_look:
                 position, loops = tuple(p - m for p, m in zip(position, camera_move)), loops + 1
             left_look, move_from, flipping = look, None, False
             position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost)

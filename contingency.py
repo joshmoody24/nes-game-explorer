@@ -98,6 +98,16 @@ def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
     return chosen
 
 
+def still_follow(emulator, saves, chosen, per_axis):
+    """The chosen bytes (player_bytes's order) re-checked on saves from later play: per byte, (its contingency score
+    along its axis, in how many saves nudging it moves a sprite). Either at 0 says the pick was wrong for that play."""
+    found = []
+    for k, (press, opposite) in enumerate(GAME.player_axes.values()):
+        score = scores(emulator, saves, press, opposite)
+        found += [(b, float(score[b]), moves_sprites(emulator, saves, b)) for b in chosen[k * per_axis:(k + 1) * per_axis]]
+    return found
+
+
 def moves_sprites(emulator, saves, byte):
     """In how many saves the game draws their sprites differently a step after the byte is nudged by one. A working copy of the
     position is rewritten from the real one every frame, so nudging it changes nothing; random play near the start

@@ -40,7 +40,7 @@ from pathlib import Path
 import numpy as np
 
 from emulator import Emulator, png
-from contingency import in_play, player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
+from contingency import in_play, player_bytes, still_follow, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from controls import FRAMES_PER_STEP
 from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
@@ -572,9 +572,11 @@ class Explorer:
     resume_seconds: float = None  # what resuming the archive from the facts took (None: not resumed)
 
 
-def player_settings(emulator, game_start, settings):
+def player_settings(emulator, power_on, settings):
     """settings with the game's player bytes and their conventions, as a run's chunks read them; and which conventions
-    the saves settled (None: not under player_world)."""
+    the saves settled (None: not under player_world). Read in play (in_play), whatever the run's start state: from the
+    first shaft, random play barely moves the player or camera and the picks were noise (Dec 3)."""
+    game_start = in_play(emulator, power_on, np.random.default_rng(0))
     if not settings.player_bytes:
         # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
         found = player_bytes(emulator, game_start, np.random.default_rng(0), True, settings.player_per_axis)
@@ -620,9 +622,7 @@ def started(args, settings):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     power_on = emulator.save()
     start = Path(args.start_state).read_bytes() if args.start_state else power_on
-    # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
-    # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
-    settings, conventions = player_settings(emulator, in_play(emulator, power_on, np.random.default_rng(0)), settings)
+    settings, conventions = player_settings(emulator, power_on, settings)
     if conventions:
         args.conventions = conventions
     connection = facts.connect(args.facts)
@@ -662,6 +662,7 @@ def started(args, settings):
             # Every grain gives places of one length: mixing them makes nearly every find "new" (code review Dec 16).
             raise SystemExit(f"run {resumed_run}'s places are {json.loads(noted).get('place_grain', 1)} blocks wide; this chunk "
                              f"asked for {settings.place_grain} (--place-grain): resume or fork with the same grain")
+        recheck_player_bytes(emulator, archive, settings)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
@@ -683,6 +684,20 @@ def started(args, settings):
                       position=emulator.scroll(start))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
                     resume_seconds=resume_seconds), run_dir
+
+
+def recheck_player_bytes(emulator, archive, settings, count=150):
+    """Says whether the player bytes, picked near the start of play, still follow the d-pad in the run's later saves."""
+    if not settings.player_bytes:
+        return
+    live = np.flatnonzero(archive.active.view())
+    picked = np.random.default_rng(1).choice(live, min(count, len(live)), replace=False)
+    chosen = [int(b) for b in settings.player_bytes.split(",")]
+    checked = still_follow(emulator, [archive.state(int(i)) for i in picked], chosen, settings.player_per_axis)
+    lines = ", ".join(f"{b}: score {score:.2f}, nudge moves sprites in {moved}/{len(picked)}" for b, score, moved in checked)
+    wrong = [b for b, score, moved in checked if not score or not moved]
+    print(f"player bytes in later play: {lines}" + (f"; WARNING: {wrong} no longer follow the player" if wrong else ""),
+          file=sys.stderr, flush=True)
 
 
 def new_archive(connection, run, policy):
