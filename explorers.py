@@ -108,7 +108,24 @@ def flipped(camera_move, player_move):
     return any(abs(c) >= s / 2 and abs(p) >= s / 2 and c * p < 0 for c, p, s in zip(camera_move, player_move, SCREEN_SIZE))
 
 
-def recognise(anchors, noted, look, position, scroll, settled, lost):
+def player_responds(emulator, state, settings):
+    """Whether the d-pad moves the player bytes at state (a menu's or a title's don't): each axis's press and its opposite,
+    held GAME.press_long steps, leave some player byte apart. Puts the emulator back. True without player bytes."""
+    if not settings.player_bytes:
+        return True
+    bytes_ = [int(b) for b in settings.player_bytes.split(",") if b]
+
+    def after(buttons):
+        emulator.load(state)
+        for _ in range(GAME.press_long):
+            emulator.run(buttons, FRAMES_PER_STEP)
+        return emulator.memory()[bytes_]
+    apart = any((after(press) != after(opposite)).any() for press, opposite in GAME.player_axes.values())
+    emulator.load(state)
+    return apart
+
+
+def recognise(anchors, noted, look, position, scroll, settled, lost, responds=lambda: True):
     """Dead reckoning checked against looks, at a settle (GAME.settle_steps after a camera jump: a door, an elevator, a
     respawn, any teleport) or a stop (the camera still GAME.settle_steps steps): (position, lost) after seeing look.
     anchors maps each look to its first sighting's origin (position minus scroll), or None once seen more than a screen
@@ -116,7 +133,9 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
     A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
     nothing to say: a game over resumes at the area's entrance) notes nothing until a known, trusted look places it at
     any distance; a look never seen before has nothing to contradict dead reckoning, so it is noted there (from power-on,
-    START at the title loses the try and play's first screens are all new). Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
+    START at the title loses the try and play's first screens are all new), but only where the player
+    responds to the d-pad (responds()): a pause or menu screen is new too, and pinning it to a world position unlost
+    the try there. Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
     screens off); placing respawns by the scroll filed gen9's Norfair respawns 19 screens off, a second copy of
     Brinstar and Norfair (FINDINGS "Respawn copies")."""
     here = tuple(p - s for p, s in zip(position, scroll))
@@ -125,6 +144,8 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
         return position, True
     if lost and origin != ():
         return tuple(o + s for o, s in zip(origin, scroll)), False
+    if lost and not responds():
+        return position, True
     if origin == ():
         noted[look] = anchors[look] = here
     elif origin is not None and within_a_screen(origin, here):
@@ -524,7 +545,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if flipping and look == left_look:
                 position, loops = tuple(p - m for p, m in zip(position, camera_move)), loops + 1
             left_look, move_from, flipping = look, None, False
-            position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost)
+            position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost,
+                                       lambda: player_responds(emulator, state, settings))
             # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):

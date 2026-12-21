@@ -27,3 +27,25 @@ def test_a_flip_carries_the_player_across_while_a_scroll_follows_them():
     assert not flipped((-64, 0), (60, 0))  # the camera catching up: less than half a screen
     assert not flipped((-256, 0), (-240, 0))  # carried the same way as the camera
 
+
+
+def test_a_lost_try_places_a_new_look_only_where_the_player_responds():
+    from explorers import recognise
+    anchors, noted = {}, {}
+    assert recognise(anchors, noted, 7, (500, 0), (0, 0), True, True, lambda: False) == ((500, 0), True)
+    assert anchors == {} and noted == {}  # a menu-like screen: nothing noted, still lost
+    assert recognise(anchors, noted, 7, (500, 0), (0, 0), True, True, lambda: True) == ((500, 0), False)
+    assert anchors == {7: (500, 0)}
+
+
+def test_the_player_bytes_respond_in_play_but_not_at_the_title():
+    import os
+    import numpy as np
+    from contingency import in_play
+    from emulator import Emulator
+    from explorers import ROM, Settings, player_responds
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    settings = Settings(player_bytes="782,781")  # Metroid's x, y (contingency.player_bytes picks them)
+    emulator.run(frames=600)
+    assert not player_responds(emulator, emulator.save(), settings)
+    assert player_responds(emulator, in_play(emulator, emulator.save(), np.random.default_rng(0)), settings)
