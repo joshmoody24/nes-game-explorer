@@ -80,8 +80,8 @@ def scores(emulator, saves, press, opposite):
 def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
     """memory() indices of the player's position: the per_axis most controller-driven bytes along each axis. Bytes that
     score within 10% of the best are often copies of the position, some of them scratch bytes that sometimes hold
-    something else (byte 6 in Metroid, picked by index once and junk); among those, the steadiest gap to the player's
-    sprite wins."""
+    something else (byte 6 in Metroid, picked by index once and junk); among those, a byte whose nudge moves some
+    sprite beats one whose nudge never does (see moves_sprites), then the steadiest gap to the player's sprite wins."""
     saves = varied_saves(emulator, start_state, rng, count, turbo)
     chosen = []
     for axis, (press, opposite) in GAME.player_axes.items():
@@ -93,9 +93,29 @@ def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
         else:
             x_scrolled, _ = x_is_scrolled(emulator, saves, chosen[0])
             fit = {b: max(_steadiness(_y_gaps(emulator, saves, chosen[0], x_scrolled, b, s, False)) for s in (False, True)) for b in close}
-        best = sorted(close, key=lambda b: -fit[b])  # stable: ties keep the score order
+        best = sorted(close, key=lambda b: (not moves_sprites(emulator, saves, b), -fit[b]))  # stable: ties keep the score order
         chosen += (best + [b for b in ranked if b not in best])[:per_axis]
     return chosen
+
+
+def moves_sprites(emulator, saves, byte):
+    """In how many saves the game draws their sprites differently a step after the byte is nudged by one. A working copy of the
+    position is rewritten from the real one every frame, so nudging it changes nothing; random play near the start
+    can leave the two equal in every save (Metroid's $52 and Samus's y $30D, Dec 21), which no reading of the saves
+    splits. Only none v some counts: how often varies with the game's drawing (Zelda's Link's x moves sprites in 28
+    of 150 saves, a sprite-page copy in 114)."""
+    offset = int(emulator.state_offsets([byte])[0])
+
+    def sprites_after(state):
+        emulator.load(state)
+        emulator.run(0, FRAMES_PER_STEP)
+        return emulator.block(emulator.save(), "SPRT")
+    moved = 0
+    for state in saves:
+        nudged = bytearray(state)
+        nudged[offset] = (nudged[offset] + 1) % 256
+        moved += sprites_after(bytes(nudged)) != sprites_after(state)
+    return moved
 
 
 def _steadiness(gaps):
