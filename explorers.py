@@ -458,6 +458,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     odds /= odds.sum()
     action = rng.choice(len(buttons), p=odds)
     start_button = len(buttons) - 1
+    waiting = False
     stale = 0
     settling = still = 0
     # The camera and the player on screen: the step before (rest), and before the camera's latest move from a stop
@@ -479,10 +480,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(len(buttons), p=odds)
-        # START may change the game's mode (a title, a pause, a continue): the try is lost until a known look places it.
-        if action == start_button and not lost:
+        # START at a waiting game (a title, a game over's continue: the same bytes change step after step; in play the set
+        # keeps shifting) may put the player anywhere: the try is lost until a known look places it.
+        mode_change = action == start_button and waiting
+        if mode_change and not lost:
             lost_at = position
-        lost = lost or action == start_button
+        lost = lost or mode_change
         pickups.waiting = [] if action == start_button else pickups.waiting
         emulator.run(buttons[action], FRAMES_PER_STEP)
         pressed.append(action)
@@ -492,6 +495,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if previous_memory is not None:
             # Only changed bytes: an unchanged byte holds a value already seen, and most steps change a few dozen of ~10K.
             changed_before, changed = changed, np.flatnonzero(full_memory != previous_memory)
+            waiting = changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all()
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
