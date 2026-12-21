@@ -184,6 +184,7 @@ class Segment:
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
+    met_at_start: tuple = ()  # GAME.milestones its start save had met, for graders only
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
     runs: tuple = None  # --fight-progress: (start room, bytes that moved there at 2+ steps only down, only up, both ways) (Runs)
 
@@ -560,6 +561,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.runs = None if runs is None else runs.found()
     segment.milestones = {name: (since, at, step - since + 1) for name, (since, at) in holding.items()}
     segment.blips = blips
+    segment.met_at_start = tuple(name for name in GAME.milestones if name not in unmet)
     return segment
 
 

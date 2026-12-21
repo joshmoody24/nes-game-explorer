@@ -867,7 +867,8 @@ def explore_chunk(explorer, args, run_dir):
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
-                "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)]}
+                "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)],
+                "tries by milestones met at start": dict(grader.tries_by_met)}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
@@ -936,6 +937,7 @@ def explore_chunk(explorer, args, run_dir):
                         due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 found = credited(archive, segment.start, new_places, kept_indices)
+                grader.tried(segment)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 if policy.thin_interior:
                     thinned += thin_interior(archive, kept_indices)

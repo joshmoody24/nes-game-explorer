@@ -61,11 +61,13 @@ class Rooms(Watcher):
 class Grader:
     """Sees each save a chunk keeps: the rooms they stand in, a fork's ladder (each --ladder-px step higher than any save
     the fork began with is a rung, so a fork that climbs a ledge and stops still scores), and the stops it was given.
-    It also notes in log (rooms.jsonl), as it goes, each room first seen with each set of GAME.milestones met and the
-    wall-clock time: a fork writes no labels, and a run's labels come only at its chunk's end."""
+    As it goes, it counts tries by the GAME.milestones their start save had met, and notes in log (rooms.jsonl) each
+    room first seen with each set of milestones met, with the wall-clock time: a fork writes no labels, and a run's
+    labels come only at its chunk's end."""
 
     def __init__(self, args, archive, log=None):
         self.log, self.noted = log, set()
+        self.tries_by_met = {}  # milestones a try's start save had met -> tries
         self.stop_when = args.stop_when
         self.stop_new_rooms = args.stop_new_rooms
         self.known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -95,6 +97,10 @@ class Grader:
             self.noted.add((here, met))
             self.log.write(json.dumps({"room": here, "met": met, "frames": frames, "time": round(time.time(), 1)}) + "\n")
             self.log.flush()
+
+    def tried(self, segment):
+        key = ", ".join(segment.met_at_start) or "none"
+        self.tries_by_met[key] = self.tries_by_met.get(key, 0) + 1
 
     def fork_outcome(self):
         return {"through": self.through_at is not None, "through at frames": self.through_at,
