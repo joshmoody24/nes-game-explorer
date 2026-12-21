@@ -862,7 +862,6 @@ def explore_chunk(explorer, args, run_dir):
     due = unjudged_rooms(archive)  # rooms whose tries found a new or unjudged progress leader
     relisted_at, relist_seconds = time.perf_counter(), 0.0  # when the last relearn or relist (relist_progress) ended, and how long it took
     deadline = started + args.minutes * 60
-    grader = grading.Grader(args, archive)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
@@ -876,7 +875,8 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
-    with open(run_dir / "metrics.jsonl", "a") as metrics:
+    with open(run_dir / "metrics.jsonl", "a") as metrics, open(run_dir / "rooms.jsonl", "a") as rooms_log:
+        grader = grading.Grader(args, archive, rooms_log)
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames

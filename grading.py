@@ -5,6 +5,7 @@ no states or labels, so its ladder and new rooms can't be read afterwards, and -
 run on what it sees (run control, not search).
 """
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -59,9 +60,12 @@ class Rooms(Watcher):
 
 class Grader:
     """Sees each save a chunk keeps: the rooms they stand in, a fork's ladder (each --ladder-px step higher than any save
-    the fork began with is a rung, so a fork that climbs a ledge and stops still scores), and the stops it was given."""
+    the fork began with is a rung, so a fork that climbs a ledge and stops still scores), and the stops it was given.
+    It also notes in log (rooms.jsonl), as it goes, each room first seen with each set of GAME.milestones met and the
+    wall-clock time: a fork writes no labels, and a run's labels come only at its chunk's end."""
 
-    def __init__(self, args, archive):
+    def __init__(self, args, archive, log=None):
+        self.log, self.noted = log, set()
         self.stop_when = args.stop_when
         self.stop_new_rooms = args.stop_new_rooms
         self.known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
@@ -74,6 +78,7 @@ class Grader:
         """A kept save's memory and dead-reckoned position, at the chunk's frame count: why the run stops, or None."""
         if (here := room(memory)) is not None:
             self.rooms.add(here)
+            self.note(here, memory, frames)
         if self.ladder_top is not None and position is not None and position[1] < self.ladder_top:
             self.rungs.setdefault((self.ladder_top - position[1]) // self.ladder_px, frames)
         if self.stop_when and GAME.walls[self.stop_when][1](memory):
@@ -83,6 +88,13 @@ class Grader:
             self.through_at = frames
             return f"{self.stop_new_rooms} rooms outside --known-rooms seen"
         return None
+
+    def note(self, here, memory, frames):
+        met = tuple(name for name, test in GAME.milestones.items() if test(memory))
+        if self.log is not None and (here, met) not in self.noted:
+            self.noted.add((here, met))
+            self.log.write(json.dumps({"room": here, "met": met, "frames": frames, "time": round(time.time(), 1)}) + "\n")
+            self.log.flush()
 
     def fork_outcome(self):
         return {"through": self.through_at is not None, "through at frames": self.through_at,
