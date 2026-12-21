@@ -10126,3 +10126,19 @@ No confirmed bug on main (pin_code fix and test look right). On unmerged branche
   new line (design question: key lines by entry, not value?).
 - --room-rarity: "rarest": null was the score reading the wrong file (metrics.jsonl has it), per the race entry; exact
   tone periods make music-sweeping rooms look rare. Branch not kept.
+
+## 2026-12-21 afternoon: fresh-line race stopped unscored; compact forks (replay.compact)
+
+- The fresh-line race (~/fline, arms P / F = --line-age --pair-fresh / PF = --pair-fresh, from F4 run 2, 4G per fork)
+  was stopped at about 15:00 without a score. Its scorer read the `labels` table for the statue room and Tourian, but a
+  fork writes no labels, and it writes its tries only at the chunk's end. P seed 11 was OOM-killed at 4G after 89 min and
+  left no tries (tries 0). The two forks that finished (F and PF seed 11, 2 h each) did not reach Tourian (the run would
+  have stopped there). Their post-kill share of tries was 0.91% and 1.10%. The statue room was never measurable.
+- Fix for scoring (branch share-focus): the Grader writes `rooms.jsonl` as the chunk goes, with each room first seen with each set of
+  GAME.milestones met and the wall time. It also counts tries by the milestones their start save had met (metrics.jsonl).
+- Compact forks (main, 892d692): `python replay.py <facts> <run> <new file>` writes the run's fold (replay_cache) plus
+  its live saves' rows, states and labels, and the small tables of the run and its parents. A fork replays from it by the
+  same `replayed` path and folds nothing new. Only the code that compacted it can fork it (runs.compacted).
+  F4 run 2: **16.7 GB -> 0.58 GB** (0.52 GB of facts + 61 MB fold). Resume took 6 s, against 44 s from the full facts with its
+  fold. The archive fingerprint is the same (1913f8caefca051b), and the choice weights are bit-identical under every option
+  (~/sfocus/scripts/compact_check.py). test_replayed_equals_live compacts after every step of its 20 seeds.
