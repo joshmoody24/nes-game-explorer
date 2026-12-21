@@ -146,3 +146,5 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
   5.4B frames: Varia 4,096M, Wave Beam 5,201M, Screw Attack 5,413M (behind the hidden walls earlier thought never
   broken); 42/48 progress nodes; 165 missile capacity. Ridley dead at 1,285M. Only Kraid (available since 546M) stands
   before Tourian; no new node since ~5.4B.
+- Dec 21 05:54 MST: F4 (OR3's archive, plain main 2a1742b, no Kraid rule) kills Kraid at run frame 481M, ~64 min of
+  wall time running, 8 workers. Both required mid-bosses now dead hands-off; Tourian next.

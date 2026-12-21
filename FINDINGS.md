@@ -10055,3 +10055,23 @@ and progress.json only grade. Rank 1 = most interesting.
   newest places already had many tries), so whether it makes the tree deeper is not shown here (no depth in this
   pass; one-step view: it ignores that moving tries changes the counts). Next: a fork race of the rule.
 - Scripts, tables: /home/josh/metroid-work/reports/tree-shape/tries-share/.
+
+## Audit (Dec 21 mid-morning) — acting on
+
+1. rrace kraid_tries/kraid_share are dead columns: the run writes no labels, so the join is always 0. Judge Kraid
+   pressure on kraid_hit_tries and kills only; score.py should refuse labels == 0. ACTING (note; bench script).
+2. The rarity arm shows no proof it does anything ("rarest": null everywhere); compare per frame, not per hour (X runs
+   ~10% fewer fps). Positive control first. ACTING before the race is called.
+3. F4 log repeats the hoarded-bytes dict each chunk (~230 KB); print on change. Not yet.
+4. run.py pin_code: a dangling link (repo without cache/) killed every restart of F4 for ~2 h. FIXED (is_symlink
+   check + test). The supervisor giving up silently should alert. Not yet.
+5. generic-start lost race 2; don't rerun whole, probe first (see RACE2-diagnosis.md).
+
+## F4: plain recipe from OR3 kills Kraid in about an hour of wall time (Dec 21 05:54 MST)
+
+F4 = OR3's archive imported into main 2a1742b, 8 workers, no --fight-progress, no Kraid rule. Kraid killed at run
+frame 481M (milestone png + state, runs/F4/milestones/kraid-killed-481125048.*; room empty, drops on the floor), then
+again at 606M, 686M, 766M. Wall time spent running before the first kill ~64 min (import 16 + chunk 1 15 + 33 after a
+2 h crash gap, see audit 4), against 14 h with no kill for F3's per-room rule and 5,917 s for ktrace R (3 workers).
+Furthest after: bosses 2, missile capacity 240. Same-recipe kill times vary a lot (rrace R seed 21: none in 2 h;
+seed 22 killed), so this is one run, not a rate.

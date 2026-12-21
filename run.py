@@ -87,7 +87,8 @@ def pin_code(name, ref):
         subprocess.run(["git", "-C", str(REPO), "worktree", "add", "-q", "--detach", str(code), "HEAD"], check=True)
     (REPO / "videos").mkdir(exist_ok=True)
     for linked, target in (("roms", REPO / "roms"), ("cache", REPO / "cache"), ("videos", REPO / "videos"), ("runs", RUNS)):
-        if not (code / linked).exists():
+        # A link to a missing target (a repo without cache/) reads as not existing; making it again then fails.
+        if not (code / linked).is_symlink() and not (code / linked).exists():
             (code / linked).symlink_to(target)
     subprocess.run(["git", "-C", str(REPO), "fetch", "-q", "--all"], check=False)
     subprocess.run(["git", "-C", str(code), "checkout", "-q", "--detach", ref], check=True)

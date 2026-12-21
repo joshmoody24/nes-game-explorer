@@ -321,6 +321,20 @@ def test_a_deleted_run_folder_no_longer_blocks_pinning_its_code_again(tmp_path, 
     assert run.pin_code("gone", "HEAD") == code and (code / ".git").exists()
 
 
+def test_pinning_again_keeps_a_link_whose_target_is_missing(tmp_path, monkeypatch):
+    """F4 (Dec 21): its repo had no cache/, so the link dangled and every restart died making it again."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    for command in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "start"]):
+        subprocess.run(git + command, check=True)
+    monkeypatch.setattr(run, "REPO", repo)
+    monkeypatch.setattr(run, "RUNS", tmp_path / "runs")
+    code = run.pin_code("dangling", "HEAD")
+    assert (code / "cache").is_symlink() and not (code / "cache").exists()
+    assert run.pin_code("dangling", "HEAD") == code
+
+
 def test_programs_that_run_numpy_set_its_threads_before_anything_else_is_imported():
     """numpy reads its thread counts only when it loads: a wrapper that loaded it first took ~6 cores per run."""
     root = Path(run.__file__).parent
