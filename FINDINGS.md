@@ -9944,3 +9944,35 @@ Idea (Josh): a room earns more tries while its tries keep moving a byte one way 
   fps; T 104/h, lowest 72, 32.0K fps. No difference so far.
 - Not yet run: the 30M power-on side race (~/ktrace/pw.sh), waiting for memory.
 - Suite: 254 passed, 1 flaky under load (test_side_by_side kill -9, passes alone); refA 818 b089bcf7407fd5c1 unchanged.
+
+## Tree shape: deep in saves, wide in places; the current chooser is nearly flat (Dec 21 ~00:40 MST; offline, ~/metroid-work/reports/tree-shape/)
+
+Facts only, nothing changed. Scripts: reports/tree-shape/scripts (extract.py pulls parent/place/room/tries from a facts
+file; shape.py measures). "Find" = a try with new_places > 0. Depth = parent steps from power-on. OR3 and F1 chose by
+the learned value; F3 (fork of OR3, 0.89B so far) runs the current chooser (tries^-0.5 x place share x looks x young rank).
+
+| | OR3 (9.1B) | F1 (4.2B, 8 px) | F3 (0.89B) |
+|---|---|---|---|
+| saves that open a new place (rest: better saves at known places) | 0.4% | 1.5% | 2.1% |
+| tries from the newest 10% of live saves (per chunk) | 0.37-0.47 | 0.29-0.47 | 0.21-0.34, falling |
+| tries / finds from the newest 1% of saves by row | 71% / 92% | 53% / 76% | 14% / 21% |
+| tries from places in the oldest half of the run's history | 74% | 47% | 99% |
+| find rate: places in the newest 1% / 1-10% of history v the rest | 4.6% / 1.6% v ~2% | 14% / 8% v 7.5% | 14% / 4.4% v 0.43% |
+| max depth (generations), growth per B frames early -> late | 3,275; ~1,300 -> ~0 after 7B | 1,881; ~1,500 -> 0 after 3.5B | 161 from import; 275 -> 55 |
+| tries on saves with no descendants ever | 45% | 43% | 42% |
+| tries on saves with >= 10 tries and no find | 29% | 10% | 12% |
+
+- Deep or wide: deep by save recency (finds come from saves a few thousand saves old; the newest find is within ~10
+  generations of the deepest save), wide by place: almost every new save is a better save at an old place, so most
+  tries land on old places. Young places pay far more per try (F3: 30x) but get ~0.1-6% of tries.
+- The forces, rebuilt from facts at 4 points per run (no look novelty, no inherited tries, so approximate; F3's rebuild
+  0.19-0.20 on the youngest-10% places v 0.16 realized): the current chooser puts 9-19% of its mass on the newest 10%
+  of live saves, about their headcount (crowd share alone: 10%). Tries penalty spread p90/p10 is only 2-4.6x (median
+  tries per live save 0-2) and slightly favors new saves (0.11-0.15). The young rank ranks place age, not save age, so
+  it doesn't favor the newest saves (OR3: 0.06-0.10); on the youngest 10% of places it gives 0.14-0.27, under 2-3x
+  headcount (linear rank: the youngest place weighs 1, the median 0.5).
+- Reading: the width comes from flat weights over a big live set, not from the tries penalty; softening the penalty
+  would make it slightly wider, not deeper. A steeper young rank (power or exponential in the rank) is the lever that
+  matches where finds are; item lines already make old places new for a save with a new item, so backtracking with new
+  items doesn't need old places to stay attractive. Under the value, OR3/F1 were more frontier-heavy than the current
+  chooser is in F3 (0.37-0.47 v 0.21-0.34 newest-10% share). Not tested: any change; a steeper rank's effect on walls.
