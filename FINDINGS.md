@@ -9947,3 +9947,11 @@ Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `||
 - Loop undo (explorers.flipped) is now default-off (--undo-loops), per Josh: merging look-alike places should come
   from graph evidence (bisimulation), not one flip.
 
+- **Race 2 v main (after the player-byte fix): main wins.** 370a231 v main 2a1742b, Metroid from power-on, 30M,
+  seeds 201-210, 3 workers, unit, both arms at once on two lanes (arms swap lanes each seed). Median rooms 25 v 45;
+  past the first shaft 2/10 v 6/10; new ahead in 2 of 10 pairs (Wilcoxon p ~ 0.03); rooms per wall hour 142 v 263
+  at the same frames/s (45K v 46K). The gap is at the start: new leaves the 9 start screens at a median 16M frames v
+  2.2M (later in all 10 pairs). New finds play by itself (first in-play save at a median ~48K run frames, route
+  480-1392 frames v the scripted 3569), but presses START a median 28 times after play (main 0) and holds SELECT about
+  twice as often. Missile counts on one route are too thin to read. nodes@ is invalid for power-on runs (title RAM
+  looks like gear). Full table: metroid-work/genstart/RACE2.txt. Not merged.
