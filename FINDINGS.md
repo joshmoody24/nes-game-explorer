@@ -9924,3 +9924,23 @@ Offline, read-only on F3 (run 2, 2f7ef4c, --fight-progress line) and the valley 
   of those relative to dead-end screens.
 Next (Josh's call): Kraid needs Kraid-room frames, about 10x F3's current rate, from a trigger that points at him.
 --fight-progress isn't shown to be needed (R kills at 10M too), so deleting it is the lightest path once a budget fix exists.
+
+## Kraid attention trigger (--busy-rooms): built, positive control weak, wall-clock race running (Dec 20 ~23:15 MST; branch kraid-trigger 97e4624, not merged; ~/ktrace)
+
+Idea (Josh): a room earns more tries while its tries keep moving a byte one way without finding a new place.
+- First build (76f8ae6): "busy" = a try moved a byte one way at 2+ steps (explorers.Runs, as --fight-progress counts
+  them, without its judging or keep rule) that only ever went that way in its room. Dissected on a 3-min fork of OR3's
+  live saves: half of all tries were busy, room median 0.6. Missiles spent, slow timers and enemy-slot HP go one way in
+  many rooms; Kraid's HP is an enemy slot (ENEMY_HP + 16k), only-down in ~75 of 581 rooms. Useless as built.
+- Second build (97e4624): busy = no new place, and some byte went one way at more steps than any try from any OTHER
+  room ever moved it (tally["deepest"]). Weight x (1 + room's busy share / live saves' mean share): no typed scale, never
+  below 1. 10-min fork probe: 3.8% of tries busy, room median 0.013; Kraid's three room keys rank 16, 38, 97 of 596,
+  factor 2.1-3.4 where the average save gets ~2. So the most it can do is ~1.1-1.7x Kraid's tries, not the ~10x asked
+  for (53466f8). Ceiling noted in ~/ktrace/MARK.txt before the race.
+- Race (wall clock is the score): forks of OR3's live saves (slim copy of run 1, ~/ktrace/seed.sqlite), 3 workers, 8G,
+  120-min cap, --stop-when kraid-full; arms R (refill-prior, keep-saves 10M), T (+ --busy-rooms), TF (+ --fight-progress
+  line); 2 identical lanes, arms rotated, seeds 11-14. Results in ~/ktrace/results.txt (one JSON line per run: kill,
+  wall_s, fps, Kraid hit-tries per hour, lowest HP). Interim at ~18 min: R 96 Kraid-hit tries/h, lowest HP 76, 35.0K
+  fps; T 104/h, lowest 72, 32.0K fps. No difference so far.
+- Not yet run: the 30M power-on side race (~/ktrace/pw.sh), waiting for memory.
+- Suite: 254 passed, 1 flaky under load (test_side_by_side kill -9, passes alone); refA 818 b089bcf7407fd5c1 unchanged.
