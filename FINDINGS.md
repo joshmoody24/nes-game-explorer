@@ -9933,6 +9933,17 @@ Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `||
   looks, START ranks first there (genstart/odds_probe.py).
 - Smoke from power-on, laptop, seed 1 (genstart/odds-*): Metroid reached play at 148K run frames (route 1,288 frames);
   4108 places at 38M; START 77 of 8769 steps after play began (0.9%, uniform would be 2.4%), SELECT held 874.
+- SMB: reached play at 11.8K run frames (route 1,548 frames), 0 START after play began, SELECT held 28; still in 1-1
+  after ~20M frames (furthest save by RAM). Zelda: past the name screen by itself at 325K run frames (route 904
+  frames); START 6 of 2553 steps after play; **92 true screens (89 overworld, 3 dungeon) v 40** in the earlier 15M
+  in-play-start pair (not the same budget: this ran ~2 chunks, 122K saves). Videos: odds-{metroid,smb,zelda}-furthest.mp4.
+- refA: 818 -> 127 saves. Expected to change (tries draw learned odds; the rng draws them too). Not fully explained: a
+  fixed-start probe (genstart/refa_probe.py, 150 tries from refA's save) finds 35 places with learned odds, 35 with
+  START taken out, 9 with the old style noise, so START and finding less don't explain it. Not merged until the race.
+- Full suite: 250 passed; 6 replayed-equals-live cases failed once under load ("state packed with dictionary ... not
+  in the database") and pass on rerun (25/25, 4 workers): flaky, not this change.
+- Race v main (10 seeds, 30M, ~/genstart/m-odds on unit, code 62e7781): staged, not started. Both unit lanes are taken by
+  m-old and m-new, and F1 hasn't ended.
 - Loop undo (explorers.flipped) is now default-off (--undo-loops), per Josh: merging look-alike places should come
   from graph evidence (bisimulation), not one flip.
 
