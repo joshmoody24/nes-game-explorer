@@ -9897,3 +9897,30 @@ Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `||
 5. Stop 3M rounds (all arms 0/6); F1 v OR3: one run each, Ridley timing is a rare-try lottery, don't judge 8 px on it.
 Guards owed: launcher refuses commits missing tagged fixes; pooled results per bench commit; confidence intervals
 before "wins"/"no effect"; generic-start's START timing must come from data, not GAME.long_freeze/listen_steps.
+
+## Kraid is a budget and attention question; the stall measure doesn't point at him (Dec 20 ~19:30 MST; ~/metroid-work/reports/kraid-attention/)
+
+Offline, read-only on F3 (run 2, 2f7ef4c, --fight-progress line) and the valley bench facts.
+- F3's Kraid spend: his screen (the one cell where saves show his HP, area 2 y29 x8) got 0.12-0.27% of tries a chunk,
+  ~0.9M frames over chunks 0-20 (~5.5 h; estimate: chunk frames x his share of tries). The bench kills at 1.6-9.9M
+  of such frames, half the runs none by 10M. So F3 has NOT failed at equal budget: it is below the earliest bench kill.
+  At ~0.14M/h it reaches 10M in ~65 h. His saves are strong: since chunk 9 all 4 full tanks, 150+ missiles; live 128 at
+  4 tanks/152 and 73 at 4/160. Lowest HP over live saves 90 (of 96).
+- What carried the kills (valley 6faeb59 10M, saves.reason along the killing try's start lineage): line s1 12 of 15
+  "progress", line s3 8 of 11; stalled s1 1 save ("first", an imported save), stalled s3 3 (healthier, first). R killed
+  2/6 on 636e0a0 with no progress keeping. Progress saves carried line's kills, but kills happen without them.
+  Older kills (fast-fight-progress, fight-progress) predate saves.reason; not replayed.
+- Pooled 10M (kills/runs, exact 95%): 636e0a0 R 2/6 (0.04-0.78), line 2/5 (0.05-0.85), momentum 0/5 (0-0.52),
+  newest 0/5 (0-0.52). 6faeb59 R 0/3 (0-0.71), line 2/3 (0.09-0.99), stalled 2/3 (0.09-0.99), stalled-unjudged 0/3,
+  stalled-ahead 0/3 (0-0.71). Both commits: R 2/9 (0.03-0.60), line 4/8 (0.16-0.84). Kill frames: R 7.0, 9.5M; line
+  3.7, 5.2, 6.7, 9.9M; stalled 1.6, 6.4M; every other run not yet by 10M. Overlapping intervals: no arm proven better.
+- F3 chunk 0 (the import) replayed under 418e711 on a copy cut to chunk 0: no divergence, 112,414 live (F3's log says
+  112,414). Positive control (thinvar n16-s401 cut the same way) clean. It also replays clean under the default keep
+  rule, so this check can't tell which rule the import used.
+- Stalled-room attention (the audit's build) NOT built: by the valley gate's own measure (tries since the room's last
+  new place / tries it took to find it), over F3's tries per screen, Kraid's is 0.26 stalled, rank 304 of 484. The most
+  stalled screens never found a place (8,111 tries, 0 finds). A share that rises with stalledness would move tries
+  away from Kraid (static estimate 0.17% -> ~0.001%). The measure sees "no new places", and Kraid's room isn't short
+  of those relative to dead-end screens.
+Next (Josh's call): Kraid needs Kraid-room frames, about 10x F3's current rate, from a trigger that points at him.
+--fight-progress isn't shown to be needed (R kills at 10M too), so deleting it is the lightest path once a budget fix exists.
