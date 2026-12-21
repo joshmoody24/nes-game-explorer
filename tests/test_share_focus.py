@@ -33,7 +33,7 @@ def test_find_rates_count_each_kinds_tries_and_never_reach_zero():
     rates.generation[1] = 5  # a replacement of generation 5: kind 3 (4-7)
     assert rates.kinds([0, 1]).tolist() == [0, 3]
     a.chosen(0, 9)
-    a.credit(0, True)
+    a.credit(0, True, 2)
     a.chosen(1, 99)
     assert rates.rates([0, 1]).tolist() == pytest.approx([2 / 10, 1 / 100])
     weights = Choice(a, findrate=True).weights(np.arange(2)) / Choice(a).weights(np.arange(2))

@@ -161,7 +161,7 @@ def dominated(crowds, rows):
 
 
 class FindRates(Watcher):
-    """How often tries from each kind of save find something (finds.found_something), counted as the run goes
+    """How often tries from each kind of save find new places, counted as the run goes
     (--findrate). A save's kind is its generation, the replacements since the last save in its lineage that replaced
     none (mostly the first at its place holding its item set), bucketed by powers of two: 0, 1, 2-3, 4-7, ..."""
 

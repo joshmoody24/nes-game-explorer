@@ -11,5 +11,5 @@ def credited(archive, start, new_places, kept):
     """A try from save start ended, keeping saves kept (indices), new_places among their places: whether it found
     something, credited to the save holding start's tries."""
     found = found_something(archive, len(new_places), kept)
-    archive.credit(start, found)
+    archive.credit(start, found, len(new_places))
     return found

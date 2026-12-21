@@ -243,7 +243,7 @@ class Fold:
             self.point = order
             folded += fact["times"] if event == TRY else 1
             if self.trying and (event != SAVE or fact["found_by"] != self.trying[0]):
-                archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
+                archive.credit(self.trying[1], *_found(connection, run, self.trying[0]))
                 self.trying = None
             if chunk != self.chunk:
                 if self.chunk is not None:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
@@ -279,7 +279,7 @@ class Fold:
         """The archive, its last try credited (no save of it can follow), checked against the states the facts hold."""
         archive = self.archive
         if self.trying:
-            archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
+            archive.credit(self.trying[1], *_found(connection, run, self.trying[0]))
         archive.forget_retired()  # the facts end at a chunk's end
         # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
         # ones whose states the facts still hold (code review, Dec 15).
@@ -291,8 +291,9 @@ class Fold:
 
 
 def _found(connection, run, try_):
-    """What the run decided the try found (tries.found)."""
-    return connection.execute("SELECT found FROM tries WHERE run = ? AND try = ?", (run, try_)).fetchone()[0]
+    """What the run decided the try found (tries.found), and its new places."""
+    found, new_places = connection.execute("SELECT found, new_places FROM tries WHERE run = ? AND try = ?", (run, try_)).fetchone()
+    return found, new_places or 0
 
 
 def _rows(event):

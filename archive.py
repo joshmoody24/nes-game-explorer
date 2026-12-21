@@ -143,12 +143,12 @@ class Archive:
         self.crowds.tried(i, times)
         self.find_rates.chosen(i, times)
 
-    def credit(self, start, found):
-        """A try from save start found something (or not): credited to the save holding start's tries.
+    def credit(self, start, found, new_places):
+        """A try from save start found something (or not), and new_places new places: credited to the save holding start's tries.
         Live, after finds.credited decides; in a replay, as the facts say it was decided."""
         heir = self.attention.heir(start)
         self.attention.found[heir] += found
-        self.find_rates.credit(start, found)
+        self.find_rates.credit(start, new_places > 0)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
