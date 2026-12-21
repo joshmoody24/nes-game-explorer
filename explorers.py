@@ -25,7 +25,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
-from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
+from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look, world_position
 from places import room_of
 import shared_places
 
@@ -61,6 +61,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
+    keep_at_rest: bool = False  # temporary: a place also keeps a save at rest (at_rest) beside a healthier moving one holding the same items (keep.AT_REST_TOO)
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
 
@@ -168,7 +169,7 @@ def place_of_state(emulator, state, settings):
 @dataclass
 class Segment:
     """What one stretch of random buttons found: ((place, kind), (state, path length from the start, supplies, position,
-    look)) for each visit no kept visit beats (see keep.beats), several at a place when none beats another."""
+    at rest, look)) for each visit no kept visit beats (see keep.beats), several at a place when none beats another."""
     start: int  # archive index it started from
     candidates: list
     frames: int
@@ -265,6 +266,28 @@ def presses_start(idle_steps, waiting, frozen_for):
     jingle (waiting: bytes that rose in it) until it has lasted GAME.listen_steps: a jingle freezes 54-56 steps, past GAME.idle_steps
     (30) and GAME.long_freeze (32), and START there cut it short. A game over waits for START however long, so it still comes."""
     return idle_steps >= GAME.idle_steps and (not waiting or frozen_for >= GAME.listen_steps)
+
+
+def at_rest(emulator, state, position, settings):
+    """Whether the player, left alone from state, stays at the same world position for GAME.settle_steps steps (as long as
+    the camera must be still to count as stopped); and the frames that took. Checked frame by frame, so a falling player
+    costs few. position: the camera's at state. Puts the emulator back."""
+    emulator.load(state)
+    scroll = emulator.scroll(state)
+    start = world_position(position, scroll, emulator.view(state), settings)
+    steps = GAME.settle_steps * FRAMES_PER_STEP
+    for frame in range(1, steps + 1):
+        emulator.run(0, 1)
+        now = emulator.save()
+        previous, scroll = scroll, emulator.scroll(now)
+        position = moved(position, previous, scroll, BLOCK)
+        if world_position(position, scroll, emulator.view(now), settings) != start:
+            break
+    else:
+        emulator.load(state)
+        return True, steps
+    emulator.load(state)
+    return False, frame
 
 
 def probe_input(emulator, state, steps=GAME.frozen_steps):
@@ -443,6 +466,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     changed = None
     found, gaps = {}, []
     found_places = set()
+    rest_frames = 0
     previous_memory = None
     runs = Runs(room_of(start_place), len(emulator.memory(start_state))) if settings.fight_progress else None
     buttons = actions(True)
@@ -537,8 +561,14 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
-        if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
-            found_places.add(place)
+        if not unsure:
+            rests = False
+            # A visit beaten even were it at rest is beaten either way: only the others are worth the frames.
+            if settings.keep_at_rest and not beaten_there(found, known, place, alike, Visit(held, length, alike, True)):
+                rests, probed = at_rest(emulator, state, position, settings)
+                rest_frames += probed
+            if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position), rests)):
+                found_places.add(place)
         if new:
             gaps.append(stale + 1)
             stale = 0
@@ -547,8 +577,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, holdings_at(emulator.view(state), BEATEN, settings), tuple(position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames
+        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, holdings_at(emulator.view(state), BEATEN, settings), tuple(position), False)]
+    probe_frames = pickups.probe_frames + items.probe_frames + frames + rest_frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
@@ -563,15 +593,25 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     return segment
 
 
+def visit_of(find, alike):
+    """A try's find (state, length, held, position, at rest) of kind alike as keep.beats compares it."""
+    _, length, held, _, rests = find
+    return Visit(held, length, alike, rests)
+
+
+def beaten_there(found, known, place, alike, visit):
+    """Whether a save the archive knows at place, or one the try already kept there, beats visit."""
+    return any(beats(rival, visit) for rival in known.get(place, []) + [visit_of(f, alike) for f in found.get((place, alike), [])])
+
+
 def keep_unless_beaten(found, known, place, alike, find):
-    """A try keeps find (state, length, held, position) of kind alike at place unless a save the archive knows there, or
+    """A try keeps find (visit_of) of kind alike at place unless a save the archive knows there, or
     one the try already kept there, beats it; it drops the ones it kept there that find beats, as the archive would
     (keep.kept). Whether it kept it."""
-    visit = Visit(find[2], find[1], alike)
-    mine = found.get((place, alike), [])
-    if any(beats(rival, visit) for rival in known.get(place, []) + [Visit(f[2], f[1], alike) for f in mine]):
+    visit = visit_of(find, alike)
+    if beaten_there(found, known, place, alike, visit):
         return False
-    found[place, alike] = [f for f in mine if not beats(visit, Visit(f[2], f[1], alike))] + [find]
+    found[place, alike] = [f for f in found.get((place, alike), []) if not beats(visit, visit_of(f, alike))] + [find]
     return True
 
 
@@ -616,8 +656,8 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.hoard_list = settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
-                         for key, finds in segment.candidates.items() for state, length, held, position in finds]
+        segment.candidates = [(key, (state, length, held, position, rests, sprite_look(emulator.view(state))))
+                         for key, finds in segment.candidates.items() for state, length, held, position, rests in finds]
         if profile:
             profile.disable()
             if done % 100 == 0:

@@ -28,17 +28,17 @@ def test_the_archive_keeps_a_save_of_each_kind_until_one_holding_more_comes():
 
 def test_a_try_keeps_the_shortest_copy_per_kind_at_a_place():
     found = {}
-    assert keep_unless_beaten(found, {}, A, 1, ("s", 10, (4,), (0, 0)))
-    assert not keep_unless_beaten(found, {}, A, 1, ("s", 11, (4,), (0, 0)))
-    assert keep_unless_beaten(found, {}, A, 2, ("s", 12, (4,), (0, 0)))
-    assert not keep_unless_beaten(found, {A: [Visit((4,), 3, 2)]}, A, 2, ("s", 13, (4,), (0, 0)))  # the archive's shorter copy
+    assert keep_unless_beaten(found, {}, A, 1, ("s", 10, (4,), (0, 0), False))
+    assert not keep_unless_beaten(found, {}, A, 1, ("s", 11, (4,), (0, 0), False))
+    assert keep_unless_beaten(found, {}, A, 2, ("s", 12, (4,), (0, 0), False))
+    assert not keep_unless_beaten(found, {A: [Visit((4,), 3, 2)]}, A, 2, ("s", 13, (4,), (0, 0), False))  # the archive's shorter copy
     assert sorted(found) == [(A, 1), (A, 2)]
 
 
 def test_a_try_keeps_every_visit_at_a_place_that_none_beats_and_drops_the_ones_a_later_visit_beats():
     found = {}
-    assert keep_unless_beaten(found, {}, A, 0, ("five missiles", 10, (5, 30), (0, 0)))
-    assert keep_unless_beaten(found, {}, A, 0, ("more energy", 20, (4, 99), (0, 0)))  # neither beats the other: both
+    assert keep_unless_beaten(found, {}, A, 0, ("five missiles", 10, (5, 30), (0, 0), False))
+    assert keep_unless_beaten(found, {}, A, 0, ("more energy", 20, (4, 99), (0, 0), False))  # neither beats the other: both
     assert [f[0] for f in found[A, 0]] == ["five missiles", "more energy"]
-    assert keep_unless_beaten(found, {}, A, 0, ("both", 30, (5, 99), (0, 0)))  # beats both
+    assert keep_unless_beaten(found, {}, A, 0, ("both", 30, (5, 99), (0, 0), False))  # beats both
     assert [f[0] for f in found[A, 0]] == ["both"]
