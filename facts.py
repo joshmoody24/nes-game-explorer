@@ -6,6 +6,7 @@ runs          one per run: a chain (run.py) is one run however many chunks; a fo
               purpose is a plain sentence saying why it ran; start_kind is power-on, state file or run; parent_run is
               the run it resumed or forked from; experiment and arm say which race it was part of; outcome (JSON) is
               filled when it ends (a chain: after each chunk).
+              compacted: when its facts were cut to a fork's needs (replay.compact): its fold stands in for the rest.
 experiments   one per forkbench race: the question, the arms (JSON {arm: options}), the result once done.
 saves         one per save the archive kept, in the order found. row numbers a save within its run (parent, replaces,
               start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
@@ -61,7 +62,8 @@ DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
 TABLES = {
     "runs": {"id": "INTEGER PRIMARY KEY", "name": "TEXT", "started_at": "TEXT", "machine": "TEXT", "code": "TEXT",
              "settings": "TEXT", "purpose": "TEXT NOT NULL", "start_kind": "TEXT", "start_detail": "TEXT",
-             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT", "policy": "TEXT"},
+             "parent_run": "INTEGER", "experiment": "INTEGER", "arm": "TEXT", "ended_at": "TEXT", "outcome": "TEXT", "policy": "TEXT",
+             "compacted": "TEXT"},
     "experiments": {"id": "INTEGER PRIMARY KEY", "started_at": "TEXT", "question": "TEXT NOT NULL", "arms": "TEXT",
                     "result": "TEXT"},
     "saves": {"run": "INTEGER", "row": "INTEGER", "chunk": "INTEGER", "place": "TEXT", "x": "INTEGER", "y": "INTEGER",

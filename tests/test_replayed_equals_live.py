@@ -8,12 +8,14 @@ The real main loop (go_explore.explore_chunk) runs over made-up tries on a made-
 the same and a sequence takes about a second.
 """
 import contextlib
+import inspect
 import dataclasses
 import itertools
 import json
 import os
 import time
 from collections import Counter
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -29,6 +31,7 @@ import replay_cache
 import supplies
 import states
 from archive import Archive
+from choice import Choice
 from column import Column, Forgotten
 from explorers import Settings, holdings_at
 from nes import holdings
@@ -169,7 +172,34 @@ def assert_replays(live, connection, rng):
         patch.setattr(replay_cache, "_code", lambda: "other code")
         with pytest.raises(Unfolded):
             replayed(connection, 1)
+    assert_compacts(live, connection)
     return whole
+
+
+def assert_compacts(live, connection):
+    """The run's facts compacted (replay.compact) replay to the live archive with nothing folded anew, and give the same
+    choice weights under every option; other code refuses them."""
+    path = Path(connection.execute("PRAGMA database_list").fetchone()[2]).with_name(f"compact-{time.time_ns()}.sqlite")
+    replay.compact(connection, 1, path)
+    small = facts.connect(path)
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(replay, "Archive", unfoldable)
+            compacted = replayed(small, 1)
+        assert_same_archive(live, compacted)
+        assert go_explore.fingerprint(compacted) == go_explore.fingerprint(live)
+        rows = np.flatnonzero(live.active.view())
+        switches = [name for name, p in inspect.signature(Choice).parameters.items() if p.default is False]
+        for options in [{}] + [{name: True} for name in switches]:
+            assert Choice(compacted, **options).weights(rows).tolist() == Choice(live, **options).weights(rows).tolist(), options
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(replay_cache, "_code", lambda: "other code")
+            with pytest.raises(SystemExit, match="compacted"):
+                replayed(small, 1)
+    finally:
+        small.close()
+        for file in path.parent.glob(f"{path.name}*"):
+            file.unlink()
 
 
 class Killed(Exception):
