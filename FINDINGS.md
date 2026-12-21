@@ -10101,3 +10101,18 @@ and the "rarest" health line came out null in every result line (it is only in i
 didn't read), so nothing here shows that the rarity arm actually changed which saves got picked. Before any rerun,
 check rarest in metrics.jsonl and the Kraid rooms' share of tries. Meanwhile F4 (plain, 8 workers) killed Kraid
 about an hour into its run, which makes the plain recipe the bar.
+
+## Audit (Dec 21 ~13:00) — acting on
+
+1. fresh-line race may not separate arms: offline post-kill shares are P 0.80%, PF 1.54%, F 3.06% (done, see
+   ~/metroid-work/F4 on unit). Call the race "too weak to tell" unless an arm reaches the statue room; per-lane live
+   post-kill share is in each result line. ACTING when it ends.
+2. Current missiles (4218) is listed as an item because the run never fires a missile (never seen dropping). Fix after
+   missiles.md; make it a test. Offline: removing it alone moves post-kill share only 0.80% -> 0.84%.
+3. Show post-kill progress (new (item set, room) pairs, area reached) in the chunk line; hoard dict only on change.
+   Not yet (cheap, next code pass).
+4. Ceiling test: give ~all tries to post-kill saves for 20-30 min. If they still can't leave Kraid's Lair, no share
+   rule fixes it. ACTING now.
+5. Replacement flood: 91% of live saves are healthier copies (2-6 finds/1000 tries vs 48 new; past gen 8 <= 1.6).
+   Paired same-place check before any cap.
+Stale branches (20 unmerged): sweep into ACK at the next merge.
