@@ -10101,3 +10101,28 @@ and the "rarest" health line came out null in every result line (it is only in i
 didn't read), so nothing here shows that the rarity arm actually changed which saves got picked. Before any rerun,
 check rarest in metrics.jsonl and the Kraid rooms' share of tries. Meanwhile F4 (plain, 8 workers) killed Kraid
 about an hour into its run, which makes the plain recipe the bar.
+
+## Audit (Dec 21 ~13:00) — acting on
+
+1. fresh-line race may not separate arms: offline post-kill shares are P 0.80%, PF 1.54%, F 3.06% (done, see
+   ~/metroid-work/F4 on unit). Call the race "too weak to tell" unless an arm reaches the statue room; per-lane live
+   post-kill share is in each result line. ACTING when it ends.
+2. CORRECTED (missiles.md): 4218 is missile CAPACITY, correctly an item; current missiles is 4217, a spendable.
+   Tries do fire (3% of tries with the run's styles vs 15.6% with flat odds): inherited styles drift away from SELECT,
+   and saves that spent are kept ~3x less (keep.health prefers more missiles). Idea: a floor on each button's odds.
+3. Show post-kill progress (new (item set, room) pairs, area reached) in the chunk line; hoard dict only on change.
+   Not yet (cheap, next code pass).
+4. Ceiling test: give ~all tries to post-kill saves for 20-30 min. If they still can't leave Kraid's Lair, no share
+   rule fixes it. ACTING now.
+5. Replacement flood: 91% of live saves are healthier copies (2-6 finds/1000 tries vs 48 new; past gen 8 <= 1.6).
+   Paired same-place check before any cap.
+Stale branches (20 unmerged): sweep into ACK at the next merge.
+
+## Code review (Dec 21 afternoon; main 15e4642, fresh-line 58f9c69/8f2b25f, room-rarity 118f812/82cb118)
+
+No confirmed bug on main (pin_code fix and test look right). On unmerged branches, to fix only if the option is kept:
+- --line-age: a hoard-list relearn that adds/drops a gear entry gives holders new line keys everywhere (whole map
+  looks young) while older live saves keep old ages; first_of_line never shrinks (memory). Each gear counter step is a
+  new line (design question: key lines by entry, not value?).
+- --room-rarity: "rarest": null was the score reading the wrong file (metrics.jsonl has it), per the race entry; exact
+  tone periods make music-sweeping rooms look rare. Branch not kept.

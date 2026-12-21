@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 import sqlite3
 import zlib
+from pathlib import Path
 
 import numpy as np
 
@@ -61,26 +62,81 @@ def replayed(connection, run, fork=None):
     are numbered after all of run's. Folded on from the last replay's fold (replay_cache.py) when the facts it folded
     are still all the facts up to where it stopped."""
     with _one_view(connection):
-        _check_replayable(connection, run)
-        fold = replay_cache.load(connection, run)
-        if fold is None or _counted(connection, run, fold.point) != fold.counted:
-            # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
-            policy = facts.policy(connection, run)
-            fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy),
-                                thin_grain=policy.get("place_grain", 1) if policy.get("thin_interior") else None))
-            fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
-        started = time.perf_counter()
-        folded = fold.through(connection, run)
-        seconds = time.perf_counter() - started
-        if folded and replay_cache.keeps(connection, run):
-            replay_cache.note_fold(connection, run, seconds, folded)
-            if replay_cache.worth_writing(connection, run, seconds):
-                fold.counted = _counted(connection, run, fold.point)
-                replay_cache.save(connection, run, fold, _rows_in(fold.counted))
-        archive = fold.finished(connection, run)
+        archive = _folded(connection, run).finished(connection, run)
         archive.run = fork or run
         load_the_rest(connection, run, archive)
     return archive
+
+
+def _folded(connection, run):
+    """run's fold through all its facts, on from its file's when that still holds."""
+    _check_replayable(connection, run)
+    fold = replay_cache.load(connection, run)
+    if fold is None or _counted(connection, run, fold.point) != fold.counted:
+        if facts.run_row(connection, run)["compacted"]:
+            raise SystemExit(f"run {run}'s facts were compacted (replay.compact) by other code: only that code can fork them, "
+                             f"or compact the full facts again with this code")
+        # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
+        policy = facts.policy(connection, run)
+        fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy),
+                            thin_grain=policy.get("place_grain", 1) if policy.get("thin_interior") else None))
+        fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
+    started = time.perf_counter()
+    folded = fold.through(connection, run)
+    seconds = time.perf_counter() - started
+    if folded and replay_cache.keeps(connection, run):
+        replay_cache.note_fold(connection, run, seconds, folded)
+        if replay_cache.worth_writing(connection, run, seconds):
+            fold.counted = _counted(connection, run, fold.point)
+            replay_cache.save(connection, run, fold, _rows_in(fold.counted))
+    return fold
+
+
+# Copied whole for the run and the runs it comes from (compact): small, and read by a fork beside its fold.
+SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes")
+
+
+def compact(connection, run, path):
+    """A facts file at path holding what a fork of run (go_explore --resume run --fork) reads: run's fold (replay_cache.py)
+    in place of every fact it folded, the live saves' rows, states and labels, and the small tables of run and the runs
+    it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
+    Only this code can fork it (the fold's file is this code's). Returns its size in bytes."""
+    path = Path(path)
+    if path.exists():
+        raise SystemExit(f"{path} exists: compact into a new file")
+    with _one_view(connection):
+        fold = _folded(connection, run)
+        live = sorted(fold.archive.rows.at(np.flatnonzero(fold.archive.active.view())).tolist())
+        target = facts.connect(path)
+        source = connection.execute("PRAGMA database_list").fetchone()[2]
+        target.execute("ATTACH DATABASE ? AS source", (source,))
+        lineage = [run]
+        while (parent := facts.parent_run(connection, lineage[-1])) is not None:
+            lineage.append(parent)
+        marks = ",".join("?" * len(lineage))
+        with target:
+            target.execute("CREATE TEMP TABLE live (row INTEGER PRIMARY KEY)")
+            target.executemany("INSERT INTO live VALUES (?)", ((r,) for r in live))
+            def copy(table, where, args):
+                have = {r[1] for r in target.execute(f"PRAGMA source.table_info({table})")}
+                names = ", ".join(f'"{n}"' for n in facts.TABLES[table] if n in have)
+                target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
+            copy("runs", f"id IN ({marks})", lineage)
+            for table in SMALL_TABLES:
+                copy(table, f"run IN ({marks})", lineage)
+            for table in ("saves", "states", "labels"):
+                copy(table, "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
+            if fold.trying:
+                copy("tries", "run = ? AND try = ?", (run, fold.trying[0]))
+            copy("dictionaries", "1", ())
+            target.execute("UPDATE main.runs SET compacted = ? WHERE id = ?", (facts.now(), run))
+        target.execute("DETACH DATABASE source")
+        fold.counted = _counted(target, run, fold.point)
+        replay_cache.save(target, run, fold, _rows_in(fold.counted))
+        facts.fold_write_ahead_log(target)
+        target.execute("VACUUM")
+        target.close()
+    return sum(f.stat().st_size for f in path.parent.glob(f"{path.name}*"))
 
 
 def checkpoint(connection, run, archive):
@@ -301,3 +357,15 @@ def load_the_rest(connection, run, archive):
     archive.gear_verdicts = Verdicts(dropped=dict.fromkeys(hoard.not_gear(archive.hoard_list), len(archive.places)))
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: python replay.py <facts file> <run id> <new compacted facts file> (compact)")
+    import states
+    source = facts.connect(sys.argv[1])
+    states.use(source)
+    started = time.perf_counter()
+    size = compact(source, int(sys.argv[2]), sys.argv[3])
+    print(f"compacted run {sys.argv[2]} into {sys.argv[3]}: {size / 1e9:.2f} GB in {time.perf_counter() - started:.0f}s")
