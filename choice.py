@@ -3,6 +3,7 @@ Choice: which save a worker tries next, drawn from the archive's live saves by t
 Choice reads the archive; the archive doesn't know about it.
 """
 import itertools
+import math
 
 import numpy as np
 
@@ -19,14 +20,15 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, room_rarity=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
-        self.archive, self.place_tries = archive, place_tries
+        split evenly among its saves, with no look novelty.
+        room_rarity (--room-rarity): a save's weight also rises with how rare its room's sights and sounds are (rarity)."""
+        self.archive, self.place_tries, self.room_rarity = archive, place_tries, room_rarity
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -64,6 +66,8 @@ class Choice:
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
+        if self.room_rarity:
+            weights = weights * rarity(archive, rows)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
         return weights * youngness(place_age(archive, rows))
@@ -80,6 +84,38 @@ def counts_at(counts, numbers):
     found = np.ones(len(numbers))
     found[known] = counts.view()[numbers[known]]
     return found
+
+
+def note_sights(tally, sights):
+    """--room-rarity: one try's (room, tokens) (explorers.Segment.sights) joined into tally["sights"], each room's tokens
+    ever seen there. A union, so the order tries land in doesn't matter."""
+    room, tokens = sights
+    if tokens:
+        tally.setdefault("sights", {}).setdefault(room, set()).update(tokens)
+
+
+def room_rarities(sights):
+    """Each room's mean rarity over the tokens seen there: log(rooms / rooms that saw the token), the room-interest study's
+    measure (FINDINGS 5297fc7: Kraid's room ranked 1st of 482 by notes, 2nd by sprite tiles)."""
+    seen_in = {}
+    for tokens in sights.values():
+        for token in tokens:
+            seen_in[token] = seen_in.get(token, 0) + 1
+    rooms = len(sights)
+    return {room: sum(math.log(rooms / seen_in[t]) for t in tokens) / len(tokens) for room, tokens in sights.items()}
+
+
+def rarity(archive, rows):
+    """Each save's weight factor under --room-rarity: 1 + its room's rarity over the live saves' mean. Relative, so no
+    scale is picked: never below 1, and a rare room gets about as much again as its saves' share, never all of it."""
+    crowds = archive.crowds
+    values = np.zeros(len(crowds.room_numbers))
+    for room, value in room_rarities((archive.tally or {}).get("sights", {})).items():
+        if room in crowds.room_numbers:
+            values[crowds.room_numbers[room]] = value
+    found = values[crowds.room_of_group.view()[crowds.room_group_of.at(rows)]]
+    mean = found.mean() if len(found) else 0
+    return 1 + found / mean if mean > 0 else np.ones(len(rows))
 
 
 def youngness(ages):

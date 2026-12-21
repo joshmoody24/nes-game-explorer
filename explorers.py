@@ -61,6 +61,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
+    room_rarity: bool = False  # temporary: a try notes what its middle step sees and hears (Segment.sights); rare rooms weigh more (choice.rarity)
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
 
@@ -185,6 +186,7 @@ class Segment:
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
+    sights: tuple = None  # --room-rarity: (room, Emulator.sights_and_sounds) at the try's middle step, if settled there
     runs: tuple = None  # --fight-progress: (start room, bytes that moved there at 2+ steps only down, only up, both ways) (Runs)
 
 
@@ -444,6 +446,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     found, gaps = {}, []
     found_places = set()
     previous_memory = None
+    sights = None
     runs = Runs(room_of(start_place), len(emulator.memory(start_state))) if settings.fight_progress else None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
@@ -473,6 +476,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     else:
         repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
         length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    middle = length // 2
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
@@ -534,6 +538,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         room = ("room",) + place[1:3]
         if runs is not None and changed is not None:
             runs.step(room_of(place), lost, changed, went_down)
+        if settings.room_rarity and step == middle and not unsure:
+            sights = (room_of(place), emulator.sights_and_sounds(state))
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
@@ -558,6 +564,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
     segment.runs = None if runs is None else runs.found()
+    segment.sights = sights
     segment.milestones = {name: (since, at, step - since + 1) for name, (since, at) in holding.items()}
     segment.blips = blips
     return segment

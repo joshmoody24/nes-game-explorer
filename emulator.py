@@ -190,6 +190,22 @@ class Emulator:
         start, size = self._blocks[name]
         return state[start:start + size]
 
+    def sights_and_sounds(self, state):
+        """What the player sees and hears, as tokens: each visible sprite tile's picture (its pattern bytes, so a tile
+        number reused by another bank or area is another token) and each sounding tone channel's (channel, period).
+        Empty when no sprite is visible: a game-over or title screen, which most NES games draw without sprites.
+        QuickNES layouts: SPRT is the 256-byte OAM (y, tile, attributes, x); APUR starts with $4000-$4013, then $4015."""
+        oam = np.frombuffer(self.block(state, "SPRT"), np.uint8).reshape(64, 4)
+        tiles = set(oam[oam[:, 0] < 0xEF, 1].tolist())
+        if not tiles:
+            return frozenset()
+        patterns = self.block(state, "CHRR") if "CHRR" in self._blocks else None  # CHR-ROM games: the tile number
+        sights = {zlib.crc32(patterns[t * 16:t * 16 + 16] + patterns[0x1000 + t * 16:0x1000 + t * 16 + 16]) if patterns else t
+                  for t in tiles}
+        apu = self.block(state, "APUR")
+        sounds = {(channel, apu[base + 2] | (apu[base + 3] & 7) << 8) for channel, base in ((0, 0), (1, 4), (2, 8)) if apu[0x14] >> channel & 1}
+        return frozenset({("sight", t) for t in sights} | {("sound", *s) for s in sounds})
+
     def scroll(self, state):
         """The picture chip's scroll as (x 0-511, y 0-479), read from its registers: the same hardware in every NES
         game. QuickNES keeps the PPU's 15-bit temporary address ("loopy t": coarse x, coarse y, name table, fine y)

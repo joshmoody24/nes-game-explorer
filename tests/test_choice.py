@@ -88,3 +88,24 @@ def test_log_thin_keeps_an_old_save_that_no_kept_one_holds_as_much_as():
     assert log_thin(archive) == 6  # the bands keep 9, 7, 3; 0 holds more missiles than any of them
     assert np.flatnonzero(archive.active.view()).tolist() == [0, 3, 7, 9, 10]
     assert log_thin(archive) == 0
+
+
+def test_room_rarity_weighs_a_room_by_its_rare_sights_and_sounds_the_same_in_any_order_never_less_than_1():
+    from choice import note_sights, rarity
+    from places import room_of
+    D, E = ("scroll", 1, 0, 5, 5), ("scroll", 2, 0, 5, 5)
+    archive = archive_of([A, B, D, E])
+    assert room_of(A) == room_of(B) != room_of(D) != room_of(E)
+    archive.tally = {}
+    assert (rarity(archive, np.arange(4)) == 1).all()  # nothing seen yet
+    tries = [(room_of(A), frozenset({"samus", "boss music"})), (room_of(D), frozenset({"samus", "area music"})),
+             (room_of(E), frozenset({"samus", "area music"})), (room_of(A), frozenset({"samus", "boss"})),
+             (room_of(D), frozenset())]  # nothing in view: a game-over screen counts for nothing
+    for sights in tries:
+        note_sights(archive.tally, sights)
+    factors = rarity(archive, np.arange(4))
+    assert factors[0] == factors[1] > factors[2] == factors[3] >= 1
+    shuffled = {}
+    for sights in reversed(tries):
+        note_sights(shuffled, sights)
+    assert shuffled == archive.tally  # a replay or a merge in another order counts the same

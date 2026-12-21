@@ -19,7 +19,7 @@ import facts
 import replay
 import replay_cache
 import served
-from choice import Choice
+from choice import Choice, note_sights, room_rarities
 from finds import credited
 from groups import room_group
 from journal import Journal
@@ -726,6 +726,7 @@ class Policy:
     plain_tries: bool
     keep_saves: int
     keep_by: str
+    room_rarity: bool = False
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of); --fight-progress picks one of its own
 
 
@@ -811,7 +812,8 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries,
+                    room_rarity=policy.room_rarity)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.log_thin:
         started = time.perf_counter()
@@ -928,6 +930,8 @@ def explore_chunk(explorer, args, run_dir):
                     if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
                         due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
+                if segment.sights is not None:
+                    note_sights(archive.tally, segment.sights)
                 found = credited(archive, segment.start, new_places, kept_indices)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 if policy.thin_interior:
@@ -960,6 +964,8 @@ def explore_chunk(explorer, args, run_dir):
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
                 line = metrics_line(now)
+                if policy.room_rarity:
+                    line["rarest"] = rarest((archive.tally or {}).get("sights", {}))
                 metrics.write(json.dumps(line) + "\n")
                 metrics.flush()
                 last_log = now
@@ -993,6 +999,12 @@ def explore_chunk(explorer, args, run_dir):
                        "goal passed": (run_dir / "goal.steps").exists()} | (grader.fork_outcome() if args.stop_new_rooms else {})
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
+
+
+def rarest(sights):
+    """--room-rarity health line: the rooms of highest rarity (choice.room_rarities), with how many tokens each saw."""
+    rarities = room_rarities(sights)
+    return [[str(room), round(rarities[room], 2), len(sights[room])] for room in sorted(rarities, key=rarities.get, reverse=True)[:5]]
 
 
 def take_order(explorer, argv):
