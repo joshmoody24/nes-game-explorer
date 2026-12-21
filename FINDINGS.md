@@ -9884,3 +9884,16 @@ grain from the start, for imports and fresh starts. Not yet checked on F2's real
 import of F2 before F3 is relaunched from it. Test (both paths): test_chain::test_a_copy_and_an_import_keep_saves_by_the_runs_rule.
 
 Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `|||||||` conflict marker, now removed.
+
+## Audit (Dec 20 evening) — acting on
+
+1. F3 isn't failed by equal budget: ~375M frames x 0.5% near Kraid is ~2M Kraid frames; the bench kills at 1.6-9.9M
+   (half none by 10M). ACTING: running Kraid-room frame total; arrival strength check.
+2. Main fix for F3: stalled rooms get a share of tries that rises with how stalled they are (no constant). ACTING.
+3. Valley: pool all 10M runs per commit (line ~4/8, stalled 2/3, R 2/9: leans to progress, p ~0.2); seeds don't pair
+   (async workers). saves.reason on every kill: if kills don't go through progress saves, Kraid is budget/attention and
+   --fight-progress could go (Josh's call). ACTING.
+4. F3 pinned before the import keep-rule fix (418e711): replay chunk 0 on a copy to confirm. ACTING.
+5. Stop 3M rounds (all arms 0/6); F1 v OR3: one run each, Ridley timing is a rare-try lottery, don't judge 8 px on it.
+Guards owed: launcher refuses commits missing tagged fixes; pooled results per bench commit; confidence intervals
+before "wins"/"no effect"; generic-start's START timing must come from data, not GAME.long_freeze/listen_steps.
