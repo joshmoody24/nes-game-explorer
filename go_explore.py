@@ -883,6 +883,7 @@ def explore_chunk(explorer, args, run_dir):
                 loops += segment.loops
                 pressed = button_odds.presses_of(segment.actions)
                 presses += pressed
+                new_looks = sum(look not in archive.anchors for look in segment.anchors or {})  # screens never seen: a title's next screen
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
@@ -939,8 +940,8 @@ def explore_chunk(explorer, args, run_dir):
                         due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 found = credited(archive, segment.start, new_places, kept_indices)
-                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found, pressed)
-                odds.credit(area, pressed, len(new_places))
+                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found, pressed, new_looks)
+                odds.credit(area, pressed, len(new_places) + new_looks)
                 if policy.thin_interior:
                     thinned += thin_interior(archive, kept_indices)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)

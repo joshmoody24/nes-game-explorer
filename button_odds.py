@@ -1,7 +1,7 @@
 """
 Per-area learned button odds (Josh, Dec 20). Each area (the room of a try's start save) keeps, for every action
-(controls.actions), how often tries from there pressed it and the new places credited to it: a try's new places are
-split among its actions by how often it pressed each. A try's odds are a draw of each action's finds-per-press rate
+(controls.actions), how often tries from there pressed it and the finds credited to it: a try's finds (new places, and
+new screen looks, the only news a title or menu gives) are split among its actions by how often it pressed each. A try's odds are a draw of each action's finds-per-press rate
 from its Gamma posterior (Thompson sampling) with a prior of one find in one press: an action nobody has tried looks
 as good as the best, and one that keeps paying nothing shrinks toward zero without ever reaching it, so a rarely
 useful button (SELECT, START) still gets tried. START is learned up where it is what pays (a title, a name screen)
@@ -56,7 +56,7 @@ def from_facts(connection, runs):
     marks = ",".join("?" * len(runs))  # a fork's tries start from its source run's saves too
     for run in runs:
         for place, presses, new_places in connection.execute(
-                f"SELECT (SELECT place FROM saves s WHERE s.run IN ({marks}) AND s.row = t.start LIMIT 1), t.presses, t.new_places"
+                f"SELECT (SELECT place FROM saves s WHERE s.run IN ({marks}) AND s.row = t.start LIMIT 1), t.presses, t.new_places + coalesce(t.new_looks, 0)"
                 " FROM tries t WHERE t.run = ? AND t.presses IS NOT NULL ORDER BY t.rowid", (*runs, run)):
             odds.credit(room_of(read(place)), np.frombuffer(presses, np.uint32), new_places or 0)
     return odds

@@ -71,7 +71,7 @@ TABLES = {
               "inherits": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
-              "worker": "INTEGER", "found": "INTEGER", "presses": "BLOB"},
+              "worker": "INTEGER", "found": "INTEGER", "presses": "BLOB", "new_looks": "INTEGER"},
     "retirements": {"run": "INTEGER", "row": "INTEGER", "at_frames": "INTEGER", "chunk": "INTEGER"},
     "labels": {"run": "INTEGER", "row": "INTEGER", "area": "INTEGER", "map_y": "INTEGER", "map_x": "INTEGER",
                "energy": "INTEGER", "game_mode": "INTEGER"},

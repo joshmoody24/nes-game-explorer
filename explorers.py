@@ -114,13 +114,16 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
     from it (a look many rooms share: Brinstar's row 7 repeats every 4 screens); new entries also go into noted.
     A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
     nothing to say: a game over resumes at the area's entrance) notes nothing until a known, trusted look places it at
-    any distance. Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
+    any distance; a look never seen before has nothing to contradict dead reckoning, so it is noted there (from power-on,
+    START at the title loses the try and play's first screens are all new). Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
     screens off); placing respawns by the scroll filed gen9's Norfair respawns 19 screens off, a second copy of
     Brinstar and Norfair (FINDINGS "Respawn copies")."""
     here = tuple(p - s for p, s in zip(position, scroll))
     origin = anchors.get(look, ())
-    if lost:
-        return (tuple(o + s for o, s in zip(origin, scroll)), False) if origin not in ((), None) else (position, True)
+    if lost and origin is None:
+        return position, True
+    if lost and origin != ():
+        return tuple(o + s for o, s in zip(origin, scroll)), False
     if origin == ():
         noted[look] = anchors[look] = here
     elif origin is not None and within_a_screen(origin, here):
