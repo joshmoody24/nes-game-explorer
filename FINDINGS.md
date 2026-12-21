@@ -9989,3 +9989,16 @@ the learned value; F3 (fork of OR3, 0.89B so far) runs the current chooser (trie
 6. m-odds race bundles several changes and shared lanes unevenly; report places per wall-hour with fps.
 7. Flaky replayed==live tests under load: make serial or fix the shared state. Owed: launcher refuses commits missing
    tagged fixes.
+
+## Levers: refA's drop is the player bytes; tries spent, not place age, predicts finds (Dec 21 ~01:15 MST; offline + refA, ~/metroid-work/reports/tree-shape/LEVERS.txt)
+
+- refA 818 -> 127 on generic-start is not lost tries (14 of 300 tries ever lost, 2% of steps). generic-start measures
+  player bytes from in_play(power-on) and gets 782,82; main gets 782,781 (Samus's y). With --player-bytes 782,781
+  generic-start's refA has 878 saves (main 818). All Metroid genstart runs so far used 782,82. Not fixed: open question.
+- Find rate falls 2-8x within the first ~4 tries at a place (OR3 0.18 -> 0.025, F1 0.23 -> 0.09) and per save
+  (OR3 0.050 -> 0.009). With tries held fixed, young v old is 1.3-1.5x at 0-3 tries in OR3/F1 and reverses after;
+  F3 8.5x at 0 tries. OR3/F1 overall young gap is ~2x, not F3's 31x: F3's gap is mostly that its young places got
+  almost no tries. Lever: a steeper tries penalty, not a steeper young rank.
+- Share-by-live-rate over place-age deciles: newest tenth would get 0.11-0.14 (OR3, F1: nearly flat) or 0.54-0.60
+  (F3), and cuts Kraid's room ~10x in F3, where all 317 of his room's places stay in the oldest tenth (no item line
+  re-youngs them). The same rule over tries-already buckets is the next thing to compute.
