@@ -9909,4 +9909,30 @@ Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `||
   are fewer than true screens in both arms: screens are being merged, which is new since the player bytes changed;
   not looked into yet.
 - Metroid first-shaft race (main d8efbfb v 3b96a89, power-on, 30M, seeds 201-210, ~/genstart/m-old, m-new on unit):
-  running. SMB 15M check: running (~/genstart/smb).
+  **the START stopgap never gets Metroid out of the title**: m-new seed 201 had 2 places after 106M frames (chunk 0),
+  while main (old start scripts) had 2116 places at 23.5M. SMB 15M check on the stopgap: 4 places in 85M frames, never
+  reached play. So the stopgap fails 2 of 3 games by itself; no paired grading needed. (m-new kept running: stopping
+  it was refused by the permission check.)
+- **Zelda's "merged screens" are a room-grid artifact, not merged places.** Zelda's screens are 256 x 176 apart (camera
+  y -16, -176, -336, ...) and the camera x sits 16 px off the 256 grid, but rooms are cut on a 256 x 240 grid of the
+  player's world position, so 2-4 true screens share a room. Cells (places) of different screens don't overlap, so
+  places are not merged; only room-level views (rooms, choice groups, button-odds areas) are coarse. Fix (not cheap,
+  not done): cut rooms on the camera's own flip pitch, measured from its jumps. Diagnostic: genstart/zmerge.py.
+
+## 2026-12-20 (night): per-area learned button odds (branch generic-start)
+
+- **Replaces inherited styles and the START stopgap** (button_odds.py, one mechanism). Area = the room of a try's start
+  save. Per area and action: presses and credited finds (a try's new places plus new screen looks, split over its
+  actions by press share). Each try draws each action's finds-per-press rate from Gamma(finds + 1, 1 / (presses + 1))
+  (Thompson sampling; the +1s are the prior "one find in one press", not a tuned rate), so no action's odds reach
+  zero. tries.presses / tries.new_looks keep it in the facts; a resume or fork folds the same credit.
+- Two fixes found by the smoke: START used to always "lose" the try (no saves until a known look), so play's new
+  screens were never kept. Now only START at a waiting game (same bytes changing as the step before) loses it, and a
+  lost try that sees a never-seen look notes it where dead reckoning says. New looks count as finds because a title
+  changes nothing else: with places only, START never paid on Metroid's title (probe: 1 place in 800 tries); with
+  looks, START ranks first there (genstart/odds_probe.py).
+- Smoke from power-on, laptop, seed 1 (genstart/odds-*): Metroid reached play at 148K run frames (route 1,288 frames);
+  4108 places at 38M; START 77 of 8769 steps after play began (0.9%, uniform would be 2.4%), SELECT held 874.
+- Loop undo (explorers.flipped) is now default-off (--undo-loops), per Josh: merging look-alike places should come
+  from graph evidence (bisimulation), not one flip.
+
