@@ -49,3 +49,19 @@ def test_the_player_bytes_respond_in_play_but_not_at_the_title():
     emulator.run(frames=600)
     assert not player_responds(emulator, emulator.save(), settings)
     assert player_responds(emulator, in_play(emulator, emulator.save(), np.random.default_rng(0)), settings)
+
+
+def test_a_lost_try_keeps_a_menu_screen_as_an_off_map_place_not_a_world_place():
+    import os
+    import numpy as np
+    from controls import actions
+    from emulator import Emulator
+    from explorers import OFF_MAP, ROM, Settings, explore
+    from shared_places import Known
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator.run(frames=600)  # Metroid's title: the d-pad moves nothing
+    title = emulator.save()
+    no_start = np.where(np.arange(len(actions(True))) == len(actions(True)) - 1, -np.inf, 0.0)
+    segment = explore(emulator, np.random.default_rng(0), Settings(player_bytes="782,781", steps_per_segment=60), Known(),
+                      0, title, 0, (OFF_MAP, -1), emulator.scroll(title), style=no_start)  # -1: a look no screen has
+    assert segment.candidates and {place[0] for place, _ in segment.candidates} == {OFF_MAP}
