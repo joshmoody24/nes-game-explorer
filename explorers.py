@@ -65,6 +65,9 @@ class Settings:
     plain_tries: bool = False  # every try presses only the plain buttons (no turbo copies), with one repeat chance and one length: no long tries
 
 
+# A place a lost try keeps on a screen it can't put on the map (a menu: new, and the player bytes don't respond),
+# keyed by the screen's look: a stepping stone through the menus that never enters the map's rooms (Josh, Dec 21).
+OFF_MAP = "off map"
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
 
 
@@ -108,7 +111,24 @@ def flipped(camera_move, player_move):
     return any(abs(c) >= s / 2 and abs(p) >= s / 2 and c * p < 0 for c, p, s in zip(camera_move, player_move, SCREEN_SIZE))
 
 
-def recognise(anchors, noted, look, position, scroll, settled, lost):
+def player_responds(emulator, state, settings):
+    """Whether the d-pad moves the player bytes at state (a menu's or a title's don't): each axis's press and its opposite,
+    held GAME.press_long steps, leave some player byte apart. Puts the emulator back. True without player bytes."""
+    if not settings.player_bytes:
+        return True
+    bytes_ = [int(b) for b in settings.player_bytes.split(",") if b]
+
+    def after(buttons):
+        emulator.load(state)
+        for _ in range(GAME.press_long):
+            emulator.run(buttons, FRAMES_PER_STEP)
+        return emulator.memory()[bytes_]
+    apart = any((after(press) != after(opposite)).any() for press, opposite in GAME.player_axes.values())
+    emulator.load(state)
+    return apart
+
+
+def recognise(anchors, noted, look, position, scroll, settled, lost, responds=lambda: True):
     """Dead reckoning checked against looks, at a settle (GAME.settle_steps after a camera jump: a door, an elevator, a
     respawn, any teleport) or a stop (the camera still GAME.settle_steps steps): (position, lost) after seeing look.
     anchors maps each look to its first sighting's origin (position minus scroll), or None once seen more than a screen
@@ -116,7 +136,9 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
     A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
     nothing to say: a game over resumes at the area's entrance) notes nothing until a known, trusted look places it at
     any distance; a look never seen before has nothing to contradict dead reckoning, so it is noted there (from power-on,
-    START at the title loses the try and play's first screens are all new). Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
+    START at the title loses the try and play's first screens are all new), but only where the player
+    responds to the d-pad (responds()): a pause or menu screen is new too, and pinning it to a world position unlost
+    the try there. Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
     screens off); placing respawns by the scroll filed gen9's Norfair respawns 19 screens off, a second copy of
     Brinstar and Norfair (FINDINGS "Respawn copies")."""
     here = tuple(p - s for p, s in zip(position, scroll))
@@ -125,6 +147,8 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
         return position, True
     if lost and origin != ():
         return tuple(o + s for o, s in zip(origin, scroll)), False
+    if lost and not responds():
+        return position, True
     if origin == ():
         noted[look] = anchors[look] = here
     elif origin is not None and within_a_screen(origin, here):
@@ -458,7 +482,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # (move_from); and the look at the last stop. A flip that shows the screen it left is a loop (Zelda's Lost Woods).
     rest = move_from = left_look = None
     loops = 0
-    lost = False  # since the game waited, until a known look places the try (see recognise)
+    lost = start_place[0] == OFF_MAP  # since the game waited, until a known look places the try (see recognise)
+    off_map = start_place[1] if lost else None  # the look of the unplaced screen (a menu) a lost try stands on
     new_anchors = {}
     anchors = {} if anchors is None else anchors
     previous_scroll = emulator.scroll(start_state)
@@ -479,6 +504,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if mode_change and not lost:
             lost_at = position
         lost = lost or mode_change
+        off_map = None if mode_change else off_map
         pickups.waiting = [] if action == start_button else pickups.waiting
         emulator.run(buttons[action], FRAMES_PER_STEP)
         pressed.append(action)
@@ -514,7 +540,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         flipping = settings.undo_loops and move_from is not None and flipped(camera_move, tuple(o - q for o, q in zip(on_screen, move_from[1])))
         settled = False
         if room_load(previous_scroll, scroll):
-            settling = GAME.settle_steps
+            settling, off_map = GAME.settle_steps, None
         elif settling:
             settling -= 1
             settled = not settling
@@ -524,15 +550,18 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if flipping and look == left_look:
                 position, loops = tuple(p - m for p, m in zip(position, camera_move)), loops + 1
             left_look, move_from, flipping = look, None, False
-            position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost)
+            position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost,
+                                       lambda: player_responds(emulator, state, settings))
+            off_map = look if lost and look not in anchors else None
             # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
                 respawned_at = step
-        unsure = settling or lost or flipping  # no save is kept between a jump and its settle, through a flip to its stop, or while the try is lost
+        # no save is kept between a jump and its settle, through a flip to its stop, or while the try is lost on the map
+        unsure = settling or (lost and off_map is None) or flipping
         previous_scroll = scroll
         held = GAME.holdings(memory, settings)
-        place = place_of(GAME.place(position, scroll, memory, settings), held, settings)
+        place = place_of((OFF_MAP, off_map) if off_map is not None else GAME.place(position, scroll, memory, settings), held, settings)
         held = hoard.placed(held, memory, room_of(place), settings.hoard_list)
         room = ("room",) + place[1:3]
         if runs is not None and changed is not None:
