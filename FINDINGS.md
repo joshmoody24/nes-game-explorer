@@ -10002,3 +10002,14 @@ the learned value; F3 (fork of OR3, 0.89B so far) runs the current chooser (trie
 - Share-by-live-rate over place-age deciles: newest tenth would get 0.11-0.14 (OR3, F1: nearly flat) or 0.54-0.60
   (F3), and cuts Kraid's room ~10x in F3, where all 317 of his room's places stay in the oldest tenth (no item line
   re-youngs them). The same rule over tries-already buckets is the next thing to compute.
+
+## Code review (Dec 21 morning; main d8efbfb.. (FINDINGS only) + generic-start, kraid-trigger, thin-variants)
+
+Main: no code changes. generic-start: button_odds.from_facts can credit tries to another run's room (row reuse);
+forks learn odds from the parent's future tries; "no saves during a flip" is on even with --undo-loops off and can
+stick through long scrolls; `waiting` is true on a frozen screen (pause/jingle marks tries lost); in_play duplicated,
+no runtime re-check of player bytes; dead style column. -> sent to the generic-start helper to verify and fix.
+kraid-trigger: --busy-rooms ignored under --place-tries; note_busy O(bytes x rooms) per try and confounded by dwell
+time (clock high bytes); busy counts stale between picks; Runs.found 5-tuple read by position. Branch likely dropped
+after the wall-clock race; fix only if kept. thin-variants: stale base (183ce43, still has the value); rebase before
+judging; --thin-visited can hollow regions with no reachable live save.
