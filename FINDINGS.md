@@ -9976,3 +9976,16 @@ the learned value; F3 (fork of OR3, 0.89B so far) runs the current chooser (trie
   matches where finds are; item lines already make old places new for a save with a new item, so backtracking with new
   items doesn't need old places to stay attractive. Under the value, OR3/F1 were more frontier-heavy than the current
   chooser is in F3 (0.37-0.47 v 0.21-0.34 newest-10% share). Not tested: any change; a steeper rank's effect on walls.
+
+## Audit (Dec 21 early morning) — acting on
+
+1. refA 818 -> 127 on generic-start is unexplained; suspect the "START on a waiting screen loses the try" rule firing
+   in play. Z1/S1 run on that commit: read them with care. ACTING (offline count, fix on branch).
+2/3. Young-rank steepness: 30x is F3 only (OR3/F1 ~2x; F3 forks a picked-over archive). Check whether find rate falls
+   with tries-at-place (then the tries penalty is the lever) or with place age (young rank). Derive steepness from live
+   counts, not one fitted value. ACTING (offline).
+4. A steeper young rank starves Kraid's (old) room further; log Kraid tries/hour in any steepness race.
+5. --busy-rooms: drop after the ~11:00 race unless T beats R ~1.5x on Kraid hit-tries/hour.
+6. m-odds race bundles several changes and shared lanes unevenly; report places per wall-hour with fps.
+7. Flaky replayed==live tests under load: make serial or fix the shared state. Owed: launcher refuses commits missing
+   tagged fixes.
