@@ -10117,3 +10117,12 @@ about an hour into its run, which makes the plain recipe the bar.
 5. Replacement flood: 91% of live saves are healthier copies (2-6 finds/1000 tries vs 48 new; past gen 8 <= 1.6).
    Paired same-place check before any cap.
 Stale branches (20 unmerged): sweep into ACK at the next merge.
+
+## Code review (Dec 21 afternoon; main 15e4642, fresh-line 58f9c69/8f2b25f, room-rarity 118f812/82cb118)
+
+No confirmed bug on main (pin_code fix and test look right). On unmerged branches, to fix only if the option is kept:
+- --line-age: a hoard-list relearn that adds/drops a gear entry gives holders new line keys everywhere (whole map
+  looks young) while older live saves keep old ages; first_of_line never shrinks (memory). Each gear counter step is a
+  new line (design question: key lines by entry, not value?).
+- --room-rarity: "rarest": null was the score reading the wrong file (metrics.jsonl has it), per the race entry; exact
+  tone periods make music-sweeping rooms look rare. Branch not kept.
