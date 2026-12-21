@@ -19,14 +19,16 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, line_age=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
-        self.archive, self.place_tries = archive, place_tries
+        split evenly among its saves, with no look novelty.
+        line_age (--line-age): a place's age counts, for each item set, from when a save holding it first reached the place
+        (place_age), so a new item set's way back through old places is young to it."""
+        self.archive, self.place_tries, self.line_age = archive, place_tries, line_age
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -66,7 +68,7 @@ class Choice:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
-        return weights * youngness(place_age(archive, rows))
+        return weights * youngness(place_age(archive, rows, self.line_age))
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -128,9 +130,10 @@ class Attention(Watcher):
         return i
 
 
-def place_age(archive, rows):
-    """Each save's place's age: saves made since the place was first found."""
-    return len(archive.places) - archive.crowds.first_at.at(np.asarray(rows, np.int64))
+def place_age(archive, rows, by_line=False):
+    """Each save's place's age: saves made since the place was first found (by_line: by a save holding its item set)."""
+    first = archive.crowds.line_first_at if by_line else archive.crowds.first_at
+    return len(archive.places) - first.at(np.asarray(rows, np.int64))
 
 
 class Crowds(Watcher):
@@ -144,6 +147,8 @@ class Crowds(Watcher):
         self.group_of = Column()  # each save's group number
         self.first_of_place = {}  # place -> the first save there
         self.first_at = Column()  # each save's place's first save (place_age)
+        self.first_of_line = {}  # (place, item set) -> the first save there holding it
+        self.line_first_at = Column()  # each save's (place, item set)'s first save (place_age by_line)
         self.saves_at = Column()  # group number -> how many live saves it has
         self.live_at = {}  # group number -> its live saves (pick: scanning every save ever made for them took 4 ms a pick at 4M)
         self.tried_at = Column()  # group number -> tries started from its saves, ever
@@ -160,6 +165,7 @@ class Crowds(Watcher):
         number = self.group_numbers.setdefault(save.place, len(self.group_numbers))
         self.group_of.append(number)
         self.first_at.append(self.first_of_place.setdefault(save.place, save.index))
+        self.line_first_at.append(self.first_of_line.setdefault((save.place, save.items), save.index))
         if number == len(self.saves_at):
             for counts in (self.saves_at, self.tried_at):
                 counts.append(0)
@@ -175,7 +181,7 @@ class Crowds(Watcher):
             del self.live_at[self.group_of[i]]
 
     def forget(self, live):
-        for column in (self.group_of, self.first_at, self.room_group_of):
+        for column in (self.group_of, self.first_at, self.line_first_at, self.room_group_of):
             column.keep_only(live)
 
     def room_group(self, place, items):

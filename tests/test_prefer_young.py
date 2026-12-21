@@ -19,3 +19,16 @@ def test_younger_places_weigh_more():
     rows = np.arange(3)
     assert place_age(a, rows).tolist() == [3, 2, 1]
     assert Choice(a).weights(rows).tolist() == pytest.approx([1 / 3, 2 / 3, 1.0])
+
+
+def test_line_age_counts_from_when_the_item_set_reached_the_place():
+    a = Archive(states=Store(None))
+    a.hoard_list = "4216&1"
+    old, other = ("scroll", 0, 1, 0, 17), ("scroll", 1, 1, 256, 17)
+    a.offer(old, b"", (0,))
+    a.offer(other, b"", (0,))
+    a.offer(old, b"", (1,))  # a new item set comes back to the old place
+    rows = np.flatnonzero(a.active.view())
+    assert place_age(a, rows).tolist() == [2, 3]
+    assert place_age(a, rows, by_line=True).tolist() == [2, 1]
+    assert Choice(a, line_age=True).weights(rows)[1] > Choice(a).weights(rows)[1]
