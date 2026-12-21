@@ -9884,3 +9884,29 @@ grain from the start, for imports and fresh starts. Not yet checked on F2's real
 import of F2 before F3 is relaunched from it. Test (both paths): test_chain::test_a_copy_and_an_import_keep_saves_by_the_runs_rule.
 
 Also merged `other-games` (Zelda and SMB profiles); its FINDINGS had a stray `|||||||` conflict marker, now removed.
+
+## 2026-12-20 (evening): generic start and Zelda loops (branch generic-start, interim, not merged)
+
+- **Start scripts removed** (zelda/, smb/, Metroid's play-mode check, nes.start_game). Runs start at power-on. Player
+  bytes are read at a state in play found by `contingency.in_play`: random presses (START among them) until holding
+  one way along an axis scrolls the camera differently from the other way. Picks: Metroid 782/82 (x right; y 82 moves
+  exactly with 781 over a jump); Zelda 112/132 (Link's real x, y; before: 591/132); SMB 523/516 (sprite-page bytes).
+  Truth check (RAM, grading only): random mashing reaches play in Metroid, Zelda and SMB.
+- **START** is not a random press (Josh). It is pressed when a try has found nothing new for GAME.listen_every steps
+  and no direction, A or B has made the picture differ from pressing nothing for GAME.long_freeze steps (reused
+  profile numbers, not new ones; still Metroid-tuned). Temporary: per-area learned button odds are the planned fix.
+  Tries from Metroid's in-play start press it 0 times in 4 x 200 steps; from power-on Metroid and SMB reach play within
+  one long try. **Zelda does not get through by itself**: it reaches the REGISTER YOUR NAME screen, where the
+  directions move the cursor, so START never fires (screenshot check). Earlier versions: START as a plain random
+  press got Zelda into play at 706K run frames (SMB 20K) but pauses in play; that was dropped on Josh's call.
+- **Loop rule** (`explorers.flipped`): a stop after a flip (camera moved half a screen or more while the player was
+  carried the other way) that shows the look of the screen just left undoes the flip's camera move; no saves through
+  a flip until its stop. Positive control: from a Lost Woods save holding LEFT, the old code filed the loop as a new
+  dead-reckoned screen, the new code undid it (1 loop, no new screen). Baseline need: the Dec 20 Zelda run (15M)
+  had 66 true screens in 154 dead-reckoned rooms; 23% of tries started in the Lost Woods/Hills, which it filed as 101 rooms.
+- Zelda pair from an in-play state (15M, seed 1, loop rule on v off): true screens 40 v 33, tries from duplicate
+  screens 40% v 45%; neither reached the Lost Woods, so this pair says little about loops. Dead-reckoned rooms (27)
+  are fewer than true screens in both arms: screens are being merged, which is new since the player bytes changed;
+  not looked into yet.
+- Metroid first-shaft race (main d8efbfb v 3b96a89, power-on, 30M, seeds 201-210, ~/genstart/m-old, m-new on unit):
+  running. SMB 15M check: running (~/genstart/smb).
