@@ -61,6 +61,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
+    undo_loops: bool = False  # temporary stopgap (explorers.flipped); places that look alike are to merge by graph evidence instead (Josh, Dec 20)
     plain_tries: bool = False  # every try presses only the plain buttons (no turbo copies), with one repeat chance and one length: no long tries
 
 
@@ -531,7 +532,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if settled or (still == GAME.settle_steps and not settling):
             was_lost = lost
             look = screen_look(emulator.nametable(state), scroll)
-            if flipping and look == left_look:
+            if settings.undo_loops and flipping and look == left_look:
                 position, loops = tuple(p - m for p, m in zip(position, camera_move)), loops + 1
             left_look, move_from, flipping = look, None, False
             position, lost = recognise(anchors, new_anchors, look, position, scroll, settled, lost)
