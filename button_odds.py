@@ -51,12 +51,29 @@ class ButtonOdds:
 
 
 def from_facts(connection, runs):
-    """The odds the tries of runs (a resumed or forked run's sources, oldest first) leave."""
+    """The odds the tries of runs (a forked run's sources, oldest first) leave. A try's start is a save of its own run,
+    or for a fork, one it adopted from an earlier source: rows are numbered per run, so another run's save can share
+    the row. A source counts only its tries from before the next run forked from it."""
     odds = ButtonOdds()
-    marks = ",".join("?" * len(runs))  # a fork's tries start from its source run's saves too
-    for run in runs:
+    for k, run in enumerate(runs):
+        earlier = runs[:k]
+        cutoff = fork_frames(connection, run, runs[k + 1]) if k + 1 < len(runs) else None
+        adopted = (f"(SELECT place FROM saves s WHERE s.run IN ({','.join('?' * len(earlier))}) AND s.row = t.start "
+                   "ORDER BY s.run DESC LIMIT 1)") if earlier else "NULL"
         for place, presses, new_places in connection.execute(
-                f"SELECT (SELECT place FROM saves s WHERE s.run IN ({marks}) AND s.row = t.start LIMIT 1), t.presses, t.new_places + coalesce(t.new_looks, 0)"
-                " FROM tries t WHERE t.run = ? AND t.presses IS NOT NULL ORDER BY t.rowid", (*runs, run)):
+                "SELECT coalesce((SELECT place FROM saves s WHERE s.run = t.run AND s.row = t.start), " + adopted + "),"
+                " t.presses, t.new_places + coalesce(t.new_looks, 0) FROM tries t"
+                " WHERE t.run = ? AND t.presses IS NOT NULL AND (? IS NULL OR t.chosen_at_frames <= ?) ORDER BY t.rowid",
+                (*earlier, run, cutoff, cutoff)):
             odds.credit(room_of(read(place)), np.frombuffer(presses, np.uint32), new_places or 0)
     return odds
+
+
+def fork_frames(connection, source, fork):
+    """source's frame count when fork forked from it, or None (not yet known: fork has no saves of its own, so all
+    of source's facts are what it forked from). The fork numbers its own saves after every save source had then."""
+    first_own = connection.execute("SELECT min(row) FROM saves WHERE run = ?", (fork,)).fetchone()[0]
+    if first_own is None:
+        return None
+    return connection.execute("SELECT coalesce(max(found_at_frames), 0) FROM saves WHERE run = ? AND row < ?",
+                              (source, first_own)).fetchone()[0]
