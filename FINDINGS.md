@@ -10040,3 +10040,18 @@ and progress.json only grade. Rank 1 = most interesting.
   positive control, so a rank r means a chance of about r/482.
 - Background tiles, reactivity and map shape say little about bosses.
 - Report, screenshots, scripts: /home/josh/metroid-work/reports/room-interest/ (table.md, ranks.csv).
+
+## Tries-bucket share rule, offline (Dec 21)
+- Rule: each live place (or save) gets tries in proportion to the live find rate of its "tries already spent there"
+  bucket (0, 1, 2-3, 4-7, ...; counts up to that point). No typed numbers. At 100% of each run:
+  share to places with 0-3 tries: OR3 0.15 (they are 4% of places; the run actually gives them 0.1%), F1 0.20 (8%;
+  actual 2.5%), F3 0.48 (12%; actual 0.3%). Per save it barely moves anything: 0.98-0.99 v 0.70-0.80 actual, since
+  ~90-95% of saves have 0-3 tries anyway.
+- Frontier (newest 10% of places): OR3 0.10 v 0.03 actual, F1 0.13 v 0.07, F3 0.04 v 0.17. Kraid's room (labels
+  area 2, map 29,8): OR3 0.0032 v 0.0068, F1 0.0017 v 0.0003, F3 0.0026 v 0.0016. No starving of Kraid, unlike the
+  age-bucket rule.
+- Reading: the runs under-spend on barely tried places by 10-100x against their own data, so a steeper, data-derived
+  tries penalty per place is a real lever. It does not aim at the frontier (in F3 it would cut the frontier 4x: F3's
+  newest places already had many tries), so whether it makes the tree deeper is not shown here (no depth in this
+  pass; one-step view: it ignores that moving tries changes the counts). Next: a fork race of the rule.
+- Scripts, tables: /home/josh/metroid-work/reports/tree-shape/tries-share/.
