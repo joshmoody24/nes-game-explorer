@@ -85,23 +85,23 @@ def counts_at(counts, numbers):
     return found
 
 
-DOWN, UP = 1, 2
-
-
 def note_busy(tally, runs, found_new):
-    """--busy-rooms: one try's runs (explorers.Runs) in tally["busy"], per start room: which ways each byte has gone
-    within a try there (DOWN, UP or both), the tries, and the busy tries. A try is busy when it found no new place but
-    moved a byte one way at 2+ steps that has only ever gone that way within a try there: something is happening (a
-    boss's health), not yet paying. Bytes that go both ways (timers, enemies that respawn) drop out as tries see them."""
-    room, downs, ups, both = runs
-    busy = tally.setdefault("busy", {}).setdefault(room, {"ways": {}, "tries": 0, "busy": 0})
-    ways = busy["ways"]
-    for found, way in ((downs, DOWN), (ups, UP), (both, DOWN | UP)):
-        for b in found:
-            ways[b] = ways.get(b, 0) | way
-    one_way = any(ways[b] == DOWN for b in downs) or any(ways[b] == UP for b in ups)
+    """--busy-rooms: one try's runs (explorers.Runs) in tally["busy"]: per start room its tries and busy tries; and in
+    tally["deepest"], per byte, the most steps a try from each room moved it one way. A try is busy when it found no
+    new place but moved some byte one way at more steps than any try from another room ever did: something is
+    happening here that happens nowhere else (a boss's health, a hit at a time), not yet paying. Plain one-way-ness
+    doesn't single him out: his HP byte is an enemy slot's, which went only down in ~75 of 581 rooms in a 3-minute
+    probe (Dec 20); missiles spent go only down in nearly every room."""
+    room, steps = runs[0], runs[4]
+    busy = tally.setdefault("busy", {}).setdefault(room, {"tries": 0, "busy": 0})
+    deepest = tally.setdefault("deepest", {})
+    beyond = False
+    for b, n in steps.items():
+        rooms = deepest.setdefault(b, {})
+        beyond = beyond or n > max((m for r, m in rooms.items() if r != room), default=0)
+        rooms[room] = max(rooms.get(room, 0), n)
     busy["tries"] += 1
-    busy["busy"] += one_way and not found_new
+    busy["busy"] += beyond and not found_new
 
 
 def busyness(archive, rows):

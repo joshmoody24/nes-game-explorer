@@ -168,7 +168,7 @@ DOWN, UP, BOTH = range(3)  # per byte in a room's tally["runs"]: tries it moved 
 def count_runs(tally, runs):
     """A try's runs (explorers.Runs): in its start room, the bytes that moved at 2+ steps all one way, and those that
     moved both ways."""
-    room, downs, ups, both = runs
+    room, downs, ups, both = runs[:4]
     counts = tally.setdefault("runs", {}).setdefault(room, {})
     for way, found in ((DOWN, downs), (UP, ups), (BOTH, both)):
         for b in found:

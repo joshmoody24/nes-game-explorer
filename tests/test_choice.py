@@ -90,7 +90,7 @@ def test_log_thin_keeps_an_old_save_that_no_kept_one_holds_as_much_as():
     assert log_thin(archive) == 0
 
 
-def test_busy_rooms_weigh_a_room_whose_tries_move_a_byte_one_way_without_finding_more_never_less_than_1():
+def test_busy_rooms_weigh_a_room_whose_tries_move_a_byte_one_way_further_than_elsewhere_never_less_than_1():
     from choice import busyness, note_busy
     from places import room_of
     D = ("scroll", 1, 0, 5, 5)
@@ -98,11 +98,15 @@ def test_busy_rooms_weigh_a_room_whose_tries_move_a_byte_one_way_without_finding
     archive.tally = {}
     assert room_of(A) == room_of(B) != room_of(D)
     assert (busyness(archive, np.arange(3)) == 1).all()  # nothing noted yet
-    note_busy(archive.tally, (room_of(A), [7], [], []), found_new=False)  # a boss hit twice
-    note_busy(archive.tally, (room_of(A), [7], [], []), found_new=False)  # again
-    note_busy(archive.tally, (room_of(A), [7], [], []), found_new=True)  # paid: not busy
-    note_busy(archive.tally, (room_of(D), [], [9], [7]), found_new=False)  # 9 goes up, so far only up there
-    note_busy(archive.tally, (room_of(D), [9], [], []), found_new=False)  # and now down too: two-way, not busy
+    def tried(place, steps, found_new=False):
+        note_busy(archive.tally, (room_of(place), [], [], [], steps), found_new)
+    tried(D, {7: 3})  # an enemy hit 3 times: further than anywhere yet
+    tried(A, {7: 9})  # a boss hit 9 times
+    tried(A, {7: 10})
+    tried(A, {7: 2})  # not beyond D's 3
+    tried(A, {7: 12}, found_new=True)  # paid: not busy
+    tried(D, {7: 3})  # D's own record doesn't count against it, A's 12 does
+    tried(D, {7: 3})
     assert [archive.tally["busy"][room_of(r)]["busy"] for r in (A, D)] == [2, 1]
     factors = busyness(archive, np.arange(3))
     assert factors[0] == factors[1] > factors[2] > 1

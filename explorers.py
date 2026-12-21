@@ -152,8 +152,9 @@ class Runs:
 
     def found(self):
         downs, ups = self.downs, self.ups
-        return (self.room, np.flatnonzero((downs >= 2) & (ups == 0)).tolist(), np.flatnonzero((ups >= 2) & (downs == 0)).tolist(),
-                np.flatnonzero((downs > 0) & (ups > 0)).tolist())
+        one_way_down, one_way_up = np.flatnonzero((downs >= 2) & (ups == 0)), np.flatnonzero((ups >= 2) & (downs == 0))
+        return (self.room, one_way_down.tolist(), one_way_up.tolist(), np.flatnonzero((downs > 0) & (ups > 0)).tolist(),
+                dict(zip(one_way_down.tolist(), downs[one_way_down].tolist())) | dict(zip(one_way_up.tolist(), ups[one_way_up].tolist())))
 
 
 def holdings_at(memory, place, settings):
@@ -186,7 +187,7 @@ class Segment:
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
-    runs: tuple = None  # --fight-progress: (start room, bytes that moved there at 2+ steps only down, only up, both ways) (Runs)
+    runs: tuple = None  # --fight-progress: (start room, bytes that moved there at 2+ steps only down, only up, both ways, {one-way byte: its steps}) (Runs)
 
 
 def watching(ranges, values):
