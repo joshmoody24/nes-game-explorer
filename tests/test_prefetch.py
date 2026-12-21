@@ -24,7 +24,7 @@ def test_two_tasks_per_worker_with_full_update_batches():
     signal.signal(signal.SIGALRM, deadlocked)
     signal.alarm(90)  # the deadlock blocks inside send(), so a timeout on reading results alone would hang
     # Long tries: results of many found states, bigger than a pipe holds, as a 1M-save run's workers send back.
-    explorers = Explorers(2, Settings(steps_per_segment=1000), seed=1)
+    explorers = Explorers(2, Settings(steps_per_segment=2000), seed=1)
     start = open("cache/power-on.state", "rb").read()
     updates = []
     try:

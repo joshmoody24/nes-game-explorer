@@ -10,6 +10,7 @@ import numpy as np
 
 import facts
 import game
+import button_odds
 import hoard
 from routes import ROOT
 
@@ -60,12 +61,13 @@ class Journal:
         self.next_try += 1
         return self.next_try - 1
 
-    def tried(self, number, start, chosen_at, worker, frames_at_end=None, new_places=None, died=None, found=None):
+    def tried(self, number, start, chosen_at, worker, frames_at_end=None, new_places=None, died=None, found=None, presses=None):
         """A try that ended (or, with no end, one the chunk ended before it finished); found: whether it found something
         (finds.found_something), which a replay credits as it was decided."""
         self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], self.frames(chosen_at),
                                    None if frames_at_end is None else self.frames(frames_at_end), new_places,
-                                   None if died is None else int(died), worker, None if found is None else int(found)))
+                                   None if died is None else int(died), worker, None if found is None else int(found),
+                                   None if presses is None else button_odds.presses_blob(presses)))
 
     def save(self, i, frames, found_by=None, memory=None, player=(None, None)):
         """Archive row i, just added; player: its player's world position."""
@@ -77,7 +79,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             route_from, tail, hoard.holdings_blob(a.holdings[i], a.hoard_list), self.hoarding_id,
-            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i])))
+            a.looks.of(i), None, self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i])))
         if self.fork:
             return
         if memory is None:

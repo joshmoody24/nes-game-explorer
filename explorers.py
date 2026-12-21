@@ -61,7 +61,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
-    plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
+    plain_tries: bool = False  # every try presses only the plain buttons (no turbo copies), with one repeat chance and one length: no long tries
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -183,7 +183,6 @@ class Segment:
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
     start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
-    style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
@@ -272,25 +271,8 @@ def picture_key(emulator, state, memory):
     return screen_look(emulator.nametable(state), emulator.scroll(state)), sprite_look(memory)
 
 
-def unresponsive(emulator, state, buttons):
-    """Whether no direction, A or B (alone or together) makes the picture differ from pressing nothing, over a probe's
-    steps: a title, a menu waiting for START, a pause. SELECT is left out with START: menus move their cursor with it."""
-    def after(button):
-        emulator.load(state)
-        for _ in range(GAME.frozen_steps):
-            emulator.run(button, FRAMES_PER_STEP)
-        return picture_key(emulator, emulator.save(), emulator.view(emulator.save()))
-    idle = after(0)
-    moved = any(after(b) != idle for b in buttons if b and not b & (button_mask("SELECT") | button_mask("START")))
-    emulator.load(state)
-    return not moved
 
 
-def presses_start(idle_steps, waiting, frozen_for):
-    """Whether a try presses START: after GAME.idle_steps of the game waiting, but not during a freeze that may be a pickup's
-    jingle (waiting: bytes that rose in it) until it has lasted GAME.listen_steps: a jingle freezes 54-56 steps, past GAME.idle_steps
-    (30) and GAME.long_freeze (32), and START there cut it short. A game over waits for START however long, so it still comes."""
-    return idle_steps >= GAME.idle_steps and (not waiting or frozen_for >= GAME.listen_steps)
 
 
 def probe_input(emulator, state, steps=GAME.frozen_steps):
@@ -369,10 +351,6 @@ def moves_by_itself(emulator, state, steps):
     return bool(np.count_nonzero(emulator.memory() != memory) > GAME.frozen_diff and not np.array_equal(emulator.picture(), picture))
 
 
-def style_values(style):
-    """A style as floats. Stored as float16 bytes: a tuple of ~70 Python floats per save was 1.4 GB of a 1M-save archive
-    (every try mutates its style, so none are shared); older checkpoints hold tuples."""
-    return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
 class Pickups:
@@ -456,7 +434,7 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, style=None, anchors=None):
     """known: the archive's kept visits per place (shared_places.Known)."""
     died = False
     emulator.load(start_state)
@@ -472,30 +450,20 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     previous_memory = None
     runs = Runs(room_of(start_place), len(emulator.memory(start_state))) if settings.fight_progress else None
     buttons = actions(True)
-    # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
-    # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
-    if settings.plain_tries:
-        choices = len(actions(False)) - 1  # the plain buttons come first in actions(True); START, last in both, is left out
-        style = np.zeros(choices)
-    else:
-        choices = len(buttons) - 1  # START is kept for screens nothing else moves (unresponsive)
-        inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-        style = inherited + rng.normal(0, GAME.style_mutation, choices)
+    # The try's log odds per action, drawn by the main process from its start area's learned odds (button_odds.py).
+    style = np.zeros(len(buttons)) if style is None else np.asarray(style, float)
+    if settings.plain_tries:  # the plain buttons come first in actions(True), START last
+        style = np.where([a < len(actions(False)) - 1 or a == len(buttons) - 1 for a in range(len(buttons))], style, -np.inf)
     odds = np.exp(style - style.max())
     odds /= odds.sum()
-    action = rng.choice(choices, p=odds)
+    action = rng.choice(len(buttons), p=odds)
+    start_button = len(buttons) - 1
     stale = 0
-    idle_steps = 0
-    # START waits for a game no direction, A or B has moved for GAME.long_freeze steps (a title, a menu, a pause; an intro or a
-    # jingle ends sooner by itself), probed every GAME.listen_every steps while the try finds no new place.
-    unmoved_since = None
-    next_probe, start_next = 0, False
     settling = still = 0
     # The camera and the player on screen: the step before (rest), and before the camera's latest move from a stop
     # (move_from); and the look at the last stop. A flip that shows the screen it left is a loop (Zelda's Lost Woods).
     rest = move_from = left_look = None
     loops = 0
-    started, probe_frames_start = 0, 0  # START presses at unresponsive pictures, and their probes' frames
     lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
     anchors = {} if anchors is None else anchors
@@ -510,26 +478,20 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     for step in range(length):
         if rng.random() > repeat_probability:
-            action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if start_next or presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action
-        start_next = False  # START: see the idle check below
-        if press != action and not lost:
+            action = rng.choice(len(buttons), p=odds)
+        # START may change the game's mode (a title, a pause, a continue): the try is lost until a known look places it.
+        if action == start_button and not lost:
             lost_at = position
-        lost = lost or press != action
-        pickups.waiting = pickups.waiting if press == action else []
-        idle_steps = 0 if press != action else idle_steps
-        emulator.run(buttons[press], FRAMES_PER_STEP)
-        pressed.append(press)
+        lost = lost or action == start_button
+        pickups.waiting = [] if action == start_button else pickups.waiting
+        emulator.run(buttons[action], FRAMES_PER_STEP)
+        pressed.append(action)
         state = emulator.save()
         memory = emulator.view(state)
         full_memory = emulator.memory(state)
         if previous_memory is not None:
             # Only changed bytes: an unchanged byte holds a value already seen, and most steps change a few dozen of ~10K.
             changed_before, changed = changed, np.flatnonzero(full_memory != previous_memory)
-            # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
-            # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
-            # over's continue was the only way out of Ridley's lair for the lineages that beat him.
-            idle_steps = idle_steps + 1 if changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all() else 0
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
@@ -537,14 +499,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if runs is not None and changed is not None:
             went_down = full_memory[changed] < previous_memory[changed]
         previous_memory = full_memory
-        if stale >= GAME.listen_every and step >= next_probe and not pickups.waiting:
-            next_probe = step + GAME.listen_every
-            unmoved = unresponsive(emulator, state, actions(False))
-            probe_frames_start += len(actions(False)) * GAME.frozen_steps * FRAMES_PER_STEP
-            unmoved_since = (step if unmoved_since is None else unmoved_since) if unmoved else None
-            start_next = unmoved and step - unmoved_since >= GAME.long_freeze
-            unmoved_since = None if start_next else unmoved_since
-            started += start_next
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():
             if test(full_memory):
@@ -600,14 +554,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, holdings_at(emulator.view(state), BEATEN, settings), tuple(position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames + probe_frames_start
-    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
-                      died, np.asarray(style, np.float16).tobytes())
+    probe_frames = pickups.probe_frames + items.probe_frames + frames
+    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state), died)
     segment.anchors = new_anchors
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     segment.loops = loops
-    segment.starts = started
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
@@ -660,7 +612,7 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, style, snapshot, updates, hoard_list, anchor_updates = task
         settings = dataclasses.replace(settings, hoard_list=hoard_list)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
@@ -668,7 +620,7 @@ def worker(connection, settings, seed, index):
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, style, anchors)
         segment.hoard_list = settings.hoard_list
         segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
@@ -722,7 +674,7 @@ class Explorers:
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._shared_log = [True] * self.count, updates
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, style, updates, anchor_log=()):
         """
         updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
         snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
@@ -738,7 +690,7 @@ class Explorers:
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, style, snapshot, batch,
                                               self.hoard_list, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)

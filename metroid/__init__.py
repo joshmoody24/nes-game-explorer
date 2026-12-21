@@ -23,7 +23,6 @@ PROFILE = GameProfile(
     # At 16, falls (17-20 px a step) counted as jumps and lost 16 px each, filing the start corridor at up to four heights (FINDINGS "Two tracking bugs")
     cut=32,
     settle_steps=3,  # Metroid's room loads
-    idle_steps=30,  # a Metroid game over idled at once
     clock_frames=80_000,  # the play clock's low byte ($687D) ticks every 256 frames: this long, it wraps and the byte above it changes
     quiet_changes=24,  # Metroid's freezes vs play
     frozen_diff=4,  # Metroid's freezes
@@ -35,7 +34,6 @@ PROFILE = GameProfile(
     long_freeze=32,
     repeat_probability=0.99,  # FINDINGS "Long holds" (Metroid's shafts and long jumps)
     repeat_spread=0.09,
-    style_mutation=0.3,  # FINDINGS "Evolving button styles"
     long_try_share=0.1,  # pauses (an item jingle, a door) can outlast a normal try
     long_try_factor=4,
     player_axes={"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)},  # A jumps: Metroid's up

@@ -60,12 +60,6 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     assert explorers.brings(np.array([20], np.uint8), seen).tolist() == [False]
 
 
-def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
-    import explorers
-    assert explorers.presses_start(explorers.GAME.idle_steps, [], 0)
-    assert not explorers.presses_start(explorers.GAME.idle_steps, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
-    assert explorers.presses_start(explorers.GAME.idle_steps, [(4216, 17)], explorers.GAME.listen_steps)  # a game over still gets START
-    assert not explorers.presses_start(explorers.GAME.idle_steps - 1, [], 0)
 
 
 def test_a_short_freeze_doesnt_ride_along_with_a_pickups():

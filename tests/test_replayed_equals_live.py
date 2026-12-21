@@ -238,7 +238,7 @@ class Script:
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
-            start_checksum=0, died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None, loops=0, starts=0,
+            start_checksum=0, died=bool(rng.random() < 0.1), hoard_list=task.hoard_list, anchors=None, respawned_at=None, loops=0,
             acquired=acquired, watched=None, milestones=None, blips=None, runs=None if not FIGHT_PROGRESS[self.seed // 3 % len(FIGHT_PROGRESS)] else (
                 ("room", 0, 0), [], [FIGHT] if steps > 1 else [], []),
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)

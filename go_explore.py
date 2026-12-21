@@ -15,6 +15,7 @@ import ctypes
 import dataclasses
 import hashlib
 
+import button_odds
 import facts
 import replay
 import replay_cache
@@ -834,18 +835,24 @@ def explore_chunk(explorer, args, run_dir):
     # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
     # worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (path, start, try number, frames when chosen) per queued task
+    # (path, start, try number, frames when chosen, start area) per queued task
     start_paths = [deque() for _ in range(explorers.count)]
 
     picks = {"all": 0, "fresh pair": 0}
+    # A fork starts from what its source run acquired: without it, a fork relearned at
+    # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
+    sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
+    odds = button_odds.from_facts(connection, sources)  # a playthrough's button habits carry over its resumes and forks
+
 
     def assign(worker_index):
         index = choice.pick(rng)
         count_pick(picks, archive.crowds, index)
         number = journal.choose()
-        start_paths[worker_index].append((archive.paths[index], index, number, frames))
+        area = room_of(archive.places[index])
+        start_paths[worker_index].append((archive.paths[index], index, number, frames, area))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], odds.draw(area, rng), archive.worker_log.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -862,25 +869,24 @@ def explore_chunk(explorer, args, run_dir):
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
                 "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)],
-                "loops undone": loops, "START at still pictures": starts}
+                "loops undone": loops, "START share of presses": round(int(presses[-1]) / max(int(presses.sum()), 1), 4)}
 
-    # A fork starts from what its source run acquired: without it, a fork relearned at
-    # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
-    sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
-    loops = starts = 0  # flips back onto the screen just left (explorers.flipped), this chunk
+    loops = 0  # flips back onto the screen just left (explorers.flipped), this chunk
+    presses = np.zeros(button_odds.ACTIONS, int)  # this chunk's
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
                 frames += segment.frames
                 loops += segment.loops
-                starts += segment.starts
+                pressed = button_odds.presses_of(segment.actions)
+                presses += pressed
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                start_path, _, number, chosen_at = start_paths[worker_index].popleft()
+                start_path, _, number, chosen_at, area = start_paths[worker_index].popleft()
                 outcomes = []  # what offer made of each find
                 if segment.watched or segment.milestones or segment.blips:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
@@ -896,7 +902,7 @@ def explore_chunk(explorer, args, run_dir):
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
                         segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
-                    outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
+                    outcomes.append(archive.offer(place, state, held, segment.start,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
                                                   position=position, respawned=respawned, copy_kind=alike))
@@ -933,7 +939,8 @@ def explore_chunk(explorer, args, run_dir):
                         due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 found = credited(archive, segment.start, new_places, kept_indices)
-                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
+                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found, pressed)
+                odds.credit(area, pressed, len(new_places))
                 if policy.thin_interior:
                     thinned += thin_interior(archive, kept_indices)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
@@ -970,7 +977,7 @@ def explore_chunk(explorer, args, run_dir):
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
     for queue in start_paths:  # chosen, but the chunk ended first
-        for _, start, number, chosen_at in queue:
+        for _, start, number, chosen_at, _ in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     if not args.fork:

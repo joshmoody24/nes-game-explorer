@@ -44,7 +44,6 @@ class Archive:
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
     respawned: Column = field(default_factory=lambda: Column(bool))  # per save: its lineage passed through a respawn (explorers.explore)
-    styles: Column = field(default_factory=lambda: Column(object))  # each visit's inherited button odds (see explorers.explore), or None
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
     next_row: int = 0
@@ -81,7 +80,7 @@ class Archive:
         """Whether save i holds more than the save it replaced (not just a shorter path to the same)."""
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
-    def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
+    def offer(self, place, state, held, parent=-1, path=None, position=None, stored=None, look=None, row=None,
               respawned=False, copy_kind=0, inherits=None):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
@@ -105,12 +104,12 @@ class Archive:
         replaces = beaten[0] if beaten and not new else -1
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
+        saved = self.add(place, state, visit, parent, path, position, stored, look, row, respawned, replaces, new, inherits, items)
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items):
+    def add(self, place, state, visit, parent, path, position, stored, look, row, respawned, replaces, new, inherits, items):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -124,7 +123,6 @@ class Archive:
         else:
             self.states.append(pack(state), (self.run, self.rows[index]))
         self.positions.append(position)
-        self.styles.append(style)
         self.parents.append(parent)
         self.paths.append(path)
         self.respawned.append(respawned)
@@ -194,7 +192,7 @@ class Archive:
         paths = self.paths.at(live).tolist()
         self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
         for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits,
-                       self.positions, self.respawned, self.styles, self.rows, self.replaces):
+                       self.positions, self.respawned, self.rows, self.replaces):
             column.keep_only(live)
         for i, path in zip(live.tolist(), paths):
             if path is not None:
