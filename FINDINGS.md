@@ -10142,3 +10142,29 @@ No confirmed bug on main (pin_code fix and test look right). On unmerged branche
   F4 run 2: **16.7 GB -> 0.58 GB** (0.52 GB of facts + 61 MB fold). Resume took 6 s, against 44 s from the full facts with its
   fold. The archive fingerprint is the same (1913f8caefca051b), and the choice weights are bit-identical under every option
   (~/sfocus/scripts/compact_check.py). test_replayed_equals_live compacts after every step of its 20 seeds.
+
+## The post-Kraid stall is one hard shaft; start-of-run shares don't predict live shares (Dec 21 ~16:45 MST; ~/metroid-work/F4: exit-wall.md, fade/)
+
+F4 was stopped at chunk 38 (Josh OK), stalled since the 05:54 Kraid kill. Facts kept in ~/pairs/F4.sqlite.
+
+- **Wall:** Kraid's Lair shaft at map x=12, row 27: footholds ~240 px apart, a pillar of shootable blocks that regrow.
+  Climbed by shooting, hopping and letting them regrow. Not caused by the kill: before it, F4 0 crossings in ~65K tries,
+  OR3 5 in 172K. Checked by screenshot (exit-wall/climb.png). NOT the November --familiar wall (Brinstar 14,6): that is
+  the same kind of shaft and comes next.
+- **Difficulty:** forks with all tries on post-kill saves: 11 of 11 finished ones crossed, 22K-141K tries, mean ~72K. F4
+  spent 118,556 post-kill tries without crossing (~19% likely at that mean). Two forks were stopped unfinished, so the
+  mean is a little low. The ceiling test's reset history didn't help (98K and 36K tries).
+- **Borrowed moves** (OR3's crossing buttons): from F4's saves 0/1,756, same as ordinary tries; from saves already
+  standing in the pillar 21/49 v 2/98 (4 poses, near-repeats).
+- **Kept saves:** a shorter-path save in mid-air beats one standing at the same place; all 17 natural arrivals standing in
+  the pillar were turned away. Whether that slows the climb is being tested (at-rest.md).
+- **Offline share is only the first minute.** --drop-outdated --pair-fresh: 14.4% offline, live 10.7% -> 0.4% within 24
+  min, ~4% overall at 90 min. Instrumented fork: the number of live and undominated sets didn't change (90, 11); one
+  existing set reached places new to it, went 892 -> 3,138 saves and 5% -> 59% of the weight, while the post-kill set
+  stayed at 1,009. So novelty rules pay whichever set is moving. Share tables above are for picking tests, not results.
+- **Corrections to today's offline notes:** post-kill saves do not inherit pre-kill tries; 4218 is missile capacity;
+  4216&8 is Screw Attack, not a beam, so the post-kill set really lacks an item other sets have (only Ice/Wave, &128/&64,
+  replace each other). "Item sets 188" counts every set ever seen; 92 were live at the end, and ~93 of the 188 come from
+  pickup-log bytes joining and leaving the list.
+- **Design direction (Josh, not built):** model three kinds explicitly: items (change abilities), progress markers
+  (permanent, no ability change), supplies. Worth = the work saved by resuming there.
