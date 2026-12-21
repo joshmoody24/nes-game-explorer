@@ -61,6 +61,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
+    busy_rooms: bool = False  # temporary: tries note their Runs; a room's saves weigh more while its tries change bytes one way (choice.busyness)
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
 
@@ -444,7 +445,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     found, gaps = {}, []
     found_places = set()
     previous_memory = None
-    runs = Runs(room_of(start_place), len(emulator.memory(start_state))) if settings.fight_progress else None
+    runs = Runs(room_of(start_place), len(emulator.memory(start_state))) if settings.fight_progress or settings.busy_rooms else None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.

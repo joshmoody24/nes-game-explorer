@@ -24,6 +24,7 @@ RULES = {
     "pair fresh": Rule({"pair_fresh": True}, moves_between_groups=True),
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
     "place tries": Rule({"place_tries": True}, moves_between_groups=True),  # test_bare_ward
+    "busy rooms": Rule({"busy_rooms": True}, moves_between_groups=True),  # test_choice
 }
 
 

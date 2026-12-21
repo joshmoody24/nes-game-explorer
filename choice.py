@@ -19,14 +19,15 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, busy_rooms=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
-        self.archive, self.place_tries = archive, place_tries
+        split evenly among its saves, with no look novelty.
+        busy_rooms (--busy-rooms): a save's weight also rises with its room's busyness."""
+        self.archive, self.place_tries, self.busy_rooms = archive, place_tries, busy_rooms
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -64,6 +65,8 @@ class Choice:
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
+        if self.busy_rooms:
+            weights = weights * busyness(archive, rows)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
         return weights * youngness(place_age(archive, rows))
@@ -80,6 +83,39 @@ def counts_at(counts, numbers):
     found = np.ones(len(numbers))
     found[known] = counts.view()[numbers[known]]
     return found
+
+
+DOWN, UP = 1, 2
+
+
+def note_busy(tally, runs, found_new):
+    """--busy-rooms: one try's runs (explorers.Runs) in tally["busy"], per start room: which ways each byte has gone
+    within a try there (DOWN, UP or both), the tries, and the busy tries. A try is busy when it found no new place but
+    moved a byte one way at 2+ steps that has only ever gone that way within a try there: something is happening (a
+    boss's health), not yet paying. Bytes that go both ways (timers, enemies that respawn) drop out as tries see them."""
+    room, downs, ups, both = runs
+    busy = tally.setdefault("busy", {}).setdefault(room, {"ways": {}, "tries": 0, "busy": 0})
+    ways = busy["ways"]
+    for found, way in ((downs, DOWN), (ups, UP), (both, DOWN | UP)):
+        for b in found:
+            ways[b] = ways.get(b, 0) | way
+    one_way = any(ways[b] == DOWN for b in downs) or any(ways[b] == UP for b in ups)
+    busy["tries"] += 1
+    busy["busy"] += one_way and not found_new
+
+
+def busyness(archive, rows):
+    """Each save's weight factor under --busy-rooms: 1 + its room's busy share of tries over the live saves' mean share.
+    Relative, so no scale is picked: never below 1, and a room whose share stands out gets about as much weight as its
+    saves' share of the mean, never all of it."""
+    crowds = archive.crowds
+    shares = np.zeros(len(crowds.room_numbers))
+    for room, busy in (archive.tally or {}).get("busy", {}).items():
+        if room in crowds.room_numbers:
+            shares[crowds.room_numbers[room]] = busy["busy"] / busy["tries"]
+    share = shares[crowds.room_of_group.view()[crowds.room_group_of.at(rows)]]
+    mean = share.mean() if len(share) else 0
+    return 1 + share / mean if mean > 0 else np.ones(len(rows))
 
 
 def youngness(ages):
