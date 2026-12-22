@@ -38,6 +38,15 @@ def test_half_the_tries_borrow_a_live_saves_button_odds():
     assert 0.7 < lenders.count(index) / len(lenders) < 0.8  # its own half, and half of the borrowed half
 
 
+def test_a_save_no_try_may_start_from_still_lends_its_button_odds():
+    class OnlyTheFirst(Choice):
+        def weights(self, rows):
+            return super().weights(rows) * (rows == 0)
+    choice, rng = OnlyTheFirst(archive_of([A, B, C])), np.random.default_rng(0)
+    assert {choice.pick(rng) for _ in range(20)} == {0}
+    assert {choice.lender(0, rng) for _ in range(200)} == {0, 1, 2}
+
+
 def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
     from explorers import habit_variety
     presses = lambda action: np.where(np.arange(5) == action, 0, -50).astype(np.float16).tobytes()

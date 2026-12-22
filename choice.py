@@ -28,7 +28,8 @@ class Choice:
         split evenly among its saves, with no look novelty."""
         self.archive, self.place_tries = archive, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
-        self.cached = None  # (archive size, live rows, their cumulative weights, uses)
+        self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
+        self.lenders = None  # every live row, as of the same moment
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -38,7 +39,7 @@ class Choice:
             live = np.flatnonzero(self.archive.active.view())
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
-            size, uses = len(self.archive.places), 0
+            size, uses, self.lenders = len(self.archive.places), 0, live
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
@@ -53,8 +54,7 @@ class Choice:
         A line's odds outlive what shaped them, and its tries go on pressing them where they no longer help."""
         if rng.random() < 0.5:
             return index
-        rows = self.cached[1]
-        while not self.archive.active[other := int(rng.choice(rows))]:  # retired since the weights were computed
+        while not self.archive.active[other := int(rng.choice(self.lenders))]:  # retired since the weights were computed
             pass
         return other
 
