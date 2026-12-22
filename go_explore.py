@@ -602,8 +602,9 @@ def imported(connection, emulator, settings, archive, source, rows=None):
     """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
     tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
-    keep.rule_of(facts.policy(connection, source))  # refuses a source whose hoard list this code can't read
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
+    if "@" in archive.hoard_list:
+        raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
     facts.unpacked(connection, source, "saves", ("row", "x", "y"))
@@ -650,44 +651,23 @@ def check_policy(connection, run, policy):
     """Refuses a chunk of run with another policy than the run's. An option the code no longer has is the same policy
     only if the run had it as the code now does: off if deleted, on if built in; one newer than the run only at its default."""
     mine, noted = dataclasses.asdict(policy), facts.policy(connection, run)
-    if not noted or same_policy(noted, mine):
+    if not noted:
         return
-    now = as_named_now(noted)
-    if now["records"]:
-        raise SystemExit(replay.records_gone(run))
-    if now["learned_value"]:
+    noted |= {"keep_rule": keep.rule_of(noted)}
+    if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    if now["keep_rule"] != mine["keep_rule"]:
-        raise SystemExit(f"run {run} is pinned to the pre-superset rule: it kept saves by the {now['keep_rule']!r} rule, this "
-                         f"code by the {mine['keep_rule']!r} rule (Dec 19). Resume it with its pinned commit, or fork it (a fork "
-                         f"replays it by its own rule)")
-    gone = [f"--{name.replace('_', '-')} {'off' if name in BUILT_IN else 'on'}" for name, value in now.items()
+    gone = [f"--{name.replace('_', '-')} {'off' if name in BUILT_IN else 'on'}" for name, value in noted.items()
             if name not in mine and bool(value) != (name in BUILT_IN)]
     if gone:
         raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
-    raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
+    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))  # an option newer than the run's pinning: it ran without it
+    if any(noted.get(name, defaults[name]) != value for name, value in mine.items()):
+        raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
 
 
 # Options always on since. value_off and prefer_young: the learned value was retired for the young-places rank (Dec 20).
-BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context", "freeze_items", "value_off", "prefer_young"})
-
-
-def as_named_now(noted):
-    """A pinned policy as this code names it: its keep rule (keep.rule_of), whether it kept record saves, and whether it
-    chose by the learned value. A run pinned before Dec 19 noted neither of the first two (it kept them); one pinned since
-    the keep rule is noted keeps none. A run pinned before Dec 20 (every such policy names value_shuffled) chose by the
-    value unless --value-off."""
-    return {**noted, "records": keep.kept_records(noted), "keep_rule": keep.rule_of(noted),
-            "learned_value": "value_shuffled" in noted and not noted.get("value_off", False)}
-
-
-def same_policy(noted, mine):
-    """An option newer than the run's pinning counts as its default: the run ran without it."""
-    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))
-    noted = as_named_now(noted)
-    return all(noted.get(name, defaults[name]) == value for name, value in mine.items()) and all(
-        bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
+BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
 def explore_chunk(explorer, args, run_dir):

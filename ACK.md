@@ -484,5 +484,7 @@ and its last commit; `git branch <name> <commit>` brings one back:
   keep or delete.
 - Split go_explore.py and explorers.py, and name the hoard list's parts after his three kinds (items, markers, supplies): yes, after the
   speed and storage work lands.
-- Runs from before Dec 19 can no longer be resumed or replayed by new code; their facts stay readable, and OR3's rule stays. In progress.
+- Runs from before Dec 19 can no longer be resumed, forked or replayed by new code (done Dec 22): one message says to use the commit they
+  ran on. Their facts stay readable by SQL and the viewer, and --start-saves still imports their saves. OR3's rule (one healthiest save per
+  place) stays. OR3 and F1 were replayed whole on this code; F1 gave its recorded fingerprint.
 - Rejected, superseded and live branches stay, and so do all tags.

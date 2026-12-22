@@ -1,7 +1,6 @@
 """Kinds (GameProfile.kind): saves holding the same at a place compete (the shortest path wins) only within one kind."""
 from explorers import keep_unless_beaten
 from archive import Archive
-import keep
 from keep import Visit, beats
 from states import Store
 
@@ -13,17 +12,13 @@ def test_holding_the_same_a_shorter_path_beats_only_its_own_kind_and_holding_mor
     assert beats(Visit((5,), 30, 7), Visit((4,), 20, 8)) and not beats(Visit((4,), 20, 8), Visit((5,), 30, 7))
 
 
-def test_the_archive_keeps_a_save_of_each_kind_until_one_holding_more_comes():
-    # By the rule runs before Dec 19 kept saves by: from then on saves holding the same compete whatever their kind, as
-    # all NES saves are of one kind (nes.copy_kind).
-    archive = Archive(states=Store(None), keep_rule=keep.UNBEATEN)
+def test_a_save_holding_the_same_replaces_only_a_longer_copy_of_its_own_kind():
+    archive = Archive(states=Store(None))
     shorter, longer = (archive.routes.add(-1, bytes(n)) for n in (5, 50))
-    assert archive.offer(A, b"state", (4,), path=shorter, copy_kind=1)
-    assert archive.offer(A, b"state", (4,), path=longer, copy_kind=2)  # longer, but another kind: kept beside it
-    assert not archive.offer(A, b"state", (4,), path=longer, copy_kind=1)  # a longer copy of kind 1
-    assert sum(archive.active) == 2
-    assert archive.offer(A, b"state", (5,), path=longer, copy_kind=3)
-    assert list(archive.active) == [False, False, True]
+    assert archive.offer(A, b"state", (4,), path=longer, copy_kind=1)
+    assert not archive.offer(A, b"state", (4,), path=shorter, copy_kind=2)
+    assert archive.offer(A, b"state", (4,), path=shorter, copy_kind=1) == "better"
+    assert archive.index[A] == [1]
 
 
 def test_a_try_keeps_the_shortest_copy_per_kind_at_a_place():

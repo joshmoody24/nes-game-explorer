@@ -35,27 +35,21 @@ def healthier(a, b, hoard_list):
 
 
 # How a place's saves compete (Archive.keep_rule). A run keeps its rule for good (go_explore.pin_policy), and a replay
-# keeps saves by the rule its run pinned (replay.py), so the older rules stay for replaying older runs.
-UNBEATEN = "unbeaten"  # runs pinned before Dec 19: every save no other save there beats
-HEALTHIEST = "healthiest"  # Dec 19 --one-per-place: the place's one healthiest save
+# keeps saves by the rule its run pinned (replay.py).
+HEALTHIEST = "healthiest"  # OR3's: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
 RULE = NESTED_ITEMS
 
 
 def rule_of(policy):
     """The keep rule a run pinned (go_explore.Policy as stored). Refuses a run whose rule this code no longer has:
-    replayed by another it would lose saves the run kept."""
-    rule = policy.get("keep_rule") or (HEALTHIEST if policy.get("one_per_place") else UNBEATEN)
-    if rule not in (UNBEATEN, HEALTHIEST, NESTED_ITEMS):
-        raise SystemExit(f"this run kept saves by the rule {rule!r} (--fight-progress), deleted Dec 21: resume, fork or "
-                         f"import it with the commit it ran on (runs.code in its facts)")
+    replayed by another it would lose saves the run kept. OR3 noted its rule as one_per_place without records."""
+    one_healthiest = policy.get("one_per_place") and policy.get("records") is False
+    rule = policy.get("keep_rule", HEALTHIEST if one_healthiest else "every save none beats")
+    if rule not in (HEALTHIEST, NESTED_ITEMS):
+        raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit it "
+                         f"ran on (runs.code in its facts), or, unless it used --fight-progress, start a new run from its saves (--start-saves)")
     return rule
-
-
-def kept_records(policy):
-    """Whether a run may have kept record saves (go_explore.Policy as stored): runs pinned before Dec 19 noted no keep
-    rule and kept them unless --no-records."""
-    return policy.get("records", "keep_rule" not in policy)
 
 
 def holds_every_item(a, b, hoard_list):
@@ -74,7 +68,7 @@ def rivals(rule, visit, visits, hoard_list):
 
 
 def contest(rule, visit, visits, hoard_list):
-    """visit joining visits (the saves at its place) under rule (not UNBEATEN): (whether a rival keeps it out, the
+    """visit joining visits (the saves at its place) under rule: (whether a rival keeps it out, the
     positions of the rivals it retires: all of them). It must be healthier than each rival."""
     competing = rivals(rule, visit, visits, hoard_list)
     kept_out = not all(healthier(visit, visits[k], hoard_list) for k in competing)

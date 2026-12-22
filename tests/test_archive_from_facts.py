@@ -7,9 +7,11 @@ import numpy as np
 import pytest
 
 import facts
+import keep
 import replay_cache
 import states
 from journal import Journal
+from places import read, room_of
 from replay import Diverged, replayed
 
 OLD_ROOM, NEW_ROOM = ("scroll", 0, 0, 1, 1), ("scroll", 5, 0, 81, 1)
@@ -19,6 +21,7 @@ def run_with_saves(tmp_path, places):
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
     run = facts.new_run(connection, "test")
+    facts.update_run(connection, run, policy={"keep_rule": keep.RULE})
     with connection:
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [""], "chunk": [0]})
         for row, place in enumerate(places):
@@ -76,15 +79,15 @@ def test_a_respawned_lineage_is_written_respawned(tmp_path):
     states.use(None)
 
 
-def test_a_run_that_kept_record_saves_is_refused_and_one_pinned_to_none_is_not_searched(tmp_path):
-    """Record saves were deleted Dec 20: their replay needs the run's pinned code. A run pinned since Dec 19 kept none,
-    so its saves aren't searched for them."""
+def test_a_run_from_before_dec_19_is_refused_but_its_facts_stay_readable(tmp_path):
+    """Its keep rule and record saves are gone (Josh, Dec 21): only its own code replays it. Graders and the viewer still
+    read its rows."""
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, ("record", ("room", 1, 1), 300, 5)])
-    fork = facts.new_run(connection, "fork", parent_run=run)
-    with pytest.raises(SystemExit, match="kept record saves"):
-        replayed(connection, run, fork=fork)
-    facts.update_run(connection, run, policy='{"keep_rule": "healthiest of nested items"}')
-    assert replayed(connection, run).active.view().all()
+    facts.update_run(connection, run, policy=None)
+    with pytest.raises(SystemExit, match="the commit it ran on"):
+        replayed(connection, run)
+    assert [room_of(read(place)) for (place,) in connection.execute("SELECT place FROM saves WHERE run = ? ORDER BY row", (run,))] == [
+        ("room", 0, 0), ("room", 1, 1)]
     states.use(None)
 
 
@@ -96,15 +99,6 @@ def test_a_file_compacted_by_the_command_opens_elsewhere(tmp_path):
     subprocess.run([sys.executable, "replay.py", tmp_path / "facts.sqlite", str(run), tmp_path / "small.sqlite"], check=True, capture_output=True)
     small = facts.connect(tmp_path / "small.sqlite")
     assert replayed(small, run).places.at([0, 1]).tolist() == live.places.at([0, 1]).tolist()
-    states.use(None)
-
-
-def test_facts_from_before_replays_fail_loudly(tmp_path):
-    connection, run = run_with_saves(tmp_path, [OLD_ROOM])
-    with connection:
-        connection.execute("UPDATE hoardings SET chunk = NULL")
-    with pytest.raises(SystemExit):
-        replayed(connection, run)
     states.use(None)
 
 

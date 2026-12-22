@@ -93,13 +93,10 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
-        if self.keep_rule == keep.UNBEATEN:
-            beaten = [i for i in here if beats(visit, self.visit(i))]
-        else:
-            kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
-            if kept_out:
-                return None
-            beaten = [here[k] for k in retired]
+        kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
+        if kept_out:
+            return None
+        beaten = [here[k] for k in retired]
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         replaces = beaten[0] if beaten and not new else -1
