@@ -63,6 +63,10 @@ CASES = [
     {"name": "bombs-door", "start": "p1-985M", "source": (P1, 1, 985_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
      "at": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and armed(m) and memory.true_cell(m) == (5, 26),
      "passed": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and memory.true_cell(m) == (5, 25)},
+    # The other door that takes 5 missiles, halfway from P1's first armed save beside it to its pass at 964M: 15 saves.
+    {"name": "beam-door", "start": "p1-961M", "source": (P1, 1, 961_236_184), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
+     "at": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and armed(m) and memory.true_cell(m) == (5, 8),
+     "passed": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and memory.true_cell(m) == (5, 7)},
     # Every kill seen ends at one spot at 6 energy, OR3's one-try safe spot (FINDINGS): it says little of fighting.
     {"name": "ridley", "weak_for": ("skill",), "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
