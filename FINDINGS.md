@@ -11305,3 +11305,34 @@ hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walke
 - **Two faults in the suite before 13:25 on Dec 22** (code review; the duels were fair, both sides alike): Metroid cases passed when the screen began to show the next room, about half a wall
   early; and with every try at a wall, --borrow-habits borrowed only from saves at that wall. Both fixed; main v main on the corrected cases: 33 v 34. The skill verdicts before that
   (--borrow-habits 130 v 90, --even-draw 17 v 0 and 115 v 107) tested a narrower borrowing.
+
+## Kraid needs the Ice Beam AND the habit of standing still and mashing fire; not missiles, not only tries (Dec 22 ~14:35; tag: aimed forks, edited saves for diagnosis, marks first; ~/metroid-work/kraid/)
+
+No power-on run has killed him. Every try here began in his room (his true room), 2 workers a fork, P1's saves as they stood at its end (136 there: Ball + Bombs, median 40 energy, 15 missiles)
+against F4's (Ice, Long Beam, Varia, High Jump, 480 energy, 153 missiles). Graded by his death flag. Kills looked at on screen.
+
+| saves | supplies | items | button habits | tries | kills |
+|---|---|---|---|---|---|
+| P1's (A, A2) | own | own | own | 376,000 | 0 |
+| P1's (Ax) | own | own | own, --borrow-habits --even-draw | 135,000 | 0 |
+| P1's (K / Kx, with both switches) | 380 energy, 100 missiles | own | own | 123,000 / 97,000 | 1 / 0 |
+| P1's (B / Bx, with both switches) | F4's | own | own | 79,000 / 87,000 | 1 / 0 |
+| P1's (BH) | F4's | own | F4's | 117,000 | 0 |
+| P1's (BG) | F4's | F4's | own | 88,000 | 1 |
+| **P1's (BGH)** | F4's | **F4's** | **F4's** | **5,600** | **2, in 19 and 32 s** |
+| F4's (F) | own | own | own | 80,000 | 5 |
+| F4's (FI) | own | **P1's** | own | 130,000 | 0 |
+| F4's (FS) | P1's | own | own | 86,000 | 1 |
+
+- **Items:** with F4's habits and supplies, 7 kills in 85,000 tries with F4's items, 0 in 247,000 with P1's (under 1 in 10,000 by luck). **Habits:** BGH v BG, about 1 in 100 by luck: likely.
+  **Supplies:** a help at most (F v FS about 1 in 10 by luck; B+K v A+A2 about 1 in 8). **Where she stands:** BGH began at P1's spots and won as fast as F.
+- **The winning fight** (all 6 kills of the second round replayed, equal to the kept kill frame for frame; fights.txt): at least 94 of his 96 health to the beam in each, missiles 0, bombs at most 2 (unclear).
+  In 5 of 6: right up against him, hold left, mash fire, one health every 4 frames, ~7 s, at a cost of 10-110 energy; one winner had 30. Missiles are no part of it.
+- P1's saves in his room press "left + mash fire" 0.00% of the time, F4's 23%, even odds 2.5%. One even draw a try (--even-draw) can't give a move held 100 steps; in these forks a lender is another save of the
+  room, with the same habits. In a run it is any live save, so the switches weren't tested fairly from a crowd.
+- The same winning buttons with one item gone: without Ice 1 of 6 still kills, without Long Beam 1, without High Jump 4, without Varia 5. A hint only: any change moves the timing too.
+- **P1's strong line isn't the Ridley-killers:** let loose for 40 min (307,000 tries, 82M frames) none left Norfair and Ridley's Lair; no Ice, three in four with 6 or fewer missiles, and 0.00% (median) of the winning move.
+  **It is the Ice holders:** 11,600 live saves at P1's end, median 219 energy, 41% of them press the winning move over 10% of the time, standing as near as (14,6), the room over the shaft to Kraid's Lair. None is in the Lair.
+- Importing P1's end would give his room 0.13% of the first tries (P1's own share 0.10-0.42%), about 3,000 tries an hour.
+- **Not tested:** Ice alone or Long Beam alone in play (only by replay), P1's own Ice holders in his room, wiped habits (F4 began wiped), any crowd, any second power-on run. One history each. Experiment 1's five kills can't be replayed: their
+  buttons weren't kept. Kill counts are small: read rates to within ~5x.
