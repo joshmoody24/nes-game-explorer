@@ -11469,3 +11469,15 @@ found something (the facts' flag), from its save, its place, or its (room, item 
 - Why: a stuck line goes on finding small things around the wall, and a boss's room is small and soon full. NOT BUILT.
 - P2's floor isn't a dead line at all: 130 tries in 100M frames. That is aim.
 - Limits: rooms by the camera; F1's places were 8 px wide, so finds come easier there.
+
+## --extra-saves: beside the healthiest save, the one with the most of each supply, kept while at the edge: wins row 7, corridor not lost (Dec 22 ~16:40; tag: offline 4 runs, 12 + 36 live forks, no race; ~/metroid-work/keep-health/REPORT-extra.md)
+
+Branch extra-saves (f304320), off by default, not merged. What missiles are worth depends on where the line is going, so no exchange rate between supplies is right (Josh). An extra save stays only
+while no NEIGHBOURING place found later had as much of its supply, and takes no share of tries from the healthiest. "No later place anywhere" kept almost none (+0% in P1 and Zelda).
+
+- Live saves at the end of a run: P1 +3%, F4 +11%, OR3 +10%, Zelda +13%. A young 5-minute run: +29%. Saves written: +35% in the corridor forks, about the same on row 7.
+- **Row 7, live, 4 seeds an arm, 10 minutes:** the furthest save with 5+ missiles stood at x 7900, 7411, 7642, 7156 with it; main 6764 six times, 7243, 7900. p 0.02. Distance was made the deciding
+  score after the first seed; without that seed p 0.10. Nobody reached the Bombs' door.
+- Today's rule does pass the armed front live (3 to 457 s), though a frozen archive let none of 23 through: score a keep rule live, not only against an archive that stands still.
+- **Lava corridor:** every try at the spot, 7 of 8 pass (main 7 and 8), median 15 s (17 and 13). Whole archive: 1 fork of 12 passed, so nothing learned. A loss under about 2x could hide.
+- Untested: Zelda live, power-on, long runs. F4's extra saves would take a quarter of the tries.
