@@ -64,6 +64,16 @@ def test_what_a_borrowed_try_finds_keeps_its_own_lines_odds_changed_as_the_try_c
     assert style_values(own_style(None, style(-4, 9), style(-4, 9.5))).tolist() == [0, 0.5]
 
 
+def test_a_lent_style_presses_a_lost_button_once_in_a_try_on_average():
+    from explorers import GAME, lent_style, odds_of, style_values
+    lost = np.zeros(40, np.float16)
+    lost[4] = -30
+    odds = odds_of(style_values(lent_style(lost.tobytes(), 50)))
+    draws = 1 + 50 * (1 - GAME.repeat_probability + GAME.repeat_spread / 2)
+    assert np.isclose(odds[4] * draws, 1 / 40, rtol=0.02) and np.isclose(odds.sum(), 1)
+    assert lent_style(None, 50) is None  # even already
+
+
 def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
     from explorers import habit_variety
     presses = lambda action: np.where(np.arange(5) == action, 0, -50).astype(np.float16).tobytes()

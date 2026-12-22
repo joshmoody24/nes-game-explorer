@@ -40,7 +40,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, own_style, Explorers, Settings, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, lent_style, noted, own_style, Explorers, Settings, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -268,6 +268,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--lend-once", action="store_true", help="temporary, with --borrow-habits: what a borrowed try finds keeps its own line's odds, not the lent ones (explorers.own_style)")
+    parser.add_argument("--lend-even", action="store_true", help="temporary, with --lend-once: a borrowed try makes one draw on average at even odds (explorers.lent_style); a line's own tries never do")
     parser.add_argument("--lend-near", action="store_true", help="temporary, with --borrow-habits: only saves in the same room lend their odds (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -300,6 +301,8 @@ def parse_arguments(argv=None):
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
     if (args.lend_once or args.lend_near) and not args.borrow_habits:
         parser.error("--lend-once and --lend-near change how --borrow-habits borrows: they need it")
+    if args.lend_even and (args.even_draw or not args.lend_once):
+        parser.error("--lend-even needs --lend-once (nothing of a borrowed try's odds is handed on) and replaces --even-draw")
     return args, settings
 
 
@@ -622,6 +625,7 @@ class Policy:
     place_tries: bool
     borrow_habits: bool
     lend_once: bool
+    lend_even: bool
     lend_near: bool
     plain_tries: bool
     even_draw: bool
@@ -714,10 +718,13 @@ def explore_chunk(explorer, args, run_dir):
         count_pick(picks, archive.crowds, index)
         lender = choice.lender(index, rng) if policy.borrow_habits else index
         number = journal.choose()
-        borrowed = (archive.styles[index], archive.styles[lender]) if policy.lend_once and lender != index else None
+        style = archive.styles[lender]
+        if policy.lend_even and lender != index:
+            style = lent_style(style, settings.steps_per_segment)
+        borrowed = (archive.styles[index], style) if policy.lend_once and lender != index else None
         queued[worker_index].append((index, number, frames, borrowed))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], style, archive.worker_log.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
