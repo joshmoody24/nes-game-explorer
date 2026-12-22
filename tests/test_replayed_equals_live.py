@@ -41,7 +41,7 @@ from routes import ROOT
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
-MARKER_BYTE = 101  # with --markers: it also comes and goes as a supply (Script.relearn)
+MARKER_BYTES = (101, 102)  # with --markers: they also come and go as supplies (Script.relearn)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
@@ -323,7 +323,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
     monkeypatch.setattr(markers, "candidates", lambda *_: (dict.fromkeys(SUPPLY_BYTES, 0), {}, {}))
-    monkeypatch.setattr(markers, "marker_test", lambda *_: lambda byte: (byte == MARKER_BYTE, "made up"))
+    monkeypatch.setattr(markers, "marker_test", lambda *_: lambda byte: (byte in MARKER_BYTES, "made up"))
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=():
                         ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))

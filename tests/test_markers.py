@@ -34,6 +34,13 @@ def test_an_item_counts_before_a_marker():
     assert not kept((0, 3), (1, 0), listed)
 
 
+def test_saves_each_further_along_by_another_marker_are_both_kept():
+    listed = hoard.with_markers(str(ENERGY), {STEPS_TAKEN, 80})
+    kills, steps = Visit((90, 0, 9), 10, 0), Visit((10, 3, 0), 10, 0)
+    assert keep.contest(keep.RULE, steps, [kills], listed) == (False, [])
+    assert keep.contest(keep.RULE, kills, [steps], listed) == (False, [])
+
+
 def test_a_marker_is_no_supply_and_no_item_and_is_listed_once():
     listed = hoard.with_markers(f"{STEPS_TAKEN},200&1,{ENERGY}", {STEPS_TAKEN})
     assert hoard.listed(listed) == ["200&1", str(ENERGY), str(STEPS_TAKEN)]

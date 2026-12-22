@@ -63,13 +63,19 @@ def holds_every_item(a, b, hoard_list):
     return all(held.get(entry, 0) >= value for entry, value in hoard.items_held(b, hoard_list))
 
 
+def as_far_along(a, b, hoard_list):
+    """Whether holdings a are at least as far along as holdings b by every progress marker (--markers)."""
+    return all(a[k] >= b[k] for k, _ in hoard.marker_entries(hoard_list))
+
+
 def rivals(rule, visit, visits, hoard_list):
     """Which of visits (the saves at its place) visit competes with under rule: all of them, or (NESTED_ITEMS) those whose
-    items it holds all of or that hold all of its own. Saves with items neither way don't compete: both are kept."""
+    items it holds all of or that hold all of its own. Saves with items neither way don't compete: both are kept. Nor do
+    saves each further along by another progress marker: a count of kills says nothing about the way out of a maze."""
     if rule == HEALTHIEST:
         return list(range(len(visits)))
-    return [i for i, old in enumerate(visits) if holds_every_item(visit.holdings, old.holdings, hoard_list)
-            or holds_every_item(old.holdings, visit.holdings, hoard_list)]
+    either_way = lambda ahead, old: ahead(visit.holdings, old.holdings, hoard_list) or ahead(old.holdings, visit.holdings, hoard_list)
+    return [i for i, old in enumerate(visits) if either_way(holds_every_item, old) and either_way(as_far_along, old)]
 
 
 def contest(rule, visit, visits, hoard_list):
