@@ -77,10 +77,10 @@ def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():
     assert np.allclose(weights, [1 / 3 / 2, 1 / 3 / 2, 1])  # the spot's 8 tries count for both its saves
 
 
-def tried(settings, seed=0):
+def tried(settings, seed=0, style=None):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
-    return explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state))
+    return explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
 
 
 def test_plain_tries_press_only_the_plain_buttons_for_one_length():
@@ -90,6 +90,16 @@ def test_plain_tries_press_only_the_plain_buttons_for_one_length():
         segment = tried(settings, seed)
         assert len(segment.actions) == 100
         assert all(a < pickable(actions(False)) or a == start for a in segment.actions)
+
+
+def test_a_lost_button_is_pressed_again_with_even_draw_and_stays_lost_in_what_a_try_hands_on():
+    lost = 4  # SELECT alone
+    habits = np.zeros(pickable(actions(True)), np.float16)
+    habits[lost] = -20
+    for even_draw in (False, True):
+        tries = [tried(Settings(even_draw=even_draw), seed, habits.tobytes()) for seed in range(150)]
+        assert any(lost in segment.actions for segment in tries) == even_draw
+        assert all(np.frombuffer(segment.style, np.float16)[lost] < -15 for segment in tries)
 
 
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
