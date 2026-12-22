@@ -1,4 +1,5 @@
 """The keep rule: which saves at one place are worth keeping, judged by their visits alone."""
+import operator
 from typing import NamedTuple
 
 import hoard
@@ -13,7 +14,7 @@ class Visit(NamedTuple):
 
 def holds_all(a, b):
     """Whether holdings a hold at least as much as holdings b of every hoarded byte."""
-    return all(x >= y for x, y in zip(a, b))
+    return all(map(operator.ge, a, b))
 
 
 def beats(a, b):
