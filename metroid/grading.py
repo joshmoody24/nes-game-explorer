@@ -13,7 +13,7 @@ MILESTONES = {"kraid killed": kraid_dead, "ridley killed": ridley_dead}
 
 
 def watch(memory):
-    """Kraid's fight, for checks.kraid_race: his hit points and whether he is dead, in his room."""
+    """Kraid's fight: his hit points and whether he is dead, in his room."""
     if not in_kraid_room(memory):
         return {}
     hp = kraid_hp(memory)

@@ -133,7 +133,6 @@ class Crowds(Watcher):
         self.first_of_place = {}  # place -> the first save there
         self.first_at = Column()  # each save's place's first save (place_age)
         self.saves_at = Column()  # group number -> how many live saves it has
-        self.live_at = {}  # group number -> its live saves (pick: scanning every save ever made for them took 4 ms a pick at 4M)
         self.tried_at = Column()  # group number -> tries started from its saves, ever
         self.room_group_numbers = {}  # (room, item set) -> a small number
         self.room_group_of = Column()  # each save's room group number
@@ -152,15 +151,11 @@ class Crowds(Watcher):
             for counts in (self.saves_at, self.tried_at):
                 counts.append(0)
         self.saves_at[number] += 1
-        self.live_at.setdefault(number, []).append(save.index)
         self.room_group_of.append(self.room_group(save.place, save.items))
         self.stands(self.room_group_of[save.index])
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
-        self.live_at[self.group_of[i]].remove(i)
-        if not self.live_at[self.group_of[i]]:
-            del self.live_at[self.group_of[i]]
 
     def forget(self, live):
         for column in (self.group_of, self.first_at, self.room_group_of):

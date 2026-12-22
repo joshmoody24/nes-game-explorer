@@ -67,24 +67,3 @@ def test_a_save_beaten_again_and_again_passes_its_tries_on():
     memory[4217] = 5
     archive.offer(A, b"state", holdings(memory, settings), path=shorter)  # beaten again: the tries pass on again
     assert archive.attention.times_chosen[2] == 3
-
-
-def test_log_thin_keeps_one_save_per_doubling_age_band_and_a_second_pass_keeps_them():
-    from go_explore import log_thin
-    archive = archive_of([("scroll", 1, 1, 17, k) for k in range(10)] + [("scroll", 5, 5, 81, 81)])
-    assert log_thin(archive) == 7  # 11 saves made: room 1's ages 2-11 fall in bands 2, 3, 4 (newest of each: 9, 7, 3)
-    assert np.flatnonzero(archive.active.view()).tolist() == [3, 7, 9, 10]
-    assert log_thin(archive) == 0  # nothing new: the survivors keep their bands
-
-
-def test_log_thin_keeps_an_old_save_that_no_kept_one_holds_as_much_as():
-    """An armed save at Kraid's door outlives newer unarmed ones in its band (missiles are a supply, not an item)."""
-    from go_explore import log_thin
-    archive = Archive(states=Store(None))
-    archive.hoard_list = "4217"
-    for k in range(10):
-        archive.offer(("scroll", 1, 1, 17, k), b"state", (5,) if k == 0 else (0,))
-    archive.offer(("scroll", 5, 5, 81, 81), b"state", (0,))
-    assert log_thin(archive) == 6  # the bands keep 9, 7, 3; 0 holds more missiles than any of them
-    assert np.flatnonzero(archive.active.view()).tolist() == [0, 3, 7, 9, 10]
-    assert log_thin(archive) == 0

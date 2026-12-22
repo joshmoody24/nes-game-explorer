@@ -44,9 +44,9 @@ FIGHT = 400  # goes up now and then (with the try's x, so the script's draws sta
 FIGHT_PROGRESS = [[], ["--fight-progress", "line"], ["--fight-progress", "first"]]
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-# --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
+# --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
 # --thin-interior with --place-grain 4: the script's places are then the grid's (screen x is cell x // 4).
-BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--item-places", "--plain-tries"], ["--thin-interior", "--place-grain", "4"]]
+BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--plain-tries"], ["--thin-interior", "--place-grain", "4"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -95,10 +95,9 @@ def unfoldable(*_, **__):
 
 def assert_kept_equals_scanned(archive):
     """What a watcher keeps to save a scan of every save is what the scan gives."""
-    crowds, scanned = archive.crowds, {}
-    for i in np.flatnonzero(archive.active.view()).tolist():
-        scanned.setdefault(crowds.group_of[i], []).append(i)
-    assert crowds.live_at == scanned
+    crowds = archive.crowds
+    scanned = Counter(crowds.group_of[i] for i in np.flatnonzero(archive.active.view()).tolist())
+    assert {group: count for group, count in crowds.saves_at.items() if count} == scanned
     live = np.flatnonzero(archive.active.view()).tolist()
     assert {place: at for place, at in archive.index.items() if at} == {place: [i for i in live if archive.places[i] == place] for place in archive.places.at(live)}
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
@@ -471,17 +470,17 @@ def test_a_replay_takes_no_more_prunes_at_one_moment_than_the_cap_needs():
 
 
 def test_a_run_started_from_stored_saves_replays_its_first_chunks_prunes(tmp_path, monkeypatch):
-    """Saves imported with --start-saves are noted at chunk 0, frame 0 (journal.Journal), like the prunes --log-thin makes
+    """Saves imported with --start-saves are noted at chunk 0, frame 0 (journal.Journal), like the prunes the cap makes
     of them before the chunk's tries: a replay must take those prunes as the run's, not as a divergence."""
     script = Script(0)
     explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
     archive, settings = explorer.archive, explorer.settings
-    for k in range(20):  # one room, one item set: log thin keeps one save per age band
+    for k in range(20):
         memory = np.zeros(MEMORY, np.uint8)
         memory[X], memory[Y] = 1 + k % 3, k // 3
         archive.offer(("scroll", 0, 0, int(memory[X]), int(memory[Y])), memory.tobytes(), holdings(memory, settings), path=archive.routes.add(ROOT, b""))
     try:
-        go_explore.take_order(explorer, order(0) + ["--log-thin"])
+        go_explore.take_order(explorer, order(0) + ["--keep-saves", "10"])
         facts.unpacked(connection, 1, "retirements")
         assert connection.execute("SELECT count(*) FROM retirements WHERE chunk = 0 AND at_frames = 0").fetchone()[0]
         assert_same_archive(explorer.archive, replayed(connection, 1))

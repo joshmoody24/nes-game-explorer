@@ -1,6 +1,7 @@
 # Code review
 
-Review code in `~/code/metroid-explorer` for bugs and quality, focusing on files changed since the last review
+Review github main (`git fetch github`, then a worktree of `github/main` or `git show`; the checkout in
+`~/code/metroid-explorer` is old) for bugs and quality, focusing on files changed since the last review
 (`git log --since=... --stat`). Read-only analysis plus tiny CPU-light checks (`nix develop -c python -c ...`,
 `nix run nixpkgs#ruff -- check`, single small test files); no explorations, no edits, no commits, no other machines.
 The owner's style rules are in `~/.claude/CLAUDE.md` (simplicity, few comments, immutability, no duplication, deep

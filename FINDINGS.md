@@ -10319,3 +10319,46 @@ To be judged on the suite.
 - Likely, more duels needed: keep-at-rest; 8 px on that corridor; the fight-progress line on Kraid; fresh history leaving the Lair.
 - No longer trusted: both power-on place-size verdicts; "no thinning wins"; any 4-seed Ridley verdict; "retiring the learned value
   costs nothing" (never shown: undecided at the first shaft, untested later); small gaps in Kraid's lowest HP; one-seed races.
+
+## Two finished races nobody wrote up: thinning and 8 px places, and --busy-rooms (Dec 21 evening; tag: replicated, 10 seeds per arm / one or two runs per arm)
+
+Found on the unit during the complexity review (~/thinvar, ~/ktrace), scored read-only.
+
+**Thinning and place size** (branch thin-variants fe1292f, power-on, 30M frames, seeds 401-410 paired, rule declared before the race in
+reports/place-size/PLAN.md):
+
+| arm | median rooms at 30M | runs past the first shaft | live saves v the same place size unthinned |
+|---|---|---|---|
+| 16 px | 55.5 | 10 of 10 | |
+| 16 px + --thin-interior | 57.5 | 8 of 10 | 0.85 |
+| 8 px | 19 | 3 of 10 | |
+| 8 px + --thin-interior | 24.5 | 5 of 10 | 0.70 |
+| 8 px + --thin-interior --thin-visited | 46 | 6 of 10 | 0.46 |
+
+- By the declared rule --thin-interior "hurts" at 16 px, our place size (2 fewer runs past the shaft; under the 25% cut asked for), and
+  both thinned 8 px arms pass against plain 8 px.
+- **Don't decide from this batch alone.** 8 px was behind 16 px in 8 of 10 pairs, but the suite's reanalysis ("How the suite should
+  decide", which counts 9 of 10 past the shaft at 16 px where this counts any save at map (7,12)) finds this 16 px batch unusually
+  fast against other 16 px runs. So place size stays undecided, and so does thinning.
+- Limits: the code had the learned value switched off by flag (before its removal), and 30M frames only shows the first shaft.
+
+**--busy-rooms** (branch kraid-trigger 97e4624; forks of OR3, 2 h cap): plain killed Kraid in 5,917 s (1 of 1), --busy-rooms 0 of 2, with
+--fight-progress line too 0 of 1. Kraid hit-tries per hour: plain 197; busy 197 and 285; both 66. The Dec 21 audit's rule was "drop
+unless ~1.5x plain": not met (1.2x on average).
+||||||| e17f7d0
+||||||| c62a0a0
+
+## First suite run: the lava corridor is an attention wall (Dec 21 ~22:50; branch suite; main 000d0e8 v itself, 54 duels, 15 min on unit)
+
+Settings --refill-prior --keep-saves 10000000, 2 workers, 90 s per fork, 18 forks per version. "alone" = only the wall's saves;
+"crowd" = the whole archive a real run held there.
+
+| case | crowd | alone |
+|---|---|---|
+| lava corridor (22K live, 601 at the wall) | 0 passes in 27 fork-minutes, 2% of tries at the wall | 10 of 18, ~9 s per pass |
+| first shaft | 9 of 18, ~80 s per pass | 8 of 18, ~125 s per pass |
+| missiles to the Long Beam door | 0 of 18 | 1 of 18: too long as set |
+
+- Dilution at the corridor: at least ~60x (95%, Poisson), if alone and crowd differ only in the crowd (being checked). None seen
+  at the first shaft. Single-save benches could not show this.
+- A/A: 15 v 12, "not shown", as it should be (one run).

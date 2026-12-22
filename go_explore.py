@@ -21,7 +21,6 @@ import replay_cache
 import served
 from choice import Choice
 from finds import found_something
-from groups import room_group
 from journal import Journal
 from routes import ROOT
 import json
@@ -42,12 +41,12 @@ from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from controls import FRAMES_PER_STEP
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, holdings_at, noted, Explorers, Settings, place_of_state, place_width
 import game
 import grading
 from archive import Archive
 import keep
-from keep import health, holds_all
+from keep import health
 from nes import scroll_neighbours, sprite_look, world_position
 from places import room_of
 import states
@@ -58,7 +57,7 @@ GAME = game.current()
 RUNS = Path("runs")
 MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
-RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz (training data, see experience.py)
+RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz; nothing reads it, but dropping the draw changes refA
 
 
 KEEP_SAVES = 1_000_000  # states kept for at most this many saves, the least valuable dropped (see Cap)
@@ -174,40 +173,6 @@ def count_pick(picks, crowds, index):
     picks["fresh pair"] += crowds.least_pair_tries([index])[0] <= FRESH_PAIR
 
 
-def log_thin(archive):
-    """Keeps one live save per age band of each (room, item set) group, bands doubling with age (saves made since: 1,
-    2-3, 4-7, 8-15 ...), and retires the group's other saves that a kept one holds at least as much as (keep.holds_all),
-    between chunks (--log-thin; Josh, Dec 16: prune hard, keep a thinning backup in old areas). Its retirements go to the
-    facts and a replay does them again, like the cap's. Returns how many it retired."""
-    groups = {}
-    made = len(archive.places)
-    for i in np.flatnonzero(archive.active.view()).tolist():
-        key = room_group(archive.places[i], hoard.items_held(archive.holdings[i], archive.hoard_list))
-        groups.setdefault(key, []).append(i)
-    retired = []
-    for group in groups.values():
-        # One save per age band, bands doubling with age (saves made since): a save that survived keeps its band, so
-        # repeated passes don't wear a group down to its newest two (audit Dec 16 19:10).
-        newest_first = sorted(group, reverse=True)
-        bands = {}
-        for i in newest_first:  # each band keeps its newest save
-            bands.setdefault((made - i).bit_length(), i)
-        # Only a save some kept one holds as much as goes: missiles are a supply, not an item, so keeping the newest per
-        # band whatever it held retired 26 of 33 armed saves at Kraid's door (door race audit, Dec 17).
-        banded = set(bands.values())
-        kept = list(banded)
-        for i in newest_first:
-            if i in banded:
-                continue
-            if any(holds_all(archive.holdings[k], archive.holdings[i]) for k in kept):
-                retired.append(i)
-            else:
-                kept.append(i)
-    for i in retired:
-        archive.prune(i)
-    return len(retired)
-
-
 def resumed(connection, run, fork=None):
     """run's archive replayed from its facts. fork: see replay.replayed."""
     return replay.replayed(connection, run, fork)
@@ -300,7 +265,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
-    parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -705,7 +669,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
             continue
         state = states.unpack(packed)
         memory = emulator.view(state)
-        place = place_of(GAME.place((x, y), emulator.scroll(state), memory, settings), GAME.holdings(memory, settings), settings)
+        place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, holdings_at(memory, place, settings),
                       path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
     return archive
@@ -717,13 +681,11 @@ class Policy:
     another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
     refill_prior: bool
     place_grain: float
-    log_thin: bool
     thin_interior: bool
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
     place_tries: bool
-    item_places: bool
     plain_tries: bool
     keep_saves: int
     keep_by: str
@@ -814,14 +776,9 @@ def explore_chunk(explorer, args, run_dir):
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
     choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
-    if policy.log_thin:
-        started = time.perf_counter()
-        thinned = log_thin(archive)
-        journal.taken(0)  # stamped at the chunk's start, before its saves: a replay retires them again (replay.py)
-        print(f"log thin: {thinned} saves retired, {int(archive.active.view().sum())} live, in {time.perf_counter() - started:.0f}s", flush=True)
     cap = Cap(archive, policy)
     cap.hold()
-    journal.taken(0)  # like log thin: stamped at the chunk's start so a replay prunes them again
+    journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     if probed:
         journal.outside(archive.in_play, 0)
     rng = np.random.default_rng(args.seed)

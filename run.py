@@ -17,7 +17,7 @@ from the run's own worktree (runs/<name>/code), moved only between chunks, so no
     game             the game module whose profile the run uses (game.py; default "metroid")
 Each boundary logs the scope's peak anonymous memory over the last chunk and the disk use; a peak above
 STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
-rebuilt from the facts). Stopped so again at its first main chunk after such a stop, it ends for good (exit MEMORY_STUCK).
+rebuilt from the facts). Stopped so again at its first chunk after such a stop, it ends for good (exit MEMORY_STUCK).
 After each chunk a resources line (also the last line of its metrics.jsonl) says what the run takes of a light
 computer (Josh's design goal, Dec 19): live saves, saves made, peak memory, facts size and growth, the last resume's time.
 The run's own state (its facts run id, the chunk of its last stop for memory) is
@@ -50,7 +50,7 @@ WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it)
-MEMORY_STUCK = 5  # exit status of a stop for memory at the first main chunk after the last one (tools/supervise gives up: restarts would stop the same way for ever)
+MEMORY_STUCK = 5  # exit status of a stop for memory at the first chunk after the last one (tools/supervise gives up: restarts would stop the same way for ever)
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 
@@ -318,7 +318,7 @@ def over_memory(sha, watch):
 
 def memory_stop_status(last_stop_chunk, chunk):
     """The exit status of a stop for memory with the run's facts written up to chunk, its last such stop at
-    last_stop_chunk (None: its first). Stopped again at the first main chunk since, the run is stuck: memory that grows
+    last_stop_chunk (None: its first). Stopped again at the first chunk since, the run is stuck: memory that grows
     with the facts comes back with every rebuild, and three restarts an hour never reach tools/supervise's limit."""
     return MEMORY_STUCK if last_stop_chunk is not None and chunk - last_stop_chunk <= 1 else MEMORY_STOP
 
@@ -383,7 +383,7 @@ def run(name):
             last_stop_chunk, chunk = state.get("memory_stop_chunk"), chunks_done(run_id)
             noted(state, state_path, memory_stop_chunk=chunk)
             if (status := memory_stop_status(last_stop_chunk, chunk)) == MEMORY_STUCK:
-                print(f"STUCK: stopped for memory again at chunk {chunk}, at the first main chunk after the last such stop (at chunk "
+                print(f"STUCK: stopped for memory again at chunk {chunk}, at the first chunk after the last such stop (at chunk "
                       f"{last_stop_chunk}), so a restart would stop the same way: not restarting. Raise the scope's memory cap or "
                       f"lower the saves the run keeps.", flush=True)
             sys.exit(status)
@@ -408,7 +408,7 @@ def run(name):
             log.write(json.dumps({"resources": used}) + "\n")
         report(code, name)
         for old in older_folders(RUNS / name, chunk):  # the facts hold the run: older chunks' folders only keep small files
-            (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history (checks.milestones) outlives its chunks
+            (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history outlives its chunks
             if (old / "metrics.jsonl").exists():
                 shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
             if (old / "milestones").exists():  # proof a milestone happened (go_explore.noted_milestones)

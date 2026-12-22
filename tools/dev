@@ -5,7 +5,7 @@
 # Usage: tools/dev <command> [args...]
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-inputs=$(cd "$repo" && cat flake.nix flake.lock nix/* shim/* | git hash-object --stdin | cut -c1-16)
+inputs=$(cd "$repo" && cat flake.nix flake.lock shim/* | git hash-object --stdin | cut -c1-16)
 kept="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/dev-$inputs"
 # The profile keeps the shell's packages through a nix garbage collection; the check is for a cache folder copied or
 # a store emptied anyway.
