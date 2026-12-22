@@ -316,6 +316,22 @@ def style_values(style):
     return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
 
 
+def odds_of(style):
+    """The chance of each action under a style (its log weights)."""
+    odds = np.exp(style - style.max())
+    return odds / odds.sum()
+
+
+def habit_variety(styles, rng, pairs=1000):
+    """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
+    variation). None without two saves that have any. Watched because --borrow-habits could make every line alike."""
+    known = [style for style in styles if style is not None]
+    if len(known) < 2:
+        return None
+    apart = lambda a, b: np.abs(odds_of(style_values(a)) - odds_of(style_values(b))).sum() / 2
+    return float(np.mean([apart(*(known[i] for i in rng.choice(len(known), 2, replace=False))) for _ in range(pairs)]))
+
+
 class Pickups:
     """
     A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (brings) while the game ignores
@@ -455,8 +471,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         choices = pickable(buttons)
         inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
         style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    odds = np.exp(style - style.max())
-    odds /= odds.sum()
+    odds = odds_of(style)
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0

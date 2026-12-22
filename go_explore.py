@@ -40,7 +40,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, noted, Explorers, Settings, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, Settings, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -816,6 +816,7 @@ def explore_chunk(explorer, args, run_dir):
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
+    final["habit variety"] = habit_variety(archive.styles.at(np.flatnonzero(archive.active.view())), np.random.default_rng(0))
     if policy.thin_interior:
         final["saves thinned"] = thinned
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
