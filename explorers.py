@@ -26,6 +26,7 @@ import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 import shared_places
+import whereabouts
 import workers
 
 import game
@@ -59,6 +60,7 @@ class Settings:
     place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
+    whereabouts: str = ""  # how the game itself keeps the camera's position (whereabouts.Model.text), found by go_explore --game-position; empty: dead reckoning
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
 
 
@@ -487,6 +489,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     previous_scroll = emulator.scroll(start_state)
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
+    where = whereabouts.read(settings.whereabouts)
     pressed = bytearray()
     if settings.plain_tries:
         repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
@@ -536,7 +539,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         elif settling:
             settling -= 1
             settled = not settling
-        if settled or (still == GAME.settle_steps and not settling):
+        if where is None and (settled or (still == GAME.settle_steps and not settling)):
             was_lost = lost
             position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
                                        position, scroll, settled, lost)
@@ -545,10 +548,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
                 respawned_at = step
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
+        if where is not None:
+            position, known_here = where.position(memory, scroll, position)
+            unsure = not known_here
         previous_scroll = scroll
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = GAME.place(position, scroll, memory, settings)
+        place = GAME.place(position, whereabouts.scroll_at(where, position, scroll), memory, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         new = place not in known and place not in found_places

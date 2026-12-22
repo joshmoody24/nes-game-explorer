@@ -31,6 +31,9 @@ states        each live save's emulator state, packed (states.py). Not a fact: a
 hoardings     each list of hoarded bytes the run used (GAME.holdings), from when. added: what each save live then held of
               the entries the list added (read from its state), in row order, float64, zlib: a replay can't read
               those states (replay.py).
+whereabouts   each time the run looked for how the game keeps the camera's position (whereabouts.py): what it goes by
+              from then on (model; NULL: dead reckoning), and how many saves it had made. A new model files every live save
+              again, as new saves rows.
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
@@ -96,6 +99,8 @@ TABLES = {
                "energy": "INTEGER", "game_mode": "INTEGER"},
     "states": {"run": "INTEGER", "row": "INTEGER", "state": "BLOB"},
     "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT", "chunk": "INTEGER", "added": "BLOB"},
+    "whereabouts": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "chunk": "INTEGER", "saves_made": "INTEGER", "model": "TEXT",
+                    "found": "TEXT"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
@@ -108,7 +113,7 @@ TABLES = {
 }
 PACKED = ("saves", "tries", "retirements", "labels")  # the tables a run's history is packed into blocks from
 KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
-        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte",
+        "hoardings": "run, id", "whereabouts": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte",
         "blocks": 'run, "table", id, "column"'}
 KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  # what a packed table's rows are known by
 
@@ -575,6 +580,12 @@ def anchors(connection, run):
     """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
     import ast
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
+
+
+def latest_whereabouts(connection, run):
+    """(looks so far, saves made at the last, the model the run goes by or None)."""
+    looks = connection.execute("SELECT saves_made, model FROM whereabouts WHERE run = ? ORDER BY id", (run,)).fetchall()
+    return (len(looks), *looks[-1]) if looks else (0, 0, None)
 
 
 def latest_hoarding(connection, run):

@@ -40,7 +40,8 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, Settings, place_of_state, place_width
+from controls import FRAMES_PER_STEP
+from explorers import BEATEN, NOTHING_SEEN, PROBE_FRAMES, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, Settings, place_of_state, place_width, probe_input
 import game
 import grading
 from archive import Archive
@@ -50,6 +51,7 @@ from nes import first_drift, scroll_neighbours, sprite_look, world_position
 from places import room_of
 import states
 import supplies
+import whereabouts
 from states import Store
 
 GAME = game.current()
@@ -267,6 +269,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
+    parser.add_argument("--game-position", action="store_true", help="temporary: places go by the position the game itself keeps, once play has shown which bytes hold it (find_whereabouts), instead of dead reckoning")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -286,6 +289,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
+        if setting.name == "whereabouts":  # found by the run, never given by hand
+            continue
         flag = "--" + setting.name.replace("_", "-")
         if isinstance(setting.default, bool):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
@@ -293,7 +298,7 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
-    settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
+    settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings) if hasattr(args, f.name)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
     return args, settings
@@ -482,6 +487,55 @@ def player_settings(emulator, game_start, settings):
     return settings, conventions
 
 
+FEWEST_SAVES = 100  # live saves to look for the position bytes from
+LEARN_STEPS = 200_000  # of random play
+
+
+def find_whereabouts(archive, emulator, settings, journal, connection, run, rng):
+    """--game-position, at a chunk's start: looks for how the game itself keeps the camera's position (whereabouts.py), by
+    random play from the live saves, each time the saves made have doubled; what it finds files every live save again
+    (refile). A byte can only be found once play has crossed screens its way, so a run may find one axis first and both
+    later. Returns the settings to go by and the frames played."""
+    looks, made, text = facts.latest_whereabouts(connection, run)
+    settings = dataclasses.replace(settings, whereabouts=text or "")
+    live = np.flatnonzero(archive.active.view())
+    if len(live) < FEWEST_SAVES or len(archive.places) < 2 * made:
+        return settings, 0
+    began = time.perf_counter()
+    listens = lambda state: probe_input(emulator, state)[0] > GAME.frozen_diff
+    play = whereabouts.play(emulator, lambda rng: archive.state(int(rng.choice(live))), LEARN_STEPS, rng, listens)
+    said = []
+    model = whereabouts.better(play, whereabouts.read(text or ""), rng, said.append)
+    found = model.text() if model else None
+    print(f"game position: {'; '.join(said)} ({time.perf_counter() - began:.0f} s)", file=sys.stderr, flush=True)
+    if found != text:
+        settings = dataclasses.replace(settings, whereabouts=found)
+        print(f"filed {refile(archive, emulator, settings, journal)} of {len(live)} live saves again", file=sys.stderr, flush=True)
+    journal.looked_for_whereabouts(looks, len(archive.places), found, "; ".join(said))
+    return settings, LEARN_STEPS * FRAMES_PER_STEP + LEARN_STEPS // whereabouts.ASK_EVERY * PROBE_FRAMES
+
+
+def refile(archive, emulator, settings, journal):
+    """Every live save offered again where settings.whereabouts says it is, as a save of its own (its route, habits and
+    supplies; no tries yet), and the old one pruned. One the model can't place (between two screens) stays as it is.
+    Returns how many it filed. In the order a replay plays them again: the saves, then what was pruned (replay._events)."""
+    where, filed = whereabouts.read(settings.whereabouts), []
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        state = archive.state(i)
+        memory, scroll = emulator.view(state), emulator.scroll(state)
+        position, known = where.position(memory, scroll, archive.positions[i] or scroll)
+        if not known or archive.places[i] == BEATEN:
+            continue
+        filed.append(i)
+        seen = whereabouts.scroll_at(where, position, scroll)
+        if archive.offer(GAME.place(position, seen, memory, settings), state, archive.holdings[i], path=archive.paths[i], position=position,
+                         style=archive.styles[i], look=archive.looks.of(i), respawned=archive.respawned[i], copy_kind=archive.copy_kinds[i]):
+            journal.save(len(archive.places) - 1, 0, player=world_position(position, seen, memory, settings))
+    for i in filed:
+        archive.prune(i)
+    return len(filed)
+
+
 def noted_milestones(run_dir, emulator, segment, frames):
     """A try's milestones (explorers.explore) for watch.jsonl, each one it proved saved as the state and a screenshot of
     its first frame in run_dir/milestones (run.py keeps them past the chunk), so a person can see it happened."""
@@ -617,6 +671,7 @@ class Policy:
     gear_items: bool
     place_tries: bool
     borrow_habits: bool
+    game_position: bool
     plain_tries: bool
     even_draw: bool
     keep_saves: int
@@ -685,12 +740,14 @@ def explore_chunk(explorer, args, run_dir):
     choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
+    frames = 0
+    if policy.game_position:
+        settings, frames = find_whereabouts(archive, emulator, settings, journal, connection, run, np.random.default_rng([args.seed, len(archive.places)]))
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     if probed:
         journal.outside(archive.in_play, 0)
     rng = np.random.default_rng(args.seed)
-    frames = 0
     gaps = []
     tries_finished = 0
     thinned = 0
@@ -763,7 +820,7 @@ def explore_chunk(explorer, args, run_dir):
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
-                        player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
+                        player = (None, None) if position is None else world_position(position, whereabouts.scroll_at(whereabouts.read(settings.whereabouts), position, emulator.scroll(state)), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         kept_indices.append(len(archive.places) - 1)
                         if start_path is not None:

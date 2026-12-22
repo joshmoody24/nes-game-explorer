@@ -1,0 +1,74 @@
+"""whereabouts.py finds the bytes a made-up game keeps its position in, whatever way it keeps it, and says so when there are none."""
+import numpy as np
+import pytest
+
+import whereabouts
+from whereabouts import Axis, Model, Play
+
+SCREENS = 8  # a layer's world: a row of these
+PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK = 40, 41, 42, 43, 44, 45
+AWAY = 20  # Metroid names the screen it scrolls towards: the page runs ahead while the camera goes right
+
+
+def played(rng, flips=False, leads=False, scrambled=False, steps=40_000):
+    """Random walks over three layers of screens of random tiles, a door between layers now and then."""
+    world = rng.integers(1, 250, (3, 30, (SCREENS + 1) * 32)).astype(np.uint8)
+    memory, scroll, tiles = np.zeros((steps, whereabouts.RAM), np.uint8), np.zeros((steps, 2), int), np.zeros((steps, 30, 32), np.uint8)
+    tries = np.arange(steps) // 100
+    memory[:, 100:140] = rng.integers(0, 256, (steps, 40))
+    speed = 16 if flips else 8
+    for n in range(steps):
+        if n % 100 == 0:
+            x, layer, lives, going = int(rng.integers(SCREENS)) * 256 + (0 if flips else int(rng.integers(32)) * 8), int(rng.integers(3)), int(rng.integers(4)), 0
+            left = 0
+        if left == 0:
+            going, left = (0, int(rng.integers(5, 30))) if going else (int(rng.choice([-1, 1])), 16 if flips else int(rng.integers(5, 40)))
+            if rng.random() < .1:
+                layer, lives, going, left = (layer + int(rng.integers(1, 3))) % 3, int(rng.integers(4)), 0, 20
+        x, left = min(max(x + going * speed, 0), (SCREENS - 1) * 256), left - 1
+        direction = memory[n - 1, DIRECTION] if n % 100 and not going else int(going > 0)
+        memory[n, [PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK]] = (x // 256 + (leads and direction == 1 and x % 256 > 0), 0 if flips else x % 256, direction, layer, lives, n % 256)
+        scroll[n], tiles[n] = (x % 512, 0), world[layer, :, x // 8:x // 8 + 32]
+    if scrambled:
+        memory[:, [PAGE, LAYER]] = rng.permuted(memory[:, [PAGE, LAYER]], axis=0)
+    return Play(memory, scroll, tiles, tries, np.arange(steps) % whereabouts.ASK_EVERY == 0)
+
+
+@pytest.mark.parametrize("how, axis", [
+    ({}, Axis(PAGE, 1, FINE, 0)),
+    ({"flips": True}, Axis(PAGE, 1)),
+    ({"leads": True}, Axis(PAGE, 1, FINE, 0, DIRECTION, ((1, 1),)))])
+def test_finds_how_a_game_keeps_its_position(how, axis):
+    model, wrong = whereabouts.learned(played(np.random.default_rng(1), **how), np.random.default_rng(0))
+    assert model == Model((axis, None), (LAYER,)), f"disagreement {wrong}"
+
+
+def test_says_so_when_no_byte_holds_it():
+    assert whereabouts.learned(played(np.random.default_rng(1), scrambled=True), np.random.default_rng(0))[0] is None
+
+
+def test_a_model_reads_back_from_its_text():
+    model = Model((Axis(PAGE, 1, FINE, 0, DIRECTION, ((1, 1),)), None), (LAYER,))
+    assert whereabouts.read(model.text()) == model
+    assert whereabouts.read("") is None
+
+
+def test_the_lead_counts_only_between_screens():
+    model = Model((Axis(PAGE, 1, FINE, 0, DIRECTION, ((1, 1),)), None), ())
+    here = lambda page, fine: model.locate({PAGE: page, FINE: fine, DIRECTION: 1}, (fine, 0))[0]
+    assert here(4, 0) == (4 * 256, None) and here(5, 8) == (4 * 256 + 8, None)
+
+
+def test_one_byte_can_hold_the_row_and_the_column():
+    model = Model((Axis(PAGE, 1), Axis(PAGE, 16)), ())
+    assert model.locate({PAGE: 0x7B}, (0, 0)) == ((0xB * 256, 7 * 240), True)
+    assert model.locate({PAGE: 0x7B}, (16, 0))[1] is False  # between two screens
+
+
+def test_every_layer_and_every_model_has_a_map_of_its_own():
+    axes = (Axis(PAGE, 1), None)
+    at = lambda model, layer: model.position({PAGE: 3, LAYER: layer}, (0, 7), (99, 7))[0]
+    one, other = Model(axes, (LAYER,)), Model((Axis(PAGE, 1, FINE), None), (LAYER,))
+    places = {at(one, 0), at(one, 1), at(Model(axes, ()), 0)}
+    assert len(places) == 3 and all(x > 256 * 256 and y == 7 for x, y in places)
+    assert whereabouts._patch(one, (0,)) != whereabouts._patch(other, (0,))

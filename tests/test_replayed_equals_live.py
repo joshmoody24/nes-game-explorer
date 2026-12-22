@@ -37,11 +37,14 @@ from explorers import Settings
 from nes import holdings
 from replay import replayed
 from routes import ROOT
+import whereabouts
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
+# What a run under --game-position (every third seed) finds, one axis or both: each new one files every live save again.
+MODELS = [None, whereabouts.Model((whereabouts.Axis(X, 1), None)), whereabouts.Model((whereabouts.Axis(X, 1), whereabouts.Axis(Y, 1)))]
 # --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
 # --thin-interior with --place-grain 4: the script's places are then the grid's (screen x is cell x // 4).
 BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--plain-tries"], ["--thin-interior", "--place-grain", "4"]]
@@ -328,7 +331,10 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + (["--game-position"] if script.seed % 3 == 0 else [])
+    monkeypatch.setattr(go_explore, "FEWEST_SAVES", 5)
+    monkeypatch.setattr(whereabouts, "play", lambda *_: None)
+    monkeypatch.setattr(whereabouts, "better", lambda play, old, rng, log: MODELS[int(rng.integers(len(MODELS)))] or old)
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -413,6 +419,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         again = replayed(connection, 1)
         facts.unpacked(connection, 1, "saves")
         covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
+                        "models found": connection.execute("SELECT count(DISTINCT model) FROM whereabouts").fetchone()[0],
                         "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
@@ -439,7 +446,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "pairs tried",
                                                  "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned", "forgot mid-chunk",
-                                                 "forgot around a retired start")), total
+                                                 "forgot around a retired start", "models found")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark
