@@ -32,8 +32,8 @@ def true_cell(memory):
     """The map room (y, x) Samus stands in. With the screen across two rooms the game's own names the one it scrolls towards, so
     it changed when the scroll turned, with no move: 4 in 10 of P1's live saves stood in the other (FINDINGS Dec 22)."""
     def along(named, ahead, scroll, player):
-        first = int(memory[named]) - (int(memory[SCROLL_DIRECTION]) == ahead and memory[scroll] > 0)  # the upper or left room on screen
-        return first + bool(memory[player] < memory[scroll])
+        room, direction, scrolled, within = (int(memory[k]) for k in (named, SCROLL_DIRECTION, scroll, player))
+        return room - (direction == ahead and scrolled > 0) + (within < scrolled)  # the upper or left room on screen, or the next
     return along(MAP_Y, SCROLLING_DOWN, SCROLL_Y, ROOM_Y), along(MAP_X, SCROLLING_RIGHT, SCROLL_X, ROOM_X)
 
 
