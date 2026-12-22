@@ -10265,3 +10265,20 @@ only shows at a later wall.
 Energy wraps to 990-999 for an instant on a killing blow. 7 of 49,827 sampled live saves read that; all 7 read 0 after 16
 idle frames. "Healthiest wins" lets such a save hold its place for good. ~28 in F4 (0.014%): too few to explain its stall.
 Fix on branch settled-health.
+
+## Fresh v kept history after the Kraid kill: no big difference (Dec 21 21:05; tag: replicated, 6 seeds per arm, DIAGNOSTIC hand-picked starts)
+
+Every try from F4's 1,009 post-kill saves, --keep-at-rest, 150M frames, 4 workers. Rule declared first: median cells >= 1.25x
+and rank p <= 0.05 (simulated power 95% at 1.9x, 28% at 1.25x).
+
+| | fresh | kept |
+|---|---|---|
+| map cells at 150M frames (primary), median | 123 (113-146) | 117 (109-125) |
+| frames to leave the Lair, median | 51M | 75M |
+| out of the Brinstar shaft by 150M | 6 of 6 | 2 of 6 |
+| share of tries in the Lair after leaving it | 0.79-0.91 | 0.86-0.94 |
+
+Primary: ratio 1.05, one-sided p 0.11: NOT SHOWN. A small gain isn't ruled out. The shaft count (Fisher two-sided p 0.06) and
+the Lair time favour fresh, but were not the decision measure. In Tourian a fresh history sent 99.7% of tries back to old
+rooms (scout 2). The earlier "fresh 43M v kept 134M frames" clue was mostly one slow run.
+In both arms ~80-94% of tries stay behind the front after it moves on: next target.
