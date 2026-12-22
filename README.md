@@ -35,4 +35,8 @@ Around them:
 - `FINDINGS.md`: every experiment and what it showed, by date. `ACK.md`: ideas dropped or parked, waiting for Josh's OK.
 - `agents/`: standing briefs for the review and audit agents.
 
+The emulator core is QuickNES with `shim/quicknes.patch`, 1.4-5x faster: it skips the passes of a loop in which the game only
+waits for an interrupt, and makes no sound. `checks/core_check.py` holds it to the stock core, byte for byte. To check a
+result on the stock core, run it with `tools/dev bash -c 'QUICKNES_CORE=$STOCK_QUICKNES_CORE ...'`: nothing else changes.
+
 No ROM is included. Bring your own `roms/metroid.nes`; the Nix flake provides the emulator core (QuickNES).
