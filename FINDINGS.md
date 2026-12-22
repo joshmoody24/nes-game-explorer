@@ -11228,8 +11228,8 @@ A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' 
 | Bombs', 985M, 115 saves | 7 v 0 | 22 s, 3,900 tries | none in 155 s (about 100 s with a pilot's 8 passes) |
 
 - **17 v 0, BETTER**, stopped by its rule after 5 minutes. Four passes looked at on screen: missiles at 0, Samus inside the item room.
-- Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18
-  (being raced again). The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
+- Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18;
+  raced again for half an hour, 48 v 53, x0.91 (0.6-1.35): even, a small loss not ruled out. The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
 - Limits: both doors are one history's (P1); never from the crowd; both options together were never raced against neither.
 
 ## The supply judge asked at the moment a supply is spent: --judge-moments proves what today's can't, at a fifth of the time (Dec 22; tag: offline, 9 held-out archives, no race; ~/metroid-work/judge/REPORT.md)
@@ -11250,3 +11250,8 @@ alone spend it? Does play with little of it see less than the same buttons with 
   already taken the supplies as proven, so the order loses the rupees, not the judge. By itself the judge hardly changes which saves are kept.
 - **Steadier:** along OR3 and Z1 no byte came back after being dropped (today 6-8 and 1-2 a run). Neither judge touches item entries, so neither makes item sets: those changed in 54 of P1's 256 list changes, 97 of OR3's 281.
 - **--refill-prior leaves hearts off the list at Z2's snapshot,** and bombs and rupees in Z1.
+
+## --borrow-habits in Zelda's mazes: even (Dec 22 ~11:37; tag: suite, main c3a653b)
+
+Z2 at 589M (its tries inherit habits), every try from the maze, half an hour: 30 v 29, win odds x1.03 (0.62-1.74), not shown. Lost Hills 26 v 26, Lost Woods 4 v 3. Harm under about 2x could
+hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walked, so it says little of button habits in general. No crowd: Zelda's places are 96% false copies until --mend-map.
