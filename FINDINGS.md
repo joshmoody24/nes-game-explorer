@@ -10623,3 +10623,9 @@ In each test arm every try is a coin flip between that kind and an ordinary one.
   tries press left or right in 16% of steps v 72% in stored moves. In Norfair the mix is alike (70 v 75%), so that isn't all of it.
 - Next: flat odds, another live save's odds, or the run's overall mix, for part of the tries; then the suite. This acts on skill, so it should
   multiply with better aim.
+
+## Suite side check: no edge shown, and it can't matter any more (Dec 22 ~01:35)
+
+402 decided main v main duels: side a 213 v 189 (53.0%, 48.1-57.9%, p 0.25); launched first 203 v 199; speeds equal. An edge up to 58% of wins
+isn't ruled out, but the change is now put on side a or b by a coin in every duel, so an edge can only add noise. Earlier races had the change
+on side a: newest-half (16 v 18) and keep-at-rest (11 v 19) didn't win even so.
