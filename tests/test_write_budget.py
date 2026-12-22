@@ -3,9 +3,11 @@ exploring writes per frame may only go down (write_budget.py)."""
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -79,6 +81,18 @@ def test_everything_a_job_writes_to_disk_is_counted_once(disk, ledger, script, w
     assert counted(ledger) == [(wrote, "job")]
 
 
+def test_a_stopped_job_is_charged_all_it_wrote(disk, ledger):
+    """timeout stops everything under it at once, so nobody is left to reap it (Zelda run Z2 wrote 0.3 GB, booked as 4 MB)."""
+    writer = f"{WRITE.format(disk / 'a')}; touch {disk / 'written'}; sleep 50; true"
+    job = subprocess.Popen([REPO / "tools" / "capped", "1G", "timeout", "50", "bash", "-c", f'python3 -c "import subprocess; subprocess.run([\'bash\', \'-c\', \'{writer}\'])"; true'])
+    while not (disk / "written").exists():
+        time.sleep(0.1)
+    time.sleep(3)
+    job.send_signal(signal.SIGTERM)
+    job.wait(30)
+    assert [megabytes for megabytes, _ in counted(ledger)] == [4]
+
+
 def test_a_job_the_day_has_no_room_for_is_refused_naming_the_biggest_writers(disk, ledger):
     write_budget.FOLDER.mkdir()
     almost = write_budget.daily_bytes() - 0.1 * write_budget.GB
@@ -97,6 +111,12 @@ def test_a_running_job_holds_its_budget_and_one_lost_is_charged_it(ledger):
     assert "first (running, its budget)" in write_budget.start("second", budget)[1]
     first.communicate()  # ended without its Job.end: killed, as far as anyone can tell
     assert "first (lost: charged its whole budget)" in write_budget.start("second", budget)[1]
+
+
+def test_other_checkouts_can_read_a_running_jobs_file(ledger):
+    """Every checkout on the machine shares this folder: one more field stopped every job started from older code (Dec 22)."""
+    job, _ = write_budget.start("job", MB)
+    assert set(json.loads(job.file.read_text())) == {"pid", "name", "budget", "started", "day", "before_today"}
 
 
 def test_a_job_running_past_midnight_is_charged_to_each_day_what_it_wrote_then(ledger, monkeypatch):
