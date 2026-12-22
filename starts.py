@@ -19,6 +19,7 @@ import pickle
 import sqlite3
 import time
 import zlib
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
@@ -30,6 +31,7 @@ import game
 import hoard
 import replay
 import states
+import supplies
 from archive import Archive
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
@@ -140,6 +142,8 @@ def extract(source, run, frames, path, processes=8):
             say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
             archive = replayed(cut, run, played)
             say(f"{np.count_nonzero(archive.active.view()):,} live saves")
+            judge_supplies(cut, run, archive, processes)
+            say(f"judged {len(archive.supply_verdicts.kept) + len(archive.supply_verdicts.dropped) + len(archive.supply_verdicts.unsure)} bytes")
             write(cut, run, archive, path)
             say(f"{path}: {Path(path).stat().st_size / 1e6:.0f} MB")
     finally:
@@ -260,17 +264,32 @@ def replayed(cut, run, played):
     return archive
 
 
+def judge_supplies(connection, run, archive, processes):
+    """Judges which spendable bytes are supplies, as the run had by now (go_explore.relearn_keep): the facts don't keep
+    those verdicts, and every fork judging them all again stood still for its first 20-35 s."""
+    import go_explore
+    from explorers import Settings
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+    settings, _ = go_explore.player_settings(emulator, game.current().start_game(emulator), Settings(hoard_list=archive.hoard_list))
+    freezes = go_explore.acquisition_freezes(connection, *lineage_of(connection, run))
+    spendables = {int(b) for b in hoard.learn(archive.tally, (), True)} | hoard.acquired(archive.tally, freezes)
+    with ProcessPoolExecutor(processes, mp_context=multiprocessing.get_context("spawn")) as pool:
+        archive.supply_verdicts.judge(len(archive.places), spendables - set(go_explore.item_list(connection, run)),
+                                      supplies.supply_test(emulator, settings, archive, np.random.default_rng(0), pool.map))
+
+
 def alone(start, at, path):
     """A facts file at path with only the live saves of the start whose memory passes at, for go_explore --start-saves: a
     fresh run from them. Returns how many."""
     with closing(facts.connect(path)) as target:
         run, archive = opened(start, target)
         live = np.flatnonzero(archive.active.view()).tolist()
+        keep_verdicts(target, archive)
         return keep_there(target, run, ((archive.rows[i], archive.positions[i], archive.states[i]) for i in live), at)
 
 
-def alone_now(source, run, at, path):
-    """The same from the saves run holds live in the facts file source as it is."""
+def alone_now(source, run, start, at, path):
+    """The same from the saves run holds live in the facts file source as it is; its supply verdicts are the start's."""
     with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
         lineage = lineage_of(full, run)
         with target:
@@ -278,8 +297,22 @@ def alone_now(source, run, at, path):
                 copy_rows(full, target, table, f"run IN ({marks(lineage)})", lineage)
             copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
             copy_rows(full, target, "dictionaries", "1", ())
+        with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as judged:
+            keep_verdicts(target, unpacked(judged.execute("SELECT archive FROM archive").fetchone()[0]))
         saves = full.execute("SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
         return keep_there(target, run, ((row, None if x is None else (x, y), state) for row, x, y, state in saves), at)
+
+
+def keep_verdicts(target, archive):
+    with target:
+        target.execute("CREATE TABLE verdicts (verdicts BLOB)")
+        target.execute("INSERT INTO verdicts VALUES (?)", (pickle.dumps(archive.supply_verdicts),))
+
+
+def verdicts_in(path):
+    """The supply verdicts an alone file carries, for the archive go_explore makes of its saves."""
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
+        return pickle.loads(file.execute("SELECT verdicts FROM verdicts").fetchone()[0])
 
 
 def keep_there(target, run, saves, at):

@@ -338,8 +338,11 @@ def make_starts(only):
         source = Path(source).expanduser()
         if frames is not None and not crowd.exists():
             starts.extract(source, run, frames, crowd)
+        if not crowd.exists():
+            print(f"{case['name']}: {crowd} first (its supply verdicts)")
+            continue
         if "alone" in case["versions"] and not alone.exists():
-            there = starts.alone_now(source, run, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone)
+            there = starts.alone_now(source, run, crowd, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone)
             print(f"{case['name']}: {there} saves at the wall", flush=True)
 
 

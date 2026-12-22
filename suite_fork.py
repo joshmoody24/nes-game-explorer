@@ -81,7 +81,7 @@ def peak_gigabytes(pids):
     return round(sum(int(line.split()[1]) for line in lines if line.startswith("VmHWM")) / 1e6, 2)
 
 
-def begin(start, alone, facts_file):
+def begin(starts, start, alone, facts_file):
     """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one)."""
     import facts
     if not start:
@@ -92,7 +92,7 @@ def begin(start, alone, facts_file):
         shutil.copy(start, facts_file)
         return ["--start-saves", str(facts.connect(facts_file).execute("SELECT max(run) FROM saves").fetchone()[0])], None
     connection = facts.connect(facts_file)
-    run, archive = module_from(HERE / "starts.py", "suite_starts").opened(start, connection)
+    run, archive = starts.opened(start, connection)
     fork = facts.new_run(connection, "a fork of the suite", parent_run=run)
     archive.run = fork
     return ["--resume", str(run), "--run-id", str(fork)], archive
@@ -103,8 +103,9 @@ def main(job_file, result_file):
     case = next(c for c in module_from(HERE / job["game"] / "cases.py", "suite_cases").CASES if c["name"] == job["case"])
     import go_explore
     import grading
+    starts = module_from(HERE / "starts.py", "suite_starts")
     watch = Watch(case, job["seconds"], Path(job["rival"]))
-    options, archive = begin(job["start"], job["alone"], job["facts"])
+    options, archive = begin(starts, job["start"], job["alone"], job["facts"])
 
     class CaseGrader(grading.Grader):
         def saw(self, memory, position, frames):
@@ -134,6 +135,8 @@ def main(job_file, result_file):
         "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
         "--minutes", str(job["seconds"] / 60), *job["flags"]])
     explorer, run_dir = go_explore.started(args, settings)
+    if job["alone"] and not job["start"].endswith(".state"):
+        explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
     watch.follow(explorer.archive, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
     go_explore.explore_chunk(explorer, args, run_dir)
 
