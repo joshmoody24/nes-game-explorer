@@ -10448,3 +10448,32 @@ fork-minutes. Both marked "finds big wins, can't show harm".
 2%, no crossing by either in 2 duels (likely the Bombs were no longer the newest first thing by 585M frames; not checked). Slower at
 some spots (19K v 35K frames/s at the missiles from wall saves; gear judging suspected). The crowded missiles case crashed on main's side
 and is missing. The just-after-the-Kraid-kill start, where its smoke run did well, isn't in the suite yet: to be raced there.
+
+## Speed: a faster emulator core, a leaner step, cheaper judging (Dec 21 ~23:50; perf/SPEED.md)
+
+Same tries and saves throughout: refA unchanged at each merge, and one worker's 600 tries give the same finds on old and
+new code (F4's saves, young Metroid, Zelda). Thinkpad, 3 workers, 3-minute runs, one run each:
+
+| | before | after the first three changes |
+|---|---|---|
+| Metroid from power-on | 20.6K frames/s, 71 tries/s | 57.0K, 204 |
+| fork of F4 (199K live saves) | 29.4K, 107 | 56.4K, 208 |
+| Zelda from power-on | stuck judging supplies for 4+ minutes at 1M frames | 84.6K, 289 |
+
+The before runs shared the machine with more jobs, so a part of the gain may be that. Measured by themselves, 5 repeats:
+- Core (0908ef3): 44% of the CPU's cycles in F4's saves were Metroid spinning until the next interrupt. shim/quicknes.patch
+  skips such passes, for any game, and makes no sound: 1.4x on F4's saves; 2.1x at Metroid's start and 5x on Zelda (one
+  pass each). Byte for byte the stock core's play over 32M frames of Metroid (1.7M in Kraid's room, 1.1M in Ridley's), 39M of
+  Zelda (2.9M in dungeons 1, 2, 3 and 6; none in the others), 37M of SMB (3.8M in water levels), and 2,000 random
+  programs that wait for interrupts (checks/core_check.py, tests/waiting_roms.py).
+- Step loop (2bae498): +24% on F4's saves, +23% on young Metroid, +18% on Zelda.
+- Supply rules' tries (2abc804): 1.4x (F4), 1.7x (SMB), 3.9x (Zelda) less CPU each. They probed for pickups at nearly every
+  quiet step and looked for the game's ending, and nobody read either.
+- Main process: counting every save ever made after each try was a quarter of its time at F4's 10M saves. Without it a
+  14-worker F4 fork goes from 115K to 135K frames/s (main 98% -> 79% of a core).
+
+F4 fork by workers, 1-minute runs, relearn included (14 cores, 20 threads): 1: 12K, 2: 31K, 4: 64K, 8: 102K, 12: 124K,
+16: 126K, 20: 109K frames/s. Past 12 more workers buy nothing on that machine.
+What limits a run now: with few workers the 6502 interpreter (56% of a worker on F4's saves) and Python around it (about
+a third, spread thin); early in a run judging supplies (44 of 183 s from power-on). Proposal for that, a change to the
+search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
