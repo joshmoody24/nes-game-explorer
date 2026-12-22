@@ -269,6 +269,7 @@ class Script:
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
+            arrivals=[(rng.bytes(8), (0, int(rng.integers(9))))] if rng.random() < 0.05 else None,
             acquired=acquired, watched=None, milestones=None, blips=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
@@ -286,7 +287,7 @@ class Tries:
     def spare(self):
         return ThreadPoolExecutor(1)
 
-    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=(), arrivals=()):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))

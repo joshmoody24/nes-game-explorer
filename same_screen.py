@@ -31,9 +31,14 @@ class ScreenByte:
     def agrees(self, lowest, highest, now):
         """Whether it says one screen: it held its value all through a stay (lowest and highest there) and has it now. None
         while no byte is known that changes at most crossings."""
+        best = self.best()
+        return None if best is None else bool(lowest[best] == highest[best] == now[best])
+
+    def best(self):
+        """The byte, or None while none is known that changes at most crossings."""
         tells = self.changed_across / max(self.crossings, 1) - self.changed_standing / max(self.stays, 1)
         best = tells.argmax()
-        return bool(lowest[best] == highest[best] == now[best]) if self.crossings >= ENOUGH and self.stays and tells[best] > 0.5 else None
+        return int(best) if self.crossings >= ENOUGH and self.stays and tells[best] > 0.5 else None
 
 
 class Stops:

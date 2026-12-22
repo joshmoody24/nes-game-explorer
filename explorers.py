@@ -29,6 +29,7 @@ import shared_places
 import workers
 
 import game
+from layers import Arrivals, Cuts
 from looks import screen_look
 from same_screen import ScreenByte, Stops
 
@@ -63,6 +64,8 @@ class Settings:
     # Temporary (FINDINGS Dec 22, Zelda's false copies): a scroll past the end of one name table is read as the small move it is, not as a
     # jump, and a screen that leads back to itself (the Lost Woods) keeps its position (same_screen).
     mend_map: bool = False
+    # Temporary, needs mend_map: after a cut a try is where the arrival was first filed, or on a new patch of map (layers).
+    map_layers: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -149,6 +152,7 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
+    arrivals: list = None  # new to this try's worker: (picture and memory, origin) (layers.Arrivals)
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
@@ -449,7 +453,7 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups, ending=True):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups, ending=True, arrivals=None):
     """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
     try's acquisitions, nor its frames. ending: whether to look if its last step beat the game."""
     died = False
@@ -489,6 +493,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     stops = Stops(_screen_byte, start_memory, emulator.nametable(start_state), tuple(position), previous_scroll) if settings.mend_map else None
+    arrivals = Arrivals() if arrivals is None else arrivals
+    arrivals_before = len(arrivals.own)
+    cuts = Cuts(arrivals, _screen_byte, GAME.settle_steps, start_memory, emulator.nametable(start_state), tuple(position), previous_scroll, first=start_path_length == 0) if settings.map_layers else None
     left_at = start_path_length  # the path's length when the camera last left a stop
     pressed = bytearray()
     if settings.plain_tries:
@@ -497,7 +504,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
         planned = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     for step in range(planned + settings.steps_per_segment if stops else planned):
-        if step >= planned and not stops.moving:  # a try under way between screens plays on to the next stop, which may show it went nowhere
+        if step >= planned and not stops.moving and not (cuts and cuts.under_way()):  # a try under way between screens plays on to the next stop, which may show it went nowhere
             step -= 1
             break
         if rng.random() > repeat_probability:
@@ -550,6 +557,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                     judged = None
                 elif stops.cannot_tell:
                     drop_finds(found, left_at)
+        if cuts:
+            cuts.see(emulator.nametable(state), scroll, camera_moved, start_path_length + step + 1)
+            if cuts.resting(still) and (led := cuts.rest(full_memory, position, scroll, lost)):
+                there, began = led
+                drop_finds(found, began - 1)
+                judged = None
+                if there:
+                    position, lost = there, False
+                    stops.placed(full_memory, emulator.nametable(state), position, scroll)
         settled = False
         if camera_moved and room_load(previous_scroll, scroll, scroll_range):
             settling = GAME.settle_steps
@@ -566,7 +582,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
                 respawned_at = step
-        unsure = settling or lost or (stops and stops.cannot_tell)  # no save is kept between a jump and its settle, or while the try is lost
+        unsure = settling or lost or (stops and stops.cannot_tell) or (cuts and cuts.cannot_tell)  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
@@ -592,7 +608,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
+    if cuts and cuts.blank_at is not None:  # the end came in the middle of one
+        drop_finds(found, cuts.blank_at - 1)
     segment.anchors = new_anchors
+    segment.arrivals = arrivals.own[arrivals_before:]
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     # A value that held still all try was already seen by the try that kept its start save.
@@ -644,6 +663,7 @@ def worker(connection, settings, seed, index):
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = shared_places.Known()
     anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
+    arrivals = Arrivals()  # likewise (Archive.arrivals)
     # A reader thread takes tasks off the pipe as they arrive: with go_explore's PREFETCH the main process sends the next task
     # while this worker sends back a result, and two big messages crossing on a pipe deadlocked them.
     tasks = queue.SimpleQueue()
@@ -665,7 +685,7 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates, arrival_updates = task
         settings = dataclasses.replace(settings, hoard_list=hoard_list)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
@@ -673,7 +693,8 @@ def worker(connection, settings, seed, index):
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
+        arrivals.take(arrival_updates)
+        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors, arrivals=arrivals)
         segment.hoard_list = settings.hoard_list
         segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
@@ -699,6 +720,7 @@ class Explorers:
             process.start()
         self._updates_sent = [0] * count
         self._anchors_sent = [0] * count
+        self._arrivals_sent = [0] * count
         self.count = count
         self.hoard_list = settings.hoard_list
         shared_places.remove_orphans(SNAPSHOTS)
@@ -726,7 +748,7 @@ class Explorers:
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._shared_log = [True] * self.count, updates
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), arrivals=()):
         """
         updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
         snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
@@ -743,7 +765,8 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.hoard_list, anchors))
+                                              self.hoard_list, anchors, arrivals[self._arrivals_sent[worker_index]:]))
+        self._arrivals_sent[worker_index] = len(arrivals)
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

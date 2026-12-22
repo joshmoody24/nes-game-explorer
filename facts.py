@@ -32,6 +32,8 @@ hoardings     each list of hoarded bytes the run used (GAME.holdings), from when
               the entries the list added (read from its state), in row order, float64, zlib: a replay can't read
               those states (replay.py).
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
+arrivals      what was seen on both sides of cuts (layers.Arrivals), in order: picture and memory (zlib), and the origin it
+              was filed at.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
@@ -54,6 +56,7 @@ nothing behind; run.py and forkbench.py create runs and experiments rows. Who re
 the other: a writer needs the file to itself (writing), as SQLite's rollback journal has it. A write-ahead log lets both go on
 together, but writes everything twice (Dec 22: 114 MB a chunk v 65).
 """
+import ast
 import bisect
 import functools
 import itertools
@@ -64,6 +67,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import zlib
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -97,6 +101,7 @@ TABLES = {
     "states": {"run": "INTEGER", "row": "INTEGER", "state": "BLOB"},
     "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT", "chunk": "INTEGER", "added": "BLOB"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
+    "arrivals": {"run": "INTEGER", "seen": "BLOB", "origin": "TEXT", "at_frames": "INTEGER"},
     "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
@@ -108,7 +113,7 @@ TABLES = {
 }
 PACKED = ("saves", "tries", "retirements", "labels")  # the tables a run's history is packed into blocks from
 KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
-        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte",
+        "hoardings": "run, id", "anchors": "run, look, origin", "arrivals": "run, seen, origin", "outside_pickups": "run, byte",
         "blocks": 'run, "table", id, "column"'}
 KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  # what a packed table's rows are known by
 WHEN = {"saves": "found_at_frames", "tries": "chosen_at_frames", "retirements": "at_frames"}
@@ -555,8 +560,14 @@ def outside_pickups(connection, run):
 
 def anchors(connection, run):
     """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
-    import ast
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
+
+
+def arrivals(connection, run):
+    """[(picture and memory, origin)] of the run's arrivals in the order found (none in a file from before they were kept)."""
+    if not _has(connection, "table", "arrivals"):
+        return []
+    return [(zlib.decompress(seen), ast.literal_eval(origin)) for seen, origin in connection.execute("SELECT seen, origin FROM arrivals WHERE run = ? ORDER BY rowid", (run,))]
 
 
 def latest_hoarding(connection, run):
@@ -572,7 +583,7 @@ def copy_run(connection, source, run):
             if table and "run" in columns:
                 names = ", ".join(f'"{n}"' for n in columns)
                 picked = ", ".join("?" if n == "run" else f'"{n}"' for n in columns)
-                connection.execute(f"INSERT INTO main.{table} ({names}) SELECT {picked} FROM main.{table} WHERE run = ?", (run, source))
+                connection.execute(f"INSERT INTO main.{table} ({names}) SELECT {picked} FROM main.{table} WHERE run = ? ORDER BY rowid", (run, source))
         # Its replay keeps saves by the policy's rule: without it a snapshot replayed by the oldest rule and diverged.
         connection.execute("UPDATE runs SET policy = (SELECT policy FROM runs WHERE id = ?) WHERE id = ?", (source, run))
 

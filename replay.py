@@ -91,7 +91,7 @@ def _folded(connection, run):
 
 
 # Copied whole for the run and the runs it comes from (compact): small, and read by a fork beside its fold.
-SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes")
+SMALL_TABLES = ("hoardings", "tallies", "anchors", "arrivals", "acquisitions", "outside_pickups", "chunk_codes")
 
 
 def compact(connection, run, path):
@@ -121,8 +121,10 @@ def compact(connection, run, path):
             target.executemany("INSERT INTO live VALUES (?)", ((r,) for r in live))
             def copy(table, where, args):
                 have = {r[1] for r in target.execute(f"PRAGMA source.table_info({table})")}
+                if not have:  # a table newer than the file
+                    return
                 names = ", ".join(f'"{n}"' for n in facts.TABLES[table] if n in have)
-                target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
+                target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where} ORDER BY rowid", args)  # by its key, arrivals lost who came first
             copy("runs", f"id IN ({marks})", lineage)
             for table in SMALL_TABLES:
                 copy(table, f"run IN ({marks})", lineage)
@@ -191,7 +193,7 @@ def checkpoint(connection, run, archive):
 
 # What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and live statistics a
 # resume starts afresh (tests/test_replayed_equals_live.py's SHOWN_OTHERWISE).
-NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "supply_verdicts", "gear_verdicts", "retired_rows")
+NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "arrivals", "supply_verdicts", "gear_verdicts", "retired_rows")
 
 
 def _live_fold(connection, run, archive):
@@ -347,6 +349,7 @@ def load_the_rest(connection, run, archive):
     archive.gear_verdicts = Verdicts(dropped=dict.fromkeys(hoard.not_gear(archive.hoard_list), len(archive.places)))
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
+    archive.arrivals = facts.arrivals(connection, run)
 
 
 if __name__ == "__main__":

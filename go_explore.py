@@ -296,6 +296,8 @@ def parse_arguments(argv=None):
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
+    if settings.map_layers and not settings.mend_map:
+        parser.error("--map-layers needs --mend-map: it asks the byte that finds")
     return args, settings
 
 
@@ -619,6 +621,7 @@ class Policy:
     borrow_habits: bool
     plain_tries: bool
     mend_map: bool
+    map_layers: bool
     keep_saves: int
     keep_by: str
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
@@ -700,7 +703,7 @@ def explore_chunk(explorer, args, run_dir):
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log, archive.arrivals)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -728,6 +731,7 @@ def explore_chunk(explorer, args, run_dir):
                 frames += segment.frames
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
+                archive.arrivals += segment.arrivals or []
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
                 start_path = archive.paths[segment.start]

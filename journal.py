@@ -35,11 +35,12 @@ class Journal:
         self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
         self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
         self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
-        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors") if fork else tuple(self.rows)
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "arrivals", "acquisitions", "outside_pickups")}
+        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors", "arrivals") if fork else tuple(self.rows)
         self.blocks = []  # rows packed so far (facts.Block)
         self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
+        self.arrivals_taken = len(archive.arrivals) if fork else 0
         self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again
         self.route_owner = {}  # route id -> archive row of the save whose route it is, built when first needed
         self.owned = None  # the route tree route_owner is of: a new one once the archive forgot (forget_retired)
@@ -128,6 +129,8 @@ class Journal:
         a.retired_rows.clear()
         self.rows["anchors"] += [(self.run, look, repr(origin), self.frames(frames)) for look, origin in a.anchor_log[self.anchors_taken:]]
         self.anchors_taken = len(a.anchor_log)
+        self.rows["arrivals"] += [(self.run, zlib.compress(seen, 6), repr(origin), self.frames(frames)) for seen, origin in a.arrivals[self.arrivals_taken:]]
+        self.arrivals_taken = len(a.arrivals)
         self.pack()
 
     def pack(self, at_least=BLOCK_ROWS):
