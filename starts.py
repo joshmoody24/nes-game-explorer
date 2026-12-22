@@ -111,6 +111,18 @@ def check_names(archive, code):
                          f"code make its own: suite.py starts --by")
 
 
+def readable(source, run, table, frames=None):
+    """Makes run's rows of table in source readable by SQL, up to frames. Code from before Dec 21 keeps them as rows."""
+    if table in getattr(facts, "PACKED", ()):
+        source.execute(f"DROP TABLE IF EXISTS temp.{table}")  # another run's, read before
+        facts.unpacked(source, run, table, upto=frames)
+
+
+def writable(target, table):
+    if table in getattr(facts, "PACKED", ()):
+        facts.create(target, table)
+
+
 def copy_rows(source, target, table, where, args):
     names = [n for n in facts.TABLES[table] if n in {r[1] for r in source.execute(f"PRAGMA table_info({table})")}]
     columns = ", ".join(f'"{n}"' for n in names)
@@ -163,6 +175,8 @@ def cut_at(full, cut, run, frames):
         copy_rows(full, cut, "dictionaries", "1", ())
         for table, at in {"saves": "found_at_frames", "retirements": "at_frames", "tries": "chosen_at_frames", "hoardings": "at_frames",
                           "acquisitions": "at_frames", "outside_pickups": "at_frames", "anchors": "at_frames"}.items():
+            readable(full, run, table, frames)
+            writable(cut, table)
             copy_rows(full, cut, table, f"run = ? AND {at} <= ? ORDER BY rowid", (run, frames))
         cut.execute("UPDATE tries SET frames_at_end = NULL, new_places = NULL, died = NULL, found = NULL WHERE frames_at_end > ?", (frames,))
         for parent in lineage_of(full, run)[1:]:
@@ -218,6 +232,7 @@ def first_states(full, run):
     go_explore.imported), or its start: as stored while still live, since the code's way into the game may have changed."""
     row = facts.run_row(full, run)
     if row["start_kind"] == "run saves":
+        readable(full, row["parent_run"], "saves")
         return [states.unpack(packed) for packed, in full.execute(
             "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],))]
     stored = full.execute("SELECT state FROM states WHERE run = ? AND row = 0", (run,)).fetchone()
@@ -246,12 +261,14 @@ def replayed(cut, run, played):
     parent = facts.parent_run(cut, run)
     tally = facts.tally(cut, parent) if parent is not None else hoard.new_tally(memory(0))
     offered, reading = replay._offered, {"try": None, "memory": None}
+    found_by = [try_ for try_, in cut.execute("SELECT found_by FROM saves WHERE run = ? ORDER BY row", (run,))]
 
     def counted(archive, fact, place, listed, run):
-        if fact["found_by"] is None:  # a start save: the run counted none
+        try_ = found_by[fact["row"]]
+        if try_ is None:  # a start save: the run counted none
             return offered(archive, fact, place, listed, run)
-        if fact["found_by"] != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk)
-            reading.update({"try": fact["found_by"], "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
+        if try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk)
+            reading.update({"try": try_, "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
         hoard.count(tally, reading["memory"], memory(fact["row"]), room_of(place))
         return offered(archive, fact, place, listed, run)
 
@@ -318,6 +335,7 @@ def alone_now(source, run, start, at, path):
             copy_rows(full, target, "dictionaries", "1", ())
         with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as judged:
             keep_verdicts(target, unpacked(judged.execute("SELECT archive FROM archive").fetchone()[0]))
+        readable(full, run, "saves")
         saves = full.execute("SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
         return keep_there(target, run, ((row, None if x is None else (x, y), state) for row, x, y, state in saves), at)
 
@@ -339,6 +357,7 @@ def keep_there(target, run, saves, at):
     states.use(target)
     emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     there = [save for save in saves if save[1] is not None and at(emulator.memory(states.unpack(save[2])))]
+    writable(target, "saves")
     with target:
         target.executemany("INSERT INTO saves (run, row, x, y) VALUES (?, ?, ?, ?)", ((run, row, *position) for row, position, _ in there))
         target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, row, state) for row, _, state in there))
