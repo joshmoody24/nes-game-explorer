@@ -10592,3 +10592,14 @@ last before the refusal, reads packed facts but already refused record saves, wh
 pack_facts.py --unpack <packed> <new>` writes the rows back and compares. Tested on RS2: packed, unpacked, then replayed
 whole by the commit its chunks ran (730f9ce, in that commit's `nix develop`): 562,157 saves, 69,874 live.
 A run's commit is in chunk_codes; runs.code is only the one it was created with (RS2: 93039b3).
+
+## The 62-wall scorecard, in full (Dec 22 ~01:15; tag: offline; ~/metroid-work/attention/logs/ue.log)
+
+- Scorer v live: corridor front 10% v ~15%, missiles front 17% v ~8%: good to about 2x.
+- Half the walls (32 of 62) are true frontiers: Bombs, Ice, long beam, high jump, wave, screw attack.
+- What works in "unfinished rooms": dividing by tries. "Places others hold" helps where others got further and hurts at frontiers; staying
+  in one room adds nothing to the share. Plain 1 / tries: 5x at 23 of 62 walls (median 6.9x where nobody had been further), but
+  0.9 / 1.0 / 2.8x over the whole wait in OR3 / F1 / F4.
+- Zelda and SMB (no item sets): 1 / tries per room gives 1.5x share and 1.6x speed-up (Zelda), 4.7x and 3.5x (SMB), offline.
+- Two limits remain: nothing tested gets more than ~1.4x of a possible ~17x inside the item set on OR3 and F1; and the item set itself is
+  drawn by today's rule, which almost never draws a brand-new one (1 post-Kraid save of 144,819).
