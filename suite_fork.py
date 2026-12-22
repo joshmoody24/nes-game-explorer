@@ -227,6 +227,8 @@ def main(job_file, result_file):
 
         def send(self, worker, start, state, path_length, place, position, style, *rest):
             lent, watch.lent = watch.lent, None
+            if lent and "--lend-even" in job["flags"]:
+                lent = go_explore.lent_style(lent, args.steps_per_segment)
             self.borrowed[worker].append(lent and (style, lent))
             return super().send(worker, start, state, path_length, place, position, lent or style, *rest)
 
