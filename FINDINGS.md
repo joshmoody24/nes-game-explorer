@@ -11390,3 +11390,22 @@ doors, where --even-draw was found, apart: 17 v 5.
 - Likely the borrowing: --even-draw alone had been even at both bosses (16 v 14, 5 v 5), and so had borrowing from the wall's own saves only (20 v 8, 5 v 5). New here: borrowing from all live saves.
 - 6x slower is more than wasting half the tries would do (2x). Guess, not tested: what a borrowed try finds keeps the borrowed habits, so a line that fights well loses its own step by step.
 - Not built in. Next: each option alone at the bosses.
+
+## P1's own Ice Beam holders would kill Kraid once there: 11 of 11 forks, ~5,900 tries a kill (Dec 22 ~15:55; tag: aimed forks, edited saves for diagnosis, marks first; ~/metroid-work/kraid/)
+
+Goes on from "Kraid needs the Ice Beam AND the habit". P1's 136 saves in his room were each given everything one random live Ice holder of P1 holds (all of it from that one save: energy, tanks, missiles, items,
+button odds): Ball + Bombs + Ice, median 232 energy, 1 missile, 2 tanks. Main 22e9230, no switches, 2 workers, every try from his room, 10 minutes.
+
+- **11 kills in 65,000 tries, one per 5,900 (95% 3,300-11,900)**, in 1 to 226 s of play. P1's weak saves in the same spots: 0 in 376,000. All 11 looked at on screen and replayed frame for frame.
+- **No Long Beam, Varia or High Jump, and few missiles.** The beam did 76-96 of his 96 (all 73 he had left in one fight); missiles did 4 to 16 (4 a hit) in 9 of the 11, none in the other two. So the last entry's "missiles 0" holds for its six fights, not
+  for all, and the Long Beam, which its replays hinted at, isn't needed: Ice, the habit and energy are enough. The fights cost her 40 to 240 energy, more than F4's line (10-110), so ~250 energy helps.
+- Ten of the 11 used left + mash fire or plain mash fire for most of the fight, as before.
+- **First run thrown out.** Donors with 0 missiles were put into saves with missiles switched on; no real save is like that, and the next shot wrapped 0 to 255 missiles. 4 tries killed him, 2 of them with 255 missiles, and none was
+  kept as a save (probably outbid by the 255s), so the harness counted 0. The two entries' earlier forks were checked for both faults: none. **When editing missiles to 0, switch them off ($010E) too.**
+- **The borrowing switch is out for this.** The suite's hour (borrowing from all live saves + --even-draw v neither): Kraid 0 v 7, Ridley 1 v 11. It breaks up just the inherited habit that wins here.
+- **P2 (power-on, both switches) at 1,171M frames:** no live save holds Long Beam, Bombs and Ice together. 855 hold Ice + Bombs, median 2 energy, winning move 0.05% of presses (P1's Ice holders 14.5%); the nearest stand 2 rooms from the
+  shaft room (14,6), beside where a death restarts. It is in Kraid's Lair with 6,088 other saves (median 8 energy, no Ice). It took its Ice at ~540M, P1 at 3,445M.
+- **A game-blind sign that he is being hurt: yes, with a filter.** In all six replayed fights of the last entry his health byte falls 90 times and never rises. That alone also picks 2-7 other bytes a fight (timers), and some byte in 67 of
+  100 stretches of random play in his room, 35 of 100 elsewhere. "And not when no buttons are pressed from the same moment" leaves his health alone in 4 of 6, with 1 and 4 more bytes in the others. It says he is being hurt, not that
+  the fight is won: P1's losing tries hurt him too. False alarms of the filter in ordinary play weren't measured. Nothing built.
+- **Not tested:** that the Ice holders get there, or keep energy and habits on the way (P1's stood at (14,6), one room over the shaft, none in the Lair); a crowd; any switch.
