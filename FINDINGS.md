@@ -11387,9 +11387,17 @@ doors, where --even-draw was found, apart: 17 v 5.
 
 (* settled on its own, 1 false alarm in 20 each.)
 
-- Likely the borrowing: --even-draw alone had been even at both bosses (16 v 14, 5 v 5), and so had borrowing from the wall's own saves only (20 v 8, 5 v 5). New here: borrowing from all live saves.
-- 6x slower is more than wasting half the tries would do (2x). Guess, not tested: what a borrowed try finds keeps the borrowed habits, so a line that fights well loses its own step by step.
-- Not built in. Next: each option alone at the bosses.
+- **Each option alone at the bosses** (~16:20, 15 minutes each, every try in the boss's room; main c778ab7 and 8b5824c):
+
+  | alone, v main | Kraid | Ridley | red doors |
+  |---|---|---|---|
+  | --borrow-habits | 35 v 36, even | **5 v 22, WORSE**, x0.24 (0.03-0.89) | |
+  | --even-draw | 34 v 32, even | **13 v 35, WORSE**, x0.38 (0.12-0.99) | 37 v 6, BETTER (F1's 7 v 0, P1's 15 v 2 and 15 v 4) |
+
+  So Kraid's 0 v 7 above was luck (the bar lets 1 in 20 through, 14 versions raced) or the two only hurt him together; 7 duels can't say. Ridley is hurt by either. Earlier "even at Ridley" (5 v 5) was too few duels.
+- Measured in Kraid's room (a6728eeac64e67a80): what a borrowed try finds keeps the borrowed habits, and the winning move falls from 22-26% of presses to 3% within four tries. He dies as often all the same, so keeping a habit
+  isn't yet winning fights.
+- Not built in. Racing next: finds keep their own line's odds (--lend-once).
 
 ## P1's own Ice Beam holders would kill Kraid once there: 11 of 11 forks, ~5,900 tries a kill (Dec 22 ~15:55; tag: aimed forks, edited saves for diagnosis, marks first; ~/metroid-work/kraid/)
 
