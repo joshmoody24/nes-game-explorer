@@ -24,7 +24,7 @@ void shim_input_poll(void) {}
 #define GET_AUDIO_VIDEO_ENABLE (47 | 0x10000)
 
 static const char *directory = NULL;
-int shim_video_enabled = 0;  // bit 0 video, bit 1 audio: cores that honor it skip drawing frames nobody reads
+int shim_outputs = 0;  // what the core puts out (set by emulator.py): bit 0 video, bit 1 audio, bit 3 not even making the sound; without bit 0 it skips drawing
 int shim_pixel_format = 0;
 
 void shim_set_directory(const char *path) { directory = path; }
@@ -34,7 +34,7 @@ bool shim_environment(unsigned command, void *data) {
     case GET_CAN_DUPE: *(bool *)data = true; return true;
     case GET_SYSTEM_DIRECTORY:
     case GET_SAVE_DIRECTORY: *(const char **)data = directory; return true;
-    case GET_AUDIO_VIDEO_ENABLE: *(int *)data = shim_video_enabled; return true;
+    case GET_AUDIO_VIDEO_ENABLE: *(int *)data = shim_outputs; return true;
     case SET_PIXEL_FORMAT: shim_pixel_format = *(const int *)data; return true;
     default: return false;
     }
