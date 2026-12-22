@@ -17,7 +17,7 @@ def tiny_facts(path):
     fork = facts.new_run(connection, "a test fork", parent_run=run, start_kind="run", settings={"stop_new_rooms": 5})
     # x, y is the camera; the player is found from player_x/y, else the place's 16 px cell, else the screen's middle.
     facts.append(connection, "saves", {"run": [run] * 3, "row": [0, 1, 2], "x": [-128, 0, -88], "y": [-120, 0, -120],
-                                       "place": ["('scroll', 0, 0, 0, 0)", "('scroll', 0, 0, 9, 9)", "('record', ('room', 0, 0), 5, 1)"],
+                                       "place": ["('scroll', 0, 0, 0, 0, 'items')", "('scroll', 0, 0, 9, 9)", "('record', ('room', 0, 0), 5, 1)"],
                                        "player_x": [None, 40, None], "player_y": [None, 0, None],
                                        "parent": [None, 0, 1], "found_by": [None, 0, 2]})
     facts.append(connection, "tries", {"run": [run] * 3, "try": [0, 1, 2], "start": [0, 0, 1],

@@ -2,6 +2,7 @@
 run's tries in the order chosen. A fork resumed from a snapshot draws its own saves over its source run's, whose rows its
 tries also start from."""
 import ast
+import functools
 import json
 
 import numpy as np
@@ -90,12 +91,13 @@ class History:
             # found_by names a try of the save's own run: a source run's saves were there before the fork's first try.
             self.found_by[row] = np.where(found_by == NOTHING, -1, found_by) if run == self.run else -1
             if (unknown := set(row[placed & ((player_x == NOTHING) | (player_y == NOTHING))].tolist())):
-                self._place_by_cell(run, unknown, int(row[0]), dict(zip(row.tolist(), zip(player_x.tolist(), player_y.tolist()))))
+                self._place_by_cell(run, unknown, dict(zip(row.tolist(), zip(player_x.tolist(), player_y.tolist()))))
 
-    def _place_by_cell(self, run, unknown, from_row, players):
+    def _place_by_cell(self, run, unknown, players):
+        cells = functools.lru_cache(maxsize=None)(lambda place: ast.literal_eval(place)[3:5])
         for row, (place,) in facts.rows_at(self.connection, run, "saves", ("place",), unknown).items():
             if place and place.startswith("('scroll'"):
-                _, _, _, cell_x, cell_y = ast.literal_eval(place)
+                cell_x, cell_y = cells(place)
                 player_x, player_y = players[row]
                 if player_x == NOTHING:
                     self.at_x[row] = cell_x * BLOCK + BLOCK // 2
