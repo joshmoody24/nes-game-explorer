@@ -68,7 +68,7 @@ def test_a_version_main_hardly_ever_passes_is_given_up_unless_the_change_passes_
 
 
 def test_not_shown_says_what_harm_could_hide():
-    assert "NOT SHOWN" in suite.verdict(3, 3, suite.settled) and "any harm could hide" in suite.verdict(3, 3, suite.settled)
+    assert "TOO FEW TO SAY" in suite.verdict(3, 3, suite.settled) and "NOT SHOWN" in suite.verdict(100, 100, suite.settled) and "any harm could hide" in suite.verdict(3, 3, suite.settled)
     assert "harm under x" in suite.verdict(20, 20, suite.settled)
 
 

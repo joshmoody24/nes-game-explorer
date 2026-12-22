@@ -69,6 +69,7 @@ CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
 TURNS_AT_RARE = {"smoke": 1, "quick": 2, "half": 3, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
+HARM_THAT_MATTERS = 2  # odds: where a harm this big would mostly go unseen, a tie says nothing (5 v 5 at Ridley was taken for even; 48 duels made it 13 v 35)
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
@@ -428,9 +429,11 @@ def could_see(duels, rules_out):
 
 def verdict(won, lost, rules_out):
     low, best, high = times_faster(won, lost, rules_out)
-    said = ("NOT SHOWN" if not rules_out(won, lost) else "BETTER" if won > lost else "WORSE")
-    seen = could_see(won + lost, rules_out)
+    shown, seen = rules_out(won, lost), could_see(won + lost, rules_out)
     hidden = "any harm could hide" if seen == math.inf else f"harm under x{seen:.1f} could hide"
+    if not shown and seen > HARM_THAT_MATTERS:
+        return f"{won:3} v {lost:<3} TOO FEW TO SAY ({low:.2f}-{high:.2f}); {hidden}"
+    said = "NOT SHOWN" if not shown else "BETTER" if won > lost else "WORSE"
     return f"{won:3} v {lost:<3} {said:9} x{best:<5.2f} ({low:.2f}-{high:.2f}); {hidden}"
 
 
@@ -461,7 +464,7 @@ def table(lines, idea, against, bar, changes, developed_on=()):
             note = f" [{part}]" if part != "decides" else "" if version in can_harm else " [main hardly ever passes: finds big wins, can't show harm]"
             fronts = front(found + earlier(version))
             out.append(f"{' '.join(version):27}" + verdict(*score, settled) + note + f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}")
-    out.append(f"NOT SHOWN never means no harm, or safe to delete: it means this race couldn't tell. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
+    out.append(f"TOO FEW TO SAY and NOT SHOWN never mean no harm, or safe to delete: this race couldn't tell. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
         out.append(f"CRASHED {len(crashed)} forks (the change's count as lost, main's as nothing): " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
