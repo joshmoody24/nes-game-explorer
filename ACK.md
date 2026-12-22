@@ -394,3 +394,70 @@ move to the bottom with the date.
 - Dec 20 correction: "random play never breaks the hidden walls" was wrong at full-run scale — OR3 got Varia (4.1B) and
   Screw Attack (5.4B) behind them. They are slow, not unreachable; the secret-passage item stays parked.
 - Dec 20: dropped the secret-wall probe (Josh: not worth doing) — OR3 broke the Varia and Screw Attack walls on its own.
+
+## Dec 21: complexity review, what was deleted, and a verdict on every branch (show Josh until acknowledged)
+
+Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leaves the default explorer unchanged (refA the same).
+
+- **Deleted --fight-progress** (Josh, Dec 21: "Yes we can delete the kraid progress rule"). F4 killed Kraid without it (FINDINGS "F4:
+  plain recipe from OR3 kills Kraid"); pooled bench 4/8 with v 2/9 without, "no arm proven better" (FINDINGS "Kraid is a budget
+  and attention question"). F2 and F3 used it: this code refuses to resume, fork or import them and says to use their commit.
+- **Deleted --log-thin.** It deleted 80% of the armed door saves, and the fixed version erased the value race's gain (FINDINGS Dec
+  17). This ends the Dec 17 plan above that it would replace --keep-saves; one save per line of item sets does that job now.
+- **Deleted --item-places.** 0 of 2 at the lava corridor, and a resume broke on it (FINDINGS Dec 19).
+- **Deleted as unused:** checks/kraid_race.py (go_explore refuses the way it resumes), kraid_lib.py, rebase_seed.py, and jax and ROCm.
+
+**Branches. Nothing is deleted: Josh decides.**
+
+Live (6):
+- lean, suite: started today (storage format; central benchmark suite).
+- keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
+- newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
+- settled-health: fixes dying saves that read as healthiest; no live race yet; conflicts with keep-at-rest in explorers.py.
+- vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
+
+No verdict yet (2):
+- share-focus: --findrate, --drop-outdated and --line-age. One round, "no arm is rejected" (FINDINGS "Share race, round 1 only").
+  Also has two useful grading logs (rooms.jsonl, tries by milestone) worth merging alone.
+- thin-variants: --thin-visited passed its declared rule at 8 px, but 8 px lost to 16 px (FINDINGS "Two finished races nobody
+  wrote up"). Only worth more work if 8 px comes back.
+
+Rejected (13):
+- kraid-trigger (--busy-rooms): 0 of 2 kills v 1 of 1 plain, 1.2x the hits against a bar of 1.5x (same entry).
+- room-rarity: "Verdict: not kept" (FINDINGS "--room-rarity race").
+- generic-start: lost race 2 to main (its own last commit; audit Dec 21 mid-morning).
+- genstart-noloop: an arm of that race, marked "never merge".
+- valley: temporary arms; momentum and newest 0 of 5 each, stalled 2 of 3, none separable (FINDINGS "Kraid is a budget ...").
+- fight-records: missed its bar, "not adopted" (FINDINGS "New default on main").
+- best-per-place: null on 4 seeds (FINDINGS "Best-per-place E").
+- records-per-try: hurt one seed badly (18 rooms v 83); record saves are deleted now (FINDINGS "Record machinery deleted").
+- swarm: 7/24 v 12/24 (this file, Dec 15).
+- ammo-novelty: too tied to one game (this file, Dec 15).
+- weight-arms: null (this file, Dec 13).
+- value-rank: Kraid tie, 63 v 63.5 HP (reports/value-rank/PLAN.md), and its learned value is retired.
+- closeness: unfinished, built on depth chains, which were removed Dec 12 (this file).
+
+Parked (1):
+- push: tied 11-12/24; "may help carry refills once runs reach the door" (this file, Dec 15).
+
+Superseded, their useful part is on main (7):
+- lost-look-responds: contained in generic-start.
+- fresh-line: contained in share-focus.
+- fight-progress: replaced by fast-fight-progress, deleted today.
+- item-trap-fix: built in as a37a9df.
+- place-size: --place-grain fractions merged as 702f3ef.
+- supply-probe: grew into supplies.py.
+- value-data: collected data for the retired value (this file, Dec 14).
+
+Diagnostic (1):
+- diag-gear-items: names a byte range by hand, marked "never merge".
+
+Merged, nothing left on them (65):
+  audit-fixes, cap-sweep, capability, chain-v4, cleanup-choice, cleanup-dec17, compact-fork, core, decisions,
+  delete-records-dec20, f2-speed, fast-fight-progress, fast-tests, find-weights, gear-judge, give-up-fair, glossary,
+  guards, guards-dec20, item-trap-builtin, item-trap-guard, kept-context, kit-debt, kit-rank, kit-tilt,
+  live-saves-memory, log-thin, main-edit, measured, monotone-prior, narrow-value, no-ammo-rule,
+  one-per-place-default, options, other-games, pair-fresh, perf, pick-log, place-thin, prefer-young, prune-flags,
+  quiet-records, record-budget, record-refills, reorg, replay-snapshot, retire-value, review-dec18, review-dec20,
+  review-fixes-dec20, robust-keep, room-share, speed, stronger-finds, supplies-carried, supply-probe-startup,
+  supply-rules, ucb, value-age, value-context, value-context2, value-fix, value-inputs, value-model, value-slim.
