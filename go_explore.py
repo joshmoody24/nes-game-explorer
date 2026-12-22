@@ -266,6 +266,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
+    parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
@@ -615,6 +616,7 @@ class Policy:
     pair_power: float | None
     gear_items: bool
     place_tries: bool
+    borrow_habits: bool
     plain_tries: bool
     keep_saves: int
     keep_by: str
@@ -693,10 +695,11 @@ def explore_chunk(explorer, args, run_dir):
     def assign(worker_index):
         index = choice.pick(rng)
         count_pick(picks, archive.crowds, index)
+        lender = choice.lender(index, rng) if policy.borrow_habits else index
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
