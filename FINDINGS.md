@@ -10889,3 +10889,13 @@ held at that wall; alone = the same archive with every try started at the wall. 
   Harm under about x4-5 in win odds could hide. No Zelda crowd case was won by anyone, so this says nothing about Zelda.
 - Share at the front, young saves v main: first shaft 4.0 v 10.4% and 3.5 v 9.7%; missiles crowd 0.7 v 1.5% and 0.3 v 1.4%; corridor crowd 1.0 v 0.4% and 0.2 v 0.4%.
 - So the retired value's leaning to young saves doesn't explain OR3's and F1's better runs, as far as this can show.
+
+## The unit's old runs packed: 265 GiB freed (Dec 22 ~04:20; metroid-work/perf/DISK-CLEANUP.md)
+
+- 20 run files packed in place, 139.9 -> 27.1 GB, each compared with its original in every value first. F4: 20.18 -> 2.87 GB,
+  F1: 8.30 -> 1.43. F4 and OR3 are packed beside their originals, which stay until the suite's older branches have raced.
+- 11 files deleted (100.5 GB): seven fork benches, their own forks saved packed in ~/old-facts/bench-forks (3.0 GB); three more
+  copies of OR3, whose rows were all in pairs/OR3 (one had states of its own: saved); the Dec 5 red door benches, of which only
+  the lists of runs and experiments are kept.
+- Code from before Dec 22 reads a packed file only after `python pack_facts.py --unpack <packed> <new>`.
+- The viewer reads packed files (gen19's summary in 5-11 s, 304 s before) and lets go of a run's history after 10 idle minutes.
