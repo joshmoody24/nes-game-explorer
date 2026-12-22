@@ -389,6 +389,22 @@ def make_starts(only, by=None):
         subprocess.run([str(code / "tools/dev"), "python", "-P", "-u", "-c", program], cwd=HERE, check=True, env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": f"{code}:{HERE}"})
 
 
+def fit_starts(arms, chosen):
+    """Makes the crowd starts an arm's code refuses to open (starts.check_names) by that code itself, before the race."""
+    crowds = {version.start: version for version in chosen if version.kind == "crowd"}.values()
+    for arm in dict.fromkeys(arms):
+        code = code_at(arm.commit)
+        for version in crowds:
+            with tempfile.TemporaryDirectory(prefix="suite-", dir="/dev/shm") as scratch:
+                opens = f"import facts, starts, states; c = facts.connect({scratch + '/facts.sqlite'!r}); starts.opened({start_for(arm, version)!r}, c)"
+                program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; {opens}"
+                refused = subprocess.run([str(code / "tools/dev"), "python", "-P", "-c", program], cwd=HERE, capture_output=True, text=True,
+                                         env=os.environ | {"EXPLORER_GAME": version.game, "PYTHONPATH": f"{code}:{HERE}"})
+            if refused.returncode:
+                print(f"{arm.text} makes its own start for {version.case}: {(refused.stderr.strip().splitlines() or ['?'])[-1]}", flush=True)
+                make_starts([version.case], by=arm)
+
+
 def make_starts_of(game, only, code):
     import starts
     if code:
@@ -450,6 +466,7 @@ def main():
     chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed)
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
+    fit_starts((idea, against), chosen)
     lines, bar = race(idea, against, chosen, MINUTES[args.tier])
     result = table(lines, idea, against, bar)
     print(result)
