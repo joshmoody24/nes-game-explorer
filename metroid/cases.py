@@ -1,7 +1,8 @@
 """
 Metroid's hard spots for the suite (suite.py), in game order. Plain data:
 
-    at, passed   memory -> whether a save stands at the spot, and whether one got past it
+    at, passed   memory -> whether a save stands at the spot, and whether one got past it (at: all the way up to passing,
+                 or tries aimed at the spot could never go on from a save halfway)
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
                  frames None: its live saves as the file is now, which can only start alone (start: whose supply
                  verdicts they take)
@@ -36,7 +37,7 @@ armed = lambda memory: memory[at(CURRENT_MISSILES)] >= 5  # a red door takes 5 m
 
 CASES = [
     {"name": "first-shaft", "start": "or3-22M", "source": (OR3, 1, 22_000_000), "versions": ("crowd", "alone"), "seconds": 90,
-     "at": lambda m: within(m, BRINSTAR, range(12, 16), (11,)),
+     "at": lambda m: within(m, BRINSTAR, range(11, 16), (11,)),
      "passed": lambda m: within(m, BRINSTAR, range(0, 11), (11,))},
     {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, range(5, 13), range(11, 15)) and armed(m),
@@ -54,10 +55,10 @@ CASES = [
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(24, 29), (12,)),
      "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 24), range(32))},
     {"name": "brinstar-shaft", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
-     "at": lambda m: kraid_dead(m) and within(m, BRINSTAR, range(16, 20), range(6, 9)),
+     "at": lambda m: kraid_dead(m) and within(m, BRINSTAR, range(15, 20), range(6, 9)),
      "passed": lambda m: kraid_dead(m) and within(m, BRINSTAR, (14,), range(32))},
     {"name": "statue-room", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
-     "at": lambda m: kraid_dead(m) and ridley_dead(m) and within(m, BRINSTAR, range(3, 7), (11,)),
+     "at": lambda m: kraid_dead(m) and ridley_dead(m) and (within(m, BRINSTAR, range(3, 7), (11,)) or within(m, BRINSTAR, (2,), range(5, 12))),
      "passed": lambda m: kraid_dead(m) and ridley_dead(m) and within(m, BRINSTAR, (2,), (3, 4))},
     {"name": "first-metroids", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 240, "unsolved": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,  # 6 to 30 energy: it takes going back out to refill
