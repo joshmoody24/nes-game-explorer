@@ -11284,3 +11284,12 @@ hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walke
   Compact files count retired saves as live. All being fixed, with tests.
 - A kill in mid-write, leftover journals, old write-ahead files and two writers behave. A hand copy of a live file can hold half a chunk: use .backup.
 - true_cell held on 86K replayed steps; SELECT in the beaten check can't change a try; nothing running stops at midnight.
+
+## The Dec 22 review's findings fixed (~14:00; main acfa888)
+
+- An option a run's policy doesn't name was off in that run, whatever its default is now. Such a run is refused if the option is on; it no longer changes in mid-run. Options that become
+  the behaviour go in BUILT_IN and are noted in each run's policy from now on.
+- Scoring writes nothing to disk: unpacked tables are in memory. OC3 (2,190M frames) wrote over 0.6 GB and was stopped; now 0.03 MB at a 0.7 GB peak in 29 s. F4 (5,166M): 0.03 MB, 2.5 GB, 107 s.
+- A replay or compact no longer keeps a live run from writing while it folds. It holds the file only at the end, for the states. A write kept waiting over 5 minutes is reported to REPORT_TO.
+- Compact files made from now on hold the retirements of the retired saves on their routes. Older ones still count those as live.
+- The write ledger's lock gives up after 20 s and names the process that holds it.
