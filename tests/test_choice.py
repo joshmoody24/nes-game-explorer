@@ -28,6 +28,25 @@ def test_a_pick_draws_live_saves_by_their_weights():
     assert {choice.pick(rng) for _ in range(20)} == {2}
 
 
+def test_half_the_tries_borrow_a_live_saves_button_odds():
+    choice = Choice(archive_of([A, B, C]))
+    rng = np.random.default_rng(0)
+    index = next(i for i in iter(lambda: choice.pick(rng), None) if i != 0)
+    choice.archive.retire(0)  # still among the cached rows
+    lenders = [choice.lender(index, rng) for _ in range(2000)]
+    assert set(lenders) == {1, 2}
+    assert 0.7 < lenders.count(index) / len(lenders) < 0.8  # its own half, and half of the borrowed half
+
+
+def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
+    from explorers import habit_variety
+    presses = lambda action: np.where(np.arange(5) == action, 0, -50).astype(np.float16).tobytes()
+    rng = np.random.default_rng(0)
+    assert habit_variety([presses(1)] * 9, rng) == 0
+    assert habit_variety([presses(k) for k in range(5)], rng) > 0.99
+    assert habit_variety([None, presses(1)], rng) is None
+
+
 def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_found_something():
     from explorers import Settings
     from nes import holdings
