@@ -10857,3 +10857,28 @@ Borrowed was carried on (a tie with the run's counts; it stores nothing). NEW se
 - "Live saves" here were drawn from the source run's archive at the start's moment, not from the probe's own small one.
 - Built as --borrow-habits (branch borrow-habits, default off, replays exactly). Whether it hurts where one habit wins (Ridley, Kraid, the climb)
   is for the suite: its walls now start every try at the wall with real odds. An effect of ~1.4x is easy for it to miss.
+
+## What the crowd costs at each wall; --refill-prior on v off (Dec 22 ~03:40; tag: suite, main 2937b29 and 96e98be; ~/metroid-work/suite/README.md)
+
+The benchmark suite (branch suite): main and a change duel from the same start at the same moment, first past the wall wins. crowd = the whole archive a real run
+held at that wall; alone = the same archive with every try started at the wall. crowd / alone = what bad aim costs. --refill-prior on, 2 workers a fork.
+
+| wall | crowd, per pass | alone, per pass | crowd / alone (95%, Poisson) |
+|---|---|---|---|
+| first shaft (OR3 at 22M) | 65 s (6 passes) | 35 s (15) | 1.8x (0.7-4.8) |
+| SMB castle 1-4 (S1 at 18M) | 156 s (2) | 12 s (6) | 13x (2.7-67) |
+| missiles to the Long Beam door (OR3 at 104M) | 1,486 s (1) | 39 s (16) | 38x (5-285) |
+| lava corridor (OR3 at 585M) | 550 s (2) | 12 s (4) | 46x (8-249) |
+| Ridley (OR3 at 1,280M) | none in 817 s | 15 s (18) | at least 18x |
+| Zelda, a dungeon with the sword (Z1 at 1,361M) | none in 797 s | 74 s (11) | at least 4x |
+| Zelda, Lost Woods (Z1 at 840M) | none in 990 s | 2,143 s (1) | can't say |
+
+- Past the first shaft, main can do most walls in seconds to a minute or two once it aims at them, and hardly gets to them otherwise. Two games.
+- Upper limits for an aiming rule: alone was told where the wall is. The starts are cut 36 to 3,300 wall tries before the real run passed, so this is skill
+  given the saves the run had by then, not from its first arrival. All Metroid crowd starts are one history (OR3).
+- Lost Woods is hard even when aimed. Ridley's kills all end at OR3's one-try safe spot, so that wall says little of fighting.
+- alone only means this since every try starts at the wall: left free, tries from a fresh archive drifted to 0% at the wall and nobody passed.
+- **--refill-prior on v off**, an hour, every case, 88 decided duels: on won 52 v 36, win odds x1.44 (0.94-2.23): NOT SHOWN, leaning better. Harm under x1.9 could
+  hide. No case settled; Lost Woods alone went 0 v 4 against it and is being raced again. Off uses more memory: 2.36 v 1.26 GB just after the Kraid kill.
+- Checks on the suite itself: main v main 32 v 36; every try at the wall v main 22 v 3 (better); no try at the wall v main 2 v 21 (worse, before the pass rule was
+  tightened; 0 v 19 without the one case that had a hole).
