@@ -9,9 +9,9 @@ Most run in two versions: crowd starts from the whole archive a real run held wh
 attention), alone only from that archive's saves at the spot (skill). Crowd time / alone time is the dilution.
 Adding a case or a game changes only its cases.py.
 
-Each fork is one line of forks.jsonl; every table is computed from those lines. A version's score is how fast forks
-pass: passes per second played, forks that ran out of time included. The overall score weighs each spot equally (its
-versions share its weight) and its worst spot is always shown beside it.
+The change and main duel: both play from the same start at the same time, whatever else the machine does, and the first
+to pass wins and ends the duel. A version is played until its wins settle it, and the time goes on the unsettled ones.
+Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
 import importlib.util
@@ -25,8 +25,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,11 +38,10 @@ SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]  # what the full runs 
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
-SEEDS = {"smoke": 1, "quick": 3, "full": 8}  # forks per version and arm
+MINUTES = {"smoke": 3, "quick": 15, "full": 60}
+ENOUGH = 20  # evidence (below) that settles a question: at most 1 false alarm in 20
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
-SURE = 1.96  # standard errors either side: a 95% interval
-SEEN = SURE + 0.84  # standard errors an effect must be to be seen 8 times in 10
 
 
 @dataclass(frozen=True)
@@ -128,91 +127,143 @@ def code_of(commit):
     return subprocess.run(["git", "hash-object", "--stdin"], input="\n".join(played), capture_output=True, text=True).stdout[:12]
 
 
-def play(arm, version, seed, race):
-    """One fork: its line for forks.jsonl."""
+def duel(arms, version, seed, race):
+    """Both arms from the same start at the same time, until one passes: their lines for forks.jsonl."""
     scratch = Path(tempfile.mkdtemp(prefix="suite-", dir="/dev/shm"))
     try:
-        (scratch / "roms").symlink_to(HERE / "roms")
-        job = {"game": version.game, "case": version.case, "start": version.start, "alone": version.kind == "alone", "seconds": version.seconds,
-               "seed": seed, "workers": WORKERS, "flags": [*SETTINGS, *arm.flags], "facts": str(scratch / "facts.sqlite")}
-        (scratch / "job.json").write_text(json.dumps(job))
-        environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
-                                    "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 5)}
-        log = HOME / "logs" / race / f"{version.case}-{version.kind}-{arm.commit}-{seed}.log"
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with open(log, "w") as out:
-            status = subprocess.run(["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(HERE / "tools/dev"), "python", "-P",
-                                     str(HERE / "suite_fork.py"), "job.json", "result.json"], cwd=scratch, env=environment, stdout=out, stderr=out).returncode
-        result = scratch / "result.json"
-        outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
-        return {"race": race, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "flags": list(arm.flags),
-                "settings": SETTINGS, "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
-                "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome
+        forks = [begin(arm, version, seed, race, scratch / side, scratch / rival / "result.json")
+                 for arm, side, rival in zip(arms, ("a", "b"), ("b", "a"))]
+        lines = []
+        for arm, side, (fork, log) in zip(arms, ("a", "b"), forks):
+            status, result = fork.wait(), scratch / side / "result.json"
+            outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
+            lines.append({"race": race, "side": side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code,
+                          "settings": [*SETTINGS, *arm.flags], "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
+                          "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
+        return lines
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def race(idea, against, chosen, seeds):
-    """Every version by both arms, seed by seed, the arms taking turns: the forks' lines."""
-    name = time.strftime("%b%d-%H%M")
-    HOME.mkdir(exist_ok=True)
-    tasks = [(arm, version, seed) for seed in range(1, seeds + 1) for version in chosen for arm in (idea, against)]
-    lines = []
-    with ThreadPoolExecutor(LANES) as lanes, open(FORKS, "a") as log:
-        for line in lanes.map(lambda task: play(*task, name), tasks):
-            lines.append(line)
-            log.write(json.dumps(line) + "\n")
-            log.flush()
-            print(f"{line['case']} {line['kind']} {line['arm']} s{line['seed']}: " + (f"CRASHED ({line['log']})" if "crashed" in line else
-                  f"{'passed' if line['passed'] else 'not'} {line['seconds']:.0f}s, {line['tries']} tries, {line['fps']} fps, {line['peak GB']} GB"), flush=True)
+def begin(arm, version, seed, race, folder, rival):
+    """Starts one fork in folder: (its process, its log)."""
+    folder.mkdir()
+    (folder / "roms").symlink_to(HERE / "roms")
+    job = {"game": version.game, "case": version.case, "start": version.start, "alone": version.kind == "alone", "seconds": version.seconds,
+           "seed": seed, "workers": WORKERS, "flags": [*SETTINGS, *arm.flags], "facts": str(folder / "facts.sqlite"), "rival": str(rival)}
+    (folder / "job.json").write_text(json.dumps(job))
+    environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
+                                "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 5)}
+    log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(HERE / "tools/dev"), "python", "-P", str(HERE / "suite_fork.py"), "job.json", "result.json"]
+    with open(log, "w") as out:
+        return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out), log
+
+
+def race(idea, against, chosen, minutes):
+    """Duels until the minutes are up, each on the undecided version with the fewest so far: every fork's line."""
+    name, ends = time.strftime("%b%d-%H%M%S"), time.monotonic() + minutes * 60
+    lines, begun = [], {version: 0 for version in chosen}
+
+    def lane():
+        while time.monotonic() < ends:
+            with lock:
+                undecided = [v for v in chosen if not settled(*wins([line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)]))]
+                if not undecided:
+                    return
+                version = min(undecided, key=lambda v: (begun[v], v.seconds))
+                begun[version] += 1
+                seed = begun[version]
+            found = duel((idea, against), version, seed, name)
+            with lock:
+                lines.extend(line | {"duel": seed} for line in found)
+                with open(FORKS, "a") as log:
+                    log.writelines(json.dumps(line) + "\n" for line in found)
+                print(f"{version.name} {seed}: " + " | ".join(said(line) for line in found), flush=True)
+    lock = threading.Lock()
+    threads = [threading.Thread(target=lane) for _ in range(LANES // 2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
     return lines
 
 
-def rate_ratio(mine, theirs):
-    """(ln of how many times faster mine pass than theirs, its standard error), from forks' lines: passes per second,
-    each count half a pass more so none is infinite."""
-    passes = lambda lines: sum(line["passed"] for line in lines) + 0.5
-    seconds = lambda lines: sum(line["seconds"] for line in lines)
-    return math.log(passes(mine) / seconds(mine) * seconds(theirs) / passes(theirs)), math.sqrt(1 / passes(mine) + 1 / passes(theirs))
+def said(line):
+    if "crashed" in line:
+        return f"{line['arm']} CRASHED ({line['log']})"
+    return f"{line['arm']} {'passed' if line['passed'] else 'not'} {line['seconds']:.0f}s, {line['tries']} tries, {line['fps']} fps, {line['peak GB']} GB"
 
 
-def together(ratios):
-    """The mean of [(ln ratio, standard error)], each weighted equally."""
-    return sum(r for r, _ in ratios) / len(ratios), math.sqrt(sum(e * e for _, e in ratios)) / len(ratios)
+def wins(lines):
+    """(duels the idea passed first in, duels the other did), of forks' lines, two by two as they were played."""
+    won = lost = 0
+    for mine, theirs in zip(lines[::2], lines[1::2]):
+        if "crashed" in mine or "crashed" in theirs or not (mine["passed"] or theirs["passed"]):
+            continue
+        first = mine["passed"] and (not theirs["passed"] or mine["seconds"] <= theirs["seconds"])
+        won, lost = won + first, lost + (not first)
+    return won, lost
 
 
-def verdict(ratio, error):
-    said = "better" if ratio - SURE * error > 0 else "worse" if ratio + SURE * error < 0 else "can't tell"
-    return f"x{math.exp(ratio):.2f} ({math.exp(ratio - SURE * error):.2f}-{math.exp(ratio + SURE * error):.2f}) {said}; sees x{math.exp(SEEN * error):.1f}"
+def evidence(won, lost, chance=0.5):
+    """How many times likelier these wins are under some other chance of winning (all alike, Beta(1/2, 1/2)) than under
+    chance. A true chance is ever this unlikely, at any point of a race, at most 1 time in the evidence: so looking
+    after every duel, and stopping on what it says, costs no false alarms (Ville's inequality)."""
+    ln = math.lgamma
+    likelier = ln(won + 0.5) + ln(lost + 0.5) - ln(won + lost + 1) - math.log(math.pi)
+    return math.exp(likelier - won * math.log(chance) - lost * math.log(1 - chance))
+
+
+def settled(won, lost):
+    return evidence(won, lost) >= ENOUGH
+
+
+def times_faster(won, lost):
+    """(low, best, high) of how many times faster the idea passes: the odds of its winning a duel (passing at steady
+    rates, a rival r times as fast wins r duels for every one lost). The range holds however often it is looked at."""
+    chances = [k / 1000 for k in range(1, 1000)]
+    likely = [chance for chance in chances if evidence(won, lost, chance) < ENOUGH]
+    odds = lambda chance: chance / (1 - chance)
+    return odds(likely[0]) if likely[0] > chances[0] else 0, odds((won + 0.5) / (won + lost + 1)), odds(likely[-1]) if likely[-1] < chances[-1] else math.inf
+
+
+def could_see(duels):
+    """The times faster an idea must be for this many duels to show it 8 times in 10 (inf: none)."""
+    winning = next((won for won in range(duels // 2, duels + 1) if settled(won, duels - won)), None)
+    if winning is None:
+        return math.inf
+    shown = lambda chance: sum(math.comb(duels, won) * chance**won * (1 - chance)**(duels - won) for won in range(winning, duels + 1))
+    return next((k / (100 - k) for k in range(50, 100) if shown(k / 100) >= 0.8), math.inf)
+
+
+def verdict(won, lost):
+    low, best, high = times_faster(won, lost)
+    said = "can't tell" if not settled(won, lost) else "BETTER" if won > lost else "WORSE"
+    return f"{won:3} v {lost:<3} {said:10} x{best:.2f} ({low:.2f}-{high:.2f}), would see x{could_see(won + lost):.1f}"
 
 
 def table(lines, idea, against):
-    """The result, one line per version, and overall."""
-    played = [line for line in lines if "crashed" not in line]
-    of = lambda arm, case, kind=None: [line for line in played if (line["commit"], line["flags"]) == (arm.commit, list(arm.flags)) and line["case"] == case and kind in (None, line["kind"])]
-    out, by_case = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); both with {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}"], {}
-    for case, kind in dict.fromkeys((line["case"], line["kind"]) for line in lines):
-        mine, theirs = of(idea, case, kind), of(against, case, kind)
-        if not mine or not theirs:
-            out.append(f"{case:18} {kind:8} not scored: {len(mine)} and {len(theirs)} forks finished")
-            continue
-        ratio = rate_ratio(mine, theirs)
-        by_case.setdefault(case, []).append(ratio)
-        out.append(f"{case:18} {kind:8} {passes(mine)} v {passes(theirs)}  {verdict(*ratio)} | wall {share(mine)} v {share(theirs)}, "
-                   f"kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
-    scored = {case: together(ratios) for case, ratios in by_case.items()}
-    if scored:
-        out.append(f"OVERALL ({len(scored)} spots) {verdict(*together(list(scored.values())))}")
-        worst = min(scored, key=lambda case: scored[case][0])
-        out.append(f"WORST   {worst}: {verdict(*scored[worst])}")
+    """The result: overall, the worst spot, then each version."""
+    of = lambda version: [line for line in lines if (line["case"], line["kind"]) == version]
+    played = lambda found, side: [line for line in found if "crashed" not in line and line["side"] == side]
+    scores = {version: wins(of(version)) for version in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
+    out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); both with {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
+           f"{'duels won v lost':30}"]
+    total = tuple(map(sum, zip(*scores.values())))
+    out.append(f"{'OVERALL':27}" + verdict(*total))
+    worst = min(scores, key=lambda version: times_faster(*scores[version])[1])
+    out.append(f"{'WORST: ' + ' '.join(worst):27}" + verdict(*scores[worst]))
+    for version, score in scores.items():
+        found = of(version)
+        mine, theirs = played(found, "a"), played(found, "b")
+        if mine and theirs:
+            out.append(f"{' '.join(version):27}" + verdict(*score) + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
         out.append(f"CRASHED {len(crashed)} forks, in no score: " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
     return "\n".join(out)
-
-
-def passes(lines):
-    return f"{sum(line['passed'] for line in lines)}/{len(lines)}"
 
 
 def share(lines):
@@ -252,14 +303,14 @@ def main():
     parser.add_argument("command", choices=["race", "starts"])
     parser.add_argument("idea", nargs="?", default="main")
     parser.add_argument("--against", default="main")
-    parser.add_argument("--tier", choices=SEEDS, default="quick")
+    parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     only = tuple(name for name in args.only.split(",") if name)
     if args.command == "starts":
         return make_starts(only)
     idea, against = arm_of(args.idea), arm_of(args.against)
-    result = table(race(idea, against, versions(only), SEEDS[args.tier]), idea, against)
+    result = table(race(idea, against, versions(only), MINUTES[args.tier]), idea, against)
     print(result)
     with open(RESULTS, "a") as log:
         log.write(f"{time.strftime('%F %H:%M')} {args.tier}\n{result}\n\n")

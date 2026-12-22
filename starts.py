@@ -214,10 +214,11 @@ def first_states(full, run, count):
 
 
 def check_played(full, run, played):
-    """How many played states the facts still store; each must be the same."""
-    stored = 0
+    """How many played states the facts still store; each must hold the same memory (a few bytes of a state are the
+    emulator's own padding, different at each power-on)."""
+    stored, emulator = 0, Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     for row, packed in full.execute("SELECT row, state FROM states WHERE run = ? AND row < ?", (run, len(played))):
-        if states.unpack(packed) != states.unpack(played[row]):
+        if not np.array_equal(emulator.memory(states.unpack(packed)).copy(), emulator.memory(states.unpack(played[row]))):
             raise SystemExit(f"save {row} played again from its buttons isn't the save the run kept")
         stored += 1
     return stored

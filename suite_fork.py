@@ -1,6 +1,6 @@
 """
-One fork of the suite (suite.py): plays the code on PYTHONPATH from a case's start until the case passes or its seconds
-are up, and writes what happened to a JSON file. It drives that code's own go_explore from outside, so any branch can
+One fork of the suite (suite.py): plays the code on PYTHONPATH from a case's start until the case passes, its seconds
+are up or its rival passed in less, and writes what happened to a JSON file. It drives that code's own go_explore from outside, so any branch can
 race without the suite merged into it. Code that lacks a name it uses fails the fork: a job is never scored by guesswork.
 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
@@ -28,7 +28,8 @@ def module_from(path, name):
 class Watch:
     """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
 
-    def __init__(self, case, seconds):
+    def __init__(self, case, seconds, rival):
+        self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
         self.archive = self.emulator = self.began = self.passed_after = None
         self.at_wall = {}  # save -> whether it stands at the wall
@@ -47,7 +48,14 @@ class Watch:
         archive.chosen = noted
 
     def played(self):
-        return time.perf_counter() - self.began
+        return 0 if self.began is None else time.perf_counter() - self.began
+
+    def beaten(self):
+        """Whether the rival passed in fewer seconds than this fork has played."""
+        if not self.rival.exists():
+            return False
+        said = json.loads(self.rival.read_text())
+        return said["passed"] and self.played() > said["seconds"]
 
     def stands_at_wall(self, i):
         if i not in self.at_wall:
@@ -95,7 +103,7 @@ def main(job_file, result_file):
     case = next(c for c in module_from(HERE / job["game"] / "cases.py", "suite_cases").CASES if c["name"] == job["case"])
     import go_explore
     import grading
-    watch = Watch(case, job["seconds"])
+    watch = Watch(case, job["seconds"], Path(job["rival"]))
     options, archive = begin(job["start"], job["alone"], job["facts"])
 
     class CaseGrader(grading.Grader):
@@ -106,12 +114,16 @@ def main(job_file, result_file):
         def finished(self):
             found = super().finished()
             watch.frames += sum(segment.frames for _, segment in found)
+            if watch.beaten():
+                self.close()
             return found
 
         def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
             result = watch.result() | {"peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
             super().close()
-            Path(result_file).write_text(json.dumps(result))
+            partial = Path(f"{result_file}.partial")
+            partial.write_text(json.dumps(result))
+            partial.replace(result_file)  # whole: the rival reads it
             sys.exit(0)
 
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers

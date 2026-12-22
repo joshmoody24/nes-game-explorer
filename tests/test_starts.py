@@ -1,4 +1,5 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
+import os
 import subprocess
 
 import numpy as np
@@ -10,13 +11,15 @@ import replay
 import starts
 import states
 from choice import Choice
+from emulator import Emulator
+from explorers import ROM
 
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     """(facts file, run id) of a run of two chunks."""
     file = tmp_path_factory.mktemp("run") / "facts.sqlite"
-    play = lambda *extra: subprocess.run(["python", "-u", "go_explore.py", "test-starts", "--minutes", "3", "--max-frames", "100000", "--workers", "2",
+    play = lambda *extra: subprocess.run(["python", "-u", "go_explore.py", "test-starts", "--minutes", "3", "--segments", "300", "--workers", "2",
                                           "--refill-prior", "--facts", str(file), *extra], check=True, capture_output=True)
     play("--seed", "1")
     play("--seed", "2", "--resume", "1", "--chunk", "1")
@@ -40,7 +43,8 @@ def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path):
     assert opened_run == run and go_explore.fingerprint(fold.archive) == go_explore.fingerprint(archive)
     assert np.array_equal(weights(fold.archive), weights(archive))
     live = np.flatnonzero(archive.active.view()).tolist()
-    assert all(fold.archive.state(i) == archive.state(i) for i in live)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    assert all(np.array_equal(emulator.memory(fold.archive.state(i)).copy(), emulator.memory(archive.state(i))) for i in live)
     mine, theirs = fold.archive.tally, archive.tally
     assert mine.keys() == theirs.keys() and mine["steps"] == theirs["steps"]
     assert all(np.array_equal(mine[name], theirs[name]) for name in ("origin", "up", "down", "small", "cleared"))
