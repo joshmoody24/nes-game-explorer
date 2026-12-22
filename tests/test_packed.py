@@ -132,6 +132,19 @@ def test_an_old_file_packs_to_the_same_facts(tmp_path):
             f"SELECT run, {facts.KEY[table]} FROM {table} WHERE run = 1 ORDER BY rowid").fetchall()
 
 
+def test_a_packed_file_unpacks_to_the_rows_it_was_made_from(tmp_path):
+    old, packed_file, back = an_old_file(tmp_path), tmp_path / "new.sqlite", tmp_path / "back.sqlite"
+    pack_facts.pack(old, packed_file)
+    pack_facts.unpack(packed_file, back)
+    before, after = sqlite3.connect(old), sqlite3.connect(back)
+    assert pack_facts.tables(before).keys() == pack_facts.tables(after).keys()
+    for table in pack_facts.tables(before):
+        names = pack_facts.columns(before, table)
+        assert set(names) == set(pack_facts.columns(after, table))
+        rows = lambda c: c.execute(f"SELECT {', '.join(names)} FROM {table} ORDER BY {'run, ' if table in facts.PACKED else ''}rowid").fetchall()
+        assert rows(before) == rows(after), table
+
+
 @pytest.mark.parametrize("change", ["UPDATE saves SET look = 9 WHERE row = 30", "DELETE FROM labels WHERE row = 39", "UPDATE tries SET chunk = 0 WHERE run = 7 AND try = 0",
                                     "INSERT INTO retirements (run, row) VALUES (9, 1)", "UPDATE floors SET floor = x'00fe'", "UPDATE saves SET generation = NULL WHERE row = 3",
                                     "UPDATE runs SET ucb = 0.25", "CREATE TABLE more (a)"])

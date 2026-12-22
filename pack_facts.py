@@ -1,8 +1,9 @@
 """
 A facts file from before Dec 22 written anew with its history packed (facts.Block): a sixth of the size, every value of
-every table kept, also tables and columns the schema has dropped since. The old file is only read.
+every table kept, also tables and columns the schema has dropped since. And back again (--unpack), for a run only its
+own commit can resume: code from before Dec 22 reads no blocks. The file named first is only read.
 
-Usage: python pack_facts.py <facts file> <new facts file>     (packs, then compares the two whole)
+Usage: python pack_facts.py [--unpack] <facts file> <new facts file>     (then compares the two whole)
 """
 import itertools
 import sqlite3
@@ -37,6 +38,30 @@ def pack(old, new):
                 block = facts.Block.of(table, dict(zip(names, map(list, zip(*rows)))))
                 with target:
                     facts.insert_blocks(target, run, chunk, [block])
+
+
+def unpack(old, new):
+    """A packed file with its history as plain rows again, in the order written within each run."""
+    if Path(new).exists():
+        raise SystemExit(f"{new} exists: unpack into a new file")
+    with closing(reader(old)) as source, closing(sqlite3.connect(new)) as target:
+        target.execute("PRAGMA journal_mode = OFF")
+        with target:
+            for table, sql in tables(source).items():
+                target.execute(sql)
+                marks = ", ".join("?" * len(columns(source, table)))
+                target.executemany(f'INSERT INTO "{table}" VALUES ({marks})', source.execute(f'SELECT * FROM "{table}" ORDER BY rowid'))
+        for table in facts.PACKED:
+            facts.create(target, table)
+            held = [name for name, in source.execute('SELECT DISTINCT "column" FROM blocks WHERE "table" = ?', (table,)) if name != UNKNOWN]
+            for name in set(held) - set(columns(target, table)):  # one the schema has dropped since
+                target.execute(f'ALTER TABLE {table} ADD COLUMN "{name}"')
+            chunked = "chunk" in columns(target, table)
+            into = ", ".join(f'"{name}"' for name in ["run", *["chunk"] * chunked, *held])
+            for run, in source.execute('SELECT DISTINCT run FROM blocks WHERE "table" = ? ORDER BY run', (table,)).fetchall():
+                with target:
+                    target.executemany(f"INSERT INTO {table} ({into}) VALUES (?, {', '.join('?' * (len(held) + chunked))})",
+                                       ((run, *row) for row in _held(source, run, table, held, chunked)))
 
 
 def batches(source, table):
@@ -103,9 +128,11 @@ def columns(connection, table):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: python pack_facts.py <facts file> <new facts file>")
-    pack(*sys.argv[1:])
-    if found := difference(*sys.argv[1:]):
+    back = sys.argv[1:2] == ["--unpack"]
+    if len(sys.argv) != 3 + back:
+        raise SystemExit("usage: python pack_facts.py [--unpack] <facts file> <new facts file>")
+    old, new = sys.argv[1 + back:]
+    unpack(old, new) if back else pack(old, new)
+    if found := difference(new, old) if back else difference(old, new):
         raise SystemExit(f"NOT the same: {found}")
-    print(f"{sys.argv[2]} holds every value of {sys.argv[1]}: {Path(sys.argv[1]).stat().st_size / 1e9:.2f} -> {Path(sys.argv[2]).stat().st_size / 1e9:.2f} GB")
+    print(f"{new} holds every value of {old}: {Path(old).stat().st_size / 1e9:.2f} -> {Path(new).stat().st_size / 1e9:.2f} GB")
