@@ -111,11 +111,30 @@ def check_names(archive, code):
                          f"code make its own: suite.py starts --by")
 
 
+WHEN = {"saves": "found_at_frames", "tries": "chosen_at_frames", "retirements": "at_frames"}
+
+
 def readable(source, run, table, frames=None):
     """Makes run's rows of table in source readable by SQL, up to frames. Code from before Dec 21 keeps them as rows."""
-    if table in getattr(facts, "PACKED", ()):
-        source.execute(f"DROP TABLE IF EXISTS temp.{table}")  # another run's, read before
-        facts.unpacked(source, run, table, upto=frames)
+    if table not in getattr(facts, "PACKED", ()):
+        return
+    source.execute(f"DROP TABLE IF EXISTS temp.{table}")  # another run's, read before
+    if frames is None:
+        facts.unpacked(source, run, table)
+        return
+    # Not all of it: OR3's 21M saves would be held in memory for a start among the first 256K.
+    names = [name for name in facts.TABLES[table] if name not in ("run", "chunk")]
+    facts.create(source, table, "temp")
+    into = ", ".join(f'"{name}"' for name in ("run", "chunk", *names))
+    past = None  # the chunk that went past frames: its rows are nearly in order, not quite
+    for chunk, held in facts.columns(source, run, table, names):
+        if past is not None and chunk > past:
+            break
+        rows = [(run, chunk, *row) for row in zip(*held)]
+        when = 2 + names.index(WHEN[table])
+        within = [row for row in rows if row[when] is None or row[when] <= frames]
+        past = chunk if len(within) < len(rows) else past
+        source.executemany(f"INSERT INTO temp.{table} ({into}) VALUES ({marks(names)}, ?, ?)", within)
 
 
 def writable(target, table):

@@ -2,7 +2,6 @@
 import os
 import shutil
 import subprocess
-from contextlib import closing
 
 import numpy as np
 import pytest
