@@ -298,6 +298,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
+    parser.add_argument("--newest-half", action="store_true", help="temporary, needs --gear-items: half the tries go to saves holding the newest thing no save of the run had held before (choice.Firsts), half to all saves as ever")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--log-thin", action="store_true", help="temporary: between chunks, each (room, item set) group keeps its 1st, 2nd, 4th, 8th ... newest live saves (log_thin)")
@@ -330,6 +331,8 @@ def parse_arguments(argv=None):
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
+    if args.newest_half and not args.gear_items:
+        parser.error("--newest-half needs --gear-items: unjudged, bytes that only log pickups held the newest first for 71% of OR3's and F4's tries")
     if args.keep_at_rest and settings.fight_progress:
         parser.error("--keep-at-rest and --fight-progress each pick the keep rule: give one")
     return args, settings
@@ -738,6 +741,7 @@ class Policy:
     log_thin: bool
     thin_interior: bool
     pair_fresh: bool
+    newest_half: bool
     pair_power: float | None
     gear_items: bool
     place_tries: bool
@@ -832,7 +836,7 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries, newest_half=policy.newest_half)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     if policy.log_thin:
         started = time.perf_counter()

@@ -335,7 +335,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + keep_rule_flags(script.seed)
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--newest-half"] if script.seed % 4 == 2 else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + keep_rule_flags(script.seed)
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)

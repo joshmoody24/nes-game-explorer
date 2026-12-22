@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import hoard
-from choice import Attention, Crowds, Looks
+from choice import Attention, Crowds, Firsts, Looks
 from supplies import Verdicts
 from column import Column
 from explorers import anchored
@@ -59,6 +59,7 @@ class Archive:
     attention: Attention = field(default_factory=Attention)
     crowds: Crowds = field(default_factory=Crowds)
     looks: Looks = field(default_factory=Looks)
+    firsts: Firsts = field(default_factory=Firsts)
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
@@ -66,7 +67,7 @@ class Archive:
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.firsts, self.rooms, self.history, self.worker_log
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -143,6 +144,10 @@ class Archive:
         """Save i was picked for a try (times of them, as a replay counts them): its tries and its groups'."""
         self.attention.chosen(i, times)
         self.crowds.tried(i, times)
+
+    def newest_held(self, rows):
+        """Which of live saves rows hold the newest first any of them holds (Firsts; a mask)."""
+        return self.crowds.holding(rows, self.firsts.newest_held(self.crowds.item_sets(rows)))
 
     def credit(self, start, found):
         """A try from save start found something (or not): credited to the save holding start's tries.
@@ -240,6 +245,7 @@ class Archive:
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.crowds.holds(i, self.places[i], items)
+                self.firsts.held(items, len(self.places))
         self.restart_worker_log(live)
 
     def restart_worker_log(self, live):

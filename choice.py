@@ -19,15 +19,19 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, newest_half=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
+        split evenly among its saves, with no look novelty.
+        newest_half (--newest-half): half the tries go to the saves holding the run's newest first (Firsts), the other half
+        to all saves, each half by the weights above. Novelty weights pay whatever keeps moving, so F4's one save past
+        Kraid got 1% of the tries (FINDINGS Dec 21)."""
         self.archive, self.place_tries = archive, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
+        self.newest_half = newest_half
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
     def pick(self, rng):
@@ -49,6 +53,11 @@ class Choice:
         return index
 
     def weights(self, rows):
+        """The worth of the live saves rows (own_weights), half of it shared among the newest first's holders with newest_half."""
+        weights = self.own_weights(rows)
+        return half_to(weights, self.archive.newest_held(rows)) if self.newest_half else weights
+
+    def own_weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
         place. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
         history."""
@@ -87,6 +96,14 @@ def youngness(ages):
     A rank, so no scale to pick; ties share one value."""
     ordered = np.sort(ages)
     return (len(ages) - ordered.searchsorted(ages, side="left")) / max(len(ages), 1)
+
+
+def half_to(weights, pool):
+    """weights scaled to add up to 1, half shared by all and half by those in pool (a mask); all shared by all when the
+    pool weighs nothing."""
+    pooled = np.where(pool, weights, 0)
+    everyone = weights / weights.sum()
+    return (everyone + pooled / pooled.sum()) / 2 if pooled.any() else everyone
 
 
 def tries_penalty(tries, power=None):
@@ -151,6 +168,7 @@ class Crowds(Watcher):
         self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
         self.room_of_group = Column()  # room group number -> its room's number
+        self.items_of_group = []  # room group number -> its item set
         self.entries_of_group = []  # room group number -> the item entries of the pairs its saves are of (groups.pair_entries)
         self.stood = {}  # item entry -> {number of a room where a save holding it has been kept: the pair's number}
         self.pair_tries = Column()  # pair number -> tries started from the pair's saves, ever
@@ -184,6 +202,7 @@ class Crowds(Watcher):
         number = self.room_group_numbers.setdefault(room_group(place, items), len(self.room_group_numbers))
         if number == len(self.room_of_group):
             self.room_of_group.append(room)
+            self.items_of_group.append(items)
             self.entries_of_group.append(pair_entries(items))
         return number
 
@@ -206,6 +225,15 @@ class Crowds(Watcher):
             pair = self.stood.get(entry, {}).get(self.room_of_group[group])
             if pair is not None:
                 self.pair_tries[pair] += times
+
+    def item_sets(self, rows):
+        """The item sets live saves rows hold."""
+        return {self.items_of_group[group] for group in np.unique(self.room_group_of.at(rows)).tolist()}
+
+    def holding(self, rows, item_sets):
+        """Which of live saves rows hold one of item_sets (a mask)."""
+        wanted = np.fromiter((items in item_sets for items in self.items_of_group), bool, len(self.items_of_group))
+        return wanted[self.room_group_of.at(rows)]
 
     def least_pair_tries(self, rows):
         """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:
@@ -234,6 +262,31 @@ class Crowds(Watcher):
         """Live save i, at place, holds items under a relearned hoard list: its room group is theirs."""
         self.room_group_of[i] = self.room_group(place, items)
         self.stands(self.room_group_of[i])
+
+
+class Firsts(Watcher):
+    """The run's firsts: for each item entry, the most of it any save has held, and when a save first held that much. An
+    entry that leaves the item list and comes back is no first until a save holds more of it than any did before."""
+
+    def __init__(self):
+        self.most = {}  # item entry -> (the most of it held, the saves made when it was)
+
+    def kept(self, save):
+        if save.new:  # an item set no save held before is new at its place
+            self.held(save.items, save.index)
+
+    def held(self, items, made):
+        for entry, value in items:
+            if entry not in self.most or value > self.most[entry][0]:
+                self.most[entry] = (value, made)
+
+    def newest_held(self, item_sets):
+        """Which of item_sets hold the newest first that any of them holds; empty: none holds one."""
+        for entry, (most, _) in sorted(self.most.items(), key=lambda first: (first[1][1], first[0]), reverse=True):
+            holders = {items for items in item_sets if dict(items).get(entry, 0) >= most}
+            if holders:
+                return holders
+        return set()
 
 
 class Looks(Watcher):
