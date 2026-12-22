@@ -101,6 +101,7 @@ def assert_kept_equals_scanned(archive):
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
     live = np.flatnonzero(archive.active.view())
     rooms = crowds.room_of_group
+    assert [crowds.least_pair_tries_of(i) for i in live.tolist()] == crowds.least_pair_tries(live).tolist()
     assert crowds.least_pair_tries(live).tolist() == [
         min(crowds.pair_tries[crowds.stood[entry][rooms[group]]] for entry in crowds.entries_of_group[group])
         for group in crowds.room_group_of.at(live).tolist()]

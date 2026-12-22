@@ -207,6 +207,10 @@ class Crowds(Watcher):
         least[groups] = np.minimum.reduceat(tries, first_of_group)
         return least[of_rows]
 
+    def least_pair_tries_of(self, i):
+        """least_pair_tries of one live save: over arrays as long as the room groups it was 4% of F4's main process, a pick at a time."""
+        return min(self.pair_tries[pair] for pair in self.pairs_of[self.room_group_of[i]])
+
     def relisted(self, entries):
         """The hoard list's item entries changed to entries: only what live saves hold under them counts from here
         (holds), but where holders of an entry still listed have stood stays known."""
