@@ -145,10 +145,11 @@ def duel(arms, version, seed, race):
     """Both arms from the same start at the same time, until one passes: their lines for forks.jsonl."""
     scratch = Path(tempfile.mkdtemp(prefix="suite-", dir="/dev/shm"))
     try:
-        forks = [begin(arm, version, seed, race, scratch / side, scratch / rival / "result.json")
-                 for arm, side, rival in zip(arms, ("a", "b"), ("b", "a"))]
+        sides = [("a", "b"), ("b", "a")][:: 1 if seed % 2 else -1]  # they take turns to begin first
+        forks = {side: begin(arms["ab".index(side)], version, seed, race, scratch / side, scratch / rival / "result.json") for side, rival in sides}
         lines = []
-        for arm, side, (fork, log) in zip(arms, ("a", "b"), forks):
+        for arm, side in zip(arms, "ab"):
+            fork, log = forks[side]
             status, result = fork.wait(), scratch / side / "result.json"
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
             lines.append({"race": race, "side": side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code,
