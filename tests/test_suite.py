@@ -106,7 +106,7 @@ def fork(folder, seconds):
     """The result of one fork of this checkout's code from power-on, for a case that can't pass in the seconds given."""
     (folder / "roms").symlink_to(Path("roms").resolve())
     (folder / "job.json").write_text(json.dumps({
-        "game": "metroid", "case": "first-shaft", "start": "", "alone": False, "seconds": seconds, "seed": 1, "workers": 1, "aim": "at", "relearn counts": False,
+        "game": "metroid", "case": "first-shaft", "start": "", "seconds": seconds, "seed": 1, "workers": 1, "aim": "at", "relearn counts": False,
         "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json")}))
     subprocess.run([sys.executable, "-P", str(Path("suite_fork.py").resolve()), "job.json", "result.json"], cwd=folder, check=True, timeout=120,
                    env=os.environ | {"PYTHONPATH": str(Path.cwd()), "EXPLORER_GAME": "metroid"})

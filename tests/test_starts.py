@@ -77,7 +77,8 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
     connection = facts.connect(file)
     frames = facts.frames_so_far(connection, run)
     starts.extract(file, run, frames, tmp_path / "start.sqlite", processes=2)
-    facts.unpacked(connection, run, "labels")
+    for table in ("labels", "saves"):
+        facts.unpacked(connection, run, table)
     room = connection.execute("SELECT area, map_x, count(*) FROM labels JOIN states USING (run, row) WHERE run = ? GROUP BY 1, 2 ORDER BY 3 DESC",
                               (run,)).fetchone()[:2]
     held = connection.execute("SELECT count(*) FROM labels JOIN states USING (run, row) WHERE run = ? AND area = ? AND map_x = ?", (run, *room)).fetchone()[0]
@@ -90,4 +91,7 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
     assert facts.tally(then, run)["steps"] == facts.tally(facts.connect(tmp_path / "middle.sqlite"), run)["steps"]
     kept = starts.alone_then(file, run, frames, (room[0], None, room[1]), tmp_path / "start.sqlite", lambda memory: True, tmp_path / "room.sqlite", processes=2)
     assert kept == held > 0
+    odds = [style for style, in connection.execute("SELECT s.style FROM temp.labels l JOIN states USING (run, row) JOIN temp.saves s USING (run, row) "
+                                                   "WHERE l.run = ? AND area = ? AND map_x = ? ORDER BY row", (run, *room))]
+    assert starts.styles_in(tmp_path / "room.sqlite") == odds and any(odds)
     states.use(None)

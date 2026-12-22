@@ -162,14 +162,29 @@ def peak_gigabytes(pids):
     return round(sum(int(line.split()[1]) for line in lines if line.startswith("VmHWM")) / 1e6, 2)
 
 
-def begin(starts, start, alone, facts_file):
+def is_alone_file(start):
+    return start.endswith("-alone.sqlite")
+
+
+def with_styles(new_archive, styles):
+    """go_explore.new_archive, its archive giving each save it is first offered its button odds (styles, in order):
+    go_explore.imported leaves them out, and every line's habits with them."""
+    def made(*args):
+        archive, left = new_archive(*args), iter(styles)
+        offer = archive.offer
+        archive.offer = lambda *save, **facts: offer(*save, **facts | {"style": next(left)})
+        return archive
+    return made
+
+
+def begin(starts, start, facts_file):
     """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one)."""
     import facts
     if not start:
         return [], None
     if start.endswith(".state"):
         return ["--start-state", start], None
-    if alone:
+    if is_alone_file(start):
         shutil.copy(start, facts_file)
         return ["--start-saves", str(facts.connect(facts_file).execute("SELECT max(run) FROM saves").fetchone()[0])], None
     connection = facts.connect(facts_file)
@@ -186,7 +201,7 @@ def main(job_file, result_file):
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
     watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"])
-    options, archive = begin(starts, job["start"], job["alone"], job["facts"])
+    options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):
         def saw(self, memory, position, frames):
@@ -216,11 +231,14 @@ def main(job_file, result_file):
     if archive is not None:
         assert callable(go_explore.resumed), "go_explore.resumed is how a run's archive is opened"
         go_explore.resumed = lambda connection, run, fork=None: archive
+    if is_alone_file(job["start"]):
+        go_explore.new_archive = with_styles(go_explore.new_archive, starts.styles_in(job["start"]))
     args, settings = go_explore.parse_arguments([
         "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
         "--minutes", str(job["seconds"] / 60 + MINUTES_SPARE), *job["flags"]])
     explorer, run_dir = go_explore.started(args, settings)
-    if job["alone"] and not job["start"].endswith(".state"):
+    if is_alone_file(job["start"]):
+        del explorer.archive.offer  # the saves imported are in: tries' finds bring their own styles
         verdicts = explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
         watch.made = max([*verdicts.kept.values(), *verdicts.dropped.values(), *verdicts.unsure.values()], default=0)
     if archive is not None:  # alone, a change's own keep rule may take other saves of the same file

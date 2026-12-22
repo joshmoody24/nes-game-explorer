@@ -12,8 +12,8 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
 
 A case (<game>/cases.py, plain data) is a hard spot: at says whether a save stands at it, passed whether one got past.
 Most run in two versions: crowd starts from the whole archive a real run held when it faced the spot (skill and
-attention); alone starts from only that archive's saves at the spot, and every try starts at the spot (skill: left
-free, a fresh archive wanders off, since every old room is new to it). Crowd time / alone time is the dilution.
+attention); alone is the same archive with every try started at the spot (skill), or, where no real run's archive fits,
+a fresh one of the saves at the spot. Crowd time / alone time is the dilution.
 Adding a case or a game changes only its cases.py.
 
 The change and main duel: both play from the same start at the same time, whatever else the machine does, and the first
@@ -139,8 +139,13 @@ def state_file(game, start):
 
 
 def alone_file(game, case):
-    if isinstance(case.get("source"), str):
+    """What an alone fork starts from: the case's whole archive, its tries aimed at the spot, so nothing but the aim
+    differs from crowd; or, where no archive stands for one, a file of the saves at the spot (starts.alone_*)."""
+    source = case.get("source")
+    if isinstance(source, str):
         return state_file(game, case["name"])
+    if isinstance(source, tuple) and len(source) == 3 and source[2] is not None:
+        return start_file(game, case["start"])
     return HOME / "starts" / game / f"{case['name']}-alone.sqlite"
 
 
@@ -232,7 +237,7 @@ def begin(arm, version, seed, race, folder, rival):
     """Starts one fork in folder: (its process, its log)."""
     folder.mkdir()
     (folder / "roms").symlink_to(HERE / "roms")
-    job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "alone": version.kind == "alone", "seconds": version.seconds,
+    job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "seconds": version.seconds,
            "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     (folder / "job.json").write_text(json.dumps(job))
@@ -495,7 +500,7 @@ def make_starts(only, by=None):
 
 def fit_starts(arms, chosen):
     """Makes the crowd starts an arm's code refuses to open (starts.check_names) by that code itself, before the race."""
-    crowds = {version.start: version for version in chosen if version.kind == "crowd"}.values()
+    crowds = {version.start: version for version in chosen if version.start.endswith(".sqlite") and not version.start.endswith("-alone.sqlite")}.values()
     with ThreadPoolExecutor(STARTS_AT_ONCE) as pool:
         list(pool.map(lambda pair: fit_start(*pair), [(arm, version) for arm in {arm.commit: arm for arm in arms}.values() for version in crowds]))
 
@@ -543,14 +548,13 @@ def make_starts_of(game, only, code):
             continue
         if "alone" in case["versions"] and not alone.exists():
             begin_at = case.get("from", case["at"])
-            there = (starts.alone_then(source, run, frames, *room, crowd, begin_at, alone, PROCESSES) if room else
-                     starts.alone_now(source, run, crowd, begin_at, alone) if frames is None else starts.alone(crowd, begin_at, alone))
+            there = starts.alone_then(source, run, frames, *room, crowd, begin_at, alone, PROCESSES) if room else starts.alone_now(source, run, crowd, begin_at, alone)
             print(f"{case['name']}: {there} saves at the wall", flush=True)
         for kind, start in (("crowd", crowd), ("alone", alone)):
             if kind in case["versions"]:
                 past = starts.live_where(start, case["passed"])
                 print(f"{case['name']} {kind}: {past} live saves already past it", flush=True)
-                if past != (case.get("already_past", 0) if kind == "crowd" else 0):
+                if past != case.get("already_past", 0):
                     raise SystemExit(f"{case['name']}: {start} holds {past} saves already past it: cut its run earlier, or say why in already_past")
 
 

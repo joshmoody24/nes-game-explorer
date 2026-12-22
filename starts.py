@@ -322,26 +322,14 @@ def judge_supplies(connection, run, archive, processes):
                                       supplies.supply_test(emulator, settings, archive, np.random.default_rng(0), pool.map))
 
 
-def alone(start, at, path):
-    """A facts file at path with only the live saves of the start whose memory passes at, for go_explore --start-saves: a
-    fresh run from them. Returns how many."""
-    with closing(facts.connect(path)) as target:
-        run, archive = opened(start, target)
-        live = np.flatnonzero(archive.active.view()).tolist()
-        keep_verdicts(target, archive)
-        with target:
-            target.executemany("INSERT OR IGNORE INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, 0)",
-                               ((run, look, repr(origin)) for look, origin in archive.anchors.items()))
-        return keep_there(target, run, ((archive.rows[i], archive.positions[i], archive.states[i]) for i in live), at)
-
-
 def alone_now(source, run, start, at, path):
-    """The same from the saves run holds live in the facts file source as it is; its supply verdicts are the start's."""
+    """A facts file at path with only the live saves of run, in the facts file source as it is, whose memory passes at,
+    for go_explore --start-saves: a fresh run from them. Its supply verdicts are the start's. Returns how many."""
     with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
         copy_lineage(full, target, run, start)
         readable(full, run, "saves")
-        saves = full.execute("SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
-        return keep_there(target, run, ((row, None if x is None else (x, y), state) for row, x, y, state in saves), at)
+        saves = full.execute("SELECT row, x, y, style, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
+        return keep_there(target, run, ((row, None if x is None else (x, y), style, state) for row, x, y, style, state in saves), at)
 
 
 def alone_then(source, run, frames, room, start, at, path, processes=8):
@@ -354,10 +342,10 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
         states.use(target)
         states._packer = states._Packer()
         near = " AND ".join(f"l.{name} = {int(value)}" for name, value in zip(("area", "map_y", "map_x"), room) if value is not None)
-        there = full.execute(f"SELECT s.row, s.x, s.y FROM labels l JOIN saves s USING (run, row) LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
+        there = full.execute(f"SELECT s.row, s.x, s.y, s.style FROM labels l JOIN saves s USING (run, row) LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
                              f"WHERE l.run = ? AND {near} AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?) ORDER BY s.row",
                              (run, frames, frames)).fetchall()
-        needed, waiting = {}, [row for row, _, _ in there]
+        needed, waiting = {}, [row for row, *_ in there]
         while waiting:
             row = waiting.pop()
             if row is not None and row not in needed:
@@ -365,7 +353,7 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
                 waiting.append(needed[row][1])
         played = played_again(full, run, sorted(needed.values()), processes)
         print(f"{len(there)} live there then, {len(needed)} saves played, {check_played(full, run, played)} of them as still stored", flush=True)
-        return keep_there(target, run, ((row, None if x is None else (x, y), played[row]) for row, x, y in there), at)
+        return keep_there(target, run, ((row, None if x is None else (x, y), style, played[row]) for row, x, y, style in there), at)
 
 
 def copy_lineage(full, target, run, start, frames=None):
@@ -403,6 +391,12 @@ def keep_verdicts(target, archive):
         target.execute("INSERT INTO verdicts VALUES (?)", (pickle.dumps(archive.supply_verdicts),))
 
 
+def styles_in(path):
+    """The button odds each save of an alone file inherited, in the order go_explore.imported offers them."""
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
+        return [style for style, in file.execute("SELECT style FROM saves JOIN states USING (run, row) WHERE x IS NOT NULL ORDER BY row")]
+
+
 def verdicts_in(path):
     """The supply verdicts an alone file carries, for the archive go_explore makes of its saves."""
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
@@ -410,14 +404,14 @@ def verdicts_in(path):
 
 
 def keep_there(target, run, saves, at):
-    """Keeps in target those of saves (row, position, packed state) whose memory passes at; how many."""
+    """Keeps in target those of saves (row, position, style, packed state) whose memory passes at; how many."""
     states.use(target)
     emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
-    there = [save for save in saves if save[1] is not None and at(emulator.memory(states.unpack(save[2])))]
+    there = [save for save in saves if save[1] is not None and at(emulator.memory(states.unpack(save[3])))]
     writable(target, "saves")
     with target:
-        target.executemany("INSERT INTO saves (run, row, x, y) VALUES (?, ?, ?, ?)", ((run, row, *position) for row, position, _ in there))
-        target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, row, state) for row, _, state in there))
+        target.executemany("INSERT INTO saves (run, row, x, y, style) VALUES (?, ?, ?, ?, ?)", ((run, row, *position, style) for row, position, style, _ in there))
+        target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, row, state) for row, _, _, state in there))
     target.execute("PRAGMA journal_mode = DELETE")
     target.execute("VACUUM")
     return len(there)
