@@ -33,6 +33,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,6 +47,7 @@ WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
 RELEARN_COUNTS = False  # --relearn-counts: the first relearn is on the clock (suite_fork.Watch.uncounted_once)
+STARTS_AT_ONCE = 3  # an arm's own (fit_starts): each one process, up to ~7 GB
 PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
 MINUTES = {"smoke": 3, "quick": 15, "full": 60}
 ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm in 20
@@ -429,17 +431,20 @@ def make_starts(only, by=None):
 def fit_starts(arms, chosen):
     """Makes the crowd starts an arm's code refuses to open (starts.check_names) by that code itself, before the race."""
     crowds = {version.start: version for version in chosen if version.kind == "crowd"}.values()
-    for arm in {arm.commit: arm for arm in arms}.values():
-        code = code_at(arm.commit)
-        for version in crowds:
-            with tempfile.TemporaryDirectory(prefix="suite-", dir="/dev/shm") as scratch:
-                opens = f"import facts, starts, states; c = facts.connect({scratch + '/facts.sqlite'!r}); starts.opened({start_for(arm, version)!r}, c)"
-                program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; {opens}"
-                refused = subprocess.run([str(code / "tools/dev"), "python", "-P", "-c", program], cwd=HERE, capture_output=True, text=True,
-                                         env=os.environ | {"EXPLORER_GAME": version.game, "PYTHONPATH": f"{code}:{HERE}"})
-            if refused.returncode:
-                print(f"{arm.text} makes its own start for {version.case}: {(refused.stderr.strip().splitlines() or ['?'])[-1]}", flush=True)
-                make_starts([version.case], by=arm)
+    with ThreadPoolExecutor(STARTS_AT_ONCE) as pool:
+        list(pool.map(lambda pair: fit_start(*pair), [(arm, version) for arm in {arm.commit: arm for arm in arms}.values() for version in crowds]))
+
+
+def fit_start(arm, version):
+    code = code_at(arm.commit)
+    with tempfile.TemporaryDirectory(prefix="suite-", dir="/dev/shm") as scratch:
+        opens = f"import facts, starts, states; c = facts.connect({scratch + '/facts.sqlite'!r}); starts.opened({start_for(arm, version)!r}, c)"
+        program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; {opens}"
+        refused = subprocess.run([str(code / "tools/dev"), "python", "-P", "-c", program], cwd=HERE, capture_output=True, text=True,
+                                 env=os.environ | {"EXPLORER_GAME": version.game, "PYTHONPATH": f"{code}:{HERE}"})
+    if refused.returncode:
+        print(f"{arm.text} makes its own start for {version.case}: {(refused.stderr.strip().splitlines() or ['?'])[-1]}", flush=True)
+        make_starts([version.case], by=arm)
 
 
 def make_starts_of(game, only, code):
