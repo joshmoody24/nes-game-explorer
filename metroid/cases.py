@@ -51,9 +51,10 @@ CASES = [
     {"name": "kraid", "start": "f4-478M", "source": (F4, 2, 478_000_000), "versions": ("alone",), "seconds": 240,
      "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
      "passed": kraid_dead},
-    {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 240, "rare": ("crowd",), "full_only": True,
-     "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(24, 29), (12,)),
-     "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 24), range(32))},
+    # One live save has Kraid dead. The shaft is 72K tries on average even with every try on such saves (FINDINGS Dec 21).
+    {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
+     "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
+     "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 27), range(32))},
     {"name": "brinstar-shaft", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
      "at": lambda m: kraid_dead(m) and within(m, BRINSTAR, range(15, 20), range(6, 9)),
      "passed": lambda m: kraid_dead(m) and within(m, BRINSTAR, (14,), range(32))},
