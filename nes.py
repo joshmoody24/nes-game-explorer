@@ -70,9 +70,7 @@ def _hoarded_columns(hoard_list):
     """hoard_list parsed once, for reading all its bytes at once: one by one, with the list parsed each time, holds took
     30 us at 111 bytes (now 2-7 us), on every worker step and for every live save at a relearn."""
     entries = hoard.entries(hoard_list)
-    progress = [hoard.PROGRESS in e for e in entries]  # reads byte 0 masked to 0: hoard.placed fills it in
-    masks = [0 if p else hoard.mask(e) for e, p in zip(entries, progress)]
-    return (np.array([0 if p else hoard.byte(e) for e, p in zip(entries, progress)], np.int64), np.array(masks, np.uint8),
+    return (np.array([hoard.byte(e) for e in entries], np.int64), np.array([hoard.mask(e) for e in entries], np.uint8),
             np.array(hoard.scale_list(hoard_list)))
 
 

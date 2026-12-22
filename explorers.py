@@ -26,7 +26,6 @@ from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
-from places import room_of
 import shared_places
 
 import game
@@ -59,7 +58,6 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
-    fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
 
@@ -129,31 +127,6 @@ def place_width(emulator, state, settings):
     return len(scroll_place((0, 0)) + player_part(values))
 
 
-class Runs:
-    """How each byte moved, step by step, while a try stays in the room it started in (--fight-progress): a boss's health
-    goes one way, a hit at a time, only within his fight (hoard.room_leader)."""
-
-    def __init__(self, room, size):
-        self.room, self.staying = room, True
-        self.downs, self.ups = np.zeros(size, np.int32), np.zeros(size, np.int32)
-
-    def step(self, room, lost, changed, went_down):
-        self.staying = self.staying and room == self.room and not lost  # a lost try's room is a guess
-        if self.staying:
-            self.downs[changed[went_down]] += 1
-            self.ups[changed[~went_down]] += 1
-
-    def found(self):
-        downs, ups = self.downs, self.ups
-        return (self.room, np.flatnonzero((downs >= 2) & (ups == 0)).tolist(), np.flatnonzero((ups >= 2) & (downs == 0)).tolist(),
-                np.flatnonzero((downs > 0) & (ups > 0)).tolist())
-
-
-def holdings_at(memory, place, settings):
-    """What a save at place holds (GAME.holdings), its progress entry read as how far its room's byte went (hoard.placed)."""
-    return hoard.placed(GAME.holdings(memory, settings), memory, room_of(place), settings.hoard_list)
-
-
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history."""
     return scroll_place(emulator.scroll(state), settings.place_grain) + player_part(player_values(emulator.view(state), settings))
@@ -179,7 +152,6 @@ class Segment:
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
-    runs: tuple = None  # --fight-progress: (start room, bytes that moved there at 2+ steps only down, only up, both ways) (Runs)
 
 
 def watching(ranges, values):
@@ -438,7 +410,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     found, gaps = {}, []
     found_places = set()
     previous_memory = None
-    runs = Runs(room_of(start_place), len(emulator.memory(start_state))) if settings.fight_progress else None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
@@ -492,8 +463,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
             pickups.saw(fresh, full_memory)
-        if runs is not None and changed is not None:
-            went_down = full_memory[changed] < previous_memory[changed]
         previous_memory = full_memory
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():
@@ -524,10 +493,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         previous_scroll = scroll
         held = GAME.holdings(memory, settings)
         place = GAME.place(position, scroll, memory, settings)
-        held = hoard.placed(held, memory, room_of(place), settings.hoard_list)
         room = ("room",) + place[1:3]
-        if runs is not None and changed is not None:
-            runs.step(room_of(place), lost, changed, went_down)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
@@ -541,7 +507,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
-        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, holdings_at(emulator.view(state), BEATEN, settings), tuple(position))]
+        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
                       died, np.asarray(style, np.float16).tobytes())
@@ -551,7 +517,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
-    segment.runs = None if runs is None else runs.found()
     segment.milestones = {name: (since, at, step - since + 1) for name, (since, at) in holding.items()}
     segment.blips = blips
     return segment
@@ -650,8 +615,7 @@ class Explorers:
         return ProcessPoolExecutor(self.count, mp_context=get_context("spawn"))
 
     def relearned(self, hoard_list, updates):
-        """Workers hoard hoard_list from their next task on, with a snapshot of the rebuilt log updates. Written now, not
-        at the next send: a relist's wait (go_explore.relist_progress) is its own cost, and the snapshot is most of it."""
+        """Workers hoard hoard_list from their next task on, with a snapshot of the rebuilt log updates."""
         self.hoard_list = hoard_list
         self._share(updates)
 
