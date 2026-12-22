@@ -10428,3 +10428,16 @@ Just past the Lair shaft, F4/scout line, 12 seeds per arm, 10M frame cap. Rule f
 Main with every try starting at the wall v main (f4cbf08): 53 wins v 21, BETTER, ~2.5x [1.4-4.6]. Shown on their own: missiles to the
 Long Beam door, crowd (7 v 0) and lava corridor, crowd (7 v 0; main never passes). Both are crowds where main spends 2-7% of tries at
 the wall. The overall factor includes `alone` cases, where aim has nothing to give: read the crowd rows for attention ideas.
+
+## The suite's three validity checks; the corridor is ~100x diluted, not "never" (Dec 21 ~23:25; quick tier, one run each)
+
+| race | wins v losses | verdict |
+|---|---|---|
+| main v main (3 cases) | 15 v 12 | not shown |
+| every try starts at the wall | 53 v 21 | BETTER, ~2.5x (1.4-4.6) |
+| no try starts at the wall | 2 v 21 | WORSE, ~0.12x (0.02-0.60) |
+
+Extreme controls: they show the suite sees big effects, not small ones. A main v main over every case is queued.
+Correction: main does cross the crowded lava corridor, rarely: 2 crossings in 33 fork-minutes (~1,000 s each) v ~9 s from the wall's
+saves. Dilution ~100x, anywhere from ~30x to 900x on 2 crossings (across three versions of main). The crowded missiles case: 0 in 40
+fork-minutes. Both marked "finds big wins, can't show harm".
