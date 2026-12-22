@@ -138,6 +138,38 @@ def test_an_old_file_packs_to_the_same_facts(tmp_path):
             f"SELECT run, {facts.KEY[table]} FROM {table} WHERE run = 1 ORDER BY rowid").fetchall()
 
 
+def test_blocks_are_refused_beside_another_runs_rows(tmp_path):
+    """The first block renames the tables of rows for the whole database: code from before blocks lost every old run in it."""
+    old = an_old_file(tmp_path)
+    connection = facts.connect(old)
+    fork = facts.new_run(connection, "a fork of run 1", parent_run=1)
+    stranger = facts.new_run(connection, "a run of its own")
+    block = [facts.Block.of("saves", {"row": [100]})]
+    for refused in (lambda: facts.refuse_to_strand(connection, stranger), lambda: facts.append_blocks(connection, stranger, 0, block)):
+        with pytest.raises(SystemExit, match="another facts file"):
+            refused()
+    assert connection.execute("SELECT count(*) FROM saves").fetchone()[0] == 40  # still under its own name
+    with connection:
+        facts.append_blocks(connection, fork, 0, block)  # its own source's rows
+
+
+def test_a_run_gone_on_in_blocks_unpacks_to_rows_for_its_old_commit(tmp_path):
+    old = an_old_file(tmp_path)
+    before = {table: sqlite3.connect(old).execute(f"SELECT * FROM {table} WHERE run = 1 ORDER BY rowid").fetchall() for table in facts.PACKED}
+    with facts.connect(old) as gone_on:
+        facts.append_blocks(gone_on, 1, 2, [facts.Block.of("saves", {"row": [100], "found_at_frames": [9000]}), facts.Block.of("tries", {"try": [100]})])
+    pack_facts.unpack(old, tmp_path / "back.sqlite")
+    assert pack_facts.difference(tmp_path / "back.sqlite", old) is None
+    back = sqlite3.connect(tmp_path / "back.sqlite")
+    assert not {"saves_rows", "tries_rows"} & pack_facts.tables(back).keys()
+    for table in facts.PACKED:
+        now = back.execute(f"SELECT {', '.join(pack_facts.columns(sqlite3.connect(tmp_path / 'back.sqlite'), table))} FROM {table} WHERE run = 1 ORDER BY rowid").fetchall()
+        names = pack_facts.columns(back, table)
+        order = [names.index(n) for n in ([n for n in facts.TABLES[table]] + (["generation"] if table == "saves" else []))]
+        assert [tuple(row[k] for k in order) for row in now[:40]] == before[table][:40]
+    assert back.execute("SELECT chunk, found_at_frames FROM saves WHERE run = 1 AND row = 100").fetchall() == [(2, 9000)]
+
+
 def test_history_already_in_blocks_is_never_packed_or_called_the_same(tmp_path):
     """Neither the copy nor the comparison saw it: the file lost its history and was said to hold every value."""
     old, packed_file = an_old_file(tmp_path), tmp_path / "new.sqlite"
@@ -150,8 +182,6 @@ def test_history_already_in_blocks_is_never_packed_or_called_the_same(tmp_path):
         assert not (tmp_path / "again.sqlite").exists()
         with pytest.raises(SystemExit, match="packed history already"):
             pack_facts.difference(source, packed_file)
-    with pytest.raises(SystemExit, match="partly as rows"):
-        pack_facts.unpack(old, tmp_path / "again.sqlite")
 
 
 def test_a_file_new_code_only_opened_still_packs(tmp_path):
