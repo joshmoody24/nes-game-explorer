@@ -64,7 +64,7 @@ def test_pruning_a_save_already_retired_remembers_nothing():
 def test_an_entry_is_gear_when_clearing_it_changes_how_tries_end_from_enough_saves(monkeypatch):
     same, other = Outcome(frozenset({PLACE}), False), Outcome(frozenset(), False)
     def outcomes(changed_sites):
-        return lambda emulator, settings, sites, entry, map_: [
+        return lambda emulator, settings, sites, entry, map_, ending: [
             (same, other if k // supplies.PAIRS < changed_sites and k % supplies.PAIRS == 0 else same)
             for k in range(len(sites) * supplies.PAIRS)]
     monkeypatch.setattr(supplies, "paired_outcomes", outcomes(supplies.CHANGED_SITES))

@@ -109,3 +109,28 @@ def test_probes_come_out_the_same_on_a_process_pool_as_in_this_process(monkeypat
         assert supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(0x0107), pool.map) == reaches
         assert list(pool.map(functools.partial(supplies.spent_by_each_action, 4217), sites)) == presses
     assert len({tuple(map(supplies.score, pair)) for pair in reaches}) > 1 and any(map(any, presses))
+
+
+def test_a_probe_try_plays_the_same_though_nobody_reads_its_pickups_or_ending(monkeypatch):
+    """A probe's steps are judged for pickups only when the game idles (explorers.PickupsUnread): its buttons, START
+    among them, and what it kept are those of a try judged step by step."""
+    import dataclasses
+    import explorers
+    import workers
+    from controls import actions
+    from shared_places import Known
+    emulator, settings, start = workers.emulator(), explorers.Settings(steps_per_segment=150), len(actions(True)) - 1
+    monkeypatch.setattr(explorers, "GAME", dataclasses.replace(explorers.GAME, idle_steps=2))  # these saves never idle for long
+    pressed_start = saved = 0
+    for name in ("after-kraid-honest", "col11-bottom"):
+        state = open(f"cache/{name}.state", "rb").read()
+        for seed in range(6):
+            def tried(**read):
+                return supplies.alone(explorers, lambda: explorers.explore(
+                    emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, explorers.place_of_state(emulator, state, settings),
+                    emulator.scroll(state), **read))
+            full, unread = tried(), tried(pickups=explorers.PickupsUnread, ending=False)
+            assert unread.actions == full.actions and unread.candidates == full.candidates and unread.died == full.died
+            saved += full.frames - unread.frames
+            pressed_start += start in full.actions
+    assert pressed_start and saved > 0  # a game idled, and probes were skipped
