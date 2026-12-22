@@ -1,5 +1,5 @@
 """Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), a place's own
-tries, item places, plain tries, and a run started from another run's stored saves (go_explore --start-saves)."""
+tries, plain tries, and a run started from another run's stored saves (go_explore --start-saves)."""
 import os
 
 import numpy as np
@@ -11,7 +11,7 @@ from archive import Archive
 from choice import Choice
 from controls import actions, pickable
 from emulator import Emulator
-from explorers import ROM, Settings, explore, place_of, place_of_state, place_width, travelled
+from explorers import ROM, Settings, explore, place_of_state, travelled
 from go_explore import imported
 from shared_places import Known
 from states import Store
@@ -82,13 +82,6 @@ def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():
     assert np.allclose(weights, [1 / 3 / 2, 1 / 3 / 2, 1])  # the spot's 8 tries count for both its saves
 
 
-def test_item_places_add_the_items_held_to_a_place():
-    held = (5, 0, 1)
-    assert place_of(SPOT, held, Settings(hoard_list=LIST)) == SPOT
-    assert place_of(SPOT, held, Settings(hoard_list=LIST, item_places=True)) == SPOT + ((("4216&1", 1),),)
-    assert place_of(SPOT, (5, 0, 0), Settings(hoard_list=LIST, item_places=True)) == SPOT + ((),)
-
-
 def tried(settings, seed=0):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
@@ -117,14 +110,6 @@ def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
         (fine_actions, fine), (actions_16, coarse) = tries[0.5], tries[1.0]
         assert fine_actions == actions_16 and len(fine) > len(coarse)
         assert {p[:3] + (p[3] // 2, p[4] // 2) + p[5:] for p in fine} == coarse
-
-
-def test_item_places_are_as_long_as_a_resume_checks():
-    settings = Settings(item_places=True, hoard_list=LIST)
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    width = place_width(emulator, open(STATE, "rb").read(), settings)
-    places = [place for place, _ in tried(settings).candidates if place[0] == "scroll"]
-    assert places and {len(place) for place in places} == {width}
 
 
 def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_path):

@@ -19,17 +19,6 @@ ROWS, COLUMNS = np.arange(30), np.arange(32)
 
 
 def screen_look(nametable, scroll):
-    """The exact background on screen as one number: cheap enough to take at every stop (background's block summaries
-    cost ~370 us, 6% of a step's time, when anchors were noted at every stop)."""
+    """The exact background on screen as one number: cheap enough to take at every stop (block summaries cost ~370 us,
+    6% of a step's time)."""
     return zlib.crc32(visible(nametable, scroll).tobytes())
-
-
-def background(nametable, scroll):
-    """The background on screen, sprite-free: the visible tiles cut into 8x6 blocks of 4x5 tiles, each summed up by its
-    most common tile."""
-    window = visible(nametable, scroll)
-    blocks = window.reshape(6, 5, 8, 4).transpose(0, 2, 1, 3).reshape(48, 20)
-    coarse = np.array([np.bincount(b).argmax() for b in blocks], np.uint8)
-    pairs = window.reshape(15, 2, 16, 2).transpose(0, 2, 1, 3).reshape(240, 4)
-    medium = np.array([np.bincount(b).argmax() for b in pairs], np.uint8)
-    return coarse, zlib.crc32(medium.tobytes()), zlib.crc32(window.tobytes())

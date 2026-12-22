@@ -1,11 +1,7 @@
-"""Super Mario Bros. (NES), read for nothing: a smoke test of how far the generic explorer gets on another game.
-Every number not set here is Metroid's tuning, borrowed untuned (metroid/__init__.py says what each was tuned on)."""
-import dataclasses
-
+"""Super Mario Bros. (NES), read for nothing (game.unread)."""
 from emulator import button_mask
 import game
 import nes
-
 
 
 def start_game(emulator):
@@ -18,17 +14,4 @@ def start_game(emulator):
     return emulator.save()
 
 
-PROFILE = dataclasses.replace(
-    game.load("metroid"),
-    rom="roms/smb.nes",
-    start_game=start_game,
-    game_over=lambda memory: False,
-    watch=lambda memory: {},
-    labels=nes.no_labels,
-    playing_mode=0,
-    game_over_mode=-1,
-    progress=lambda memory: {},
-    walls={},
-    milestones={},
-    player_axes={"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)},  # A jumps
-)
+PROFILE = game.unread("roms/smb.nes", start_game, {"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)})  # A jumps

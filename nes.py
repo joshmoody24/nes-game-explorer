@@ -45,10 +45,10 @@ def scroll_place(position, grain=1):
 
 def scroll_neighbours(place, grain=1):
     """The scroll places one cell left, right, up and down of place (scroll_place under player_world), on another screen
-    if the step crosses into one; what place holds after its cells is carried."""
+    if the step crosses into one."""
     cell = int(BLOCK * grain)
     x, y = place[3:5]
-    return [scroll_place(((x + dx) * cell, (y + dy) * cell), grain) + place[5:] for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))]
+    return [scroll_place(((x + dx) * cell, (y + dy) * cell), grain) for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))]
 
 
 def place(position, scroll, memory, settings):

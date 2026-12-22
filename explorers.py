@@ -59,7 +59,6 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
-    item_places: bool = False  # a place includes the save's item set (hoard.items_held): a new item set is a new place, with its own saves and tries
     fight_progress: str = ""  # temporary: "line" or "first" (keep.PROGRESS_LINE, keep.PROGRESS_FIRST); tries note their Runs
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
 
@@ -127,12 +126,7 @@ def place_width(emulator, state, settings):
     """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
     player part (so the run's start save has a place of its own length)."""
     values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(place_of(scroll_place((0, 0)) + player_part(values), (), dataclasses.replace(settings, hoard_list="")))
-
-
-def place_of(place, held, settings):
-    """A save's place: where it is (GAME.place), and under item_places what items it holds (hoard.items_held)."""
-    return place + (tuple(sorted(hoard.items_held(held, settings.hoard_list))),) if settings.item_places else place
+    return len(scroll_place((0, 0)) + player_part(values))
 
 
 class Runs:
@@ -529,7 +523,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
         held = GAME.holdings(memory, settings)
-        place = place_of(GAME.place(position, scroll, memory, settings), held, settings)
+        place = GAME.place(position, scroll, memory, settings)
         held = hoard.placed(held, memory, room_of(place), settings.hoard_list)
         room = ("room",) + place[1:3]
         if runs is not None and changed is not None:

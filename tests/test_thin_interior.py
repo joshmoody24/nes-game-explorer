@@ -25,7 +25,6 @@ def live_places(a):
 def test_neighbours_are_one_cell_over_on_whatever_screen_that_is():
     assert scroll_neighbours(("scroll", 0, 0, 15, 3)) == [("scroll", 0, 0, 14, 3), ("scroll", 1, 0, 16, 3), ("scroll", 0, 0, 15, 2), ("scroll", 0, 0, 15, 4)]
     assert scroll_neighbours(("scroll", 0, 0, 31, 0), 0.5)[1] == ("scroll", 1, 0, 32, 0)
-    assert scroll_neighbours(("scroll", 0, 0, 1, 1, ("items",)))[0] == ("scroll", 0, 0, 0, 1, ("items",))
 
 
 def test_only_a_save_between_saves_is_thinned():

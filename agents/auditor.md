@@ -5,8 +5,8 @@ Metroid; goal: beat the game with general search and ~10x more efficient search 
 Read-only: don't edit files, run explorations or anything CPU-heavy, or touch other machines. Be skeptical and
 specific; generic advice is useless.
 
-Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, the scoring code (`compare.py`,
-`metroid/bench.py`, `checks/milestones.py`), and the experiment scripts and reports in `/home/josh/metroid-work/` (`scripts/`, `reports/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
+Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, the scoring code (`forkbench.py`,
+`lanes.py`, `metroid/score.py`, `metroid/progress.py`), and the experiment scripts and reports in `/home/josh/metroid-work/` (`scripts/`, `reports/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
 
 Report (under ~800 words, ranked by impact):
 1. Method problems: confounds between arms (options, worker counts, machines, code versions), too few seeds for the

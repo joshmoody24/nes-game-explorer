@@ -4,6 +4,7 @@ supplies a GameProfile with the values, each noting what it was tuned on. The ex
 current(), and hold no game knowledge of their own. Apart from the grading pieces, everything here changes what the run
 does, and is on the list to be learned or removed.
 """
+import dataclasses
 import functools
 import importlib
 import os
@@ -75,6 +76,15 @@ class GameProfile:
     small: int = 16  # a change this size or less is a small step (relative to a byte's 255)
     small_share: float = 0.99  # a spendable's changes are nearly all small steps
     min_rooms: int = 2  # rooms whose saves hold the byte away from its start value (one room's slot isn't a supply)
+
+
+def unread(rom, start_game, player_axes):
+    """The profile of a game read for nothing: a smoke test of how far the generic explorer gets on it. Every number is
+    Metroid's tuning, borrowed untuned (metroid/__init__.py says what each was tuned on)."""
+    import nes  # here: nes.py's own imports read this module
+    return dataclasses.replace(load("metroid"), rom=rom, start_game=start_game, player_axes=player_axes,
+                               game_over=lambda memory: False, watch=lambda memory: {}, labels=nes.no_labels, playing_mode=0,
+                               game_over_mode=-1, progress=lambda memory: {}, walls={}, milestones={})
 
 
 @functools.lru_cache(maxsize=None)
