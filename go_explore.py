@@ -261,7 +261,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
@@ -401,7 +400,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, gear_items=False, rng=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
@@ -411,7 +410,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     junk = ()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
-        spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)) - set(items)
+        spendables = ({int(b) for b in hoard.learn(archive.tally, ())} | hoard.acquired(archive.tally, freezes)) - set(items)
         with explorers.spare() as pool:
             junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map))
             said = [f"supply rules: {line}" for line in said]
@@ -421,12 +420,12 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
-    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, junk=junk)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.junk())
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
-    if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
+    if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
         print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = hoard_list != archive.hoard_list
@@ -608,7 +607,6 @@ def imported(connection, emulator, settings, archive, source, rows=None):
 class Policy:
     """How a run explores, fixed for the whole run (Josh, Dec 15): stored in its runs row, and a chunk or resume with
     another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
-    refill_prior: bool
     place_grain: float
     thin_interior: bool
     pair_fresh: bool
@@ -803,7 +801,7 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      refill=policy.refill_prior, gear_items=policy.gear_items,
+                                                      gear_items=policy.gear_items,
                                                       rng=np.random.default_rng(frames))
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)

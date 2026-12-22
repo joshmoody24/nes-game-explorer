@@ -120,8 +120,8 @@ def test_junk_leaves_the_learned_list_and_its_twin_with_it(together, listed, jun
             spent = base.copy()
             spent[fell] = 49 if room % 4 else 51
             hoard.count(tally, base, spent, ("room", room + step, 0))
-    assert hoard.learn(tally, (), False) == listed
-    assert hoard.learn(tally, (), False, junk=junk) == hoard.learn(tally, junk, False, junk=junk) == left  # junk outranks the run having acquired it
+    assert hoard.learn(tally, ()) == listed
+    assert hoard.learn(tally, (), junk=junk) == hoard.learn(tally, junk, junk=junk) == left  # junk outranks the run having acquired it
 
 
 def test_gear_probes_come_out_the_same_on_a_process_pool_as_in_this_process():
