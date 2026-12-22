@@ -1,7 +1,5 @@
 """--gear-items: item entries judged not gear (supplies.gear_test) stay hoarded but leave item sets."""
 import glob
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
 
 import numpy as np
 
@@ -109,7 +107,7 @@ def test_clearing_metroids_bombs_changes_tries_and_clearing_a_pickup_history_bit
     saves = Saves([open(f, "rb").read() for f in paths], f"{BOMBS},{HISTORY}")
     held_by = supplies.holders(saves)
     assert supplies.gear_candidates(held_by) == [BOMBS, HISTORY]
-    with ProcessPoolExecutor(4, mp_context=get_context("spawn")) as pool:
+    with workers.pool(4) as pool:
         dropped, said = Verdicts().judge(len(paths), supplies.gear_candidates(held_by), supplies.gear_test(
             workers.emulator(), explorers.Settings(), saves, held_by, np.random.default_rng(0), pool.map))
     assert dropped == {HISTORY}, said

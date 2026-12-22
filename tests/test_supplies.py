@@ -100,12 +100,10 @@ def test_probes_come_out_the_same_on_a_process_pool_as_in_this_process(monkeypat
     import functools
     import explorers
     import workers
-    from concurrent.futures import ProcessPoolExecutor
-    from multiprocessing import get_context
     sites = [open(f"cache/{name}.state", "rb").read() for name in ("col11-bottom", "after-kraid-honest")]
     reaches = supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(0x0107), map)
     presses = list(map(functools.partial(supplies.spent_by_each_action, 4217), sites))
-    with ProcessPoolExecutor(2, mp_context=get_context("spawn")) as pool:
+    with workers.pool(2) as pool:
         assert supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(0x0107), pool.map) == reaches
         assert list(pool.map(functools.partial(supplies.spent_by_each_action, 4217), sites)) == presses
     assert len({tuple(map(supplies.score, pair)) for pair in reaches}) > 1 and any(map(any, presses))
