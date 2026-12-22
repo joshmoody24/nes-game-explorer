@@ -72,8 +72,8 @@ def _folded(connection, run):
     fold = replay_cache.load(connection, run)
     if fold is None or facts.written(connection, run, fold.chunk) != fold.counted:
         if facts.run_row(connection, run)["compacted"]:
-            raise SystemExit(f"run {run}'s facts were compacted (replay.compact) by other code: only that code can fork them, "
-                             f"or compact the full facts again with this code")
+            raise SystemExit(f"run {run}'s facts were compacted (replay.compact) and can't be folded again without its fold file: "
+                             f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
         # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
         policy = facts.policy(connection, run)
         fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy),
@@ -96,16 +96,19 @@ SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pick
 
 def compact(connection, run, path):
     """A facts file at path holding what a fork of run (go_explore --resume run --fork) reads: run's fold (replay_cache.py)
-    in place of every fact it folded, the live saves' rows, states and labels, and the small tables of run and the runs
-    it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
+    in place of every fact it folded, the live saves' rows, states and labels, the rows their routes pass through
+    (facts.buttons), and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
     Only this code can fork it (the fold's file is this code's). Returns its size in bytes."""
     path = Path(path)
     if path.exists():
         raise SystemExit(f"{path} exists: compact into a new file")
+    partial = path.with_name(f"partial-{path.name}")  # renamed when whole: one killed midway stood in the way of the next
+    for left in path.parent.glob(f"{partial.name}*"):
+        left.unlink()
     with _one_view(connection):
         fold = _folded(connection, run)
         live = sorted(_live_rows(fold.archive))
-        target = facts.connect(path)
+        target = facts.connect(partial)
         source = connection.execute("PRAGMA database_list").fetchone()[2]
         target.execute("ATTACH DATABASE ? AS source", (source,))
         lineage = [run]
@@ -124,8 +127,8 @@ def compact(connection, run, path):
                 copy(table, f"run IN ({marks})", lineage)
             copy("states", "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
             copy("dictionaries", "1", ())
-            for table in ("saves", "labels"):
-                facts.append_blocks(target, run, fold.chunk, _rows_of(connection, run, table, live))
+            for table, rows in (("saves", _on_routes_to(connection, run, live)), ("labels", live)):
+                facts.append_blocks(target, run, fold.chunk, _rows_of(connection, run, table, rows))
             target.execute("UPDATE main.runs SET compacted = ? WHERE id = ?", (facts.now(), run))
         target.execute("DETACH DATABASE source")
         fold.counted = facts.written(target, run, fold.chunk)
@@ -133,7 +136,23 @@ def compact(connection, run, path):
         facts.fold_write_ahead_log(target)
         target.execute("VACUUM")
         target.close()
+    for file in sorted(path.parent.glob(f"{partial.name}*"), key=lambda file: file.name == partial.name):  # the facts last
+        file.rename(path.with_name(file.name.removeprefix("partial-")))
     return sum(f.stat().st_size for f in path.parent.glob(f"{path.name}*"))
+
+
+def _on_routes_to(connection, run, rows):
+    """rows and every save of run their routes pass through (route_from), ascending."""
+    route_from = np.full(facts.next_key(connection, run, "saves"), -1)
+    for _, (row, before) in facts.arrays(connection, run, "saves", ("row", "route_from")):
+        route_from[row] = before
+    needed, reached = np.zeros(len(route_from), bool), np.array(rows, np.int64)
+    while len(reached):
+        needed[reached] = True
+        reached = np.unique(route_from[reached])
+        reached = reached[reached >= 0]
+        reached = reached[~needed[reached]]
+    return np.flatnonzero(needed).tolist()
 
 
 def _rows_of(connection, run, table, rows):

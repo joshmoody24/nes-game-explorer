@@ -396,7 +396,10 @@ def buttons(connection, run, row):
     while row is not None:
         found = _route_step(connection, blocks, run, row)
         if found is None:
-            run = run_row(connection, run)["parent_run"]
+            parent = parent_run(connection, run)
+            if parent is None:
+                raise LookupError(f"no route: it leads through save {row} of run {run}, which these facts don't hold")
+            run = parent
             continue
         row, tail = found
         pieces.append(tail)

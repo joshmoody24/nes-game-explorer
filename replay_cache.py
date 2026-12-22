@@ -48,6 +48,18 @@ def load(connection, run):
     return fold
 
 
+def why_not(connection, run):
+    """Why load gives no fold of run, in words."""
+    path = _path(connection, run)
+    if path is None or not path.exists():
+        return f"its fold file {path} is missing"
+    try:
+        with open(path, "rb") as file:
+            return f"its fold file {path} was written by other code" if _header(file, run) is None else f"its fold file {path} is unreadable, or of other facts"
+    except Exception:
+        return f"its fold file {path} is unreadable"
+
+
 def rows(connection, run):
     """The facts rows the run's file folded (0: no file of this code)."""
     path = _path(connection, run)
