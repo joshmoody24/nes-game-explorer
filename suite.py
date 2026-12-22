@@ -39,7 +39,11 @@ WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
 MINUTES = {"smoke": 3, "quick": 15, "full": 60}
-ENOUGH = 20  # evidence (below) that settles a question: at most 1 false alarm in 20
+ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm in 20
+# When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
+# alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
+LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
+FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 
@@ -166,13 +170,27 @@ def begin(arm, version, seed, race, folder, rival):
 
 
 def race(idea, against, chosen, minutes):
-    """Duels until the minutes are up, each on the undecided version with the fewest so far: every fork's line."""
-    name, ends = time.strftime("%b%d-%H%M%S"), time.monotonic() + minutes * 60
-    lines, begun = [], {version: 0 for version in chosen}
+    """Duels until the minutes are up or a look settles the race, each on the unsettled version with the fewest so far:
+    (every fork's line, the look's bar it ended on)."""
+    name, began = time.strftime("%b%d-%H%M%S"), time.monotonic()
+    lines, begun, looks = [], {version: 0 for version in chosen}, dict(LOOKS)
+
+    bar = [LOOKS[1.0]]
+
+    def over():
+        """Whether the race is: each look is taken once, when its share of the minutes is up."""
+        spent = (time.monotonic() - began) / (minutes * 60)
+        while looks and spent >= min(looks):
+            if abs(tilt(*wins(lines))) >= (this := looks.pop(min(looks))):
+                bar[0] = this
+                looks.clear()
+        return not looks
 
     def lane():
-        while time.monotonic() < ends:
+        while True:
             with lock:
+                if over():
+                    return
                 undecided = [v for v in chosen if not settled(*wins([line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)]))]
                 if not undecided:
                     return
@@ -191,7 +209,7 @@ def race(idea, against, chosen, minutes):
         thread.start()
     for thread in threads:
         thread.join()
-    return lines
+    return lines, bar[0]
 
 
 def said(line):
@@ -201,7 +219,8 @@ def said(line):
 
 
 def wins(lines):
-    """(duels the idea passed first in, duels the other did), of forks' lines, two by two as they were played."""
+    """(duels the idea passed first in, duels main did), of forks' lines, two by two as they were played. A duel neither
+    passed says nothing."""
     won = lost = 0
     for mine, theirs in zip(lines[::2], lines[1::2]):
         if "crashed" in mine or "crashed" in theirs or not (mine["passed"] or theirs["passed"]):
@@ -212,58 +231,69 @@ def wins(lines):
 
 
 def evidence(won, lost, chance=0.5):
-    """How many times likelier these wins are under some other chance of winning (all alike, Beta(1/2, 1/2)) than under
-    chance. A true chance is ever this unlikely, at any point of a race, at most 1 time in the evidence: so looking
+    """ln of how many times likelier these wins are under some other chance of winning (all alike, Beta(1/2, 1/2)) than under
+    chance. A true chance is ever this unlikely, at any point of a race, at most 1 time in that many: so looking
     after every duel, and stopping on what it says, costs no false alarms (Ville's inequality)."""
     ln = math.lgamma
     likelier = ln(won + 0.5) + ln(lost + 0.5) - ln(won + lost + 1) - math.log(math.pi)
-    return math.exp(likelier - won * math.log(chance) - lost * math.log(1 - chance))
+    return likelier - won * math.log(chance) - lost * math.log(1 - chance)
 
 
-def settled(won, lost):
-    return evidence(won, lost) >= ENOUGH
+def settled(won, lost, chance=0.5):
+    """Whether one version's duels rule out this chance of winning."""
+    return evidence(won, lost, chance) >= math.log(ENOUGH)
 
 
-def times_faster(won, lost):
-    """(low, best, high) of how many times faster the idea passes: the odds of its winning a duel (passing at steady
-    rates, a rival r times as fast wins r duels for every one lost). The range holds however often it is looked at."""
+def tilt(won, lost, chance=0.5):
+    """How far these wins are from what this chance of winning gives, in standard deviations; 0 before FEWEST duels."""
+    duels = won + lost
+    return (won - duels * chance) / math.sqrt(duels * chance * (1 - chance)) if duels >= FEWEST else 0
+
+
+def odds(chance):
+    """How many times as fast a side passes that wins a duel with this chance: at steady rates, a side r times as fast
+    wins r duels for every one it loses."""
+    return chance / (1 - chance)
+
+
+def times_faster(won, lost, rules_out):
+    """(low, best, high) of how many times as fast the idea passes: the range is every chance of winning not ruled out."""
     chances = [k / 1000 for k in range(1, 1000)]
-    likely = [chance for chance in chances if evidence(won, lost, chance) < ENOUGH]
-    odds = lambda chance: chance / (1 - chance)
-    return odds(likely[0]) if likely[0] > chances[0] else 0, odds((won + 0.5) / (won + lost + 1)), odds(likely[-1]) if likely[-1] < chances[-1] else math.inf
+    likely = [chance for chance in chances if not rules_out(won, lost, chance)]
+    return odds(likely[0]) if likely[0] > chances[0] else 0, (won + 0.5) / (lost + 0.5), odds(likely[-1]) if likely[-1] < chances[-1] else math.inf
 
 
-def could_see(duels):
-    """The times faster an idea must be for this many duels to show it 8 times in 10 (inf: none)."""
-    winning = next((won for won in range(duels // 2, duels + 1) if settled(won, duels - won)), None)
-    if winning is None:
+def could_see(duels, rules_out):
+    """How many times as fast an idea must be for this many duels to show it 8 times in 10."""
+    fewest = next((won for won in range((duels + 1) // 2, duels + 1) if rules_out(won, duels - won)), None)
+    if fewest is None:
         return math.inf
-    shown = lambda chance: sum(math.comb(duels, won) * chance**won * (1 - chance)**(duels - won) for won in range(winning, duels + 1))
-    return next((k / (100 - k) for k in range(50, 100) if shown(k / 100) >= 0.8), math.inf)
+    power = lambda chance: sum(math.comb(duels, won) * chance**won * (1 - chance)**(duels - won) for won in range(fewest, duels + 1))
+    return next((odds(k / 100) for k in range(50, 100) if power(k / 100) >= 0.8), math.inf)
 
 
-def verdict(won, lost):
-    low, best, high = times_faster(won, lost)
-    said = "can't tell" if not settled(won, lost) else "BETTER" if won > lost else "WORSE"
-    return f"{won:3} v {lost:<3} {said:10} x{best:.2f} ({low:.2f}-{high:.2f}), would see x{could_see(won + lost):.1f}"
+def verdict(won, lost, rules_out):
+    low, best, high = times_faster(won, lost, rules_out)
+    said = ("NOT SHOWN" if not rules_out(won, lost) else "BETTER" if won > lost else "WORSE")
+    return f"{won:3} v {lost:<3} {said:9} x{best:<5.2f} ({low:.2f}-{high:.2f}); would see x{could_see(won + lost, rules_out):.1f}"
 
 
-def table(lines, idea, against):
-    """The result: overall, the worst spot, then each version."""
+def table(lines, idea, against, bar):
+    """The result: overall (judged at bar, the look the race ended on), the worst spot, then each version."""
     of = lambda version: [line for line in lines if (line["case"], line["kind"]) == version]
     played = lambda found, side: [line for line in found if "crashed" not in line and line["side"] == side]
     scores = {version: wins(of(version)) for version in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
     out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); both with {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
            f"{'duels won v lost':30}"]
-    total = tuple(map(sum, zip(*scores.values())))
-    out.append(f"{'OVERALL':27}" + verdict(*total))
-    worst = min(scores, key=lambda version: times_faster(*scores[version])[1])
-    out.append(f"{'WORST: ' + ' '.join(worst):27}" + verdict(*scores[worst]))
+    out.append(f"{'OVERALL':27}" + verdict(*wins(lines), lambda *score: abs(tilt(*score)) >= bar))
+    worst = min(scores, key=lambda version: times_faster(*scores[version], settled)[1])
+    out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
     for version, score in scores.items():
         found = of(version)
         mine, theirs = played(found, "a"), played(found, "b")
         if mine and theirs:
-            out.append(f"{' '.join(version):27}" + verdict(*score) + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
+            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
+    out.append(f"NOT SHOWN is not 'the same'. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
         out.append(f"CRASHED {len(crashed)} forks, in no score: " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
@@ -324,7 +354,8 @@ def main():
     if args.command == "starts":
         return make_starts(only)
     idea, against = arm_of(args.idea), arm_of(args.against)
-    result = table(race(idea, against, versions(only), MINUTES[args.tier]), idea, against)
+    lines, bar = race(idea, against, versions(only), MINUTES[args.tier])
+    result = table(lines, idea, against, bar)
     print(result)
     with open(RESULTS, "a") as log:
         log.write(f"{time.strftime('%F %H:%M')} {args.tier}\n{result}\n\n")
