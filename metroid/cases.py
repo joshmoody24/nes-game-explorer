@@ -20,7 +20,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
-from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead, true_cell
+from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, ROOM_Y, area_of, at, in_kraid_room, kraid_dead, ridley_dead, true_cell
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM = 0x01, 0x04
@@ -41,6 +41,12 @@ def spot(memory):
 def within(memory, area, rows, columns):
     here = spot(memory)
     return here is not None and here[0] == area and here[1] in rows and here[2] in columns
+
+
+def where(memory):
+    """(the room Samus is in, her x and y in it), for ratchets.py; None out of play."""
+    room = spot(memory)
+    return room and (room, int(memory[ROOM_X]), int(memory[ROOM_Y]))
 
 
 holds = lambda memory, items: int(memory[at(ITEMS)]) & items == items

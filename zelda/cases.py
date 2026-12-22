@@ -4,6 +4,7 @@ where tries didn't inherit button odds, so its saves have none (no_habits): a ch
 import nes
 
 MODE, LEVEL, SCREEN, SWORD, PLAYING = 0x12, 0x10, 0xEB, 0x657, 5
+LINK_X, LINK_Y = 0x70, 0x84
 Z1 = "~/games/Z1.sqlite"  # hands-off through the name screen, Dec 20-21
 WOODS, PAST_THE_WOODS = 0x61, 0x60  # the maze screen, which every wrong way out leads back to, and the one west of it
 HILLS, PAST_THE_HILLS = 0x1B, 0x0B  # the same trick in the mountains: up leads on only at the fourth time
@@ -12,6 +13,11 @@ HURTS = ("--refill-prior",)
 Z2 = "~/games/Z2.sqlite"  # hands-off from power-on, Dec 22: its tries inherit button odds, as today's do
 
 playing = lambda memory, level: memory[MODE] == PLAYING and memory[LEVEL] == level
+
+def where(memory):
+    """(the screen Link is on, his x and y there), for ratchets.py; None in caves, menus and between screens."""
+    return ((int(memory[LEVEL]), int(memory[SCREEN])), int(memory[LINK_X]), int(memory[LINK_Y])) if memory[MODE] == PLAYING else None
+
 
 CASES = [
     {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "rare": ("power-on",), "full_only": True,
