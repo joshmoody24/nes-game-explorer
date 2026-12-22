@@ -11029,8 +11029,16 @@ The price: a reader and a writer now wait for each other.
 - The kill: flag $02 in the winning try's save to the try's end and in 1,375 live saves after the chunk, missile capacity 25 -> 100, screenshot of the empty room. The save held Morph Ball, Bombs, High Jump and 2
   tanks, no Ice Beam. Kraid is alive.
 - Cost at 2.26B: 1.9 GB peak memory, 68K live saves, 0.35 GB of facts, 3.4 GB written, ~115K frames/s, no restart.
-- The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Its cause is still being tested (~/metroid-work/power-on/missiles/). The first report there named weak saves; the audit rightly said
-  that wasn't shown.
+- The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Why, tested on P1's own saves rebuilt as they were then (marks first; ~/metroid-work/power-on/missiles/):
+  - **The shaft before row 7 (most of the wait): the climb itself, not health or the keep rule.** At 500M, 600 tries an arm: armed saves (5+ missiles) climb 12.2 px a try; the same saves given the unarmed
+    ones' energy 12.4 (paired +0.2, 95% -1.2 to +1.7); the healthiest armed saves already retired 5.7; unarmed 10.1. Half a room in one try: 0.0-0.3% in every arm. Limit: single tries, not long chains.
+    The unarmed saves had come down this shaft, so they never were proof it can be climbed.
+  - **Row 7 (16% of the wait at most): the keep rule.** At 870M, 2,000 tries from armed saves: 45% carried 5+ missiles 64+ px on, and 86% of those had every such find turned away for a save under 5
+    missiles with more energy (keep.health adds the two up). 37 tries passed the armed front; none was kept there. One moment of one run.
+  - How it ended: a save ran out on row 7 and refilled from drops. OR3 instead arrived with 10 missiles and 192 energy and fired none.
+- **Trap: Metroid's map row ($4F) and column ($50) name the room the camera scrolls towards** ($49: 0 up, 1 down, 2 left, 3 right), so they change when the scroll turns, with no move. Graded by it, scroll turns
+  looked like climbs in up to 38% of tries, and a wrong cause was reported for four hours. Real position: the row or column, less one if scrolling down or right with scroll > 0, plus one if Samus's
+  coordinate in her room is under the scroll. It matched the run's dead reckoning on 108 of 108 (y) and 1,256 of 1,256 (x) saves. labels, metroid.progress rooms and the walls still use the raw bytes.
 
 ## Progress markers found without being told: --markers leaves the Lost Woods 5 of 5 v 0 of 5 (Dec 22 ~07:30; tag: forks aimed at the wall, not merged; ~/metroid-work/markers/REPORT.md)
 
