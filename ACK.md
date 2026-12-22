@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: short presses that lean one way dropped** (--loose-presses: half the tries change buttons every few steps and favour one direction). Offline it reached rare places 2-3x as often in Metroid,
+  Zelda and SMB; live it added nothing on top of --borrow-habits (1.02x) and spends 2-4x the missiles. Never merged; patch in ~/metroid-work/discovery/loose-presses.patch. Several saves per place and
+  learned room choice are closed by the same work. FINDINGS "Discovery lab".
 - **Dec 22: travelling known ground parked** (playing the buttons an earlier save used from the same spot). Past the Lair shaft it was
   1.9x faster to 20 known rooms, under its 3x rule, and no better than random stored buttons. On open ground it did work (3.1x, and 1.8x
   over random stored buttons), but offline on OR3 and F1 those easy crossings take under 2% of a run's tries. Never built into the

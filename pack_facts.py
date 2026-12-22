@@ -24,7 +24,7 @@ def pack(old, new):
     with closing(facts.reader(old)) as source:
         refuse_blocks(source, old)
     with closing(facts.reader(old)) as source, closing(sqlite3.connect(new)) as target:
-        target.execute("PRAGMA journal_mode = OFF")  # a new file: a write-ahead log would only write everything twice
+        target.execute("PRAGMA journal_mode = OFF")  # a new file: nothing to undo
         with target:
             for table, sql in tables(source).items():
                 if table not in facts.PACKED:

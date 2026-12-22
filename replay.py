@@ -109,6 +109,7 @@ def compact(connection, run, path):
         fold = _folded(connection, run)
         live = sorted(_live_rows(fold.archive))
         target = facts.connect(partial)
+        target.execute("PRAGMA journal_mode = OFF")  # nothing to undo in a file thrown away unless whole
         source = connection.execute("PRAGMA database_list").fetchone()[2]
         target.execute("ATTACH DATABASE ? AS source", (source,))
         lineage = [run]
@@ -133,8 +134,6 @@ def compact(connection, run, path):
         target.execute("DETACH DATABASE source")
         fold.counted = facts.written(target, run, fold.chunk)
         replay_cache.save(target, run, fold, _rows_in(fold.counted))
-        facts.fold_write_ahead_log(target)
-        target.execute("VACUUM")
         target.close()
     for file in sorted(path.parent.glob(f"{partial.name}*"), key=lambda file: file.name == partial.name):  # the facts last
         file.rename(path.with_name(file.name.removeprefix("partial-")))

@@ -49,9 +49,10 @@ tallies       the run's latest hoard tally (hoard.py): not a fact but a running 
               can't be redone once retired states are gone; replaced at each write.
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
-nothing behind, then folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file); run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
-(replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
-for the lock instead of failing.
+nothing behind; run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
+(replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may read and write at once, one waiting for
+the other: a writer needs the file to itself (writing), as SQLite's rollback journal has it. A write-ahead log lets both go on
+together, but writes everything twice (Dec 22: 114 MB a chunk v 65).
 """
 import bisect
 import functools
@@ -62,7 +63,8 @@ import socket
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing
+import time
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -111,14 +113,16 @@ KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "
 KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  # what a packed table's rows are known by
 WHEN = {"saves": "found_at_frames", "tries": "chosen_at_frames", "retirements": "at_frames"}
 
+WAIT_SECONDS = 600  # for others' writes, seconds each, before a read fails
+WRITER_TRY_SECONDS = 5
+
 
 def connect(file=DATABASE, check_same_thread=True):
     file = Path(file)
     file.parent.mkdir(parents=True, exist_ok=True)
-    # A chunk's write can hold the lock for a while: wait, don't fail.
-    connection = sqlite3.connect(file, timeout=600, check_same_thread=check_same_thread)
-    connection.execute("PRAGMA journal_mode = WAL")
-    connection.execute("PRAGMA synchronous = NORMAL")
+    connection = sqlite3.connect(file, timeout=WAIT_SECONDS, check_same_thread=check_same_thread)
+    _leave_write_ahead_log(connection)
+    connection.execute("PRAGMA secure_delete = OFF")  # nixpkgs' SQLite zeroes what is deleted: a chunk wrote 1.7x as much
     with connection:
         for name, columns in TABLES.items():
             table = rows_table(connection, name) if name in PACKED else create(connection, name)
@@ -131,10 +135,51 @@ def connect(file=DATABASE, check_same_thread=True):
     return connection
 
 
+def _leave_write_ahead_log(connection):
+    """Files from before Dec 22 say to use one. While another process has such a file open SQLite can't change that: the log
+    works too, and the next connect tries again."""
+    try:
+        connection.execute("PRAGMA journal_mode = DELETE")
+    except sqlite3.OperationalError as error:
+        if not _busy(error):
+            raise
+
+
+def _busy(error):
+    return error.sqlite_errorcode & 0xFF == sqlite3.SQLITE_BUSY  # the low byte: the rest says which kind of busy
+
+
+@contextmanager
+def writing(connection):
+    """A transaction with the file to itself from its start, so that nobody reading can make it fail halfway: it waits as
+    long as they read, saying so. New readers wait too, but only WRITER_TRY_SECONDS at a time."""
+    began = time.monotonic()
+    said = began
+    connection.execute(f"PRAGMA busy_timeout = {int(WRITER_TRY_SECONDS * 1000)}")
+    while True:
+        try:
+            connection.execute("BEGIN EXCLUSIVE")
+            break
+        except sqlite3.OperationalError as error:
+            if not _busy(error):
+                raise
+            if time.monotonic() >= said:
+                print(f"waiting to write the facts: another process has been reading or writing them for {time.monotonic() - began:.0f} s", file=sys.stderr, flush=True)
+                said = time.monotonic() + 60
+            time.sleep(WRITER_TRY_SECONDS / 5)
+    connection.execute(f"PRAGMA busy_timeout = {WAIT_SECONDS * 1000}")
+    with connection:
+        yield
+
+
 def reader(file=None, check_same_thread=True):
     """A connection that only reads (default: DATABASE): connect adds today's tables and columns to an older file. A column
     the file lacks is NULL through columns, arrays and rows_at; SQL naming it fails."""
-    return sqlite3.connect(f"file:{Path(file or DATABASE).resolve()}?mode=ro", uri=True, timeout=600, check_same_thread=check_same_thread)
+    file = Path(file or DATABASE).resolve()
+    if Path(f"{file}-journal").exists():  # of a write going on, or of one killed: undone by the next to read the file, if it may write
+        with closing(sqlite3.connect(f"file:{file}?mode=rw", uri=True, timeout=WAIT_SECONDS)) as undoing:
+            undoing.execute("SELECT 1 FROM sqlite_master").fetchone()
+    return sqlite3.connect(f"file:{file}?mode=ro", uri=True, timeout=WAIT_SECONDS, check_same_thread=check_same_thread)
 
 
 def create(connection, table, schema="main"):
@@ -184,24 +229,10 @@ def _of_blocks(connection, sql, parameters):
     return connection.execute(sql, parameters).fetchall() if _has(connection, "table", "blocks") else []
 
 
-CHECKPOINT_WAIT_SECONDS = 5
-
-
-def fold_write_ahead_log(connection):
-    """Folds the write-ahead log back into the file (it had grown to 4.5 GB beside a 10.7 GB file). A reader mid-read
-    (the viewer) blocks that: wait a few seconds, not connect's 10 minutes, and leave it to the next write."""
-    file = connection.execute("PRAGMA database_list").fetchone()[2]
-    with closing(sqlite3.connect(file, timeout=CHECKPOINT_WAIT_SECONDS)) as impatient:
-        busy, pages, _ = impatient.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    if busy:
-        print(f"WAL checkpoint busy: wal still {pages} pages", file=sys.stderr, flush=True)
-
-
 def used_bytes(connection):
-    """What the database holds: its pages in use (not the free ones it reuses before growing) and its write-ahead log."""
+    """What the database holds: its pages in use (not the free ones it reuses before growing)."""
     pages, free, size = (connection.execute(f"PRAGMA {p}").fetchone()[0] for p in ("page_count", "freelist_count", "page_size"))
-    wal = Path(connection.execute("PRAGMA database_list").fetchone()[2] + "-wal")
-    return (pages - free) * size + (wal.stat().st_size if wal.exists() else 0)
+    return (pages - free) * size
 
 
 def append(connection, table, columns, otherwise="ABORT"):
@@ -346,6 +377,7 @@ def unpacked(connection, runs, table, names=None, upto=None):
     create(connection, table, "temp")
     chunked = "chunk" in TABLES[table]
     into = ", ".join(f'"{n}"' for n in ["run", *names] + ["chunk"] * chunked)
+    alone = not connection.in_transaction
     for run in runs:
         past = None  # the chunk found past upto: a chunk's rows are nearly in the order of WHEN, not quite
         for chunk, held in columns(connection, run, table, names):
@@ -359,6 +391,8 @@ def unpacked(connection, runs, table, names=None, upto=None):
                 past = chunk if len(within) < len(rows) else past
                 rows = within
             connection.executemany(f"INSERT INTO temp.{table} ({into}) VALUES ({', '.join('?' * (1 + len(names) + chunked))})", rows)
+    if alone:
+        connection.commit()  # a transaction left open keeps every writer out, though only temporary tables were written
 
 
 def written(connection, run, through_chunk):
@@ -386,7 +420,7 @@ def new_run(connection, purpose, **fields):
     assert purpose and purpose.strip(), "a run needs a purpose: one plain sentence saying why it ran"
     fields = {"started_at": now(), "machine": socket.gethostname(), "code": code_version(), "purpose": purpose,
               **{k: json.dumps(v) if isinstance(v, dict) else v for k, v in fields.items()}}
-    with connection:
+    with writing(connection):
         cursor = connection.execute(f"INSERT INTO runs ({', '.join(fields)}) VALUES ({', '.join('?' * len(fields))})",
                                     list(fields.values()))
     return cursor.lastrowid
@@ -395,7 +429,7 @@ def new_run(connection, purpose, **fields):
 def update_run(connection, run, **fields):
     """Sets runs columns (dicts as JSON); only what a run learns as it goes (settings, end, outcome)."""
     fields = {k: json.dumps(v) if isinstance(v, dict) else v for k, v in fields.items()}
-    with connection:
+    with writing(connection):
         connection.execute(f"UPDATE runs SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run])
 
 
@@ -532,7 +566,7 @@ def latest_hoarding(connection, run):
 
 def copy_run(connection, source, run):
     """Everything source's facts hold, as run's too (a frozen copy: a fork-bench snapshot of a run that goes on)."""
-    with connection:
+    with writing(connection):
         for name, columns in TABLES.items():
             table = rows_table(connection, name) if name in PACKED else name
             if table and "run" in columns:
@@ -544,11 +578,11 @@ def copy_run(connection, source, run):
 
 
 def new_experiment(connection, question, arms):
-    with connection:
+    with writing(connection):
         return connection.execute("INSERT INTO experiments (started_at, question, arms) VALUES (?, ?, ?)",
                                   (now(), question, json.dumps(arms))).lastrowid
 
 
 def finish_experiment(connection, experiment, result):
-    with connection:
+    with writing(connection):
         connection.execute("UPDATE experiments SET result = ? WHERE id = ?", (result, experiment))

@@ -151,7 +151,7 @@ def test_a_compact_killed_midway_can_be_done_again(tmp_path, monkeypatch):
             replay.compact(connection, run, tmp_path / "small.sqlite")
     assert not (tmp_path / "small.sqlite").exists()
     replay.compact(connection, run, tmp_path / "small.sqlite")
-    assert sorted(f.name for f in tmp_path.glob("small*") if not f.name.endswith(("-wal", "-shm"))) == [
+    assert sorted(f.name for f in tmp_path.glob("small*")) == [
         "small.sqlite", f"small.sqlite.replay-{run}", f"small.sqlite.replay-costs-{run}.json"]
     assert replayed(facts.connect(tmp_path / "small.sqlite"), run).active.view().all()
     states.use(None)

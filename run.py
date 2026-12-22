@@ -47,7 +47,6 @@ RUNS = Path("runs").resolve()
 # the kernel starts to squeeze, is at 0.92: one such jump from STOP_SHARE stays under it.
 STOP_SHARE = 0.78  # above it the run stops at the boundary
 MEMORY_SAMPLE_SECONDS = 10
-WAL_WARN_GB = 4  # the write-ahead log once grew to 4.5 GB beside a 10.7 GB file (facts.py)
 LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it)
@@ -191,8 +190,7 @@ def facts_run(name, state, state_path):
         settings = settings_of(name)
         purpose = settings.get("purpose") or (f"run {name}: {settings['chunk_minutes']}-minute chunks from "
                                               f"{settings['start_state']}, flags {' '.join(settings['flags']) or 'none'}")
-        with connect() as connection:
-            run_id = facts.new_run(connection, purpose, name=name, settings=settings, start_kind="state file", start_detail=settings["start_state"])
+        run_id = facts.new_run(connect(), purpose, name=name, settings=settings, start_kind="state file", start_detail=settings["start_state"])
         noted(state, state_path, run_id=run_id)
     return state["run_id"]
 
@@ -299,9 +297,8 @@ class MemoryWatch(threading.Thread):
 
 
 def over_memory(sha, watch):
-    """Logs the peak memory since the last boundary (anon and the workers' snapshots), the facts' write-ahead log (a
-    long-lived explorer's open reads can hold its checkpoints back) and the disk use. Returns whether the run must stop
-    for that peak."""
+    """Logs the peak memory since the last boundary (anon and the workers' snapshots), the facts' size and the disk's free
+    space. Returns whether the run must stop for that peak."""
     import facts
     import shared_places
     from explorers import SNAPSHOTS
@@ -309,11 +306,9 @@ def over_memory(sha, watch):
     peak = watch.peak() / 1e9
     stop_gb = STOP_SHARE * watch.cap_gb
     used = facts.used_bytes(connect()) / 1e9
-    wal = facts.DATABASE.with_name(facts.DATABASE.name + "-wal")
-    wal_gb = wal.stat().st_size / 1e9 if wal.exists() else 0.0
     free = shutil.disk_usage(RUNS).free / 1e9
     print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {stop_gb:.1f}) | facts {used:.1f} GB "
-          f"used, write-ahead log {wal_gb:.1f} GB{' (WARNING: big)' if wal_gb > WAL_WARN_GB else ''}, disk {free:.0f} GB free", flush=True)
+          f"used, disk {free:.0f} GB free", flush=True)
     return peak > stop_gb
 
 
@@ -349,7 +344,9 @@ def pinned(code, settings, state, state_path):
 
 
 def noted_code(run_id, chunk, sha):
-    with connect() as connection:
+    import facts
+    connection = connect()
+    with facts.writing(connection):
         connection.execute("INSERT INTO chunk_codes (run, chunk, code) VALUES (?, ?, ?) ON CONFLICT (run, chunk) DO UPDATE SET code = excluded.code",
                            (run_id, chunk, sha))
 
