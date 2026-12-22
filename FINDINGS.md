@@ -11343,7 +11343,7 @@ Two faults in the map found and mostly cured; no cured map got further that we c
 
 | option | does the map come right? | further? | long runs |
 |---|---|---|---|
-| --near-snaps (near-snaps, 9820ee8; Metroid) | yes: saves on a second map of Kraid's Lair 0.0% v main's 8-55%, five seeds | no: true spots 1.03x main's, below it in 12 of 25 pairs | not tested |
+| --near-snaps (near-snaps, 8544250; Metroid) | yes: saves on a second map of Kraid's Lair 0.0% v main's 8-55%, five seeds | no: true spots 1.03x main's, below it in 12 of 25 pairs | not tested |
 | --mend-map (zelda-places, 868e8d3) | Zelda: false copies 9.7/5.0% v 79.9/79.9% at 60M; SMB no: 50.6/28.5% v 54.4/50.3% | not shown | **not safe over long runs** |
 | --map-layers (map-layers, 3befae2, needs --mend-map) | no: Zelda 52.5/54.8% false, SMB 34.3/37.0% | see the lead below | not tested |
 

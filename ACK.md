@@ -525,7 +525,7 @@ even in hindsight. Nothing built. Leftover, not a speed-up: relearning the item 
 
 **Dec 22 (right map), not merged, all off by default:** `--mend-map` (branch zelda-places): cures Zelda's false copies at 60M frames but is **not safe over long runs** (an earlier version's map fell apart after 350M; the
 cause, Zelda's warp stairs, is unhandled). `--near-snaps` (branch near-snaps): cures Kraid's Lair being mapped twice, with no gain and no loss over five seeds. For Josh: main still maps Kraid's Lair twice; making
---near-snaps the default would buy a right map, not speed, and refcheck and the full tests haven't been run on it (FINDINGS "A tidier map isn't faster by itself").
+--near-snaps the default would buy a right map, not speed. refA is unchanged with it off; the full tests haven't been run on it, and on by default it needs a new reference (FINDINGS "A tidier map isn't faster by itself").
 
 **Parked Dec 22 (right map):** `--map-layers` (branch map-layers) fails its marks, but held 1.2-1.3x main's true ground in four runs of four, noticed afterwards. Handed to the position agent; needs fresh seeds.
 A map that heals (doubt the far sighting, not the look; move the try when several known looks agree) is described in the report, unbuilt.
