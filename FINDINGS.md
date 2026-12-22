@@ -10200,3 +10200,23 @@ replaces offline share tables. Write a stop rule. Tag claims: offline, one run, 
 No arm is rejected: none got the ~72K tries the shaft needs on average. Offline shares for the same arms were 0.80 / 2.40 /
 4.11 / 14.40%. "statue_s" in results.txt is pre-kill saves passing the room, not a landmark. The other three forks peaked at
 5.8 of 6 GB: a fork is one long chunk that holds its new facts until the end, so 4 h forks need more than 6G or chunks.
+
+## "One current game" backtest: most items is not a good permanent leader (Dec 21 ~19:30; tag: offline, one history; ~/metroid-work/F4/current-game.md)
+
+Rule: the item set holding the most things gets most of the tries. Orderings declared first: P1 count of things held
+(primary), P2 weighted by tries to first get, P3 domination.
+- OR3's 36 progress finds: 18 from P1's leader v 14.9 expected from its share of tries. 18 of the 36 set a new top score
+  themselves, so they flatter the rule; on the other 18 the leader got 0 v 6.2 expected. First-time rooms 0.92-0.95 of chance.
+- With 80% to the leader, 13 of 36 finds would have had under half their old tries (9 at 60%); with near-ties 8 and 1. Ice
+  came from outside the leading group. The line that later killed Kraid was outside it for 14 of its 31 gains.
+- 16 of OR3's 30 leader switches went to a set whose healthiest save had <= 30 energy; most recovered.
+- F4: the post-kill set leads alone from the kill (try 1.83M) to 10.69M, so the rule would have fixed that stall (inferred).
+- Missile packs are 19 of the 30 things OR3's best save holds, so P1 is mostly a pack count.
+Not raced as it stands. Untested idea from it: a new top set gets a big share for a limited turn, then today's rule.
+Limits: sees only the old allocation; F4 continues OR3, so it is one history.
+
+## Choice weights refresh often enough (Dec 21 19:15; tag: one 4-min live probe)
+
+Code reading suggested a fork of F4 waits ~10,000 tries between weight updates (WEIGHTS_REUSE or saves ever made / 1000).
+Measured on a plain fork: median 378 tries, max 1,188 (picking a retired save also forces an update); 21 ms each. Not
+measured on forks limited to post-kill starts.
