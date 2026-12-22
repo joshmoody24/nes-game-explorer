@@ -10347,3 +10347,18 @@ reports/place-size/PLAN.md):
 unless ~1.5x plain": not met (1.2x on average).
 ||||||| e17f7d0
 ||||||| c62a0a0
+
+## First suite run: the lava corridor is an attention wall (Dec 21 ~22:50; branch suite; main 000d0e8 v itself, 54 duels, 15 min on unit)
+
+Settings --refill-prior --keep-saves 10000000, 2 workers, 90 s per fork, 18 forks per version. "alone" = only the wall's saves;
+"crowd" = the whole archive a real run held there.
+
+| case | crowd | alone |
+|---|---|---|
+| lava corridor (22K live, 601 at the wall) | 0 passes in 27 fork-minutes, 2% of tries at the wall | 10 of 18, ~9 s per pass |
+| first shaft | 9 of 18, ~80 s per pass | 8 of 18, ~125 s per pass |
+| missiles to the Long Beam door | 0 of 18 | 1 of 18: too long as set |
+
+- Dilution at the corridor: at least ~60x (95%, Poisson), if alone and crowd differ only in the crowd (being checked). None seen
+  at the first shaft. Single-save benches could not show this.
+- A/A: 15 v 12, "not shown", as it should be (one run).
