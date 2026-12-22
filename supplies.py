@@ -215,6 +215,10 @@ class Verdicts:
     doubted: set = field(default_factory=set)  # kept keys judged droppable once since they were last kept
     unsure: dict = field(default_factory=dict)  # keys too few sites could judge, by saves made then: kept, judged again later
 
+    def due(self, made):
+        """Whether the saves ever made have doubled since anything was last judged."""
+        return made >= 2 * max([*self.kept.values(), *self.dropped.values(), *self.unsure.values()], default=0)
+
     def judge(self, made, candidates, test):
         """The candidates dropped now, and lines saying what was judged. made: the saves the archive has made. test(key)
         says (True: keep, False: drop, None: can't tell; why). A kept key is dropped only after two drop verdicts in a

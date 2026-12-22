@@ -423,7 +423,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                 held_by = supplies.holders(archive)
                 said += [f"gear rules: {line}" for line in archive.gear_verdicts.judge(
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
-            if find_markers:
+            if find_markers and archive.marker_verdicts.due(len(archive.places)):  # each new counter at once: 2 minutes of a young run
                 counters = markers.candidates(emulator, archive, rng)
                 said += [f"marker rules: {line}" for line in archive.marker_verdicts.judge(
                     len(archive.places), set(counters[0]) - set(items), markers.marker_test(emulator, archive, counters, functools.partial(pool.map, chunksize=20)))[1]]

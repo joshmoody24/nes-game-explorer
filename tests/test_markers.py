@@ -7,6 +7,7 @@ import hoard
 import keep
 import markers
 from keep import Visit
+from supplies import Verdicts
 
 ENERGY, STEPS_TAKEN = 263, 77
 LIST = hoard.with_markers(str(ENERGY), {STEPS_TAKEN})
@@ -79,6 +80,14 @@ def test_a_marker_seldom_leads_further_but_never_less_far():
     assert verdict(lambda seed: (1, 1)) is False
     assert verdict(lambda seed: (2, 1) if seed % 5 else (1, 2)) is True
     assert verdict(lambda seed: (2, 1) if seed % 5 < 3 else (1, 2)) is False  # it changes much, but leads nowhere
+
+
+def test_markers_are_looked_for_again_once_the_saves_made_double():
+    verdicts = Verdicts()
+    assert verdicts.due(0) and verdicts.due(100)
+    verdicts.judge(100, {STEPS_TAKEN}, lambda byte: (False, "no marker"))
+    assert not verdicts.due(199)
+    assert verdicts.due(200)
 
 
 def test_markers_is_off_by_default():
