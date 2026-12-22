@@ -399,11 +399,17 @@ move to the bottom with the date.
 
 Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leaves the default explorer unchanged (refA the same).
 
-- **--fight-progress: waiting for Josh.** He approved deleting it, on a summary that left out its best result, so he is being asked
-  again. For: 4 of 6 Kraid kills v 0 of 6 at 3M frames, with the learned value, since retired (FINDINGS "Fight progress in the keep
-  order"). Against: with today's chooser 0 of 6 at 3M and 4 of 8 v 2 of 9 at 10M (FINDINGS "Kraid is a budget and attention
-  question"), and F4 killed Kraid without it. The deletion is ready on branch drop-fight-progress; tag fight-progress-last marks
-  the last main commit that has the option.
+- **Deleted --fight-progress** (Josh, Dec 21, after seeing both sides: "Yeah let's delete it"). It let a save that had hurt a boss stay
+  beside a healthier one.
+  - For it: with the learned value (since retired), 4 of 6 Kraid kills v 0 of 6 without, at 3M frames, and 4 of 6 again in a faster
+    version (FINDINGS "Fight progress in the keep order", "Fast fight progress").
+  - Against it: with today's chooser, 0 of 6 at 3M frames, and 4 of 8 v 2 of 9 at 10M, "no arm proven better" (FINDINGS audit Dec 20
+    afternoon, "Kraid is a budget and attention question"). F4 killed Kraid without it.
+  - Its cost: about a third of the speed on a big archive (21.0K v 57.3K frames/s), and its bugs: an entry per room that stalled F2 at
+    ~500 frames/s, timers listed instead of Kraid's health, rooms forgotten at a chunk's end, an import kept by the wrong rule.
+  - Tag fight-progress-last is the last main commit with it. The suite can duel that tag against main. A win there would bring back the
+    idea, not necessarily this code.
+  - F2 and F3 used it: this code refuses to resume, fork or import them, and says to use the commit they ran on.
 - **Deleted --log-thin.** It deleted 80% of the armed door saves, and the fixed version erased the value race's gain (FINDINGS Dec
   17). This ends the Dec 17 plan above that it would replace --keep-saves; one save per line of item sets does that job now.
 - **Deleted --item-places.** 0 of 2 at the lava corridor, and a resume broke on it (FINDINGS Dec 19).
@@ -411,8 +417,7 @@ Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leave
 
 **Branches. Nothing is deleted: Josh decides.**
 
-Live (7):
-- drop-fight-progress: the deletion above, held for Josh.
+Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
@@ -446,7 +451,7 @@ Parked (1):
 Superseded, their useful part is on main (7):
 - lost-look-responds: contained in generic-start.
 - fresh-line: contained in share-focus.
-- fight-progress: replaced by fast-fight-progress.
+- fight-progress: replaced by fast-fight-progress; the option is deleted.
 - item-trap-fix: built in as a37a9df.
 - place-size: --place-grain fractions merged as 702f3ef.
 - supply-probe: grew into supplies.py.
