@@ -11201,3 +11201,15 @@ even odds; gain = a save holding something its line never held starts from even 
 - Ceiling: merging every set that never mattered, in hindsight, 1.03-1.11x. Giving such sets no tries at all 1.8-3.9x, but that is choosing sets, which already failed.
 - Why: an item set acts on choice only by a fresh start (tries at 0, to the power 1/2), and the winning lines live off fresh starts too.
 - Tries freed: 6-14%, 25% if nothing starts a line. Limits: frozen archives, no live run, winners picked in hindsight.
+
+## --markers, settled-health and newest-half in the suite: none shown better or worse (Dec 22 ~09:10; tag: suite, unit ~/suite/ledger.txt)
+
+- **--markers** (67f4d8b), a full hour, 27 versions: 25 v 28, win odds x0.89 (0.52-1.54). Three `alone` cases there are unfair to it: they begin as small fresh archives whose saves
+  double within a minute, so it judged again on the clock and stood still 100-250 s (4-12K frames/s v main's 44-46K). Without them 24 v 21. Harm under about x2 could hide.
+  - Lost Woods (made on it): 0 v 2, with --refill-prior off on both sides, where main gets out by itself. So its 5 of 5 v 0 of 5 was against main with --refill-prior on.
+  - Lost Hills, the maze it hadn't seen: 3 v 1 with every try there, 0 v 0 from the crowd. Main also passes within 20 s once aimed, so this maze doesn't need a marker; Z1 never passed it
+    for want of tries there.
+  - Its first judging takes 19-142 s a fork, up to 134 s on Zelda. With that on the clock of a 1-5 minute fork, an estimate gives 8 v 45: WORSE. A long run pays it once per doubling of
+    its saves, so that is far too harsh for one with a million saves and about right for its first minutes.
+- **settled-health** (c1c8067), a full hour: 34 v 33, x1.03 (0.63-1.67). Harm under x2 could hide.
+- **newest-half** (cd62d8c), crowd cases, 15 minutes: 4 v 7, x0.60 (0.17-1.88). Just after the Kraid kill it put 28-49% of its tries at the Lair's shaft (main 0%), and nobody passed in 300 s.
