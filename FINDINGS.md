@@ -10379,3 +10379,28 @@ Settings --refill-prior --keep-saves 10000000, 2 workers, 90 s per fork, 18 fork
 - Borrowed moves on known ground: buttons an earlier save with other items used from the same spot cross 58% v 31% for ordinary
   tries (857 random F4 saves), 2.2x per frame. 0 of 1,756 at the Lair pillar. Chaining untested.
 Next: a kill test of travelling known ground (target 3x faster to 20 known rooms).
+
+## A run's history packed as compressed columns: 6-7x smaller files, nothing dropped (Dec 21 ~23:10; perf/LEAN.md)
+
+Where F4's 20.2 GB was: saves 12.4 (with indexes), tries 3.8, labels 1.5, retirements 1.45, states of live saves 0.67.
+The four history tables are now stored a column at a time, 65,536 rows a block, compressed (packed.py, facts.Block). The
+journal packs as the chunk goes.
+
+| | rows (before) | blocks (now) |
+|---|---|---|
+| F4's facts file, every history value read back and compared | 20.18 GB | 2.80 GB |
+| F1's | 8.30 GB | 1.39 GB |
+| history of an F4-sized chunk (400K saves, 134M frames): file growth | 205 MB | 22 MB |
+| the same, sent to disk (rows: a floor, F4's indexes were much bigger) | 472 MB | 44 MB |
+| the same, held in memory until the chunk's end | 0.62 GB | 0.07 GB |
+
+The chunk lines are two real F4 chunks pushed through both writers offline, not a live run.
+- Checked: packed F1 replays from nothing to the fingerprint F1 logged itself (7c46cd938d2bb57a, 16.65M saves); refA unchanged.
+  That replay took 47 min on a busy unit. Not a new cost: the row format's replay of F4 took 50 min there.
+- SQL on saves, tries, labels or retirements of a new run needs one call first: facts.unpacked(connection, run, table).
+  Without it a new file says "no such table". A run begun as rows and resumed by this code holds both: only the helper
+  (or facts.columns, facts.arrays) sees all of it.
+- Old files work as they are. `python facts.py <old> <new>` writes a packed copy; code from before this can't read it.
+- States train their dictionary on an even sample of the run's states: about a third smaller on F4's (offline simulation).
+- The "found" credit (Attention.found, Fold.trying) is gone: nothing had read it since the learned value went.
+- What limits disk writes now is states: each chunk writes those of its new live saves (145K at F4's size), and most retire soon after.
