@@ -10220,3 +10220,21 @@ Limits: sees only the old allocation; F4 continues OR3, so it is one history.
 Code reading suggested a fork of F4 waits ~10,000 tries between weight updates (WEIGHTS_REUSE or saves ever made / 1000).
 Measured on a plain fork: median 378 tries, max 1,188 (picking a retired save also forces an update); 21 ms each. Not
 measured on forks limited to post-kill starts.
+
+## DIAGNOSTIC scout: post-Kraid saves reach the statue room and raise both statues in 1 h 53 min (Dec 21 19:59; tag: one run, hand-picked starts)
+
+Every try started from F4's post-kill saves or their descendants, --keep-at-rest, 10 workers, thinkpad (shared with a guard
+run after 18:47). Not the hands-off method. Checked on screenshots and the game's own bytes (~/metroid-work/F4/scout).
+
+| landmark | seconds | tries |
+|---|---|---|
+| up the Lair shaft | 383 | 118K |
+| out of Kraid's Lair | 1,483 | 454K |
+| top of the Brinstar shaft (14,6) | 2,196 | 681K |
+| out of it | 3,230 | 974K |
+| statue room, both bosses dead | 6,739 | 1.95M |
+| both statues up | 6,768 | 1.95M |
+
+The line there has 2 energy and 220 of 240 missiles, and comes through a respawn. 76% of live saves are still in Kraid's Lair.
+The flag trap is now seen live: once the statues rise, 4219 and 4220 are both barred from the item list (this fork keeps
+4219 only because it inherited its list). vouched-stays fixes it. No save has entered Tourian yet.
