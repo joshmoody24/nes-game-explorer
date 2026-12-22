@@ -28,7 +28,6 @@ import shlex
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -385,7 +384,7 @@ def make_starts(only, by=None):
     code = code_at(by.commit) if by else HERE
     for game in dict.fromkeys(game for game, _ in cases()):
         program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; import suite; suite.make_starts_of({game!r}, {only!r}, {by and by.code!r})"
-        subprocess.run([sys.executable, "-P", "-u", "-c", program], cwd=HERE, check=True, env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": f"{code}:{HERE}"})
+        subprocess.run([str(code / "tools/dev"), "python", "-P", "-u", "-c", program], cwd=HERE, check=True, env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": f"{code}:{HERE}"})
 
 
 def make_starts_of(game, only, code):
