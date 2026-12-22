@@ -10168,3 +10168,22 @@ F4 was stopped at chunk 38 (Josh OK), stalled since the 05:54 Kraid kill. Facts 
   pickup-log bytes joining and leaving the list.
 - **Design direction (Josh, not built):** model three kinds explicitly: items (change abilities), progress markers
   (permanent, no ability change), supplies. Worth = the work saved by resuming there.
+
+## Audit (Dec 21 ~18:55) — acting on
+
+1. Share race (~/sfocus): rounds 2-3 STOPPED, round 1 scored. Post-kill tries after ~4 h: P 12K, FR 18.5K, FRP 18K, DOP
+   61K, against ~72K needed on average to climb the Lair shaft. The marks (statue, Tourian) were out of reach even for
+   forks with 100% of tries. No crossing is what those budgets predict, so it rejects no arm. What it does show: every
+   arm's post-kill share faded.
+2. "One current game" (most items leads): backtest on OR3/F4 history before building. ACTING. Relatives with mixed
+   results: Nov 25 layers, Dec 5 freeze layers, Dec 7 chain_per_item, --kit-share, --pair-fresh --pair-power 1.
+3. Then a small live race against plain and a placebo set, also from a pre-Kraid archive. After 2.
+4. Fresh history after a new item may explore onward faster (reset ~43M frames to leave the Lair v ~134M kept; 2 runs v
+   1, confounded). ACTING: controlled race.
+5. Disk: laptop 98% full. Asking Josh which old folders can go.
+Corrections: (a) the November Brinstar shaft may be no wall at full share: one ceiling seed was in the row-14 corridor
+~4 min after leaving the Lair; (b) "10.7% -> 0.4% in 24 min" is one fork; seed 21 in the race faded over ~3 h (same
+race); (c) "novelty rules pay whichever set is moving" is a hypothesis from one instrumented fork.
+Process, from now on: before a race, expected tries on the target / tries the wall needs = the chance the best arm gets
+there; under ~80%, change the mark or don't launch. Run the 100%-of-tries ceiling first. A 20-30 min live share check
+replaces offline share tables. Write a stop rule. Tag claims: offline, one run, replicated.
