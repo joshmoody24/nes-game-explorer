@@ -136,3 +136,12 @@ def test_a_setting_a_case_is_played_without_goes_from_both_sides_unless_it_is_th
     arm = lambda *flags: suite.Arm("", "", "", flags)
     assert [side.flags for side in suite.as_played([arm("--a", "--b", "--new"), arm("--a", "--b")], version)] == [("--b", "--new"), ("--b",)]
     assert [side.flags for side in suite.as_played([arm("--a", "--b"), arm("--b")], version)] == [("--a", "--b"), ("--b",)]
+
+
+def test_a_win_that_took_long_judging_counts_less_with_the_judging_on_the_clock():
+    found = lines([(10, None)] * 10 + [(None, 10)] * 10)
+    assert suite.wins_judging_counted(found) == (10, 10)
+    for line in found[::2]:
+        line["first relearn"] = 1000
+    won, lost = suite.wins_judging_counted(found)
+    assert won < 0.1 and won + lost == pytest.approx(20)

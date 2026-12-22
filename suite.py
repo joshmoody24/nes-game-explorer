@@ -33,6 +33,7 @@ import re
 import shlex
 import shutil
 import socket
+import statistics
 import subprocess
 import tempfile
 import threading
@@ -253,7 +254,7 @@ def begin(arm, version, seed, race, folder, rival):
            "relearn counts": RELEARN_COUNTS}
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
-                                "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 6)}
+                                "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 15)}
     log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(code_at(arm.commit) / "tools/dev"), "python", "-P", str(suite_code()[1] / "suite_fork.py"), "job.json", "result.json"]
@@ -363,6 +364,22 @@ def wins(lines):
     return won, lost
 
 
+def wins_judging_counted(lines):
+    """wins of one version's duels had each side's first relearn been on the clock. The side that judged longer starts that
+    much later, and the other passes meanwhile as often as it passes here: an estimate, since a duel's loser was stopped."""
+    judged = [[line.get("first relearn") or 0 for line in side] for side in (lines[::2], lines[1::2])]
+    if any("crashed" in line for line in lines):
+        return wins(lines)
+    per_pass = [sum(line["seconds"] for line in side) / (sum(line["passed"] for line in side) + 0.5) for side in (lines[::2], lines[1::2])]
+    won, lost = wins(lines)
+    for mine, theirs, *times in zip(lines[::2], lines[1::2], *judged):
+        for winner, loser, sign in ((0, 1, -1), (1, 0, 1)):
+            if wins([mine, theirs])[winner]:
+                passes_meanwhile = 1 - math.exp(-max(times[winner] - times[loser], 0) / per_pass[loser])
+                won, lost = won + sign * passes_meanwhile, lost - sign * passes_meanwhile
+    return won, lost
+
+
 def evidence(won, lost, chance=0.5):
     """ln of how many times likelier these wins are under some other chance of winning (all alike, Beta(1/2, 1/2)) than under
     chance. A true chance is ever this unlikely, at any point of a race, at most 1 time in that many: so looking
@@ -427,6 +444,8 @@ def table(lines, idea, against, bar, changes, developed_on=()):
     for part, why in (("checks", "for harm, decides nothing"), ("developed on", f"{', '.join(developed_on)}: decides nothing")):
         if any(counted[part]):
             out.append(f"{part:27}" + verdict(*counted[part], overall) + f" ({why})")
+    judged = [wins_judging_counted(of(version)) for version in scores if part_of(*version, changes, developed_on) == "decides"]
+    out.append(f"{'  its judging counted in':27}" + verdict(*(round(sum(side)) for side in zip(*judged)), overall) + " (OVERALL had each side's first relearn been on the clock: estimated; a run pays it once each time its saves double)" if judged else "")
     can_harm = {version: score for version, score in scores.items() if version[0] not in developed_on and version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
     worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
     out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
@@ -437,7 +456,7 @@ def table(lines, idea, against, bar, changes, developed_on=()):
             part = part_of(*version, changes, developed_on)
             note = f" [{part}]" if part != "decides" else "" if version in can_harm else " [main hardly ever passes: finds big wins, can't show harm]"
             fronts = front(found + earlier(version))
-            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + note + f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}")
+            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + note + f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}")
     out.append(f"NOT SHOWN never means no harm, or safe to delete: it means this race couldn't tell. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
@@ -469,6 +488,11 @@ def report_cases(main_arm):
             out.append(f"{case}: crowd costs " + (f"{ratio:.1f}x alone ({ratio / spread:.1f}-{ratio * spread:.1f}, {crowd} and {alone} passes)" if crowd
                                                  else f"at least {ratio:.1f}x alone (no crowd pass, {alone} alone)"))
     return "\n".join(out)
+
+
+def judging(lines):
+    """The median length of the forks' first relearn, which is off their clock."""
+    return f"{statistics.median(line.get('first relearn') or 0 for line in lines):.0f}s"
 
 
 def share(lines):
