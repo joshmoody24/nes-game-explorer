@@ -9,6 +9,7 @@ class Visit(NamedTuple):
     holdings: tuple  # what it holds of each hoarded byte (GAME.holdings)
     path_length: int
     copy_kind: int  # saves holding the same are copies only when of the same kind (GAME.copy_kind)
+    at_rest: bool = False  # the player stays put when left alone (explorers.at_rest); False when not asked (--keep-at-rest)
 
 
 def holds_all(a, b):
@@ -18,8 +19,8 @@ def holds_all(a, b):
 
 def beats(a, b):
     """Whether visit a makes visit b unnecessary: a holds at least as much of everything, and either more of something
-    or the same, of the same kind, with a path no longer."""
-    return holds_all(a.holdings, b.holdings) and (a.holdings != b.holdings or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
+    or the same, of the same kind, with a path no longer. Only a visit at rest makes one at rest unnecessary."""
+    return (a.at_rest or not b.at_rest) and holds_all(a.holdings, b.holdings) and (a.holdings != b.holdings or (a.copy_kind == b.copy_kind and a.path_length <= b.path_length))
 
 
 def progress(visit, hoard_list):
@@ -50,6 +51,7 @@ NESTED_ITEMS = "healthiest of nested items"  # one healthiest save per line of i
 # that hurt him had spent missiles or energy, and the next healthier arrival at its place retired it (FINDINGS Dec 20).
 PROGRESS_LINE = "healthiest of nested items, one per line of progress"  # a save further on progress isn't retired by a healthier one
 PROGRESS_FIRST = "healthiest of nested items, progress before supplies"  # health counts progress after items
+AT_REST_TOO = "healthiest of nested items, and one at rest"  # --keep-at-rest (temporary)
 RULE = NESTED_ITEMS
 LISTS_PROGRESS = (PROGRESS_LINE, PROGRESS_FIRST)
 
@@ -80,15 +82,25 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
+def spares(a, b, hoard_list):
+    """Under AT_REST_TOO, whether visit a leaves b alone however healthy a is: b is at rest, a isn't, and they hold the
+    same items."""
+    return b.at_rest and not a.at_rest and hoard.items_held(a.holdings, hoard_list) == hoard.items_held(b.holdings, hoard_list)
+
+
 def contest(rule, visit, visits, hoard_list):
     """visit joining visits (the saves at its place) under rule (not UNBEATEN): (whether a rival keeps it out, the
     positions of the rivals it retires). It must be healthier than each rival; under PROGRESS_LINE only rivals at least
-    as far on progress keep it out, and it retires only those no further."""
+    as far on progress keep it out, and it retires only those no further. Under AT_REST_TOO a moving visit neither keeps
+    out nor retires one at rest holding the same items (spares)."""
     competing = rivals(rule, visit, visits, hoard_list)
     if rule == PROGRESS_LINE:
         went = progress(visit, hoard_list)
         ahead = [k for k in competing if holds_all(progress(visits[k], hoard_list), went)]
         competing = [k for k in competing if holds_all(went, progress(visits[k], hoard_list))]
+    elif rule == AT_REST_TOO:
+        ahead = [k for k in competing if not spares(visits[k], visit, hoard_list)]
+        competing = [k for k in competing if not spares(visit, visits[k], hoard_list)]
     else:
         ahead = competing
     if not all(healthier(visit, visits[k], hoard_list, rule) for k in ahead):

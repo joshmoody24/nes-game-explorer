@@ -37,6 +37,7 @@ class Archive:
     routes: Routes = field(default_factory=Routes)
     holdings: Column = field(default_factory=lambda: Column(object))  # see GAME.holdings
     copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
+    at_rest: Column = field(default_factory=lambda: Column(bool))  # see keep.Visit
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
     supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
     gear_verdicts: Verdicts = field(default_factory=Verdicts)  # likewise (--gear-items: its NOT_GEAR marks)
@@ -75,21 +76,22 @@ class Archive:
 
     def visit(self, i):
         """Save i as beats compares it."""
-        return Visit(self.holdings[i], self.path_length(i), self.copy_kinds[i])
+        return Visit(self.holdings[i], self.path_length(i), self.copy_kinds[i], self.at_rest[i])
 
     def holds_more(self, i):
         """Whether save i holds more than the save it replaced (not just a shorter path to the same)."""
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, copy_kind=0, inherits=None):
+              respawned=False, copy_kind=0, inherits=None, at_rest=False):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
+        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind.
+        at_rest: see keep.Visit."""
         held = hoard.shared(held)
-        visit = Visit(held, self.length(path), copy_kind)
+        visit = Visit(held, self.length(path), copy_kind, at_rest)
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
@@ -130,6 +132,7 @@ class Archive:
         self.respawned.append(respawned)
         self.holdings.append(visit.holdings)
         self.copy_kinds.append(visit.copy_kind)
+        self.at_rest.append(visit.at_rest)
         self.active.append(True)
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
@@ -193,7 +196,7 @@ class Archive:
         live = np.flatnonzero(self.active.view())
         paths = self.paths.at(live).tolist()
         self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
-        for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits,
+        for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.at_rest, self.inherits,
                        self.positions, self.respawned, self.styles, self.rows, self.replaces):
             column.keep_only(live)
         for i, path in zip(live.tolist(), paths):

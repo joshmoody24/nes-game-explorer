@@ -341,7 +341,7 @@ def _offered(archive, fact, place, listed, run):
     outcome = archive.offer(place, None, hoard.stored_holdings(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
                             path=path, position=None if fact["x"] is None else (fact["x"], fact["y"]), style=fact["style"],
                             stored=(run, row), look=fact["look"], row=row, respawned=bool(fact["respawned"]), copy_kind=fact["kind"] or 0,
-                            inherits=bool(fact["inherits"]))
+                            inherits=bool(fact["inherits"]), at_rest=bool(fact["at_rest"]))
     replaces = -1 if fact["replaces"] is None else fact["replaces"]
     if not outcome or archive.replaces[row] != replaces:
         raise Diverged(f"row {row} at {place}: the run kept it replacing {replaces}, the replay {'replacing ' + str(archive.replaces[row]) if outcome else 'turned it away'}")

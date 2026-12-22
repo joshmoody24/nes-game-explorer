@@ -42,7 +42,7 @@ from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from controls import FRAMES_PER_STEP
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, at_rest, brings, holdings_at, noted, Explorers, Settings, place_of, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -330,6 +330,8 @@ def parse_arguments(argv=None):
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
+    if args.keep_at_rest and settings.fight_progress:
+        parser.error("--keep-at-rest and --fight-progress each pick the keep rule: give one")
     return args, settings
 
 
@@ -648,6 +650,8 @@ def started(args, settings):
             check_policy(connection, run, policy_of(args))  # before a replay that may take minutes
             replay_cache.note_resume(connection, run)
         archive = resumed(connection, resumed_run, fork=run if run != resumed_run else None)
+        if run != resumed_run and settings.keep_at_rest:
+            note_rests(archive, emulator, settings)
         resume_seconds = time.perf_counter() - load_started
         # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place_of_state
@@ -691,6 +695,20 @@ def new_archive(connection, run, policy):
                    thin_grain=policy.place_grain if policy.thin_interior else None)
 
 
+def rests(emulator, state, position, settings):
+    """Whether a save counts as at rest (explorers.at_rest); False without --keep-at-rest."""
+    if not settings.keep_at_rest or position is None:
+        return False
+    return at_rest(emulator, state, position, settings)[0]
+
+
+def note_rests(archive, emulator, settings):
+    """Which of a fork's resumed saves are at rest: their run, without --keep-at-rest, didn't ask."""
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        archive.at_rest[i] = rests(emulator, archive.state(i), archive.positions[i], settings)
+    archive.restart_worker_log(np.flatnonzero(archive.active.view()).tolist())
+
+
 def imported(connection, emulator, settings, archive, source, rows=None):
     """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
@@ -706,7 +724,8 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         memory = emulator.view(state)
         place = place_of(GAME.place((x, y), emulator.scroll(state), memory, settings), GAME.holdings(memory, settings), settings)
         archive.offer(place, state, holdings_at(memory, place, settings),
-                      path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+                      path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings),
+                      at_rest=rests(emulator, state, (x, y), settings))
     return archive
 
 
@@ -730,7 +749,7 @@ class Policy:
 
 
 def policy_of(args):
-    rule = FIGHT_PROGRESS_RULES[args.fight_progress]
+    rule = keep.AT_REST_TOO if args.keep_at_rest else FIGHT_PROGRESS_RULES[args.fight_progress]
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"}, keep_rule=rule)
 
 
@@ -739,6 +758,8 @@ FIGHT_PROGRESS_RULES = {"": keep.RULE, "line": keep.PROGRESS_LINE, "first": keep
 
 def as_flag(rule):
     """The --fight-progress flag that runs rule, or None for a rule no flag picks (an older one)."""
+    if rule == keep.AT_REST_TOO:
+        return "--keep-at-rest"
     return next((f"--fight-progress {name}" if name else "no --fight-progress"
                  for name, r in FIGHT_PROGRESS_RULES.items() if r == rule), None)
 
@@ -761,7 +782,7 @@ def check_policy(connection, run, policy):
     if now["learned_value"]:
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    if now["keep_rule"] != mine["keep_rule"] and {now["keep_rule"], mine["keep_rule"]} & set(keep.LISTS_PROGRESS):
+    if now["keep_rule"] != mine["keep_rule"] and {now["keep_rule"], mine["keep_rule"]} & {*keep.LISTS_PROGRESS, keep.AT_REST_TOO}:
         raise SystemExit(f"run {run} ran with {as_flag(now['keep_rule']) or repr(now['keep_rule'])}, this chunk asked for "
                          f"{as_flag(mine['keep_rule'])}: resume it with the flag it ran with")
     if now["keep_rule"] != mine["keep_rule"]:
@@ -886,7 +907,7 @@ def explore_chunk(explorer, args, run_dir):
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 kept_indices = []  # every save this try kept
-                for (place, alike), (state, length, held, position, look) in segment.candidates:
+                for (place, alike), (state, length, held, position, rests, look) in segment.candidates:
                     if segment.hoard_list != settings.hoard_list:  # explored before a relearn
                         held = holdings_at(emulator.memory(state), place, settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
@@ -895,7 +916,7 @@ def explore_chunk(explorer, args, run_dir):
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
-                                                  position=position, respawned=respawned, copy_kind=alike))
+                                                  position=position, respawned=respawned, copy_kind=alike, at_rest=rests))
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))

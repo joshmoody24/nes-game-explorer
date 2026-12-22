@@ -19,6 +19,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
               kind: GAME.copy_kind (saves holding the same are copies only when of the same kind); NULL in rows before Dec 14: 0.
+              at_rest: whether the player stays put when left alone (keep.Visit); 0 when not asked, NULL in rows before Dec 21.
               A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
               source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
@@ -70,7 +71,7 @@ TABLES = {
               "parent": "INTEGER", "replaces": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
               "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER", "kind": "INTEGER",
-              "inherits": "INTEGER"},
+              "inherits": "INTEGER", "at_rest": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER", "found": "INTEGER"},

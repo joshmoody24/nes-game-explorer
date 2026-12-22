@@ -41,7 +41,7 @@ from routes import ROOT
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 FIGHT = 400  # goes up now and then (with the try's x, so the script's draws stay the same): a progress byte under --fight-progress
-FIGHT_PROGRESS = [[], ["--fight-progress", "line"], ["--fight-progress", "first"]]
+KEEP_RULE_FLAGS = [[], ["--fight-progress", "line"], ["--fight-progress", "first"], ["--keep-at-rest"]]
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain, --item-places and --plain-tries change only real tries (explorers.explore), which the script stands in for.
@@ -54,6 +54,10 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 # replay is numbered as the fork), and the supply and gear verdicts (live; what they decided is the stored hoard list).
 # Every other field is compared, new ones included.
 SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "run", "supply_verdicts", "gear_verdicts"}
+
+
+def keep_rule_flags(seed):
+    return KEEP_RULE_FLAGS[seed // 3 % len(KEEP_RULE_FLAGS)]
 
 
 def described(archive):
@@ -265,11 +269,11 @@ class Script:
             memory[FIGHT] = min(int(memory[FIGHT]) + int(x % 3 == 0), 255)
             place = ("scroll", int(x) // 4, 0, int(x), int(y))
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings_at(memory, place, settings),
-                                                     (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
+                                                     (int(x) * 16, int(y) * 16), "--keep-at-rest" in keep_rule_flags(self.seed) and bool(y % 2), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             start_checksum=0, died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
-            acquired=acquired, watched=None, milestones=None, blips=None, runs=None if not FIGHT_PROGRESS[self.seed // 3 % len(FIGHT_PROGRESS)] else (
+            acquired=acquired, watched=None, milestones=None, blips=None, runs=None if "--fight-progress" not in keep_rule_flags(self.seed) else (
                 ("room", 0, 0), [], [FIGHT] if steps > 1 else [], []),
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
@@ -331,7 +335,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + FIGHT_PROGRESS[script.seed // 3 % len(FIGHT_PROGRESS)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + keep_rule_flags(script.seed)
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)

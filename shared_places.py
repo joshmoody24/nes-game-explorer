@@ -58,6 +58,7 @@ def write(updates, name):
     np.save(temporary / "supplies.npy", np.array([visit.holdings for visit in flat], float).reshape(len(flat), width))
     np.save(temporary / "lengths.npy", np.array([visit.path_length for visit in flat], np.int64))
     np.save(temporary / "kinds.npy", np.array([visit.copy_kind for visit in flat], np.int64))
+    np.save(temporary / "at_rest.npy", np.array([visit.at_rest for visit in flat], bool))
     temporary.rename(folder)
     return str(folder)
 
@@ -90,9 +91,9 @@ class Known:
 
     def __init__(self, path=None):
         load = lambda name: np.load(os.path.join(path, name), mmap_mode="r")
-        self._keys, self._starts, self._holdings, self._lengths, self._copy_kinds = (
-            (load("keys.npy"), load("starts.npy"), load("supplies.npy"), load("lengths.npy"), load("kinds.npy")) if path
-            else (np.zeros(0, np.int64),) * 5)
+        self._keys, self._starts, self._holdings, self._lengths, self._copy_kinds, self._at_rest = (
+            (load("keys.npy"), load("starts.npy"), load("supplies.npy"), load("lengths.npy"), load("kinds.npy"), load("at_rest.npy")) if path
+            else (np.zeros(0, np.int64),) * 6)
         self._added = {}
         self._last = (None, None)  # (place, its visits): a try asks about the same place step after step
 
@@ -102,7 +103,7 @@ class Known:
         at = int(self._keys.searchsorted(k))
         if at == len(self._keys) or self._keys[at] != k:
             return None
-        return [Visit(tuple(self._holdings[i].tolist()), int(self._lengths[i]), int(self._copy_kinds[i])) for i in range(self._starts[at], self._starts[at + 1])]
+        return [Visit(tuple(self._holdings[i].tolist()), int(self._lengths[i]), int(self._copy_kinds[i]), bool(self._at_rest[i])) for i in range(self._starts[at], self._starts[at + 1])]
 
     def _of(self, place):
         if self._last[0] != place:
@@ -113,7 +114,7 @@ class Known:
         k = key(place)
         # A worker adds every visit the chunk keeps, and keeps the snapshot's visits at those places beside them, each
         # read out as its own tuple of floats: shared, a visit costs its few pointers (175 of a worker's 410 MB over 2,000 tries).
-        self._added[k] = [Visit(hoard.shared(held), length, kind) for held, length, kind in kept(self._visits(k) or [], visit)]
+        self._added[k] = [visit._replace(holdings=hoard.shared(visit.holdings)) for visit in kept(self._visits(k) or [], visit)]
         self._last = (None, None)
 
     def __contains__(self, place):
