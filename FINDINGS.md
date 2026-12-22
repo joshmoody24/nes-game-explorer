@@ -11130,3 +11130,22 @@ From each stuck room of an item set midway through a wait: the same tries unedit
   play they equal unedited.
 - Why it was left in November: the next wall was a long trip, where it said 0 everywhere. That still holds.
 - Not tested: Zelda, SMB, single items, item edits in a ranking, carrying what the probe asks for (P1's armed saves had 2-13 energy and 0 of 1,800 tries crossed the shaft). Several settings were changed after looking; MARKS.md lists them.
+
+## Rare on screen: doesn't find the right stuck room either; "find the right stuck room" closed for now (Dec 22 ~08:45; tag: offline archives, marks first; ~/metroid-work/whatif/SCREEN-MARKS.md)
+
+Midway through each wait, stuck rooms of the item set ranked by how few of the rooms known then share their tokens: sprite tiles, background tiles, notes (December's measure, tokens by picture bytes; 6 saves a room, 80 frames each).
+
+| the winner: top 10% / beats a random stuck room (95%) | F1's 8 walls, held out | OR3's 9 | Zelda, 8 longest waits |
+|---|---|---|---|
+| **all three (main)** | **0 / 0.64 (0.53-0.74)** | 3 / 0.49 (0.28-0.72) | 0 / 0.34 (0.24-0.43) |
+| sprites | 0 / 0.50 | 2 / 0.46 | 1 / 0.41 |
+| background | 2 / 0.58 | 0 / 0.51 | 0 / 0.36 |
+| sound | 3 / 0.68 (0.47-0.87) | 1 / 0.57 | 3 / 0.48 |
+| pushable: tokens seen only when buttons are pressed | 1 / 0.70 (0.58-0.82) | 1 / 0.47 | 2 / 0.51 |
+| tries in the last 64K (baseline) | 1 / 0.60 | 0 / 0.63 (0.55-0.70) | 2 / 0.58 |
+
+- **FAIL**: the mark was 4 of 8 for all three together, 5 of 8 for a part. What leans up on F1 (sound, pushable) is at chance on OR3 and Zelda.
+- **It still spots a boss:** Ridley's room is 1st of 95 (OR3, tank 5's wait) by sprites, sound and pushable, as Kraid's was in December. One wall of 17 is a boss, and most waits aren't at rare-looking rooms: the same item-room door ranks 1st by sound in F1
+  and 18th in OR3.
+- Limits: Zelda's waits are short (8-15K tries), its screens unchecked for false copies, and some show one sprite tile. Background tokens include a strip of the room next door. Rarity by room only, not by save. P1's door not scored.
+- With choice rules, raw histories and the what-if probe, four kinds of information have now failed to point at the winning room beforehand.
