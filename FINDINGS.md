@@ -11387,9 +11387,17 @@ doors, where --even-draw was found, apart: 17 v 5.
 
 (* settled on its own, 1 false alarm in 20 each.)
 
-- Likely the borrowing: --even-draw alone had been even at both bosses (16 v 14, 5 v 5), and so had borrowing from the wall's own saves only (20 v 8, 5 v 5). New here: borrowing from all live saves.
-- 6x slower is more than wasting half the tries would do (2x). Guess, not tested: what a borrowed try finds keeps the borrowed habits, so a line that fights well loses its own step by step.
-- Not built in. Next: each option alone at the bosses.
+- **Each option alone at the bosses** (~16:20, 15 minutes each, every try in the boss's room; main c778ab7 and 8b5824c):
+
+  | alone, v main | Kraid | Ridley | red doors |
+  |---|---|---|---|
+  | --borrow-habits | 35 v 36, even | **5 v 22, WORSE**, x0.24 (0.03-0.89) | |
+  | --even-draw | 34 v 32, even | **13 v 35, WORSE**, x0.38 (0.12-0.99) | 37 v 6, BETTER (F1's 7 v 0, P1's 15 v 2 and 15 v 4) |
+
+  So Kraid's 0 v 7 above was luck (the bar lets 1 in 20 through, 14 versions raced) or the two only hurt him together; 7 duels can't say. Ridley is hurt by either. Earlier "even at Ridley" (5 v 5) was too few duels.
+- Measured in Kraid's room (a6728eeac64e67a80): what a borrowed try finds keeps the borrowed habits, and the winning move falls from 22-26% of presses to 3% within four tries. He dies as often all the same, so keeping a habit
+  isn't yet winning fights.
+- Not built in. Racing next: finds keep their own line's odds (--lend-once).
 
 ## P1's own Ice Beam holders would kill Kraid once there: 11 of 11 forks, ~5,900 tries a kill (Dec 22 ~15:55; tag: aimed forks, edited saves for diagnosis, marks first; ~/metroid-work/kraid/)
 
@@ -11423,3 +11431,41 @@ button odds): Ball + Bombs + Ice, median 232 energy, 1 missile, 2 tanks. Main 22
 - **--refill-prior, with this judge:** in Metroid it cuts the list from 46-106 entries to 3-24 and loses no supply; in Zelda from 57-93 to 5-8 and loses rupees and keys, bombs in Z1, hearts in Z2's snapshot. Still off by default.
 - **The write ratchet's test was too tight, on main too:** the same two chunks wrote 2.1-3.2 MB per million frames with this code (8 runs, mean 2.5) and 2.3-3.8 on main (7, mean 2.7), so nothing more is written, and
   either failed about 2 runs in 5. It now takes the least of up to three runs, and allows KB per save 75% over the best (was 60%): 1 run in 5 is over that, three in a row about 1 in 100. The bests are unchanged.
+
+## Borrowing washes out the habit that kills Kraid; --lend-once keeps it, --lend-near doesn't; "tries without a find" can't tell a dead line from a winning one (Dec 22 ~16:20; tags below; ~/metroid-work/attention/pull, marks first)
+
+**Two repairs of --borrow-habits** (branch habit-repairs 359eeaa, both default off; full suite 390 passed, refA unchanged). What a borrowed try found kept the lent odds. --lend-once: it keeps its own
+line's. --lend-near: only saves in the same room lend. From F4's 230 saves in Kraid's room, every try there, 4 forks of 90 s an arm; how strongly saves kept there press "left + mash fire":
+
+| | mean odds, 4+ tries deep | against no borrowing [95%] |
+|---|---|---|
+| no borrowing | 22-26% | |
+| --borrow-habits | 2.5-3.4% | 0.11 [0.07-0.16] |
+| + --lend-once | 30-31% | 1.28 [0.77-1.99] |
+| + --lend-near | 9-17% | 0.59 [0.40-0.87]; the mark was 0.75: FAILS |
+
+Tag: aimed forks, one boss, the habit and not the kills. The suite races --lend-once at both bosses and five walls borrowing won.
+**Correction (16:20): losing this habit does not cost kills at Kraid.** Borrowing alone v main in the suite: Kraid 35 v 36, though the habit falls to 0.11 there; Ridley 5 v 22, worse. So this table says what
+lines remember, not how they fight, and "washes out the habit that kills Kraid" claims too much. Ridley's room is being measured the same way, first checking that the move matters.
+In P2, 51% of the steps in the lines of its Bombs holders at (14,6) were borrowed, and all 192 of them had borrowed since picking the Bombs up: a fresh start at a new item would have been lost too.
+
+**Borrow or press evenly only once a line's tries stop finding anything? On paper, no** (tag: offline, the runs' own tries, 9 walls). Tries in the 100M frames before each wall was passed; the count at a try's start since the last try that
+found something (the facts' flag), from its save, its place, or its (room, item set):
+
+| | median tries since a find: save / place / (room, items) | tries that found something |
+|---|---|---|
+| P1 Long Beam door | 1 / 1 / 4 | 16% |
+| P1 Bombs' door | 2 / 2 / 19 | 7% |
+| F1 Bombs' door | 1 / 1 / 1 | 30% |
+| OR3 lava corridor | 2 / 3 / 6 | 13% |
+| P2 floor of (14,6) | 0 / 1 / 1 | 38% |
+| Ridley, OR3 | 11 / 15 / 34 | 4% |
+| Ridley, P1 | 7 / 19 / 18 | 6% |
+| Ridley, F1 | 1 / 3 / 3 | 20% |
+| Kraid, F4 | 8 / 8 / 6 | 11% |
+
+- It points the wrong way: a random try at a stuck wall had gone longer without a find than a random try in a boss's room in only 22-36% of pairs (needed: 80%), by six ways of counting. The lines that won
+  the fights had a longer wait than the stuck walls' tries on average.
+- Why: a stuck line goes on finding small things around the wall, and a boss's room is small and soon full. NOT BUILT.
+- P2's floor isn't a dead line at all: 130 tries in 100M frames. That is aim.
+- Limits: rooms by the camera; F1's places were 8 px wide, so finds come easier there.

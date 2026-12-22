@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: two habit ideas dropped.** *Lending only within a room (--lend-near)*: in Kraid's room it kept 0.59 of the winning habit, under its 0.75 mark, where --lend-once kept it all.
+  *Borrowing only once a line's tries stop finding anything*: on paper the bosses' rooms look deader than the walls we are stuck at, so the rule would do the opposite of what we want.
+  FINDINGS "Borrowing washes out the habit that kills Kraid".
 - **Dec 22: two cures for lost buttons dropped or put off, --even-draw kept.** *Even odds for a quarter of the tries* dropped: less help at P1's Bombs' door
   (12 v 16 of 6,000 tries), and 0.85x borrowing's passes per frame at four walls. *Even odds after gaining something new* put off, not refuted: the best at the
   door (35 of 6,000), but the odds drift again and it needs a rule for what counts as new. FINDINGS "Lines stop pressing SELECT by drift".
