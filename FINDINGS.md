@@ -10441,3 +10441,10 @@ Extreme controls: they show the suite sees big effects, not small ones. A main v
 Correction: main does cross the crowded lava corridor, rarely: 2 crossings in 33 fork-minutes (~1,000 s each) v ~9 s from the wall's
 saves. Dilution ~100x, anywhere from ~30x to 900x on 2 crossings (across three versions of main). The crowded missiles case: 0 in 40
 fork-minutes. Both marked "finds big wins, can't show harm".
+
+## newest-half on the suite: not shown (Dec 22 ~00:10; quick tier, one run; v main 44fa18c)
+
+16 wins v 18, x0.89 (0.45-1.75); it would have seen ~2.7x. In the lava corridor's crowd it didn't aim: 1% of tries at the wall v main's
+2%, no crossing by either in 2 duels (likely the Bombs were no longer the newest first thing by 585M frames; not checked). Slower at
+some spots (19K v 35K frames/s at the missiles from wall saves; gear judging suspected). The crowded missiles case crashed on main's side
+and is missing. The just-after-the-Kraid-kill start, where its smoke run did well, isn't in the suite yet: to be raced there.
