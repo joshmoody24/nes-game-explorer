@@ -1,7 +1,7 @@
 """
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
-    python suite.py race "<branch or commit> [flags]" [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--sealed]
+    python suite.py race "<branch or commit> [flags]" [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--whole] [--sealed]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
         the flags come on top of SETTINGS; "main without --refill-prior" drops one of those
     python suite.py starts [--only case,...] [--by "<branch>"]
@@ -209,11 +209,11 @@ def begin(arm, version, seed, race, folder, rival):
         return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out), log
 
 
-def race(idea, against, chosen, minutes):
-    """Duels until the minutes are up or a look settles the race, each on the unsettled version with the fewest so far:
+def race(idea, against, chosen, minutes, whole=False):
+    """Duels until the minutes are up or a look settles the race (whole: only the last one, to look for harm), each on the unsettled version with the fewest so far:
     (every fork's line, the look's bar it ended on)."""
     name, began = time.strftime("%b%d-%H%M%S"), time.monotonic()
-    lines, begun, looks = [], {version: 0 for version in chosen}, dict(LOOKS)
+    lines, begun, looks = [], {version: 0 for version in chosen}, {share: bar for share, bar in LOOKS.items() if share == 1 or not whole}
 
     bar = [LOOKS[1.0]]
 
@@ -331,7 +331,7 @@ def table(lines, idea, against, bar):
     of = lambda version: [line for line in lines if (line["case"], line["kind"]) == version]
     played = lambda found, side: [line for line in found if "crashed" not in line and line["side"] == side]
     scores = {version: wins(of(version)) for version in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
-    out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); both with {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
+    out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
            f"{'duels won v lost':30}"]
     out.append(f"{'OVERALL':27}" + verdict(*wins(lines), lambda *score: abs(tilt(*score)) >= bar))
     can_harm = {version: score for version, score in scores.items() if version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
@@ -398,7 +398,7 @@ def make_starts(only, by=None):
 def fit_starts(arms, chosen):
     """Makes the crowd starts an arm's code refuses to open (starts.check_names) by that code itself, before the race."""
     crowds = {version.start: version for version in chosen if version.kind == "crowd"}.values()
-    for arm in dict.fromkeys(arms):
+    for arm in {arm.commit: arm for arm in arms}.values():
         code = code_at(arm.commit)
         for version in crowds:
             with tempfile.TemporaryDirectory(prefix="suite-", dir="/dev/shm") as scratch:
@@ -460,6 +460,7 @@ def main():
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
+    parser.add_argument("--whole", action="store_true", help="race all the tier's minutes even once the change is shown better: to look for harm at each spot")
     parser.add_argument("--sealed", action="store_true", help="race the sealed cases instead: once, for a change about to merge")
     args = parser.parse_args()
     only = tuple(name for name in args.only.split(",") if name)
@@ -473,7 +474,7 @@ def main():
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
     fit_starts((idea, against), chosen)
-    lines, bar = race(idea, against, chosen, MINUTES[args.tier])
+    lines, bar = race(idea, against, chosen, MINUTES[args.tier], args.whole)
     result = table(lines, idea, against, bar)
     print(result)
     when = f"{time.strftime('%F %H:%M')} {args.tier}{' sealed' if args.sealed else ''}{f' only {args.only}' if only else ''}"
