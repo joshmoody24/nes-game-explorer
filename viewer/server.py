@@ -150,8 +150,12 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def begin(cache):
+    Handler.pictures = Pictures(cache)
+
+
 if __name__ == "__main__":
-    Handler.pictures = Pictures(facts.DATABASE.parent / "viewer")
+    begin(facts.DATABASE.parent / "viewer")
     threading.Thread(target=keep_warm, daemon=True).start()
     print(f"viewer on http://localhost:{PORT}, facts from {facts.DATABASE}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

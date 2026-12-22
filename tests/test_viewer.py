@@ -1,5 +1,10 @@
+import sqlite3
+
+import numpy as np
+
 import facts
-from viewer import queries
+import states
+from viewer import pictures, queries, server
 
 
 def tiny_facts(path):
@@ -62,3 +67,28 @@ def test_the_reference_map_is_fitted_to_the_main_copy_and_names_the_others(tmp_p
     fit = queries.reference_fit(connection, run)
     assert (round(fit["room_w"]), round(fit["room_h"]), round(fit["left"]), round(fit["top"])) == (256, 240, 1000 - 128, -500 - 120)
     assert [(c["rooms_x"], c["rooms_y"]) for c in fit["other_copies"]] == [(-19, 1)]
+
+
+def test_looking_at_a_save_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
+    """Reading a state's dictionary opened the facts to write, which added today's tables to them."""
+    monkeypatch.setattr(states, "TRAIN_ON", 20)
+    monkeypatch.setattr(states, "DICTIONARY_BYTES", 4000)
+    monkeypatch.setattr(facts, "DATABASE", tmp_path / "facts.sqlite")
+    rng = np.random.default_rng(0)
+    parts = rng.integers(0, 256, (10, 50), np.uint8)
+    raws = [b"".join(parts[k].tobytes() for k in rng.integers(0, 10, 40)) for _ in range(30)]
+    connection = facts.connect(facts.DATABASE)
+    states.use(connection)
+    packer = states._Packer()
+    with connection:
+        connection.executemany("INSERT INTO states VALUES (1, ?, ?)", [(row, packer.pack(raw)) for row, raw in enumerate(raws)])
+    connection.execute("DROP TABLE blocks")
+    connection.close()
+    schema = lambda: sqlite3.connect(facts.DATABASE).execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
+    before = schema()
+    states.use(None)
+    monkeypatch.setattr(states, "_decompressors", states._Decompressors())
+    server.begin(tmp_path / "pictures")
+    assert pictures.state_of(server.connect(), 1, 29) == raws[29]
+    assert schema() == before
+    states.use(None)
