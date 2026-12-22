@@ -25,6 +25,7 @@ from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, area_of,
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM = 0x01, 0x04
 OR3 = "~/pairs/OR3.sqlite"  # hands-off from power-on, Dec 19
+F1 = "~/pairs/F1.sqlite"  # hands-off from power-on, Dec 20
 F4 = "~/pairs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
 P1 = "~/games/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
 SCOUT = "~/scout/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
@@ -71,6 +72,11 @@ CASES = [
     {"name": "beam-door", "start": "p1-961M", "source": (P1, 1, 961_236_184), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
      "at": lambda m: within(m, BRINSTAR, (5,), (8,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (7,))},
+    # The Bombs' door in a third history, halfway from arrival to pass: 416 saves with 5 missiles, SELECT all but gone from
+    # the habits of every one.
+    {"name": "bombs-door-f1", "start": "f1-204M", "source": (F1, 1, 204_840_788), "versions": ("alone",), "seconds": 120,
+     "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
+     "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
     # Every kill seen ends at one spot at 6 energy, OR3's one-try safe spot (FINDINGS): it says little of fighting.
     {"name": "ridley", "weak_for": ("skill",), "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
