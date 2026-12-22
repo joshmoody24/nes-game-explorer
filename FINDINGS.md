@@ -10873,6 +10873,7 @@ held at that wall; alone = the same archive with every try started at the wall. 
 | Zelda, a dungeon with the sword (Z1 at 1,361M) | none in 797 s | 74 s (11) | at least 4x |
 | Zelda, Lost Woods (Z1 at 840M) | none in 990 s | 2,143 s (1) | can't say |
 
+- From twice the forks (05:12): missiles 21x (7-59), lava corridor 36x (14-92), SMB castle 8x (3-21), Ridley at least 44x, first shaft 1.8x (0.8-4.2).
 - Past the first shaft, main can do most walls in seconds to a minute or two once it aims at them, and hardly gets to them otherwise. Two games.
 - Upper limits for an aiming rule: alone was told where the wall is. The starts are cut 36 to 3,300 wall tries before the real run passed, so this is skill
   given the saves the run had by then, not from its first arrival. All Metroid crowd starts are one history (OR3).
@@ -10924,3 +10925,70 @@ Cause test: --refill-prior on, plus one byte treated as an item; every try start
 - Open: finding such bytes without being told (0x52f was picked by hand, as a diagnosis).
 - Limits: 5-8 forks an arm, one wall, one archive. As an item the byte also makes its saves "new" at each place, which isn't told apart from shielding them. 0x18 keeps
   far more saves and made a fifth of the tries, yet per try did about as well as off: keeping more saves of any kind may help too.
+
+## --borrow-habits races better in the suite; young saves tie (Dec 22 ~05:15; tag: suite; ledger on unit, ~/suite/ledger.txt)
+
+- **--borrow-habits** (2c2b066 v main fdfafa7), a full hour, a change of skill: **130 v 90, win odds x1.44 (1.10-1.90): BETTER** (about 1.3x as fast). Crowd versions and
+  the SMB castle, as checks: 29 v 19. No case shows harm: kraid 20 v 8, lair-climb 15 v 13, ridley 5 v 5, elevator-shaft 15 v 9, lava corridor 16 v 13,
+  missiles 17 v 12, SMB 1-2 16 v 12; to-statues 11 v 18, then 51 v 41 raced again: luck. Uneven: first-shaft 7 v 0 and first-metroids 8 v 0; 115 v 90 without them. Zelda not played.
+- **--young-saves** (d188ef0), 15 minutes each: 0.5: 6 v 11 on the first shaft and SMB, 8 v 6 on the other Metroid walls. 1: 11 v 8 and 9 v 10. Ties, so no full
+  hour (rule set before). Neither Zelda crowd case was ever passed. Harm or help under about x4 could hide.
+
+## Facts without a write-ahead log: a chunk writes about half as much (Dec 22 ~06:15; tag: measured; branch less-journal)
+
+P1's 16 chunks of 15 minutes (2.8M saves, 57K live at the end) written again in memory from its facts, each with its blocks, new states and
+deleted states: what SQLite wrote. States that were gone are stood in for by others of the run's.
+
+| how | MB per chunk, second half | all 16, MB |
+|---|---|---|
+| before: write-ahead log, deleted bytes zeroed | 151.8 | 1,793 |
+| write-ahead log, not zeroed | 114.0 | 1,360 |
+| rollback journal, zeroed | 108.9 | 1,264 |
+| **now: rollback journal, not zeroed** | **65.0** | **760** |
+| the same, 30-minute chunks (2 as one) | 39.1 per 15 min | 471 |
+| the same, 60-minute chunks | 25.2 per 15 min | 320 |
+
+- The new content is 37.8 MB of the 65: 26.0 of states, 11.8 of packed history. The rest is mostly pages that lose a deleted state, written to the journal and to the file.
+- **Zeroing** was hidden: nixpkgs builds SQLite with SECURE_DELETE. Off now for our connections (`facts.connect`).
+- Real runs, 3 chunks of 6M frames, 2 workers, everything they wrote: 23.7 MB before, 12.5 now. The ratchet: 4.66 -> 2.36 MB per million frames.
+- DELETE, TRUNCATE and PERSIST write the same. DELETE leaves no file behind, so it is that one. A 200 MB cache saves nothing.
+- `replay.compact` writes its new file once, without a log or a VACUUM after: P1's came out 0.5% bigger (74.5 v 74.1 MB). Bytes saved not measured.
+- Not built: deleting retired states only every 4th chunk saves 13% but the file grows by a third, and a resume checks that the stored states
+  are exactly the live saves'. States of saves retired within their own chunk were never stored.
+- **Longer chunks are the biggest saving left**: `chunk_minutes` 30 in a run's settings writes 38% less than 15. A crash then loses up to 30 minutes. Not changed: a run's settings decide.
+
+The price: a reader and a writer now wait for each other.
+- A chunk's write takes the file for itself first (`facts.writing`), waits as long as anyone reads, and says so. It can't fail halfway. Between tries it lets other readers in.
+- Tested on a real run with one reader holding the file 12 s at a time and another asking 1,207 times what the viewer asks: no failed read, no failed or lost chunk.
+- A reader that unpacks history for SQL kept its transaction open, which would have held the run up for as long as it lived. Fixed (`facts.unpacked`).
+- A write killed halfway leaves its journal; the next to open the file undoes it, readers too (`facts.reader`).
+- Watch: replaying a whole live run from another process (a fork bench's snapshot, a compact) is one long read, and the run's next write waits for it. For a big one, copy the file first (`sqlite3 .backup`: seconds) and read the copy.
+- Old files change over when opened with nobody else in them. While older code has one open, it stays as it was, and works.
+
+## Discovery lab: machine learning looked for ideas we hadn't had; none survived live play (Dec 22 ~06:40; tags below; ~/metroid-work/discovery, marks in MARKS.md written first)
+
+**Which button-pressing styles reach rare places? (offline: passed. live: failed)**
+- 488K generated tries from 48 saves each in Metroid (OC1), Zelda and SMB, each try pressing in a randomly drawn way. ~3,000 rules searched on half the saves, two looked at once
+  on the other half. Rare place = one that 0.2-3% of a save's tries reach.
+- Redrawing buttons every 1.5-6 steps (today 10-100): 2.0 / 1.9 / 2.0x today's hits (Metroid / Zelda / SMB). The same, with each try leaning one random way: 2.9x (2.0-4.2),
+  2.0x (1.4-2.7), 3.0x (2.2-4.1). Shuffled scores, best rule on the finding half: ~1.6x.
+- LIVE, small fresh explorer, half the tries short and leaning, on top of --borrow-habits, frames to 20 rooms past the Lair shaft and in Norfair (10 seeds): 1.02x, p 0.21. Mark was 1.3x: FAILS.
+  Without borrowing it beat ordinary tries (sooner in 68% of pairs, p 0.03), so it is probably mostly the same gain. Borrowed v ordinary, new seeds: sooner in 76% of pairs, p 0.002.
+- Walls on top of borrowing, passes per frame over five walls: 1.12x, p 0.28; no harm shown, but 10 seeds a wall can only show big harm. Bombs' door 4, 3 and 4 of 10 (borrowed, +half, +wide); missiles-to-door 0 of 10 in every arm.
+- Zelda and SMB, 24 saves: screens held 1.04x and 1.08x (mark 1.2x): FAILS. An unplanned lead there (a wide draw of holds, ~1.4x sooner) got one confirmation run on new saves: 0.99x in Zelda; 1.31x
+  in SMB, where ordinary tries with another seed also scored 1.33x. NOT CONFIRMED.
+- Short holds spend about 2-4x the missiles per try.
+- Lesson: rare places per try is a bad stand-in for progress. 2-3x there became 4-8% more screens, probably because an archive restarts from whatever it reached anyway (inferred).
+
+**Same place, different fate (offline)**
+- 12 saves at one place, from 12 tries, given the same button sequences (44 / 28 / 29 places). The best of 12, picked on half its tries, does 1.50x (1.33-1.67), 1.93x (1.37-2.82), 1.71x (1.42-2.02)
+  the average on the other half; shuffled 1.0x. For a goal the others reach, 4% / 15% / 15% of saves never get there; shuffled 0%.
+- What predicts it: nothing that holds in all three games, from 12 plain properties and all raw bytes. Only health in Metroid (1.4x, 1.06-2.05), which the keep rule already uses.
+- So no new keep rule: several saves a place played evenly gain nothing on average, and finding the best costs ~1,000 tries. It would only insure against dead ones.
+
+**Does any history point at the right room? (offline: no)**
+- Raw counts per room in six windows, fitted on OR3, scored once on F1 (15 finds): the line's room ranks above another stuck room 71% of the time (58-83%). Recent tries alone: 70%. Lead +1 point (-9 to +10).
+
+**Traps met**
+- Rating a goal on the tries being scored favoured some arms: three identical arms in Zelda scored 1.0, 1.5 and 1.4. Identical arms are a cheap check; two caught false leads here.
+- P1 opened the Bombs' door between two picks of start saves, so the first door race was void. Take start saves once and check that ordinary tries don't pass.

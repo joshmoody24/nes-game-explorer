@@ -321,7 +321,7 @@ def prepare_run_dir(args, settings, connection):
     they use (freed pages, e.g. retired saves' states, are reused before the file grows)."""
     RUNS.mkdir(exist_ok=True)
     database = Path(args.facts).resolve()
-    used = directory_gigabytes(RUNS, {database, database.with_name(database.name + "-wal"), database.with_name(database.name + "-shm")})
+    used = directory_gigabytes(RUNS, {database})
     used += facts.used_bytes(connection) / 1e9
     if used > MAX_RUNS_GIGABYTES:
         raise SystemExit(f"runs/ and the facts hold {used:.1f} GB, over the {MAX_RUNS_GIGABYTES} GB cap; clean up old runs first")
@@ -524,7 +524,7 @@ def started(args, settings):
                             settings=config, start_kind=kind, start_detail=detail, parent_run=args.start_saves)
     else:
         run = args.run_id
-        with connection:
+        with facts.writing(connection):
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
     print(f"facts run {run}", flush=True)
     resume_seconds = None
