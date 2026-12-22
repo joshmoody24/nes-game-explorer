@@ -10400,7 +10400,8 @@ The chunk lines are two real F4 chunks pushed through both writers offline, not 
 - SQL on saves, tries, labels or retirements of a new run needs one call first: facts.unpacked(connection, run, table).
   Without it the query fails with a message naming that call, also in an old run gone on by this code (its tables of rows
   are renamed when its first block is written), so it can't answer from half a run.
-- Old files work as they are. `python facts.py <old> <new>` writes a packed copy; code from before this can't read it.
+- Old files work as they are. `python pack_facts.py <old> <new>` writes a packed copy and compares
+  the two whole; code from before this can't read it.
 - States train their dictionary on an even sample of the run's states: about a third smaller on F4's (offline simulation).
 - The "found" credit (Attention.found, Fold.trying) is gone: nothing had read it since the learned value went.
 - What limits disk writes now is states: each chunk writes those of its new live saves (145K at F4's size), and most retire soon after.

@@ -217,10 +217,11 @@ def append_blocks(connection, run, chunk, blocks):
     for block in blocks:
         if block.first < next_keys.get(block.table, block.first):
             raise sqlite3.IntegrityError(f"{block.table} {block.first} of run {run} are in the facts already")
-    _insert_blocks(connection, run, chunk, blocks)
+    insert_blocks(connection, run, chunk, blocks)
 
 
-def _insert_blocks(connection, run, chunk, blocks):
+def insert_blocks(connection, run, chunk, blocks):
+    """append_blocks without its check, for rows some of whose table is in already (pack_facts.py)."""
     number = {table: connection.execute('SELECT coalesce(max(id) + 1, 0) FROM blocks WHERE run = ? AND "table" = ?', (run, table)).fetchone()[0]
               for table in PACKED}
     point_to_unpacked(connection)
@@ -499,37 +500,3 @@ def new_experiment(connection, question, arms):
 def finish_experiment(connection, experiment, result):
     with connection:
         connection.execute("UPDATE experiments SET result = ? WHERE id = ?", (result, experiment))
-
-
-def pack_file(old, new):
-    """Every fact of the database at old, its history packed, in a new one at new (F4: 20 GB of rows). old is only read.
-    Each block is read back and compared with the rows it came from before it counts as written."""
-    if Path(new).exists():
-        raise SystemExit(f"{new} exists: pack into a new file")
-    source, target = sqlite3.connect(f"file:{Path(old).resolve()}?mode=ro", uri=True), connect(new)
-    target.execute("PRAGMA journal_mode = OFF")  # a new file: a write-ahead log would only write everything twice
-    held = {table: [r[1] for r in source.execute(f"PRAGMA table_info({table})") if r[1] in TABLES[table]] for table in TABLES}
-    with target:
-        for table in TABLES.keys() - {*PACKED, "blocks"}:
-            if held[table]:
-                names = ", ".join(f'"{n}"' for n in held[table])
-                target.executemany(f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(held[table]))})",
-                                   source.execute(f"SELECT {names} FROM {table} ORDER BY rowid"))
-    for run, in source.execute("SELECT id FROM runs").fetchall():
-        for table in PACKED:
-            names = [n for n in held[table] if n not in ("run", "chunk")]
-            for chunk, values in columns(source, run, table, names):
-                block = Block.of(table, dict(zip(names, values)))
-                for name, value in zip(names, values):
-                    if packed.unpack(block.columns[name]) != value:
-                        raise SystemExit(f"{table}.{name} of run {run}, chunk {chunk}, doesn't read back as it was")
-                with target:
-                    _insert_blocks(target, run, chunk, [block])
-    source.close()
-    target.close()
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: python facts.py <facts file> <new facts file> (its history packed)")
-    pack_file(*sys.argv[1:])
