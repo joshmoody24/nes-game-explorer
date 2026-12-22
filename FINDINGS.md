@@ -11028,7 +11028,7 @@ The price: a reader and a writer now wait for each other.
 
 - The kill: flag $02 in the winning try's save to the try's end and in 1,375 live saves after the chunk, missile capacity 25 -> 100, screenshot of the empty room. The save held Morph Ball, Bombs, High Jump and 2
   tanks, no Ice Beam. Kraid is alive.
-- After Ridley (one run): Brinstar's second missile pack 2,773M, a Ridley's Lair pack 2,789M, Brinstar's upper tank 2,863M, the Ice Beam 3,445M (7.8 h). 31 of 48 nodes at 3.7B. The Ice Beam's holders come
+- After Ridley (one run): Brinstar's second missile pack 2,773M, a Ridley's Lair pack 2,789M, Brinstar's upper tank 2,830M, the Ice Beam 3,445M (7.8 h). 31 of 48 nodes at 3.7B. The Ice Beam's holders come
   from another line than the Ridley-killers: 2 tanks, room for 10 missiles, Ridley alive. At 3.08B all 14.5K Ridley-killers stood in Ridley's Lair or Norfair, and the 129 saves in Kraid's room were weak ones.
 - Watch every pickup, not the furthest save: the furthest save never held the Ice Beam, and an alarm on it was silent for half an hour.
 - Cost at 2.26B: 1.9 GB peak memory, 68K live saves, 0.35 GB of facts, 3.4 GB written, ~115K frames/s, no restart.
