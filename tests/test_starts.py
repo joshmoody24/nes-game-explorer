@@ -25,8 +25,6 @@ def run(tmp_path_factory):
     play = lambda *extra: subprocess.run(["python", "-u", "go_explore.py", "test-starts", "--minutes", "3", "--segments", "300", "--workers", "2",
                                           "--refill-prior", "--facts", str(file), *extra], check=True, capture_output=True)
     play("--seed", "1")
-    with closing(facts.connect(file)) as connection:
-        facts.fold_write_ahead_log(connection)
     shutil.copy(file, file.with_name("first-chunk.sqlite"))
     play("--seed", "2", "--resume", "1", "--chunk", "1")
     return file, 1
