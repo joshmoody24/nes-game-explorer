@@ -2,17 +2,17 @@
 A run's archive from its facts (facts.py): the run's events replayed in the order they happened through the same
 Archive the run kept its saves with (Josh, Dec 14: "Replay facts, same code"), so a resumed run goes on as if it had
 never stopped. Each saves row is offered again as it was kept, and the keep rule retires again what it retired then. A
-retirement the replay didn't do itself was a pruning (go_explore.Cap, log_thin), done again. A relearned hoard
-list is adopted with the values its live saves held then (hoardings.added). A try counts when it was chosen, and is
-credited with what the run decided it found (tries.found) once its saves are in. Every decision a replay needs is a fact (Josh, Dec 15): it never decides again.
+retirement the replay didn't do itself was a pruning (go_explore.Cap), done again. A relearned hoard
+list is adopted with the values its live saves held then (hoardings.added). A try counts when it was chosen. Every
+decision a replay needs is a fact (Josh, Dec 15): it never decides again.
 States stay in the facts, read when explored from.
 """
 import dataclasses
 import heapq
+import itertools
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-import sqlite3
 import zlib
 from pathlib import Path
 
@@ -29,11 +29,9 @@ from states import Store
 from supplies import Verdicts
 
 SAVE, RETIREMENT, TRY, RELEARN = range(4)  # the order of what happened at one frame count of one chunk
-# Each event's table and its frames and tiebreak columns: a row's place in the order is (frames, chunk, event, tiebreak).
-# A try is chosen after the saves its frame count kept and the retirements stamped then, and before a relearn then (go_explore.explore_chunk).
-ORDER = {SAVE: ("saves", "found_at_frames", "row"), RETIREMENT: ("retirements", "at_frames", "rowid"),
-         TRY: ("tries", "chosen_at_frames", "start"), RELEARN: ("hoardings", "at_frames", "id")}
-BEFORE_ALL = (-1, -1, -1, -1)
+# An event's place in the order is (frames, chunk, event, order among those: a save's row, a retirement's or list's order
+# written, a try's start). A try is chosen after the saves its frame count kept and the retirements stamped then, and
+# before a relearn then (go_explore.explore_chunk).
 
 
 class CapTrim:
@@ -72,7 +70,7 @@ def _folded(connection, run):
     """run's fold through all its facts, on from its file's when that still holds."""
     _check_replayable(connection, run)
     fold = replay_cache.load(connection, run)
-    if fold is None or _counted(connection, run, fold.point) != fold.counted:
+    if fold is None or facts.written(connection, run, fold.chunk) != fold.counted:
         if facts.run_row(connection, run)["compacted"]:
             raise SystemExit(f"run {run}'s facts were compacted (replay.compact) by other code: only that code can fork them, "
                              f"or compact the full facts again with this code")
@@ -87,7 +85,7 @@ def _folded(connection, run):
     if folded and replay_cache.keeps(connection, run):
         replay_cache.note_fold(connection, run, seconds, folded)
         if replay_cache.worth_writing(connection, run, seconds):
-            fold.counted = _counted(connection, run, fold.point)
+            fold.counted = facts.written(connection, run, fold.chunk)
             replay_cache.save(connection, run, fold, _rows_in(fold.counted))
     return fold
 
@@ -106,7 +104,7 @@ def compact(connection, run, path):
         raise SystemExit(f"{path} exists: compact into a new file")
     with _one_view(connection):
         fold = _folded(connection, run)
-        live = sorted(fold.archive.rows.at(np.flatnonzero(fold.archive.active.view())).tolist())
+        live = sorted(_live_rows(fold.archive))
         target = facts.connect(path)
         source = connection.execute("PRAGMA database_list").fetchone()[2]
         target.execute("ATTACH DATABASE ? AS source", (source,))
@@ -124,19 +122,33 @@ def compact(connection, run, path):
             copy("runs", f"id IN ({marks})", lineage)
             for table in SMALL_TABLES:
                 copy(table, f"run IN ({marks})", lineage)
-            for table in ("saves", "states", "labels"):
-                copy(table, "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
-            if fold.trying:
-                copy("tries", "run = ? AND try = ?", (run, fold.trying[0]))
+            copy("states", "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
             copy("dictionaries", "1", ())
+            for table in ("saves", "labels"):
+                facts.append_blocks(target, run, fold.chunk, _rows_of(connection, run, table, live))
             target.execute("UPDATE main.runs SET compacted = ? WHERE id = ?", (facts.now(), run))
         target.execute("DETACH DATABASE source")
-        fold.counted = _counted(target, run, fold.point)
+        fold.counted = facts.written(target, run, fold.chunk)
         replay_cache.save(target, run, fold, _rows_in(fold.counted))
         facts.fold_write_ahead_log(target)
         target.execute("VACUUM")
         target.close()
     return sum(f.stat().st_size for f in path.parent.glob(f"{path.name}*"))
+
+
+def _rows_of(connection, run, table, rows):
+    """The run's rows of a packed table at saves rows (ascending), packed anew."""
+    names = [n for n in facts.TABLES[table] if n not in ("run", "chunk")]
+    wanted, kept = set(rows), {name: [] for name in names}
+    for _, held in facts.columns(connection, run, table, names):
+        chosen = [i for i, row in enumerate(held[names.index("row")]) if row in wanted]
+        for name, values in zip(names, held):
+            kept[name] += [values[i] for i in chosen]
+    return [facts.Block.of(table, kept)] if kept["row"] else []
+
+
+def _live_rows(archive):
+    return archive.rows.at(np.flatnonzero(archive.active.view())).tolist()
 
 
 def checkpoint(connection, run, archive):
@@ -151,7 +163,7 @@ def checkpoint(connection, run, archive):
         replayed(connection, run)
         return None
     with _one_view(connection):
-        rows = _rows_in(_counted(connection, run))
+        rows = _rows_in(facts.written(connection, run, facts.chunks_written(connection, run) - 1))
         if not replay_cache.worth_writing(connection, run, (rows - replay_cache.rows(connection, run)) * known["fold seconds"] / known["rows folded"]):
             return None
         fold = _live_fold(connection, run, archive)
@@ -166,23 +178,16 @@ NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "supply_verdicts", "g
 
 def _live_fold(connection, run, archive):
     """The fold of all run's facts, from the live archive they came from: a replay of them gives the live archive
-    (tests/test_replayed_equals_live.py), its last try credited already."""
-    point = max(_last(connection, run, event) for event in ORDER)
+    (tests/test_replayed_equals_live.py)."""
+    chunk = facts.chunks_written(connection, run) - 1
     listed = connection.execute("SELECT max(id) FROM hoardings WHERE run = ?", (run,)).fetchone()[0]
     fresh = {f.name: f.default if f.default_factory is dataclasses.MISSING else f.default_factory() for f in dataclasses.fields(archive)}
     return Fold(dataclasses.replace(archive, **{name: fresh[name] for name in NOT_FOLDED}),
-                point, _counted(connection, run), listed)
-
-
-def _last(connection, run, event):
-    rows, place = _rows(event)
-    _, frames, tiebreak = ORDER[event]
-    return connection.execute(f"SELECT {place.strip('()')} {rows} ORDER BY {frames} DESC, chunk DESC, {tiebreak} DESC LIMIT 1",
-                              (run,)).fetchone() or BEFORE_ALL
+                chunk, facts.written(connection, run, chunk), listed)
 
 
 def _rows_in(counted):
-    return sum(count for count, _ in counted.values())
+    return sum(count for count, *_ in counted.values())
 
 
 @contextmanager
@@ -205,63 +210,54 @@ def records_gone(run):
 
 
 def _check_replayable(connection, run):
-    if keep.kept_records(facts.policy(connection, run)) and connection.execute(
-            "SELECT 1 FROM saves WHERE run = ? AND place LIKE '(''record''%' LIMIT 1", (run,)).fetchone():
-        raise SystemExit(records_gone(run))
+    if not facts.next_key(connection, run, "saves"):
+        raise SystemExit(f"run {run} has no saves to resume")
     if connection.execute("SELECT count(*) FROM hoardings WHERE run = ? AND chunk IS NULL", (run,)).fetchone()[0]:
         raise SystemExit(f"run {run}'s facts are older than replaying them (hoardings without a chunk): resume it with code from before replay.py")
-    if not connection.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]:
-        raise SystemExit(f"run {run} has no saves to resume")
-    if connection.execute("SELECT count(*) FROM tries WHERE run = ? AND new_places IS NOT NULL AND found IS NULL", (run,)).fetchone()[0] or \
-            connection.execute("SELECT count(*) FROM saves WHERE run = ? AND inherits IS NULL", (run,)).fetchone()[0]:
-        raise SystemExit(f"run {run}'s facts are older than its decisions being facts (tries.found, saves.inherits): resume it with code from before Dec 15 evening")
 
 
 @dataclass
 class Fold:
-    """The archive after the run's events up to point in the order, and what folding the next one needs."""
+    """The archive after the run's chunks up to one."""
     archive: Archive
-    point: tuple = BEFORE_ALL  # the last event folded
-    counted: dict = None  # per event: the facts rows up to point, and the last rowid among them (_counted)
+    chunk: int = -1  # the last chunk folded
+    counted: dict = None  # the facts folded (facts.written)
     listed: int = 0  # the hoard list saves come under
-    trying: tuple = None  # (try, its start): credited (its stored found) once its saves are in
-    chunk: int = None  # the chunk of the last event folded
-    chunk_began: int = None  # the run's frame count when that chunk began: its first event's (its first tries are chosen then)
 
     def through(self, connection, run):
-        """Folds the run's events after point; how many facts rows they were."""
+        """Folds the run's chunks after chunk; how many facts rows they were."""
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
+        kept_records = keep.kept_records(policy)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
-        for *order, key, fact in _events(connection, run, self.point):
-            order = tuple(order)
-            _, chunk, event, _ = order
-            if order < self.point:
-                raise Diverged(f"the facts' events aren't in order: {order} after {self.point}")
-            self.point = order
+        before, chunk_began = None, None  # the last event; the run's frame count when its chunk began: its first event's (its first tries are chosen then)
+        for order, key, fact in _events(connection, run, self.chunk + 1):
+            frames, chunk, event, _ = order
+            if before and order < before:
+                raise Diverged(f"the facts' events aren't in order: {order} after {before}")
+            before = order
             folded += fact["times"] if event == TRY else 1
-            if self.trying and (event != SAVE or fact["found_by"] != self.trying[0]):
-                archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
-                self.trying = None
             if chunk != self.chunk:
-                if self.chunk is not None:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
+                if self.chunk >= 0:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
                     archive.forget_retired()
-                self.chunk, self.chunk_began = chunk, order[0]
+                self.chunk, chunk_began = chunk, frames
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
                     raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {self.listed}")
+                if fact["inherits"] is None:
+                    raise SystemExit(f"run {run}'s facts are older than its decisions being facts (saves.inherits): resume it with code from before Dec 15 evening")
                 place = places.get(fact["place"]) or places.setdefault(fact["place"], read(fact["place"]))
+                if kept_records and place[0] == "record":
+                    raise SystemExit(records_gone(run))
                 _offered(archive, fact, place, lists[self.listed], run)
-                if fact["found_by"] is not None:
-                    self.trying = self.trying or (fact["found_by"], fact["parent"])
             elif event == RETIREMENT:
                 if archive.active[key]:
                     thinned = archive.thin_grain is not None and archive.interior(key, archive.thin_grain)
-                    # Once a chunk's tries begin, only the cap prunes, and --thin-interior (go_explore.thin_interior).
-                    # Before them (log_thin), at the chunk's first frame, saves imported then (--start-saves) may go.
-                    if order[0] > self.chunk_began and not thinned and not trim.allows(order[:2], np.count_nonzero(archive.active.view())):
+                    # Once a chunk's tries begin, only the cap prunes, and --thin-interior (go_explore.thin_interior). A
+                    # prune before them, at the chunk's first frame, may also be of saves imported then (--start-saves).
+                    if frames > chunk_began and not thinned and not trim.allows((frames, chunk), np.count_nonzero(archive.active.view())):
                         raise Diverged(f"row {key} was retired in chunk {chunk} after its tries began, but the replay keeps it "
                                        f"(the cap of {trim.cap} doesn't prune it)")
                     archive.prune(key)
@@ -276,59 +272,48 @@ class Fold:
         return folded
 
     def finished(self, connection, run):
-        """The archive, its last try credited (no save of it can follow), checked against the states the facts hold."""
+        """The archive, checked against the states the facts hold."""
         archive = self.archive
-        if self.trying:
-            archive.credit(self.trying[1], _found(connection, run, self.trying[0]))
         archive.forget_retired()  # the facts end at a chunk's end
         # A replay that retires a save the run kept skips its later retirement silently: the live saves must be exactly the
         # ones whose states the facts still hold (code review, Dec 15).
-        live = set(archive.rows.at(np.flatnonzero(archive.active.view())).tolist())
+        live = set(_live_rows(archive))
         stored = {row for (row,) in connection.execute("SELECT row FROM states WHERE run = ?", (run,))}
         if live != stored:
             raise Diverged(f"the replay keeps {len(live - stored)} saves the run retired and retired {len(stored - live)} it kept")
         return archive
 
 
-def _found(connection, run, try_):
-    """What the run decided the try found (tries.found)."""
-    return connection.execute("SELECT found FROM tries WHERE run = ? AND try = ?", (run, try_)).fetchone()[0]
+SAVE_FACTS = ("row", "place", "x", "y", "parent", "replaces", "route_from", "tail", "supplies", "hoarding", "look", "style",
+              "found_at_frames", "respawned", "kind", "inherits")
 
 
-def _rows(event):
-    """SQL: the run's rows that are events of this kind, and each one's place in the order."""
-    table, frames, tiebreak = ORDER[event]
-    return f"FROM {table} WHERE run = ?{' AND id > 0' if event == RELEARN else ''}", f"({frames}, chunk, {event}, {tiebreak})"
+def _events(connection, run, from_chunk):
+    """(its place in the order (SAVE), row or hoard list id, its fact as {column: value}) of what the run did from a
+    chunk on, in order. A frame count's tries from one save come as one, with how many (times)."""
+    def saves():
+        for chunk, held in facts.columns(connection, run, "saves", SAVE_FACTS, from_chunk):
+            for values in zip(*held):
+                fact = dict(zip(SAVE_FACTS, values))
+                yield (fact["found_at_frames"], chunk, SAVE, fact["row"]), fact["row"], fact
 
+    def retirements():
+        for number, (chunk, (rows, at_frames)) in enumerate(facts.arrays(connection, run, "retirements", ("row", "at_frames"), from_chunk)):
+            for k, (row, frames) in enumerate(zip(rows.tolist(), at_frames.tolist())):
+                yield (frames, chunk, RETIREMENT, (number, k)), row, None
 
-def _counted(connection, run, point=None):
-    """Facts rows up to point in the order (None: all of them), and the last rowid among them (a run id reused after its
-    rows were deleted numbers its rows anew), per event."""
-    def count(event):
-        rows, place = _rows(event)
-        if point is None:
-            return connection.execute(f"SELECT count(*), max(rowid) {rows}", (run,)).fetchone()
-        return connection.execute(f"SELECT count(*), max(rowid) {rows} AND {place} <= (?, ?, ?, ?)", (run, *point)).fetchone()
-    return {event: count(event) for event in ORDER}
+    def tries():
+        batches = facts.arrays(connection, run, "tries", ("chosen_at_frames", "start"), from_chunk)
+        for chunk, parts in itertools.groupby(batches, key=lambda batch: batch[0]):  # noted as they ended, not as chosen: a chunk's together
+            chosen = np.concatenate([np.stack(held, 1) for _, held in parts])
+            for (frames, start), times in zip(*(a.tolist() for a in np.unique(chosen, axis=0, return_counts=True))):
+                yield (frames, chunk, TRY, start), start, {"times": times}
 
-
-def _events(connection, run, after):
-    """(frames, chunk, event, order among those, row or hoard list id, its facts row) of what the run did after the
-    point after in the order, in order. A frame count's tries from one save come as one, with how many (times)."""
-    def query(event, key, columns, grouped="", ordered=None):
-        rows, place = _rows(event)
-        _, frames, tiebreak = ORDER[event]
-        cursor = connection.cursor()
-        cursor.row_factory = sqlite3.Row
-        sql = (f"SELECT {columns}, {frames} AS frames, chunk, {tiebreak} AS tiebreak {rows} AND {place} > (?, ?, ?, ?)"
-               f"{grouped} ORDER BY {ordered or f'{frames}, chunk, {tiebreak}'}")
-        return ((fact["frames"], fact["chunk"], event, fact["tiebreak"], fact[key], fact) for fact in cursor.execute(sql, (run, *after)))
-    return heapq.merge(
-        query(SAVE, "row", "*", ordered="row"),  # the same order, checked (Fold.through), without sorting every save
-        query(RETIREMENT, "row", "row"),
-        query(TRY, "start", "start, count(*) AS times", f" GROUP BY {ORDER[TRY][1]}, chunk, start"),
-        query(RELEARN, "id", "id, list, added", ordered="id"),
-        key=lambda e: e[:4])
+    def relearns():
+        for number, frames, chunk, listed, added in connection.execute(
+                "SELECT id, at_frames, chunk, list, added FROM hoardings WHERE run = ? AND id > 0 AND chunk >= ? ORDER BY id", (run, from_chunk)):
+            yield (frames, chunk, RELEARN, number), number, {"list": listed, "added": added}
+    return heapq.merge(saves(), retirements(), tries(), relearns(), key=lambda event: event[0])
 
 
 def _offered(archive, fact, place, listed, run):

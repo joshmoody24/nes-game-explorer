@@ -20,7 +20,7 @@ import replay
 import replay_cache
 import served
 from choice import Choice
-from finds import credited
+from finds import found_something
 from groups import room_group
 from journal import Journal
 from routes import ROOT
@@ -698,6 +698,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
     archive.hoard_list = hoard.folded(facts.latest_hoarding(connection, source)[1])
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
+    facts.unpacked(connection, source, "saves", ("row", "x", "y"))
     query = "SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
     for row, x, y, packed in connection.execute(query, (source,)):
         if rows is not None and row not in rows:
@@ -928,7 +929,7 @@ def explore_chunk(explorer, args, run_dir):
                     if hoard.progress_moved(archive.tally, archive.hoard_list, segment.runs[0], in_play):
                         due.add(segment.runs[0])
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
-                found = credited(archive, segment.start, new_places, kept_indices)
+                found = found_something(archive, len(new_places), kept_indices)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
                 if policy.thin_interior:
                     thinned += thin_interior(archive, kept_indices)

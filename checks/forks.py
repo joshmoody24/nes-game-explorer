@@ -7,12 +7,15 @@ import json
 import sqlite3
 import sys
 
+import facts
+
 
 def forks(connection, snapshot):
     """Every fork of snapshot, oldest first: its run id, name, frames run, and whether it finished and got through."""
     found = []
     for run, name, outcome in connection.execute("SELECT id, name, outcome FROM runs WHERE parent_run = ? AND name LIKE 'fork/%' ORDER BY id", (snapshot,)):
         outcome = json.loads(outcome) if outcome else {}
+        facts.unpacked(connection, run, "tries", ("chosen_at_frames", "frames_at_end"))
         frames, = connection.execute("SELECT coalesce(max(frames_at_end) - min(chosen_at_frames), 0) FROM tries WHERE run = ?", (run,)).fetchone()
         found.append({"run": run, "name": name, "frames": frames, "finished": bool(outcome), "through": bool(outcome.get("through"))})
     return found

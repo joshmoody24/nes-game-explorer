@@ -15,6 +15,7 @@ def test_every_fork_is_listed_and_a_set_to_score_that_leaves_one_out_is_refused(
     facts.update_run(connection, through, outcome={"through": True, "frames": 5})
     facts.update_run(connection, stuck, outcome={"through": False, "frames": 9})
     with connection:
+        facts.create(connection, "tries")
         connection.executemany("INSERT INTO tries (run, try, start, chosen_at_frames, frames_at_end) VALUES (?, ?, 0, ?, ?)",
                                [(through, 0, 100, 150), (through, 1, 140, 400)])
     listed = forks.forks(connection, snapshot)

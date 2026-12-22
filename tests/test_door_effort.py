@@ -15,6 +15,7 @@ def run_with(connection, name, rows, parent=None):
         connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217')", (run,))
         facts.append(connection, "saves", {"run": [run] * len(rows), "row": [r[0] for r in rows], "place": [r[1] for r in rows],
                                            "supplies": [bytes([r[2]]) for r in rows], "hoarding": [0] * len(rows)})
+        facts.create(connection, "labels")
         connection.executemany("INSERT INTO labels (run, row, area, map_y, map_x, game_mode) VALUES (?, ?, ?, ?, ?, 3)",
                                [(run, r[0], *r[3]) for r in rows if r[3]])
     return run

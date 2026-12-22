@@ -10,6 +10,7 @@ from dataclasses import fields, replace
 
 import numpy as np
 
+import facts
 import states
 from emulator import Emulator
 from explorers import ROM, Settings
@@ -20,6 +21,7 @@ class Saves:
     """The parts of an Archive that supplies reads, from a facts file: live saves are those with a stored state."""
     def __init__(self, connection, run):
         self.connection, self.run = connection, run
+        facts.unpacked(connection, run, "saves", ("row", "parent"))
         rows = np.array(connection.execute("SELECT row, coalesce(parent, -1) FROM saves WHERE run = ?", (run,)).fetchall(), np.int64)
         self.parents = np.full(rows[:, 0].max() + 1, -1, np.int64)
         self.parents[rows[:, 0]] = rows[:, 1]

@@ -81,7 +81,7 @@ def worth_writing(connection, run, replay_seconds):
     known = costs(connection, run)
     if "write seconds" not in known:
         return True
-    chunks = connection.execute("SELECT coalesce(max(chunk), -1) + 1 FROM tries WHERE run = ?", (run,)).fetchone()[0]
+    chunks = facts.chunks_written(connection, run)
     return (known.get("resumes", 0) + 1) / (chunks + 2) * replay_seconds > known["write seconds"]
 
 

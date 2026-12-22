@@ -122,7 +122,6 @@ def assert_holds_live_saves_only(archive):
         for name, value in vars(owner).items():
             if isinstance(value, Column) and len(value) == len(archive.places) and name not in ALL_SAVES + PER_GROUP:
                 assert value.indices().tolist() == live, f"{type(owner).__name__}.{name} holds retired saves"
-    assert not archive.attention.took_over
     paths = [archive.paths[i] for i in live if archive.paths[i] is not None]
     assert len(archive.routes.tail) == len(archive.routes.subtree(paths)[0].tail)
     assert archive.worker_log.updates == [(archive.places[i], archive.visit(i)) for i in live] + archive.history.visits()
@@ -143,19 +142,20 @@ def assert_replayed(live, connection):
 
 def assert_replays(live, connection, rng):
     """live is the archive its facts fold to (replay_cache.py): on from the file an earlier step left (a checkpoint the
-    live run wrote, or a resume's fold); from nothing; from the file that fold left; and on from a fold cut off at a
-    random event, mid-try or not. Other code, or a file whose facts aren't the ones it folded, folds from nothing.
+    live run wrote, or a resume's fold); from nothing; from the file that fold left; and on from a fold of a
+    random number of its chunks. Other code, or a file whose facts aren't the ones it folded, folds from nothing.
     Returns whether the file held all the facts (a checkpoint the live run just wrote): then nothing was folded anew."""
-    whole = replay_cache.rows(connection, 1) == replay._rows_in(replay._counted(connection, 1))
+    whole = replay_cache.rows(connection, 1) == replay._rows_in(facts.written(connection, 1, facts.chunks_written(connection, 1) - 1))
     with pytest.MonkeyPatch.context() as patch:
         if whole:
             patch.setattr(replay, "Archive", unfoldable)
         assert_replayed(live, connection)
     replay_cache._path(connection, 1).unlink(missing_ok=True)
     assert_replayed(live, connection)
-    events = sum(1 for _ in replay._events(connection, 1, replay.BEFORE_ALL))
+    chunks = sorted({order[1] for order, *_ in replay._events(connection, 1, 0)})
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(replay, "_events", lambda *args, folded=replay._events, cut=int(rng.integers(1, events + 1)): itertools.islice(folded(*args), cut))
+        patch.setattr(replay, "_events", lambda *args, folded=replay._events, last=int(rng.choice(chunks)):
+                      itertools.takewhile(lambda event: event[0][1] <= last, folded(*args)))
         with contextlib.suppress(replay.Diverged):  # the states the facts hold are the whole run's
             replayed(connection, 1)
     with pytest.MonkeyPatch.context() as patch:
@@ -165,7 +165,8 @@ def assert_replays(live, connection, rng):
         assert_replayed(live, connection)
         assert_replayed(live, connection)
         if (fold := replay_cache.load(connection, 1)) is not None:
-            fold.counted = fold.counted | {replay.SAVE: (fold.counted[replay.SAVE][0] - 1, fold.counted[replay.SAVE][1])}
+            rows, *others = fold.counted["saves"]
+            fold.counted = fold.counted | {"saves": (rows - 1, *others)}
             replay_cache.save(connection, 1, fold, 0)
             with pytest.raises(Unfolded):
                 replayed(connection, 1)
@@ -405,6 +406,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
             if explorer:
                 covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         again = replayed(connection, 1)
+        facts.unpacked(connection, 1, "saves")
         covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
                         "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
@@ -480,6 +482,7 @@ def test_a_run_started_from_stored_saves_replays_its_first_chunks_prunes(tmp_pat
         archive.offer(("scroll", 0, 0, int(memory[X]), int(memory[Y])), memory.tobytes(), holdings(memory, settings), path=archive.routes.add(ROOT, b""))
     try:
         go_explore.take_order(explorer, order(0) + ["--log-thin"])
+        facts.unpacked(connection, 1, "retirements")
         assert connection.execute("SELECT count(*) FROM retirements WHERE chunk = 0 AND at_frames = 0").fetchone()[0]
         assert_same_archive(explorer.archive, replayed(connection, 1))
     finally:

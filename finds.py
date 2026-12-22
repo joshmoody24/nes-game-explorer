@@ -1,4 +1,4 @@
-"""Whether a try found something: what counts against a save's tries (credited)."""
+"""Whether a try found something: noted in the facts (tries.found)."""
 
 
 def found_something(archive, finds, kept):
@@ -6,10 +6,3 @@ def found_something(archive, finds, kept):
     one of the saves it kept (indices) holds more than the save it beat. A shorter path to the same holdings isn't."""
     return finds > 0 or any(archive.holds_more(i) for i in kept)
 
-
-def credited(archive, start, new_places, kept):
-    """A try from save start ended, keeping saves kept (indices), new_places among their places: whether it found
-    something, credited to the save holding start's tries."""
-    found = found_something(archive, len(new_places), kept)
-    archive.credit(start, found)
-    return found

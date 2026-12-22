@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -28,9 +29,37 @@ PAGE = Path(__file__).with_name("index.html")
 REFERENCE_MAP = Path("cache/reference-map.png")
 
 
-def connect():
+def connect(**options):
     """Read-only: the viewer never writes the facts."""
-    return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30)
+    return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30, **options)
+
+
+class Unpacked:
+    """The last run looked at, readable by SQL (queries.unpacked) until it has more tries: pages ask about one run many
+    times. Held (with it) for one query at a time."""
+
+    def __init__(self):
+        self.lock, self.shown, self.connection = threading.Lock(), None, None
+
+    @contextmanager
+    def of(self, run):
+        with self.lock:
+            shown = (run, version(run)["last_try"])
+            if shown != self.shown:
+                if self.connection:
+                    self.connection.close()
+                self.shown, self.connection = None, connect(check_same_thread=False)
+                queries.unpacked(self.connection, run)
+                self.shown = shown
+            yield self.connection
+
+
+UNPACKED = Unpacked()
+
+
+def asked(query, run, *more):
+    with UNPACKED.of(run) as connection:
+        return query(connection, run, *more)
 
 
 SUMMARIES = {}  # run -> (its last try, the summary's JSON, its tries packed): one per run, redone when it has more tries
@@ -44,9 +73,8 @@ TRY_COLUMNS = (("try_cell", "<i4"), ("try_frames", "<u4"), ("try_new", "<u2"), (
 
 def version(run):
     """What tells a page its run has moved on: its last try (a chain writes its tries at the end of each chunk)."""
-    last_try, ended_at = connect().execute("SELECT (SELECT max(try) FROM tries WHERE run = ?), ended_at FROM runs WHERE id = ?",
-                                           (run, run)).fetchone()
-    return {"last_try": last_try, "ended_at": ended_at}
+    connection = connect()
+    return {"last_try": facts.next_key(connection, run, "tries") - 1, "ended_at": facts.run_row(connection, run)["ended_at"]}
 
 
 def summary(run):
@@ -55,7 +83,7 @@ def summary(run):
     with SUMMARIES_LOCK:
         if SUMMARIES.get(run, (None,))[0] != last_try:
             SUMMARIES.pop(run, None)
-            whole = queries.summary(connect(), run)
+            whole = asked(queries.summary, run)
             packed = b"".join(np.ascontiguousarray(whole.pop(name), kind).tobytes() for name, kind in TRY_COLUMNS)
             SUMMARIES[run] = (last_try, gzip.compress(json.dumps(whole).encode(), 1), gzip.compress(packed, 1))
             while len(SUMMARIES) > SUMMARIES_KEPT:  # the oldest made goes first
@@ -93,10 +121,10 @@ class Handler(BaseHTTPRequestHandler):
             "/api/tries": lambda: (summary(number("run"))[1], "application/octet-stream+gzip"),
             "/api/version": lambda: as_json(version(number("run"))),
             "/api/reference-map": lambda: (REFERENCE_MAP.read_bytes() if REFERENCE_MAP.exists() else None, "image/png"),
-            "/api/tiles": lambda: as_json(self.pictures.tiles(connect(), queries.map_runs(connect(), number("run"))[-1])),
+            "/api/tiles": lambda: as_json(asked(self.pictures.tiles, queries.map_runs(connect(), number("run"))[-1])),
             "/api/tile": lambda: (self.pictures.tile(number("run"), number("row")), "image/png"),
-            "/api/cell": lambda: as_json(queries.saves_in_cell(connect(), number("run"), number("x"), number("y"))),
-            "/api/save": lambda: as_json(queries.save(connect(), number("run"), number("row"))),
+            "/api/cell": lambda: as_json(asked(queries.saves_in_cell, number("run"), number("x"), number("y"))),
+            "/api/save": lambda: as_json(asked(queries.save, number("run"), number("row"))),
             "/api/shot": lambda: (self.pictures.shot(connect(), number("run"), number("row")), "image/png"),
         }
         if url.path not in routes:

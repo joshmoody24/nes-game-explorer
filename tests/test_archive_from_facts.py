@@ -68,6 +68,7 @@ def test_a_respawned_lineage_is_written_respawned(tmp_path):
     archive.offer(NEW_ROOM, bytes(100), (), parent=0, look=7, respawned=True)
     journal.save(len(archive.places) - 1, 0, memory=np.zeros(0x10000, np.uint8))
     journal.write(0)
+    facts.unpacked(connection, run, "saves")
     assert connection.execute("SELECT respawned FROM saves WHERE run = ? AND row = ?", (run, archive.rows[-1])).fetchone() == (1,)
     assert replayed(connection, run).respawned[-1]
     states.use(None)
@@ -161,7 +162,7 @@ def test_a_live_checkpoint_is_written_when_the_odds_of_a_resume_times_its_saving
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
     assert replay_cache.worth_writing(connection, run, 0.0)  # the write unmeasured
     replay_cache.note_costs(connection, run, **{"write seconds": 10.0})
-    chunks = connection.execute("SELECT coalesce(max(chunk), -1) + 1 FROM tries WHERE run = ?", (run,)).fetchone()[0]
+    chunks = facts.chunks_written(connection, run)
     odds = 1 / (chunks + 2)  # no resumes yet
     assert not replay_cache.worth_writing(connection, run, 10.0 / odds * 0.99)
     assert replay_cache.worth_writing(connection, run, 10.0 / odds * 1.01)

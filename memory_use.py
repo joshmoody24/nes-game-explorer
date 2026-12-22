@@ -43,7 +43,7 @@ def columns_bytes(*owners):
 def main_parts(archive, journal):
     """{part: bytes} of the main process's big parts."""
     return {"per-save columns": columns_bytes(archive, archive.states, *archive.watchers()),
-            "unwritten facts": sum(map(rows_bytes, journal.rows.values())),
+            "unwritten facts": journal.unwritten_bytes(),
             "unwritten states": archive.states.waiting_bytes(),
             "supplies": hoard.shared_bytes(),
             "worker log": rows_bytes(archive.worker_log.updates)}

@@ -216,8 +216,8 @@ class World:
         the saves they beat (their states deleted) and its tries. finds: [(place, the row it is found from, the row it
         beats or None)]."""
         c = self.c
-        first = c.execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run,)).fetchone()[0]
-        at, number = facts.frames_so_far(c, run) + frames, c.execute("SELECT coalesce(max(try), -1) + 1 FROM tries WHERE run = ?", (run,)).fetchone()[0]
+        first = facts.next_key(c, run, "saves")
+        at, number = facts.frames_so_far(c, run) + frames, facts.next_key(c, run, "tries")
         hoarding, listed = facts.latest_hoarding(c, run)
         memory = np.zeros(MEMORY, np.uint8)
         memory[MISSILES] = missiles
@@ -228,9 +228,9 @@ class World:
                                           "supplies": [hoard.holdings_blob((float(missiles),), listed)], "found_at_frames": [at], "found_by": [number],
                                           "respawned": [0]})
                 c.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, zlib.compress(memory.tobytes())))
-                c.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, 0, 0, ?, 0, 0)", (run, row, row))
+                facts.append(c, "labels", {"run": [run], "row": [row], "area": [0], "map_y": [0], "map_x": [row], "energy": [0], "game_mode": [0]})
                 if beaten is not None:
-                    c.execute("INSERT INTO retirements (run, row, at_frames) VALUES (?, ?, ?)", (run, beaten, at))
+                    facts.append(c, "retirements", {"run": [run], "row": [beaten], "at_frames": [at]})
                     c.execute("DELETE FROM states WHERE run = ? AND row = ?", (run, beaten))
             facts.append(c, "tries", {"run": [run], "try": [number], "chunk": [chunk], "start": [0], "chosen_at_frames": [at - frames],
                                       "frames_at_end": [at], "new_places": [len(finds)], "died": [0], "worker": [0]})

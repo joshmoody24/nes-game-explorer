@@ -95,20 +95,16 @@ def tries_penalty(tries, power=None):
 
 
 class Attention(Watcher):
-    """The tries each save has had and what they found. A save that beats another holding the same takes over its tries,
+    """The tries each save has had. A save that beats another holding the same takes over its tries,
     so the place's attention carries on as before; a save at a new place starts afresh."""
 
     def __init__(self):
         self.times_chosen, self.children = Column(), Column()  # children: saves its tries created
-        self.found = Column()  # tries that found something (found_something)
-        self.took_over = {}  # save -> the save that beat it and took over its tries (see heir)
 
     def kept(self, save):
         takes_over = save.inherits
-        for counts in (self.times_chosen, self.found, self.children):
+        for counts in (self.times_chosen, self.children):
             counts.append(counts[save.replaces] if takes_over else 0)
-        if takes_over:
-            self.took_over[save.replaces] = save.index
         if save.parent >= 0:
             self.children[save.parent] += 1
 
@@ -116,16 +112,8 @@ class Attention(Watcher):
         self.times_chosen[i] += times
 
     def forget(self, live):
-        for counts in (self.times_chosen, self.found, self.children):
+        for counts in (self.times_chosen, self.children):
             counts.keep_only(live)
-        self.took_over.clear()  # it holds only retired saves (the ones beaten)
-
-    def heir(self, i):
-        """The save that now holds save i's tries: i, or the save that beat it and took them over (again and again).
-        A try's find is credited there: a save beaten while a try from it ran had passed its tries on already."""
-        while i in self.took_over:
-            i = self.took_over[i]
-        return i
 
 
 def place_age(archive, rows):

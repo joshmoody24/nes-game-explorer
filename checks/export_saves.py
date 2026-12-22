@@ -22,6 +22,8 @@ RICH = 60
 
 def chosen(src, run, all_cells, rich_cells):
     """(rows, {cell: how many of them})."""
+    for table in ("saves", "labels"):
+        facts.unpacked(src, run, table)
     lists = dict(src.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     rows, rich, per_cell = [], {}, {}
     for row, a, y, x, live, hoarding, blob in src.execute(
@@ -64,7 +66,7 @@ def export(src, dst, run, rows):
                 dst.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (new, k, state[0]))
             label = src.execute("SELECT area, map_y, map_x, energy, game_mode FROM labels WHERE run = ? AND row = ?", (run, row)).fetchone()
             if label:
-                dst.execute("INSERT INTO labels (run, row, area, map_y, map_x, energy, game_mode) VALUES (?, ?, ?, ?, ?, ?, ?)", (new, k, *label))
+                facts.append(dst, "labels", {name: [value] for name, value in zip(facts.TABLES["labels"], (new, k, *label))})
         tally = src.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
         if tally:
             dst.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (new, tally[0]))

@@ -27,6 +27,7 @@ import zlib
 from collections import defaultdict
 from pathlib import Path
 
+import facts
 from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead
 
 GRAPH = Path(__file__).with_name("progress.json")
@@ -100,6 +101,8 @@ class Evidence:
 
 
 def read_cells(connection, run, evidence):
+    facts.unpacked(connection, run, "saves", ("row", "found_at_frames"))
+    facts.unpacked(connection, run, "labels")
     marks = ",".join("?" * len(PLAYING_MODES))
     for area, y, x, frames in connection.execute(
             f"SELECT l.area, l.map_y, l.map_x, MIN(s.found_at_frames) FROM labels l JOIN saves s ON s.run = l.run AND s.row = l.row "

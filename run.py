@@ -74,7 +74,8 @@ def connect():
 
 def chunks_done(run_id):
     """The run's newest chunk whose facts are written (-1: none). A chunk's facts are written all at once at its end."""
-    return connect().execute("SELECT coalesce(max(chunk), -1) FROM tries WHERE run = ?", (run_id,)).fetchone()[0]
+    import facts
+    return facts.chunks_written(connect(), run_id) - 1
 
 
 def pin_code(name, ref):
@@ -134,7 +135,8 @@ def explore(code, settings, folder, chunk, run_id):
 
 def saves_rows(run_id):
     """The run's saves rows so far: its next row's number."""
-    return connect().execute("SELECT coalesce(max(row), -1) + 1 FROM saves WHERE run = ?", (run_id,)).fetchone()[0]
+    import facts
+    return facts.next_key(connect(), run_id, "saves")
 
 
 class Discoveries:
@@ -146,14 +148,14 @@ class Discoveries:
 
     def new_in(self, chunk):
         """The discoveries of chunk (just written: the run's last rows) that no other chunk made."""
+        import facts
         import places
-        connection = connect()
         rows = saves_rows(self.run_id)
         found = {True: set(), False: set()}
-        for in_chunk, text in connection.execute("SELECT DISTINCT chunk = ?, place FROM saves WHERE run = ? AND row >= ? AND row < ?",
-                                                 (chunk, self.run_id, self.rows, rows)):
-            place = places.read(text)
-            found[bool(in_chunk)].add(places.room_of(place))
+        added = {(written == chunk, text) for written, held in facts.columns(connect(), self.run_id, "saves", ("row", "place"), from_key=self.rows)
+                 for row, text in zip(*held) if self.rows <= row < rows}
+        for in_chunk, text in added:
+            found[in_chunk].add(places.room_of(places.read(text)))
         new = found[True] - found[False] - self.known
         self.known, self.rows = self.known | found[True] | found[False], rows
         return new

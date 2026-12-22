@@ -50,6 +50,8 @@ def difference(dumps, served, resumed, connection, run):
     """The saves two logged archives differ by (go_explore.logged_fingerprint's dumps), each with what the facts hold of its row."""
     saves = lambda name: {tuple(line.split("\t", 2)) for line in (dumps / f"{name}.txt").read_text().splitlines()}
     one, other = saves(served), saves(resumed)
+    for table in ("saves", "retirements"):
+        facts.unpacked(connection, run, table)
     fact = lambda row: connection.execute(
         "SELECT chunk, parent, replaces, found_by, hoarding, found_at_frames, (SELECT count(*) FROM retirements r WHERE r.run = s.run AND r.row = s.row), "
         "(SELECT count(*) FROM states t WHERE t.run = s.run AND t.row = s.row) FROM saves s WHERE run = ? AND row = ?", (run, int(row))).fetchone()
@@ -79,13 +81,13 @@ def test_a_run_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
         seen = len(trims())
         waiting(lambda: len(trims()) > seen, 120, "the next chunk under way")  # its trim done, its exploring begun
         run = run_id()
-        rows_then = c.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]
+        rows_then = facts.next_key(c, run, "saves")
         time.sleep(1)
         for p in [run_py.pid] + [int(p.name) for p in explorers_of_run()]:
             os.kill(p, signal.SIGKILL)
         run_py.wait()
         trimmed, trimmed_at_kill = trims()[-1], len(trims())
-        rows_at_kill = c.execute("SELECT count(*) FROM saves WHERE run = ?", (run,)).fetchone()[0]
+        rows_at_kill = facts.next_key(c, run, "saves")
         with open(log, "a") as out:
             out.write("KILLED\n")
 
@@ -97,6 +99,7 @@ def test_a_run_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
         waiting(lambda: not explorers_of_run(), 60, "explorers gone")
         after = log.read_text().split("KILLED")[-1]
 
+        facts.unpacked(c, run, "saves", ("row",))
         count, top = c.execute("SELECT count(*), max(row) FROM saves WHERE run = ?", (run,)).fetchone()
         assert count == top + 1, f"run {run}: rows numbered with gaps or twice"
         resumed = re.search(r"resumed (\d+ saves) .* archive (\w+)", after)

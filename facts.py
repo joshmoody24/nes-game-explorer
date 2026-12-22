@@ -38,6 +38,10 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               exactly that value (row) and the run's frames then.
 chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
+blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
+              (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
+              first to last (KEYS; a save's row, a try's number), in the order they were noted. Read them with columns() or
+              arrays(), or by SQL after unpacked(). Older runs hold these four as tables of rows, read by the same functions.
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
               can't be redone once retired states are gone; replaced at each write.
 
@@ -46,6 +50,8 @@ nothing behind, then folds the write-ahead log back into the file (it had grown 
 (replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
 for the lock instead of failing.
 """
+import functools
+import itertools
 import json
 import os
 import socket
@@ -53,8 +59,13 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+
+import numpy as np
+
+import packed
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
 DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
@@ -86,10 +97,15 @@ TABLES = {
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT"},
+    "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
+               "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
 }
+PACKED = ("saves", "tries", "retirements", "labels")  # the tables a run's history is packed into blocks from
 KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
-        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte"}
-INDEXES = {"saves_by_parent": "saves (run, parent)", "tries_by_start": "tries (run, start)"}
+        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte",
+        "blocks": 'run, "table", id, "column"'}
+KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  # what a packed table's rows are known by
+WHEN = {"saves": "found_at_frames", "tries": "chosen_at_frames", "retirements": "at_frames"}
 
 
 def connect(file=DATABASE, check_same_thread=True):
@@ -101,16 +117,33 @@ def connect(file=DATABASE, check_same_thread=True):
     connection.execute("PRAGMA synchronous = NORMAL")
     with connection:
         for table, columns in TABLES.items():
-            key = f", PRIMARY KEY ({KEYS[table]})" if table in KEYS else ""
-            connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ("
-                               + ", ".join(f'"{n}" {t}' for n, t in columns.items()) + key + ")")
+            if table in PACKED and not has_plain(connection, table):
+                continue
+            create(connection, table)
             # Columns added since the file was made (appended at the end, NULL in older rows).
             have = {r[1] for r in connection.execute(f"PRAGMA table_info({table})")}
             for name in columns.keys() - have:
                 connection.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {columns[name]}')
-        for name, on in INDEXES.items():
-            connection.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     return connection
+
+
+def create(connection, table, schema="main"):
+    key = f", PRIMARY KEY ({KEYS[table]})" if table in KEYS else ""
+    connection.execute(f"CREATE TABLE IF NOT EXISTS {schema}.{table} (" + ", ".join(f'"{n}" {t}' for n, t in TABLES[table].items()) + key + ")")
+
+
+def has_plain(connection, table):
+    """Whether the database holds the packed table as rows too (runs before Dec 22, and rows made by hand: append)."""
+    return _has(connection, table)
+
+
+def _has(connection, table):
+    return connection.execute("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone() is not None
+
+
+def _of_blocks(connection, sql, parameters):
+    """A query over blocks: its rows, none in a file from before them opened read-only (connect adds the table)."""
+    return connection.execute(sql, parameters).fetchall() if _has(connection, "blocks") else []
 
 
 CHECKPOINT_WAIT_SECONDS = 5
@@ -133,12 +166,143 @@ def used_bytes(connection):
     return (pages - free) * size + (wal.stat().st_size if wal.exists() else 0)
 
 
-def append(connection, table, columns, replace=False):
-    """Appends rows given as {column: values}; a column left out is NULL. The caller commits."""
+def append(connection, table, columns, otherwise="ABORT"):
+    """Appends rows given as {column: values}; a column left out is NULL. otherwise: what SQLite does about a row whose
+    key is there (REPLACE, IGNORE; ABORT fails). The caller commits."""
     names = list(columns)
     assert set(names) <= set(TABLES[table]), f"unknown columns for {table}: {set(names) - set(TABLES[table])}"
-    connection.executemany(f"INSERT {'OR REPLACE ' if replace else ''}INTO {table} (" + ", ".join(f'"{n}"' for n in names)
+    create(connection, table)
+    connection.executemany(f"INSERT OR {otherwise} INTO main.{table} (" + ", ".join(f'"{n}"' for n in names)
                            + ") VALUES (" + ", ".join("?" * len(names)) + ")", zip(*columns.values()))
+
+
+@dataclass
+class Block:
+    """Some rows of a run's packed table, a column at a time (blocks)."""
+    table: str
+    rows: int
+    first: int
+    last: int
+    columns: dict  # name -> packed column
+
+    @classmethod
+    def of(cls, table, columns):
+        """Rows given as {column: values}; run and chunk are the block's, not columns."""
+        keys = columns[KEY[table]]
+        return cls(table, len(keys), min(keys), max(keys), {name: packed.pack(values) for name, values in columns.items()})
+
+    def nbytes(self):
+        return sum(map(len, self.columns.values()))
+
+
+def append_blocks(connection, run, chunk, blocks):
+    """The caller commits. A save or a try numbered as one the facts hold is a numbering bug: fails."""
+    next_keys = {table: next_key(connection, run, table) for table in ("saves", "tries")}
+    for block in blocks:
+        if block.first < next_keys.get(block.table, block.first):
+            raise sqlite3.IntegrityError(f"{block.table} {block.first} of run {run} are in the facts already")
+    _insert_blocks(connection, run, chunk, blocks)
+
+
+def _insert_blocks(connection, run, chunk, blocks):
+    number = {table: connection.execute('SELECT coalesce(max(id) + 1, 0) FROM blocks WHERE run = ? AND "table" = ?', (run, table)).fetchone()[0]
+              for table in PACKED}
+    for block in blocks:
+        connection.executemany("INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               [(run, block.table, number[block.table], name, chunk, block.rows, block.first, block.last, data)
+                                for name, data in block.columns.items()])
+        number[block.table] += 1
+
+
+def next_key(connection, run, table):
+    """The number the run's next save or try gets (KEY)."""
+    ends = [end for end, in _of_blocks(connection, 'SELECT max(last) FROM blocks WHERE run = ? AND "table" = ?', (run, table))]
+    if has_plain(connection, table):
+        ends.append(connection.execute(f"SELECT max({KEY[table]}) FROM main.{table} WHERE run = ?", (run,)).fetchone()[0])
+    return max((end + 1 for end in ends if end is not None), default=0)
+
+
+def _blocks(connection, run, table, names, from_chunk, from_key):
+    """(chunk, rows, the packed column of each of names, None for one the block lacks) of the run's blocks, in order."""
+    for number, chunk, rows in _of_blocks(connection, """SELECT DISTINCT id, chunk, rows FROM blocks
+                                                         WHERE run = ? AND "table" = ? AND chunk >= ? AND last >= ? ORDER BY id""",
+                                          (run, table, from_chunk, from_key)):
+        marks = ",".join("?" * len(names))
+        held = dict(connection.execute(f'SELECT "column", data FROM blocks WHERE run = ? AND "table" = ? AND id = ? AND "column" IN ({marks})',
+                                       (run, table, number, *names)))
+        yield chunk, rows, [held.get(name) for name in names]
+
+
+ROWS_READ = 1 << 16
+
+
+def _plain(connection, run, table, names, from_chunk, from_key):
+    """(chunk, the values of each of names) of the run's rows kept as rows, in the order written; labels' chunk isn't known: 0."""
+    if not has_plain(connection, table):
+        return
+    chunk = "coalesce(chunk, 0)" if "chunk" in TABLES[table] else "0"
+    # +run: in the order written, without sorting what an index would give by key.
+    cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {", ".join(f'"{n}"' for n in names)} FROM main.{table}
+                                    WHERE {"+" if not from_key else ""}run = ? AND in_chunk >= ? AND {KEY[table]} >= ? ORDER BY rowid""", (run, from_chunk, from_key))
+    while rows := cursor.fetchmany(ROWS_READ):
+        for in_chunk, group in itertools.groupby(rows, key=lambda row: row[0]):
+            yield in_chunk, [list(values) for values in list(zip(*group))[1:]]
+
+
+def columns(connection, run, table, names, from_chunk=0, from_key=0):
+    """The run's rows of a packed table in the order written, many at a time: (chunk, the values of each of names, as
+    lists). from_key: those from this save's row or try on (KEY), with maybe some before."""
+    yield from _plain(connection, run, table, names, from_chunk, from_key)
+    for chunk, rows, held in _blocks(connection, run, table, names, from_chunk, from_key):
+        yield chunk, [[None] * rows if data is None else packed.unpack(data) for data in held]
+
+
+def arrays(connection, run, table, names, from_chunk=0, from_key=0, none=-1):
+    """columns(), for columns of numbers: as int64 arrays, none standing for None."""
+    for chunk, held in _plain(connection, run, table, names, from_chunk, from_key):
+        yield chunk, [np.array([none if v is None else v for v in values], np.int64) for values in held]
+    for chunk, rows, held in _blocks(connection, run, table, names, from_chunk, from_key):
+        yield chunk, [np.full(rows, none) if data is None else packed.unpack_numbers(data, none) for data in held]
+
+
+def unpacked(connection, runs, table, names=None, upto=None):
+    """Makes a packed table's rows of runs (an id or several) readable by SQL under its own name: a temporary table over
+    the real one, holding them in the order written (rowid). Nothing to do when they are all kept as rows. names: only
+    these columns (the rest NULL), which is quicker; upto: only what was so far at that frame count."""
+    runs = (runs,) if isinstance(runs, int) else tuple(runs)
+    marks = ",".join("?" * len(runs))
+    if has_plain(connection, table) and not _of_blocks(connection, f'SELECT 1 FROM blocks WHERE run IN ({marks}) AND "table" = ? LIMIT 1', (*runs, table)):
+        return
+    names = [n for n in names or TABLES[table] if n not in ("run", "chunk")]
+    names += [n for n in (KEY[table], WHEN.get(table)) if n and n not in names]
+    connection.execute(f"DROP TABLE IF EXISTS temp.{table}")
+    create(connection, table, "temp")
+    chunked = "chunk" in TABLES[table]
+    into = ", ".join(f'"{n}"' for n in ["run", *names] + ["chunk"] * chunked)
+    for run in runs:
+        past = None  # the chunk found past upto: a chunk's rows are nearly in the order of WHEN, not quite
+        for chunk, held in columns(connection, run, table, names):
+            if past is not None and chunk > past:
+                break
+            rows = zip(*([run] * len(held[0]), *held, *([[chunk] * len(held[0])] * chunked)))
+            if upto is not None:
+                when = 1 + names.index(WHEN[table])
+                rows = list(rows)
+                within = [row for row in rows if row[when] is None or row[when] <= upto]
+                past = chunk if len(within) < len(rows) else past
+                rows = within
+            connection.executemany(f"INSERT INTO temp.{table} ({into}) VALUES ({', '.join('?' * (1 + len(names) + chunked))})", rows)
+
+
+def written(connection, run, through_chunk):
+    """What a fold through a chunk has read, to know those facts again: {packed table, and hoardings: (rows, the last
+    rowid among them, blocks)}. A run id reused after its rows were deleted numbers its rows anew."""
+    def held(table):
+        rows, last = (connection.execute(f"SELECT count(*), max(rowid) FROM main.{table} WHERE run = ? AND chunk <= ?", (run, through_chunk)).fetchone()
+                      if table not in PACKED or has_plain(connection, table) else (0, None))
+        blocks = _of_blocks(connection, 'SELECT DISTINCT id, rows FROM blocks WHERE run = ? AND "table" = ? AND chunk <= ?', (run, table, through_chunk))
+        return rows + sum(n for _, n in blocks), last, len(blocks)
+    return {table: held(table) for table in ("saves", "retirements", "tries", "hoardings")}
 
 
 def now():
@@ -209,9 +373,9 @@ def run_named(connection, name):
 def buttons(connection, run, row):
     """A save's route: the buttons (controls.actions(True) indices) from its run's start state. A fork's route leads
     into the saves it resumed, its parent run's."""
-    pieces = []
+    pieces, blocks = [], functools.lru_cache(maxsize=64)(lambda *block: _routes_of(connection, *block))
     while row is not None:
-        found = connection.execute("SELECT route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+        found = _route_step(connection, blocks, run, row)
         if found is None:
             run = run_row(connection, run)["parent_run"]
             continue
@@ -220,19 +384,47 @@ def buttons(connection, run, row):
     return b"".join(reversed(pieces))
 
 
+def _route_step(connection, blocks, run, row):
+    """(route_from, tail) of a save, or None when run doesn't hold it."""
+    for block, in _of_blocks(connection, """SELECT id FROM blocks WHERE run = ? AND "table" = 'saves' AND first <= ? AND last >= ? LIMIT 1""", (run, row, row)):
+        return blocks(run, block).get(row)
+    if has_plain(connection, "saves"):
+        return connection.execute("SELECT route_from, tail FROM main.saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+
+
+def _routes_of(connection, run, block):
+    held = dict(connection.execute("""SELECT "column", data FROM blocks WHERE run = ? AND "table" = 'saves' AND id = ?
+                                      AND "column" IN ('row', 'route_from', 'tail')""", (run, block)))
+    return dict(zip(packed.unpack(held["row"]), zip(packed.unpack(held["route_from"]), packed.unpack(held["tail"]))))
+
+
 def beaten_rows(connection, run, from_row=0):
     """The run's saves rows (from from_row on) that beat the game: their place says so (explorers.BEATEN)."""
     from explorers import BEATEN
-    return [row for (row,) in connection.execute("SELECT row FROM saves WHERE run = ? AND row >= ? AND place = ? ORDER BY row", (run, from_row, repr(BEATEN)))]
+    won = repr(BEATEN)
+    return [row for _, (rows, places) in columns(connection, run, "saves", ("row", "place"), from_key=from_row)
+            for row, place in zip(rows, places) if place == won and row >= from_row]
+
+
+def chunks_written(connection, run):
+    """How many chunks of the run the facts hold: the number the next one gets."""
+    ends = [end for end, in _of_blocks(connection, "SELECT max(chunk) FROM blocks WHERE run = ?", (run,))]
+    if has_plain(connection, "tries"):
+        ends.append(connection.execute("SELECT max(chunk) FROM main.tries WHERE run = ?", (run,)).fetchone()[0])
+    return max((end + 1 for end in ends if end is not None), default=0)
 
 
 def frames_so_far(connection, run):
     """The run's frame count at its last written chunk."""
-    return connection.execute("SELECT coalesce(max(coalesce(frames_at_end, chosen_at_frames)), 0) FROM tries WHERE run = ?", (run,)).fetchone()[0]
+    last = max(chunks_written(connection, run) - 1, 0)
+    return max((int(max(chosen.max(), ended.max())) for _, (chosen, ended) in
+                arrays(connection, run, "tries", ("chosen_at_frames", "frames_at_end"), from_chunk=last)), default=0)
 
 
 def live_at(connection, run, frames):
     """(saves, places) the run held live at its frame count frames."""
+    unpacked(connection, run, "saves", ("place",), upto=frames)
+    unpacked(connection, run, "retirements", upto=frames)
     return connection.execute(
         "SELECT count(*), count(DISTINCT s.place) FROM saves s LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
         "WHERE s.run = ? AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?)", (run, frames, frames)).fetchone()
@@ -271,10 +463,10 @@ def copy_run(connection, source, run):
     """Everything source's facts hold, as run's too (a frozen copy: a fork-bench snapshot of a run that goes on)."""
     with connection:
         for table, columns in TABLES.items():
-            if "run" in columns:
+            if "run" in columns and (table not in PACKED or has_plain(connection, table)):
                 names = ", ".join(f'"{n}"' for n in columns)
                 picked = ", ".join("?" if n == "run" else f'"{n}"' for n in columns)
-                connection.execute(f"INSERT INTO {table} ({names}) SELECT {picked} FROM {table} WHERE run = ?", (run, source))
+                connection.execute(f"INSERT INTO main.{table} ({names}) SELECT {picked} FROM main.{table} WHERE run = ?", (run, source))
         # Its replay keeps saves by the policy's rule: without it a snapshot replayed by the oldest rule and diverged.
         connection.execute("UPDATE runs SET policy = (SELECT policy FROM runs WHERE id = ?) WHERE id = ?", (source, run))
 
@@ -288,3 +480,37 @@ def new_experiment(connection, question, arms):
 def finish_experiment(connection, experiment, result):
     with connection:
         connection.execute("UPDATE experiments SET result = ? WHERE id = ?", (result, experiment))
+
+
+def pack_file(old, new):
+    """Every fact of the database at old, its history packed, in a new one at new (F4: 20 GB of rows). old is only read.
+    Each block is read back and compared with the rows it came from before it counts as written."""
+    if Path(new).exists():
+        raise SystemExit(f"{new} exists: pack into a new file")
+    source, target = sqlite3.connect(f"file:{Path(old).resolve()}?mode=ro", uri=True), connect(new)
+    held = {table: [r[1] for r in source.execute(f"PRAGMA table_info({table})") if r[1] in TABLES[table]] for table in TABLES}
+    with target:
+        for table in TABLES.keys() - {*PACKED, "blocks"}:
+            if held[table]:
+                names = ", ".join(f'"{n}"' for n in held[table])
+                target.executemany(f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(held[table]))})",
+                                   source.execute(f"SELECT {names} FROM {table} ORDER BY rowid"))
+    for run, in source.execute("SELECT id FROM runs").fetchall():
+        for table in PACKED:
+            names = [n for n in held[table] if n not in ("run", "chunk")]
+            for chunk, values in columns(source, run, table, names):
+                block = Block.of(table, dict(zip(names, values)))
+                for name, value in zip(names, values):
+                    if packed.unpack(block.columns[name]) != value:
+                        raise SystemExit(f"{table}.{name} of run {run}, chunk {chunk}, doesn't read back as it was")
+                with target:
+                    _insert_blocks(target, run, chunk, [block])
+    fold_write_ahead_log(target)
+    source.close()
+    target.close()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: python facts.py <facts file> <new facts file> (its history packed)")
+    pack_file(*sys.argv[1:])
