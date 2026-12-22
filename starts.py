@@ -408,8 +408,10 @@ def keep_there(target, run, saves, at):
     states.use(target)
     emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     there = [save for save in saves if save[1] is not None and at(emulator.memory(states.unpack(save[3])))]
-    if bare := sum(style is None for _, _, style, _ in there):
-        raise SystemExit(f"{bare} of {len(there)} saves have no button odds: a fork from them would have forgotten its lines' habits")
+    bare = sum(style is None for _, _, style, _ in there)
+    print(f"{bare} of {len(there)} saves had no button odds in their run", flush=True)  # imported there: go_explore.imported left them out
+    if there and bare == len(there):
+        raise SystemExit("none of these saves has its button odds: a fork from them would have forgotten its lines' habits")
     writable(target, "saves")
     with target:
         target.executemany("INSERT INTO saves (run, row, x, y, style) VALUES (?, ?, ?, ?, ?)", ((run, row, *position, style) for row, position, style, _ in there))
