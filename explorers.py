@@ -482,20 +482,24 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     idle_steps = 0
     settling = still = 0
     scroll_range = SCREEN_SIZE if settings.mend_map else SCROLL_RANGE
-    stops = Stops(_screen_byte) if settings.mend_map else None
     lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
     anchors = {} if anchors is None else anchors
     previous_scroll = emulator.scroll(start_state)
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
+    stops = Stops(_screen_byte, start_memory, emulator.nametable(start_state), tuple(position), previous_scroll) if settings.mend_map else None
+    left_at = start_path_length  # the path's length when the camera last left a stop
     pressed = bytearray()
     if settings.plain_tries:
-        repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
+        repeat_probability, planned = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
     else:
         repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-        length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    for step in range(length):
+        planned = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    for step in range(planned + settings.steps_per_segment if stops else planned):
+        if step >= planned and not stops.moving:  # a try under way between screens plays on to the next stop, which may show it went nowhere
+            step -= 1
+            break
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
         idles = idle_steps >= GAME.idle_steps  # asked first: what waits costs PickupsUnread its probes
@@ -533,13 +537,19 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         position = moved(position, previous_scroll, scroll, BLOCK, scroll_range) if camera_moved else position
         if stops and camera_moved and still >= GAME.settle_steps:
             stops.leave()
+            left_at = start_path_length + step
         still = 0 if camera_moved else still + 1
         if stops:
             stops.stand(full_memory, still)
             if lost:
                 stops.forget()
             elif still == GAME.settle_steps:
-                position = stops.stop(full_memory, emulator.nametable(state), position, scroll)
+                dead_reckoned, position = position, stops.stop(full_memory, emulator.nametable(state), position, scroll)
+                if position != dead_reckoned:
+                    move_finds(emulator, settings, found, known, left_at, np.subtract(position, dead_reckoned))
+                    judged = None
+                elif stops.cannot_tell:
+                    drop_finds(found, left_at)
         settled = False
         if camera_moved and room_load(previous_scroll, scroll, scroll_range):
             settling = GAME.settle_steps
@@ -554,7 +564,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
                 respawned_at = step
-        unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
+        unsure = settling or lost or (stops and stops.cannot_tell)  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
@@ -601,6 +611,25 @@ def keep_unless_beaten(found, known, place, alike, find):
         return False
     found[place, alike] = [f for f in mine if not beats(visit, Visit(f[2], f[1], alike))] + [find]
     return True
+
+
+def drop_finds(found, since):
+    """Takes what a try kept after path length since out of found: [(kind, find)]."""
+    late = [(kind, find) for (_, kind), finds in found.items() for find in finds if find[1] > since]
+    for key in list(found):
+        found[key] = [find for find in found[key] if find[1] <= since]
+        if not found[key]:
+            del found[key]
+    return late
+
+
+def move_finds(emulator, settings, found, known, since, shift):
+    """What a try kept after path length since, kept again shift away: the camera was on its way round to the screen it left,
+    and a try from a save on that way would arrive a lap off, with no screen before it to compare."""
+    for kind, (state, length, held, position) in drop_finds(found, since):
+        position = tuple(int(p + d) for p, d in zip(position, shift))
+        place = GAME.place(position, emulator.scroll(state), emulator.view(state), settings)
+        keep_unless_beaten(found, known, place, kind, (state, length, held, position))
 
 
 def worker(connection, settings, seed, index):

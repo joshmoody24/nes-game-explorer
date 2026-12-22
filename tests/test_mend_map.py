@@ -4,9 +4,9 @@ import os
 import numpy as np
 import pytest
 
-from explorers import BLOCK, SCROLL_RANGE, Settings, moved, room_load
+from explorers import BLOCK, SCROLL_RANGE, Settings, drop_finds, moved, room_load
 from nes import SCREEN_SIZE
-from same_screen import ScreenByte, Stops
+from same_screen import ENOUGH, ScreenByte, Stops
 from test_core import run
 
 HERE = 5  # the byte the made-up game keeps its screen in
@@ -48,31 +48,45 @@ def memory(screen, rng):
     return ram
 
 
-def walk(stops, visits, rng):
-    """Stops on each (picture, screen) of visits in turn, every one a screen to the right of the last; the positions."""
-    position, positions = (0, 0), []
-    for picture, screen in visits:
-        position = stops.stop(memory(screen, rng), nametable(picture), position, (0, 0))
-        positions.append(position)
-        for still in range(9):
-            stops.stand(memory(screen, rng), still)
+def walk(screen_byte, visits, rng):
+    """One try from a save on the first (picture, screen) of visits to each of the others in turn, every one a screen to the
+    right of the last: the positions, and its Stops."""
+    see = lambda picture, screen: (memory(screen, rng), nametable(picture))
+    stops, positions, still = Stops(screen_byte, *see(*visits[0]), (0, 0), (0, 0)), [(0, 0)], lambda screen: [stops.stand(memory(screen, rng), k) for k in range(1, 9)]
+    for (_, left), (picture, screen) in zip(visits, visits[1:]):
+        still(left)
         stops.leave()
-        position = position[0] + 256, position[1]
-    return positions
+        stops.stand(memory(screen, rng), 0)
+        assert stops.moving
+        positions.append(stops.stop(*see(picture, screen), (positions[-1][0] + 256, 0), (0, 0)))
+        assert not stops.moving
+    return positions, stops
+
+
+def learned(rng):
+    screen_byte = ScreenByte()
+    walk(screen_byte, [(k, k) for k in range(ENOUGH + 1)], rng)
+    return screen_byte
 
 
 def test_a_screen_that_leads_back_to_itself_keeps_its_place_and_twin_rooms_do_not():
     rng = np.random.default_rng(0)
-    stops = Stops(ScreenByte())
-    walk(stops, [(k, k) for k in range(20)], rng)
-    stops.forget()
-    assert walk(stops, [(50, 50), (50, 50), (50, 50), (51, 51)], rng) == [(0, 0), (0, 0), (0, 0), (256, 0)]
-    stops.forget()
-    assert walk(stops, [(60, 60), (60, 61)], rng) == [(0, 0), (256, 0)]
+    screen_byte = learned(rng)
+    assert walk(screen_byte, [(50, 50), (50, 50), (50, 50), (51, 51)], rng)[0] == [(0, 0), (0, 0), (0, 0), (256, 0)]
+    assert walk(screen_byte, [(60, 60), (60, 61)], rng)[0] == [(0, 0), (256, 0)]
 
 
-def test_nothing_is_called_the_same_screen_before_the_byte_is_known():
-    assert walk(Stops(ScreenByte()), [(1, 1), (1, 1)], np.random.default_rng(0)) == [(0, 0), (256, 0)]
+def test_a_worker_that_does_not_know_the_byte_yet_says_so():
+    rng = np.random.default_rng(0)
+    assert walk(ScreenByte(), [(1, 1), (1, 1)], rng)[1].cannot_tell
+    assert not walk(ScreenByte(), [(1, 1), (2, 2)], rng)[1].cannot_tell
+    assert not walk(learned(rng), [(1, 1), (1, 1)], rng)[1].cannot_tell
+
+
+def test_finds_after_a_stop_are_taken_out_and_the_rest_stay():
+    early, late = ("a", 3, (), (0, 0)), ("b", 9, (), (0, 0))
+    found = {("here", 0): [early, late], ("there", 1): [late]}
+    assert drop_finds(found, 3) == [(0, late), (1, late)] and found == {("here", 0): [early]}
 
 
 def test_it_is_off_by_default():
@@ -106,24 +120,35 @@ class Script:
 emulator = workers.emulator()
 buttons = zlib.decompress(base64.b64decode(sys.argv[1]))
 start = game.current().start_game(emulator)
-for mend in (False, True):
-    settings = explorers.Settings(mend_map=mend, steps_per_segment=len(buttons), place_grain=1 / 16, player_bytes="112,132")  # nearly every step a place of its own; Link, as a run finds him
-    place = explorers.place_of_state(emulator, start, settings)
-    tried = explorers.explore(emulator, Script(buttons), settings, Known(), 0, start, 0, place, emulator.scroll(start))
-    first, away, steps = {}, 0, 0
-    finds = sorted((find for finds in tried.candidates.values() for find in finds), key=lambda find: find[1])
-    for state, _, _, position in finds:
-        memory = emulator.view(state)
-        if memory[MODE] == PLAYING and memory[LEVEL] == 0:
-            steps += 1
-            away += any(abs(p - q) > 16 for p, q in zip(position, first.setdefault(memory[SCREEN], position)))
-    print(away / steps, len(first))
+
+
+def explore(piece, mend, state, at, position, anchors):
+    settings = explorers.Settings(mend_map=mend, steps_per_segment=len(piece), place_grain=1 / 16, player_bytes="112,132")  # nearly every step a place of its own; Link, as a run finds him
+    tried = explorers.explore(emulator, Script(piece), settings, Known(), 0, state, at, explorers.place_of_state(emulator, start, settings), position, None, anchors)
+    return sorted((find for finds in tried.candidates.values() for find in finds if find[1] <= at + len(piece)), key=lambda find: find[1])
+
+
+for _ in range(3):  # a worker learns the byte before its tries come to the woods
+    explore(buttons, True, start, 0, emulator.scroll(start), {})
+for length in (len(buttons), int(sys.argv[2])):  # in one try, and in tries that each start from a save of the one before
+    for mend in (False, True):
+        first, away, steps, at, state, position, anchors = {}, 0, 0, 0, start, emulator.scroll(start), {}
+        while at < len(buttons):
+            finds = explore(buttons[at:at + length], mend, state, at, position, anchors)
+            for find in finds:
+                memory = emulator.view(find[0])
+                if memory[MODE] == PLAYING and memory[LEVEL] == 0:
+                    steps += 1
+                    away += any(abs(p - q) > 16 for p, q in zip(find[3], first.setdefault(memory[SCREEN], find[3])))
+            state, at, position = finds[-1][0], finds[-1][1], finds[-1][3]
+        print(away / steps, len(first))
 """
 
 
-def test_a_screen_seen_again_after_laps_of_the_lost_woods_is_where_it_was():
+@pytest.mark.parametrize("tries", [37, 50, 111])  # steps a try: they end standing, walking and mid-scroll
+def test_a_screen_seen_again_after_laps_of_the_lost_woods_is_where_it_was(tries):
     if not os.path.exists("roms/zelda.nes"):
         pytest.skip("no ROM for zelda")
-    (before, screens), (after, screens_after) = (map(float, line.split()) for line in run(PLAY, LAPS, EXPLORER_GAME="zelda").splitlines())
-    assert screens == screens_after > 10
-    assert before > 0.2 and after < 0.02
+    whole, whole_mended, cut, cut_mended = (tuple(map(float, line.split())) for line in run(PLAY, LAPS, tries, EXPLORER_GAME="zelda").splitlines())
+    assert whole[1] == whole_mended[1] == cut[1] == cut_mended[1] > 10
+    assert min(whole[0], cut[0]) > 0.1 and max(whole_mended[0], cut_mended[0]) < 0.02
