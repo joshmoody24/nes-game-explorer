@@ -343,9 +343,10 @@ def load_the_rest(connection, run, archive):
     """What the archive carries besides its saves, as run's facts hold it last (a run importing run's saves takes it too: go_explore.imported)."""
     archive.tally = facts.tally(connection, run)
     archive.in_play = facts.outside_pickups(connection, run)
-    # Only the not-gear verdicts are in the facts (the list's marks), not when they were judged: judged again once the
-    # saves made double from here, never sooner than the run would have.
+    # Only the not-gear and the proven verdicts are in the facts (the list's marks), not when they were judged: judged again
+    # once the saves made double from here, never sooner than the run would have.
     archive.gear_verdicts = Verdicts(dropped=dict.fromkeys(hoard.not_gear(archive.hoard_list), len(archive.places)))
+    archive.supply_verdicts = Verdicts(kept=dict.fromkeys(map(int, hoard.proven(archive.hoard_list)), len(archive.places)))
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
 

@@ -10,6 +10,7 @@ race"). Both judges' verdicts follow one rule (Verdicts).
 """
 
 import functools
+import itertools
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -21,6 +22,7 @@ from controls import ACTIONS, FRAMES_PER_STEP, pickable
 
 SITES = 30  # saves just before the byte fell, per test
 EXAMINED = 4000  # saves looked at to find them
+HELD_SITES = 600  # saves holding the byte, pressed when it was seen spent at too few (--proven-first): a missile only fires while they are selected
 PRESS_STEPS = 2
 MIN_SITES = 15  # spend sites per button sample, below which it can't tell
 MIN_REACTING = 5  # sites where some presses spend it and others don't, for a button to be judged one that spends it
@@ -45,6 +47,12 @@ def spend_sites(emulator, archive, byte, rng, wanted=SITES):
                 if len(sites) == wanted:
                     break
     return sites
+
+
+def holding_sites(emulator, archive, byte, rng, wanted=HELD_SITES):
+    """Up to wanted live saves holding some of byte, wherever they came from."""
+    looked_at = (archive.state(i) for i in rng.permutation(np.flatnonzero(archive.active.view()))[:EXAMINED])
+    return list(itertools.islice((state for state in looked_at if emulator.view(state)[byte]), wanted))
 
 
 def spent_by_a_button(sites, byte, map_):
@@ -155,18 +163,25 @@ def score(outcome):
     return -1 if outcome.died else len(screens)
 
 
-def supply_test(emulator, settings, archive, rng, map_):
+def supply_test(emulator, settings, archive, rng, map_, prove=False):
     """Verdicts.judge's test of a spendable byte: a supply when a button spends it at once and nothing else does, in
     both halves of its spend sites (spent_by_a_button), or when zeroing it costs screens or lives (needed). Junk takes a
-    decided no from the buttons (enough spend sites, few where presses differ) and zeroing costing nothing."""
+    decided no from the buttons (enough spend sites, few where presses differ) and zeroing costing nothing.
+    prove: a byte with too few spend sites is also pressed in saves that hold it (holding_sites). Only a yes counts there: a
+    no would drop what the run has had no use for yet, like a key before any lock."""
+    def in_halves(sites, byte):
+        return [spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2])]
+
     def test(byte):
         sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-        halves = [spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2])]
+        halves = in_halves(sites, byte)
         if all(halves):
             return True, "supply (a button spends it)"
         if needed(emulator, settings, sites, str(byte), map_):
             return True, "supply (zeroing it costs screens or lives)"
         if None in halves:
+            if prove and all(in_halves(holding_sites(emulator, archive, byte, rng), byte)):
+                return True, "supply (a button spends it, in saves holding it)"
             return None, f"too few spend sites a button reacts at ({len(sites)} sites)"
         return False, "junk (no button spends it; zeroing it costs nothing)"
     return test

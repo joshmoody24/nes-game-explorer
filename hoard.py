@@ -21,21 +21,33 @@ import game
 
 
 NOT_GEAR = "~"  # ends an item entry judged not gear (--gear-items, supplies.gear_test): hoarded, but in no item set
+PROVEN = "!"  # ends a spendable entry judged a supply (--proven-first, supplies.supply_test): health counts it before the others
+MARKS = NOT_GEAR + PROVEN
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their NOT_GEAR marks."""
-    return [e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e and e != "none"]
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their MARKS."""
+    return [e.rstrip(MARKS) for e in hoard_list.split(",") if e and e != "none"]
 
 
 def not_gear(hoard_list):
     """The item entries a hoard list marks NOT_GEAR."""
-    return frozenset(e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e.endswith(NOT_GEAR))
+    return _marked_with(NOT_GEAR, hoard_list)
 
 
-def marked(hoard_list, not_gear):
-    """hoard_list with the entries in not_gear marked NOT_GEAR."""
-    return ",".join(e + NOT_GEAR if e in not_gear else e for e in entries(hoard_list)) or hoard_list
+def proven(hoard_list):
+    """The spendable entries a hoard list marks PROVEN."""
+    return _marked_with(PROVEN, hoard_list)
+
+
+def _marked_with(mark, hoard_list):
+    return frozenset(e.removesuffix(mark) for e in hoard_list.split(",") if e.endswith(mark))
+
+
+def marked(hoard_list, not_gear=(), proven=()):
+    """hoard_list with the entries in not_gear marked NOT_GEAR and those in proven PROVEN, its marks of before gone."""
+    mark = lambda e: NOT_GEAR if e in not_gear else PROVEN if e in proven else ""
+    return ",".join(e + mark(e) for e in entries(hoard_list)) or hoard_list
 
 
 @functools.lru_cache(maxsize=8)
@@ -109,6 +121,13 @@ def gear_entries_listed(hoard_list):
 def spendable_entries(hoard_list):
     """(position, entry) of a hoard list's entries that aren't item entries."""
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+
+
+@functools.lru_cache(maxsize=8)
+def proven_entries(hoard_list):
+    """spendable_entries, only those marked PROVEN."""
+    supplies = proven(hoard_list)
+    return tuple((k, e) for k, e in spendable_entries(hoard_list) if e in supplies)
 
 
 _item_sets = {}
