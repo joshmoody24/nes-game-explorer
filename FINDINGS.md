@@ -10687,3 +10687,14 @@ Each had a failing test first.
   of the cleanup was affected (the reviewer checked all of them).
 - The viewer reads state dictionaries through a read-only connection; its own could add tables to an old file.
 Compact files made before this lack routes: don't let one stand in for an original.
+
+## Young saves built (branch aim, d188ef0); room rules look capped (Dec 22 ~02:50; tags below; ~/metroid-work/attention/aim/RULES.md)
+
+- Offline, three frozen runs (F4 continues OR3, so two independent): share v today's rule, power 1/2 1.4-3.6x, power 1 1.7-4.4x.
+- Live, ONE 10-minute fork each: lava corridor crossed at 148 s (1/2) and 114 s (1), main never. Missiles door: both powers starve the front,
+  0.5% to about 0; nobody passed. Tries on the newest 1% of saves: main 1-6%, power 1/2 12-24%, power 1 62-69%. Twice as many new saves kept.
+- Fewest tries per room: 9-20x more new (room, item set) pairs a minute, but aims at neither wall; no sign that it multiplies with young saves.
+- Offline: no room rule gets near 10x. A model fitted on 22 columns scores 1.4x (0.8-2.2) on F1. In 6 of OR3's 10 longest waits the right room
+  looked like every other stuck room until one new place turned up, then the line left quickly. So (inferred) the prize is in reacting fast to
+  a breakthrough and in skill at the wall, not in predicting the room. No more room rules.
+- Next: a coin per try between young saves and today's rule, which can at most halve any wall's share.
