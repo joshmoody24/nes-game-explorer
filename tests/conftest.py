@@ -8,6 +8,7 @@ import tempfile
 import pytest
 
 # Tests run go_explore in subprocesses: they write facts to a throwaway database, never the machine's real one.
+os.environ["EXPLORER_IN_MEMORY"] = "/no such folder"  # tools/test keeps the tests' files in /dev/shm, where a run keeps no replay file
 os.environ["EXPLORER_WRITES"] = tempfile.mkdtemp()  # nor into the machine's ledger of writes: a capped test run counts them as its own
 os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite")  # never a value left in the shell
 

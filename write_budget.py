@@ -153,7 +153,7 @@ def start(name, budget):
         running = _running()
         if _within(running):
             return None, None
-        free = shutil.disk_usage(FOLDER).free
+        free = shutil.disk_usage(Path.home()).free
         if free < MIN_FREE_GB * GB:
             return None, f"the disk has {free / GB:.0f} GB free, under {MIN_FREE_GB}: delete old runs first"
         done = _written_today()
@@ -173,7 +173,7 @@ def summary():
         written = done + [(job.today(), f"{job.name} (running, budget {job.budget / GB:g} GB)") for job in running]
         total, held = sum(count for count, _ in written), sum(job.reserved() - job.today() for job in running)
     return "\n".join([f"{socket.gethostname()}: {total / GB:.2f} GB written today of {daily_bytes() / GB:g}, {held / GB:.2f} more held by "
-                      f"{len(running)} running jobs, {(daily_bytes() - total - held) / GB:.2f} left; disk {shutil.disk_usage(FOLDER).free / GB:.0f} GB free",
+                      f"{len(running)} running jobs, {(daily_bytes() - total - held) / GB:.2f} left; disk {shutil.disk_usage(Path.home()).free / GB:.0f} GB free",
                       *(f"  {line}" for line in _biggest(written, 10))])
 
 

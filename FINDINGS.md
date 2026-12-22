@@ -10799,3 +10799,26 @@ each. It now presses SELECT too. Frames per try, one worker, saves picked by the
 - Memory: the young arms make ~1.5x the saves but hold only 7-14% more live ones; same peak.
 - In 6 of OR3's 10 longest waits a new place turned up after a long drought and the line was out within 4% of the wait. The run already followed those
   breaks, so reacting faster can't shorten those waits much. RULES.md lists all ten.
+
+## Disk writes have budgets (Dec 22 ~04:00; tag: measured from /proc/<pid>/io)
+
+The unit's disk took 11.3 TB in 68 days (rated 1,200), the thinkpad's 3.6 TB in 77 (rated 100). Josh's limits: a job 1 GB (`WRITE_GB=N` for more),
+a day's jobs together 50 GB on the unit, 15 on the thinkpad, 0.5 on the laptop. tools/capped stops and refuses; write_budget.py says how. If work
+doesn't fit, make it write less.
+
+| job | wrote | why |
+|---|---|---|
+| packing old files (since 01:18, 4-20 GB each) | 27 GB in 1.6 h; F4 5.2 GB for a 2.9 GB file | the new file, pages of it more than once |
+| P1, power-on, 10 workers | 434 MB in 6 chunks, 80 the last: 4-6 GB in 14 h | 4x what its facts grow (below) |
+| a suite race with all its forks | 110 MB in 33 min | logs; the forks' facts are in /dev/shm |
+| habit tests, the aim lab | under 1 MB | |
+| the tests | quick 0.22 GB, all 0.27 | throwaway facts files: now in /dev/shm, quick 0.02 |
+
+- **Why a run writes 4x its facts' growth:** a made-up copy of P1's chunks (10,000 new states each, 9,000 old ones deleted, 12 MB of blocks) wrote
+  330 MB for an 86 MB file. Everything goes to the write-ahead log and then to the file (2x), and deleting states scattered over the file rewrites
+  nearly every page holding them. SQLite's cache size and spilling change nothing. A rollback journal instead of the log: 216 MB (-35%), but a
+  reader (the viewer) and the run would then block each other. Deletes put off to the end: 311. Not built. Longer chunks would help too: a state
+  born and retired within one is never written.
+- Fixed: trajectories.npz (3.4 MB a chunk of P1, 5% of its writes), which nothing read; the tests' files.
+- Exploring 2 x 1M frames writes 4.2-5.3 MB per million frames, 0.9-1.4 KB per save made (5 runs): the test's ratchet, never to be raised.
+- Not ours, on the unit: GNOME's file indexer (localsearch) wrote 71 GB in 5 days, more than most of our jobs.

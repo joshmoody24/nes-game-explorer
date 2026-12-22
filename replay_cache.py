@@ -29,7 +29,7 @@ import game
 from states import Store
 
 CODE = Path(__file__).parent
-IN_MEMORY = Path("/dev/shm")
+IN_MEMORY = Path(os.environ.get("EXPLORER_IN_MEMORY", "/dev/shm"))
 
 
 def load(connection, run):
