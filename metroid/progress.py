@@ -101,8 +101,6 @@ class Evidence:
 
 
 def read_cells(connection, run, evidence):
-    facts.unpacked(connection, run, "saves", ("row", "found_at_frames"))
-    facts.unpacked(connection, run, "labels")
     marks = ",".join("?" * len(PLAYING_MODES))
     for area, y, x, frames in connection.execute(
             f"SELECT l.area, l.map_y, l.map_x, MIN(s.found_at_frames) FROM labels l JOIN saves s ON s.run = l.run AND s.row = l.row "
@@ -367,6 +365,8 @@ def report(graph, evidence, name):
 def evidence_of(connection, run, graph, furthest=None):
     """Everything the run's facts (and with furthest, a chain's folder) show, for done_frames."""
     evidence = Evidence({n["done_when"]["memory_nonzero"] for n in graph["nodes"] if "memory_nonzero" in n["done_when"]})
+    facts.unpacked(connection, run, "saves", ("row", "found_at_frames"))
+    facts.unpacked(connection, run, "labels")
     read_cells(connection, run, evidence)
     read_acquisitions(connection, run, evidence)
     read_states(connection, run, evidence)
