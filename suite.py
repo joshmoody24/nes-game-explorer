@@ -51,7 +51,7 @@ SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
-RELEARN_COUNTS = False  # --relearn-counts: the first relearn is on the clock (suite_fork.Watch.uncounted_once)
+RELEARN_COUNTS = False  # --relearn-counts: relearning is on the clock (suite_fork.Watch.uncounted)
 STARTS_AT_ONCE = 3  # an arm's own (fit_starts): each one process, up to ~7 GB
 PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
 MINUTES = {"smoke": 3, "quick": 15, "full": 60}
@@ -365,9 +365,9 @@ def wins(lines):
 
 
 def wins_judging_counted(lines):
-    """wins of one version's duels had each side's first relearn been on the clock. The side that judged longer starts that
+    """wins of one version's duels had each side's relearning been on the clock. The side that judged longer starts that
     much later, and the other passes meanwhile as often as it passes here: an estimate, since a duel's loser was stopped."""
-    judged = [[line.get("first relearn") or 0 for line in side] for side in (lines[::2], lines[1::2])]
+    judged = [[line.get("relearning") or 0 for line in side] for side in (lines[::2], lines[1::2])]
     if any("crashed" in line for line in lines):
         return wins(lines)
     per_pass = [sum(line["seconds"] for line in side) / (sum(line["passed"] for line in side) + 0.5) for side in (lines[::2], lines[1::2])]
@@ -445,7 +445,7 @@ def table(lines, idea, against, bar, changes, developed_on=()):
         if any(counted[part]):
             out.append(f"{part:27}" + verdict(*counted[part], overall) + f" ({why})")
     judged = [wins_judging_counted(of(version)) for version in scores if part_of(*version, changes, developed_on) == "decides"]
-    out.append(f"{'  its judging counted in':27}" + verdict(*(round(sum(side)) for side in zip(*judged)), overall) + " (OVERALL had each side's first relearn been on the clock: estimated; a run pays it once each time its saves double)" if judged else "")
+    out.append(f"{'  its judging counted in':27}" + verdict(*(round(sum(side)) for side in zip(*judged)), overall) + " (OVERALL had each side's relearning been on the clock: estimated; a run pays it once each time its saves double)" if judged else "")
     can_harm = {version: score for version, score in scores.items() if version[0] not in developed_on and version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
     worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
     out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
@@ -491,8 +491,8 @@ def report_cases(main_arm):
 
 
 def judging(lines):
-    """The median length of the forks' first relearn, which is off their clock."""
-    return f"{statistics.median(line.get('first relearn') or 0 for line in lines):.0f}s"
+    """The median seconds the forks spent relearning, which is off their clock."""
+    return f"{statistics.median(line.get('relearning') or 0 for line in lines):.0f}s"
 
 
 def share(lines):
@@ -620,7 +620,7 @@ def main():
     parser.add_argument("--kinds", default="", help="crowd,alone,power-on: only these versions of the cases")
     parser.add_argument("--developed-on", default="", help="case,...: the cases the change was made on, shown apart; the others decide")
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
-    parser.add_argument("--relearn-counts", action="store_true", help="a fork's first relearn is on the clock: for a change to relearning itself")
+    parser.add_argument("--relearn-counts", action="store_true", help="a fork's relearning is on the clock: for a change to relearning itself")
     parser.add_argument("--whole", action="store_true", help="race all the tier's minutes even once the change is shown better: to look for harm at each spot")
     parser.add_argument("--sealed", action="store_true", help="race the sealed cases instead: once, for a change about to merge")
     args = parser.parse_args()

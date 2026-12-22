@@ -142,6 +142,6 @@ def test_a_win_that_took_long_judging_counts_less_with_the_judging_on_the_clock(
     found = lines([(10, None)] * 10 + [(None, 10)] * 10)
     assert suite.wins_judging_counted(found) == (10, 10)
     for line in found[::2]:
-        line["first relearn"] = 1000
+        line["relearning"] = 1000
     won, lost = suite.wins_judging_counted(found)
     assert won < 0.1 and won + lost == pytest.approx(20)

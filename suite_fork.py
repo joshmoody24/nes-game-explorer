@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WAIT_AT_MOST = 600  # seconds for the rival's first relearn (meet)
-MINUTES_SPARE = 15  # over the seconds allowed, which leave out the first relearn: the fork ends itself on those
+MINUTES_SPARE = 15  # over the seconds allowed, which leave out relearning: the fork ends itself on those
 PARTS = 10  # of the seconds allowed: the share of tries begun at the wall is noted for each
 
 
@@ -34,8 +34,8 @@ class Watch:
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival, self.folder = rival, Path.cwd()  # its result file, in its folder; this fork's own
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.met_after = self.passed_at = self.passed_from = self.began_at = None
-        self.relearn_counts = relearn_counts  # its first relearn is on the clock (uncounted_once)
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
+        self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
         self.made = 0  # saves the start's run had made
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
@@ -60,18 +60,18 @@ class Watch:
     def played(self):
         return 0 if self.began is None else time.perf_counter() - self.began
 
-    def uncounted_once(self, relearn):
-        """relearn (go_explore.relearn_keep), its first call left out of the seconds played: every fork relearns at once,
-        judging anew what its run judged long ago (up to 35 s), where a long run hardly notices it. Play stands still
-        meanwhile. Later calls count."""
+    def uncounted(self, relearn):
+        """relearn (go_explore.relearn_keep), left out of the seconds played: every fork relearns at once, judging anew what
+        its run judged long ago (up to 372 s), where a long run hardly notices it. A small archive imported afresh judges
+        at a later call, so none counts (--markers stood still for 100-250 s of play there)."""
         def timed(*args, **kwargs):
             started = time.perf_counter()
             result = relearn(*args, **kwargs)
-            if self.first_relearn is None:
-                self.first_relearn = time.perf_counter() - started
-                judged_at(self.archive, self.made)
+            self.relearning += time.perf_counter() - started
+            judged_at(self.archive, self.made)
+            if self.met_after is None:
                 self.met_after = self.meet()
-                self.began += self.first_relearn + self.met_after
+            self.began += time.perf_counter() - started
             return result
         return timed
 
@@ -120,7 +120,7 @@ class Watch:
         seconds = self.passed_after or self.played()
         return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
                 "tries from": [[*cell, tries] for cell, tries in sorted(self.tries_from.items())], "seconds": round(seconds, 2), "tries": sum(self.tries),
-                "first relearn": round(self.first_relearn or 0, 1), "waited": round(self.met_after or 0, 2), "frames": self.frames, "fps": round(self.frames / self.played()),
+                "relearning": round(self.relearning, 1), "waited": round(self.met_after or 0, 2), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
 
 
@@ -226,7 +226,7 @@ def main(job_file, result_file):
 
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
     if not job["relearn counts"]:
-        go_explore.relearn_keep = watch.uncounted_once(go_explore.relearn_keep)
+        go_explore.relearn_keep = watch.uncounted(go_explore.relearn_keep)
     if job["aim"]:
         go_explore.Choice = aimed(go_explore.Choice, watch, job["aim"])
     if archive is not None:
