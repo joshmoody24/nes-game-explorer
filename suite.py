@@ -3,6 +3,7 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
 
     python suite.py race "<branch or commit> [flags]" [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--sealed]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
+        the flags come on top of SETTINGS; "main without --refill-prior" drops one of those
     python suite.py starts [--only case,...] [--by "<branch>"]
                                                    makes the starts this machine lacks, from the runs they name
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
@@ -37,12 +38,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("SUITE_HOME", Path.home() / "suite"))  # starts, arms' code and results: one copy a machine
-FORKS, RESULTS = HOME / "forks.jsonl", HOME / "results.txt"
+FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "ledger.txt"
 
-SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]  # what the full runs run with (F4.settings.json): both arms, always
+# What the full runs run with (F4.settings.json): both arms, unless one says "without".
+SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
+PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
 MINUTES = {"smoke": 3, "quick": 15, "full": 60}
 ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm in 20
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
@@ -75,7 +78,7 @@ class Arm:
     text: str
     commit: str
     code: str  # what its play depends on (code_of): two commits with the same code are the same arm
-    flags: tuple
+    flags: tuple  # SETTINGS, and its own
     aim: str = ""  # a control, not a change to the code: every try starts "at" the wall, or "away" from it
 
 
@@ -131,15 +134,18 @@ def git(*args):
 
 
 def arm_of(text):
-    """An arm from "<ref> --flags": a ref alone, or flags alone on main."""
-    words = shlex.split(text)
+    """An arm from "<ref> --flags without --setting ...": a ref alone, or flags alone on main."""
+    said, _, without = text.partition(" without ")
+    words, dropped = shlex.split(said), shlex.split(without)
+    assert set(dropped) <= set(SETTINGS), f"without names settings both arms have: {' '.join(SETTINGS)}"
     ref = words.pop(0) if words and not words[0].startswith("-") else "main"
     known = subprocess.run(["git", "-C", str(HERE), "rev-parse", "-q", "--verify", f"origin/{ref}"], capture_output=True, text=True).stdout.strip()
     commit = known or git("rev-parse", "--verify", f"{ref}^{{commit}}")
     code_at(commit)
     aim = next((word.removeprefix("--aim-") for word in words if word.startswith("--aim-")), "")
     assert aim in ("", "at", "away"), f"--aim-at or --aim-away, not --aim-{aim}"
-    return Arm(text, commit[:9], code_of(commit), tuple(word for word in words if not word.startswith("--aim-")), aim)
+    flags = [word for word in SETTINGS if word not in dropped] + [word for word in words if not word.startswith("--aim-")]
+    return Arm(text, commit[:9], code_of(commit), tuple(flags), aim)
 
 
 def left_main(arm):
@@ -180,7 +186,7 @@ def duel(arms, version, seed, race):
             status, result = fork.wait(), scratch / side / "result.json"
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
             lines.append({"race": race, "side": side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
-                          "settings": [*SETTINGS, *arm.flags], "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
+                          "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
                           "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
     finally:
@@ -192,7 +198,7 @@ def begin(arm, version, seed, race, folder, rival):
     folder.mkdir()
     (folder / "roms").symlink_to(HERE / "roms")
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "alone": version.kind == "alone", "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "flags": [*SETTINGS, *arm.flags], "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim}
+           "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim}
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 6)}
@@ -430,7 +436,7 @@ def make_starts_of(game, only, code):
             print(f"{case['name']}: its run {source} isn't on this machine")
             continue
         if frames is not None and not crowd.exists():
-            starts.extract(source, run, frames, crowd)
+            starts.extract(source, run, frames, crowd, PROCESSES)
         if not crowd.exists():
             print(f"{case['name']}: {crowd} first (its supply verdicts)")
             continue
@@ -470,8 +476,12 @@ def main():
     lines, bar = race(idea, against, chosen, MINUTES[args.tier])
     result = table(lines, idea, against, bar)
     print(result)
+    when = f"{time.strftime('%F %H:%M')} {args.tier}{' sealed' if args.sealed else ''}{f' only {args.only}' if only else ''}"
     with open(RESULTS, "a") as log:
-        log.write(f"{time.strftime('%F %H:%M')} {args.tier}\n{result}\n\n")
+        log.write(f"{when}\n{result}\n\n")
+    with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
+        log.write(f"{when} | {idea.text} v {against.text} | " + " | ".join(
+            " ".join(line.split("; would see")[0].split()) for line in result.splitlines()[2:] if line.startswith("OVERALL") or "BETTER" in line or "WORSE" in line) + "\n")
 
 
 if __name__ == "__main__":
