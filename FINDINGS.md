@@ -11445,6 +11445,8 @@ line's. --lend-near: only saves in the same room lend. From F4's 230 saves in Kr
 | + --lend-near | 9-17% | 0.59 [0.40-0.87]; the mark was 0.75: FAILS |
 
 Tag: aimed forks, one boss, the habit and not the kills. The suite races --lend-once at both bosses and five walls borrowing won.
+**Correction (16:20): losing this habit does not cost kills at Kraid.** Borrowing alone v main in the suite: Kraid 35 v 36, though the habit falls to 0.11 there; Ridley 5 v 22, worse. So this table says what
+lines remember, not how they fight, and "washes out the habit that kills Kraid" claims too much. Ridley's room is being measured the same way, first checking that the move matters.
 In P2, 51% of the steps in the lines of its Bombs holders at (14,6) were borrowed, and all 192 of them had borrowed since picking the Bombs up: a fresh start at a new item would have been lost too.
 
 **Borrow or press evenly only once a line's tries stop finding anything? On paper, no** (tag: offline, the runs' own tries, 9 walls). Tries in the 100M frames before each wall was passed; the count at a try's start since the last try that
