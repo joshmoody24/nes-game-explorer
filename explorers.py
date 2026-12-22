@@ -59,6 +59,7 @@ class Settings:
     place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
+    even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -472,6 +473,9 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
         style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = odds_of(style)
+    if settings.even_draw:
+        draws = 1 + settings.steps_per_segment * (1 - GAME.repeat_probability + GAME.repeat_spread / 2)  # a try makes on average
+        odds += (1 / choices - odds) / draws
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
