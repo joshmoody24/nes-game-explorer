@@ -1,10 +1,9 @@
 """
 The walls: hard spots of the winning route, each a start save and a success test (go_explore --stop-when).
 """
-from metroid.memory import CURRENT_MISSILES, MAP_X, MAP_Y, at, energy_of, in_kraid_room, kraid_dead, ridley_dead
+from metroid.memory import CURRENT_MISSILES, at, energy_of, in_kraid_room, kraid_dead, ridley_dead, true_cell as cell
 
 brinstar = lambda v: (int(v[0x74]) or 0x10) == 0x10
-cell = lambda v: (int(v[MAP_Y]), int(v[MAP_X]))
 armed = lambda v: brinstar(v) and int(v[at(CURRENT_MISSILES)]) >= 5  # a red door takes 5 missile hits
 SHAFT = {(14, 6), (15, 6), (16, 6), (17, 6), (18, 6), (19, 6), (18, 7), (19, 7), (18, 8)}
 WALLS = {
@@ -24,7 +23,7 @@ WALLS = {
     "escape":         ("cache/escape-honest.state", lambda v: v[at(0x6883)]),
     # From the game's start: through the first corridor's door into the first shaft (map column 11). Not a wall a
     # hand-place chain picked, so it doesn't favor either kind of place.
-    "first-shaft":    ("cache/power-on.state", lambda v: int(v[MAP_X]) == 11),
+    "first-shaft":    ("cache/power-on.state", lambda v: cell(v)[1] == 11),
     # Skill walls from saves the full-game chains really reached (Nov 29-30), where they stalled without hand steps:
     # carry missiles back up to the Long Beam's red door; fight Kraid from an arrival at 40 energy; finish Ridley
     # from 112 HP with 50 energy. See PROGRESS for how far a run got when it didn't break one.

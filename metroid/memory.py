@@ -4,7 +4,9 @@ PLAYING = 3  # values of the main routine index $001E; picking up an item briefl
 GAME_OVER = 4
 GAME_MODE = 0x1E
 AREA = 0x74  # low 4 bits name the area (0 Brinstar, 1 Norfair, 2 Kraid, 3 Tourian, 4 Ridley); Brinstar shows as $00 and $10
-MAP_Y, MAP_X = 0x4F, 0x50
+MAP_Y, MAP_X = 0x4F, 0x50  # the room the camera scrolls towards, not always the player's: read true_cell
+SCROLL_DIRECTION, SCROLL_Y, SCROLL_X = 0x49, 0xFC, 0xFD
+SCROLLING_DOWN, SCROLLING_RIGHT = 1, 3
 ROOM_Y, ROOM_X = 0x30D, 0x30E
 ITEMS = 0x6878
 ITEM_BITS = {0x01: "bombs", 0x02: "high jump", 0x04: "long beam", 0x08: "screw attack",
@@ -26,6 +28,15 @@ def area_of(memory):
     return int(memory[AREA]) & 0x0F
 
 
+def true_cell(memory):
+    """The map room (y, x) Samus stands in. With the screen across two rooms the game's own names the one it scrolls towards, so
+    it changed when the scroll turned, with no move: 4 in 10 of P1's live saves stood in the other (FINDINGS Dec 22)."""
+    def along(named, ahead, scroll, player):
+        first = int(memory[named]) - (int(memory[SCROLL_DIRECTION]) == ahead and memory[scroll] > 0)  # the upper or left room on screen
+        return first + bool(memory[player] < memory[scroll])
+    return along(MAP_Y, SCROLLING_DOWN, SCROLL_Y, ROOM_Y), along(MAP_X, SCROLLING_RIGHT, SCROLL_X, ROOM_X)
+
+
 def energy_of(memory):
     """Current energy, 0-99: $0107 low nibble is tens, $0106 high nibble is ones."""
     return 10 * (int(memory[0x107]) & 0x0F) + (int(memory[0x106]) >> 4)
@@ -40,7 +51,7 @@ KRAID_ROOM = (2, 29, 8)  # (area, map y, map x)
 
 
 def in_kraid_room(memory):
-    return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X])) == KRAID_ROOM
+    return area_of(memory) == KRAID_ROOM[0] and true_cell(memory) == KRAID_ROOM[1:]  # area first: asked at every step of a try
 
 
 def kraid_slot(memory):
@@ -72,9 +83,9 @@ MAP_BLOCK = 32  # px per side of the blocks map_place splits a room into
 
 
 def map_place(memory):
-    """Metroid's own idea of where a save is and what it carries: (area, map y, map x, block x, block y, items, energy
+    """Where a save is on Metroid's map and what it carries: (area, map y, map x, block x, block y, items, energy
     tanks, missile capacity / 5). For grading and analysis; the explorer's places are generic."""
-    return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), int(memory[ROOM_X]) // MAP_BLOCK,
+    return (area_of(memory), *true_cell(memory), int(memory[ROOM_X]) // MAP_BLOCK,
             int(memory[ROOM_Y]) // MAP_BLOCK, int(memory[at(ITEMS)]), int(memory[at(ENERGY_TANKS)]),
             int(memory[at(MAX_MISSILES)]) // 5)
 
@@ -84,4 +95,4 @@ def game_over(ram):
 
 
 def labels(memory):
-    return area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X]), energy_of(memory), int(memory[GAME_MODE])
+    return area_of(memory), *true_cell(memory), energy_of(memory), int(memory[GAME_MODE])
