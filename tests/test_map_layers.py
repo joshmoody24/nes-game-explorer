@@ -65,6 +65,18 @@ def test_a_level_that_starts_again_is_where_it_was(byte):
     assert one.show(1, 7, blank=True, camera_moved=True)[0] == (0, 0)
 
 
+def test_a_black_screen_with_a_few_words_is_no_place(byte):
+    """Super Mario's "world, lives" screen between a death and the level: filed as the arrival, it put the level on a second patch."""
+    arrivals = Arrivals()
+    one = Try(arrivals, byte, 1, 7, (0, 0), first=True)
+    one.position = (576, 0)
+    words = bytes(200) + bytes(range(1, 51)) + bytes(1798)
+    for step, table in enumerate([BLANK] + [words] * 20):
+        one.cuts.see(table, (0, 0), step == 0, 100 + step)
+        assert not one.cuts.resting(step)
+    assert one.cuts.under_way() and one.show(1, 7)[0] == (0, 0)
+
+
 def test_a_scroll_is_no_cut_and_a_small_change_in_place_neither(byte):
     one = Try(Arrivals(), byte, 1, 7, HERE)
     assert one.show(2, 8, camera_moved=True) is None and one.position == HERE

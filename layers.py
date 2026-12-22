@@ -12,6 +12,7 @@ from looks import visible
 from same_screen import ROW, SYSTEM_RAM
 
 CLEARLY = 0.25  # of the tiles. Between two pictures at one spot: Zelda's caves over it 22 of 22, its same screens never, Metroid under 1% (FINDINGS, Dec 22)
+EMPTY = 0.9  # of the screen one tile: a black screen with a few words (Super Mario's lives) is still on the way
 PATCH = 1 << 16  # px between patches: more than any game's map
 
 
@@ -54,6 +55,7 @@ class Cuts:
         self.last = Rest(visible(nametable, scroll), memory[:SYSTEM_RAM], scroll, origin_of(position, scroll))
         self.table, self.quiet = nametable, 0  # the picture chip's tables, and for how many steps they held
         self.moved = False  # the camera, since the last rest
+        self.empty = False  # the picture, after a blank
         self.changed_at = self.blank_at = None  # path lengths: the picture first changed since the last rest, and was blank
         self.cannot_tell = False  # after a cut, with the byte not known yet
         if first and not any(seen[:self.last.tiles.size] == self.last.tiles.tobytes() for seen, _ in arrivals.shared + arrivals.own):
@@ -67,8 +69,10 @@ class Cuts:
             return
         self.table = nametable
         self.changed_at = length if self.changed_at is None else self.changed_at
-        if self.blank_at is None and np.bincount(visible(nametable, scroll).ravel()).max() >= self.last.tiles.size - ROW:
+        one_tile = np.bincount(visible(nametable, scroll).ravel()).max()
+        if self.blank_at is None and one_tile >= self.last.tiles.size - ROW:
             self.blank_at = length
+        self.empty = self.blank_at is not None and one_tile > EMPTY * self.last.tiles.size
 
     def under_way(self):
         """Whether a try ending now would keep saves from the middle of a cut."""
@@ -76,7 +80,7 @@ class Cuts:
 
     def resting(self, still):
         """Whether this step is a rest: the camera has just stopped, or the picture settled anew under it."""
-        return self.quiet >= self.settle_steps and (still == self.settle_steps or (still > self.settle_steps and self.quiet == self.settle_steps))
+        return not self.empty and self.quiet >= self.settle_steps and (still == self.settle_steps or (still > self.settle_steps and self.quiet == self.settle_steps))
 
     def rest(self, memory, position, scroll, lost):
         """At a rest: None if no cut led to it, else (where it is, or None if nobody knows; the path's length when the cut began)."""
