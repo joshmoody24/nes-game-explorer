@@ -10,7 +10,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     full_only    raced only in the full tier or by name
                  a path: one hand-made save state
     versions     crowd (the whole archive), alone (only its saves at the spot), power-on
-    seconds      what a fork may play
+    seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass, 90 or more where it can't
 """
 from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, MAP_X, MAP_Y, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead
 
@@ -42,7 +42,7 @@ CASES = [
     {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, range(5, 13), range(11, 15)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), range(7, 11)) and armed(m)},
-    {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": 90, "unsolved": ("crowd",),
+    {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 90, "alone": 30}, "unsolved": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
     {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,

@@ -9,7 +9,7 @@ CASES = [
     {"name": "world-1-2", "versions": ("power-on",), "seconds": 90,
      "at": lambda m: level(m) == (1, 1),
      "passed": lambda m: level(m) == (1, 2)},
-    {"name": "first-castle", "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+    {"name": "first-castle", "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 60,
      "at": lambda m: level(m) == (1, 4),
      "passed": lambda m: level(m) == (2, 1)},
 ]

@@ -101,7 +101,8 @@ def versions(only=(), full=False, sealed=False):
         start = case.get("start", "")
         for kind in case["versions"]:
             file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
-            found.append(Version(game, case["name"], kind, file, case["seconds"], kind in case.get("unsolved", ())))
+            seconds = case["seconds"][kind] if isinstance(case["seconds"], dict) else case["seconds"]
+            found.append(Version(game, case["name"], kind, file, seconds, kind in case.get("unsolved", ())))
     return found
 
 
