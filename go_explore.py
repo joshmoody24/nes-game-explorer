@@ -603,23 +603,27 @@ def new_archive(connection, run, policy):
 
 def imported(connection, emulator, settings, archive, source, rows=None):
     """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
-    route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
-    tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
+    route before it, its button odds, its place by this run's settings; and what source learned besides its saves (its last hoard
+    list, tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     if "@" in archive.hoard_list:
         raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
-    facts.unpacked(connection, source, "saves", ("row", "x", "y"))
-    query = "SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
-    for row, x, y, packed in connection.execute(query, (source,)):
+    facts.unpacked(connection, source, "saves", ("row", "x", "y", "style"))
+    query = "SELECT row, x, y, style, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
+    for row, x, y, style, packed in connection.execute(query, (source,)):
         if rows is not None and row not in rows:
             continue
         state = states.unpack(packed)
         memory = emulator.view(state)
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),
-                      path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+                      path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+    bare = sum(style is None for style in archive.styles.view())
+    if bare:
+        print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",
+              file=sys.stderr, flush=True)
     return archive
 
 

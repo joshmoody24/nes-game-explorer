@@ -1,7 +1,9 @@
 """Archives replayed from a run's facts (replay.py), from a few hand-made saves."""
+import os
 import sqlite3
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,25 +13,30 @@ import keep
 import replay
 import replay_cache
 import states
+from archive import Archive
+from emulator import Emulator
+from explorers import ROM, Settings
+from go_explore import imported
 from journal import Journal
 from places import read, room_of
 from replay import Diverged, replayed
+from states import Store
 
 OLD_ROOM, NEW_ROOM = ("scroll", 0, 0, 1, 1), ("scroll", 5, 0, 81, 1)
 
 
-def run_with_saves(tmp_path, places):
+def run_with_saves(tmp_path, places, styles=None, state=bytes(100)):
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
     run = facts.new_run(connection, "test")
     facts.update_run(connection, run, policy={"keep_rule": keep.RULE})
     with connection:
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [""], "chunk": [0]})
-        for row, place in enumerate(places):
-            facts.append(connection, "saves", {"run": [run], "row": [row], "chunk": [0], "place": [repr(place)], "x": [0], "y": [0],
+        for row, (place, style) in enumerate(zip(places, styles or [None] * len(places))):
+            facts.append(connection, "saves", {"run": [run], "row": [row], "chunk": [0], "place": [repr(place)], "x": [256 * row], "y": [0], "style": [style],
                                                "tail": [b"\x00" * (row + 1)], "hoarding": [0], "supplies": [b""], "look": [7],
                                                "found_at_frames": [row], "inherits": [0]})
-            connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, states.pack(bytes(100))))
+            connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, states.pack(state)))
     return connection, run
 
 
@@ -113,6 +120,22 @@ def test_a_compact_file_that_cannot_be_forked_says_why(tmp_path, monkeypatch, wh
     spoil(replay_cache._path(small, run), monkeypatch)
     with pytest.raises(SystemExit, match=why):
         replayed(small, run)
+    states.use(None)
+
+
+@pytest.mark.parametrize("compacted", [False, True])
+@pytest.mark.parametrize("odds, warned", [([b"\0\0", b"\0<"], None), ([b"\0\0", None], "1 of the 2 saves"), ([None, None], "2 of the 2 saves")])
+def test_a_saves_button_odds_survive_a_compact_file_and_start_saves(tmp_path, capsys, compacted, odds, warned):
+    """Imports dropped them in silence: F4 and every `alone` case of the suite started from even odds (FINDINGS Dec 22)."""
+    connection, source = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM], odds, Path("cache/col11-bottom.state").read_bytes())
+    if compacted:
+        replay.compact(connection, source, tmp_path / "small.sqlite")
+        connection = facts.connect(tmp_path / "small.sqlite")
+        states.use(connection)
+    archive = imported(connection, Emulator(os.environ["QUICKNES_CORE"], ROM), Settings(), Archive(states=Store(connection), run=source + 1), source)
+    assert archive.styles.view().tolist() == odds
+    said = capsys.readouterr().err
+    assert warned in said if warned else "WARNING" not in said
     states.use(None)
 
 
