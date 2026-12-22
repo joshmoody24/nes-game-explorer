@@ -8,6 +8,7 @@ import pytest
 
 import facts
 import keep
+import replay
 import replay_cache
 import states
 from journal import Journal
@@ -99,6 +100,46 @@ def test_a_file_compacted_by_the_command_opens_elsewhere(tmp_path):
     subprocess.run([sys.executable, "replay.py", tmp_path / "facts.sqlite", str(run), tmp_path / "small.sqlite"], check=True, capture_output=True)
     small = facts.connect(tmp_path / "small.sqlite")
     assert replayed(small, run).places.at([0, 1]).tolist() == live.places.at([0, 1]).tolist()
+    states.use(None)
+
+
+@pytest.mark.parametrize("why, spoil", [("missing", lambda fold, patch: fold.unlink()), ("unreadable", lambda fold, patch: fold.write_bytes(b"not a fold")),
+                                       ("other code", lambda fold, patch: patch.setattr(replay_cache, "_code", lambda: "other code"))])
+def test_a_compact_file_that_cannot_be_forked_says_why(tmp_path, monkeypatch, why, spoil):
+    """A missing fold file was said to be other code's."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    small = facts.connect(tmp_path / "small.sqlite")
+    spoil(replay_cache._path(small, run), monkeypatch)
+    with pytest.raises(SystemExit, match=why):
+        replayed(small, run)
+    states.use(None)
+
+
+def test_a_compact_killed_midway_can_be_done_again(tmp_path, monkeypatch):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    replayed(connection, run)
+
+    def killed(*_):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        patch.setattr(replay_cache, "save", killed)
+        with pytest.raises(KeyboardInterrupt):
+            replay.compact(connection, run, tmp_path / "small.sqlite")
+    assert not (tmp_path / "small.sqlite").exists()
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    assert sorted(f.name for f in tmp_path.glob("small*") if not f.name.endswith(("-wal", "-shm"))) == [
+        "small.sqlite", f"small.sqlite.replay-{run}", f"small.sqlite.replay-costs-{run}.json"]
+    assert replayed(facts.connect(tmp_path / "small.sqlite"), run).active.view().all()
+    states.use(None)
+
+
+def test_a_route_through_a_save_the_facts_lack_fails_by_name(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM])
+    with connection:
+        facts.append(connection, "saves", {"run": [run], "row": [5], "route_from": [3], "tail": [b"x"]})
+    with pytest.raises(LookupError, match="save 3 "):
+        facts.buttons(connection, run, 5)
     states.use(None)
 
 
