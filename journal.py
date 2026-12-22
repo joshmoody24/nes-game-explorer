@@ -40,7 +40,8 @@ class Journal:
         self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
         self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again
-        self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
+        self.route_owner = {}  # route id -> archive row of the save whose route it is, built when first needed
+        self.owned = None  # the route tree route_owner is of: a new one once the archive forgot (forget_retired)
         self.hoarding(archive.hoard_list, 0)
         # Saves already in the archive that this run's facts don't hold: the start state, another run's resumed saves.
         for i, row in archive.rows.items() if adopt else ():
@@ -109,7 +110,8 @@ class Journal:
         node = a.routes.parent[path]
         if parent >= 0 and node == a.paths[parent]:
             return a.rows[parent], a.routes.tail[path]
-        if self.route_owner is None:
+        if self.owned is not a.routes:
+            self.owned = a.routes
             self.route_owner = {p: k for k, p in a.paths.items() if p is not None}
         pieces = [a.routes.tail[path]]
         while node != ROOT and self.route_owner.get(node, i) >= i:  # the nearest earlier save on the way back

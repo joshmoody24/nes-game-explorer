@@ -313,6 +313,7 @@ def begun(script, database, monkeypatch):
     writes = np.random.default_rng([script.seed, 1])  # apart from the script's: its sequence stays the same
     monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: bool(writes.random() < 0.5))  # checkpoints at random
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
+    monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
     monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
@@ -348,6 +349,15 @@ def covered(seed, coverage_folder, monkeypatch):
     """What this seed's sequence went through, left for test_the_seeds_cover_what_broke_resumes (maybe in another process)."""
     counts, prune = Counter(), Archive.prune
     monkeypatch.setattr(Archive, "prune", lambda archive, i: (counts.update(["prunes"]), prune(archive, i)))
+    after_a_try = go_explore.Forgetting.after_a_try
+
+    def counted_after_a_try(self, still_read):
+        before, still_read = self.at, set(still_read)
+        after_a_try(self, still_read)
+        if self.at != before:
+            retired = [i for i in still_read if not self.archive.active[i]]
+            counts.update({"forgot mid-chunk": 1, "forgot around a retired start": bool(retired)})
+    monkeypatch.setattr(go_explore.Forgetting, "after_a_try", counted_after_a_try)
     live_fold = replay._live_fold
     monkeypatch.setattr(replay, "_live_fold", lambda *args: (counts.update(["live checkpoints"]), live_fold(*args))[1])
 
@@ -425,7 +435,8 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned")), total
+                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned", "forgot mid-chunk",
+                                                 "forgot around a retired start")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark

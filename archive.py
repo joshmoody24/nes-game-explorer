@@ -176,26 +176,26 @@ class Archive:
         return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list) for j in self.index.get(n, ()))
                                             for n in scroll_neighbours(place, grain))
 
-    def forget_retired(self):
+    def forget_retired(self, still_read=()):
         """
         Forgets the per-save data of every retired save, and the routes only they used: kept, it grew ~1 KB per save made
-        (OR3: 7 GB at 7.2M saves made, 16K live). A retired save is read only in the chunk it retired in (the tries
-        started from it end in that chunk), so at a chunk's end (a replay: where the facts' chunk
-        changes) nothing reads it again; a read of a forgotten save raises column.Forgotten. The facts keep all of it.
+        (OR3: 7 GB at 7.2M saves made, 16K live). Only the tries started from a retired save read it again: still_read,
+        their starts (none at a chunk's end); a read of a forgotten save raises column.Forgotten. The facts keep all of it.
         The workers' log starts over too (restart_worker_log): it grew by every save made (OR3: 20.8M entries).
         """
         live = np.flatnonzero(self.active.view())
-        paths = self.paths.at(live).tolist()
+        kept = np.union1d(live, np.array(list(still_read), np.int64))
+        paths = self.paths.at(kept).tolist()
         self.routes, renumbered = self.routes.subtree(p for p in paths if p is not None)
         for column in (self.places, self.parents, self.paths, self.holdings, self.copy_kinds, self.inherits,
                        self.positions, self.respawned, self.styles, self.rows, self.replaces):
-            column.keep_only(live)
-        for i, path in zip(live.tolist(), paths):
+            column.keep_only(kept)
+        for i, path in zip(kept.tolist(), paths):
             if path is not None:
                 self.paths[i] = renumbered[path]
-        self.states.keep_only(live)
+        self.states.keep_only(kept)
         for watcher in self.watchers():
-            watcher.forget(live)
+            watcher.forget(kept)
         self.restart_worker_log(live.tolist())
 
     def adopt_anchor(self, look, origin):

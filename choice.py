@@ -229,15 +229,7 @@ class Looks(Watcher):
         self.counts = Column()  # look number -> live saves showing it
 
     def kept(self, save):
-        if save.look is None:
-            self.look_of.append(-1)
-            return
-        number = self.ids.setdefault(save.look, len(self.ids))
-        if number == len(self.looks):
-            self.looks.append(save.look)
-            self.counts.append(0)
-        self.counts[number] += 1
-        self.look_of.append(number)
+        self.look_of.append(-1 if save.look is None else self._shown(save.look))
 
     def retired(self, i):
         if self.look_of[i] >= 0:
@@ -245,18 +237,22 @@ class Looks(Watcher):
         self.look_of[i] = -1
 
     def forget(self, live):
-        """Also forgets the looks no live save shows (a million at OR3's 5M saves made): one shown again later is
-        numbered anew, with a count from 0 as before."""
-        shown = np.flatnonzero(self.counts.view() > 0)
-        renumbered = np.full(len(self.looks), -1)
-        renumbered[shown] = np.arange(len(shown))
-        numbers = self.look_of.at(live)
+        """Also forgets the looks no live save shows (a million at OR3's 5M saves made), numbering the rest anew by the
+        first live save showing each: the same whenever and however often it forgot before."""
+        shown = [None if number < 0 else self.looks[number] for number in self.look_of.at(live).tolist()]
         self.look_of.keep_only(live)
-        for i, number in zip(live.tolist(), numbers.tolist()):
-            self.look_of[i] = int(renumbered[number]) if number >= 0 else -1
-        self.looks = [self.looks[k] for k in shown.tolist()]
-        self.ids = {look: number for number, look in enumerate(self.looks)}
-        self.counts = Column.of(self.counts.view()[shown])
+        self.ids, self.looks, self.counts = {}, [], Column()
+        for i, look in zip(live.tolist(), shown):
+            self.look_of[i] = -1 if look is None else self._shown(look)
+
+    def _shown(self, look):
+        """The number of a look one more live save shows."""
+        number = self.ids.setdefault(look, len(self.ids))
+        if number == len(self.looks):
+            self.looks.append(look)
+            self.counts.append(0)
+        self.counts[number] += 1
+        return number
 
     def of(self, i):
         """The look save i shows (None: none, or retired)."""
