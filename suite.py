@@ -64,7 +64,7 @@ LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
 # The versions that decide a change of each kind (--changes, said before the race). With every try at the spot, `alone`
 # hardly feels a change of aim: its duels would be coin flips that hide what crowd shows. The others are checks.
 DECIDE = {"aim": ("crowd", "power-on"), "skill": ("alone", "power-on"), "keeping": ("crowd", "alone", "power-on")}
-CHECKED_EVERY = 3  # a check, or a deciding case that is weak_for the change, gets one duel for this many of a deciding version
+CHECKED_EVERY = 3  # a check gets one duel for this many of a deciding version
 CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
 TURNS_AT_RARE = {"smoke": 1, "quick": 2, "half": 3, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
@@ -298,8 +298,7 @@ def race(idea, against, chosen, tier, changes, whole=False, developed_on=()):
                 undecided = [v for v in chosen if worth_a_duel(v, [line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)], begun[v], TURNS_AT_RARE[tier])]
                 if not undecided:
                     return
-                fewer = {case["name"] for _, case in cases() if changes in case.get("weak_for", ())}
-                turns = lambda v: begun[v] * (1 if part_of(v.case, v.kind, changes, developed_on) == "decides" and v.case not in fewer else CHECKED_EVERY)
+                turns = lambda v: begun[v] * (1 if part_of(v.case, v.kind, changes, developed_on) == "decides" else CHECKED_EVERY)
                 version = min(undecided, key=lambda v: (turns(v), v.seconds))
                 begun[version] += 1
                 seed = begun[version]
