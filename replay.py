@@ -348,9 +348,10 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) != 4:
         raise SystemExit("usage: python replay.py <facts file> <run id> <new compacted facts file> (compact)")
+    import replay  # not this script's own compact: its fold would be kept as __main__.Fold, which no other program can read
     import states
     source = facts.connect(sys.argv[1])
     states.use(source)
     started = time.perf_counter()
-    size = compact(source, int(sys.argv[2]), sys.argv[3])
+    size = replay.compact(source, int(sys.argv[2]), sys.argv[3])
     print(f"compacted run {sys.argv[2]} into {sys.argv[3]}: {size / 1e9:.2f} GB in {time.perf_counter() - started:.0f}s")

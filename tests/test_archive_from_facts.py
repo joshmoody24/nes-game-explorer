@@ -1,5 +1,7 @@
 """Archives replayed from a run's facts (replay.py), from a few hand-made saves."""
 import sqlite3
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -83,6 +85,17 @@ def test_a_run_that_kept_record_saves_is_refused_and_one_pinned_to_none_is_not_s
         replayed(connection, run, fork=fork)
     facts.update_run(connection, run, policy='{"keep_rule": "healthiest of nested items"}')
     assert replayed(connection, run).active.view().all()
+    states.use(None)
+
+
+def test_a_file_compacted_by_the_command_opens_elsewhere(tmp_path):
+    """The command kept its fold as __main__.Fold: every fork of the file it made was refused."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    live = replayed(connection, run)
+    replay_cache.remove(connection, run)  # the command folds the run itself
+    subprocess.run([sys.executable, "replay.py", tmp_path / "facts.sqlite", str(run), tmp_path / "small.sqlite"], check=True, capture_output=True)
+    small = facts.connect(tmp_path / "small.sqlite")
+    assert replayed(small, run).places.at([0, 1]).tolist() == live.places.at([0, 1]).tolist()
     states.use(None)
 
 
