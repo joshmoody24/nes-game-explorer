@@ -10786,3 +10786,16 @@ each. It now presses SELECT too. Frames per try, one worker, saves picked by the
 - Not 9x more tries a minute but up to ~2.6x: paused frames were cheap. Whole forks weren't timed.
 - It does change Zelda runs: relearning and --max-frames count frames, so both now span about 9x more tries on that start (F4: ~1%).
   Zelda arms from before and after it must not be raced against each other.
+
+## Young saves live, 5 forks per arm: not shown to be faster; half-and-half dropped (Dec 22 ~03:15; ~/metroid-work/attention/aim/RULES.md)
+
+- Corrects "Aim: no room rule gets near 10x": there main never crossed the corridor in 10 minutes, but that was one fork. Here it crossed in 4 of 5.
+- Corridor, 10-minute forks, passes and seconds played per pass: main 4 of 5, 444 s; young saves 1/2 4 of 5, 400 s; half young saves 1 and half today's
+  rule (--half-young) 3 of 5, 507 s. The young arms hold 3-4x main's front share, partly from after the crossing.
+- Missiles door: main 1 of 5, young saves 1/2 2 of 5, half-and-half 0 of 5. Front share, pooled: 0.86 / 0.25 / 0.32%.
+- **--half-young dropped** by the rule written before the runs: its door front fell under half of main's. (Its other missed mark, main + 2 passes at the
+  corridor, couldn't be reached with main at 4 of 5.) Branch aim-half-young f14b128, not raced.
+- Offline it was the safest: worst find 0.55x today's speed, against 0.38x for power 1/2 and 0.11x for power 1, which puts 14 of 59 finds under half speed.
+- Memory: the young arms make ~1.5x the saves but hold only 7-14% more live ones; same peak.
+- In 6 of OR3's 10 longest waits a new place turned up after a long drought and the line was out within 4% of the wait. The run already followed those
+  breaks, so reacting faster can't shorten those waits much. RULES.md lists all ten.

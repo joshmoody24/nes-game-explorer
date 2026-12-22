@@ -496,3 +496,5 @@ and its last commit; `git branch <name> <commit>` brings one back:
 **Dropped Dec 22 (aim):** --unfinished-rooms, "others got further in this room than I have". It helps an item set walking ground others know, and has
 nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead ends, few tries, work to reach, recent finds, and turns for item sets
 (FINDINGS "Aim: no room rule gets near 10x").
+
+**Dropped Dec 22 (aim):** --half-young, half the tries by young saves and half by today's rule: missed its written marks (FINDINGS "Young saves live").
