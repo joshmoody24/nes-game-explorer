@@ -11293,3 +11293,15 @@ hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walke
 - A replay or compact no longer keeps a live run from writing while it folds. It holds the file only at the end, for the states. A write kept waiting over 5 minutes is reported to REPORT_TO.
 - Compact files made from now on hold the retirements of the retired saves on their routes. Older ones still count those as live.
 - The write ledger's lock gives up after 20 s and names the process that holds it.
+
+## --judge-moments is better in young runs; --mend-map shows no harm (Dec 22 ~14:30; tag: suite; ledger on unit)
+
+- **--judge-moments** (900046b v main 04e205f), half an hour from power-on with judging ON the clock: **57 v 31, win odds x1.83 (1.18-2.86): BETTER**, about 1.5x as fast. SMB to 1-2
+  21 v 7, Zelda to the Lost Woods 19 v 11, Metroid to its first shaft 17 v 13. Mostly time: 36-52K frames/s v 30-36K, because it judges less. Forks of 1.5 to 4 minutes; the gain shrinks as a
+  run ages (judging comes once per doubling of the saves).
+  - The full hour before, judging off the clock, 25 versions: 75 v 66, x1.14 (0.81-1.59), no harm shown. 0.02-0.1 GB more memory a fork. The statues and the sword dungeon went 2 v 6 each, not raced again.
+- **--mend-map** (868e8d3 v main f259a19), an hour from power-on, for harm: 80 v 69, x1.16 (0.83-1.61), none shown (SMB 29 v 20, Metroid 28 v 23, Zelda 23 v 26). The forks stop at the woods, before
+  copies pile up, so this says nothing of how well it mends the map.
+- **Two faults in the suite before 13:25 on Dec 22** (code review; the duels were fair, both sides alike): Metroid cases passed when the screen began to show the next room, about half a wall
+  early; and with every try at a wall, --borrow-habits borrowed only from saves at that wall. Both fixed; main v main on the corrected cases: 33 v 34. The skill verdicts before that
+  (--borrow-habits 130 v 90, --even-draw 17 v 0 and 115 v 107) tested a narrower borrowing.
