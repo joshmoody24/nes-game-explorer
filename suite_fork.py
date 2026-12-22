@@ -33,6 +33,7 @@ class Watch:
         self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = None
+        self.made = 0  # saves the start's run had made
         self.at_wall = {}  # save -> whether it stands at the wall
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
 
@@ -61,6 +62,7 @@ class Watch:
             if self.first_relearn is None:
                 self.first_relearn = time.perf_counter() - started
                 self.began += self.first_relearn
+                judged_at(self.archive, self.made)
             return result
         return timed
 
@@ -88,6 +90,15 @@ class Watch:
         return {"began from": self.began_from, "passed": self.passed_after is not None, "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "first relearn": round(self.first_relearn or 0, 1), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
+
+
+def judged_at(archive, made):
+    """What the archive has judged (supplies.Verdicts) counts as judged when it had made this many saves, as its run had:
+    they are judged again when the saves made double, which a few saves imported afresh do within a minute (--gear-items
+    then spent 131 s of a fork's play judging)."""
+    for verdicts in (value for value in vars(archive).values() if type(value).__name__ == "Verdicts"):
+        for judged in (verdicts.kept, verdicts.dropped, verdicts.unsure):
+            judged.update({key: max(at, made) for key, at in judged.items()})
 
 
 def aimed(choice, watch, aim):
@@ -164,7 +175,8 @@ def main(job_file, result_file):
         "--minutes", str(job["seconds"] / 60 + MINUTES_SPARE), *job["flags"]])
     explorer, run_dir = go_explore.started(args, settings)
     if job["alone"] and not job["start"].endswith(".state"):
-        explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
+        verdicts = explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
+        watch.made = max([*verdicts.kept.values(), *verdicts.dropped.values(), *verdicts.unsure.values()], default=0)
     if archive is not None:  # alone, a change's own keep rule may take other saves of the same file
         watch.began_from = go_explore.fingerprint(archive)
     watch.follow(explorer.archive, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
