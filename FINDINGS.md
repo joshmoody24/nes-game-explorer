@@ -11006,3 +11006,28 @@ The price: a reader and a writer now wait for each other.
 5. What-if probe: the placebo beats the real edit at 7 of 9 walls; no ranking until its positive control passes (ACTING).
 6. Resting on one run or history: the Metroid crowd costs (OR3), P1's missile causes, Lost Woods (one archive), --markers (won on the wall it was finished on).
 7. The thinkpad was over its 80% CPU cap with P1 and Z2 together: Z2 moved to 5 cores. Rejected branches stay, by Josh's Dec 21 decision.
+||||||| parent of 9bae603 (MILESTONES, FINDINGS: P1 kills Ridley from power-on without the learned value)
+
+## P1: today's code from power-on kills Ridley at 2.2B frames (Dec 22; tag: one run, still going; ~/metroid-work/power-on/P1.md)
+
+- Main 7badcec, seed 79, 10 workers on the thinkpad's cores 0-11, F4's switches (--refill-prior --keep-saves 10000000), 15-minute chunks, nobody steering. Not fully hands-off: the profile's start script presses
+  START through the title screens.
+- Before it, the night's core changes were checked together (33 min, 239M frames): kill -9 mid-chunk, resume, replay from nothing, all with the same fingerprint; 50 saves' whole routes end in their stored
+  memory on the new and the stock core.
+- Landmarks in M frames, all scored by metroid.progress (one run each, so an order, not a rate):
+
+| | P1 | OR3 | F1 | GA1 |
+|---|---|---|---|---|
+| Long Beam | 981 | 846 | 751 | 463 |
+| Bombs | 1,000 | 533 | 279 | 910 |
+| Kraid's Lair | 1,313 | 546 | 314 | 1,002 |
+| Ridley's Lair | 1,506 | 662 | 1,775 | 4,345 |
+| High Jump | 1,598 | 1,284 | 1,839 | never |
+| Ridley dead | 2,212 | 1,285 | 3,445 | 5,086 |
+| rooms at 2B | 324 | 379 | 359 | 241 |
+
+- The kill: flag $02 in the winning try's save to the try's end and in 1,375 live saves after the chunk, missile capacity 25 -> 100, screenshot of the empty room. The save held Morph Ball, Bombs, High Jump and 2
+  tanks, no Ice Beam. Kraid is alive.
+- Cost at 2.26B: 1.9 GB peak memory, 68K live saves, 0.35 GB of facts, 3.4 GB written, ~115K frames/s, no restart.
+- The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Its cause is still being tested (~/metroid-work/power-on/missiles/). The first report there named weak saves; the audit rightly said
+  that wasn't shown.

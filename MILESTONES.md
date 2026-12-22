@@ -148,3 +148,7 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
   before Tourian; no new node since ~5.4B.
 - Dec 21 05:54 MST: F4 (OR3's archive, plain main 2a1742b, no Kraid rule) kills Kraid at run frame 481M, ~64 min of
   wall time running, 8 workers. Both required mid-bosses now dead hands-off; Tourian next.
+- Dec 22 ~06:38 MST: P1 kills Ridley from power-on without the learned value, at 2,212M frames (5.1 h of exploring): the first boss
+  from power-on since the value was retired (Dec 20). Main 7badcec, F4's switches (--refill-prior --keep-saves 10000000), 16 px, seed 79,
+  10 workers, thinkpad, no hand steps but the profile's START presses through the title. Shown by his kill flag ($02), +75 missile
+  capacity and a screenshot of his empty room. One run. OR3 did it at 1,285M, F1 at 3,445M, GA1 at 5,086M, all three with the value.
