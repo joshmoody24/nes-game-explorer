@@ -187,6 +187,8 @@ def assert_compacts(live, connection):
             compacted = replayed(small, 1)
         assert_same_archive(live, compacted)
         assert go_explore.fingerprint(compacted) == go_explore.fingerprint(live)
+        for i in np.flatnonzero(live.active.view()).tolist():
+            assert facts.buttons(small, 1, live.rows[i]) == facts.buttons(connection, 1, live.rows[i]) == live.routes.buttons(live.paths[i])
         rows = np.flatnonzero(live.active.view())
         switches = [name for name, p in inspect.signature(Choice).parameters.items() if p.default is False]
         for options in [{}] + [{name: True} for name in switches]:
