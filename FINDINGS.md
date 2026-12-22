@@ -10933,3 +10933,34 @@ Cause test: --refill-prior on, plus one byte treated as an item; every try start
   missiles 17 v 12, SMB 1-2 16 v 12; to-statues 11 v 18, then 51 v 41 raced again: luck. Uneven: first-shaft 7 v 0 and first-metroids 8 v 0; 115 v 90 without them. Zelda not played.
 - **--young-saves** (d188ef0), 15 minutes each: 0.5: 6 v 11 on the first shaft and SMB, 8 v 6 on the other Metroid walls. 1: 11 v 8 and 9 v 10. Ties, so no full
   hour (rule set before). Neither Zelda crowd case was ever passed. Harm or help under about x4 could hide.
+
+## Facts without a write-ahead log: a chunk writes about half as much (Dec 22 ~06:15; tag: measured; branch less-journal)
+
+P1's 16 chunks of 15 minutes (2.8M saves, 57K live at the end) written again in memory from its facts, each with its blocks, new states and
+deleted states: what SQLite wrote. States that were gone are stood in for by others of the run's.
+
+| how | MB per chunk, second half | all 16, MB |
+|---|---|---|
+| before: write-ahead log, deleted bytes zeroed | 151.8 | 1,793 |
+| write-ahead log, not zeroed | 114.0 | 1,360 |
+| rollback journal, zeroed | 108.9 | 1,264 |
+| **now: rollback journal, not zeroed** | **65.0** | **760** |
+| the same, 30-minute chunks (2 as one) | 39.1 per 15 min | 471 |
+| the same, 60-minute chunks | 25.2 per 15 min | 320 |
+
+- The new content is 37.8 MB of the 65: 26.0 of states, 11.8 of packed history. The rest is mostly pages that lose a deleted state, written to the journal and to the file.
+- **Zeroing** was hidden: nixpkgs builds SQLite with SECURE_DELETE. Off now for our connections (`facts.connect`).
+- Real runs, 3 chunks of 6M frames, 2 workers, everything they wrote: 23.7 MB before, 12.5 now. The ratchet: 4.66 -> 2.36 MB per million frames.
+- DELETE, TRUNCATE and PERSIST write the same. DELETE leaves no file behind, so it is that one. A 200 MB cache saves nothing.
+- `replay.compact` writes its new file once, without a log or a VACUUM after: P1's came out 0.5% bigger (74.5 v 74.1 MB). Bytes saved not measured.
+- Not built: deleting retired states only every 4th chunk saves 13% but the file grows by a third, and a resume checks that the stored states
+  are exactly the live saves'. States of saves retired within their own chunk were never stored.
+- **Longer chunks are the biggest saving left**: `chunk_minutes` 30 in a run's settings writes 38% less than 15. A crash then loses up to 30 minutes. Not changed: a run's settings decide.
+
+The price: a reader and a writer now wait for each other.
+- A chunk's write takes the file for itself first (`facts.writing`), waits as long as anyone reads, and says so. It can't fail halfway. Between tries it lets other readers in.
+- Tested on a real run with one reader holding the file 12 s at a time and another asking 1,207 times what the viewer asks: no failed read, no failed or lost chunk.
+- A reader that unpacks history for SQL kept its transaction open, which would have held the run up for as long as it lived. Fixed (`facts.unpacked`).
+- A write killed halfway leaves its journal; the next to open the file undoes it, readers too (`facts.reader`).
+- Watch: replaying a whole live run from another process (a fork bench's snapshot, a compact) is one long read, and the run's next write waits for it. For a big one, copy the file first (`sqlite3 .backup`: seconds) and read the copy.
+- Old files change over when opened with nobody else in them. While older code has one open, it stays as it was, and works.

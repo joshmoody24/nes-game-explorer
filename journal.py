@@ -153,7 +153,7 @@ class Journal:
         self.rows["labels"] += [(self.run, a.rows[i], *GAME.labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
         self.pack(at_least=1)
-        with self.connection:
+        with facts.writing(self.connection):
             facts.append_blocks(self.connection, self.run, self.chunk, self.blocks)
             for table in self.kept:
                 if table not in facts.PACKED and (rows := self.rows[table]):
@@ -166,7 +166,6 @@ class Journal:
                                     (self.run, self.chunk, os.environ.get("QUICKNES_CORE")))
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                     (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
-        facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()
         self.blocks.clear()

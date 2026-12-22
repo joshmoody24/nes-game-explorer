@@ -116,7 +116,8 @@ class _Packer:
 
     def _train(self):
         dictionary = zstd.train_dictionary(DICTIONARY_BYTES, [unpack(p) for p in self.sample])
-        with _database() as connection:
+        connection = _database()
+        with facts.writing(connection):
             connection.execute("INSERT OR IGNORE INTO dictionaries (id, trained_at, data) VALUES (?, ?, ?)",
                                (dictionary.dict_id(), facts.now(), dictionary.as_bytes()))
         self._adopt(dictionary)
