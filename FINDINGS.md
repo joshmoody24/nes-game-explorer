@@ -10525,6 +10525,7 @@ the archive forgets retired saves each time as many saves were made as were live
 | before: share race forks at 12 min | 1.03-1.05 GB | 32-34M |
 | before: share race forks at 4 h | 5.0-5.2 GB | 556-677M |
 
+- The gain is in long forks: at 12 min this one held 1.16 GB, a little more than the old ones did at that age.
 - Growth slowed over the run and was near flat for 10 minutes after the one mid-chunk forget. A 4 h fork hasn't been run on this code.
 - The forget took 3.1 s of the main process, once in 40 min; 3 workers held 0.92-0.97 GB together throughout.
 - It sent 68 MB to disk in all, 0.55 GB per billion frames (a fork writes no states). No measured figure for before.
