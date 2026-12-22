@@ -10717,3 +10717,13 @@ Compact files made before this lack routes: don't let one stand in for an origin
 - **--room-turns** (half the tries at the item set's least tried room): 9-20x the new (room, items) pairs a minute, no aim at either wall (3 forks a
   side). With young saves 1 it didn't cross the corridor: no sign the two multiply.
 - All three options are on branch aim (d188ef0), default off, refA unchanged, handed to the suite each alone. Not merged.
+
+## Suite: `alone` cases measured wandering as well as skill; now every try there starts at the wall (Dec 22; from SUITE; tag: measured)
+
+- Share of tries at the wall, first to last tenth of a fork: Ridley 17 -> 0%, Kraid 18-22 -> 0%, lair-climb 26-31 -> 0%, first shaft
+  45-49 -> 16-19%. To a small fresh archive every old room is new, so its tries leave.
+- VOID: lair-climb's 79 s per pass (no pass in 240 s under the stricter rule), and every dilution figure except the corridor's (~100x; 89% of
+  its tries were at the wall early on).
+- Main v main with the review's fixes, 15 min: 11-6, not shown, no crashes. brinstar-shaft and statue-room replaced (some starts stood at the top).
+- From now on: changes to aim are decided on `crowd` cases, changes to skill on `alone`, changes to keeping on both, named before the race.
+- --room-turns not raced: Zelda and SMB suggested it, so almost nothing is left to judge it on.
