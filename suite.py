@@ -19,6 +19,7 @@ to pass wins and ends the duel. A version is played until its wins settle it, an
 Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
+import dataclasses
 import importlib.util
 import json
 import math
@@ -444,7 +445,7 @@ def main():
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
     idea = arm_of(args.idea)
-    against = arm_of(args.against or left_main(idea))
+    against = arm_of(args.against) if args.against else dataclasses.replace(arm_of(left_main(idea)), text="main")
     chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed)
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
