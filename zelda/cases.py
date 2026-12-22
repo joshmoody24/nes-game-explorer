@@ -9,7 +9,7 @@ WOODS, PAST_THE_WOODS = 0x61, 0x60  # the maze screen, which every wrong way out
 playing = lambda memory, level: memory[MODE] == PLAYING and memory[LEVEL] == level
 
 CASES = [
-    {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "unsolved": ("power-on",), "full_only": True,
+    {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "rare": ("power-on",), "full_only": True,
      "at": lambda m: m[MODE] != PLAYING,
      "passed": lambda m: playing(m, 0) and m[SCREEN] == 0x77},
     {"name": "lost-woods", "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,

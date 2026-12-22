@@ -48,7 +48,7 @@ ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm 
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
 # alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
 LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
-TRIES_AT_UNSOLVED = 2  # duels a race spends on each version main never passes: only a change that passes it says anything
+TURNS_AT_RARE = 2  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
@@ -63,7 +63,7 @@ class Version:
     kind: str  # crowd, alone, or power-on
     start: str  # its start file, "" for power-on
     seconds: float
-    unsolved: bool  # main never passes it: it finds big wins and can't show harm
+    rare: bool  # main hardly ever passes it: it finds big wins and can't show harm
 
     @property
     def name(self):
@@ -102,7 +102,7 @@ def versions(only=(), full=False, sealed=False):
         for kind in case["versions"]:
             file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
             seconds = case["seconds"][kind] if isinstance(case["seconds"], dict) else case["seconds"]
-            found.append(Version(game, case["name"], kind, file, seconds, kind in case.get("unsolved", ())))
+            found.append(Version(game, case["name"], kind, file, seconds, kind in case.get("rare", ())))
     return found
 
 
@@ -247,10 +247,10 @@ def race(idea, against, chosen, minutes):
 
 
 def worth_a_duel(version, lines, begun):
-    """Whether another duel at version could say more: not once it is settled or crashes, nor where main never passes and
-    the change hasn't either by its turns."""
+    """Whether another duel at version could say more: not once it is settled or crashes, nor where main hardly
+    ever passes once its turns went by unwon."""
     crashed, won = any("crashed" in line for line in lines), wins(lines)
-    return not crashed and not (version.unsolved and not any(won) and begun >= TRIES_AT_UNSOLVED) and not settled(*won)
+    return not crashed and not (version.rare and not any(won) and begun >= TURNS_AT_RARE) and not settled(*won)
 
 
 def said(line):
@@ -328,14 +328,14 @@ def table(lines, idea, against, bar):
     out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); both with {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
            f"{'duels won v lost':30}"]
     out.append(f"{'OVERALL':27}" + verdict(*wins(lines), lambda *score: abs(tilt(*score)) >= bar))
-    can_harm = {version: score for version, score in scores.items() if version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.unsolved}}
+    can_harm = {version: score for version, score in scores.items() if version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
     worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
     out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
     for version, score in scores.items():
         found = of(version)
         mine, theirs = played(found, "a"), played(found, "b")
         if mine and theirs:
-            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + ("" if version in can_harm else " [main never passes: finds big wins, can't show harm]") + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
+            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + ("" if version in can_harm else " [main hardly ever passes: finds big wins, can't show harm]") + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
     out.append(f"NOT SHOWN is not 'the same'. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:

@@ -55,8 +55,8 @@ def test_every_case_is_whole_and_named_once():
     assert all("source" in case for case in found if "start" in case)
 
 
-def test_a_version_main_never_passes_is_given_up_unless_the_change_passes_it():
-    version = suite.Version("game", "case", "crowd", "", 90, unsolved=True)
+def test_a_version_main_hardly_ever_passes_is_given_up_unless_the_change_passes_it():
+    version = suite.Version("game", "case", "crowd", "", 90, rare=True)
     nobody, idea = lines([(None, None)] * 2), lines([(None, None), (5, None)])
     assert suite.worth_a_duel(version, [], 0) and not suite.worth_a_duel(version, nobody, 2)
     assert suite.worth_a_duel(version, idea, 2)

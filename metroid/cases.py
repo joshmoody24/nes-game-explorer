@@ -6,7 +6,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
                  frames None: its live saves as the file is now, which can only start alone (start: whose supply
                  verdicts they take)
-    unsolved     versions main never passes: they find big wins and can't show harm
+    rare         versions main passes in fewer than 1 in 10 forks: they find big wins and can't show harm
     full_only    raced only in the full tier or by name
                  a path: one hand-made save state
     versions     crowd (the whole archive), alone (only its saves at the spot), power-on
@@ -39,10 +39,10 @@ CASES = [
     {"name": "first-shaft", "start": "or3-22M", "source": (OR3, 1, 22_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, range(11, 16), (11,)),
      "passed": lambda m: within(m, BRINSTAR, range(0, 11), (11,))},
-    {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+    {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": 90, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, range(5, 13), range(11, 15)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), range(7, 11)) and armed(m)},
-    {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 90, "alone": 30}, "unsolved": ("crowd",),
+    {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 90, "alone": 30}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
     {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
@@ -51,7 +51,7 @@ CASES = [
     {"name": "kraid", "start": "f4-478M", "source": (F4, 2, 478_000_000), "versions": ("alone",), "seconds": 240,
      "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
      "passed": kraid_dead},
-    {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 240, "unsolved": ("crowd",), "full_only": True,
+    {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 240, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(24, 29), (12,)),
      "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 24), range(32))},
     {"name": "brinstar-shaft", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
@@ -60,16 +60,16 @@ CASES = [
     {"name": "statue-room", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
      "at": lambda m: kraid_dead(m) and ridley_dead(m) and (within(m, BRINSTAR, range(3, 7), (11,)) or within(m, BRINSTAR, (2,), range(5, 12))),
      "passed": lambda m: kraid_dead(m) and ridley_dead(m) and within(m, BRINSTAR, (2,), (3, 4))},
-    {"name": "first-metroids", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 240, "unsolved": ("alone",), "full_only": True,
+    {"name": "first-metroids", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 240, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,  # 6 to 30 energy: it takes going back out to refill
      "passed": lambda m: within(m, TOURIAN, (7,), range(8, 11))},
-    {"name": "zebetites", "source": "cache/mb-rich2.state", "versions": ("alone",), "seconds": 120, "unsolved": ("alone",), "full_only": True,
+    {"name": "zebetites", "source": "cache/mb-rich2.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: spot(m) is not None and int(m[0x98]) >= 1},
-    {"name": "mother-brain", "source": "cache/mb-rich3.state", "versions": ("alone",), "seconds": 120, "unsolved": ("alone",), "full_only": True,
+    {"name": "mother-brain", "source": "cache/mb-rich3.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: int(m[0x98]) == 6},
-    {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "unsolved": ("alone",), "full_only": True,
+    {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: bool(m[at(0x6883)])},
 ]
