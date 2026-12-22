@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+import facts
 import game
 from keep import Watcher
 from places import room_of
@@ -91,9 +92,12 @@ class Grader:
 
 def rooms(connection, run, live_only=False):
     """Every room (area, map y, map x) a save of run stood in in play, by its labels; live_only: saves holding a state."""
-    live = " AND row IN (SELECT row FROM states WHERE run = ?)" if live_only else ""
-    return sorted(set(connection.execute(f"SELECT area, map_y, map_x FROM labels WHERE run = ? AND game_mode = ?{live}",
-                                         (run, GAME.playing_mode, run) if live_only else (run, GAME.playing_mode)).fetchall()))
+    live = np.array([row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (run,))], np.int64) if live_only else None
+    found = set()
+    for _, (rows, modes, *room) in facts.arrays(connection, run, "labels", ("row", "game_mode", "area", "map_y", "map_x")):
+        playing = modes == GAME.playing_mode
+        found |= set(map(tuple, np.unique(np.stack(room, 1)[playing & np.isin(rows, live) if live_only else playing], axis=0).tolist()))
+    return sorted(found)
 
 
 def save_furthest(run_dir, archive, emulator):

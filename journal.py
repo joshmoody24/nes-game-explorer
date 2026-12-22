@@ -1,8 +1,9 @@
 """
 What go_explore writes to the facts (facts.py) as a chunk goes: its saves, tries, retirements, hoarded lists and
-anchors, gathered in memory and written in one transaction when the chunk ends, so a chunk that crashes leaves no
-facts behind and its redo starts clean. Frames, tries and save rows carry on from where the run's facts left off.
+anchors, gathered in memory (the big tables packed every BLOCK_ROWS rows: as Python rows they were 3 GB of a 4 h fork's
+5) and written in one transaction when the chunk ends, so a chunk that crashes leaves no facts behind and its redo starts clean. Frames, tries and save rows carry on from where the run's facts left off.
 """
+import os
 import pickle
 import zlib
 
@@ -11,9 +12,11 @@ import numpy as np
 import facts
 import game
 import hoard
+from memory_use import rows_bytes
 from routes import ROOT
 
 GAME = game.current()
+BLOCK_ROWS = 1 << 16
 
 
 class Journal:
@@ -24,13 +27,17 @@ class Journal:
         in the archive aren't noted here (a fork's resumed saves are its source run's, see facts.py)."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
         self.fork = fork
-        query = lambda sql: connection.execute(sql, (run,)).fetchone()[0]
+        if chunk < facts.chunks_written(connection, run):
+            raise SystemExit(f"run {run}'s facts hold its chunk {chunk} already")
         self.base_frames = facts.frames_so_far(connection, run)
-        self.next_try = query("SELECT coalesce(max(try) + 1, 0) FROM tries WHERE run = ?")
-        first_new_row = query("SELECT coalesce(max(row) + 1, 0) FROM saves WHERE run = ?")
+        self.next_try = facts.next_key(connection, run, "tries")
+        self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
         self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
         self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
         self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
+        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors") if fork else tuple(self.rows)
+        self.blocks = []  # rows packed so far (facts.Block)
+        self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
         self.anchors_taken = len(archive.anchor_log) if fork else 0  # a run's resumed anchors are logged again
         self.route_owner = None  # route id -> archive row of the save whose route it is, built when first needed
@@ -114,9 +121,26 @@ class Journal:
         """Retirements and anchors since the last call."""
         a = self.archive
         self.rows["retirements"] += [(self.run, row, self.frames(frames), self.chunk) for row in a.retired_rows]
+        self.retired_before += [row for row in a.retired_rows if row < self.first_new_row]
         a.retired_rows.clear()
         self.rows["anchors"] += [(self.run, look, repr(origin), self.frames(frames)) for look, origin in a.anchor_log[self.anchors_taken:]]
         self.anchors_taken = len(a.anchor_log)
+        self.pack()
+
+    def pack(self, at_least=BLOCK_ROWS):
+        """Packs the tables with at_least rows gathered."""
+        for table in facts.PACKED:
+            rows = self.rows[table]
+            if len(rows) < at_least:
+                continue
+            if table in self.kept:
+                columns = dict(zip(facts.TABLES[table], zip(*rows)))
+                self.blocks.append(facts.Block.of(table, {name: values for name, values in columns.items() if name not in ("run", "chunk")}))
+            rows.clear()
+
+    def unwritten_bytes(self):
+        """About what the rows and blocks gathered take in memory."""
+        return sum(map(rows_bytes, self.rows.values())) + sum(block.nbytes() for block in self.blocks)
 
     def write(self, frames):
         """Everything gathered, the found saves' states (those still live), and the tally, in one
@@ -125,22 +149,23 @@ class Journal:
         self.taken(frames)
         self.rows["labels"] += [(self.run, a.rows[i], *GAME.labels(self.emulator.memory(a.state(i))))
                                 for i in self.unlabeled if a.states.live(i)]
-        columns = {table: list(facts.TABLES[table]) for table in self.rows}
-        written = ("saves", "tries", "hoardings", "acquisitions", "anchors") if self.fork else tuple(self.rows)
+        self.pack(at_least=1)
         with self.connection:
-            for table in written:
-                rows = self.rows[table]
-                names = columns[table]
-                # Two saves or tries on one row is a numbering bug: fail. Anchors resumed from the facts are logged again.
-                insert = "INSERT" if table in ("saves", "tries") else "INSERT OR IGNORE"
-                self.connection.executemany(f"{insert} INTO {table} (" + ", ".join(f'"{n}"' for n in names)
-                                            + f") VALUES ({', '.join('?' * len(names))})", rows)
+            facts.append_blocks(self.connection, self.run, self.chunk, self.blocks)
+            for table in self.kept:
+                if table not in facts.PACKED and (rows := self.rows[table]):
+                    # OR IGNORE: anchors resumed from the facts are logged again.
+                    facts.append(self.connection, table, dict(zip(facts.TABLES[table], zip(*rows))), otherwise="IGNORE")
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
-                self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((run, row) for run, row, *_ in self.rows["retirements"]))
+                self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((self.run, row) for row in self.retired_before))
+            self.connection.execute("INSERT INTO chunk_codes (run, chunk, core) VALUES (?, ?, ?) ON CONFLICT (run, chunk) DO UPDATE SET core = excluded.core",
+                                    (self.run, self.chunk, os.environ.get("QUICKNES_CORE")))
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                     (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
         facts.fold_write_ahead_log(self.connection)
         for rows in self.rows.values():
             rows.clear()
+        self.blocks.clear()
+        self.retired_before.clear()
         self.unlabeled.clear()

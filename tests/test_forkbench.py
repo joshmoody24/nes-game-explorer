@@ -26,6 +26,7 @@ def test_a_fork_resumes_a_snapshot_of_a_run():
         assert took > 0
         row = facts.run_row(connection, fork)
         assert row["parent_run"] == bench["run"] and row["start_kind"] == "run"
+        facts.unpacked(connection, fork, "tries")
         starts = {start for start, in connection.execute("SELECT start FROM tries WHERE run = ?", (fork,))}
         snapshot_rows = {r for r, _ in live(bench["run"])}
         assert starts & snapshot_rows  # the fork tried from the snapshot's saves, under their rows

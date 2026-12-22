@@ -44,11 +44,14 @@ def chain(tmp_path_factory):
 def test_a_chain_replays_exactly(chain):
     connection = chain
     assert connection.execute("SELECT count(*) FROM hoardings").fetchone()[0] > 1  # relearned
+    for table in ("tries", "saves", "retirements"):
+        facts.unpacked(connection, 1, table)
     assert connection.execute("SELECT count(*) FROM tries WHERE frames_at_end IS NULL").fetchone()[0] > 0  # unfinished
     assert connection.execute("SELECT count(*) FROM saves").fetchone()[0] > 200
     live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}
     assert live == {row for row, in connection.execute("SELECT row FROM states")}
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
+    assert connection.execute("SELECT chunk, core FROM chunk_codes ORDER BY chunk").fetchall() == [(0, os.environ["QUICKNES_CORE"]), (1, os.environ["QUICKNES_CORE"])]
 
 
 def test_dropping_hoarded_bytes_matches_reading_the_states(chain):

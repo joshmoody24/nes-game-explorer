@@ -43,6 +43,7 @@ def fingerprint(connection, run):
     """Every save in the order found: its place and its state (none once retired)."""
     digest = hashlib.sha256()
     count = 0
+    facts.unpacked(connection, run, "saves", ("row", "place"))
     for place, state in connection.execute("SELECT s.place, st.state FROM saves s LEFT JOIN states st ON st.run = s.run AND st.row = s.row "
                                            "WHERE s.run = ? ORDER BY s.row", (run,)):
         digest.update(states.unpack(state) if state else b"")

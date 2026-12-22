@@ -27,6 +27,7 @@ import zlib
 from collections import defaultdict
 from pathlib import Path
 
+import facts
 from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead
 
 GRAPH = Path(__file__).with_name("progress.json")
@@ -364,6 +365,8 @@ def report(graph, evidence, name):
 def evidence_of(connection, run, graph, furthest=None):
     """Everything the run's facts (and with furthest, a chain's folder) show, for done_frames."""
     evidence = Evidence({n["done_when"]["memory_nonzero"] for n in graph["nodes"] if "memory_nonzero" in n["done_when"]})
+    facts.unpacked(connection, run, "saves", ("row", "found_at_frames"))
+    facts.unpacked(connection, run, "labels")
     read_cells(connection, run, evidence)
     read_acquisitions(connection, run, evidence)
     read_states(connection, run, evidence)

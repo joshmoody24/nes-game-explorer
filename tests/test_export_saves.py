@@ -12,6 +12,7 @@ def test_an_export_keeps_its_rows_and_fails_on_an_empty_cell(tmp_path, monkeypat
         src.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217')", (run,))
         facts.append(src, "saves", {"run": [run] * 3, "row": [0, 1, 2], "parent": [None, 0, 1], "hoarding": [0] * 3, "tail": [b"\x01"] * 3,
                                     "route_from": [None, 0, 1], "supplies": [blob(5), blob(0), blob(0)], "place": ["('scroll', 1, 0, 1, 0)"] * 3})
+        facts.create(src, "labels")
         src.executemany("INSERT INTO labels (run, row, area, map_y, map_x) VALUES (?, ?, 2, 29, 8)", [(run, r) for r in range(3)])
     out = tmp_path / "out.sqlite"
     monkeypatch.setattr("sys.argv", ["export_saves", str(tmp_path / "src.sqlite"), str(out), str(run), "--all", "2,29,8", "--rich", "2,29,9"])

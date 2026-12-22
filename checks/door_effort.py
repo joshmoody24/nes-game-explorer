@@ -9,6 +9,7 @@ import argparse
 import sqlite3
 from collections import Counter
 
+import facts
 import hoard
 from places import read, room_of
 
@@ -20,6 +21,8 @@ PER = 1e7
 
 def saves(connection, run, where="", *values):
     """[(row, room, whether armed)] of run's own saves."""
+    for table in ("saves", "labels") if where else ("saves",):
+        facts.unpacked(connection, run, table)
     lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
     return [(row, room_of(read(place)), hoard.holdings_by_byte(lists[listed], supplies).get(MISSILES, 0) >= ARMED)
             for row, place, supplies, listed in connection.execute(f"SELECT row, place, supplies, hoarding FROM saves WHERE run = ? {where}", (run, *values))]
@@ -33,6 +36,7 @@ def efforts(connection, snapshot):
     rooms = Counter(room for _, room, _ in door)
     forks = []
     for fork, name, outcome in connection.execute("SELECT id, name, outcome FROM runs WHERE parent_run = ? AND name LIKE 'fork/%' ORDER BY id", (snapshot,)):
+        facts.unpacked(connection, fork, "tries", ("start", "frames_at_end"))
         frames = connection.execute("SELECT max(frames_at_end) FROM tries WHERE run = ?", (fork,)).fetchone()[0]
         if not frames:
             continue

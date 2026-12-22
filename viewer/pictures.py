@@ -5,6 +5,7 @@ import os
 import threading
 from pathlib import Path
 
+import facts
 from emulator import Emulator, png
 from explorers import ROM
 from states import unpack
@@ -58,7 +59,7 @@ class Pictures:
             if not isinstance(known, dict) or known.get("layout") != LAYOUT:  # an older index: start again
                 known = {}
             seen, tiles = known.get("rows_seen", -1), known.get("tiles", [])
-            newest = connection.execute("SELECT coalesce(max(row), -1) FROM saves WHERE run = ?", (run,)).fetchone()[0]
+            newest = facts.next_key(connection, run, "saves") - 1
             if newest <= seen:
                 return tiles
             w, h = SCREEN

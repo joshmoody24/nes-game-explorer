@@ -40,19 +40,19 @@ def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_foun
         archive = Archive(states=Store(None))
         archive.hoard_list = settings.hoard_list
         archive.offer(A, b"state", missiles(4))
-        archive.attention.times_chosen[0], archive.attention.found[0] = 5, 2
+        archive.attention.times_chosen[0] = 5
         return archive
     archive = archive_holding()
     assert archive.offer(A, b"state", missiles(5)) == "better"
-    assert (archive.attention.times_chosen[1], archive.attention.found[1]) == (5, 2)
+    assert archive.attention.times_chosen[1] == 5
     assert found_something(archive, 0, [1])
     archive = archive_holding()
     shorter = archive.routes.add(-1, [0])  # the first save's path length is unknown: any route is shorter
     assert archive.offer(A, b"state", missiles(4), path=shorter) == "better"  # the same holdings, shorter: holds no more
-    assert (archive.attention.times_chosen[1], archive.attention.found[1]) == (5, 2) and not found_something(archive, 0, [1])
+    assert archive.attention.times_chosen[1] == 5 and not found_something(archive, 0, [1])
 
 
-def test_a_find_from_a_save_beaten_while_its_try_ran_is_credited_to_the_save_that_took_over_its_tries():
+def test_a_save_beaten_again_and_again_passes_its_tries_on():
     from explorers import Settings
     from nes import holdings
     settings = Settings(hoard_list="4217")
@@ -63,7 +63,7 @@ def test_a_find_from_a_save_beaten_while_its_try_ran_is_credited_to_the_save_tha
     archive.attention.times_chosen[0] = 3
     shorter = archive.routes.add(-1, [0])
     archive.offer(A, b"state", holdings(memory, settings), path=shorter)  # same holdings, shorter: takes over the tries
-    assert archive.attention.heir(0) == 1 and archive.attention.times_chosen[1] == 3
+    assert archive.attention.times_chosen[1] == 3
     memory[4217] = 5
     archive.offer(A, b"state", holdings(memory, settings), path=shorter)  # beaten again: the tries pass on again
-    assert archive.attention.heir(0) == 2 and archive.attention.times_chosen[2] == 3
+    assert archive.attention.times_chosen[2] == 3

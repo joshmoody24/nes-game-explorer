@@ -14,7 +14,7 @@ def test_states_unpack_as_they_were_packed_before_and_after_a_dictionary(tmp_pat
     base = np.frombuffer(open("cache/power-on.state", "rb").read(), np.uint8)
     rng = np.random.default_rng(0)
     raws = []
-    for _ in range(states.TRAIN_ON + states.JUDGE_OVER):
+    for _ in range(states.TRAIN_ON + 500):
         raw = base.copy()
         raw[rng.integers(0, len(raw), 64)] = rng.integers(0, 256, 64)
         raws.append(raw.tobytes())
@@ -23,6 +23,30 @@ def test_states_unpack_as_they_were_packed_before_and_after_a_dictionary(tmp_pat
     assert len(packed[-1]) < len(packed[0]) / 2  # the dictionary pays
     monkeypatch.setattr(states, "_decompressors", states._Decompressors())  # as in another process: dictionaries come from the database
     assert [states.unpack(p) for p in packed] == raws
+    states.use(None)
+
+
+def test_a_new_process_goes_on_from_the_databases_dictionary_and_states(tmp_path, monkeypatch):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    states.use(connection)
+    monkeypatch.setattr(states, "TRAIN_ON", 20)
+    monkeypatch.setattr(states, "DICTIONARY_BYTES", 4000)
+    rng = np.random.default_rng(0)
+    parts = rng.integers(0, 256, (10, 50), np.uint8)
+    raw = lambda: b"".join(parts[k].tobytes() for k in rng.integers(0, 10, 40))
+    trained = lambda: connection.execute("SELECT count(*) FROM dictionaries").fetchone()[0]
+    first = states._Packer()
+    with connection:
+        connection.executemany("INSERT INTO states VALUES (1, ?, ?)", [(k, first.pack(raw())) for k in range(30)])
+    assert trained() == 1
+    second = states._Packer()
+    small = second.pack(raw())
+    assert second.seen == 31 and len(second.sample) == 20 and len(small) < 2000 / 4
+    for _ in range(4 * 30 - 32):
+        second.pack(raw())
+    assert trained() == 1
+    second.pack(raw())  # four times the states there were
+    assert trained() == 2
     states.use(None)
 
 
@@ -60,7 +84,7 @@ def test_threads_unpack_at_once(tmp_path, monkeypatch):
     states.use(connection)
     monkeypatch.setattr(states, "_packer", states._Packer())
     rng = np.random.default_rng(0)
-    raws = [(rng.integers(0, 256, 64, np.uint8).tobytes() * 300 + bytes([i % 256]) * 2000) for i in range(states.TRAIN_ON + states.JUDGE_OVER)]
+    raws = [(rng.integers(0, 256, 64, np.uint8).tobytes() * 300 + bytes([i % 256]) * 2000) for i in range(states.TRAIN_ON + 500)]
     packed = [states.pack(raw) for raw in raws][-400:]
     raws = raws[-400:]
 

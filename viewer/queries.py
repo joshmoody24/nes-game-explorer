@@ -5,6 +5,7 @@ import json
 
 import numpy as np
 
+import facts
 import game
 from nes import BLOCK
 
@@ -55,7 +56,7 @@ def source_run(connection, run):
     settings, start_kind, parent = connection.execute("SELECT settings, start_kind, parent_run FROM runs WHERE id = ?", (run,)).fetchone()
     if not json.loads(settings or "{}").get("stop_new_rooms") or start_kind != "run":
         return None
-    while parent is not None and not connection.execute("SELECT 1 FROM saves WHERE run = ? LIMIT 1", (parent,)).fetchone():
+    while parent is not None and not facts.next_key(connection, parent, "saves"):
         parent = connection.execute("SELECT parent_run FROM runs WHERE id = ?", (parent,)).fetchone()[0]
     return parent
 
@@ -64,6 +65,19 @@ def map_runs(connection, run):
     """The runs whose saves make a run's map (their rows never collide, see facts.py), the one with states last."""
     source = source_run(connection, run)
     return (run,) if source is None else (run, source)
+
+
+SHOWN = {"saves": ("place", "x", "y", "parent", "replaces", "found_by", "player_x", "player_y"), "tries": None, "retirements": None, "labels": None}
+
+
+def unpacked(connection, run):
+    """Makes the rows this module's queries read of a run's map readable by SQL (facts.unpacked): seconds for a long run."""
+    runs = map_runs(connection, run)
+    for table, names in SHOWN.items():
+        facts.unpacked(connection, runs, table, names)
+    for table, by in (("saves", "parent"), ("tries", "start")):
+        if connection.execute("SELECT 1 FROM temp.sqlite_master WHERE name = ?", (table,)).fetchone():
+            connection.execute(f"CREATE INDEX temp.{table}_by_{by} ON {table} (run, {by})")
 
 
 def column(connection, sql, parameters):

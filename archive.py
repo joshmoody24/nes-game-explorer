@@ -141,12 +141,6 @@ class Archive:
         self.attention.chosen(i, times)
         self.crowds.tried(i, times)
 
-    def credit(self, start, found):
-        """A try from save start found something (or not): credited to the save holding start's tries.
-        Live, after finds.credited decides; in a replay, as the facts say it was decided."""
-        heir = self.attention.heir(start)
-        self.attention.found[heir] += found
-
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
         return unpack(self.states[i]) if self.states.live(i) else b""
@@ -186,7 +180,7 @@ class Archive:
         """
         Forgets the per-save data of every retired save, and the routes only they used: kept, it grew ~1 KB per save made
         (OR3: 7 GB at 7.2M saves made, 16K live). A retired save is read only in the chunk it retired in (the tries
-        started from it end, and are credited, in that chunk), so at a chunk's end (a replay: where the facts' chunk
+        started from it end in that chunk), so at a chunk's end (a replay: where the facts' chunk
         changes) nothing reads it again; a read of a forgotten save raises column.Forgotten. The facts keep all of it.
         The workers' log starts over too (restart_worker_log): it grew by every save made (OR3: 20.8M entries).
         """

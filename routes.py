@@ -41,14 +41,6 @@ class Routes:
             route = self.parent[route]
         return b"".join(reversed(pieces))
 
-    def graft(self, other):
-        """Appends other's routes (another archive's tree); other's route id r becomes r + the returned offset."""
-        offset = len(self.tail)
-        self.parent += [p + offset if p != ROOT else ROOT for p in other.parent]
-        self.tail += other.tail
-        self.length += other.length
-        return offset
-
     def subtree(self, ids):
         """
         Only the routes ids use (and their beginnings), renumbered: (Routes, {old id: new id}). A route's parent is always
