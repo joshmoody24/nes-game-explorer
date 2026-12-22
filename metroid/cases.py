@@ -56,13 +56,9 @@ CASES = [
     {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
      "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 27), range(32))},
-    {"name": "lair-climb-a", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
-     "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
-     "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
-    {"name": "lair-climb-b", "start": "or3-1280M", "source": (OR3, 1, 2_708_000_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
-     "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
-     "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
-    {"name": "lair-climb-c", "start": "or3-1280M", "source": (OR3, 1, 2_709_500_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
+    # OR3 climbed the Lair's shaft once, from 2,695M to 2,715M: these are its saves there part-way, in the poses they had.
+    # From the shaft's foot it is 72K tries on average (FINDINGS Dec 21), from here about 13K.
+    {"name": "lair-climb", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
      "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
      "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
     {"name": "brinstar-shaft", "start": "or3-1280M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,

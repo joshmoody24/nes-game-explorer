@@ -29,10 +29,11 @@ def module_from(path, name):
 class Watch:
     """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
 
-    def __init__(self, case, seconds, rival):
+    def __init__(self, case, seconds, rival, labels):
+        self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = None
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.passed_at = None
         self.made = 0  # saves the start's run had made
         self.at_wall = {}  # save -> whether it stands at the wall
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
@@ -82,12 +83,12 @@ class Watch:
         """A save just kept: why the fork stops, or None."""
         self.at_wall[len(self.archive.places) - 1] = bool(self.at(memory))
         if self.passed_after is None and self.passes(memory):
-            self.passed_after = self.played()
+            self.passed_after, self.passed_at = self.played(), [int(label) for label in self.labels(memory)]
             return "the case passed"
 
     def result(self):
         seconds = self.passed_after or self.played()
-        return {"began from": self.began_from, "passed": self.passed_after is not None, "seconds": round(seconds, 2), "tries": sum(self.tries),
+        return {"began from": self.began_from, "passed": self.passed_after is not None, "passed at": self.passed_at, "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "first relearn": round(self.first_relearn or 0, 1), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
 
@@ -140,7 +141,7 @@ def main(job_file, result_file):
     import go_explore
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
-    watch = Watch(case, job["seconds"], Path(job["rival"]))
+    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels)
     options, archive = begin(starts, job["start"], job["alone"], job["facts"])
 
     class CaseGrader(grading.Grader):
