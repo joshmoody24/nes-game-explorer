@@ -10234,7 +10234,10 @@ run after 18:47). Not the hands-off method. Checked on screenshots and the game'
 | out of it | 3,230 | 974K |
 | statue room, both bosses dead | 6,739 | 1.95M |
 | both statues up | 6,768 | 1.95M |
+| Tourian (elevator, map 3,3) | 7,063 | 2.03M |
 
 The line there has 2 energy and 220 of 240 missiles, and comes through a respawn. 76% of live saves are still in Kraid's Lair.
 The flag trap is now seen live: once the statues rise, 4219 and 4220 are both barred from the item list (this fork keeps
-4219 only because it inherited its list). vouched-stays fixes it. No save has entered Tourian yet.
+4219 only because it inherited its list). vouched-stays fixes it. Tourian entry (20:04): 6 energy, 240 missiles; the run
+stopped there by design (--stop-when). First Tourian save in the OR3/F4 lineage; the November layered chain got there and beat the
+game with hand-picked layer starts.
