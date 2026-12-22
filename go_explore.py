@@ -618,6 +618,7 @@ class Policy:
     place_tries: bool
     borrow_habits: bool
     plain_tries: bool
+    mend_map: bool
     keep_saves: int
     keep_by: str
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)

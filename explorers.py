@@ -30,6 +30,7 @@ import workers
 
 import game
 from looks import screen_look
+from same_screen import ScreenByte, Stops
 
 
 GAME = game.current()
@@ -59,6 +60,9 @@ class Settings:
     place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
+    # Temporary (FINDINGS Dec 22, Zelda's false copies): a scroll past the end of one name table is read as the small move it is, not as a
+    # jump, and a screen that leads back to itself (the Lost Woods) keeps its position (same_screen).
+    mend_map: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -71,26 +75,26 @@ def travelled(start_place, scroll):
     return tuple(b * BLOCK + s % BLOCK for b, s in zip(start_place[3:5], scroll))
 
 
-def camera_move(previous_scroll, scroll):
+def camera_move(previous_scroll, scroll, scroll_range=SCROLL_RANGE):
     """The camera's move between two scroll readings, each axis the short way round; a flip of exactly one name table
-    (half the scroll range) is no move."""
-    moves = (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE))
-    return tuple(0 if abs(m) == r // 2 else m for m, r in moves)
+    is no move."""
+    moves = ((s - q + r // 2) % r - r // 2 for q, s, r in zip(previous_scroll, scroll, scroll_range))
+    return tuple(0 if abs(m) == size else m for m, size in zip(moves, SCREEN_SIZE))
 
 
-def room_load(previous_scroll, scroll):
+def room_load(previous_scroll, scroll, scroll_range=SCROLL_RANGE):
     """Whether the camera jumped (a room load) rather than moved."""
-    return any(abs(m) > GAME.cut for m in camera_move(previous_scroll, scroll))
+    return any(abs(m) > GAME.cut for m in camera_move(previous_scroll, scroll, scroll_range))
 
 
-def moved(position, previous_scroll, scroll, block):
+def moved(position, previous_scroll, scroll, block, scroll_range=SCROLL_RANGE):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
     (see GAME.cut) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
     in step modulo block (travelled relies on that) and keeps position continuous across a room change."""
     def step(p, q, s, r):
         move = (s - q + r // 2) % r - r // 2
         return p + (move if abs(move) <= GAME.cut else (move + block // 2) % block - block // 2)
-    return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
+    return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, scroll_range))
 
 
 def within_a_screen(a, b):
@@ -169,6 +173,7 @@ _seen = None  # per worker process: each memory byte's values this worker has se
 # Per worker process: rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten
 # isn't checked there again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
 _waits_end = set()
+_screen_byte = ScreenByte()  # per worker process (--mend-map)
 # A step changing more bytes than this is play, not a frozen game: only quieter steps are probed (see frozen).
 PROBE_FRAMES = 2 * GAME.frozen_steps * FRAMES_PER_STEP  # what one probe_input costs
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
@@ -476,6 +481,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     stale = 0
     idle_steps = 0
     settling = still = 0
+    scroll_range = SCREEN_SIZE if settings.mend_map else SCROLL_RANGE
+    stops = Stops(_screen_byte) if settings.mend_map else None
     lost = False  # since the game waited, until a known look places the try (see recognise)
     new_anchors = {}
     anchors = {} if anchors is None else anchors
@@ -523,10 +530,18 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or GAME.game_over(memory)
         scroll = emulator.scroll(state)
         camera_moved = scroll != previous_scroll
-        position = moved(position, previous_scroll, scroll, BLOCK) if camera_moved else position
+        position = moved(position, previous_scroll, scroll, BLOCK, scroll_range) if camera_moved else position
+        if stops and camera_moved and still >= GAME.settle_steps:
+            stops.leave()
         still = 0 if camera_moved else still + 1
+        if stops:
+            stops.stand(full_memory, still)
+            if lost:
+                stops.forget()
+            elif still == GAME.settle_steps:
+                position = stops.stop(full_memory, emulator.nametable(state), position, scroll)
         settled = False
-        if camera_moved and room_load(previous_scroll, scroll):
+        if camera_moved and room_load(previous_scroll, scroll, scroll_range):
             settling = GAME.settle_steps
         elif settling:
             settling -= 1

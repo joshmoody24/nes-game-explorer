@@ -1,0 +1,75 @@
+"""
+Whether the camera scrolled back onto the screen it left (--mend-map): the Lost Woods of Zelda lead back to themselves,
+and dead reckoning filed each lap as a new screen. The picture alone can't say: Metroid has twin rooms side by side.
+"""
+import numpy as np
+
+from looks import visible
+from nes import SCREEN_SIZE
+
+SYSTEM_RAM = 0x800
+ROW = 32  # tiles: a status bar's counters differ by a few between two visits, another screen by a hundred
+
+
+class ScreenByte:
+    """The byte of system RAM that best tells one screen from another: it changes when the camera goes to another picture
+    and not while it stands still. Learned by each worker from its own play."""
+
+    def __init__(self):
+        self.changed_across, self.changed_standing = np.zeros(SYSTEM_RAM, np.int64), np.zeros(SYSTEM_RAM, np.int64)
+        self.crossings = self.stays = 0
+
+    def crossed(self, before, after):
+        self.changed_across += before != after
+        self.crossings += 1
+
+    def stayed(self, before, after):
+        self.changed_standing += before != after
+        self.stays += 1
+
+    def agrees(self, before, after):
+        """Whether it says before and after are one screen; no byte that changes at most crossings: no."""
+        if not self.crossings or not self.stays:
+            return False
+        tells = self.changed_across / self.crossings - self.changed_standing / self.stays
+        best = tells.argmax()
+        return bool(tells[best] > 0.5 and before[best] == after[best])
+
+
+class Stops:
+    """One try's stops of the camera, each compared with the one before."""
+
+    def __init__(self, screen_byte):
+        self.screen_byte = screen_byte
+        self.last = None  # (position, scroll, tiles, memory) at the last stop
+        self.halves = None  # memory at the last two doublings of the stay: Zelda changes its screen byte shortly before it scrolls, so a stay's end isn't the stay
+
+    def stand(self, memory, still):
+        """The camera stood still for still steps (0: it moved on this one)."""
+        memory = memory[:SYSTEM_RAM]
+        if still == 0 or self.halves is None:
+            self.halves = memory, memory
+        elif still & (still - 1) == 0:
+            self.halves = self.halves[1], memory
+
+    def leave(self):
+        """The camera moves on from a stop."""
+        if self.last is not None:
+            self.screen_byte.stayed(self.last[3], self.halves[0])
+
+    def stop(self, memory, nametable, position, scroll):
+        """The position after a stop: the last stop's if this is its screen again."""
+        memory, tiles, last = memory[:SYSTEM_RAM], visible(nametable, scroll), self.last
+        if last is not None:
+            alike = (tiles != last[2]).sum() <= ROW
+            back = position != last[0] and all((s - q) % size == 0 for s, q, size in zip(scroll, last[1], SCREEN_SIZE))
+            if not alike and any(abs(p - q) > size / 2 for p, q, size in zip(position, last[0], SCREEN_SIZE)):
+                self.screen_byte.crossed(last[3], memory)
+            elif alike and back and self.screen_byte.agrees(last[3], memory):
+                position = tuple(p + s - q for p, s, q in zip(last[0], scroll, last[1]))
+        self.last = position, scroll, tiles, memory
+        return position
+
+    def forget(self):
+        """The game waited: where the try is now says nothing of where it was."""
+        self.last = None
