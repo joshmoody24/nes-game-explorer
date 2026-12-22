@@ -30,6 +30,8 @@ Around them:
 
 ## Working on it
 
+- `suite.py race "<branch> --flags" --changes aim|skill|keeping`: is a change better or worse over the hard spots of every game (`<game>/cases.py`)? Duels against main from stored starts, on the unit.
+- `ratchets.py`: numbers every change must leave alone or improve (false copies, lost buttons, CPU work), on a fixed short run of each game.
 - `tools/test`: the quick tests, for while editing. `tools/test all`: all of them plus `refcheck.py`, before a push.
 - `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, what's left of its daily budget, and how full `~/explorer` is.
 - Everything goes in `~/explorer`, nothing loose in the home folder, `~/code` or `/tmp`: `runs/`, `starts/`, `work/<topic>/`, `worktrees/` (made by `tools/worktree <name>`), `scratch/`. Over its cap no job starts.
