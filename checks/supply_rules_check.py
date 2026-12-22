@@ -2,6 +2,7 @@
 supplies.Verdicts on a finished run's saves, as a live run would judge them: python -m checks.supply_rules_check
 <facts.sqlite> <bytes,...> [seeds]. On R4 (Dec 15) missiles 4217 and energy 263 must be supplies, 1574, 40, 811 junk.
 """
+import functools
 import json
 import sqlite3
 import sys
@@ -48,11 +49,15 @@ def main():
     candidates = [int(b) for b in sys.argv[2].split(",")]
     junk_counts = {b: 0 for b in candidates}
     for seed in range(seeds):
-        junk, said = Verdicts().judge(len(saves.places), candidates, supply_test(emulator, settings, saves, np.random.default_rng(seed), map))
+        junk, said = Verdicts().judge(len(saves.places), candidates, functools.partial(judged, emulator, settings, saves, np.random.default_rng(seed)))
         print(f"seed {seed}: " + "; ".join(said), flush=True)
         for b in junk:
             junk_counts[b] += 1
     print(f"judged junk, of {seeds} seeds: {junk_counts} in {time.perf_counter() - started:.0f}s")
+
+
+def judged(emulator, settings, saves, rng, byte):
+    return supply_test(emulator, settings, saves, rng, byte)(map)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ def judged(monkeypatch, sites, by_button, needed):
 
 
 def judge(verdicts, made, candidates):
-    return verdicts.judge(made, candidates, supplies.supply_test(None, None, None, None, map))
+    return verdicts.judge(made, candidates, lambda byte: supplies.supply_test(None, None, None, None, byte)(map))
 
 
 def test_a_byte_a_button_spends_or_one_that_costs_reach_is_a_supply_until_judged_again(monkeypatch):
@@ -134,3 +134,46 @@ def test_a_probe_try_plays_the_same_though_nobody_reads_its_pickups_or_ending(mo
             saved += full.frames - unread.frames
             pressed_start += start in full.actions
     assert pressed_start and saved > 0  # a game idled, and probes were skipped
+
+
+def asks_twice(key):
+    """A judge that asks for a second round of tries depending on the first, as spent_by_a_button then needed do."""
+    def judge(map_):
+        first = map_(abs, [key, -key, 3])
+        return sum(first) > 5 and sum(map_(str.__len__, ["a" * key, "b"])) > 4, f"{first}"
+    return judge
+
+
+def test_verdicts_tried_beside_the_search_are_those_judged_at_once():
+    beside, rng = supplies.Beside([1, 2, 4, 7], asks_twice, began=0), np.random.default_rng(0)
+    out = []
+    while not beside.done:  # tries handed out and coming back in any order
+        if beside.queued and (rng.random() < 0.5 or not out):
+            out.append(beside.queued.popleft())
+        else:
+            number, function, item = out.pop(rng.integers(len(out)))
+            beside.result(number, function(item))
+    assert beside.verdicts == {key: asks_twice(key)(lambda f, items: list(map(f, items))) for key in (1, 2, 4, 7)}
+    assert beside.played == 4 * 3 + 3 * 2 and not beside.behind(10**9, 1)  # nothing left to try: no task is
+
+
+def test_the_verdicts_take_as_many_tasks_as_get_them_in_by_the_next_relearn():
+    def share(verdicts, wait=1000):
+        """The tasks of the wait (one frame a search try, none a probe) that were probes, and when the verdicts were in."""
+        beside, frames, probes = supplies.Beside(range(1, verdicts + 1), asks_twice, began=0), 0, 0
+        while not beside.done:
+            if beside.behind(frames, wait):
+                number, function, item = beside.queued.popleft()
+                beside.result(number, function(item))
+                probes += 1
+            else:
+                frames += 1
+        return probes, frames
+    (few, few_in), (many, many_in) = share(5), share(100)
+    assert many > 10 * few and 700 < few_in <= 1001 and 900 < many_in <= 1001
+
+
+def test_a_byte_without_a_verdict_yet_stays_due():
+    verdicts = Verdicts()
+    assert verdicts.judge(100, [5, 6], {6: (False, "junk")}.get) == ({6}, ["6: junk, judged again at 200 saves made"])
+    assert verdicts.due(100, [5, 6]) == [5] and verdicts.due(200, [5, 6]) == [5, 6]

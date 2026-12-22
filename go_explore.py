@@ -13,6 +13,7 @@ import os
 import argparse
 import ctypes
 import dataclasses
+import functools
 import hashlib
 
 import facts
@@ -40,7 +41,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, noted, Explorers, Settings, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, Probed, brings, noted, Explorers, Settings, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -269,6 +270,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
+    parser.add_argument("--judge-beside", action="store_true", help="temporary: the supply and gear rules' tries are played by the workers among the search's, instead of stopping it at each relearn (supplies.Beside)")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -404,25 +406,30 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, frames=0, verdicts=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
-    adopt_hoarded read (None: unchanged)."""
+    adopt_hoarded read (None: unchanged), and with verdicts what the search is to judge next (supplies.Beside, or None).
+    verdicts (--judge-beside): what was judged beside the search; nothing is judged here (None: all that is due is). A
+    spendable still due joins no list, and one listed stays."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    junk = ()
+    junk, due, held_by = (), [], {}
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
         spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)) - set(items)
+        made, held_by = len(archive.places), supplies.holders(archive) if gear_items else {}
+        gear = supplies.gear_candidates(held_by)
         with explorers.spare() as pool:
-            junk, said = archive.supply_verdicts.judge(
-                len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map))
-            said = [f"supply rules: {line}" for line in said]
-            if gear_items:
-                held_by = supplies.holders(archive)
-                said += [f"gear rules: {line}" for line in archive.gear_verdicts.judge(
-                    len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
+            def test(key):
+                return judge_of(emulator, settings, archive, held_by, rng, key)(pool.map) if verdicts is None else verdicts.get(key)
+            junk, said = archive.supply_verdicts.judge(made, spendables, test)
+            said = [f"supply rules: {line}" for line in said] + [f"gear rules: {line}" for line in archive.gear_verdicts.judge(made, gear, test)[1]]
+        if verdicts is not None:
+            unjudged = archive.supply_verdicts.due(made, spendables)
+            junk |= set(unjudged) - {hoard.byte(e) for e in hoard.entries(archive.hoard_list)}
+            due = unjudged + archive.gear_verdicts.due(made, gear)
         for line in said:
             print(line, file=sys.stderr, flush=True)
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
@@ -440,7 +447,15 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     settings, added = adopt_hoarded(archive, hoard_list, settings, emulator)
     if changed:
         explorers.relearned(hoard_list, archive.worker_log.updates)
-    return settings, {"relearned": hoard_list, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
+    return settings, {"relearned": hoard_list, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added, (
+        supplies.Beside(due, functools.partial(judge_of, emulator, settings, archive, held_by, rng), frames) if due else None)
+
+
+def judge_of(emulator, settings, archive, held_by, rng, key):
+    """The judge of a spendable byte (an int) or of an item entry (a string, held by the saves held_by gives it)."""
+    if isinstance(key, str):
+        return supplies.gear_test(emulator, settings, archive, held_by, rng, key)
+    return supplies.supply_test(emulator, settings, archive, rng, key)
 
 
 @dataclass
@@ -610,6 +625,7 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
+    judge_beside: bool
     place_tries: bool
     plain_tries: bool
     keep_saves: int
@@ -709,7 +725,15 @@ def explore_chunk(explorer, args, run_dir):
 
     picks = {"all": 0, "fresh pair": 0}
 
+    beside = None  # --judge-beside: the verdicts being tried (supplies.Beside)
+
+    def relearn_wait():
+        return max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index))
+
     def assign(worker_index):
+        if beside and beside.behind(frames, relearn_wait()):
+            explorers.probe(worker_index, *beside.queued.popleft())
+            return
         index = choice.pick(rng)
         count_pick(picks, archive.crowds, index)
         number = journal.choose()
@@ -740,6 +764,10 @@ def explore_chunk(explorer, args, run_dir):
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
+                if isinstance(segment, Probed):
+                    beside.result(*segment)
+                    assign(worker_index)
+                    continue
                 frames += segment.frames
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
@@ -806,10 +834,13 @@ def explore_chunk(explorer, args, run_dir):
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
-                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
+            judged = beside is not None and beside.done
+            if judged or frames - learned_at > relearn_wait() and (beside is None or learned_at == -math.inf):  # a new item counts at once
+                settings, event, added, more = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames))
+                                                      rng=np.random.default_rng(frames), frames=frames,
+                                                      verdicts=(beside.verdicts if judged else {}) if policy.judge_beside else None)
+                beside = more if beside is None or judged else beside
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
@@ -839,6 +870,8 @@ def explore_chunk(explorer, args, run_dir):
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")
     final["memory"] = memory
+    if policy.judge_beside:
+        final["still judging"] = beside.keys[len(beside.verdicts):] if beside else []
     final[f"share of tries from saves whose least tried (item entry, room) pair had under {FRESH_PAIR} tries"] = round(picks["fresh pair"] / max(picks["all"], 1), 3)
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}

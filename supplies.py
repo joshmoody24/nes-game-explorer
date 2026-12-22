@@ -10,6 +10,7 @@ race"). Both judges' verdicts follow one rule (Verdicts).
 """
 
 import functools
+from collections import deque
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -106,7 +107,7 @@ def paired_outcomes(emulator, settings, sites, entry, map_, ending=False):
     score doesn't read it, and looking took nine tenths of the frames of tries from Zelda's saves. map_ runs them: a
     process pool's map spreads them over its processes, with the same result."""
     offset = emulator.state_offsets([hoard.byte(entry)])[0]
-    pairs = [(state, cleared(state, offset, hoard.mask(entry)), seed) for state in sites for seed in range(PAIRS)]
+    pairs = [(state, without, seed) for state in sites for without in [cleared(state, offset, hoard.mask(entry))] for seed in range(PAIRS)]
     return list(map_(functools.partial(paired_outcome, settings, ending), pairs))
 
 
@@ -155,12 +156,13 @@ def score(outcome):
     return -1 if outcome.died else len(screens)
 
 
-def supply_test(emulator, settings, archive, rng, map_):
-    """Verdicts.judge's test of a spendable byte: a supply when a button spends it at once and nothing else does, in
-    both halves of its spend sites (spent_by_a_button), or when zeroing it costs screens or lives (needed). Junk takes a
-    decided no from the buttons (enough spend sites, few where presses differ) and zeroing costing nothing."""
-    def test(byte):
-        sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
+def supply_test(emulator, settings, archive, rng, byte):
+    """The test of a spendable byte on saves drawn now, as judge(map_) -> (verdict, why) (Verdicts.judge): a supply when a
+    button spends it at once and nothing else does, in both halves of its spend sites (spent_by_a_button), or when zeroing
+    it costs screens or lives (needed). Junk takes a decided no from the buttons (enough spend sites, few where presses
+    differ) and zeroing costing nothing. map_ runs its tries."""
+    sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
+    def judge(map_):
         halves = [spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2])]
         if all(halves):
             return True, "supply (a button spends it)"
@@ -169,7 +171,7 @@ def supply_test(emulator, settings, archive, rng, map_):
         if None in halves:
             return None, f"too few spend sites a button reacts at ({len(sites)} sites)"
         return False, "junk (no button spends it; zeroing it costs nothing)"
-    return test
+    return judge
 
 
 def holders(archive):
@@ -193,15 +195,17 @@ def gear_candidates(held_by):
     return sorted(entry for entry, saves in held_by.items() if len(saves) >= MIN_SITES)
 
 
-def gear_test(emulator, settings, archive, held_by, rng, map_):
-    """Verdicts.judge's test of an item entry (gear_candidates): gear when clearing it in saves holding it changes how
-    tries from them end (changes_play)."""
-    def test(entry):
-        sites = [archive.state(i) for i in rng.permutation(held_by[entry])[:SITES]]
+def gear_test(emulator, settings, archive, held_by, rng, entry):
+    """The test of an item entry (gear_candidates), as supply_test's: gear when clearing it in saves holding it changes
+    how tries from them end (changes_play)."""
+    sites = [archive.state(i) for i in rng.permutation([i for i in held_by[entry] if archive.states.live(i)])[:SITES]]
+    def judge(map_):
+        if not sites:  # all retired since they were counted (Beside)
+            return None, "no live save holds it any more"
         if changes_play(emulator, settings, sites, entry, map_):
             return True, "gear (clearing it changes how tries end)"
         return False, f"not gear (clearing it changed tries from fewer than {CHANGED_SITES} of {len(sites)} saves)"
-    return test
+    return judge
 
 
 @dataclass
@@ -215,17 +219,21 @@ class Verdicts:
     doubted: set = field(default_factory=set)  # kept keys judged droppable once since they were last kept
     unsure: dict = field(default_factory=dict)  # keys too few sites could judge, by saves made then: kept, judged again later
 
+    def due(self, made, candidates):
+        """The candidates to judge now, in order: never judged, or judged when the archive had made half as many saves."""
+        judged = {**self.unsure, **self.kept, **self.dropped}
+        return [key for key in sorted(set(candidates)) if key not in judged or made >= 2 * judged[key]]
+
     def judge(self, made, candidates, test):
         """The candidates dropped now, and lines saying what was judged. made: the saves the archive has made. test(key)
-        says (True: keep, False: drop, None: can't tell; why). A kept key is dropped only after two drop verdicts in a
+        says (True: keep, False: drop, None: can't tell; why), or None: no verdict yet (Beside), still due. A kept key is dropped only after two drop verdicts in a
         row (S3, Dec 16: too few sites per half read as no, and missiles left the list at 250M frames). Judged again
         when the saves ever made double: --keep-saves caps live saves."""
         said = []
-        for key in sorted(set(candidates)):
-            judged = self.dropped.get(key, self.kept.get(key, self.unsure.get(key)))
-            if judged is not None and made < 2 * judged:
+        for key in self.due(made, candidates):
+            if (answer := test(key)) is None:
                 continue
-            verdict, why = test(key)
+            verdict, why = answer
             if verdict:
                 self.kept[key] = made
                 self.doubted.discard(key)
@@ -247,3 +255,62 @@ class Verdicts:
                 self.doubted.discard(key)
                 said.append(f"{key}: {why}, judged again at {2 * made} saves made")
         return {key for key in candidates if key in self.dropped}, said
+
+
+class Unanswered(Exception):
+    """A judge asked for tries that aren't all played yet."""
+
+
+class Beside:
+    """
+    Verdicts whose tries the search's own workers play among their others (--judge-beside), so nothing waits for them.
+    test(key) draws its saves and gives judge(map_) (supply_test, gear_test), one key at a time. A judge is run from its
+    start each time all it asked for has come back: map_ hands it the results so far, and queues the tries it asks for next.
+    """
+
+    def __init__(self, keys, test, began):
+        self.keys, self.test, self.began = list(keys), test, began  # began: the chunk's frames then
+        self.verdicts = {}
+        self.queued = deque()  # (number, function, item): tries to hand out
+        self.played = 0  # tries played, for every key
+        self._start()
+
+    def _start(self):
+        self.asked, self.back = [], 0  # the results of each map_ its judge asked for (None: not yet), and how many have come
+        if not self.done:
+            self.judge = self.test(self.keys[len(self.verdicts)])
+            self._go_on()
+
+    def _go_on(self):
+        answers = iter(self.asked)
+        def map_(function, items):
+            if (results := next(answers, None)) is None:
+                self.asked.append(results := [None] * len(items := list(items)))
+                self.queued.extend((k, function, item) for k, item in enumerate(items))
+            if None in results:
+                raise Unanswered
+            return results
+        try:
+            self.verdicts[self.keys[len(self.verdicts)]] = self.judge(map_)
+        except Unanswered:
+            return
+        self._start()
+
+    def result(self, number, result):
+        self.asked[-1][number] = result
+        self.back += 1
+        self.played += 1
+        if None not in self.asked[-1]:
+            self._go_on()
+
+    @property
+    def done(self):
+        return len(self.verdicts) == len(self.keys)
+
+    def behind(self, frames, wait):
+        """Whether a worker's next task is one of its tries: its verdicts are to be in when the search relearns next, wait
+        frames after it began, and fewer are than the share of the wait gone. No set share: many verdicts take more of
+        the workers, none takes nothing."""
+        asked = sum(map(len, self.asked))
+        progress = (len(self.verdicts) + self.back / max(asked, 1)) / len(self.keys)
+        return bool(self.queued) and progress < (frames - self.began) / wait

@@ -3,6 +3,8 @@ import glob
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
+from types import SimpleNamespace
+
 import numpy as np
 
 import explorers
@@ -87,12 +89,13 @@ class Saves:
 
     def __init__(self, states, hoard_list):
         settings = explorers.Settings(hoard_list=hoard_list)
-        self.states, self.hoard_list, self.places = states, hoard_list, states
+        self.raw, self.hoard_list, self.places = states, hoard_list, states
+        self.states = SimpleNamespace(live=lambda i: True)
         self.holdings = [holdings(workers.emulator().memory(s), settings) for s in states]
         self.active = type("Column", (), {"view": lambda _: np.ones(len(states), bool)})()
 
     def state(self, i):
-        return self.states[i]
+        return self.raw[i]
 
 
 def holding_both(path):
@@ -107,9 +110,9 @@ def test_clearing_metroids_bombs_changes_tries_and_clearing_a_pickup_history_bit
     """Real Metroid saves holding both (cache/)."""
     paths = [f for f in sorted(glob.glob("cache/*.state")) if "autopsy" not in f and holding_both(f)][:supplies.SITES]
     saves = Saves([open(f, "rb").read() for f in paths], f"{BOMBS},{HISTORY}")
-    held_by = supplies.holders(saves)
+    held_by, rng = supplies.holders(saves), np.random.default_rng(0)
     assert supplies.gear_candidates(held_by) == [BOMBS, HISTORY]
     with ProcessPoolExecutor(4, mp_context=get_context("spawn")) as pool:
-        dropped, said = Verdicts().judge(len(paths), supplies.gear_candidates(held_by), supplies.gear_test(
-            workers.emulator(), explorers.Settings(), saves, held_by, np.random.default_rng(0), pool.map))
+        dropped, said = Verdicts().judge(len(paths), supplies.gear_candidates(held_by), lambda entry: supplies.gear_test(
+            workers.emulator(), explorers.Settings(), saves, held_by, rng, entry)(pool.map))
     assert dropped == {HISTORY}, said

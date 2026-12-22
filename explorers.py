@@ -18,6 +18,7 @@ import zlib
 from dataclasses import dataclass
 from multiprocessing import get_context
 from multiprocessing.connection import wait
+from typing import Callable, NamedTuple
 
 import numpy as np
 
@@ -27,6 +28,7 @@ import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 import shared_places
+import workers
 
 import game
 from looks import screen_look
@@ -574,13 +576,25 @@ def keep_unless_beaten(found, known, place, alike, find):
     return True
 
 
+class Probe(NamedTuple):
+    """A worker's task that isn't a try of the search: one of supplies.Beside's."""
+    number: int
+    function: Callable
+    item: object
+
+
+class Probed(NamedTuple):
+    number: int
+    result: object
+
+
 def worker(connection, settings, seed, index):
     """
     Explores from the saves the main process sends. States travel raw both ways (the main process packs only the
     finds it keeps: states.py), and each find arrives already described (its look): reading them in the main process
     took a third of its time on a big archive while the workers waited.
     """
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = workers.emulator()  # the process's one, which probes (supplies) play on too
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known = shared_places.Known()
     anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
@@ -602,6 +616,9 @@ def worker(connection, settings, seed, index):
     profile = cProfile.Profile() if os.environ.get("EXPLORER_PROFILE") and index == 0 else None
     done = 0
     while (task := tasks.get()) is not None:
+        if isinstance(task, Probe):
+            connection.send(Probed(task.number, task.function(task.item)))
+            continue
         if profile:
             profile.enable()
             done += 1
@@ -677,8 +694,7 @@ class Explorers:
         newest = max(self._snapshots)
         snapshot = self._snapshots[newest] if self._unshared[worker_index] else None
         self._unshared[worker_index] = False
-        queued = self._after_task[worker_index]
-        queued.append(newest if snapshot else queued[-1] if queued else self._holding[worker_index])
+        self._will_hold(worker_index, newest if snapshot else None)
         sent = self._updates_sent[worker_index]
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
@@ -687,13 +703,23 @@ class Explorers:
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
+    def probe(self, worker_index, number, function, item):
+        """Hands the worker one of supplies.Beside's tries."""
+        self._will_hold(worker_index)
+        self._connections[worker_index].send(Probe(number, function, item))
+
+    def _will_hold(self, worker_index, snapshot=None):
+        """Notes the snapshot the worker holds after the task it is being sent: snapshot, or (None) the one before."""
+        queued = self._after_task[worker_index]
+        queued.append(snapshot or (queued[-1] if queued else self._holding[worker_index]))
+
     def _done(self, worker_index):
         self._holding[worker_index] = self._after_task[worker_index].popleft()
         for number in [n for n in self._snapshots if n < min(self._holding)]:
             shared_places.remove(self._snapshots.pop(number))
 
     def finished(self):
-        """Blocks until at least one worker is done. Returns [(worker index, Segment)]."""
+        """Blocks until at least one worker is done. Returns [(worker index, Segment or Probed)]."""
         ready = wait(self._connections)
         results = [(self._connections.index(connection), connection.recv()) for connection in ready]
         for worker_index, _ in results:
