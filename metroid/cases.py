@@ -73,8 +73,8 @@ CASES = [
      "at": lambda m: within(m, BRINSTAR, (5,), (8,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (7,))},
     # The Bombs' door in a third history, halfway from arrival to pass: 416 saves with 5 missiles, SELECT all but gone from
-    # the habits of every one.
-    {"name": "bombs-door-f1", "start": "f1-204M", "source": (F1, 1, 204_840_788), "versions": ("alone",), "seconds": 120,
+    # the habits of every one. Alone only: F1's places were 8 px wide, which today's code doesn't continue.
+    {"name": "bombs-door-f1", "start": "f1-204M", "source": (F1, 1, 204_840_788, (BRINSTAR, 5, 26)), "versions": ("alone",), "seconds": 120,
      "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
     # Every kill seen ends at one spot at 6 energy, OR3's one-try safe spot (FINDINGS): it says little of fighting.

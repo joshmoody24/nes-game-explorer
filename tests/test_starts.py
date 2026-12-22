@@ -90,6 +90,7 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
         assert (then.execute(f"SELECT max(at_frames) FROM {table} WHERE run = ?", (run,)).fetchone()[0] or 0) <= middle, table
     assert facts.tally(then, run)["steps"] == facts.tally(facts.connect(tmp_path / "middle.sqlite"), run)["steps"]
     kept = starts.alone_then(file, run, frames, (room[0], None, room[1]), tmp_path / "start.sqlite", lambda memory: True, tmp_path / "room.sqlite", processes=2)
+    assert len(starts.habits_in(tmp_path / "room.sqlite")) > kept  # also those of saves elsewhere, which it doesn't hold
     assert kept == held > 0
     odds = [style for style, in connection.execute("SELECT s.style FROM temp.labels l JOIN states USING (run, row) JOIN temp.saves s USING (run, row) "
                                                    "WHERE l.run = ? AND area = ? AND map_x = ? ORDER BY row", (run, *room))]

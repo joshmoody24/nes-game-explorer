@@ -37,6 +37,7 @@ class Watch:
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
         self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
         self.made = 0  # saves the start's run had made
+        self.lent = None  # the button odds the next try borrows (lending)
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
@@ -154,6 +155,17 @@ def aimed(choice, watch, aim):
     return Aimed
 
 
+def lending(choice, watch, habits):
+    """The code's Choice, lending from habits: an alone file holds only the wall's saves, where a run borrows the button
+    odds (--borrow-habits) of any live one."""
+    class Lending(choice):
+        def lender(self, index, rng):
+            if rng.random() >= 0.5:
+                watch.lent = habits[int(rng.integers(len(habits)))]
+            return index
+    return Lending
+
+
 def archive_live(archive):
     return [i for saves in archive.index.values() for i in saves]
 
@@ -209,6 +221,10 @@ def main(job_file, result_file):
             return watch.saw(memory)
 
     class CaseExplorers(go_explore.Explorers):
+        def send(self, worker, start, state, path_length, place, position, style, *rest):
+            style, watch.lent = watch.lent or style, None
+            return super().send(worker, start, state, path_length, place, position, style, *rest)
+
         def finished(self):
             found = super().finished()
             watch.frames += sum(segment.frames for _, segment in found)
@@ -233,6 +249,7 @@ def main(job_file, result_file):
         assert callable(go_explore.resumed), "go_explore.resumed is how a run's archive is opened"
         go_explore.resumed = lambda connection, run, fork=None: archive
     if is_alone_file(job["start"]):
+        go_explore.Choice = lending(go_explore.Choice, watch, starts.habits_in(job["start"]))
         go_explore.new_archive = with_styles(go_explore.new_archive, starts.styles_in(job["start"]))
     args, settings = go_explore.parse_arguments([
         "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
