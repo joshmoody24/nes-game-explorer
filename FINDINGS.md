@@ -10746,3 +10746,12 @@ such crossing. Easy = 215 tries or fewer: the midpoint of ordinary play at the t
 - Most tries (87-90%) aren't before a new re-crossing at all: their group had made its last one, or never made any. That is aim, not walking.
 - PARKED (ACK.md). Limits: nobody played these donors' buttons, "easy" is a cost, not a tested donor, and tries that led nowhere aren't charged to travel.
 
+
+## The viewer reads packed history as arrays (Dec 22 ~02:20)
+
+Unpacking a run into scratch tables for the viewer's SQL wrote 9.2 GB to disk for an 8M-save run (GB1), each time a page of it was
+opened. It now reads the columns it draws from straight into arrays (viewer/queries.History), from packed files and old ones.
+GB1's summary: 5 s from its packed file (78 s through scratch tables, 112 s by SQL from its rows), no scratch, peak 2.3 GB; the page
+is the same except for the 16th digit of the map fit.
+Also fixed: a column an old file lacks (player_x before Dec 5) read as the text "player_x", since SQLite takes an unknown name in
+quotes for text; it reads as None.
