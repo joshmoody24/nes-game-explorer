@@ -60,6 +60,7 @@ def write(connection, run, archive, path):
             copy_rows(connection, target, "dictionaries", "1", ())
             target.execute("CREATE TABLE archive (run INTEGER, archive BLOB)")
             target.execute("INSERT INTO archive VALUES (?, ?)", (run, packed(archive)))
+        keep_verdicts(target, archive)
         target.execute("PRAGMA journal_mode = DELETE")  # one file, which readers share without writing beside it
         target.execute("VACUUM")
     os.replace(partial, path)
@@ -106,7 +107,8 @@ def check_names(archive, code):
                                             if hasattr(value, "__dict__") and hasattr(code, name)}
     differ = {name: sorted(vars(mine).keys() ^ vars(theirs).keys()) for name, (mine, theirs) in pairs.items() if vars(mine).keys() != vars(theirs).keys()}
     if differ:
-        raise SystemExit(f"this start and this code disagree on {differ}: say in starts.unpacked how an older start gets them")
+        raise SystemExit(f"this start and this code disagree on {differ}: say in starts.GONE what was dropped, or let this "
+                         f"code make its own: suite.py starts --by")
 
 
 def copy_rows(source, target, table, where, args):
@@ -127,8 +129,9 @@ def lineage_of(connection, run):
     return lineage
 
 
-def extract(source, run, frames, path, processes=8):
-    """Writes the start of run, in the facts file source, as it stood at its frame count frames."""
+def extract(source, run, frames, path, processes=8, like=None):
+    """Writes the start of run, in the facts file source, as it stood at its frame count frames. like: the same start
+    made by other code, whose states, tally and verdicts are taken: only the archive is replayed anew, by this code."""
     started = time.perf_counter()
     say = lambda *what: print(f"[{time.perf_counter() - started:.0f}s]", *what, flush=True)
     cut_file = Path(f"/dev/shm/start-{os.getpid()}.sqlite")
@@ -138,12 +141,14 @@ def extract(source, run, frames, path, processes=8):
             states._packer = states._Packer()  # its dictionary was in the last start's cut
             cut_at(full, cut, run, frames)
             say(f"cut at {frames:,} frames: {cut.execute('SELECT count(*) FROM saves').fetchone()[0]:,} saves")
-            played = played_again(full, cut, run, processes)
-            say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
-            archive = replayed(cut, run, played)
-            say(f"{np.count_nonzero(archive.active.view()):,} live saves")
-            judge_supplies(cut, run, archive, processes)
-            say(f"judged {len(archive.supply_verdicts.kept) + len(archive.supply_verdicts.dropped) + len(archive.supply_verdicts.unsure)} bytes")
+            if like:
+                archive = replayed_like(cut, run, like)
+            else:
+                played = played_again(full, cut, run, processes)
+                say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
+                archive = replayed(cut, run, played)
+                judge_supplies(cut, run, archive, processes)
+            say(f"{np.count_nonzero(archive.active.view()):,} live saves, judged {len(archive.supply_verdicts.kept) + len(archive.supply_verdicts.dropped) + len(archive.supply_verdicts.unsure)} bytes")
             write(cut, run, archive, path)
             say(f"{path}: {Path(path).stat().st_size / 1e6:.0f} MB")
     finally:
@@ -261,6 +266,20 @@ def replayed(cut, run, played):
         cut.execute("INSERT INTO tallies VALUES (?, ?, ?)", (run, facts.frames_so_far(cut, run), zlib.compress(pickle.dumps(tally))))
     archive = fold.finished(cut, run)
     replay.load_the_rest(cut, run, archive)
+    return archive
+
+
+def replayed_like(cut, run, like):
+    """The run's archive replayed through cut, with the states, tally and verdicts of the start like."""
+    with closing(sqlite3.connect(f"file:{like}?mode=ro", uri=True)) as made:
+        for table in ("states", "tallies", "dictionaries"):
+            with cut:
+                cut.execute(f"DELETE FROM {table}")
+                copy_rows(made, cut, table, "1", ())
+        verdicts = made.execute("SELECT verdicts FROM verdicts").fetchone()[0]
+    archive = replay._folded(cut, run).finished(cut, run)
+    replay.load_the_rest(cut, run, archive)
+    archive.supply_verdicts = pickle.loads(verdicts)
     return archive
 
 

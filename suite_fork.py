@@ -31,7 +31,7 @@ class Watch:
     def __init__(self, case, seconds, rival):
         self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = None
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = None
         self.at_wall = {}  # save -> whether it stands at the wall
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
 
@@ -71,7 +71,7 @@ class Watch:
 
     def result(self):
         seconds = self.passed_after or self.played()
-        return {"passed": self.passed_after is not None, "seconds": round(seconds, 2), "tries": sum(self.tries),
+        return {"began from": self.began_from, "passed": self.passed_after is not None, "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
 
@@ -150,6 +150,8 @@ def main(job_file, result_file):
     explorer, run_dir = go_explore.started(args, settings)
     if job["alone"] and not job["start"].endswith(".state"):
         explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
+    if archive is not None:  # alone, a change's own keep rule may take other saves of the same file
+        watch.began_from = go_explore.fingerprint(archive)
     watch.follow(explorer.archive, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
     go_explore.explore_chunk(explorer, args, run_dir)
 

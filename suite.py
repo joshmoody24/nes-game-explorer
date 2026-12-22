@@ -2,8 +2,9 @@
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
     python suite.py race "<branch or commit> [flags]" [--against "main"] [--tier smoke|quick|full] [--only case,...] [--sealed]
-    python suite.py starts [--only case,...]       makes the starts this machine lacks, from the runs they name
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
+    python suite.py starts [--only case,...] [--by "<branch>"]
+                                                   makes the starts this machine lacks, from the runs they name
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
                                                    long it takes, the dilution. To pick cases and seconds, never a verdict:
                                                    the same settings run hours apart came out up to 2.3x apart
@@ -104,8 +105,14 @@ def versions(only=(), full=False, sealed=False):
     return found
 
 
-def start_file(game, start):
-    return HOME / "starts" / game / f"{start}.sqlite"
+def start_file(game, start, code=None):
+    """A crowd start; code: the one that code made for itself (suite.py starts --by)."""
+    return HOME / "starts" / game / (f"{start}.sqlite" if code is None else f"{start}-by-{code}.sqlite")
+
+
+def start_for(arm, version):
+    own = Path(version.start.removesuffix(".sqlite") + f"-by-{arm.code}.sqlite")
+    return str(own) if own.exists() else version.start
 
 
 def state_file(game, start):
@@ -172,7 +179,7 @@ def begin(arm, version, seed, race, folder, rival):
     """Starts one fork in folder: (its process, its log)."""
     folder.mkdir()
     (folder / "roms").symlink_to(HERE / "roms")
-    job = {"game": version.game, "case": version.case, "start": version.start, "alone": version.kind == "alone", "seconds": version.seconds,
+    job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "alone": version.kind == "alone", "seconds": version.seconds,
            "seed": seed, "workers": WORKERS, "flags": [*SETTINGS, *arm.flags], "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim}
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
@@ -240,6 +247,7 @@ def wins(lines):
     for mine, theirs in zip(lines[::2], lines[1::2]):
         if "crashed" in mine or "crashed" in theirs or not (mine["passed"] or theirs["passed"]):
             continue
+        assert mine.get("began from") == theirs.get("began from"), f"not a duel: the two sides began from different archives, {mine} and {theirs}"
         first = mine["passed"] and (not theirs["passed"] or mine["seconds"] <= theirs["seconds"])
         won, lost = won + first, lost + (not first)
     return won, lost
@@ -353,15 +361,24 @@ def peak(lines):
     return max(line["peak GB"] for line in lines)
 
 
-def make_starts(only):
-    """Each game's starts in a process of its own: the explorer's modules read their game once, when imported."""
+def make_starts(only, by=None):
+    """Each game's starts in a process of its own: the explorer's modules read their game once, when imported. by: an
+    arm whose archives hold more than main's: its own code makes the crowd starts it needs, from the same facts."""
+    code = code_at(by.commit) if by else HERE
     for game in dict.fromkeys(game for game, _ in cases()):
-        subprocess.run([sys.executable, "-u", "-c", f"import suite; suite.make_starts_of({game!r}, {only!r})"], cwd=HERE, check=True,
-                       env=os.environ | {"EXPLORER_GAME": game})
+        program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; import suite; suite.make_starts_of({game!r}, {only!r}, {by and by.code!r})"
+        subprocess.run([sys.executable, "-P", "-u", "-c", program], cwd=HERE, check=True, env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": f"{code}:{HERE}"})
 
 
-def make_starts_of(game, only):
+def make_starts_of(game, only, code):
     import starts
+    if code:
+        for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and "crowd" in case["versions"]
+                              and (not only or case["name"] in only)}.items():
+            own, (facts_file, run, frames) = start_file(game, start, code), source
+            if not own.exists() and Path(facts_file).expanduser().exists():
+                starts.extract(Path(facts_file).expanduser(), run, frames, own, like=start_file(game, start))
+        return
     for case in (case for its_game, case in cases() if its_game == game):
         if only and case["name"] not in only or "source" not in case:
             continue
@@ -401,11 +418,12 @@ def main():
     parser.add_argument("--against", default="main")
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
+    parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
     parser.add_argument("--sealed", action="store_true", help="race the sealed cases instead: once, for a change about to merge")
     args = parser.parse_args()
     only = tuple(name for name in args.only.split(",") if name)
     if args.command == "starts":
-        return make_starts(only)
+        return make_starts(only, args.by and arm_of(args.by))
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
     idea, against = arm_of(args.idea), arm_of(args.against)
