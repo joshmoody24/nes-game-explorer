@@ -116,6 +116,13 @@ def test_a_column_an_old_file_lacks_reads_as_none(tmp_path):
     assert facts.rows_at(old, 1, "saves", ("x", "player_x"), [0]) == {0: (5, None)}
 
 
+def test_a_table_from_before_chunks_reads_as_chunk_0(tmp_path):
+    old = sqlite3.connect(tmp_path / "old.sqlite")
+    old.execute("CREATE TABLE retirements (run INTEGER, row INTEGER, at_frames INTEGER)")
+    old.execute("INSERT INTO retirements VALUES (1, 4, 90)")
+    assert list(facts.columns(old, 1, "retirements", ("row", "at_frames"))) == [(0, [[4], [90]])]
+
+
 def test_a_route_is_followed_across_blocks(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
