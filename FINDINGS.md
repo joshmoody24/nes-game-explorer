@@ -10504,3 +10504,11 @@ time = tries needed / share of tries there / tries per second + time not explori
 - Stacking: aim, skill and speed should multiply; two item-set rules compete for one share. After aim is fixed, hours saved by
   skill or speed shrink to minutes. Past Kraid the Lair is the biggest lump (~5 h for its shaft at 0.67% share); in Tourian, health.
 - Limits: OR3 and F1 used the old learned chooser; one history; own tries are one lucky-or-not sample per step.
+
+## Correction: travel does beat its placebo on open ground (Dec 22 ~00:25; tag: 12 seeds, second place, race cut short)
+
+Brinstar just above Kraid's Lair, median frames to 20 known rooms: ordinary 0.18M (10 of 12 seeds, the missing two may flatter it), stored
+buttons from anywhere 0.11M (1.7x [1.5-2.8]), travel 0.06M (3.1x [1.9-5.5]; 1.8x [1.4-2.5] over the placebo). So "it isn't knowing the
+way" holds only past the Lair shaft, where a few crossings defeat borrowed moves too. Travel pays where the way is open, and those
+stretches are already cheap (~0.1M frames saved here). The kill rule named one place and stands for it; the idea is parked, not refuted:
+revisit once aim is better, since 43% of the hours to Kraid went between the hard spots.
