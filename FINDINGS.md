@@ -10727,3 +10727,22 @@ Compact files made before this lack routes: don't let one stand in for an origin
 - Main v main with the review's fixes, 15 min: 11-6, not shown, no crashes. brinstar-shaft and statue-room replaced (some starts stood at the top).
 - From now on: changes to aim are decided on `crowd` cases, changes to skill on `alone`, changes to keeping on both, named before the race.
 - --room-turns not raced: Zelda and SMB suggested it, so almost nothing is left to judge it on.
+
+## Travel on easy ground could save under 2% of a run's tries: parked (Dec 22 ~02:15; tag: offline, OR3 and F1, one calibration; ~/metroid-work/attention/travel/recross.py)
+
+An item set's first crossing of a room edge another set had already crossed, and the tries its (room, item set) group had made since its last
+such crossing. Easy = 215 tries or fewer: the midpoint of ordinary play at the two travel places (42 tries a room above the Lair, 1,100 past the shaft).
+
+| | OR3 | F1 |
+|---|---|---|
+| first crossings of an edge by an item set, already crossed by another | 22,742 of 24,404 (93%) | 8,169 of 9,420 (87%) |
+| of these, easy | 82% | 85% |
+| tries before them spent on the easy ones | 13% | 14% |
+| a line had stood at the same place and gone on over that edge | 93% | 79% |
+| tries before all such crossings, of the whole run | 13% | 10% |
+
+- So travel on the easy ones could save at most 1.7% (OR3) and 1.4% (F1) of the run's tries. The hard 15-18% take 85-87% of the tries before
+  crossings, and past the shaft borrowed moves didn't make those either.
+- Most tries (87-90%) aren't before a new re-crossing at all: their group had made its last one, or never made any. That is aim, not walking.
+- PARKED (ACK.md). Limits: nobody played these donors' buttons, "easy" is a cost, not a tested donor, and tries that led nowhere aren't charged to travel.
+
