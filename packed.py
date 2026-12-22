@@ -7,7 +7,7 @@ import struct
 import numpy as np
 import zstandard as zstd
 
-LEVEL = 9
+LEVEL = 3  # level 9 took half as long again for the same size
 HEADER = struct.Struct("<ccBBIq")  # kind, integer type, stored as differences, holds None, values, the number standing for None
 LENGTH = struct.Struct("<I")
 NUMBERS, BYTES, TEXT = b"n", b"b", b"t"
