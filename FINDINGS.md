@@ -10475,3 +10475,12 @@ F4 fork by workers, 1-minute runs, relearn included (14 cores, 20 threads): 1: 1
 What limits a run now: with few workers the 6502 interpreter (56% of a worker on F4's saves) and Python around it (about
 a third, spread thin); early in a run judging supplies (44 of 183 s from power-on). Proposal for that, a change to the
 search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
+
+## Correction: newest-half's first suite race was unfair (Dec 22 ~00:20); why it can't aim at the corridor
+
+- Disregard that race's `alone` and power-on rows: --gear-items judging ran again and again in the tiny fresh archives (131 s on the clock; 5.3K
+  v 17.4K frames/s). Fixed in the suite; it will be raced again.
+- Measured, who leads (live saves holding the newest first thing / of the wall's saves): lava corridor at 585M, missile capacity 15:
+  1,601 of 22,473 / 0 of 601 (the Bombs: 15,577 holders, but a missile pack came later); missiles at 104M, capacity 10: 8,397 of
+  11,582 / all 2,219; first shaft at 22M, Morph Ball: 1,581 of 1,615 / all 478. So it either misses the wall or takes in nearly
+  everyone. "The newest find" is a poor pointer: a small pickup elsewhere takes over from the one that matters.
