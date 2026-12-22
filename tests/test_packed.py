@@ -32,6 +32,12 @@ def test_a_none_no_number_can_stand_for_fails():
         packed.pack([-BIG - 1, None])
 
 
+@pytest.mark.parametrize("values", [[5, 5.0], [None, 0.5], [1, "2"], [b"a", 1], ["a", b"a"], [2**64]], ids=repr)
+def test_what_would_not_read_back_as_it_was_is_refused(values):
+    with pytest.raises((TypeError, AttributeError, OverflowError)):
+        packed.pack(values)
+
+
 def rows_of(table, count, rng):
     """Random rows of a packed table under their own column names, a tenth of the values None."""
     def value(name, kind, k):

@@ -27,6 +27,8 @@ def pack_numbers(values):
         if lowest == np.iinfo(np.int64).min:
             raise OverflowError("no number is left to stand for None")
         values = [lowest - 1 if v is None else v for v in values]
+    if len(values) and np.array(values).dtype.kind not in "ib":
+        raise TypeError("a column of numbers holds something that isn't a whole number of 64 bits")
     numbers = np.array(values, np.int64)
     header = lambda type_, differences: HEADER.pack(NUMBERS, type_, differences, bool(nulls), len(numbers), numbers[nulls[0]] if nulls else 0)
     return min((header(type_, differences) + body for differences, candidate in enumerate((numbers, np.diff(numbers, prepend=0)))
