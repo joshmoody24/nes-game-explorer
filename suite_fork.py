@@ -98,6 +98,7 @@ class Watch:
         if self.passed_after is None and self.passes(memory) and self.went_past(kept):
             self.passed_after, self.passed_at = self.played(), self.cells[kept]
             self.passed_from = self.cells[self.archive.parents[kept]]
+            (self.folder / "passed.state").write_bytes(self.archive.state(kept))  # so a person can see it happened
             return "the case passed"
 
     def went_past(self, kept):
