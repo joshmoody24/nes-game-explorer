@@ -10306,3 +10306,16 @@ Half of all tries go to live saves holding the newest thing no save in the run e
   75 for plain; crossed the Lair shaft at 60M frames v no; neither left the Lair; new (place, item set) pairs elsewhere 54K v 76K.
   Tag: one run. First rule here whose live share didn't fade: it picks a pool first instead of reweighting one crowd.
 To be judged on the suite.
+
+## How the suite should decide, and which old verdicts stand (Dec 21 ~22:15; tag: reanalysis + simulation; ~/metroid-work/suite/EFFICIENCY.md)
+
+- Design: duels. Main and the change run side by side on one case; first to pass wins, both stop. No seed matching (same-seed
+  correlation ~0.1) and no stored main baseline (batches drift: a 5% false alarm becomes ~18-28%).
+- Simulated chance of "faster" when every case improves: 2x is seen 78% of the time in 15 min and 98% in 60; 1.25x only 12% and
+  20%. A 4x harm to one middling case is flagged 33% / 53%: a quiet result doesn't prove no harm.
+- Place size, 8 v 16 px: UNDECIDED. Dec 20: 8 of 10 v 2 of 10 past the first shaft; thinvar: 3 of 10 v 9 of 10. Both 16 px batches
+  were unusual against other 16 px runs (12/20, 11/25). 16 px stays because it is lighter.
+- Stand: start-item trap fix; OR3's keep rule; 2 px too fine; plain tries on the Norfair corridor (one wall).
+- Likely, more duels needed: keep-at-rest; 8 px on that corridor; the fight-progress line on Kraid; fresh history leaving the Lair.
+- No longer trusted: both power-on place-size verdicts; "no thinning wins"; any 4-seed Ridley verdict; "retiring the learned value
+  costs nothing" (never shown: undecided at the first shaft, untested later); small gaps in Kraid's lowest HP; one-seed races.
