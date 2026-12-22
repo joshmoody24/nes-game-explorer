@@ -10755,7 +10755,7 @@ GB1's summary: 5 s from its packed file (78 s through scratch tables, 112 s by S
 is the same except for the 16th digit of the map fit.
 Also fixed: a column an old file lacks (player_x before Dec 5) read as the text "player_x", since SQLite takes an unknown name in
 quotes for text; it reads as None.
-||||||| parent of 54cd366 (FINDINGS: which results began with wiped button habits)
+
 ## Results that began with wiped button habits (Dec 22 ~02:30; tag: checked in the files and scripts, not from memory)
 
 `--start-saves` never passed on a save's button odds, so every imported save's tries began from even odds (its descendants then drifted anew).
