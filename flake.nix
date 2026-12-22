@@ -10,6 +10,9 @@
         buildPhase = "$CC -O2 -shared -fPIC shim.c -o libshim.so";
         installPhase = "mkdir -p $out/lib && cp libshim.so $out/lib/";
       };
+      # QuickNES that skips the passes of a loop waiting for an interrupt, and stays exact when silent (tests/test_core.py).
+      quicknes = pkgs.libretro.quicknes.overrideAttrs { patches = [ ./shim/quicknes.patch ]; };
+      coreIn = package: "${package}/lib/retroarch/cores/quicknes_libretro.so";
     in
     {
       devShells.x86_64-linux.default = pkgs.mkShell {
@@ -17,7 +20,8 @@
           (pkgs.python313.withPackages (ps: [ ps.numpy ps.scipy ps.scikit-learn ps.zstandard ps.pytest ps.pytest-xdist ]))
           pkgs.ffmpeg-headless
         ];
-        QUICKNES_CORE = "${pkgs.libretro.quicknes}/lib/retroarch/cores/quicknes_libretro.so";
+        QUICKNES_CORE = coreIn quicknes;
+        STOCK_QUICKNES_CORE = coreIn pkgs.libretro.quicknes;
         SHIM = "${shim}/lib/libshim.so";
       };
     };

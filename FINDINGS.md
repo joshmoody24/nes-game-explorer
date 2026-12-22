@@ -10347,3 +10347,35 @@ reports/place-size/PLAN.md):
 unless ~1.5x plain": not met (1.2x on average).
 ||||||| e17f7d0
 ||||||| c62a0a0
+
+## First suite run: the lava corridor is an attention wall (Dec 21 ~22:50; branch suite; main 000d0e8 v itself, 54 duels, 15 min on unit)
+
+Settings --refill-prior --keep-saves 10000000, 2 workers, 90 s per fork, 18 forks per version. "alone" = only the wall's saves;
+"crowd" = the whole archive a real run held there.
+
+| case | crowd | alone |
+|---|---|---|
+| lava corridor (22K live, 601 at the wall) | 0 passes in 27 fork-minutes, 2% of tries at the wall | 10 of 18, ~9 s per pass |
+| first shaft | 9 of 18, ~80 s per pass | 8 of 18, ~125 s per pass |
+| missiles to the Long Beam door | 0 of 18 | 1 of 18: too long as set |
+
+- Dilution at the corridor: at least ~60x (95%, Poisson). Control, same crowd and history but every try from the wall's saves:
+  crossed in 12 s and 8 s (two duels, more coming), so the gap is where tries start, not a reset history. None seen at the first shaft. Single-save benches could not show this.
+- A/A: 15 v 12, "not shown", as it should be (one run).
+
+## How big the attention prize is, and what might collect it (Dec 21 ~23:00; tag: offline + short probes, upper bounds; ~/metroid-work/attention/REPORT.md)
+
+- Prize (hindsight): always playing from the right (room, item set) saves 26x (OR3), 39x (F1), 8.5x (Zelda), 41x (SMB) by the
+  cautious count; 161x / 194x / 33x / 231x counting first arrivals only. No 10x in the early climb to Bombs (6-7x) or the Lair shaft.
+- Waste is mostly re-walking known ground: 80-96% of Metroid tries start in a room another item set had already opened; 584 of the
+  656 steps OR3 needed led into rooms it already knew. It grows with the archive (Zelda 4x -> 25x, SMB 17x -> 101x).
+- Signals on unseen finds: only "few tries at this (room, items)" held up everywhere, 1.1-2.5x. A mix of all signals didn't help
+  reliably. The healthiest 3% of saves made 0 of 44 big finds. No signal collects the prize.
+- Group first, then save: picking the item set perfectly is worth ~3x, (room, items) 37-430x. newest-half is insurance.
+- Spacing saves by difficulty: ~32K of 90.6K places at 1 in 2 landings, ~14K at 1 in 10: 3-6x fewer saves, not expected to fix
+  dilution. Whether every big find's chain survives is unanswered.
+- Half survey, half commitment with doubling: 2.0-2.4x (OR3), 1.1-1.5x (F1), 0.9-2.0x (F4), 7-9x (SMB) with the best simple choosers.
+  Much of it is the schedule (random lines 1.0-1.4x). Phases v interleaving: probably the same (inferred).
+- Borrowed moves on known ground: buttons an earlier save with other items used from the same spot cross 58% v 31% for ordinary
+  tries (857 random F4 saves), 2.2x per frame. 0 of 1,756 at the Lair pillar. Chaining untested.
+Next: a kill test of travelling known ground (target 3x faster to 20 known rooms).
