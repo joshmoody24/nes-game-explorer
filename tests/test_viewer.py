@@ -19,6 +19,7 @@ def tiny_facts(path):
                                        "found_by": [0]})
     facts.append(connection, "tries", {"run": [fork] * 2, "try": [0, 1], "start": [2, 3]})
     connection.commit()
+    queries.unpacked(connection, fork)
     return connection, run, fork
 
 
