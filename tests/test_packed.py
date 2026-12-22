@@ -76,7 +76,7 @@ def test_blocks_read_as_the_rows_they_hold(tmp_path):
         for connection in (plain, blocks):
             read = [dict(zip(names, values)) for _, held in facts.columns(connection, 1, table, names) for values in zip(*held)]
             assert read == rows
-        with pytest.raises(sqlite3.OperationalError, match="no such table"):  # not an empty answer
+        with pytest.raises(sqlite3.OperationalError, match="facts.unpacked"):
             in_sql(blocks, table)
         facts.unpacked(blocks, 1, table)
         assert in_sql(blocks, table) == in_sql(plain, table)
@@ -113,3 +113,25 @@ def test_an_old_file_packs_to_the_same_facts(tmp_path):
         facts.unpacked(new, 1, table)
     for table in (*facts.PACKED, "runs", "states"):
         assert in_sql(new, table) == in_sql(plain, table)
+
+
+def test_a_run_begun_as_rows_and_gone_on_in_blocks_is_never_half_read(tmp_path):
+    """Plain SQL found its old chunks only, without a word."""
+    history, plain, _ = written_both_ways(tmp_path)
+    before = {table: in_sql(plain, table) for table in facts.PACKED}
+    row = len(history["saves"])
+    with plain:
+        facts.append_blocks(plain, 1, 2, [facts.Block.of(table, {name: [row] for name in (facts.KEY[table], facts.WHEN.get(table)) if name}) for table in facts.PACKED])
+    reader = sqlite3.connect(f"file:{tmp_path}/plain.sqlite?mode=ro", uri=True)
+    for table in facts.PACKED:
+        for sql in (f"SELECT count(*) FROM {table}", f"SELECT 1 FROM runs r JOIN {table} t ON t.run = r.id"):
+            with pytest.raises(sqlite3.OperationalError, match="facts.unpacked"):
+                reader.execute(sql)
+        facts.unpacked(reader, 1, table)
+        found = in_sql(reader, table)
+        assert found[:-1] == before[table] and found[-1][:2] == (1, row)
+    plain.close()
+    again = facts.connect(tmp_path / "plain.sqlite")  # opened anew, and rows by hand still have a place
+    with again:
+        facts.append(again, "saves", {"run": [2], "row": [0]})
+    assert facts.next_key(again, 1, "saves") == row + 1 and facts.next_key(again, 2, "saves") == 1
