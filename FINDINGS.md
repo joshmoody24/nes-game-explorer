@@ -11270,3 +11270,17 @@ hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walke
 5. Does burying (two layers, one place) hurt Metroid too? ACTING: offsets of P1's saves, and offers turned away between them.
 6. "~90x from bad aim" rests on one shaft and two passes (pooled 50-600x), and P1 needed fewer wall tries than aimed forks at one row: not a gain on offer.
 7. Stopped: the outdated Zelda run Z4 (it also broke the thinkpad's 80% CPU cap), new "which room" signals, the extra --judge-moments rerun.
+
+## Code review (Dec 22 ~13:20; main 17efffb..fd6c5e6, suite 6cf858d)
+
+- CONFIRMED, results: the suite judged most Metroid walls by the camera's room, so a pass came once Samus was half-way and the screen began to scroll
+  (first shaft 134 of 134 stored passes, lava corridor 107 of 107, lair-climb 84 of 84; Kraid, Ridley and the doors are right). Duels were fair, both
+  sides alike, but they measured half a wall. Being fixed; skill verdicts from before carry this caveat.
+- CONFIRMED, results: in `alone` races --borrow-habits could borrow only from saves at the wall; a real run borrows from all live saves. So 130-90 is
+  about a narrower change. (Its author's own seeds, 1.3-1.5x, borrowed from the whole archive.) Both options v neither is raced on corrected cases
+  before any default changes.
+- CONFIRMED: options missing from a run's stored policy were read as today's default, so turning options on would have changed older runs in mid-run.
+  habit_variety crashed on odds of different lengths. Long readers stall a live run. Scoring big runs writes over 1 GB, which stops them from Dec 23.
+  Compact files count retired saves as live. All being fixed, with tests.
+- A kill in mid-write, leftover journals, old write-ahead files and two writers behave. A hand copy of a live file can hold half a chunk: use .backup.
+- true_cell held on 86K replayed steps; SELECT in the beaten check can't change a try; nothing running stops at midnight.
