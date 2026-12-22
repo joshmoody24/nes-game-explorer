@@ -28,11 +28,12 @@ class ScreenByte:
         self.changed_standing += before != after
         self.stays += 1
 
-    def agrees(self, before, after):
-        """Whether it says before and after are one screen; None while no byte is known that changes at most crossings."""
+    def agrees(self, lowest, highest, now):
+        """Whether it says one screen: it held its value all through a stay (lowest and highest there) and has it now. None
+        while no byte is known that changes at most crossings."""
         tells = self.changed_across / max(self.crossings, 1) - self.changed_standing / max(self.stays, 1)
         best = tells.argmax()
-        return bool(before[best] == after[best]) if self.crossings >= ENOUGH and self.stays and tells[best] > 0.5 else None
+        return bool(lowest[best] == highest[best] == now[best]) if self.crossings >= ENOUGH and self.stays and tells[best] > 0.5 else None
 
 
 class Stops:
@@ -42,6 +43,8 @@ class Stops:
     def __init__(self, screen_byte, memory, nametable, position, scroll):
         self.screen_byte = screen_byte
         self.last = position, scroll, visible(nametable, scroll), memory[:SYSTEM_RAM]  # at the last stop
+        self.lowest = self.highest = self.last[3]  # memory's over the stay there. Zelda names the next screen before it scrolls, back and forth: one look at the byte was wrong
+        self.seen_leaving = False  # a try from a save about to scroll never saw the byte change
         self.moving = False  # since the last stop
         self.cannot_tell = False  # maybe back on the screen it left, and the byte isn't known yet: where the try is, nobody knows
         self.halves = None  # memory at the last two doublings of the stay: Zelda changes its screen byte shortly before it scrolls, so a stay's end isn't the stay
@@ -50,6 +53,8 @@ class Stops:
         """The camera stood still for still steps (0: it moved on this one)."""
         memory = memory[:SYSTEM_RAM]
         self.moving |= still == 0
+        if not self.moving:
+            self.lowest, self.highest = np.minimum(self.lowest, memory), np.maximum(self.highest, memory)
         if still == 0 or self.halves is None:
             self.halves = memory, memory
         elif still & (still - 1) == 0:
@@ -59,6 +64,7 @@ class Stops:
         """The camera moves on from a stop."""
         if self.last is not None:
             self.screen_byte.stayed(self.last[3], self.halves[0])
+            self.seen_leaving = True
 
     def stop(self, memory, nametable, position, scroll):
         """The position after a stop: the last stop's if this is its screen again."""
@@ -69,10 +75,11 @@ class Stops:
             if not alike and any(abs(p - q) > size / 2 for p, q, size in zip(position, last[0], SCREEN_SIZE)):
                 self.screen_byte.crossed(last[3], memory)
             elif alike and back:
-                same = self.screen_byte.agrees(last[3], memory)
+                same = self.screen_byte.agrees(self.lowest, self.highest, memory) if self.seen_leaving else None
                 self.cannot_tell |= same is None
                 position = tuple(p + s - q for p, s, q in zip(last[0], scroll, last[1])) if same else position
-        self.last, self.moving = (position, scroll, tiles, memory), False
+        self.last, self.lowest, self.highest = (position, scroll, tiles, memory), memory, memory
+        self.moving = self.seen_leaving = False
         return position
 
     def forget(self):

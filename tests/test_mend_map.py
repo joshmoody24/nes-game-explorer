@@ -83,6 +83,29 @@ def test_a_worker_that_does_not_know_the_byte_yet_says_so():
     assert not walk(learned(rng), [(1, 1), (1, 1)], rng)[1].cannot_tell
 
 
+def test_a_byte_that_named_the_next_screen_before_the_scroll_is_not_the_same_screen():
+    """Zelda's twin screens 0x2b and 0x2a: the byte goes 2b, 2a, 2b, 2a before the scroll, and a stop read it as 2a."""
+    rng = np.random.default_rng(0)
+    see = lambda screen: (memory(screen, rng), nametable(70))
+    stops = Stops(learned(rng), *see(70), (0, 0), (0, 0))
+    for still, screen in enumerate([70, 70, 71, 70, 70, 71], 1):
+        stops.stand(see(screen)[0], still)
+        if still == 3:
+            assert stops.stop(*see(screen), (0, 0), (0, 0)) == (0, 0)
+    stops.leave()
+    stops.stand(see(71)[0], 0)
+    assert stops.stop(*see(71), (256, 0), (0, 0)) == (256, 0) and not stops.cannot_tell
+
+
+def test_a_try_that_starts_as_the_camera_leaves_cannot_tell():
+    rng = np.random.default_rng(0)
+    see = lambda screen: (memory(screen, rng), nametable(70))
+    stops = Stops(learned(rng), *see(71), (0, 0), (0, 0))
+    stops.stand(see(71)[0], 0)
+    stops.stop(*see(71), (256, 0), (0, 0))
+    assert stops.cannot_tell
+
+
 def test_finds_after_a_stop_are_taken_out_and_the_rest_stay():
     early, late = ("a", 3, (), (0, 0)), ("b", 9, (), (0, 0))
     found = {("here", 0): [early, late], ("there", 1): [late]}
@@ -132,15 +155,23 @@ for _ in range(3):  # a worker learns the byte before its tries come to the wood
     explore(buttons, True, start, 0, emulator.scroll(start), {})
 for length in (len(buttons), int(sys.argv[2])):  # in one try, and in tries that each start from a save of the one before
     for mend in (False, True):
-        first, away, steps, at, state, position, anchors = {}, 0, 0, 0, start, emulator.scroll(start), {}
+        first, away, steps, anchors, at = {}, 0, 0, {}, 0
+        saves, longer = [(start, 0, None, emulator.scroll(start))], 0
         while at < len(buttons):
-            finds = explore(buttons[at:at + length], mend, state, at, position, anchors)
+            state, at, _, position = saves[-1]
+            finds = explore(buttons[at:at + length + longer], mend, state, at, position, anchors)
+            if not finds:  # a try that couldn't tell where it was: one from the save before, past this one
+                saves.pop()
+                longer += length
+                continue
+            longer = 0
             for find in finds:
                 memory = emulator.view(find[0])
                 if memory[MODE] == PLAYING and memory[LEVEL] == 0:
                     steps += 1
                     away += any(abs(p - q) > 16 for p, q in zip(find[3], first.setdefault(memory[SCREEN], find[3])))
-            state, at, position = finds[-1][0], finds[-1][1], finds[-1][3]
+            saves.append(finds[-1])
+            at = finds[-1][1]
         print(away / steps, len(first))
 """
 
