@@ -428,7 +428,9 @@ Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
-- settled-health: fixes dying saves that read as healthiest; no live race yet; conflicts with keep-at-rest in explorers.py.
+- settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
+- --proven-first: junk no longer outweighs proven supplies; fails two of its own bars offline, waits for a race (FINDINGS "The keep rule: junk").
+- Keeping both saves, one per proven supply: fixes row 7 offline, too many saves by my bar. Not built; Josh's call whether to race it.
 - vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
 
 No verdict yet (2):

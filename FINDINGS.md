@@ -11100,3 +11100,19 @@ of chunk. Now a lot of 65,536 rows in which a chunk comes back goes by run and c
 |---|---|---|---|---|---|
 | Q4-bench (4 forks) | 4.80 GB | 4.16 GB, 3.8M blocks | 64 GB (in memory) | 1.15 GB | 1.27 GB |
 | bisect bench (65 forks) | 6.01 GB | 3.10 GB | 31 GB (in memory) | 1.80 GB | 1.84 GB |
+
+## The keep rule: junk in the health sum is a small fault in Metroid, bigger in Zelda; the sum itself blocks row 7 (Dec 22; tag: offline, 4 runs, no race; ~/metroid-work/keep-health/REPORT.md)
+
+- Swaps that put in a save plainly worse on the real supplies, no gear gained: P1 2.8%, F4 1.1%, OR3 0.9%, Zelda Z1 5.2%. Cause: the supply judge keeps every byte it can't test
+  ("too few spend sites"), and keep.health adds them all to energy. Missiles were unproven too, and Zelda's rupees, keys and bombs.
+- "Half of P1's places lost their healthiest save" is mostly not this: 37% are below their best at the end, 33% without the fault. In OR3 70% of the energy lost in swaps went for real gear.
+- **--proven-first** (branch proven-health dcaaf30, off by default, not merged): health = items, then supplies a button is seen to spend or whose loss costs reach, then the rest. Places
+  plainly worse than their best: OR3 585M 9.0 -> 1.4%, Zelda 840M 8.6 -> 1.2%; nothing elsewhere. FAILS two bars set beforehand: P1 gains an eighth (bar: a quarter), Zelda holds 24% fewer
+  rupees over the run (bar: 10%). Slows a young run on one core: 2.8-2.9M frames in 6 minutes, 4.9-7.0M without.
+- settled-health (c1c8067) is folded into it, for proven supplies only. refA unchanged when off; live == replayed.
+- Dropped: swap only when at least as good on everything (OR3 ends with 12% less energy); supplies by rank (no gain in P1).
+- **Row 7:** missiles + energy in one sum turned away 99.7% of finds carrying 5+ missiles further. --proven-first doesn't change that. Keeping both when each has more of a proven supply, one save
+  per supply, keeps 98%, for +9% (P1), +28% (F4), +37% (OR3), +4% (Z1) live saves and up to +51% saves written: over my +25% bars. Not built. It leans towards the rule dropped Dec 19
+  (corridor 0 of 10), so the corridor must be in its race.
+- For a race: clear the starts' "can't tell" verdicts (missiles stay unproven otherwise); Zelda with --refill-prior off, or there is nothing to see; the Zelda start at 1,361M has hearts off its list.
+- The judge calls Zelda's hearts junk in 4 of 8 fresh seeds late in Z1. Two in a row drop them.
