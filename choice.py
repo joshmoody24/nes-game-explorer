@@ -20,7 +20,7 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, room_turns=False, young_saves=None):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, room_turns=False, young_saves=None, half_young=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
@@ -30,10 +30,12 @@ class Choice:
         room_turns (--room-turns): half the tries go to the least tried room of the drawn save's item set
         instead of that save (room_turns.RoomTurns).
         young_saves (--young-saves): weigh by the save's own age, its rank to minus this power, not by its place's age:
-        the learned value's picks were like that (reports attention/logs/vfe.log, Dec 22)."""
+        the learned value's picks were like that (reports attention/logs/vfe.log, Dec 22).
+        half_young (--half-young): half the tries by young_saves 1, half by the default weights, so no save's share falls
+        below half the default's."""
         self.archive, self.place_tries = archive, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
-        self.young_saves = young_saves
+        self.young_saves, self.half_young = young_saves, half_young
         self.room_turns = RoomTurns(archive) if room_turns else None
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -85,7 +87,11 @@ class Choice:
             return weights * newest_rank(rows) ** -self.young_saves
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
-        return weights * youngness(place_age(archive, rows))
+        by_place = weights * youngness(place_age(archive, rows))
+        if self.half_young:
+            by_save = weights / newest_rank(rows)
+            return by_place / by_place.sum() + by_save / by_save.sum()
+        return by_place
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""

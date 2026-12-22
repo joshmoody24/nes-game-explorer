@@ -37,6 +37,15 @@ def test_a_new_save_at_an_old_place_counts_as_young():
     assert rows[-1] == 2 and Choice(a, young_saves=1.0).weights(rows).argmax() == len(rows) - 1
 
 
+def test_half_young_gives_no_save_less_than_half_its_default_share():
+    a = world(200)
+    for i in range(0, 200, 3):
+        a.chosen(i, i)
+    share = lambda **options: (lambda w: w / w.sum())(Choice(a, **options).weights(np.arange(200)))
+    assert np.allclose(share(half_young=True), (share() + share(young_saves=1.0)) / 2)
+
+
 def test_off_unless_asked_for():
     policy = lambda *said: go_explore.policy_of(go_explore.parse_arguments(["test", *said])[0])
     assert policy().young_saves is None and policy("--young-saves", "0.5").young_saves == 0.5
+    assert not policy().half_young and policy("--half-young").half_young

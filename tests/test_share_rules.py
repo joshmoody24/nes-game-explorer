@@ -25,6 +25,7 @@ RULES = {
     "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
     "place tries": Rule({"place_tries": True}, moves_between_groups=True),  # test_bare_ward
     "young saves": Rule({"young_saves": 1.0}, moves_between_groups=True),  # test_young_saves
+    "half young": Rule({"half_young": True}, moves_between_groups=True),  # test_young_saves
     "room turns": Rule({"room_turns": True}, moves_between_groups=False),  # in turns, not by weight: test_room_turns
 }
 
