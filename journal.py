@@ -3,6 +3,7 @@ What go_explore writes to the facts (facts.py) as a chunk goes: its saves, tries
 anchors, gathered in memory (the big tables packed every BLOCK_ROWS rows: as Python rows they were 3 GB of a 4 h fork's
 5) and written in one transaction when the chunk ends, so a chunk that crashes leaves no facts behind and its redo starts clean. Frames, tries and save rows carry on from where the run's facts left off.
 """
+import os
 import pickle
 import zlib
 
@@ -158,6 +159,8 @@ class Journal:
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((self.run, row) for row in self.retired_before))
+            self.connection.execute("INSERT INTO chunk_codes (run, chunk, core) VALUES (?, ?, ?) ON CONFLICT (run, chunk) DO UPDATE SET core = excluded.core",
+                                    (self.run, self.chunk, os.environ.get("QUICKNES_CORE")))
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)",
                                     (self.run, self.frames(frames), zlib.compress(pickle.dumps(a.tally, pickle.HIGHEST_PROTOCOL), 1)))
         facts.fold_write_ahead_log(self.connection)

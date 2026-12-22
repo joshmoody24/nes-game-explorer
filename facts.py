@@ -36,7 +36,8 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
               exactly that value (row) and the run's frames then.
-chunk_codes   the code (short git SHA) each of a run's chunks ran (run.py).
+chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py) and the emulator core (its file, whose
+              nix store path names the build; journal.py).
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -96,7 +97,7 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
-    "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT"},
+    "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
 }

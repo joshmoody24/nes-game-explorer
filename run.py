@@ -349,7 +349,8 @@ def pinned(code, settings, state, state_path):
 
 def noted_code(run_id, chunk, sha):
     with connect() as connection:
-        connection.execute("INSERT OR REPLACE INTO chunk_codes (run, chunk, code) VALUES (?, ?, ?)", (run_id, chunk, sha))
+        connection.execute("INSERT INTO chunk_codes (run, chunk, code) VALUES (?, ?, ?) ON CONFLICT (run, chunk) DO UPDATE SET code = excluded.code",
+                           (run_id, chunk, sha))
 
 
 def run(name):

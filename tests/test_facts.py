@@ -51,6 +51,7 @@ def test_a_chain_replays_exactly(chain):
     live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}
     assert live == {row for row, in connection.execute("SELECT row FROM states")}
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
+    assert connection.execute("SELECT chunk, core FROM chunk_codes ORDER BY chunk").fetchall() == [(0, os.environ["QUICKNES_CORE"]), (1, os.environ["QUICKNES_CORE"])]
 
 
 def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
