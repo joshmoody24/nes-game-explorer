@@ -3,6 +3,7 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
 
     python suite.py race "<branch or commit> [flags]" [--against "main"] [--tier smoke|quick|full] [--only case,...] [--sealed]
     python suite.py starts [--only case,...]       makes the starts this machine lacks, from the runs they name
+        --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
                                                    long it takes, the dilution. To pick cases and seconds, never a verdict:
                                                    the same settings run hours apart came out up to 2.3x apart
@@ -46,7 +47,8 @@ ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm 
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
 # alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
 LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
-TRIES_AT_UNSOLVED = 2  # duels a race spends on each case main has never passed: only a change that passes it says anything
+TRIES_AT_UNSOLVED = 2  # duels a race spends on each version main never passes: only a change that passes it says anything
+NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
@@ -60,7 +62,7 @@ class Version:
     kind: str  # crowd, alone, or power-on
     start: str  # its start file, "" for power-on
     seconds: float
-    unsolved: bool  # main has never passed it
+    unsolved: bool  # main never passes it: it finds big wins and can't show harm
 
     @property
     def name(self):
@@ -73,6 +75,7 @@ class Arm:
     commit: str
     code: str  # what its play depends on (code_of): two commits with the same code are the same arm
     flags: tuple
+    aim: str = ""  # a control, not a change to the code: every try starts "at" the wall, or "away" from it
 
 
 def cases():
@@ -87,17 +90,17 @@ def cases():
     return found
 
 
-def versions(only=(), unsolved=False, sealed=False):
-    """What a race plays: the cases named in only, or every open one; unsolved: those main has never passed too; sealed:
+def versions(only=(), full=False, sealed=False):
+    """What a race plays: the cases named in only, or every open one; full: the full_only ones too; sealed:
     only the sealed ones, kept out of sight so no idea is tuned on them until it is about to merge."""
     found = []
     for game, case in cases():
-        if only and case["name"] not in only or case.get("unsolved") and not unsolved or not only and case.get("sealed", False) != sealed:
+        if only and case["name"] not in only or case.get("full_only") and not full or not only and case.get("sealed", False) != sealed:
             continue
         start = case.get("start", "")
         for kind in case["versions"]:
             file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
-            found.append(Version(game, case["name"], kind, file, case["seconds"], case.get("unsolved", False)))
+            found.append(Version(game, case["name"], kind, file, case["seconds"], kind in case.get("unsolved", ())))
     return found
 
 
@@ -126,7 +129,9 @@ def arm_of(text):
     known = subprocess.run(["git", "-C", str(HERE), "rev-parse", "-q", "--verify", f"origin/{ref}"], capture_output=True, text=True).stdout.strip()
     commit = known or git("rev-parse", "--verify", f"{ref}^{{commit}}")
     code_at(commit)
-    return Arm(text, commit[:9], code_of(commit), tuple(words))
+    aim = next((word.removeprefix("--aim-") for word in words if word.startswith("--aim-")), "")
+    assert aim in ("", "at", "away"), f"--aim-at or --aim-away, not --aim-{aim}"
+    return Arm(text, commit[:9], code_of(commit), tuple(word for word in words if not word.startswith("--aim-")), aim)
 
 
 def code_at(commit):
@@ -155,7 +160,7 @@ def duel(arms, version, seed, race):
             fork, log = forks[side]
             status, result = fork.wait(), scratch / side / "result.json"
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
-            lines.append({"race": race, "side": side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code,
+            lines.append({"race": race, "side": side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
                           "settings": [*SETTINGS, *arm.flags], "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
                           "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
@@ -168,7 +173,7 @@ def begin(arm, version, seed, race, folder, rival):
     folder.mkdir()
     (folder / "roms").symlink_to(HERE / "roms")
     job = {"game": version.game, "case": version.case, "start": version.start, "alone": version.kind == "alone", "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "flags": [*SETTINGS, *arm.flags], "facts": str(folder / "facts.sqlite"), "rival": str(rival)}
+           "seed": seed, "workers": WORKERS, "flags": [*SETTINGS, *arm.flags], "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim}
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 5)}
@@ -296,13 +301,14 @@ def table(lines, idea, against, bar):
     out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); both with {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
            f"{'duels won v lost':30}"]
     out.append(f"{'OVERALL':27}" + verdict(*wins(lines), lambda *score: abs(tilt(*score)) >= bar))
-    worst = min(scores, key=lambda version: times_faster(*scores[version], settled)[1])
+    can_harm = {version: score for version, score in scores.items() if version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.unsolved}}
+    worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
     out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
     for version, score in scores.items():
         found = of(version)
         mine, theirs = played(found, "a"), played(found, "b")
         if mine and theirs:
-            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
+            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + ("" if version in can_harm else " [main never passes: finds big wins, can't show harm]") + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
     out.append(f"NOT SHOWN is not 'the same'. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
@@ -313,19 +319,22 @@ def table(lines, idea, against, bar):
 def report_cases(main_arm):
     """What the code of main_arm, with no flags, did at each version in every race kept here."""
     kept = [json.loads(line) for line in FORKS.read_text().splitlines()]
-    mine = [line for line in kept if line["code"] == main_arm.code and line["settings"] == SETTINGS and "crashed" not in line]
-    cost, out = {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
-    for version in versions(unsolved=True) + versions(unsolved=True, sealed=True):
+    mine = [line for line in kept if line["code"] == main_arm.code and line["settings"] == SETTINGS and not line.get("aim") and "crashed" not in line]
+    cost, passes_seen, out = {}, {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
+    for version in versions(full=True) + versions(full=True, sealed=True):
         found = [line for line in mine if (line["case"], line["kind"], line["allowed"]) == (version.case, version.kind, version.seconds)]
         passed = sum(line["passed"] for line in found)
-        if passed:
-            cost[version.case, version.kind] = sum(line["seconds"] for line in found) / passed
+        if found:  # never passed: the least it can cost at 95%, passes being Poisson
+            cost[version.case, version.kind] = sum(line["seconds"] for line in found) / (passed or NONE_SEEN)
+            passes_seen[version.case, version.kind] = passed
         tries = f"{sum(line['tries'] for line in found) / passed:.0f} tries" if passed else ""
-        out.append(f"{version.name:27} {passed}/{len(found)} passed in up to {version.seconds:.0f}s; per pass {cost.get((version.case, version.kind), math.inf):.0f}s {tries}"
+        out.append(f"{version.name:27} {passed}/{len(found)} passed in up to {version.seconds:.0f}s; per pass {'' if passed else 'at least '}{cost.get((version.case, version.kind), math.inf):.0f}s {tries}"
                    + (f"; wall {share(found)}, kfps {speed(found)}, GB {peak(found)}" if found else ""))
     for case in dict.fromkeys(case for case, _ in cost):
         if (case, "crowd") in cost and (case, "alone") in cost:
-            out.append(f"{case}: crowd costs {cost[case, 'crowd'] / cost[case, 'alone']:.1f}x alone")
+            if not passes_seen[case, "alone"]:
+                continue
+            out.append(f"{case}: crowd costs {'' if passes_seen[case, 'crowd'] else 'at least '}{cost[case, 'crowd'] / cost[case, 'alone']:.1f}x alone")
     return "\n".join(out)
 
 
@@ -400,7 +409,7 @@ def main():
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
     idea, against = arm_of(args.idea), arm_of(args.against)
-    lines, bar = race(idea, against, versions(only, unsolved=args.tier == "full" or bool(only), sealed=args.sealed), MINUTES[args.tier])
+    lines, bar = race(idea, against, versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed), MINUTES[args.tier])
     result = table(lines, idea, against, bar)
     print(result)
     with open(RESULTS, "a") as log:

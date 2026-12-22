@@ -76,6 +76,17 @@ class Watch:
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
 
 
+def aimed(choice, watch, aim):
+    """The code's Choice, whose tries all start at the wall (aim "at") or all elsewhere ("away"): a control."""
+    import numpy as np  # not above: go_explore limits its threads before numpy first loads
+    class Aimed(choice):
+        def weights(self, rows):
+            there = np.fromiter((watch.stands_at_wall(i) for i in rows.tolist()), bool, len(rows))
+            allowed = there if aim == "at" else ~there
+            return super().weights(rows) * (allowed if allowed.any() else 1)
+    return Aimed
+
+
 def peak_gigabytes(pids):
     lines = (line for pid in pids for line in Path(f"/proc/{pid}/status").read_text().splitlines())
     return round(sum(int(line.split()[1]) for line in lines if line.startswith("VmHWM")) / 1e6, 2)
@@ -128,6 +139,8 @@ def main(job_file, result_file):
             sys.exit(0)
 
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
+    if job["aim"]:
+        go_explore.Choice = aimed(go_explore.Choice, watch, job["aim"])
     if archive is not None:
         assert callable(go_explore.resumed), "go_explore.resumed is how a run's archive is opened"
         go_explore.resumed = lambda connection, run, fork=None: archive
