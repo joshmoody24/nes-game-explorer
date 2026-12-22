@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: two cures for lost buttons dropped or put off, --even-draw kept.** *Even odds for a quarter of the tries* dropped: less help at P1's Bombs' door
+  (12 v 16 of 6,000 tries), and 0.85x borrowing's passes per frame at four walls. *Even odds after gaining something new* put off, not refuted: the best at the
+  door (35 of 6,000), but the odds drift again and it needs a rule for what counts as new. FINDINGS "Lines stop pressing SELECT by drift".
 - **Dec 22: short presses that lean one way dropped** (--loose-presses: half the tries change buttons every few steps and favour one direction). Offline it reached rare places 2-3x as often in Metroid,
   Zelda and SMB; live it added nothing on top of --borrow-habits (1.02x) and spends 2-4x the missiles. Never merged; patch in ~/metroid-work/discovery/loose-presses.patch. Several saves per place and
   learned room choice are closed by the same work. FINDINGS "Discovery lab".
@@ -428,7 +431,9 @@ Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
-- settled-health: fixes dying saves that read as healthiest; no live race yet; conflicts with keep-at-rest in explorers.py.
+- settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
+- --proven-first: junk no longer outweighs proven supplies; fails two of its own bars offline, waits for a race (FINDINGS "The keep rule: junk").
+- Keeping both saves, one per proven supply: fixes row 7 offline, too many saves by my bar. Not built; Josh's call whether to race it.
 - vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
 
 No verdict yet (2):
@@ -507,3 +512,9 @@ closed"). Young saves stays with the suite as a modest candidate.
 
 **Dropped Dec 22 (aim):** --young-saves, both powers. Quick suite races against main: 6-11 and 11-8 on the cases that decide, 8-6 and 9-10 on the other Metroid
 walls. Ties, so no full race (the rule was set before). It also halved the share at the front of the first shaft. Branch `aim` kept.
+
+**Dropped Dec 22 (aim):** the what-if probe (edit up supplies, see which stuck room opens) as a way to pick rooms: 0 of 8 held-out walls. Parked, not dropped: using it only to list doors that need a supply the saves there lack, which worked at
+P1's Bombs door (FINDINGS "What-if probe").
+
+**Dropped Dec 22 (aim):** room rarity (rare sprites, tiles, sounds, or what changes when buttons are pressed) as a way to find the right stuck room: 0 of 8 held-out walls. It does pick out boss rooms (Kraid, Ridley). Branch `room-rarity` kept. This
+closes "find the right stuck room" for now (FINDINGS "Rare on screen").

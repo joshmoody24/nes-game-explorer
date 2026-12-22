@@ -1,7 +1,8 @@
 """
 A Metroid run's score from its facts (grading only): the frames it played, the frames it took to leave the start (the
 first time it stood in more than START_ROOMS map rooms; None: not by the frames played), and at each frame budget the
-metroid.progress nodes done, the map rooms reached and the saves (and places) live then.
+metroid.progress nodes done, the map rooms reached and the saves (and places) live then. rooms_read: which kind of room the
+run's labels hold (metroid.progress): counts of rooms compare only between runs of one kind.
 
     tools/dev python -m metroid.score <facts.sqlite> <budget frames>...
 
@@ -27,7 +28,7 @@ def score(connection, budgets):
     run = connection.execute("SELECT MIN(id) FROM runs").fetchone()[0]
     graph = json.loads(progress.GRAPH.read_text())
     evidence = progress.evidence_of(connection, run, graph)
-    fields = {"played": facts.frames_so_far(connection, run), "escape": escape_frames(evidence)}
+    fields = {"played": facts.frames_so_far(connection, run), "escape": escape_frames(evidence), "rooms_read": evidence.rooms_read()}
     for budget in budgets:
         done = [n["id"] for n in graph["nodes"] if (found := progress.done_frames(n, graph, evidence)) and found[0] <= budget]
         live, places = facts.live_at(connection, run, budget)

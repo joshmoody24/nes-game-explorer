@@ -11029,8 +11029,23 @@ The price: a reader and a writer now wait for each other.
 - The kill: flag $02 in the winning try's save to the try's end and in 1,375 live saves after the chunk, missile capacity 25 -> 100, screenshot of the empty room. The save held Morph Ball, Bombs, High Jump and 2
   tanks, no Ice Beam. Kraid is alive.
 - Cost at 2.26B: 1.9 GB peak memory, 68K live saves, 0.35 GB of facts, 3.4 GB written, ~115K frames/s, no restart.
-- The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Its cause is still being tested (~/metroid-work/power-on/missiles/). The first report there named weak saves; the audit rightly said
-  that wasn't shown.
+- The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Why, tested on P1's own saves rebuilt as they were then (marks first; ~/metroid-work/power-on/missiles/):
+  - **The shaft before row 7 (most of the wait): the climb itself, not health or the keep rule.** At 500M, 600 tries an arm: armed saves (5+ missiles) climb 12.2 px a try; the same saves given the unarmed
+    ones' energy 12.4 (paired +0.2, 95% -1.2 to +1.7); the healthiest armed saves already retired 5.7; unarmed 10.1. Half a room in one try: 0.0-0.3% in every arm. Limit: single tries, not long chains.
+    The unarmed saves had come down this shaft, so they never were proof it can be climbed.
+  - **Row 7 (16% of the wait at most): the keep rule.** At 870M, 2,000 tries from armed saves: 45% carried 5+ missiles 64+ px on, and 86% of those had every such find turned away for a save under 5
+    missiles with more energy (keep.health adds the two up). 37 tries passed the armed front; none was kept there. One moment of one run.
+  - How it ended: a save ran out on row 7 and refilled from drops. OR3 instead arrived with 10 missiles and 192 energy and fired none.
+- **Trap: Metroid's map row ($4F) and column ($50) name the room the camera scrolls towards** ($49: 0 up, 1 down, 2 left, 3 right), so they change when the scroll turns, with no move. Graded by it, scroll turns
+  looked like climbs in up to 38% of tries, and a wrong cause was reported for four hours. Real position: the row or column, less one if scrolling down or right with scroll > 0, plus one if Samus's
+  coordinate in her room is under the scroll. It matched the run's dead reckoning on 108 of 108 (y) and 1,256 of 1,256 (x) saves. Fixed the same
+  morning: labels, metroid.progress and the walls read metroid.memory.true_cell (reporting only: a test scrambles the labels and the explorer makes the same archive; refcheck unchanged). A run from before keeps
+  its stored rooms, and the scorer says which kind it reads.
+- **What moved in the table above: nothing.** Re-scored by true room (~/metroid-work/power-on/rescore.py): items, tanks, bosses and areas are read off other bytes and stay. Only "upper Norfair" moves: P1 2,203M ->
+  2,230M, F1 2,052M -> 2,076M, OR3 1,811.6M -> 1,811.8M. Node counts are unchanged (P1 27, OR3 42, F1 33, GA1 24).
+  - Early room counts were high: at 500M P1 117 -> 106, OR3 117 -> 108, F1 209 -> 204, GA1 121 -> 107. Later counts can't be redone well: a retired save's true room is worked out from its dead reckoning,
+    right for 92-97% of held-out live saves (the stored label: 57-59%), and a few percent misplaced invents rooms. Read the "rooms at 2B" row as rough.
+  - The graph asked upper Norfair's row 10 for three packs that lie in row 11 (by true room F1 and P1 took one before ever standing in row 10); they now ask for what row 10 asks.
 
 ## Progress markers found without being told: --markers leaves the Lost Woods 5 of 5 v 0 of 5 (Dec 22 ~07:30; tag: forks aimed at the wall, not merged; ~/metroid-work/markers/REPORT.md)
 
@@ -11054,3 +11069,121 @@ judged by items, then the marker, then health: no new places. Saves each ahead o
 - Harm, all aimed: lava corridor 4 v 4 of 4, first shaft 6 v 6 of 6 (final version), SMB castle 4 v 4 of 4. Harm under about 2x could hide. refA unchanged when off.
 - Differs from the deleted --fight-progress and pushable counters: one list for the whole run, not one entry per room, and only bytes shown to lead further.
 - Untested: the crowd, power-on, long runs, counters where lower is further (a boss's health).
+
+## A wall is far easier just before the pass than at first arrival; bad aim still costs ~90x or more from arrival (Dec 22 ~08:00; tag: P1, main a7274f5; unit ~/suite/lateness/)
+
+The suite's "8 to 40x" for bad aim (above) was measured at cuts near the real pass. Test on another history: P1's climb of Brinstar's column 13 with 5+ missiles, three
+walls (row 10 to 9, 9 to 8, 8 to 7; the row Samus is really in, not the row byte). Four cuts each between P1's first save at the wall and its pass, 24 forks a cut, every try at
+the wall. Rule set before by the coordinator: if the earliest cut needs over 3x the wall tries of the latest, most of the number is lateness.
+
+| wall | aimed tries per pass, at 2% of the wait | 30% | 65% | 98% | earliest / latest | P1: all tries, arrival to pass | of them at the wall | all / aimed at arrival |
+|---|---|---|---|---|---|---|---|---|
+| row 10 | 580 (470-730) | 1,460 | 700 | 430 | 1.4x (0.9-2.2) | 473,700 | 822 | 820x |
+| row 9 | 4,340 (3,510-5,230) | 3,460 | 1,170 | 24 | **182x (132-252)** | 383,200 | 1,028 | 88x |
+| row 8 | 6,120 (3,650-9,660) | 8,090 | 8,490 | 170 | **35x (19-63)** | 567,600, not past by 620M | 943 | over 93x |
+
+- **The rule fires at 2 of 3 walls: a number from one late cut can't be read as what a wall costs.** Nearly all the ease comes at the very end (98%), once the saves that go on to pass
+  stand there. At 65% of the wait two of the three walls were about as hard as at arrival, and the third 4x easier.
+- **Bad aim is still the big cost.** From first arrival, P1 made 88 to 820 tries for each one aimed play needs; 0.2-0.3% of its tries began at the wall. No cut is involved. Each P1
+  figure is one draw: two passes in 1.42M tries over the three give about 190x (50x to over 600x). It is an upper limit: aimed play is told the wall, and P1 did other things meanwhile.
+- P1 passed or came near with fewer wall tries (822 to 1,028) than aimed forks need at rows 9 and 8 (4,340 to 6,120). Likely (inferred) the crowd's other tries bring better saves to the
+  wall, so sending every try there wouldn't pay in full.
+- The suite's own cuts aren't that last moment: at each, aimed play needs more wall tries (1,460-6,360) than the real run had left (63-3,296).
+- Limits: one history, one shaft, every wall needs missiles. The walls are ones P1 did pass (or nearly).
+
+## Packing a fork bench's old snapshot (Dec 22 ~07:50; tag: measured; pack_facts.py)
+
+A snapshot (`bench/...`, facts.copy_run) made by old code holds its base run's rows with the chunks mixed up. pack_facts.py began a new block at every change
+of chunk. Now a lot of 65,536 rows in which a chunk comes back goes by run and chunk; the order within a chunk stays, and the comparison checks it.
+
+| file | rows | packed before | written to make it | packed now | written now |
+|---|---|---|---|---|---|
+| Q4-bench (4 forks) | 4.80 GB | 4.16 GB, 3.8M blocks | 64 GB (in memory) | 1.15 GB | 1.27 GB |
+| bisect bench (65 forks) | 6.01 GB | 3.10 GB | 31 GB (in memory) | 1.80 GB | 1.84 GB |
+
+## The keep rule: junk in the health sum is a small fault in Metroid, bigger in Zelda; the sum itself blocks row 7 (Dec 22; tag: offline, 4 runs, no race; ~/metroid-work/keep-health/REPORT.md)
+
+- Swaps that put in a save plainly worse on the real supplies, no gear gained: P1 2.8%, F4 1.1%, OR3 0.9%, Zelda Z1 5.2%. Cause: the supply judge keeps every byte it can't test
+  ("too few spend sites"), and keep.health adds them all to energy. Missiles were unproven too, and Zelda's rupees, keys and bombs.
+- "Half of P1's places lost their healthiest save" is mostly not this: 37% are below their best at the end, 33% without the fault. In OR3 70% of the energy lost in swaps went for real gear.
+- **--proven-first** (branch proven-health dcaaf30, off by default, not merged): health = items, then supplies a button is seen to spend or whose loss costs reach, then the rest. Places
+  plainly worse than their best: OR3 585M 9.0 -> 1.4%, Zelda 840M 8.6 -> 1.2%; nothing elsewhere. FAILS two bars set beforehand: P1 gains an eighth (bar: a quarter), Zelda holds 24% fewer
+  rupees over the run (bar: 10%). Slows a young run on one core: 2.8-2.9M frames in 6 minutes, 4.9-7.0M without.
+- settled-health (c1c8067) is folded into it, for proven supplies only. refA unchanged when off; live == replayed.
+- Dropped: swap only when at least as good on everything (OR3 ends with 12% less energy); supplies by rank (no gain in P1).
+- **Row 7:** missiles + energy in one sum turned away 99.7% of finds carrying 5+ missiles further. --proven-first doesn't change that. Keeping both when each has more of a proven supply, one save
+  per supply, keeps 98%, for +9% (P1), +28% (F4), +37% (OR3), +4% (Z1) live saves and up to +51% saves written: over my +25% bars. Not built. It leans towards the rule dropped Dec 19
+  (corridor 0 of 10), so the corridor must be in its race.
+- For a race: clear the starts' "can't tell" verdicts (missiles stay unproven otherwise); Zelda with --refill-prior off, or there is nothing to see; the Zelda start at 1,361M has hearts off its list.
+- The judge calls Zelda's hearts junk in 4 of 8 fresh seeds late in Z1. Two in a row drop them.
+
+## What-if probe (November's "need"): finds locked doors, not the right stuck room; dropped as an aim signal (Dec 22 ~08:15; tag: offline archives, live tries, marks first; ~/metroid-work/whatif/REPORT.md)
+
+From each stuck room of an item set midway through a wait: the same tries unedited and with supplies raised to the most the run ever held. Does the room that won rank first?
+
+- **F1's 8 walls, held out: DROP.** By new rooms gained the winner is in the top 10% at 0 of 8 (mark: 4) and beats a random stuck room 0.51 (0.42-0.60) of the time. By any new place: 3 of 8, and plain unedited tries also 3 of 8.
+- **P1's Bombs door at 700M, saves with 0 missiles: works.** 4th of 90, and all six rooms that gained are the three real missile doors (pictures checked). At the door 85 v 0 of 12,000 tries got through. One door, one run.
+- **Dead habits:** with the saves' inherited button odds that control FAILED (8 v 7): 0.3% of tries fired. SELECT is 0.05% of their draws, 12.5% at even odds. Any test of a new supply or item must not use habits from before it.
+- **Why it fails elsewhere:** the right room's saves mostly lack nothing. OR3's held 10-39 missiles at 8 of 9 walls; F1's two doors were already armed. Winner alone, an edit raised real new places at 6 of 17 walls, real new rooms at 1.
+  Where saves starve, energy keeps tries alive in most rooms at once.
+- **Traps:** a junk byte on the hoard list (800) threw the player into solid wall, 177 false new rooms in 1,200 tries: edit only what supplies.py accepts. Random bytes find "new places" by moving the player; without bytes that move in
+  play they equal unedited.
+- Why it was left in November: the next wall was a long trip, where it said 0 everywhere. That still holds.
+- Not tested: Zelda, SMB, single items, item edits in a ranking, carrying what the probe asks for (P1's armed saves had 2-13 energy and 0 of 1,800 tries crossed the shaft). Several settings were changed after looking; MARKS.md lists them.
+
+## Rare on screen: doesn't find the right stuck room either; "find the right stuck room" closed for now (Dec 22 ~08:45; tag: offline archives, marks first; ~/metroid-work/whatif/SCREEN-MARKS.md)
+
+Midway through each wait, stuck rooms of the item set ranked by how few of the rooms known then share their tokens: sprite tiles, background tiles, notes (December's measure, tokens by picture bytes; 6 saves a room, 80 frames each).
+
+| the winner: top 10% / beats a random stuck room (95%) | F1's 8 walls, held out | OR3's 9 | Zelda, 8 longest waits |
+|---|---|---|---|
+| **all three (main)** | **0 / 0.64 (0.53-0.74)** | 3 / 0.49 (0.28-0.72) | 0 / 0.34 (0.24-0.43) |
+| sprites | 0 / 0.50 | 2 / 0.46 | 1 / 0.41 |
+| background | 2 / 0.58 | 0 / 0.51 | 0 / 0.36 |
+| sound | 3 / 0.68 (0.47-0.87) | 1 / 0.57 | 3 / 0.48 |
+| pushable: tokens seen only when buttons are pressed | 1 / 0.70 (0.58-0.82) | 1 / 0.47 | 2 / 0.51 |
+| tries in the last 64K (baseline) | 1 / 0.60 | 0 / 0.63 (0.55-0.70) | 2 / 0.58 |
+
+- **FAIL**: the mark was 4 of 8 for all three together, 5 of 8 for a part. What leans up on F1 (sound, pushable) is at chance on OR3 and Zelda.
+- **It still spots a boss:** Ridley's room is 1st of 95 (OR3, tank 5's wait) by sprites, sound and pushable, as Kraid's was in December. One wall of 17 is a boss, and most waits aren't at rare-looking rooms: the same item-room door ranks 1st by sound in F1
+  and 18th in OR3.
+- Limits: Zelda's waits are short (8-15K tries), its screens unchecked for false copies, and some show one sprite tile. Background tokens include a strip of the room next door. Rarity by room only, not by save. P1's door not scored.
+- With choice rules, raw histories and the what-if probe, four kinds of information have now failed to point at the winning room beforehand.
+
+## Lines stop pressing SELECT by drift; one even draw a try brings it back at no cost seen (Dec 22 ~09:00; tags below; ~/metroid-work/attention/habits, marks written first)
+
+**How common** (measured, up to 20,000 live saves a moment). Share of saves whose odds press SELECT under a tenth as often as even odds, and how much the live saves press it on average, against even:
+
+| | P1 0.3B / 0.7B / now | OR3 104M / 585M / 1.28B / end | F1 280M / end | F4 603M / end | Zelda Z2 now |
+|---|---|---|---|---|---|
+| SELECT nearly lost | 46 / 49 / 49% | 86 / 79 / 84 / 76% | 61 / 26% | 13 / 65% | 28% |
+| all live saves' average | 0.30 / 0.50 / 0.55 | 0.06 / 0.18 / 0.13 / 0.23 | 0.18 / 1.16 | 0.65 / 0.30 | 0.30 |
+
+- UP or DOWN is nearly lost in 38-53% of saves at most moments past 500M, 90% (UP) in OR3 at 104M. LEFT, RIGHT, A and B hardly ever in Metroid (0-11%).
+- **It is drift.** Each try adds a random step to its line's odds and nothing pulls them back. Such a walk that nobody selects would lose SELECT in 52-80% of Metroid's saves at
+  these depths and 18% of Z2's: about what is seen. LEFT, RIGHT, A and B are lost far less than that walk says, so those are held up by selection.
+- **It grows with depth:** F4 began with wiped odds, and at 603M SELECT was nearly lost in 0% of saves ~5 tries deep, 1% at ~19, 19% at ~65, 31% at ~104. In the older runs depth no longer orders it.
+- **Borrowing cures part of it:** a random live save presses SELECT at half of even or more in 22-27% of cases in P1, 2-13% in OR3, 9-52% in F1, 17-53% in F4.
+
+**Cures, on top of --borrow-habits** (B, played twice with other seeds). floor = each draw is an even one with chance 1 / (draws a try makes on average); split = half of the borrowed tries press
+even odds; gain = a save holding something its line never held starts from even odds, given its best case here (every try right after the gain).
+
+| | own odds | B | B again | split | floor | gain |
+|---|---|---|---|---|---|---|
+| P1's Bombs' door, missiles given: tries through, of 6,000 | 1 | 3 | 4 | 12 | 16 and 16 | 35 |
+| tries that fire a missile there | 0.4% | 8.7% | 9.8% | 17% | 15% | 34% |
+| P1's armed saves on the shaft: tries further up still holding 5+, of 3,000 | 11.6% | 11.5% | 11.3% | 10.5% | 11.5% | 10.5% |
+
+| aimed forks, 10 an arm, M frames per pass (every fork passed) | B | B again | split | floor |
+|---|---|---|---|---|
+| missiles to the Long Beam door | 1.61 | 1.04 | 1.91 | 1.60 |
+| lava corridor | 0.20 | 0.16 | 0.14 | 0.10 |
+| Lair climb | 1.57 | 0.76 | 1.70 | 1.11 |
+| Kraid | 1.48 | 1.99 | 1.82 | 2.11 |
+| passes per frame, all four, v both B | | | 0.85x [0.55-1.19] | 1.02x [0.71-1.36] |
+
+- **Floor is picked, by the marks:** it helps where the button is needed (4.6x, p 0.0001, on two seeds) and shows no harm where it isn't. B v B again differs by 1.2-1.4x, so only big harm could show.
+- Its share is not typed: one even draw a try on average, 8% of draws in the 200-step tries at the door, 27% in the 50-step tries of the forks (and of runs). The odds a save hands on are untouched, so a habit can still be unlearned.
+- gain was best at the door, but the odds would drift again and it needs a rule for what counts as a gain. Not built; the next thing to try if floor isn't enough.
+- **Limits:** one door, missiles put there by hand; no run has yet carried its own missiles through because of this. The missiles-to-door wall ends on arriving armed, so it shows no gain, only no harm.
+- Built as --even-draw (branch unused-buttons, default off, not merged). Next: the suite, then power-on.

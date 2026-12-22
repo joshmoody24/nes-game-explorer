@@ -14,6 +14,9 @@ Twins are told apart by the game's own list of unique pickups (type, map y, map 
 saves' states and from the acquisitions rows on those bytes. Only when that names nothing does the cell the acquiring
 save stood in (labels) decide, and the line says so.
 
+Rooms are the labels each run stored. Until Dec 22 they named the room the camera scrolled towards, often the next one, so a
+room could count as reached a room early; the report compares them with where the live saves stand and says which kind they are.
+
 A boss is dead when a save's memory says so (metroid.memory.kraid_dead / ridley_dead): a live save's state, an
 acquisitions row on his statue byte, or with --furthest the furthest saves a chain's chunks wrote (c*/furthest.state),
 which can outlive the lineage that killed him. Else his +75 missile capacity jump.
@@ -27,7 +30,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import facts
-from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead
+from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, kraid_dead, ridley_dead, true_cell
 
 GRAPH = Path(__file__).with_name("progress.json")
 AREAS = ["Brinstar", "Norfair", "Kraid's Lair", "Tourian", "Ridley's Lair"]
@@ -85,9 +88,14 @@ class Evidence:
         self.boss_rewards = {}
         self.kits = defaultdict(lambda: [0, math.inf])  # (gear, capacity, pickups): [live saves, earliest found]
         self.best, self.end, self.notes = None, 0, []
+        self.placed = self.misplaced = 0  # live saves in play compared with their stored room; those standing in another
 
     def first(self, known, key, frames):
         known[key] = min(frames, known.get(key, frames))
+
+    def rooms_read(self):
+        """Which kind of room the run's labels hold (see the module's docstring)."""
+        return "unknown" if not self.placed else "camera" if self.misplaced else "true"
 
     def look(self, memory, frames):
         """What one save's memory (indexable like Emulator.memory()) shows about bosses and watched bytes."""
@@ -172,10 +180,14 @@ def read_states(connection, run, evidence):
         evidence.notes.append("zstandard is missing: states not read; pickups come from acquisitions and cells, and saves are not checked one by one")
         return
     read = 0
-    for frames, packed in connection.execute(
-            "SELECT s.found_at_frames, t.state FROM states t JOIN saves s ON s.run = t.run AND s.row = t.row WHERE t.run = ?", (run,)):
+    for frames, packed, mode, *stored in connection.execute(
+            "SELECT s.found_at_frames, t.state, l.game_mode, l.map_y, l.map_x FROM states t JOIN saves s ON s.run = t.run AND s.row = t.row "
+            "LEFT JOIN labels l ON l.run = t.run AND l.row = t.row WHERE t.run = ?", (run,)):
         held = memory(packed)
         read += 1
+        if mode in PLAYING_MODES:
+            evidence.placed += 1
+            evidence.misplaced += tuple(stored) != true_cell(held)
         gear, count = held[GEAR], min(held[HISTORY_COUNT], HISTORY_END - HISTORY + 1)
         history = frozenset(pickup(held[low], held[low + 1]) for low in range(HISTORY, HISTORY + count, 2))
         for bit in BITS:
@@ -191,6 +203,10 @@ def read_states(connection, run, evidence):
             evidence.best = (strength, {"gear": gear, "tanks": held[TANKS], "capacity": held[CAPACITY], "frames": frames})
     evidence.notes.append(f"{read:,} live saves' states read ({len(evidence.kits)} different kits)" if read else
                           "no states for this run: pickups come from acquisitions and cells, and saves are not checked one by one")
+    evidence.notes.append({"true": "rooms: where Samus stood",
+                           "camera": f"rooms: AS STORED BEFORE DEC 22, the one the camera scrolled towards ({evidence.misplaced:,} of {evidence.placed:,} live saves "
+                                       "stand in another): one can count as reached a room early",
+                           "unknown": "rooms: which kind they are can't be told without live saves"}[evidence.rooms_read()])
 
 
 def read_furthest(connection, run, chain, evidence):
