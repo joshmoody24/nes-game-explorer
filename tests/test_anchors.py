@@ -21,7 +21,7 @@ def test_a_near_sighting_keeps_the_first():
 
 
 def test_near_snaps_mends_a_slip_and_leaves_a_twin_room_next_door():
-    """A door led to a room that looks like its neighbour, and the look pulled the try a whole screen onto it: Norfair was mapped twice."""
+    """A door led to a room that looks like its neighbour, and the look pulled the try a whole screen onto it: Kraid's Lair was mapped twice."""
     settle = lambda position, reach: recognise({7: (0, 0)}, {}, 7, position, (0, 0), True, False, reach)
     assert settle((16, 0), 0.5) == settle((16, 0), 1) == ((0, 0), False)
     assert settle((256, 0), 1) == ((0, 0), False) and settle((256, 0), 0.5) == ((256, 0), False)
