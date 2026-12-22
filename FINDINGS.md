@@ -10187,3 +10187,16 @@ race); (c) "novelty rules pay whichever set is moving" is a hypothesis from one 
 Process, from now on: before a race, expected tries on the target / tries the wall needs = the chance the best arm gets
 there; under ~80%, change the mark or don't launch. Run the 100%-of-tries ceiling first. A 20-30 min live share check
 replaces offline share tables. Write a stop rule. Tag claims: offline, one run, replicated.
+
+## Share race, round 1 only (Dec 21 19:00; seed 21, one run per arm, ~4 h each; tag: one run)
+
+| arm | post-kill share of tries | post-kill tries | left the Lair | end |
+|---|---|---|---|---|
+| P | 0.58% | 12K | no | time |
+| FR --findrate | 0.72% | 19K | no | time |
+| FRP --findrate --pair-fresh | 0.82% | 18K | no | time |
+| DOP --drop-outdated --pair-fresh | 2.54% | 61K | no | out of memory at 6G, 1 min before its time cap |
+
+No arm is rejected: none got the ~72K tries the shaft needs on average. Offline shares for the same arms were 0.80 / 2.40 /
+4.11 / 14.40%. "statue_s" in results.txt is pre-kill saves passing the room, not a landmark. The other three forks peaked at
+5.8 of 6 GB: a fork is one long chunk that holds its new facts until the end, so 4 h forks need more than 6G or chunks.
