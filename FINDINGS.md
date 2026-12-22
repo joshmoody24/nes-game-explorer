@@ -10450,15 +10450,21 @@ and is missing. The just-after-the-Kraid-kill start, where its smoke run did wel
 ## Speed: a faster emulator core, a leaner step, cheaper judging (Dec 21 ~23:50; perf/SPEED.md)
 
 Same tries and saves throughout: refA unchanged at each merge, and one worker's 600 tries give the same finds on old and
-new code (F4's saves, young Metroid, Zelda). Thinkpad, 3 workers, 3-minute runs, one run each:
+new code (F4's saves, young Metroid, Zelda). Old (aa5db38) and new side by side, thinkpad, 3 workers, 3 minutes,
+tries per second of wall time, start-up and judging included (corrected Dec 22; the first version quoted single runs, which flattered the new code):
 
-| | before | after the first three changes |
-|---|---|---|
-| Metroid from power-on | 20.6K frames/s, 71 tries/s | 57.0K, 204 |
-| fork of F4 (199K live saves) | 29.4K, 107 | 56.4K, 208 |
-| Zelda from power-on | stuck judging supplies for 4+ minutes at 1M frames | 84.6K, 289 |
+| 3 workers, 3 minutes | tries/s old -> new, each repeat | ratio | frames/s ratio | seconds spent judging, old -> new |
+|---|---|---|---|---|
+| Metroid, fork of F4 (199K live saves) | 95 -> 152, 99 -> 143, 78 -> 130 | 1.60, 1.44, 1.67 | 1.55, 1.40, 1.62 | 22-27 -> 16-17 |
+| Metroid, power-on | 78 -> 171, 61 -> 119 | 2.20, 1.95 | 2.07, 1.89 | 78-85 -> 54-59 |
+| Zelda, started from an old run's saves (399K) | 13 -> 109, 14 -> 107, 11 -> 88 | 8.4, 7.9, 8.3 | 3.9, 3.8, 4.2 | 8-10 -> 8-9 |
+| Zelda, power-on | 10 -> 194, 1 -> 155 | 19, 155 | 12, 39 | 258-305 -> 53-64 |
+| SMB, started from an old run's saves (9K) | 78 -> 135, 80 -> 165, 51 -> 140 | 1.73, 2.08, 2.77 | 1.67, 2.02, 2.67 | 70-98 -> 47-90 |
+| SMB, power-on | 50 -> 194, 61 -> 126 | 3.9, 2.1 | 3.8, 2.0 | 120-121 -> 73-74 |
 
-The before runs shared the machine with more jobs, so a part of the gain may be that. Measured by themselves, 5 repeats:
+Two or three repeats; other jobs shared the machine, so only the ratios hold. No 15-minute chunks were played. For a long Zelda run
+the frames ratio (~4x) is the safer figure; from power-on the old code was stuck judging nearly all run.
+Measured by themselves, 5 repeats:
 - Core (0908ef3): 44% of the CPU's cycles in F4's saves were Metroid spinning until the next interrupt. shim/quicknes.patch
   skips such passes, for any game, and makes no sound: 1.4x on F4's saves; 2.1x at Metroid's start and 5x on Zelda (one
   pass each). Byte for byte the stock core's play over 32M frames of Metroid (1.7M in Kraid's room, 1.1M in Ridley's), 39M of
@@ -10473,8 +10479,9 @@ The before runs shared the machine with more jobs, so a part of the gain may be 
 F4 fork by workers, 1-minute runs, relearn included (14 cores, 20 threads): 1: 12K, 2: 31K, 4: 64K, 8: 102K, 12: 124K,
 16: 126K, 20: 109K frames/s. Past 12 more workers buy nothing on that machine.
 What limits a run now: with few workers the 6502 interpreter (56% of a worker on F4's saves) and Python around it (about
-a third, spread thin); early in a run judging supplies (44 of 183 s from power-on). Proposal for that, a change to the
-search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
+a third, spread thin); early in a run judging supplies (54-73 s of a 3-minute
+run from power-on). For that, --judge-beside plays the judges' tries among the search's (branch judge-beside 0a39813, off by default):
+it changes when lists change, so it waits for its race.
 
 ## Correction: newest-half's first suite race was unfair (Dec 22 ~00:20); why it can't aim at the corridor
 
