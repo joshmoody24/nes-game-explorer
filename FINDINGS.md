@@ -10882,3 +10882,10 @@ held at that wall; alone = the same archive with every try started at the wall. 
   hide. No case settled; Lost Woods alone went 0 v 4 against it and is being raced again. Off uses more memory: 2.36 v 1.26 GB just after the Kraid kill.
 - Checks on the suite itself: main v main 32 v 36; every try at the wall v main 22 v 3 (better); no try at the wall v main 2 v 21 (worse, before the pass rule was
   tightened; 0 v 19 without the one case that had a hole).
+
+## Young saves in the suite: two ties, dropped (Dec 22 morning; tag: one quick race per power, 15 min each)
+
+- Power 1/2: 6-11 on the deciding cases (x0.57, 0.20-1.46), 8-6 on the Metroid cases it was developed on. Power 1: 11-8 (x1.35, 0.56-3.41) and 9-10.
+  Harm under about x4-5 in win odds could hide. No Zelda crowd case was won by anyone, so this says nothing about Zelda.
+- Share at the front, young saves v main: first shaft 4.0 v 10.4% and 3.5 v 9.7%; missiles crowd 0.7 v 1.5% and 0.3 v 1.4%; corridor crowd 1.0 v 0.4% and 0.2 v 0.4%.
+- So the retired value's leaning to young saves doesn't explain OR3's and F1's better runs, as far as this can show.

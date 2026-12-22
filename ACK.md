@@ -501,3 +501,6 @@ nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead
 
 **Closed Dec 22: aim by choice rule.** No room rule, item-set rule or mix of rules came near 10x; the hindsight ceiling is under 3x (FINDINGS "Aim by rule
 closed"). Young saves stays with the suite as a modest candidate.
+
+**Dropped Dec 22 (aim):** --young-saves, both powers. Quick suite races against main: 6-11 and 11-8 on the cases that decide, 8-6 and 9-10 on the other Metroid
+walls. Ties, so no full race (the rule was set before). It also halved the share at the front of the first shaft. Branch `aim` kept.
