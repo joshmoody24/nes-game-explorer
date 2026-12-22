@@ -31,6 +31,7 @@ Around them:
 ## Working on it
 
 - `tools/test`: the quick tests, for while editing. `tools/test all`: all of them plus `refcheck.py`, before a push.
+- `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, and what's left of its daily budget.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `FINDINGS.md`: every experiment and what it showed, by date. `ACK.md`: ideas dropped or parked, waiting for Josh's OK.
 - `agents/`: standing briefs for the review and audit agents.

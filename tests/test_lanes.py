@@ -42,7 +42,7 @@ def test_a_job_whose_run_died_before_its_code_folder_still_reports_its_result(tm
     monkeypatch.setattr(lanes.subprocess, "run", lambda command, cwd, **k: ran.append(cwd) or subprocess.CompletedProcess(command, 0, "", ""))
     folder = tmp_path / "bench"
     folder.mkdir()
-    bench = {"folder": folder, "settings": {"code": "x", "flags": []}, "frames": 10, "memory": "1G", "minutes": 1,
+    bench = {"folder": folder, "settings": {"code": "x", "flags": []}, "frames": 10, "memory": "1G", "minutes": 1, "write_gb": 1,
              "score_at": [10], "purpose": "test"}
     lanes.run_job(bench, "j1 7")
     assert ran == [tmp_path]  # the score only
@@ -96,3 +96,12 @@ def test_a_runs_milestones_are_the_screenshots_go_explore_saved_in_kept_and_move
         (tmp_path / shot).write_bytes(b"")
     assert lanes.milestones(tmp_path) == "kraid-killed-900,ridley-killed-2000"
     assert lanes.milestones(tmp_path / "missing") == "-"
+
+
+def test_a_job_refused_for_its_writes_goes_back_on_the_list_and_ends_its_lane(tmp_path, monkeypatch):
+    (tmp_path / "jobs.txt").write_text("a 1\nb 2\n")
+    def refused(bench, line):
+        raise lanes.NoWritesLeft
+    monkeypatch.setattr(lanes, "run_job", refused)
+    lanes.lane({"folder": tmp_path})
+    assert (tmp_path / "jobs.txt").read_text() == "a 1\nb 2\n"

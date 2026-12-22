@@ -56,7 +56,6 @@ GAME = game.current()
 RUNS = Path("runs")
 MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
-RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz; nothing reads it, but dropping the draw changes refA
 
 
 KEEP_SAVES = 1_000_000  # states kept for at most this many saves, the least valuable dropped (see Cap)
@@ -215,28 +214,6 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
             found.append((min(holders)[1], b, v))
     pending -= {(b, v) for b, v in pending if not new(b, v)}
     return sorted(found)
-
-
-class Recordings:
-    """
-    Button sequences of sampled segments, saved as trajectories.npz: for recording i, the segment started
-    from archive index start[i] (whose state had checksum start_checksum[i]) and pressed
-    actions[offsets[i]:offsets[i + 1]] (indices into controls.actions(True)). Emulation is
-    deterministic, so replaying those buttons from that state regenerates every frame.
-    """
-
-    def __init__(self):
-        self.starts, self.checksums, self.actions, self.offsets = [], [], bytearray(), [0]
-
-    def add(self, segment):
-        self.starts.append(segment.start)
-        self.checksums.append(segment.start_checksum)
-        self.actions += segment.actions
-        self.offsets.append(len(self.actions))
-
-    def save(self, path):
-        np.savez(path, start=np.array(self.starts), start_checksum=np.array(self.checksums, dtype=np.uint32),
-                 actions=np.frombuffer(bytes(self.actions), np.uint8), offsets=np.array(self.offsets))
 
 
 class Forgetting:
@@ -704,7 +681,6 @@ def explore_chunk(explorer, args, run_dir):
     gaps = []
     tries_finished = 0
     thinned = 0
-    recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -805,8 +781,7 @@ def explore_chunk(explorer, args, run_dir):
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 forgetting.after_a_try(start for queue in queued for start, *_ in queue)
-                if rng.random() < RECORDED_SHARE:
-                    recordings.add(segment)
+                rng.random()  # it once chose tries to record: dropping the draw changes refA
                 tries_finished += 1
                 if (args.max_frames and frames >= args.max_frames) or (args.segments and tries_finished >= args.segments):
                     deadline = time.perf_counter()
@@ -831,8 +806,6 @@ def explore_chunk(explorer, args, run_dir):
         for start, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
-    if not args.fork:
-        recordings.save(run_dir / "trajectories.npz")
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)

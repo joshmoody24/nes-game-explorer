@@ -141,7 +141,6 @@ class Segment:
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
-    start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
@@ -549,7 +548,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
-    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
+    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquired = pickups.acquired

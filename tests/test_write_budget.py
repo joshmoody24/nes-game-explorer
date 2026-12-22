@@ -1,0 +1,144 @@
+"""Disk writes are rationed: tools/capped stops a job past its budget and refuses one the day has no room for, and what
+exploring writes per frame may only go down (write_budget.py)."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+import facts
+import write_budget
+
+REPO = Path(__file__).resolve().parent.parent
+RATCHET = REPO / "write_ratchet.json"
+MB = 10**6
+WRITE = "head -c 4000000 /dev/zero > {}"
+
+
+@pytest.fixture
+def disk():
+    """A folder on a real disk, wherever temporary files are kept."""
+    (REPO / "runs").mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="test-writes-", dir=REPO / "runs"))
+    yield folder
+    shutil.rmtree(folder)
+
+
+@pytest.fixture
+def ledger(tmp_path, monkeypatch):
+    monkeypatch.setattr(write_budget, "FOLDER", tmp_path / "writes")
+    monkeypatch.setenv("EXPLORER_WRITES", str(tmp_path / "writes"))
+    monkeypatch.setattr(write_budget, "MIN_FREE_GB", 0)
+    return tmp_path / "writes" / "ledger.tsv"
+
+
+def capped(script, **environment):
+    return subprocess.run([REPO / "tools" / "capped", "1G", "bash", "-c", script], capture_output=True, text=True, timeout=60,
+                          env=os.environ | environment)
+
+
+def counted(ledger):
+    """[(MB, name)] of the ledger's lines, all of them today's."""
+    lines = [line.split("\t") for line in ledger.read_text().splitlines()]
+    assert {day for day, _, _ in lines} == {str(date.today())}
+    return [(round(int(count) / MB), name) for _, count, name in lines]
+
+
+def test_a_job_past_its_write_budget_is_stopped_and_says_so(disk, ledger, tmp_path):
+    report = tmp_path / "results.txt"
+    ended = capped(f"{WRITE.format(disk / 'a')}; sleep 50; touch {disk / 'finished'}", WRITE_GB="0.002", LONG="big job", REPORT_TO=str(report))
+    assert ended.returncode == 143 and not (disk / "finished").exists()
+    assert report.read_text().startswith("capped: big job: stopped past its write budget of 0.002 GB") and report.read_text() in ended.stderr
+    assert counted(ledger) == [(4, "big job")]
+
+
+def test_a_job_that_set_no_budget_is_stopped_at_the_default_one_from_dec_23(monkeypatch):
+    class Day(date):
+        today = classmethod(lambda cls: write_budget.STRICT_FROM - timedelta(before))
+    monkeypatch.setattr(write_budget, "date", Day)
+    before = 1
+    assert (write_budget.stop_gb(None), write_budget.stop_gb("0.5")) == (write_budget.GRACE_GB, 0.5)
+    before = 0
+    assert write_budget.stop_gb(None) == write_budget.JOB_GB
+
+
+@pytest.mark.parametrize("script, wrote", [
+    (WRITE.format("{0}/a") + "; true", 4),
+    ("(setsid bash -c '" + WRITE.format("{0}/a") + "' &); (setsid bash -c 'sleep 1; " + WRITE.format("{0}/b") + "' &); sleep 2", 8),  # orphans
+    (f"{REPO}/tools/capped 500M bash -c '" + WRITE.format("{0}/a") + "; true'", 4),  # once, though both are capped
+    (WRITE.format("/dev/shm/$$") + "; rm /dev/shm/$$", 0),
+], ids=["a finished child", "orphans", "a capped job inside", "memory files"])
+def test_everything_a_job_writes_to_disk_is_counted_once(disk, ledger, script, wrote):
+    ended = capped(script.format(disk), LONG="job")
+    assert ended.returncode == 0, ended.stderr
+    assert counted(ledger) == [(wrote, "job")]
+
+
+def test_a_job_the_day_has_no_room_for_is_refused_naming_the_biggest_writers(disk, ledger):
+    write_budget.FOLDER.mkdir()
+    almost = write_budget.daily_bytes() - 0.1 * write_budget.GB
+    ledger.write_text(f"{date.today() - timedelta(1)}\t{int(almost)}\tyesterday's\n{date.today()}\t{int(almost)}\tgreedy job\n")
+    ended = capped(f"touch {disk / 'started'}", WRITE_GB="0.2")
+    assert ended.returncode == write_budget.REFUSED and not (disk / "started").exists()
+    assert "not started" in ended.stderr and "greedy job" in ended.stderr and "yesterday's" not in ended.stderr
+    assert capped(f"touch {disk / 'started'}", WRITE_GB="0.05").returncode == 0
+
+
+def test_a_running_job_holds_its_budget_and_one_lost_is_charged_it(ledger):
+    budget = 0.6 * write_budget.daily_bytes()
+    start = f"import os, write_budget; print(write_budget.start('first', {budget})[1], flush=True); os.read(0, 1)"
+    first = subprocess.Popen([sys.executable, "-c", start], cwd=REPO, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert first.stdout.readline() == "None\n"
+    assert "first (running, its budget)" in write_budget.start("second", budget)[1]
+    first.communicate()  # ended without its Job.end: killed, as far as anyone can tell
+    assert "first (lost: charged its whole budget)" in write_budget.start("second", budget)[1]
+
+
+def test_a_job_running_past_midnight_is_charged_to_each_day_what_it_wrote_then(ledger, monkeypatch):
+    wrote = [30]
+    monkeypatch.setattr(write_budget, "written_bytes", lambda pid: wrote[0])
+    job, _ = write_budget.start("night job", 100)
+    job.day = "2026-01-01"
+    job.turn_day()
+    wrote[0] = 50
+    assert (job.today(), job.reserved()) == (20, 70)
+    job.turn_day()
+    job.end()
+    assert ledger.read_text() == f"2026-01-01\t30\tnight job\n{date.today()}\t20\tnight job\n"
+    assert list(write_budget.FOLDER.glob("running/*")) == []
+
+
+def ratchet():
+    return json.loads(RATCHET.read_text())
+
+
+@pytest.mark.slow
+def test_exploring_writes_no_more_than_the_recorded_best(disk):
+    """Two chunks: the second also takes out the states of the first's saves it retires, much of what a long run writes."""
+    name = f"test-writes-{os.getpid()}"
+    before = write_budget.written_bytes(os.getpid())
+    try:
+        for chunk in ([], ["--resume", "1", "--run-id", "1", "--chunk", "1"]):
+            subprocess.run([sys.executable, "go_explore.py", name, "--workers", "2", "--max-frames", "1000000", "--minutes", "10",
+                            "--facts", str(disk / "facts.sqlite"), *chunk], cwd=REPO, check=True, capture_output=True)
+    finally:
+        shutil.rmtree(REPO / "runs" / name, ignore_errors=True)
+    written = write_budget.written_bytes(os.getpid()) - before
+    connection = facts.connect(disk / "facts.sqlite")
+    measured = write_budget.rates(written, facts.frames_so_far(connection, 1), facts.next_key(connection, 1, "saves"))
+    print(measured)
+    for figure, held in ratchet().items():
+        most = held["best"] * (1 + held["noise"])
+        assert 0 < measured[figure] <= most, f"{figure}: {measured[figure]}, over {held['best']} and the noise. Write less: the best is never raised"
+
+
+def test_the_recorded_best_was_never_raised():
+    git = lambda *words: subprocess.run(["git", *words], cwd=REPO, capture_output=True, text=True, check=True).stdout
+    earlier = [json.loads(git("show", f"{commit}:{RATCHET.name}")) for commit in git("log", "--format=%H", "--diff-filter=AM", "--", RATCHET.name).split()]
+    for figure, held in ratchet().items():
+        assert held["best"] <= min((then[figure]["best"] for then in earlier if figure in then), default=held["best"]), figure
