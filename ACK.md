@@ -6,6 +6,10 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: travelling known ground parked** (playing the buttons an earlier save used from the same spot). Past the Lair shaft it was
+  1.9x faster to 20 known rooms, under its 3x rule, and no better than random stored buttons. On open ground it did work (3.1x, and 1.8x
+  over random stored buttons), but offline on OR3 and F1 those easy crossings take under 2% of a run's tries. Never built into the
+  explorer. Comes back if better aim makes walking a large share of the tries. FINDINGS Dec 21-22 "Travelling known ground", "Travel on easy ground".
 - **Dec 20: Zelda and SMB starts are button scripts** (zelda/, smb/ start_game). The explorer can't get through a name
   screen or a pause by itself: START is never random, and the idle rule never fires while presses change controller
   bytes. Open: a generic fix (e.g. let START be a rare random press, or ignore bytes that track the controller when
