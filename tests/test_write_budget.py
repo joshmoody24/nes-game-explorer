@@ -212,18 +212,32 @@ def test_no_job_starts_while_our_folder_is_over_its_cap(ledger, home, monkeypatc
     assert write_budget.start("job", MB)[0]
 
 
-def test_the_sweep_takes_old_scratch_that_nobody_uses(home):
+def names(folder):
+    return {path.name for path in folder.glob("[!.]*")}
+
+
+def test_the_sweep_moves_old_scratch_that_nobody_uses_to_the_trash_and_a_later_one_deletes_it(home):
     for name in ("old", "used"):
         (home / "scratch" / name).mkdir()
     (home / "runs" / "kept.sqlite").touch()
     (home / "scratch" / "link").symlink_to(home / "runs")
     user = subprocess.Popen(["sleep", "50"], cwd=home / "scratch" / "used")
     write_budget.sweep()
-    assert len(list((home / "scratch").iterdir())) == 3
+    assert names(home / "scratch") == {"old", "used", "link"}
     write_budget.sweep(IN_A_WEEK)
-    assert [path.name for path in (home / "scratch").iterdir()] == ["used"] and (home / "runs" / "kept.sqlite").exists()
+    assert names(home / "scratch") == {"used"} and names(home / "trash") == {f"{IN_A_WEEK}-scratch-old", f"{IN_A_WEEK}-scratch-link"}
+    write_budget.sweep(IN_A_WEEK)
+    assert names(home / "trash") == set() and names(home / "scratch") == {"used"} and (home / "runs" / "kept.sqlite").exists()
     user.kill()
     user.wait()
+
+
+def test_a_sweep_that_cant_see_who_uses_what_takes_nothing(home, monkeypatch):
+    """A check that read an empty list passed, and took the folder from under a running job (Dec 22)."""
+    (home / "scratch" / "old").mkdir()
+    monkeypatch.setattr(write_budget, "_in_use", lambda: "")
+    write_budget.sweep(IN_A_WEEK)
+    assert names(home / "scratch") == {"old"}
 
 
 def test_the_sweep_takes_old_worktrees_whose_work_is_on_a_branch(home):
@@ -233,10 +247,12 @@ def test_the_sweep_takes_old_worktrees_whose_work_is_on_a_branch(home):
     git("commit", "-q", "--allow-empty", "-m", "first")
     for name in ("done", "edited", "unmerged"):
         git("worktree", "add", "-q", "--detach", str(home / "worktrees" / name))
+        (home / "worktrees" / name / "roms").symlink_to(home)
+    (home / "worktrees" / "broken").mkdir()
     (home / "worktrees" / "edited" / "new.py").touch()
     git("commit", "-q", "--allow-empty", "-m", "on no branch", at=home / "worktrees" / "unmerged")
     write_budget.sweep(IN_A_WEEK)
-    assert {path.name for path in (home / "worktrees").iterdir()} == {"edited", "unmerged"}
+    assert names(home / "worktrees") == {"edited", "unmerged", "broken"}
 
 
 def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):

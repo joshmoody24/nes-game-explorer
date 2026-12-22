@@ -9,7 +9,9 @@ Space is rationed too. Everything we leave on a machine lives in HOME, and no jo
     work/<topic>/  scripts and small results
     worktrees/     made by tools/worktree
     scratch/       everything else
-A day's first job deletes what nobody touched for KEEP_DAYS from scratch/ and worktrees/ (see sweep).
+    trash/         what the last sweep took: move it back to undo that
+A day's first job moves what nobody touched for KEEP_DAYS from scratch/ and worktrees/ to trash/, and empties what was
+there before.
 
     python3 write_budget.py [ssh host ...]     what today's jobs wrote here (or on those hosts), what's left, the biggest
 
@@ -86,14 +88,15 @@ def _over_space():
 
 
 def _in_use():
-    """Every path a process works in, holds open or was given."""
+    """Every path a process works in, holds open or was given, as one text."""
+    seen = []
     for process in Path("/proc").glob("[0-9]*"):
         with suppress(OSError):  # gone, or not ours
-            yield (process / "cmdline").read_text(errors="replace")
-            yield os.readlink(process / "cwd")
+            seen += [(process / "cmdline").read_text(errors="replace"), os.readlink(process / "cwd")]
             for opened in (process / "fd").iterdir():
                 with suppress(OSError):  # closed since
-                    yield os.readlink(opened)
+                    seen.append(os.readlink(opened))
+    return "\n".join(seen)
 
 
 def _untouched(folder, since):
@@ -103,21 +106,36 @@ def _untouched(folder, since):
         return False
 
 
+def _finished(worktree):
+    """Nothing uncommitted (the links tools/worktree makes don't count), and a branch holds its commits."""
+    git = lambda *words: subprocess.run(["git", "-C", str(worktree), *words], capture_output=True, text=True, check=True).stdout
+    try:
+        return not set(git("status", "--porcelain").splitlines()) - {"?? roms", "?? cache"} and bool(
+            git("for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes"))
+    except subprocess.CalledProcessError:
+        return False
+
+
 def sweep(today=None):
-    """Deletes what nobody touched for KEEP_DAYS and no process uses, from scratch/ and worktrees/. A worktree stays while it
-    has uncommitted changes, or commits no branch holds."""
-    since = time.mktime(((today or date.today()) - timedelta(KEEP_DAYS)).timetuple())
-    used = "\n".join(_in_use())
-    old = [path for kind in ("scratch", "worktrees") for path in (HOME / kind).glob("*") if _untouched(path, since) and str(path) not in used]
-    for path in old:
-        if path.parent.name == "worktrees":
-            git = lambda *words: subprocess.run(["git", "-C", str(path), *words], capture_output=True, text=True, check=False).stdout
-            if git("for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes"):
-                git("worktree", "remove", str(path))
-        elif path.is_dir() and not path.is_symlink():
+    today = today or date.today()
+    since = time.mktime((today - timedelta(KEEP_DAYS)).timetuple())
+    trash = HOME / "trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    with open(trash / ".seen", "w") as canary:
+        used = _in_use()
+        if canary.name not in used:
+            return  # it can't even see this process: anything may be in use
+    for path in trash.glob("[!.]*"):
+        if str(path) in used:
+            continue
+        if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path, ignore_errors=True)
         else:
             path.unlink(missing_ok=True)
+    for kind in ("scratch", "worktrees"):
+        for path in (HOME / kind).glob("*"):
+            if str(path) not in used and _untouched(path, since) and (kind == "scratch" or _finished(path)):
+                path.rename(trash / f"{today}-{kind}-{path.name}")
 
 
 def _sweep_once_a_day():
