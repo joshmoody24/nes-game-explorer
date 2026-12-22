@@ -10484,3 +10484,10 @@ search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
   1,601 of 22,473 / 0 of 601 (the Bombs: 15,577 holders, but a missile pack came later); missiles at 104M, capacity 10: 8,397 of
   11,582 / all 2,219; first shaft at 22M, Morph Ball: 1,581 of 1,615 / all 478. So it either misses the wall or takes in nearly
   everyone. "The newest find" is a poor pointer: a small pickup elsewhere takes over from the one that matters.
+
+## keep-at-rest on the suite: not shown, leaning worse (Dec 22 ~00:35; quick tier, one run; v main 5de3633)
+
+11 wins v 19, x0.59 (0.28-1.22); it would have seen ~3x. No single case settled; losses spread (lava corridor alone 2 v 4, SMB castle crowd
+2 v 4, first shaft 3 v 5). The suite has no hard climb yet, which is where it helped (Lair shaft, 0.44x tries, 16 seeds per arm), so the two
+don't contradict: it may help climbs and cost a little elsewhere. A nearer Lair-shaft case is asked for, then a full-tier race.
+Not merged.
