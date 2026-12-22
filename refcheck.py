@@ -40,7 +40,7 @@ REFERENCES = {
     "refA": ("--minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1", "818 saves b089bcf7407fd5c1"),
     # refA ends before its first hoard list, so a change to counting, judging or listing supplies passed as "unchanged"
     # (Dec 22). This one learns several, and judges.
-    "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "?"),
+    "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "26048 saves c2ad55ac05279548, 6 hoard lists bd28dba87c1e7eff"),
 }
 
 
