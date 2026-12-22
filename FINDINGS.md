@@ -11336,3 +11336,33 @@ against F4's (Ice, Long Beam, Varia, High Jump, 480 energy, 153 missiles). Grade
 - Importing P1's end would give his room 0.13% of the first tries (P1's own share 0.10-0.42%), about 3,000 tries an hour.
 - **Not tested:** Ice alone or Long Beam alone in play (only by replay), P1's own Ice holders in his room, wiped habits (F4 began wiped), any crowd, any second power-on run. One history each. Experiment 1's five kills can't be replayed: their
   buttons weren't kept. Kill counts are small: read rates to within ~5x.
+
+## A tidier map isn't faster by itself: Zelda's false copies, and Kraid's Lair mapped twice (Dec 22; tag: live runs, all options off by default, none merged; ~/metroid-work/zelda-places/REPORT.md)
+
+Two faults in the map found and mostly cured; no cured map got further that we could show.
+
+| option | does the map come right? | further? | long runs |
+|---|---|---|---|
+| --near-snaps (near-snaps, 9820ee8; Metroid) | yes: saves on a second map of Kraid's Lair 0.0% v main's 8-55%, five seeds | no: true spots 1.03x main's, below it in 12 of 25 pairs | not tested |
+| --mend-map (zelda-places, 868e8d3) | Zelda: false copies 9.7/5.0% v 79.9/79.9% at 60M; SMB no: 50.6/28.5% v 54.4/50.3% | not shown | **not safe over long runs** |
+| --map-layers (map-layers, 3befae2, needs --mend-map) | no: Zelda 52.5/54.8% false, SMB 34.3/37.0% | see the lead below | not tested |
+
+- **Metroid, on main today: Kraid's Lair is mapped twice**, one screen apart: 46% of P1's live saves there, OR3 35%, F1 20%, F4 31% (Norfair 11/23/4/18%, Brinstar 0/20/12/10%, Ridley's Lair 0%). It starts
+  within 3M frames of first reaching it. A run importing P1's end inherits both maps. Cause: a known look may move a try by a whole screen, and after a door it pulls a room onto the twin next door. In 46,130 fresh
+  tries all 247 snaps there were a whole screen; none mended a slip. 23% of P1's spots there are held on both maps; whether it slowed the road to Kraid isn't shown.
+- **Zelda: 96% of Z2's places are copies of screens it already had** (130 true screens filed as 1,355 rooms; Z1 98-99%). Cause: the Lost Woods lead back to themselves, and each lap moves the map a screen; known
+  looks then turn up far away and lose trust for good. Slips of 16 px where the scroll wraps come second. The suite's Zelda crowd starts are cut from these maps.
+- **Why --mend-map isn't safe:** Z4 (63a33bd, two fixes earlier) held 12% false at 288M frames and 63% at 457M. Zelda's hidden stairs warp between screens 0x1d, 0x23, 0x49 and 0x79 with no scroll; 868e8d3 doesn't
+  handle that either. One rare jump spoils the whole map, because nothing ever moves a try back. Ways to make it heal are in the report, unbuilt.
+- **A lead, noticed afterwards, needs fresh seeds:** --map-layers held more true ground than main in four runs of four (Zelda 1.25x, 1.29x; SMB 1.23x, 1.34x), kept the sword's cave (main and --mend-map lose most of
+  it to saves on the ground around its door) and held the sword in both Zelda runs. Handed to the position agent.
+- Dropped: snapping every known picture plus one learned byte to where it was first placed (Metroid 54-83% false). Not run: --fade-tries and --swap-equals (right-map-reach), built for a loss that five seeds
+  didn't confirm.
+
+**Rules from the mistakes here**
+- **A replay tool must first reproduce the live baseline within 5 points before any number from it is quoted, and must be cut where the real tries were cut.** Played whole, the first --mend-map scored 3% false;
+  cut, 60%; live, 75-80%.
+- Look at a tool's misses. 9-20% of my Metroid replays ended off the recorded spot; that was Kraid's Lair's second map, and I quoted "0.0% false".
+- Check every starting save: one of 434 on the wrong map made nearly all of a second map, in both arms.
+- Two seeds showed a loss that five didn't; one version's dungeon gain vanished on the same seeds.
+- Look names up. For hours I called Kraid's Lair Norfair and told the Kraid agent the Lair was fine.
