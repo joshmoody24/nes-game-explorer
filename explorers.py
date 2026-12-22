@@ -273,10 +273,10 @@ BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten 
 
 def beaten(emulator, state):
     """(whether the game is beaten at state, the frames that took): for GAME.beaten_steps steps no button changes
-    anything (the directions, nor START pressed every GAME.start_every steps), and the game goes on by itself all the
-    while (moves_by_itself). Every other wait (a door, an elevator, a jingle, a game over's continue) listens sooner; a
-    game that takes START (a pause) is being played, even where the directions do nothing for good; a game that hangs
-    ignores every button too, and is over without being beaten."""
+    anything (the directions, nor START or SELECT pressed every GAME.start_every steps), and the game goes on by itself
+    all the while (moves_by_itself). Every other wait (a door, an elevator, a jingle, a game over's continue) listens
+    sooner; a game that takes START or SELECT (a pause: Zelda's is SELECT) is being played, even where the directions do
+    nothing for good; a game that hangs ignores every button too, and is over without being beaten."""
     frames = 0
     emulator.load(state)
     for k in range(0, GAME.beaten_steps + 1, GAME.start_every):
@@ -288,14 +288,14 @@ def beaten(emulator, state):
         if k == GAME.beaten_steps:
             break
         ends = []
-        for first in (0, button_mask("START")):
+        for first in (0, button_mask("SELECT"), button_mask("START")):
             emulator.load(here)
             emulator.run(first, FRAMES_PER_STEP)
             for _ in range(GAME.start_every - 1):
                 emulator.run(0, FRAMES_PER_STEP)
             ends.append(emulator.memory().copy())
-        frames += 2 * GAME.start_every * FRAMES_PER_STEP
-        if np.count_nonzero(ends[0] != ends[1]) > GAME.frozen_diff:
+        frames += len(ends) * GAME.start_every * FRAMES_PER_STEP
+        if any(np.count_nonzero(end != ends[0]) > GAME.frozen_diff for end in ends[1:]):
             return False, frames
     return moves_by_itself(emulator, state, GAME.beaten_steps), frames + GAME.beaten_steps * FRAMES_PER_STEP
 
