@@ -11062,3 +11062,24 @@ judged by items, then the marker, then health: no new places. Saves each ahead o
 - Harm, all aimed: lava corridor 4 v 4 of 4, first shaft 6 v 6 of 6 (final version), SMB castle 4 v 4 of 4. Harm under about 2x could hide. refA unchanged when off.
 - Differs from the deleted --fight-progress and pushable counters: one list for the whole run, not one entry per room, and only bytes shown to lead further.
 - Untested: the crowd, power-on, long runs, counters where lower is further (a boss's health).
+
+## A wall is far easier just before the pass than at first arrival; bad aim still costs ~90x or more from arrival (Dec 22 ~08:00; tag: P1, main a7274f5; unit ~/suite/lateness/)
+
+The suite's "8 to 40x" for bad aim (above) was measured at cuts near the real pass. Test on another history: P1's climb of Brinstar's column 13 with 5+ missiles, three
+walls (row 10 to 9, 9 to 8, 8 to 7; the row Samus is really in, not the row byte). Four cuts each between P1's first save at the wall and its pass, 24 forks a cut, every try at
+the wall. Rule set before by the coordinator: if the earliest cut needs over 3x the wall tries of the latest, most of the number is lateness.
+
+| wall | aimed tries per pass, at 2% of the wait | 30% | 65% | 98% | earliest / latest | P1: all tries, arrival to pass | of them at the wall | all / aimed at arrival |
+|---|---|---|---|---|---|---|---|---|
+| row 10 | 580 (470-730) | 1,460 | 700 | 430 | 1.4x (0.9-2.2) | 473,700 | 822 | 820x |
+| row 9 | 4,340 (3,510-5,230) | 3,460 | 1,170 | 24 | **182x (132-252)** | 383,200 | 1,028 | 88x |
+| row 8 | 6,120 (3,650-9,660) | 8,090 | 8,490 | 170 | **35x (19-63)** | 567,600, not past by 620M | 943 | over 93x |
+
+- **The rule fires at 2 of 3 walls: a number from one late cut can't be read as what a wall costs.** Nearly all the ease comes at the very end (98%), once the saves that go on to pass
+  stand there. At 65% of the wait two of the three walls were about as hard as at arrival, and the third 4x easier.
+- **Bad aim is still the big cost.** From first arrival, P1 made 88 to 820 tries for each one aimed play needs; 0.2-0.3% of its tries began at the wall. No cut is involved. Each P1
+  figure is one draw: the three pooled give about 130x (50-600x). It is an upper limit: aimed play is told the wall, and P1 did other things meanwhile.
+- P1 passed or came near with fewer wall tries (822 to 1,028) than aimed forks need at rows 9 and 8 (4,340 to 6,120). Likely (inferred) the crowd's other tries bring better saves to the
+  wall, so sending every try there wouldn't pay in full.
+- The suite's own cuts aren't that last moment: at each, aimed play needs more wall tries (1,460-6,360) than the real run had left (63-3,296).
+- Limits: one history, one shaft, every wall needs missiles. The walls are ones P1 did pass (or nearly).
