@@ -5,6 +5,7 @@ race without the suite merged into it. Code that lacks a name it uses fails the 
 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
 """
+import collections
 import importlib.util
 import json
 import os
@@ -221,12 +222,19 @@ def main(job_file, result_file):
             return watch.saw(memory)
 
     class CaseExplorers(go_explore.Explorers):
+        borrowed = collections.defaultdict(collections.deque)  # worker -> (own, lent) odds of each try it holds, None if its own
+
         def send(self, worker, start, state, path_length, place, position, style, *rest):
-            style, watch.lent = watch.lent or style, None
-            return super().send(worker, start, state, path_length, place, position, style, *rest)
+            lent, watch.lent = watch.lent, None
+            self.borrowed[worker].append(lent and (style, lent))
+            return super().send(worker, start, state, path_length, place, position, lent or style, *rest)
 
         def finished(self):
             found = super().finished()
+            for worker, segment in found:
+                borrowed = self.borrowed[worker].popleft()
+                if borrowed and "--lend-once" in job["flags"]:  # go_explore doesn't know what this driver lent
+                    segment.style = go_explore.own_style(*borrowed, segment.style)
             watch.frames += sum(segment.frames for _, segment in found)
             if watch.beaten() or watch.played() >= watch.seconds:
                 self.close()
@@ -249,7 +257,8 @@ def main(job_file, result_file):
         assert callable(go_explore.resumed), "go_explore.resumed is how a run's archive is opened"
         go_explore.resumed = lambda connection, run, fork=None: archive
     if is_alone_file(job["start"]):
-        go_explore.Choice = lending(go_explore.Choice, watch, starts.habits_in(job["start"]))
+        if "--lend-near" not in job["flags"]:  # the file's own saves are the wall's: near enough
+            go_explore.Choice = lending(go_explore.Choice, watch, starts.habits_in(job["start"]))
         go_explore.new_archive = with_styles(go_explore.new_archive, starts.styles_in(job["start"]))
     args, settings = go_explore.parse_arguments([
         "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
