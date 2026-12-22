@@ -11187,3 +11187,17 @@ even odds; gain = a save holding something its line never held starts from even 
 - gain was best at the door, but the odds would drift again and it needs a rule for what counts as a gain. Not built; the next thing to try if floor isn't enough.
 - **Limits:** one door, missiles put there by hand; no run has yet carried its own missiles through because of this. The missiles-to-door wall ends on arriving armed, so it shows no gain, only no harm.
 - Built as --even-draw (branch unused-buttons, default off, not merged). Next: the suite, then power-on.
+
+## Fewer item sets don't shrink the haystack: 0.98-1.08x on held-out runs, mark 2x (Dec 22; tag: offline, 4 runs, marks first; ~/metroid-work/item-sets/REPORT.md)
+
+- **Most new item sets aren't pickups.** Sets born when only the item list was relearned (the parent save had the same gear) got 70% (OR3), 56% (F1), 57% (F4), 69% (P1) of the tries; sets born from a
+  real item 4-16%, from a missile pack 10-20%.
+- **The haystack is rooms.** Tries spread over 505-1,650 (room, gear set) pairs late in a run, against 300-465 rooms alone: 2-3x smaller at most, with every set merged. Zelda (Z1) had one item set all run and wastes
+  8-33x anyway.
+- Did a kind of change open what the set it came from couldn't? Same room, 1,000+ dry tries. New places: 1.0-1.5x its share for nearly every kind, list changes included; none beats shuffled labels in every run. New
+  rooms, four runs together: real items 15 v 5.7 expected, list only 48 v 29, missile packs 20 v 17.
+- What starts a line, times less total wait on OR3 / F1 / F4 / P1: list changes don't 1.00 / 1.04 / 1.08 / 1.05; only real gear 1.00 / 1.00 / 1.01 / 1.05; only first-time things 0.78 / 0.95 / 0.95 / 0.96; must earn it
+  0.77 / 0.94 / 1.01 / 0.78; nothing 0.45 / 0.90 / 0.90 / 0.60. The pick on OR3 (first-time things, half the tries even over rooms) 1.20, held out 1.08 / 0.98 / 1.00: FAILS.
+- Ceiling: merging every set that never mattered, in hindsight, 1.03-1.11x. Giving such sets no tries at all 1.8-3.9x, but that is choosing sets, which already failed.
+- Why: an item set acts on choice only by a fresh start (tries at 0, to the power 1/2), and the winning lines live off fresh starts too.
+- Tries freed: 6-14%, 25% if nothing starts a line. Limits: frozen archives, no live run, winners picked in hindsight.
