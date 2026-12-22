@@ -10964,3 +10964,31 @@ The price: a reader and a writer now wait for each other.
 - A write killed halfway leaves its journal; the next to open the file undoes it, readers too (`facts.reader`).
 - Watch: replaying a whole live run from another process (a fork bench's snapshot, a compact) is one long read, and the run's next write waits for it. For a big one, copy the file first (`sqlite3 .backup`: seconds) and read the copy.
 - Old files change over when opened with nobody else in them. While older code has one open, it stays as it was, and works.
+
+## Discovery lab: machine learning looked for ideas we hadn't had; none survived live play (Dec 22 ~06:40; tags below; ~/metroid-work/discovery, marks in MARKS.md written first)
+
+**Which button-pressing styles reach rare places? (offline: passed. live: failed)**
+- 488K generated tries from 48 saves each in Metroid (OC1), Zelda and SMB, each try pressing in a randomly drawn way. ~3,000 rules searched on half the saves, two looked at once
+  on the other half. Rare place = one that 0.2-3% of a save's tries reach.
+- Redrawing buttons every 1.5-6 steps (today 10-100): 2.0 / 1.9 / 2.0x today's hits (Metroid / Zelda / SMB). The same, with each try leaning one random way: 2.9x (2.0-4.2),
+  2.0x (1.4-2.7), 3.0x (2.2-4.1). Shuffled scores, best rule on the finding half: ~1.6x.
+- LIVE, small fresh explorer, half the tries short and leaning, on top of --borrow-habits, frames to 20 rooms past the Lair shaft and in Norfair (10 seeds): 1.02x, p 0.21. Mark was 1.3x: FAILS.
+  Without borrowing it beat ordinary tries (sooner in 68% of pairs, p 0.03), so it is probably mostly the same gain. Borrowed v ordinary, new seeds: sooner in 76% of pairs, p 0.002.
+- Walls on top of borrowing, passes per frame over five walls: 1.12x, p 0.28; no harm shown, but 10 seeds a wall can only show big harm. Bombs' door 4, 3 and 4 of 10 (borrowed, +half, +wide); missiles-to-door 0 of 10 in every arm.
+- Zelda and SMB, 24 saves: screens held 1.04x and 1.08x (mark 1.2x): FAILS. An unplanned lead there (a wide draw of holds, ~1.4x sooner) got one confirmation run on new saves: 0.99x in Zelda; 1.31x
+  in SMB, where ordinary tries with another seed also scored 1.33x. NOT CONFIRMED.
+- Short holds spend about 2-4x the missiles per try.
+- Lesson: rare places per try is a bad stand-in for progress. 2-3x there became 4-8% more screens, probably because an archive restarts from whatever it reached anyway (inferred).
+
+**Same place, different fate (offline)**
+- 12 saves at one place, from 12 tries, given the same button sequences (44 / 28 / 29 places). The best of 12, picked on half its tries, does 1.50x (1.33-1.67), 1.93x (1.37-2.82), 1.71x (1.42-2.02)
+  the average on the other half; shuffled 1.0x. For a goal the others reach, 4% / 15% / 15% of saves never get there; shuffled 0%.
+- What predicts it: nothing that holds in all three games, from 12 plain properties and all raw bytes. Only health in Metroid (1.4x, 1.06-2.05), which the keep rule already uses.
+- So no new keep rule: several saves a place played evenly gain nothing on average, and finding the best costs ~1,000 tries. It would only insure against dead ones.
+
+**Does any history point at the right room? (offline: no)**
+- Raw counts per room in six windows, fitted on OR3, scored once on F1 (15 finds): the line's room ranks above another stuck room 71% of the time (58-83%). Recent tries alone: 70%. Lead +1 point (-9 to +10).
+
+**Traps met**
+- Rating a goal on the tries being scored favoured some arms: three identical arms in Zelda scored 1.0, 1.5 and 1.4. Identical arms are a cheap check; two caught false leads here.
+- P1 opened the Bombs' door between two picks of start saves, so the first door race was void. Take start saves once and check that ordinary tries don't pass.
