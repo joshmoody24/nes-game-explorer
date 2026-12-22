@@ -57,7 +57,7 @@ GAME = game.current()
 RUNS = Path("runs")
 MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
-RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz (training data, see experience.py)
+RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz; nothing reads it, but dropping the draw changes refA
 
 
 KEEP_SAVES = 1_000_000  # states kept for at most this many saves, the least valuable dropped (see Cap)

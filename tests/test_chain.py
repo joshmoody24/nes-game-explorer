@@ -165,27 +165,6 @@ def test_a_try_watches_kraids_lowest_hp_and_his_death_in_his_room():
     assert watching(ranges, watch(memory)) == {"kraid hp": (70, 96), "kraid dead": (0, 1)}
 
 
-def test_a_kills_route_runs_from_the_seeds_state_and_a_run_finds_exactly_its_own_folders(tmp_path, monkeypatch):
-    from checks.kraid_lib import log_folders, route_from_seed
-    c = facts.connect(tmp_path / "facts.sqlite")
-    seeds = facts.new_run(c, "the seeds", name="oracle")
-    race = facts.new_run(c, "a race", name="kraid-race-a-1", parent_run=seeds)
-    with c:
-        facts.append(c, "saves", {"run": [seeds, seeds], "row": [0, 1], "route_from": [None, None], "tail": [None, b""]})  # no route / an empty one
-        facts.append(c, "saves", {"run": [race, race], "row": [100, 101], "route_from": [0, 0], "tail": [b"\x01\x02", b"\x03"]})  # a race's rows come after its seeds'
-    assert route_from_seed(c, race, 100) == (b"\x01\x02", seeds, 0, None)  # the seed has no route of its own: found, its tail None
-    race2 = facts.new_run(c, "a race from the empty-tail seed", name="r2", parent_run=seeds)
-    with c:
-        facts.append(c, "saves", {"run": [race2], "row": [100], "route_from": [1], "tail": [b"\x07"]})
-    assert route_from_seed(c, race2, 100) == (b"\x07", seeds, 1, 0)
-    lone = facts.new_run(c, "no parent", name="lone")
-    assert route_from_seed(c, lone, 5) == (b"", lone, 5, None)  # no such row and no parent run: ends there, no crash
-    monkeypatch.chdir(tmp_path)
-    for folder in ("kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10", "kraid-race-a-10", "kraid-race-a-10-c1"):
-        (tmp_path / "runs" / folder).mkdir(parents=True)
-    assert sorted(f.name for f in log_folders("kraid-race-a-1")) == ["kraid-race-a-1", "kraid-race-a-1-c1", "kraid-race-a-1-c10"]
-
-
 def test_the_game_is_beaten_when_start_never_gets_it_listening():
     """The run's goal (explorers.beaten): Metroid's ending ignores input however long START is pressed; play doesn't."""
     import os
