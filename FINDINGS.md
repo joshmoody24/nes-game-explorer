@@ -10296,3 +10296,13 @@ In both arms ~80-94% of tries stay behind the front after it moves on: next targ
   verdict), newest-half race (not launched), the Tourian scouts (extra-health control had reached the Zebetite room (11,4) in 1,251 s).
 - Correction: "16 px beats 8 px at 30M frames is settled" was wrong. The Dec 20 place-grain race found 8 px ahead in 8 of 10 pairs
   (median 66 v 18 rooms); the thinvar bench found the opposite (28.2 v 55.9 mean). Unexplained.
+
+## --newest-half: built, one smoke seed, not raced (Dec 21 ~22:00; branch newest-half cd62d8c; ~/metroid-work/F4/newest-half.md)
+
+Half of all tries go to live saves holding the newest thing no save in the run ever held before; the other half by today's rule.
+- Backtest (offline, one history): all 25 leaders are real; finds come from the leading pool about as often as its share predicts
+  (10 v 9.3), so it insures against F4's stall at up to 2x cost elsewhere. Needs --gear-items (else log bytes lead 71% of tries).
+- Smoke from just after the Kraid kill (1 of 144,819 live saves has him dead), one seed, 90M frames: post-kill tries 150K (50%) v
+  75 for plain; crossed the Lair shaft at 60M frames v no; neither left the Lair; new (place, item set) pairs elsewhere 54K v 76K.
+  Tag: one run. First rule here whose live share didn't fade: it picks a pool first instead of reweighting one crowd.
+To be judged on the suite.
