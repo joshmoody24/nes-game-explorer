@@ -92,6 +92,7 @@ class Job:
 
     def __init__(self, pid, name, budget, started, day, before_today=0):
         self.pid, self.name, self.budget, self.started, self.day, self.before_today = pid, name, budget, started, day, before_today
+        self.most = 0  # the highest count read: it falls when processes die that nobody reaped
         self.file = FOLDER / "running" / str(pid)
 
     def alive(self):
@@ -99,10 +100,11 @@ class Job:
 
     def save(self):
         self.file.parent.mkdir(exist_ok=True)
-        self.file.write_text(json.dumps({k: v for k, v in vars(self).items() if k != "file"}))
+        self.file.write_text(json.dumps({k: v for k, v in vars(self).items() if k not in ("file", "most")}))
 
     def today(self):
-        return written_bytes(self.pid) - self.before_today
+        self.most = max(self.most, written_bytes(self.pid))
+        return self.most - self.before_today
 
     def reserved(self):
         """What of today's budget it may still take, with what it took."""

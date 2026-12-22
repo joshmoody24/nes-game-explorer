@@ -433,6 +433,7 @@ Live (6):
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
 - --proven-first: junk no longer outweighs proven supplies; fails two of its own bars offline, waits for a race (FINDINGS "The keep rule: junk").
+- --judge-moments (branch judge-moments): supplies judged at the moment they are spent; beats today's judge offline, waits for a race, Zelda included (FINDINGS "The supply judge asked").
 - Keeping both saves, one per proven supply: fixes row 7 offline, too many saves by my bar. Not built; Josh's call whether to race it.
 - vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
 

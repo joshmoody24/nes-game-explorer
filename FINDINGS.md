@@ -11006,7 +11006,6 @@ The price: a reader and a writer now wait for each other.
 5. What-if probe: the placebo beats the real edit at 7 of 9 walls; no ranking until its positive control passes (ACTING).
 6. Resting on one run or history: the Metroid crowd costs (OR3), P1's missile causes, Lost Woods (one archive), --markers (won on the wall it was finished on).
 7. The thinkpad was over its 80% CPU cap with P1 and Z2 together: Z2 moved to 5 cores. Rejected branches stay, by Josh's Dec 21 decision.
-||||||| parent of 9bae603 (MILESTONES, FINDINGS: P1 kills Ridley from power-on without the learned value)
 
 ## P1: today's code from power-on kills Ridley at 2.2B frames (Dec 22; tag: one run, still going; ~/metroid-work/power-on/P1.md)
 
@@ -11217,7 +11216,7 @@ even odds; gain = a save holding something its line never held starts from even 
 - **settled-health** (c1c8067), a full hour: 34 v 33, x1.03 (0.63-1.67). Harm under x2 could hide.
 - **newest-half** (cd62d8c), crowd cases, 15 minutes: 4 v 7, x0.60 (0.17-1.88). Just after the Kraid kill it put 28-49% of its tries at the Lair's shaft (main 0%), and nobody passed in 300 s.
 
-## --even-draw opens red doors where borrowed habits alone don't, and shows no harm elsewhere (Dec 22 ~10:35; tag: suite; ced5814 v main 7c0e3ac, --borrow-habits on both sides)
+## --even-draw gets through P1's red doors about 5x and at least 10x faster than borrowed habits alone, and shows no harm elsewhere (Dec 22 ~10:35; tag: suite; ced5814 v main 7c0e3ac, --borrow-habits on both sides)
 
 Two new suite cases need a supply to be USED: P1's saves that carried 5 missiles to a red door by themselves, cut half-way between their first arrival and the pass, every try from there.
 A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' presses: under 1.25% (even: 12.5%) in 87% of them at the Long Beam's door, 20% at the Bombs'.
@@ -11227,7 +11226,47 @@ A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' 
 | Long Beam's, 961M, 15 saves | 10 v 0 | 82 s, 17,700 tries | none in 818 s, 177,000 tries |
 | Bombs', 985M, 115 saves | 7 v 0 | 22 s, 3,900 tries | none in 155 s (about 100 s with a pilot's 8 passes) |
 
-- **17 v 0, BETTER**, stopped by its rule after 5 minutes. Four passes looked at on screen: missiles at 0, Samus inside the item room.
-- Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18
-  (being raced again). The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
+- **17 v 0, BETTER**, stopped by its rule after 5 minutes. Borrowed habits alone do open the Bombs' door: 8 passes in the pilot, about 100 s each over pilot and race,
+  so --even-draw is about 5x as fast there; at the Long Beam's, at least 10x (they never passed). Four passes looked at on screen: missiles at 0, Samus inside the item room.
+- Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18;
+  raced again for half an hour, 48 v 53, x0.91 (0.6-1.35): even, a small loss not ruled out. The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
 - Limits: both doors are one history's (P1); never from the crowd; both options together were never raced against neither.
+
+## The supply judge asked at the moment a supply is spent: --judge-moments proves what today's can't, at a fifth of the time (Dec 22; tag: offline, 9 held-out archives, no race; ~/metroid-work/judge/REPORT.md)
+
+Branch judge-moments (900046b), off by default, not merged. It plays the buttons between live saves again, adds tries at even button odds, and at the step before a byte falls asks: does one button
+alone spend it? Does play with little of it see less than the same buttons with much? Answers add up over the run. Marks written first; 8 fresh seeds an archive, both judges.
+
+| held out: 5 Metroid, 3 Zelda, 1 SMB | supplies proven / can't tell / called junk | junk rejected / kept / passed | one judging |
+|---|---|---|---|
+| today | 46 / 48 / 6% | 11 / 89 / 1% | 49 s, 1.2M frames |
+| **--judge-moments** | **74 / 26 / 0%** | 19 / 81 / 1% | **10 s, 0.5M** |
+
+- Hearts proven 24 of 24 (today's calls them junk in 9 of 24), energy 40 of 40, missiles 32 of 32, bombs in Z1 16 of 16. Rupees and keys never, nor bombs in Z2: hardly ever seen spent.
+- FAILS its mark "reject half the junk": most junk never falls, so it can't be judged by spending, and stays.
+- **Why today's fails:** it tests from the parent save, many steps before the byte falls, and looks at 4,000 saves a byte. Dead parents aren't the main cause: 54-64% of live saves have a live one.
+- Young runs, 6 minutes, 8 workers on 2 cores, 2 seeds: Metroid 17.7M and 15.9M frames v 8.3M and 10.5M; Zelda 32.0M and 17.1M v 24.0M and 17.1M (the last with fewer places: 8,298 v 12,429).
+- **Under --proven-first's order it still fails two of that option's bars:** places below their best in P1 52.8 -> 43.9% (bar: a quarter less), rupees held in Z1 -30% (bar: -10%). Those replays had
+  already taken the supplies as proven, so the order loses the rupees, not the judge. By itself the judge hardly changes which saves are kept.
+- **Steadier:** along OR3 and Z1 no byte came back after being dropped (today 6-8 and 1-2 a run). Neither judge touches item entries, so neither makes item sets: those changed in 54 of P1's 256 list changes, 97 of OR3's 281.
+- **--refill-prior leaves hearts off the list at Z2's snapshot,** and bombs and rupees in Z1.
+
+## --borrow-habits in Zelda's mazes: even (Dec 22 ~11:37; tag: suite, main c3a653b)
+
+Z2 at 589M (its tries inherit habits), every try from the maze, half an hour: 30 v 29, win odds x1.03 (0.62-1.74), not shown. Lost Hills 26 v 26, Lost Woods 4 v 3. Harm under about 2x could
+hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walked, so it says little of button habits in general. No crowd: Zelda's places are 96% false copies until --mend-map.
+
+## Audit (Dec 22 ~12:50) — acting on
+
+1. Metroid gets the main effort back. The Zelda/SMB places work finishes its two-seed test of layers, then stops. Kraid's fight is solved from strong
+   saves (F4's kill him in ~80 s, 2 workers); getting strong saves to him isn't, and no case measures it. ACTING: P1's end on unit, every try aimed:
+   its saves in his room as they are, the same with F4's energy and missiles, and only the Ridley-killers.
+2. --even-draw is real but was overstated: borrowed habits alone pass the Bombs' door (8 passes, ~100 s each); with it ~5x faster there, at least 10x at
+   the Long Beam's; both doors from P1. ACTING: wording, the switch on main (default off), and the race never run: both options v neither.
+3. P2 can't settle the options: one run against one, and P1 was the slowest of four to the Bombs. Use it for time at the two red doors and habit variety.
+4. Today's withdrawn results share one cause: a tool was trusted before it matched a known live number (the Zelda replay said 59% false where live
+   runs showed 80-96%; the map row was never checked against Samus). GUARD: reproduce the live baseline within 5 points before quoting anything else;
+   small counts are repeated on fresh seeds before Josh hears them.
+5. Does burying (two layers, one place) hurt Metroid too? ACTING: offsets of P1's saves, and offers turned away between them.
+6. "~90x from bad aim" rests on one shaft and two passes (pooled 50-600x), and P1 needed fewer wall tries than aimed forks at one row: not a gain on offer.
+7. Stopped: the outdated Zelda run Z4 (it also broke the thinkpad's 80% CPU cap), new "which room" signals, the extra --judge-moments rerun.

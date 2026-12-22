@@ -91,6 +91,7 @@ def main(limit, *command):
         status = ended_children().get(child)
         if job:
             job.turn_day()
+            job.today()
         written = write_budget.written_bytes(os.getpid())
         if not over and not warned and stop_gb * write_budget.GB >= written > write_gb * write_budget.GB:
             warned = True
