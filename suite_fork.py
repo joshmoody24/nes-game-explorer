@@ -33,9 +33,10 @@ class Watch:
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.passed_at = None
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.passed_at = self.passed_from = None
         self.made = 0  # saves the start's run had made
-        self.at_wall = {}  # save -> whether it stands at the wall
+        self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
+        self.tries_from = {}  # cell -> tries begun there
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
 
     def follow(self, archive, emulator):
@@ -47,6 +48,7 @@ class Watch:
             part = min(int(self.played() / self.seconds * PARTS), PARTS - 1)
             self.tries[part] += times
             self.wall_tries[part] += times * self.stands_at_wall(i)
+            self.tries_from[self.cells[i]] = self.tries_from.get(self.cells[i], 0) + times
             return chosen(i, times)
         archive.chosen = noted
 
@@ -76,19 +78,26 @@ class Watch:
 
     def stands_at_wall(self, i):
         if i not in self.at_wall:
-            self.at_wall[i] = bool(self.at(self.emulator.memory(self.archive.state(i))))
+            self.sees(i, self.emulator.memory(self.archive.state(i)))
         return self.at_wall[i]
+
+    def sees(self, i, memory):
+        """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map."""
+        self.at_wall[i], self.cells[i] = bool(self.at(memory)), tuple(int(label) for label in self.labels(memory)[:3])
 
     def saw(self, memory):
         """A save just kept: why the fork stops, or None."""
-        self.at_wall[len(self.archive.places) - 1] = bool(self.at(memory))
+        kept = len(self.archive.places) - 1
+        self.sees(kept, memory)
         if self.passed_after is None and self.passes(memory):
-            self.passed_after, self.passed_at = self.played(), [int(label) for label in self.labels(memory)]
+            self.passed_after, self.passed_at = self.played(), self.cells[kept]
+            self.passed_from = self.cells.get(self.archive.parents[kept])
             return "the case passed"
 
     def result(self):
         seconds = self.passed_after or self.played()
-        return {"began from": self.began_from, "passed": self.passed_after is not None, "passed at": self.passed_at, "seconds": round(seconds, 2), "tries": sum(self.tries),
+        return {"began from": self.began_from, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
+                "tries from": [[*cell, tries] for cell, tries in sorted(self.tries_from.items())], "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "first relearn": round(self.first_relearn or 0, 1), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
 

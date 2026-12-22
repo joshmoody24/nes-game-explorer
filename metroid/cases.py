@@ -11,7 +11,8 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
                  a fourth, (area, map y, map x): only its live saves there then, rebuilt alone (start: as above)
                  a path: one hand-made save state
     versions     crowd (the whole archive), alone (only its saves at the spot), power-on
-    seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass, 90 or more where it can't
+    seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
+                 ever does, so a change that passes in a minute or two isn't cut off
 """
 from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, MAP_X, MAP_Y, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead
 
@@ -40,10 +41,10 @@ CASES = [
     {"name": "first-shaft", "start": "or3-22M", "source": (OR3, 1, 22_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, range(11, 16), (11,)),
      "passed": lambda m: within(m, BRINSTAR, range(0, 11), (11,))},
-    {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": 90, "rare": ("crowd",),
+    {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 90}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, range(5, 13), range(11, 15)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), range(7, 11)) and armed(m)},
-    {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 90, "alone": 30}, "rare": ("crowd",),
+    {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 30}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
     {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,

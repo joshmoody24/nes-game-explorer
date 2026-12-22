@@ -58,9 +58,23 @@ def test_every_case_is_whole_and_named_once():
 def test_a_version_main_hardly_ever_passes_is_given_up_unless_the_change_passes_it():
     version = suite.Version("game", "case", "crowd", "", 90, rare=True)
     nobody, idea = lines([(None, None)] * 2), lines([(None, None), (5, None)])
-    assert suite.worth_a_duel(version, [], 0) and not suite.worth_a_duel(version, nobody, 2)
-    assert suite.worth_a_duel(version, idea, 2)
-    assert not suite.worth_a_duel(version, lines([(5, None)] * 7), 7)  # settled
+    assert suite.worth_a_duel(version, [], 0, 2) and not suite.worth_a_duel(version, nobody, 2, 2)
+    assert suite.worth_a_duel(version, idea, 2, 2)
+    assert not suite.worth_a_duel(version, lines([(5, None)] * 7), 7, 2)  # settled
+
+
+def test_the_cases_a_change_was_developed_on_decide_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
+    (tmp_path / "forks.jsonl").write_text("")
+    arm = suite.Arm("idea", "c", "x", ())
+    def played(case, outcomes):
+        more = {"case": case, "kind": "alone", "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
+                "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
+        return [line | more for line in lines(outcomes)]
+    text = suite.table(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10), arm, arm, 2.02, ("mine",))
+    overall, developed = (next(line for line in text.splitlines() if line.startswith(name)) for name in ("OVERALL", "developed on"))
+    assert " 0 v 10  WORSE" in overall and "30 v 0   BETTER" in developed
+    assert "front 40.00% v 40.00%" in text
 
 
 def fork(folder, seconds):

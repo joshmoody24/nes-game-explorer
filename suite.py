@@ -52,7 +52,7 @@ ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm 
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
 # alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
 LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
-TURNS_AT_RARE = 2  # duels a race spends on each version main hardly ever passes, unless one is won
+TURNS_AT_RARE = {"smoke": 1, "quick": 2, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
@@ -211,10 +211,11 @@ def begin(arm, version, seed, race, folder, rival):
         return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out), log
 
 
-def race(idea, against, chosen, minutes, whole=False):
+def race(idea, against, chosen, tier, whole=False, developed_on=()):
     """Duels until the minutes are up or a look settles the race (whole: only the last one, to look for harm), each on the unsettled version with the fewest so far:
     (every fork's line, the look's bar it ended on)."""
     name, began = time.strftime("%b%d-%H%M%S"), time.monotonic()
+    minutes = MINUTES[tier]
     lines, begun, looks = [], {version: 0 for version in chosen}, {share: bar for share, bar in LOOKS.items() if share == 1 or not whole}
 
     bar = [LOOKS[1.0]]
@@ -223,7 +224,7 @@ def race(idea, against, chosen, minutes, whole=False):
         """Whether the race is: each look is taken once, when its share of the minutes is up."""
         spent = (time.monotonic() - began) / (minutes * 60)
         while looks and spent >= min(looks):
-            if abs(tilt(*wins(lines))) >= (this := looks.pop(min(looks))):
+            if abs(tilt(*wins(held_out(lines, developed_on)))) >= (this := looks.pop(min(looks))):
                 bar[0] = this
                 looks.clear()
         return not looks
@@ -233,7 +234,7 @@ def race(idea, against, chosen, minutes, whole=False):
             with lock:
                 if over():
                     return
-                undecided = [v for v in chosen if worth_a_duel(v, [line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)], begun[v])]
+                undecided = [v for v in chosen if worth_a_duel(v, [line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)], begun[v], TURNS_AT_RARE[tier])]
                 if not undecided:
                     return
                 version = min(undecided, key=lambda v: (begun[v], v.seconds))
@@ -254,11 +255,16 @@ def race(idea, against, chosen, minutes, whole=False):
     return lines, bar[0]
 
 
-def worth_a_duel(version, lines, begun):
+def worth_a_duel(version, lines, begun, turns):
     """Whether another duel at version could say more: not once it is settled or crashes, nor where main hardly
     ever passes once its turns went by unwon."""
     crashed, won = any("crashed" in line for line in lines), wins(lines)
-    return not crashed and not (version.rare and not any(won) and begun >= TURNS_AT_RARE) and not settled(*won)
+    return not crashed and not (version.rare and not any(won) and begun >= turns) and not settled(*won)
+
+
+def held_out(lines, developed_on):
+    """The forks that judge a change: not those of the cases it was developed on."""
+    return [line for line in lines if line["case"] not in developed_on]
 
 
 def said(line):
@@ -328,22 +334,28 @@ def verdict(won, lost, rules_out):
     return f"{won:3} v {lost:<3} {said:9} x{best:<5.2f} ({low:.2f}-{high:.2f}); would see x{could_see(won + lost, rules_out):.1f}"
 
 
-def table(lines, idea, against, bar):
+def table(lines, idea, against, bar, developed_on=()):
     """The result: overall (judged at bar, the look the race ended on), the worst spot, then each version."""
     of = lambda version: [line for line in lines if (line["case"], line["kind"]) == version]
     played = lambda found, side: [line for line in found if "crashed" not in line and line["side"] == side]
     scores = {version: wins(of(version)) for version in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
     out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
            f"{'duels won v lost':30}"]
-    out.append(f"{'OVERALL':27}" + verdict(*wins(lines), lambda *score: abs(tilt(*score)) >= bar))
-    can_harm = {version: score for version, score in scores.items() if version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
+    overall = lambda *score: abs(tilt(*score)) >= bar
+    out.append(f"{'OVERALL':27}" + verdict(*wins(held_out(lines, developed_on)), overall))
+    if developed_on:
+        out[-1] += " (the held-out cases, which decide)"
+        out.append(f"{'developed on':27}" + verdict(*wins([line for line in lines if line["case"] in developed_on]), overall) + f" ({', '.join(developed_on)}: decides nothing)")
+    can_harm = {version: score for version, score in scores.items() if version[0] not in developed_on and version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
     worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
     out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
     for version, score in scores.items():
         found = of(version)
         mine, theirs = played(found, "a"), played(found, "b")
         if mine and theirs:
-            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + ("" if version in can_harm else " [main hardly ever passes: finds big wins, can't show harm]") + f" | wall {share(mine)} v {share(theirs)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
+            note = " [developed on]" if version[0] in developed_on else "" if version in can_harm else " [main hardly ever passes: finds big wins, can't show harm]"
+            fronts = front(found + earlier(version))
+            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + note + f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, GB {peak(mine)} v {peak(theirs)}")
     out.append(f"NOT SHOWN is not 'the same'. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
@@ -378,6 +390,23 @@ def share(lines):
     parts = [[line["wall share"][k] for line in lines if line["wall share"][k] is not None] for k in range(len(lines[0]["wall share"]))]
     known = [sum(part) / len(part) for part in parts if part]
     return f"{known[0]:.0%}>{known[-1]:.0%}"
+
+
+def earlier(version):
+    """Every fork kept here of a version (case, kind)."""
+    kept = (json.loads(line) for line in FORKS.read_text().splitlines())
+    return [line for line in kept if (line["case"], line["kind"]) == version and line.get("passed from")]
+
+
+def front(lines):
+    """The map cells passes really started from. The wall also holds saves well behind them."""
+    return {tuple(line["passed from"]) for line in lines if line.get("passed from")}
+
+
+def front_share(lines, cells):
+    """The share of all tries that began at the front."""
+    tries = [(tuple(cell), count) for line in lines for *cell, count in line.get("tries from", ())]
+    return f"{sum(count for cell, count in tries if cell in cells) / sum(count for _, count in tries):.2%}" if tries and cells else "?"
 
 
 def speed(lines):
@@ -462,6 +491,7 @@ def main():
     parser.add_argument("--against", help="default: main where the idea's branch left it")
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
+    parser.add_argument("--developed-on", default="", help="case,...: the cases the change was made on, shown apart; the others decide")
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
     parser.add_argument("--relearn-counts", action="store_true", help="a fork's first relearn is on the clock: for a change to relearning itself")
     parser.add_argument("--whole", action="store_true", help="race all the tier's minutes even once the change is shown better: to look for harm at each spot")
@@ -479,16 +509,17 @@ def main():
     chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed)
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
+    developed_on = tuple(name for name in args.developed_on.split(",") if name)
     fit_starts((idea, against), chosen)
-    lines, bar = race(idea, against, chosen, MINUTES[args.tier], args.whole)
-    result = table(lines, idea, against, bar)
+    lines, bar = race(idea, against, chosen, args.tier, args.whole, developed_on)
+    result = table(lines, idea, against, bar, developed_on)
     print(result)
     when = f"{time.strftime('%F %H:%M')} {args.tier}{' sealed' if args.sealed else ''}{f' only {args.only}' if only else ''}{' relearn counts' if args.relearn_counts else ''}"
     with open(RESULTS, "a") as log:
         log.write(f"{when}\n{result}\n\n")
     with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
         log.write(f"{when} | {idea.text} v {against.text} | " + " | ".join(
-            " ".join(line.split("; would see")[0].split()) for line in result.splitlines()[2:] if line.startswith("OVERALL") or "BETTER" in line or "WORSE" in line) + "\n")
+            " ".join(line.split("; would see")[0].split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "developed on")) or "BETTER" in line or "WORSE" in line) + "\n")
 
 
 if __name__ == "__main__":
