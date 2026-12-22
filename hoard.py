@@ -21,11 +21,12 @@ import game
 
 
 NOT_GEAR = "~"  # ends an item entry judged not gear (--gear-items, supplies.gear_test): hoarded, but in no item set
+MARKER = "^"  # ends a progress marker's entry (--markers, markers.py)
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their NOT_GEAR marks."""
-    return [e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e and e != "none"]
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their NOT_GEAR and MARKER marks."""
+    return [e.rstrip(NOT_GEAR + MARKER) for e in hoard_list.split(",") if e and e != "none"]
 
 
 def not_gear(hoard_list):
@@ -107,8 +108,22 @@ def gear_entries_listed(hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def spendable_entries(hoard_list):
-    """(position, entry) of a hoard list's entries that aren't item entries."""
-    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+    """(position, entry) of a hoard list's entries that are neither item entries nor progress markers."""
+    markers = {k for k, _ in marker_entries(hoard_list)}
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e and k not in markers)
+
+
+@functools.lru_cache(maxsize=8)
+def marker_entries(hoard_list):
+    """(position, entry) of a hoard list's progress markers."""
+    listed = [e for e in hoard_list.split(",") if e and e != "none"]
+    return tuple((k, e.removesuffix(MARKER)) for k, e in enumerate(listed) if e.endswith(MARKER))
+
+
+def with_markers(hoard_list, markers):
+    """hoard_list with the bytes markers as its progress markers, listed once (not as spendables too)."""
+    others = [e for e in hoard_list.split(",") if e and e != "none" and ("&" in e or byte(e) not in markers)]
+    return ",".join(others + [f"{b}{MARKER}" for b in sorted(markers)])
 
 
 _item_sets = {}

@@ -32,6 +32,7 @@ import sys
 import time
 
 from collections import Counter, deque
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +46,7 @@ import game
 import grading
 from archive import Archive
 import keep
+import markers
 from keep import health
 from nes import first_drift, scroll_neighbours, sprite_look, world_position
 from places import room_of
@@ -265,6 +267,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
+    parser.add_argument("--markers", action="store_true", help="temporary: a save further along by a progress marker (markers.py) is not replaced at its place by one less far, however healthy (keep.health)")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
@@ -400,9 +403,10 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, find_markers=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
-    gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
+    gear_items which item entries are gear (supplies.gear_test), with find_markers which bytes are progress markers
+    (markers.marker_test). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
@@ -419,11 +423,17 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                 held_by = supplies.holders(archive)
                 said += [f"gear rules: {line}" for line in archive.gear_verdicts.judge(
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
+            if find_markers:
+                counters = markers.candidates(emulator, archive, rng)
+                said += [f"marker rules: {line}" for line in archive.marker_verdicts.judge(
+                    len(archive.places), set(counters[0]) - set(items), markers.marker_test(emulator, archive, counters, functools.partial(pool.map, chunksize=20)))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
+    if find_markers:
+        hoard_list = hoard.with_markers(hoard_list, set(archive.marker_verdicts.kept) - set(items))
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
@@ -614,6 +624,7 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
+    markers: bool
     place_tries: bool
     plain_tries: bool
     keep_saves: int
@@ -791,7 +802,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames))
+                                                      rng=np.random.default_rng(frames), find_markers=policy.markers)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

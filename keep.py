@@ -24,8 +24,11 @@ def beats(a, b):
 
 
 def health(visit, hoard_list):
-    """How healthy a save is: the items it holds (hoard.items_held), then the spendables all told (Josh, Dec 18)."""
-    return len(hoard.items_held(visit.holdings, hoard_list)), sum(visit.holdings[k] for k, _ in hoard.spendable_entries(hoard_list))
+    """How healthy a save is: the items it holds (hoard.items_held), then how far along its progress markers say it is
+    (--markers), then the spendables all told (Josh, Dec 18)."""
+    told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
+    return (len(hoard.items_held(visit.holdings, hoard_list)), told(hoard.marker_entries(hoard_list)),
+            told(hoard.spendable_entries(hoard_list)))
 
 
 def healthier(a, b, hoard_list):

@@ -26,6 +26,7 @@ import facts
 import go_explore
 import hoard
 import keep
+import markers
 import replay
 import replay_cache
 import supplies
@@ -40,6 +41,7 @@ from routes import ROOT
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
+MARKER_BYTE = 101  # with --markers: it also comes and goes as a supply (Script.relearn)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
 # --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
@@ -49,9 +51,9 @@ pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in div
 
 
 # Archive fields compared some other way below (states, routes, tally), or not facts of the run: the run id (a fork's
-# replay is numbered as the fork), and the supply and gear verdicts (live; what they decided is the stored hoard list).
+# replay is numbered as the fork), and the supply, gear and marker verdicts (live; what they decided is the stored hoard list).
 # Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "run", "supply_verdicts", "gear_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "run", "supply_verdicts", "gear_verdicts", "marker_verdicts"}
 
 
 def described(archive):
@@ -320,6 +322,8 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
+    monkeypatch.setattr(markers, "candidates", lambda *_: (dict.fromkeys(SUPPLY_BYTES, 0), {}, {}))
+    monkeypatch.setattr(markers, "marker_test", lambda *_: lambda byte: (byte == MARKER_BYTE, "made up"))
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=():
                         ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
@@ -328,7 +332,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--markers"] if script.seed % 5 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -415,7 +419,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         covered.update({"pairs tried": int(np.count_nonzero(again.crowds.pair_tries.view())),
                         "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
-                        "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
+                        "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0],
+                        "lists with a marker": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.MARKER}%",)).fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
     finally:
@@ -438,7 +443,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "pairs tried",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "saves thinned", "forgot mid-chunk",
+                                                 "lists with entries not gear", "lists with a marker", "healthier, not beating", "items neither way", "saves thinned", "forgot mid-chunk",
                                                  "forgot around a retired start")), total
 
 

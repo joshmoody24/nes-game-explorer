@@ -192,7 +192,7 @@ def checkpoint(connection, run, archive):
 
 # What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and live statistics a
 # resume starts afresh (tests/test_replayed_equals_live.py's SHOWN_OTHERWISE).
-NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "supply_verdicts", "gear_verdicts", "retired_rows")
+NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "supply_verdicts", "gear_verdicts", "marker_verdicts", "retired_rows")
 
 
 def _live_fold(connection, run, archive):
@@ -346,6 +346,7 @@ def load_the_rest(connection, run, archive):
     # Only the not-gear verdicts are in the facts (the list's marks), not when they were judged: judged again once the
     # saves made double from here, never sooner than the run would have.
     archive.gear_verdicts = Verdicts(dropped=dict.fromkeys(hoard.not_gear(archive.hoard_list), len(archive.places)))
+    archive.marker_verdicts = Verdicts(kept={hoard.byte(e): len(archive.places) for _, e in hoard.marker_entries(archive.hoard_list)})
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
 
