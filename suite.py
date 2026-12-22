@@ -1,7 +1,7 @@
 """
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
-    python suite.py race "<branch or commit> [flags]" [--against "main"] [--tier smoke|quick|full] [--only case,...]
+    python suite.py race "<branch or commit> [flags]" [--against "main"] [--tier smoke|quick|full] [--only case,...] [--sealed]
     python suite.py starts [--only case,...]       makes the starts this machine lacks, from the runs they name
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
                                                    long it takes, the dilution. To pick cases and seconds, never a verdict:
@@ -46,6 +46,7 @@ ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm 
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
 # alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
 LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
+TRIES_AT_UNSOLVED = 2  # duels a race spends on each case main has never passed: only a change that passes it says anything
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
@@ -59,6 +60,7 @@ class Version:
     kind: str  # crowd, alone, or power-on
     start: str  # its start file, "" for power-on
     seconds: float
+    unsolved: bool  # main has never passed it
 
     @property
     def name(self):
@@ -85,16 +87,17 @@ def cases():
     return found
 
 
-def versions(only=(), unsolved=False):
-    """What a race plays; unsolved: cases main has never passed too."""
+def versions(only=(), unsolved=False, sealed=False):
+    """What a race plays: the cases named in only, or every open one; unsolved: those main has never passed too; sealed:
+    only the sealed ones, kept out of sight so no idea is tuned on them until it is about to merge."""
     found = []
     for game, case in cases():
-        if only and case["name"] not in only or case.get("unsolved") and not unsolved:
+        if only and case["name"] not in only or case.get("unsolved") and not unsolved or not only and case.get("sealed", False) != sealed:
             continue
         start = case.get("start", "")
         for kind in case["versions"]:
             file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
-            found.append(Version(game, case["name"], kind, file, case["seconds"]))
+            found.append(Version(game, case["name"], kind, file, case["seconds"], case.get("unsolved", False)))
     return found
 
 
@@ -198,7 +201,7 @@ def race(idea, against, chosen, minutes):
             with lock:
                 if over():
                     return
-                undecided = [v for v in chosen if not settled(*wins([line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)]))]
+                undecided = [v for v in chosen if not (v.unsolved and begun[v] >= TRIES_AT_UNSOLVED) and not settled(*wins([line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)]))]
                 if not undecided:
                     return
                 version = min(undecided, key=lambda v: (begun[v], v.seconds))
@@ -312,7 +315,7 @@ def report_cases(main_arm):
     kept = [json.loads(line) for line in FORKS.read_text().splitlines()]
     mine = [line for line in kept if line["code"] == main_arm.code and line["settings"] == SETTINGS and "crashed" not in line]
     cost, out = {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
-    for version in versions(unsolved=True):
+    for version in versions(unsolved=True) + versions(unsolved=True, sealed=True):
         found = [line for line in mine if (line["case"], line["kind"], line["allowed"]) == (version.case, version.kind, version.seconds)]
         passed = sum(line["passed"] for line in found)
         if passed:
@@ -389,6 +392,7 @@ def main():
     parser.add_argument("--against", default="main")
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
+    parser.add_argument("--sealed", action="store_true", help="race the sealed cases instead: once, for a change about to merge")
     args = parser.parse_args()
     only = tuple(name for name in args.only.split(",") if name)
     if args.command == "starts":
@@ -396,7 +400,7 @@ def main():
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
     idea, against = arm_of(args.idea), arm_of(args.against)
-    lines, bar = race(idea, against, versions(only, unsolved=args.tier == "full" or bool(only)), MINUTES[args.tier])
+    lines, bar = race(idea, against, versions(only, unsolved=args.tier == "full" or bool(only), sealed=args.sealed), MINUTES[args.tier])
     result = table(lines, idea, against, bar)
     print(result)
     with open(RESULTS, "a") as log:
