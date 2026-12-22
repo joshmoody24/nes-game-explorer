@@ -137,7 +137,7 @@ def ended(pid_file):
 
 
 def judged_at(archive, made):
-    """What the archive has judged (supply_moments.Evidence, supplies.Verdicts before Dec 22) counts as judged when it had made this many saves, as its run had:
+    """What the archive has judged (supplies.Evidence; Verdicts before Dec 22) counts as judged when it had made this many saves, as its run had:
     they are judged again when the saves made double, which a few saves imported afresh do within a minute (--gear-items
     then spent 131 s of a fork's play judging)."""
     where = {"Evidence": ("made",), "Verdicts": ("kept", "dropped", "unsure")}

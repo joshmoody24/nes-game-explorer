@@ -82,7 +82,7 @@ def opened(path, connection):
 class Reader(pickle.Unpickler):
     """Reads an older start whose archive still holds what it had judged, by a class that may be gone."""
     def find_class(self, module, name):
-        return type(name, (), {}) if module in ("supplies", "supply_moments") else super().find_class(module, name)
+        return type(name, (), {}) if module == "supplies" else super().find_class(module, name)
 
 
 def packed(archive):
