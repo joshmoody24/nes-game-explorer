@@ -10359,8 +10359,8 @@ Settings --refill-prior --keep-saves 10000000, 2 workers, 90 s per fork, 18 fork
 | first shaft | 9 of 18, ~80 s per pass | 8 of 18, ~125 s per pass |
 | missiles to the Long Beam door | 0 of 18 | 1 of 18: too long as set |
 
-- Dilution at the corridor: at least ~60x (95%, Poisson), if alone and crowd differ only in the crowd (being checked). None seen
-  at the first shaft. Single-save benches could not show this.
+- Dilution at the corridor: at least ~60x (95%, Poisson). Control, same crowd and history but every try from the wall's saves:
+  crossed in 12 s and 8 s (two duels, more coming), so the gap is where tries start, not a reset history. None seen at the first shaft. Single-save benches could not show this.
 - A/A: 15 v 12, "not shown", as it should be (one run).
 
 ## How big the attention prize is, and what might collect it (Dec 21 ~23:00; tag: offline + short probes, upper bounds; ~/metroid-work/attention/REPORT.md)
