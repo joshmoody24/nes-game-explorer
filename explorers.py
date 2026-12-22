@@ -560,6 +560,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             was_lost = lost
             position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
                                        position, scroll, settled, lost)
+            if stops and was_lost and not lost:
+                stops.placed(full_memory, emulator.nametable(state), tuple(position), scroll)
             # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):

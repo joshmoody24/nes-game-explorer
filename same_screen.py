@@ -47,7 +47,7 @@ class Stops:
         self.seen_leaving = False  # a try from a save about to scroll never saw the byte change
         self.moving = False  # since the last stop
         self.cannot_tell = False  # maybe back on the screen it left, and the byte isn't known yet: where the try is, nobody knows
-        self.halves = None  # memory at the last two doublings of the stay: Zelda changes its screen byte shortly before it scrolls, so a stay's end isn't the stay
+        self.halves = self.last[3], self.last[3]  # memory at the last two doublings of the stay: Zelda changes its screen byte shortly before it scrolls, so a stay's end isn't the stay
 
     def stand(self, memory, still):
         """The camera stood still for still steps (0: it moved on this one)."""
@@ -55,7 +55,7 @@ class Stops:
         self.moving |= still == 0
         if not self.moving:
             self.lowest, self.highest = np.minimum(self.lowest, memory), np.maximum(self.highest, memory)
-        if still == 0 or self.halves is None:
+        if still == 0:
             self.halves = memory, memory
         elif still & (still - 1) == 0:
             self.halves = self.halves[1], memory
@@ -81,6 +81,10 @@ class Stops:
         self.last, self.lowest, self.highest = (position, scroll, tiles, memory), memory, memory
         self.moving = self.seen_leaving = False
         return position
+
+    def placed(self, memory, nametable, position, scroll):
+        """A known look placed the lost try here: its first stop anew (a lap right after went unseen: FINDINGS, Dec 22)."""
+        self.__init__(self.screen_byte, memory, nametable, position, scroll)
 
     def forget(self):
         """The game waited: where the try is now says nothing of where it was."""

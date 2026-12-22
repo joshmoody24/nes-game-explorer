@@ -106,6 +106,27 @@ def test_a_try_that_starts_as_the_camera_leaves_cannot_tell():
     assert stops.cannot_tell
 
 
+def test_a_lap_right_after_a_lost_try_was_placed_is_seen():
+    """In the woods the game waited, START was pressed, the woods' look placed the try, and the next lap was filed as a new screen."""
+    rng = np.random.default_rng(0)
+    see = lambda: (memory(80, rng), nametable(80))
+    stops = Stops(learned(rng), *see(), (0, 0), (0, 0))
+    stops.forget()
+    stops.placed(*see(), (512, 0), (0, 0))
+    for still in range(1, 9):
+        stops.stand(see()[0], still)
+    stops.leave()
+    stops.stand(see()[0], 0)
+    assert stops.stop(*see(), (768, 0), (0, 0)) == (512, 0)
+
+
+def test_the_camera_may_leave_at_once_from_where_a_lost_try_was_placed():
+    rng = np.random.default_rng(0)
+    stops = Stops(learned(rng), memory(1, rng), nametable(1), (0, 0), (0, 0))
+    stops.placed(memory(1, rng), nametable(1), (0, 0), (0, 0))
+    stops.leave()
+
+
 def test_finds_after_a_stop_are_taken_out_and_the_rest_stay():
     early, late = ("a", 3, (), (0, 0)), ("b", 9, (), (0, 0))
     found = {("here", 0): [early, late], ("there", 1): [late]}
