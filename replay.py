@@ -203,17 +203,9 @@ def _one_view(connection):
         connection.execute("COMMIT")
 
 
-def records_gone(run):
-    """Why a run whose facts hold record saves can't be replayed or forked by this code."""
-    return (f"run {run} kept record saves (before Dec 19); this code no longer has them (deleted Dec 20): resume or fork it "
-            f"with its pinned commit, or start a new run from its saves (--start-saves)")
-
-
 def _check_replayable(connection, run):
     if not facts.next_key(connection, run, "saves"):
         raise SystemExit(f"run {run} has no saves to resume")
-    if connection.execute("SELECT count(*) FROM hoardings WHERE run = ? AND chunk IS NULL", (run,)).fetchone()[0]:
-        raise SystemExit(f"run {run}'s facts are older than replaying them (hoardings without a chunk): resume it with code from before replay.py")
 
 
 @dataclass
@@ -228,7 +220,6 @@ class Fold:
         """Folds the run's chunks after chunk; how many facts rows they were."""
         archive, folded = self.archive, 0
         policy = facts.policy(connection, run)
-        kept_records = keep.kept_records(policy)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
@@ -246,11 +237,7 @@ class Fold:
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
                     raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {self.listed}")
-                if fact["inherits"] is None:
-                    raise SystemExit(f"run {run}'s facts are older than its decisions being facts (saves.inherits): resume it with code from before Dec 15 evening")
                 place = places.get(fact["place"]) or places.setdefault(fact["place"], read(fact["place"]))
-                if kept_records and place[0] == "record":
-                    raise SystemExit(records_gone(run))
                 _offered(archive, fact, place, lists[self.listed], run)
             elif event == RETIREMENT:
                 if archive.active[key]:
@@ -348,9 +335,10 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) != 4:
         raise SystemExit("usage: python replay.py <facts file> <run id> <new compacted facts file> (compact)")
+    import replay  # not this script's own compact: its fold would be kept as __main__.Fold, which no other program can read
     import states
     source = facts.connect(sys.argv[1])
     states.use(source)
     started = time.perf_counter()
-    size = compact(source, int(sys.argv[2]), sys.argv[3])
+    size = replay.compact(source, int(sys.argv[2]), sys.argv[3])
     print(f"compacted run {sys.argv[2]} into {sys.argv[3]}: {size / 1e9:.2f} GB in {time.perf_counter() - started:.0f}s")

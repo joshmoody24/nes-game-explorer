@@ -151,12 +151,21 @@ class Cap:
     def __init__(self, archive, policy):
         self.archive, self.budget, self.keep_by = archive, policy.keep_saves, policy.keep_by
         self.bar = self.budget
+        self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
     def hold(self):
-        live = np.count_nonzero(self.archive.active.view())
-        if live > self.bar * (1 + self.SLACK):
+        most = self.bar * (1 + self.SLACK)
+        if self.live + len(self.archive.places) - self.made <= most:  # though none was retired since
+            return
+        self.count()
+        if self.live > most:
             trim(self.archive, self.budget, self.keep_by)
-            self.bar = max(self.budget, np.count_nonzero(self.archive.active.view()))
+            self.count()
+            self.bar = max(self.budget, self.live)
+
+    def count(self):
+        """Counts the live saves, a pass over every save ever made: after each try it took half a millisecond at F4's 10M."""
+        self.live, self.made = np.count_nonzero(self.archive.active.view()), len(self.archive.places)
 
 
 FRESH_PAIR = 100  # tries: reported only (the chunk's last line)
@@ -166,7 +175,7 @@ def count_pick(picks, crowds, index):
     """Counts the pick just made of save index in the chunk's reported shares, whatever the options. The pair's tries
     have this pick in them already: at FRESH_PAIR, it was under before."""
     picks["all"] += 1
-    picks["fresh pair"] += crowds.least_pair_tries([index])[0] <= FRESH_PAIR
+    picks["fresh pair"] += crowds.least_pair_tries_of(index) <= FRESH_PAIR
 
 
 def resumed(connection, run, fork=None):
@@ -228,6 +237,25 @@ class Recordings:
     def save(self, path):
         np.savez(path, start=np.array(self.starts), start_checksum=np.array(self.checksums, dtype=np.uint32),
                  actions=np.frombuffer(bytes(self.actions), np.uint8), offsets=np.array(self.offsets))
+
+
+class Forgetting:
+    """Holds a chunk's memory to its live saves': the archive forgets the retired ones (Archive.forget_retired) each time
+    as many saves were made as were live. Only forgotten at its end, a 4 h chunk held 2 GB of them."""
+    AT_LEAST = 10_000  # saves made: each time, the workers get their snapshot anew
+
+    def __init__(self, archive):
+        self.archive = archive
+        self.wait()
+
+    def wait(self):
+        self.at = len(self.archive.places) + max(self.AT_LEAST, int(np.count_nonzero(self.archive.active.view())))
+
+    def after_a_try(self, still_read):
+        """still_read: the starts of the tries under way."""
+        if len(self.archive.places) >= self.at:
+            self.archive.forget_retired(still_read)
+            self.wait()
 
 
 def fingerprint(archive):
@@ -574,8 +602,9 @@ def imported(connection, emulator, settings, archive, source, rows=None):
     """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
     route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
     tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
-    keep.rule_of(facts.policy(connection, source))  # refuses a source whose hoard list this code can't read
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
+    if "@" in archive.hoard_list:
+        raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
     facts.unpacked(connection, source, "saves", ("row", "x", "y"))
@@ -622,44 +651,23 @@ def check_policy(connection, run, policy):
     """Refuses a chunk of run with another policy than the run's. An option the code no longer has is the same policy
     only if the run had it as the code now does: off if deleted, on if built in; one newer than the run only at its default."""
     mine, noted = dataclasses.asdict(policy), facts.policy(connection, run)
-    if not noted or same_policy(noted, mine):
+    if not noted:
         return
-    now = as_named_now(noted)
-    if now["records"]:
-        raise SystemExit(replay.records_gone(run))
-    if now["learned_value"]:
+    noted |= {"keep_rule": keep.rule_of(noted)}
+    if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    if now["keep_rule"] != mine["keep_rule"]:
-        raise SystemExit(f"run {run} is pinned to the pre-superset rule: it kept saves by the {now['keep_rule']!r} rule, this "
-                         f"code by the {mine['keep_rule']!r} rule (Dec 19). Resume it with its pinned commit, or fork it (a fork "
-                         f"replays it by its own rule)")
-    gone = [f"--{name.replace('_', '-')} {'off' if name in BUILT_IN else 'on'}" for name, value in now.items()
+    gone = [f"--{name.replace('_', '-')} {'off' if name in BUILT_IN else 'on'}" for name, value in noted.items()
             if name not in mine and bool(value) != (name in BUILT_IN)]
     if gone:
         raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
-    raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
+    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))  # an option newer than the run's pinning: it ran without it
+    if any(noted.get(name, defaults[name]) != value for name, value in mine.items()):
+        raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
 
 
 # Options always on since. value_off and prefer_young: the learned value was retired for the young-places rank (Dec 20).
-BUILT_IN = frozenset({"quiet_records", "supply_rules", "value_context", "freeze_items", "value_off", "prefer_young"})
-
-
-def as_named_now(noted):
-    """A pinned policy as this code names it: its keep rule (keep.rule_of), whether it kept record saves, and whether it
-    chose by the learned value. A run pinned before Dec 19 noted neither of the first two (it kept them); one pinned since
-    the keep rule is noted keeps none. A run pinned before Dec 20 (every such policy names value_shuffled) chose by the
-    value unless --value-off."""
-    return {**noted, "records": keep.kept_records(noted), "keep_rule": keep.rule_of(noted),
-            "learned_value": "value_shuffled" in noted and not noted.get("value_off", False)}
-
-
-def same_policy(noted, mine):
-    """An option newer than the run's pinning counts as its default: the run ran without it."""
-    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))
-    noted = as_named_now(noted)
-    return all(noted.get(name, defaults[name]) == value for name, value in mine.items()) and all(
-        bool(value) == (name in BUILT_IN) for name, value in noted.items() if name not in mine)
+BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
 def explore_chunk(explorer, args, run_dir):
@@ -679,7 +687,7 @@ def explore_chunk(explorer, args, run_dir):
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
     choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
-    cap = Cap(archive, policy)
+    cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     if probed:
@@ -692,11 +700,10 @@ def explore_chunk(explorer, args, run_dir):
     recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
-    # The paths to each worker's queued start states, as they were when assigned (the save may be retired while the
-    # worker explores from it). With PREFETCH tasks each worker holds, it
+    # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (path, start, try number, frames when chosen) per queued task
-    start_paths = [deque() for _ in range(explorers.count)]
+    # (start, try number, frames when chosen) per queued task
+    queued = [deque() for _ in range(explorers.count)]
 
     picks = {"all": 0, "fresh pair": 0}
 
@@ -704,7 +711,7 @@ def explore_chunk(explorer, args, run_dir):
         index = choice.pick(rng)
         count_pick(picks, archive.crowds, index)
         number = journal.choose()
-        start_paths[worker_index].append((archive.paths[index], index, number, frames))
+        queued[worker_index].append((index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
 
@@ -735,7 +742,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                start_path, _, number, chosen_at = start_paths[worker_index].popleft()
+                _, number, chosen_at = queued[worker_index].popleft()
+                start_path = archive.paths[segment.start]
                 outcomes = []  # what offer made of each find
                 if segment.watched or segment.milestones or segment.blips:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
@@ -789,6 +797,7 @@ def explore_chunk(explorer, args, run_dir):
                     thinned += thin_interior(archive, kept_indices)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
+                forgetting.after_a_try(start for queue in queued for start, *_ in queue)
                 if rng.random() < RECORDED_SHARE:
                     recordings.add(segment)
                 tries_finished += 1
@@ -811,8 +820,8 @@ def explore_chunk(explorer, args, run_dir):
                 last_log = now
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
-    for queue in start_paths:  # chosen, but the chunk ended first
-        for _, start, number, chosen_at in queue:
+    for queue in queued:  # chosen, but the chunk ended first
+        for start, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     if not args.fork:

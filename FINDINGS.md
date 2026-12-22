@@ -10345,8 +10345,6 @@ reports/place-size/PLAN.md):
 **--busy-rooms** (branch kraid-trigger 97e4624; forks of OR3, 2 h cap): plain killed Kraid in 5,917 s (1 of 1), --busy-rooms 0 of 2, with
 --fight-progress line too 0 of 1. Kraid hit-tries per hour: plain 197; busy 197 and 285; both 66. The Dec 21 audit's rule was "drop
 unless ~1.5x plain": not met (1.2x on average).
-||||||| e17f7d0
-||||||| c62a0a0
 
 ## First suite run: the lava corridor is an attention wall (Dec 21 ~22:50; branch suite; main 000d0e8 v itself, 54 duels, 15 min on unit)
 
@@ -10400,7 +10398,149 @@ The chunk lines are two real F4 chunks pushed through both writers offline, not 
 - SQL on saves, tries, labels or retirements of a new run needs one call first: facts.unpacked(connection, run, table).
   Without it the query fails with a message naming that call, also in an old run gone on by this code (its tables of rows
   are renamed when its first block is written), so it can't answer from half a run.
-- Old files work as they are. `python facts.py <old> <new>` writes a packed copy; code from before this can't read it.
+- Old files work as they are. `python pack_facts.py <old> <new>` writes a packed copy and compares
+  the two whole; code from before this can't read it.
 - States train their dictionary on an even sample of the run's states: about a third smaller on F4's (offline simulation).
 - The "found" credit (Attention.found, Fold.trying) is gone: nothing had read it since the learned value went.
 - What limits disk writes now is states: each chunk writes those of its new live saves (145K at F4's size), and most retire soon after.
+
+## Travelling known ground: fails its kill rule; proven moves from anywhere do as well (Dec 21 ~23:50; ~/metroid-work/attention/travel)
+
+Just past the Lair shaft, F4/scout line, 12 seeds per arm, 10M frame cap. Rule first: drop if not 3x faster to 20 known rooms.
+
+| arm | median frames | v ordinary [95%] |
+|---|---|---|
+| ordinary tries | 5.2M | |
+| ordinary, straight on from each arrival | 5.5M | |
+| travel: buttons an earlier save used from the same spot | 2.8M | 1.9x [0.8-3.4] |
+| placebo: stored buttons from other places | 2.4M | 2.2x [1.3-3.9] |
+
+- DROPPED: 1.9x, and no better than its placebo. One step works (62% v 38% arrive), chaining doesn't: hit rate on new targets falls
+  from 18% to 8% as it repeats crossings that fail. No healthier (56 v 58 energy).
+- Unplanned lead (tag: 12 seeds, one stretch, post hoc): buttons that once led to a kept save, played anywhere, beat ordinary
+  tries about 2x. Being tested on new seeds, a second area, and against shuffled and length-matched moves. Related: --mine-macros
+  (deleted Dec 4, no help on one climb).
+
+## The suite's positive control (Dec 21 ~23:50; tag: one suite run, 8 min)
+
+Main with every try starting at the wall v main (f4cbf08): 53 wins v 21, BETTER, ~2.5x [1.4-4.6]. Shown on their own: missiles to the
+Long Beam door, crowd (7 v 0) and lava corridor, crowd (7 v 0; main never passes). Both are crowds where main spends 2-7% of tries at
+the wall. The overall factor includes `alone` cases, where aim has nothing to give: read the crowd rows for attention ideas.
+
+## The suite's three validity checks; the corridor is ~100x diluted, not "never" (Dec 21 ~23:25; quick tier, one run each)
+
+| race | wins v losses | verdict |
+|---|---|---|
+| main v main (3 cases) | 15 v 12 | not shown |
+| every try starts at the wall | 53 v 21 | BETTER, ~2.5x (1.4-4.6) |
+| no try starts at the wall | 2 v 21 | WORSE, ~0.12x (0.02-0.60) |
+
+Extreme controls: they show the suite sees big effects, not small ones. A main v main over every case is queued.
+Correction: main does cross the crowded lava corridor, rarely: 2 crossings in 33 fork-minutes (~1,000 s each) v ~9 s from the wall's
+saves. Dilution ~100x, anywhere from ~30x to 900x on 2 crossings (across three versions of main). The crowded missiles case: 0 in 40
+fork-minutes. Both marked "finds big wins, can't show harm".
+
+## newest-half on the suite: not shown (Dec 22 ~00:10; quick tier, one run; v main 44fa18c)
+
+16 wins v 18, x0.89 (0.45-1.75); it would have seen ~2.7x. In the lava corridor's crowd it didn't aim: 1% of tries at the wall v main's
+2%, no crossing by either in 2 duels (likely the Bombs were no longer the newest first thing by 585M frames; not checked). Slower at
+some spots (19K v 35K frames/s at the missiles from wall saves; gear judging suspected). The crowded missiles case crashed on main's side
+and is missing. The just-after-the-Kraid-kill start, where its smoke run did well, isn't in the suite yet: to be raced there.
+
+## Speed: a faster emulator core, a leaner step, cheaper judging (Dec 21 ~23:50; perf/SPEED.md)
+
+Same tries and saves throughout: refA unchanged at each merge, and one worker's 600 tries give the same finds on old and
+new code (F4's saves, young Metroid, Zelda). Thinkpad, 3 workers, 3-minute runs, one run each:
+
+| | before | after the first three changes |
+|---|---|---|
+| Metroid from power-on | 20.6K frames/s, 71 tries/s | 57.0K, 204 |
+| fork of F4 (199K live saves) | 29.4K, 107 | 56.4K, 208 |
+| Zelda from power-on | stuck judging supplies for 4+ minutes at 1M frames | 84.6K, 289 |
+
+The before runs shared the machine with more jobs, so a part of the gain may be that. Measured by themselves, 5 repeats:
+- Core (0908ef3): 44% of the CPU's cycles in F4's saves were Metroid spinning until the next interrupt. shim/quicknes.patch
+  skips such passes, for any game, and makes no sound: 1.4x on F4's saves; 2.1x at Metroid's start and 5x on Zelda (one
+  pass each). Byte for byte the stock core's play over 32M frames of Metroid (1.7M in Kraid's room, 1.1M in Ridley's), 39M of
+  Zelda (2.9M in dungeons 1, 2, 3 and 6; none in the others), 37M of SMB (3.8M in water levels), and 2,000 random
+  programs that wait for interrupts (checks/core_check.py, tests/waiting_roms.py).
+- Step loop (2bae498): +24% on F4's saves, +23% on young Metroid, +18% on Zelda.
+- Supply rules' tries (2abc804): 1.4x (F4), 1.7x (SMB), 3.9x (Zelda) less CPU each. They probed for pickups at nearly every
+  quiet step and looked for the game's ending, and nobody read either.
+- Main process: counting every save ever made after each try was a quarter of its time at F4's 10M saves. Without it a
+  14-worker F4 fork goes from 115K to 135K frames/s (main 98% -> 79% of a core).
+
+F4 fork by workers, 1-minute runs, relearn included (14 cores, 20 threads): 1: 12K, 2: 31K, 4: 64K, 8: 102K, 12: 124K,
+16: 126K, 20: 109K frames/s. Past 12 more workers buy nothing on that machine.
+What limits a run now: with few workers the 6502 interpreter (56% of a worker on F4's saves) and Python around it (about
+a third, spread thin); early in a run judging supplies (44 of 183 s from power-on). Proposal for that, a change to the
+search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
+
+## Correction: newest-half's first suite race was unfair (Dec 22 ~00:20); why it can't aim at the corridor
+
+- Disregard that race's `alone` and power-on rows: --gear-items judging ran again and again in the tiny fresh archives (131 s on the clock; 5.3K
+  v 17.4K frames/s). Fixed in the suite; it will be raced again.
+- Measured, who leads (live saves holding the newest first thing / of the wall's saves): lava corridor at 585M, missile capacity 15:
+  1,601 of 22,473 / 0 of 601 (the Bombs: 15,577 holders, but a missile pack came later); missiles at 104M, capacity 10: 8,397 of
+  11,582 / all 2,219; first shaft at 22M, Morph Ball: 1,581 of 1,615 / all 478. So it either misses the wall or takes in nearly
+  everyone. "The newest find" is a poor pointer: a small pickup elsewhere takes over from the one that matters.
+
+## keep-at-rest on the suite: not shown, leaning worse (Dec 22 ~00:35; quick tier, one run; v main 5de3633)
+
+11 wins v 19, x0.59 (0.28-1.22); it would have seen ~3x. No single case settled; losses spread (lava corridor alone 2 v 4, SMB castle crowd
+2 v 4, first shaft 3 v 5). The suite has no hard climb yet, which is where it helped (Lair shaft, 0.44x tries, 16 seeds per arm), so the two
+don't contradict: it may help climbs and cost a little elsewhere. A nearer Lair-shaft case is asked for, then a full-tier race.
+Not merged.
+
+## Time budget: 18 hours to Kraid, about 7 minutes of it on the winning line (Dec 22 ~00:15; tag: offline, hindsight, one line; ~/metroid-work/attention/BUDGET.md)
+
+time = tries needed / share of tries there / tries per second + time not exploring.
+- The line that killed Kraid (OR3 then F4, outages cut): 18.1 h, 240K own tries of ~35M, 0.69% share, 582 tries/s, 8% not exploring.
+  At full share that is 6.8 min of play; a cautious count of own tries gives ~23 min. F1 to Ridley: 11.5 h, 1.0% share, 5.9 min.
+- At walls (59 stays needing 1,000+ own tries) 57% of the hours, between them 43%: both are aim losses.
+- What each fix would give, power-on to Kraid: perfect aim 7-23 min; perfect room inside the item set, today's item-set share, 1.0 h;
+  perfect item set only 5.3 h; newest-half at its best 6.9 h; skill 2x ~9 h; speed 2x 9.1-9.8 h; skill and speed 2x ~4.5-5 h.
+- Item-set share on the winning line is ~30%, room share inside it ~2.3%: the room is the bigger half of aim (~18x v ~3.4x).
+- Stacking: aim, skill and speed should multiply; two item-set rules compete for one share. After aim is fixed, hours saved by
+  skill or speed shrink to minutes. Past Kraid the Lair is the biggest lump (~5 h for its shaft at 0.67% share); in Tourian, health.
+- Limits: OR3 and F1 used the old learned chooser; one history; own tries are one lucky-or-not sample per step.
+
+## Correction: travel does beat its placebo on open ground (Dec 22 ~00:25; tag: 12 seeds, second place, race cut short)
+
+Brinstar just above Kraid's Lair, median frames to 20 known rooms: ordinary 0.18M (10 of 12 seeds, the missing two may flatter it), stored
+buttons from anywhere 0.11M (1.7x [1.5-2.8]), travel 0.06M (3.1x [1.9-5.5]; 1.8x [1.4-2.5] over the placebo). So "it isn't knowing the
+way" holds only past the Lair shaft, where a few crossings defeat borrowed moves too. Travel pays where the way is open, and those
+stretches are already cheap (~0.1M frames saved here). The kill rule named one place and stands for it; the idea is parked, not refuted:
+revisit once aim is better, since 43% of the hours to Kraid went between the hard spots.
+
+## A fork of F4 holds 1.4 GB, not growing with everything it finds (Dec 22 ~00:15; tag: one 40-min fork)
+
+A fork is one long chunk. It used to hold its new facts as Python rows and every retired save's data until its end: the
+share race's 4 h forks reached 5.0-5.2 GB in the main process, 3.1 of it facts. Now facts are packed as the chunk goes, and
+the archive forgets retired saves each time as many saves were made as were live (go_explore.Forgetting).
+
+| fork of F4 run 2, 3 workers | main process | frames |
+|---|---|---|
+| packed facts and forgetting: at 2 min / 40 min | 0.93 / 1.34 GB (peak 1.41) | 123M |
+| before: share race forks at 12 min | 1.03-1.05 GB | 32-34M |
+| before: share race forks at 4 h | 5.0-5.2 GB | 556-677M |
+
+- The gain is in long forks: at 12 min this one held 1.16 GB, a little more than the old ones did at that age.
+- Growth slowed over the run and was near flat for 10 minutes after the one mid-chunk forget. A 4 h fork hasn't been run on this code.
+- The forget took 3.1 s of the main process, once in 40 min; 3 workers held 0.92-0.97 GB together throughout.
+- It sent 68 MB to disk in all, 0.55 GB per billion frames (a fork writes no states). No measured figure for before.
+- The resume took 12 s and gave F4's own fingerprint (6809f6f02b329476), so packed F4 folds to the archive F4 had.
+- Forgetting changes nothing a run writes (six seeds, facts and archive compared with and without).
+- Fixed: `python replay.py` (compact) saved its fold under a name no other program could read, so its file couldn't be forked.
+
+## What the literature says about aim (Dec 22 ~00:50; tag: reading only; ~/metroid-work/attention/LITERATURE.md, with links)
+
+- No ready-made 10x. Why shares fade (TopoExplore 2026, arxiv 2607.09971): with bounded per-save weights a target's share falls as 1 / archive
+  size; the cure is a fixed pot per target, not per save. Pots dilute too if the target list is long (inferred: why --bucket-share was null).
+- Inferred: today's rule is about a blind even split over ~110-145 candidate groups at the walls we measured, so much of the hindsight
+  prize can't be had; 10x means a list of ~11-15 candidates. Being checked.
+- Ideas ranked: (1) fixed pots for open ends only (groups never left for a room new to that item set), turns doubling on failure;
+  (2) on a new item, go back to the rooms where sets without it wasted the most tries; (3) herd trips: a small herd plays only from one start
+  and its descendants ("Go with uncertainty", arxiv 2603.22273); (4) merge item sets that make no difference in a room; (5) one-off
+  outcomes as a "not dry yet" signal. Unlikely to help: smarter bandits, successive halving, restarts alone, thinning alone.
+- Offline counts for (1) and (2) are running; the top 3 went to the aim lab.

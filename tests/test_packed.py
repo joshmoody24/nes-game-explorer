@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import facts
+import pack_facts
 import packed
 
 BIG = 2**63 - 1
@@ -103,16 +104,43 @@ def test_a_route_is_followed_across_blocks(tmp_path):
     assert facts.buttons(connection, run, 5) == bytes(range(6))
 
 
-def test_an_old_file_packs_to_the_same_facts(tmp_path):
-    _, plain, _ = written_both_ways(tmp_path)
+def an_old_file(folder):
+    """A file as old code left it: a table and columns the schema no longer has, rows without a chunk or of a run with no runs row."""
+    _, plain, _ = written_both_ways(folder)
     with plain:
         facts.append(plain, "states", {"run": [1], "row": [0], "state": [b"state"]})
-    facts.pack_file(tmp_path / "plain.sqlite", tmp_path / "new.sqlite")
-    new = facts.connect(tmp_path / "new.sqlite")
+        plain.execute("ALTER TABLE saves ADD COLUMN generation INTEGER")
+        plain.execute("UPDATE saves SET generation = row WHERE row % 3 = 0")
+        plain.execute("ALTER TABLE runs ADD COLUMN ucb REAL")
+        plain.execute("UPDATE runs SET ucb = 0.5")
+        plain.execute("CREATE TABLE floors (run INTEGER, floor BLOB)")
+        plain.execute("INSERT INTO floors VALUES (1, x'00ff')")
+        facts.append(plain, "tries", {"run": [7, 7], "try": [0, 1], "chunk": [None, 3], "start": [5, None]})
+        facts.append(plain, "retirements", {"run": [1], "row": [77]})
+    plain.close()
+    return folder / "plain.sqlite"
+
+
+def test_an_old_file_packs_to_the_same_facts(tmp_path):
+    old, new = an_old_file(tmp_path), tmp_path / "new.sqlite"
+    pack_facts.pack(old, new)
+    assert pack_facts.difference(old, new) is None
+    packed_file, plain = facts.connect(new), facts.connect(old)
     for table in facts.PACKED:
-        facts.unpacked(new, 1, table)
-    for table in (*facts.PACKED, "runs", "states"):
-        assert in_sql(new, table) == in_sql(plain, table)
+        facts.unpacked(packed_file, 1, table)
+        assert packed_file.execute(f"SELECT run, {facts.KEY[table]} FROM {table} ORDER BY rowid").fetchall() == plain.execute(
+            f"SELECT run, {facts.KEY[table]} FROM {table} WHERE run = 1 ORDER BY rowid").fetchall()
+
+
+@pytest.mark.parametrize("change", ["UPDATE saves SET look = 9 WHERE row = 30", "DELETE FROM labels WHERE row = 39", "UPDATE tries SET chunk = 0 WHERE run = 7 AND try = 0",
+                                    "INSERT INTO retirements (run, row) VALUES (9, 1)", "UPDATE floors SET floor = x'00fe'", "UPDATE saves SET generation = NULL WHERE row = 3",
+                                    "UPDATE runs SET ucb = 0.25", "CREATE TABLE more (a)"])
+def test_one_changed_value_is_a_difference(tmp_path, change):
+    old, new = an_old_file(tmp_path), tmp_path / "new.sqlite"
+    pack_facts.pack(old, new)
+    with sqlite3.connect(old) as connection:
+        connection.execute(change)
+    assert pack_facts.difference(old, new) is not None
 
 
 def test_a_run_begun_as_rows_and_gone_on_in_blocks_is_never_half_read(tmp_path):

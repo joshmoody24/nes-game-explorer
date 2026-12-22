@@ -400,11 +400,12 @@ def test_a_run_kept_by_fight_progress_is_refused_wherever_its_saves_would_be_rea
     facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(all_off()) | {"keep_rule": rule}))
     with connection:
         facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": ["263,@1099<room_8_14"], "chunk": [0]})
     reads = {"a chunk of it": lambda: go_explore.check_policy(connection, run, all_off()),
              "a resume or fork": lambda: go_explore.resumed(connection, run, fork=run + 1),
              "an import": lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run)}
     for read in reads.values():
-        with pytest.raises(SystemExit, match="--fight-progress.*the commit it ran on"):
+        with pytest.raises(SystemExit, match="fight-progress"):
             read()
 
 
@@ -455,13 +456,12 @@ def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path
         go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("noted, refusal", [({}, "kept record saves"), ({"one_per_place": False, "records": True}, "kept record saves"),
-                                            ({"one_per_place": True, "records": False}, "pinned to the pre-superset rule"),
-                                            ({"one_per_place": True, "records": True}, "kept record saves")])
+@pytest.mark.parametrize("noted, refusal", [({}, "every save none beats"), ({"one_per_place": False, "records": True}, "every save none beats"),
+                                            ({"one_per_place": True, "records": False}, "--one-per-place on"),
+                                            ({"one_per_place": True, "records": True}, "every save none beats")])
 def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(tmp_path, noted, refusal):
-    """Before Dec 19 runs kept every unbeaten save and record saves; on Dec 19 --one-per-place kept a place's healthiest
-    save. Neither is this code's, which a replay still rebuilds (keep.rule_of) but a chunk can't go on; and since Dec 20
-    a run that kept record saves can't be replayed either (replay.records_gone)."""
+    """Runs before Dec 19 kept every unbeaten save, and record saves: only their own code replays them (Josh, Dec 21). OR3
+    kept a place's healthiest save (one_per_place, no records): it still replays (keep.rule_of), but no chunk goes on."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])

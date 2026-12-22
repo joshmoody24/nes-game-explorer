@@ -1,4 +1,6 @@
 """The forgetting rules: which live saves a budget keeps."""
+import numpy as np
+
 import keep
 from keep import Visit
 from go_explore import healthiest, kept_within, productive
@@ -49,3 +51,29 @@ def test_pruning_by_health_ranks_saves_only_against_their_rivals():
     assert kept_within(places, 1, rank) == {1}  # then by age, as for saves alone at their places
     assert healthiest(places, visits((10, 1, 0), (90, 0, 32), (50, 0, 32)), ITEMS, keep.HEALTHIEST)[0][0] == -2  # a run pinned to one save a place
 
+
+def test_the_cap_trims_at_the_try_a_count_after_every_try_would(monkeypatch):
+    """Cap counts the live saves again only when enough were kept since to pass its limit: every trim lands on the same try."""
+    from types import SimpleNamespace
+    import go_explore
+    from column import Column
+    def trimmed_at(counts_always):
+        rng, trims = np.random.default_rng(0), []
+        archive = SimpleNamespace(places=[], active=Column(bool))
+        def trim(archive, budget, keep_by):
+            trims.append(len(archive.places))
+            live = np.flatnonzero(archive.active.view())
+            archive.active.view()[live[:len(live) - budget]] = False
+        monkeypatch.setattr(go_explore, "trim", trim)
+        cap = go_explore.Cap(archive, SimpleNamespace(keep_saves=40, keep_by="productive"))
+        for _ in range(500):
+            for _ in range(rng.integers(4)):
+                archive.places.append(None)
+                archive.active.append(True)
+            live = np.flatnonzero(archive.active.view())
+            archive.active.view()[live[rng.random(len(live)) < 0.02]] = False  # beaten
+            if counts_always:
+                cap.count()
+            cap.hold()
+        return trims
+    assert trimmed_at(False) == trimmed_at(True) and len(trimmed_at(False)) > 10

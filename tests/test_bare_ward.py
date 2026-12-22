@@ -3,6 +3,7 @@ tries, plain tries, and a run started from another run's stored saves (go_explor
 import os
 
 import numpy as np
+import pytest
 
 import facts
 import keep
@@ -52,24 +53,17 @@ def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both
 def test_a_replay_keeps_saves_by_its_runs_rule():
     held = ((10, 1, 0), (90, 0, 32), (95, 0, 32))
     kept = {}
-    for rule in (keep.UNBEATEN, keep.HEALTHIEST, keep.NESTED_ITEMS):
+    for rule in (keep.HEALTHIEST, keep.NESTED_ITEMS):
         a = Archive(states=Store(None), keep_rule=rule)
         a.hoard_list = ITEMS
         for h in held:
             a.offer(SPOT, b"", h)
         kept[rule] = a.index[SPOT]
-    assert kept == {keep.UNBEATEN: [0, 2], keep.HEALTHIEST: [2], keep.NESTED_ITEMS: [0, 2]}
-    assert keep.rule_of({}) == keep.UNBEATEN and keep.rule_of({"one_per_place": True}) == keep.HEALTHIEST
-
-
-def test_a_fork_of_an_older_run_retires_every_save_a_place_had_it_competes_with():
-    a = Archive(states=Store(None), keep_rule=keep.UNBEATEN)
-    a.hoard_list = LIST
-    for held in ((5, 0, 0), (3, 4, 0), (0, 9, 0)):
-        a.offer(SPOT, b"", held)
-    a.keep_rule = keep.RULE
-    assert a.offer(SPOT, b"", (9, 9, 0)) == "better"
-    assert a.index[SPOT] == [3] and not any(a.active[i] for i in range(3))
+    assert kept == {keep.HEALTHIEST: [2], keep.NESTED_ITEMS: [0, 2]}
+    assert keep.rule_of({"one_per_place": True, "records": False}) == keep.HEALTHIEST  # OR3
+    for older in ({}, {"one_per_place": True}, {"one_per_place": False, "records": False}):
+        with pytest.raises(SystemExit):
+            keep.rule_of(older)
 
 
 def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():

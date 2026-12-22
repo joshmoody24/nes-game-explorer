@@ -415,7 +415,7 @@ Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leave
 - **Deleted --item-places.** 0 of 2 at the lava corridor, and a resume broke on it (FINDINGS Dec 19).
 - **Deleted as unused:** checks/kraid_race.py (go_explore refuses the way it resumes), kraid_lib.py, rebase_seed.py, and jax and ROCm.
 
-**Branches. Nothing is deleted: Josh decides.**
+**Branches not merged. None of these is deleted.**
 
 Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
@@ -460,12 +460,31 @@ Superseded, their useful part is on main (7):
 Diagnostic (1):
 - diag-gear-items: names a byte range by hand, marked "never merge".
 
-Merged, nothing left on them (65):
-  audit-fixes, cap-sweep, capability, chain-v4, cleanup-choice, cleanup-dec17, compact-fork, core, decisions,
-  delete-records-dec20, f2-speed, fast-fight-progress, fast-tests, find-weights, gear-judge, give-up-fair, glossary,
-  guards, guards-dec20, item-trap-builtin, item-trap-guard, kept-context, kit-debt, kit-rank, kit-tilt,
-  live-saves-memory, log-thin, main-edit, measured, monotone-prior, narrow-value, no-ammo-rule,
-  one-per-place-default, options, other-games, pair-fresh, perf, pick-log, place-thin, prefer-young, prune-flags,
-  quiet-records, record-budget, record-refills, reorg, replay-snapshot, retire-value, review-dec18, review-dec20,
-  review-fixes-dec20, robust-keep, room-share, speed, stronger-finds, supplies-carried, supply-probe-startup,
-  supply-rules, ucb, value-age, value-context, value-context2, value-fix, value-inputs, value-model, value-slim.
+**Merged branches deleted from github (66, Josh's OK, Dec 21).** Each was checked to be inside main right before it was deleted. The name
+and its last commit; `git branch <name> <commit>` brings one back:
+
+  audit-fixes 80451ce42, cap-sweep 24437dafb, capability 3118baaf8, chain-v4 518314593, cleanup-choice 88bca2f39,
+  cleanup-dec17 6f6a054de, compact-fork 892d6923e, core 2ba1c83f1, decisions 9c445c45b, delete-records-dec20
+  237c78a27, drop-fight-progress 5afbbc9ef, f2-speed 2f7ef4c1d, fast-fight-progress 232d2339c, fast-tests bf2687f69,
+  find-weights 6f963b34b, gear-judge 6ed118d0c, give-up-fair fb1ecd958, glossary 78f85407c, guards 277f24bab,
+  guards-dec20 657204bee, item-trap-builtin 4d769e391, item-trap-guard 10353a1a0, kept-context ddc06011a, kit-debt
+  2345da027, kit-rank d136b2bb8, kit-tilt ed15d69e5, live-saves-memory 138aeb6fc, log-thin 03522226c, main-edit
+  7798a2260, measured 74ef9f2b9, monotone-prior fcdc0ede9, narrow-value 50b6b6c21, no-ammo-rule 454d62331,
+  one-per-place-default a30d34775, options 2037d8c96, other-games 9ab4f0740, pair-fresh 078148a83, perf 9c6860dff,
+  pick-log 0baac1fd6, place-thin 44551c1a1, prefer-young fe8923ec2, prune-flags 88cb3b33b, quiet-records ca7e2c6e8,
+  record-budget c8870baed, record-refills e845a86e5, reorg 93039b306, replay-snapshot a214e66e1, retire-value
+  e891aecdf, review-dec18 5ac90f4f4, review-dec20 d8efbfbf4, review-fixes-dec20 cb2e1c694, robust-keep ba8f61160,
+  room-share eb94f8268, stronger-finds 45e20ea3b, supplies-carried a754a4973, supply-probe-startup 2f16ed52f,
+  supply-rules c29f23fed, tidy e97eea700, ucb 91c4e0fc2, value-age f32f0b957, value-context 0e5a64380, value-context2
+  b1683ec69, value-fix d7bccf39d, value-inputs 91fea8b61, value-model afeacdc59, value-slim b9dd4a0d8
+
+**Josh's decisions on the review (Dec 21):**
+- --refill-prior becomes the default if the suite shows it helps or does no clear harm, Zelda and SMB included.
+- --pair-fresh (with --pair-power), --gear-items, --place-tries, --plain-tries, --thin-interior and --keep-by: the suite decides each, then
+  keep or delete.
+- Split go_explore.py and explorers.py, and name the hoard list's parts after his three kinds (items, markers, supplies): yes, after the
+  speed and storage work lands.
+- Runs from before Dec 19 can no longer be resumed, forked or replayed by new code (done Dec 22): one message says to use the commit they
+  ran on. Their facts stay readable by SQL and the viewer, and --start-saves still imports their saves. OR3's rule (one healthiest save per
+  place) stays. OR3 and F1 were replayed whole on this code; F1 gave its recorded fingerprint.
+- Rejected, superseded and live branches stay, and so do all tags.
