@@ -10532,3 +10532,15 @@ the archive forgets retired saves each time as many saves were made as were live
 - The resume took 12 s and gave F4's own fingerprint (6809f6f02b329476), so packed F4 folds to the archive F4 had.
 - Forgetting changes nothing a run writes (six seeds, facts and archive compared with and without).
 - Fixed: `python replay.py` (compact) saved its fold under a name no other program could read, so its file couldn't be forked.
+
+## What the literature says about aim (Dec 22 ~00:50; tag: reading only; ~/metroid-work/attention/LITERATURE.md, with links)
+
+- No ready-made 10x. Why shares fade (TopoExplore 2026, arxiv 2607.09971): with bounded per-save weights a target's share falls as 1 / archive
+  size; the cure is a fixed pot per target, not per save. Pots dilute too if the target list is long (inferred: why --bucket-share was null).
+- Inferred: today's rule is about a blind even split over ~110-145 candidate groups at the walls we measured, so much of the hindsight
+  prize can't be had; 10x means a list of ~11-15 candidates. Being checked.
+- Ideas ranked: (1) fixed pots for open ends only (groups never left for a room new to that item set), turns doubling on failure;
+  (2) on a new item, go back to the rooms where sets without it wasted the most tries; (3) herd trips: a small herd plays only from one start
+  and its descendants ("Go with uncertainty", arxiv 2603.22273); (4) merge item sets that make no difference in a room; (5) one-off
+  outcomes as a "not dry yet" signal. Unlikely to help: smarter bandits, successive halving, restarts alone, thinning alone.
+- Offline counts for (1) and (2) are running; the top 3 went to the aim lab.
