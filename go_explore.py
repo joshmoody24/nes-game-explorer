@@ -265,6 +265,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
+    parser.add_argument("--extra-saves", action="store_true", help="temporary: beside its healthiest save a place keeps the one with the most of each supply, while no place next to it found later had as much (keep.EXTRAS)")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
@@ -624,7 +625,8 @@ class Policy:
 
 
 def policy_of(args):
-    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"})
+    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"},
+                  keep_rule=keep.EXTRAS if args.extra_saves else keep.RULE)
 
 
 def pin_policy(connection, run, policy):
@@ -679,7 +681,8 @@ def explore_chunk(explorer, args, run_dir):
     explorer.chunks += 1
     policy = policy_of(args)
     pin_policy(connection, run, policy)
-    archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
+    if archive.keep_rule != policy.keep_rule:
+        archive.compete_by(policy.keep_rule)  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
     choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))

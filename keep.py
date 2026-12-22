@@ -38,6 +38,7 @@ def healthier(a, b, hoard_list):
 # keeps saves by the rule its run pinned (replay.py).
 HEALTHIEST = "healthiest"  # OR3's: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
+EXTRAS = "healthiest of nested items, and the most of each supply"  # --extra-saves
 RULE = NESTED_ITEMS
 
 
@@ -46,7 +47,7 @@ def rule_of(policy):
     replayed by another it would lose saves the run kept. OR3 noted its rule as one_per_place without records."""
     one_healthiest = policy.get("one_per_place") and policy.get("records") is False
     rule = policy.get("keep_rule", HEALTHIEST if one_healthiest else "every save none beats")
-    if rule not in (HEALTHIEST, NESTED_ITEMS):
+    if rule not in (HEALTHIEST, NESTED_ITEMS, EXTRAS):
         raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit its "
                          f"chunks ran (chunk_codes in its facts, or runs.code), whose dev shell it needs too. Code from before Dec 22 can't read packed "
                          f"facts: write them back first (python pack_facts.py --unpack). Or, unless it used --fight-progress, start a new run from "
@@ -69,12 +70,34 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
-def contest(rule, visit, visits, hoard_list):
+def contest(rule, visit, visits, hoard_list, at_edge=None):
     """visit joining visits (the saves at its place) under rule: (whether a rival keeps it out, the
-    positions of the rivals it retires: all of them). It must be healthier than each rival."""
+    positions of the rivals it retires: all of them). It must be healthier than each rival. Under EXTRAS those holding the
+    same items stay as staying says."""
     competing = rivals(rule, visit, visits, hoard_list)
+    if rule == EXTRAS:
+        items = hoard.items_held(visit.holdings, hoard_list)
+        alike = [k for k in competing if hoard.items_held(visits[k].holdings, hoard_list) == items and not beats(visit, visits[k])]
+        _, stay = staying([*(visits[k] for k in alike), visit], hoard_list, at_edge)
+        spared = {[*alike, "visit"][j] for j in stay}
+        kept_out = "visit" not in spared or not all(healthier(visit, visits[k], hoard_list) for k in competing if k not in alike)
+        return kept_out, [] if kept_out else [k for k in competing if k not in spared]
     kept_out = not all(healthier(visit, visits[k], hoard_list) for k in competing)
     return kept_out, [] if kept_out else competing
+
+
+def staying(visits, hoard_list, at_edge):
+    """EXTRAS, among a place's saves holding the same items: (the healthiest, all that stay): it, and for each supply the save
+    with the most of it while at_edge(its position in the hoard list, the amount). No one sum of supplies is right: what
+    missiles are worth depends on where the line is going (P1 lost 97% of its armed finds before the Bombs' door)."""
+    order = [(health(visit, hoard_list), -i) for i, visit in enumerate(visits)]
+    healthiest = order.index(max(order))
+    stay = {healthiest}
+    for k, _ in hoard.spendable_entries(hoard_list):
+        most = max(range(len(visits)), key=lambda i: (visits[i].holdings[k], order[i]))
+        if visits[most].holdings[k] > visits[healthiest].holdings[k] and at_edge(k, visits[most].holdings[k]):
+            stay.add(most)
+    return healthiest, stay
 
 
 def covers(a, b, hoard_list):

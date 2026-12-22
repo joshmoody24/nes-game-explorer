@@ -79,9 +79,10 @@ class Choice:
         return weights * youngness(place_age(archive, rows))
 
     def place_shares(self, rows):
-        """Each live save's share of its place: equal."""
-        crowds = self.archive.crowds
-        return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.at(rows)], 1)
+        """Each live save's share of its place: equal, but an extra save (keep.EXTRAS) takes none of it and has as much of its own."""
+        crowds, extras = self.archive.crowds, np.array(sorted(self.archive.extras), np.int64)
+        saves_at = crowds.saves_at.view() - np.bincount(crowds.group_of.at(extras), minlength=len(crowds.saves_at))
+        return np.where(np.isin(rows, extras), 1, 1 / np.maximum(saves_at[crowds.group_of.at(rows)], 1))
 
 
 def counts_at(counts, numbers):

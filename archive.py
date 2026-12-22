@@ -62,6 +62,9 @@ class Archive:
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
+    most_seen: dict = field(default_factory=dict)  # keep.EXTRAS: (place, item set) -> the most of each supply a save kept there held
+    extras: set = field(default_factory=set)  # keep.EXTRAS: the live saves that aren't the healthiest of their items at their place
+    sorted: bool = True  # whether extras is up to date (compete_by)
     thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
 
     def watchers(self):
@@ -93,7 +96,8 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
             return None
-        kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
+        kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list,
+                                         lambda k, amount: self.at_edge(place, hoard.items_held(held, self.hoard_list), k, amount))
         if kept_out:
             return None
         beaten = [here[k] for k in retired]
@@ -105,7 +109,46 @@ class Archive:
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
         for watcher in self.watchers():
             watcher.kept(saved)
+        if self.keep_rule == keep.EXTRAS:
+            self.carried_to(place, items, held)
         return "new" if new else "better"
+
+    def at_edge(self, place, items, k, amount):
+        """Whether no place next to it found later has had a save holding items with as much of hoarded entry k: past it, the
+        supply was carried on, and its extra save here has done its work."""
+        first = self.crowds.first_of_place
+        return place[0] != "scroll" or not any(first.get(near, -1) > first.get(place, np.inf) and self.most_seen.get((near, items), {}).get(k, -1) >= amount
+                                               for near in scroll_neighbours(place))
+
+    def carried_to(self, place, items, held):
+        """keep.EXTRAS: a save holding held was kept at place: extra saves there and next to it no longer at the edge retire."""
+        seen = self.most_seen.setdefault((place, items), {})
+        more = {k: held[k] for k, _ in hoard.spendable_entries(self.hoard_list) if held[k] > seen.get(k, -1)}
+        seen.update(more)
+        near = [place, *(scroll_neighbours(place) if more and place[0] == "scroll" else ())]
+        for at in near if self.sorted else {self.places[i] for i in np.flatnonzero(self.active.view()).tolist()}:
+            self.sort_extras(at)
+        self.sorted = True
+
+    def sort_extras(self, place):
+        """keep.EXTRAS: which saves at place are extra; those that no longer stay (keep.staying) retire."""
+        alike = {}
+        for i in self.index.get(place, ()):
+            alike.setdefault(hoard.items_held(self.holdings[i], self.hoard_list), []).append(i)
+        for items, saves in alike.items():
+            healthiest, stay = keep.staying([self.visit(i) for i in saves], self.hoard_list, lambda k, amount: self.at_edge(place, items, k, amount))
+            self.extras.discard(saves[healthiest])
+            self.extras.update(saves[j] for j in stay - {healthiest})
+            for i in set(saves) - {saves[j] for j in stay}:
+                self.retire(i)
+
+    def compete_by(self, rule):
+        """The live saves compete by rule from now on. Their extras are sorted out when the next save is kept, so a replay retires
+        them at the same moment (not at a relearn, whose frame count a chunk's end can share)."""
+        self.keep_rule, self.most_seen, self.extras, self.sorted = rule, {}, set(), False
+        for i in np.flatnonzero(self.active.view()).tolist() if rule == keep.EXTRAS else ():
+            seen = self.most_seen.setdefault((self.places[i], hoard.items_held(self.holdings[i], self.hoard_list)), {})
+            seen.update({k: max(self.holdings[i][k], seen.get(k, -1)) for k, _ in hoard.spendable_entries(self.hoard_list)})
 
     def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
@@ -155,6 +198,7 @@ class Archive:
         self.index[self.places[i]].remove(i)
         self.retired_rows.append(self.rows[i])
         self.states.free(i)
+        self.extras.discard(i)
         for watcher in self.watchers():
             watcher.retired(i)
 
@@ -170,6 +214,8 @@ class Archive:
         visit = self.visit(i)
         self.retire(i)
         self.history.remember(self.places[i], visit._replace(path_length=0) if free else visit)
+        if self.keep_rule == keep.EXTRAS:
+            self.sort_extras(self.places[i])
 
     def interior(self, i, grain):
         """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain
@@ -225,6 +271,7 @@ class Archive:
             for i in live:
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.crowds.holds(i, self.places[i], items)
+        self.compete_by(self.keep_rule)
         self.restart_worker_log(live)
 
     def restart_worker_log(self, live):
