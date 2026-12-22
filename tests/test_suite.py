@@ -78,6 +78,15 @@ def test_a_race_without_all_its_starts_doesnt_begin(tmp_path):
         suite.race(None, None, [version], "smoke")
 
 
+def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
+    monkeypatch.setattr(suite, "HOME", tmp_path)
+    def breaks(*_):
+        raise OSError("disk full")
+    monkeypatch.setattr(suite, "duel", breaks)
+    with pytest.raises(SystemExit, match="lanes died.*disk full"):
+        suite.race(None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke")
+
+
 def test_the_cases_a_change_was_developed_on_decide_nothing(monkeypatch, tmp_path):
     monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
     (tmp_path / "forks.jsonl").write_text("")

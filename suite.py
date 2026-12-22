@@ -21,6 +21,7 @@ Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
 import dataclasses
+import functools
 import hashlib
 import importlib.util
 import json
@@ -204,6 +205,7 @@ def duel(arms, version, seed, race):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+@functools.cache  # read once: a race plays the suite it began with
 def suite_code():
     """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the driver,
     the starts' format and every game's cases. Forks pool only when this is equal."""
@@ -246,7 +248,8 @@ def race(idea, against, chosen, tier, whole=False, developed_on=()):
     name, began = time.strftime("%b%d-%H%M%S"), time.monotonic()
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
-    minutes = MINUTES[tier]
+    suite_code()  # before the lanes, which would each make the copy
+    minutes, broken = MINUTES[tier], []
     lines, begun, looks = [], {version: 0 for version in chosen}, {share: bar for share, bar in LOOKS.items() if share == 1 or not whole}
 
     bar = [LOOKS[1.0]]
@@ -279,12 +282,20 @@ def race(idea, against, chosen, tier, whole=False, developed_on=()):
                 with open(FORKS, "a") as log:
                     log.writelines(json.dumps(line) + "\n" for line in found)
                 print(f"{version.name} {seed}: " + " | ".join(said(line) for line in found), flush=True)
+    def watched_lane():
+        try:
+            lane()
+        except BaseException as error:  # a lane that dies unseen leaves a race that looks whole
+            broken.append(error)
+            raise
     lock = threading.Lock()
-    threads = [threading.Thread(target=lane) for _ in range(LANES // 2)]
+    threads = [threading.Thread(target=watched_lane) for _ in range(LANES // 2)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
+    if broken:
+        raise SystemExit(f"{len(broken)} of the race's lanes died, so it has no verdict: {broken[0]!r}")
     return lines, bar[0]
 
 
