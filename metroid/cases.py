@@ -3,14 +3,19 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
 
     at, passed   memory -> whether a save stands at the spot, and whether one got past it
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
+                 frames None: its live saves as the file is now, which can only start alone
+    unsolved     main has never passed it hands-off: raced only in the full tier or by name
+                 a path: one hand-made save state
     versions     crowd (the whole archive), alone (only its saves at the spot), power-on
     seconds      what a fork may play
 """
-from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, MAP_X, MAP_Y, PLAYING, area_of, at
+from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, MAP_X, MAP_Y, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM = 0x01, 0x04
 OR3 = "~/pairs/OR3.sqlite"  # hands-off from power-on, Dec 19
+F4 = "~/pairs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
+SCOUT = "~/scout/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
 
 
 def spot(memory):
@@ -37,4 +42,31 @@ CASES = [
     {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
+    {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
+     "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
+     "passed": ridley_dead},
+    {"name": "kraid", "start": "f4-478M", "source": (F4, 2, 478_000_000), "versions": ("alone",), "seconds": 240,
+     "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
+     "passed": kraid_dead},
+    {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 240, "unsolved": True,
+     "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(24, 29), (12,)),
+     "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 24), range(32))},
+    {"name": "brinstar-shaft", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
+     "at": lambda m: kraid_dead(m) and within(m, BRINSTAR, range(16, 20), range(6, 9)),
+     "passed": lambda m: kraid_dead(m) and within(m, BRINSTAR, (14,), range(32))},
+    {"name": "statue-room", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
+     "at": lambda m: kraid_dead(m) and ridley_dead(m) and within(m, BRINSTAR, range(3, 7), (11,)),
+     "passed": lambda m: kraid_dead(m) and ridley_dead(m) and within(m, BRINSTAR, (2,), (3, 4))},
+    {"name": "first-metroids", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 240, "unsolved": True,
+     "at": lambda m: area_of(m) == TOURIAN,  # 6 to 30 energy: it takes going back out to refill
+     "passed": lambda m: within(m, TOURIAN, (7,), range(8, 11))},
+    {"name": "zebetites", "source": "cache/mb-rich2.state", "versions": ("alone",), "seconds": 120, "unsolved": True,
+     "at": lambda m: area_of(m) == TOURIAN,
+     "passed": lambda m: spot(m) is not None and int(m[0x98]) >= 1},
+    {"name": "mother-brain", "source": "cache/mb-rich3.state", "versions": ("alone",), "seconds": 120, "unsolved": True,
+     "at": lambda m: area_of(m) == TOURIAN,
+     "passed": lambda m: int(m[0x98]) == 6},
+    {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "unsolved": True,
+     "at": lambda m: area_of(m) == TOURIAN,
+     "passed": lambda m: bool(m[at(0x6883)])},
 ]

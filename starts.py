@@ -258,17 +258,36 @@ def folded(cut, run, played):
 
 
 def alone(start, at, path):
-    """A facts file at path with only the start's live saves whose memory passes at, for go_explore --start-saves: a fresh
-    run from them. Returns how many."""
+    """A facts file at path with only the live saves of the start whose memory passes at, for go_explore --start-saves: a
+    fresh run from them. Returns how many."""
     with closing(facts.connect(path)) as target:
         run, fold = opened(start, target)
-        states.use(target)
-        archive, emulator = fold.archive, Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
-        there = [i for i in np.flatnonzero(archive.active.view()).tolist() if at(emulator.memory(archive.state(i)))]
+        archive = fold.archive
+        live = np.flatnonzero(archive.active.view()).tolist()
+        return keep_there(target, run, ((archive.rows[i], archive.positions[i], archive.states[i]) for i in live), at)
+
+
+def alone_now(source, run, at, path):
+    """The same from the saves run holds live in the facts file source as it is."""
+    with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
+        lineage = lineage_of(full, run)
         with target:
-            target.executemany("INSERT INTO saves (run, row, x, y) VALUES (?, ?, ?, ?)",
-                               ((run, archive.rows[i], *archive.positions[i]) for i in there if archive.positions[i]))
-            target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, archive.rows[i], archive.states[i]) for i in there))
-        target.execute("PRAGMA journal_mode = DELETE")
-        target.execute("VACUUM")
+            for table in SMALL:
+                copy_rows(full, target, table, f"run IN ({marks(lineage)})", lineage)
+            copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
+            copy_rows(full, target, "dictionaries", "1", ())
+        saves = full.execute("SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
+        return keep_there(target, run, ((row, None if x is None else (x, y), state) for row, x, y, state in saves), at)
+
+
+def keep_there(target, run, saves, at):
+    """Keeps in target those of saves (row, position, packed state) whose memory passes at; how many."""
+    states.use(target)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+    there = [save for save in saves if save[1] is not None and at(emulator.memory(states.unpack(save[2])))]
+    with target:
+        target.executemany("INSERT INTO saves (run, row, x, y) VALUES (?, ?, ?, ?)", ((run, row, *position) for row, position, _ in there))
+        target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, row, state) for row, _, state in there))
+    target.execute("PRAGMA journal_mode = DELETE")
+    target.execute("VACUUM")
     return len(there)

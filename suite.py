@@ -82,14 +82,15 @@ def cases():
     return found
 
 
-def versions(only=()):
+def versions(only=(), unsolved=False):
+    """What a race plays; unsolved: cases main has never passed too."""
     found = []
     for game, case in cases():
-        if only and case["name"] not in only:
+        if only and case["name"] not in only or case.get("unsolved") and not unsolved:
             continue
         start = case.get("start", "")
         for kind in case["versions"]:
-            file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case["name"]))}[kind]
+            file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
             found.append(Version(game, case["name"], kind, file, case["seconds"]))
     return found
 
@@ -103,7 +104,9 @@ def state_file(game, start):
 
 
 def alone_file(game, case):
-    return HOME / "starts" / game / f"{case}-alone.sqlite"
+    if isinstance(case.get("source"), str):
+        return state_file(game, case["name"])
+    return HOME / "starts" / game / f"{case['name']}-alone.sqlite"
 
 
 def git(*args):
@@ -324,15 +327,20 @@ def make_starts(only):
         if callable(case["source"]):  # a way into the game, by buttons
             make_state(game, case["source"], state_file(game, case["start"]))
             continue
+        if isinstance(case["source"], str):
+            shutil.copy(HERE / case["source"], state_file(game, case["name"]))
+            continue
         source, run, frames = case["source"]
-        crowd, alone = start_file(game, case["start"]), alone_file(game, case["name"])
+        crowd, alone = start_file(game, case.get("start")), alone_file(game, case)
         if not Path(source).expanduser().exists():
             print(f"{case['name']}: its run {source} isn't on this machine")
             continue
-        if not crowd.exists():
-            starts.extract(Path(source).expanduser(), run, frames, crowd)
+        source = Path(source).expanduser()
+        if frames is not None and not crowd.exists():
+            starts.extract(source, run, frames, crowd)
         if "alone" in case["versions"] and not alone.exists():
-            print(f"{case['name']}: {starts.alone(crowd, case['at'], alone)} saves at the wall")
+            there = starts.alone_now(source, run, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone)
+            print(f"{case['name']}: {there} saves at the wall", flush=True)
 
 
 def make_state(name, enter, path):
@@ -354,7 +362,7 @@ def main():
     if args.command == "starts":
         return make_starts(only)
     idea, against = arm_of(args.idea), arm_of(args.against)
-    lines, bar = race(idea, against, versions(only), MINUTES[args.tier])
+    lines, bar = race(idea, against, versions(only, unsolved=args.tier == "full" or bool(only)), MINUTES[args.tier])
     result = table(lines, idea, against, bar)
     print(result)
     with open(RESULTS, "a") as log:
