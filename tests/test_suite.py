@@ -13,8 +13,8 @@ import suite
 
 def lines(outcomes):
     """Forks' lines of duels, given as (the idea's seconds, main's), None: didn't pass."""
-    fork = lambda side, seconds: {"side": side, "passed": seconds is not None, "seconds": seconds or 90}
-    return [fork(side, seconds) for duel in outcomes for side, seconds in zip("ab", duel)]
+    fork = lambda role, seconds: {"role": role, "passed": seconds is not None, "seconds": seconds or 90}
+    return [fork(role, seconds) for duel in outcomes for role, seconds in zip(suite.ROLES, duel)]
 
 
 def test_the_first_to_pass_wins_and_a_duel_neither_passed_says_nothing():
@@ -61,6 +61,17 @@ def test_a_version_main_hardly_ever_passes_is_given_up_unless_the_change_passes_
     assert suite.worth_a_duel(version, [], 0, 2) and not suite.worth_a_duel(version, nobody, 2, 2)
     assert suite.worth_a_duel(version, idea, 2, 2)
     assert not suite.worth_a_duel(version, lines([(5, None)] * 7), 7, 2)  # settled
+
+
+def test_not_shown_says_what_harm_could_hide():
+    assert "NOT SHOWN" in suite.verdict(3, 3, suite.settled) and "any harm could hide" in suite.verdict(3, 3, suite.settled)
+    assert "harm under x" in suite.verdict(20, 20, suite.settled)
+
+
+def test_a_race_without_all_its_starts_doesnt_begin(tmp_path):
+    version = suite.Version("game", "case", "alone", str(tmp_path / "missing.sqlite"), 90, rare=False)
+    with pytest.raises(SystemExit, match="no start for case alone"):
+        suite.race(None, None, [version], "smoke")
 
 
 def test_the_cases_a_change_was_developed_on_decide_nothing(monkeypatch, tmp_path):
