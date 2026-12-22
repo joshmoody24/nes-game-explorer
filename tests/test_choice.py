@@ -47,6 +47,23 @@ def test_a_save_no_try_may_start_from_still_lends_its_button_odds():
     assert {choice.lender(0, rng) for _ in range(200)} == {0, 1, 2}
 
 
+def test_lend_near_borrows_from_the_saves_own_room_only():
+    far = ("scroll", 9, 9, 150, 150)
+    choice, rng = Choice(archive_of([far, A, C, B]), lend_near=True), np.random.default_rng(0)
+    choice.pick(rng)
+    assert {choice.lender(1, rng) for _ in range(200)} == {1, 2, 3}
+    assert {choice.lender(0, rng) for _ in range(20)} == {0}
+    choice.archive.retire(2)  # still among the lenders
+    assert {choice.lender(1, rng) for _ in range(200)} == {1, 3}
+
+
+def test_what_a_borrowed_try_finds_keeps_its_own_lines_odds_changed_as_the_try_changed_the_lent_ones():
+    from explorers import own_style, style_values
+    style = lambda *values: np.array(values, np.float16).tobytes()
+    assert style_values(own_style(style(1, 0, -8), style(-4, 9, 2), style(-4.25, 9, 2.5))).tolist() == [0.75, 0, -7.5]
+    assert style_values(own_style(None, style(-4, 9), style(-4, 9.5))).tolist() == [0, 0.5]
+
+
 def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
     from explorers import habit_variety
     presses = lambda action: np.where(np.arange(5) == action, 0, -50).astype(np.float16).tobytes()

@@ -323,6 +323,13 @@ def odds_of(style):
     return odds / odds.sum()
 
 
+def own_style(own, lent, tried):
+    """The style a save hands on to what a try pressing lent's odds found (--lend-once): its own, changed as the try changed
+    lent (tried)."""
+    values = [np.zeros(len(style_values(tried))) if style is None else np.resize(style_values(style), len(style_values(tried))) for style in (own, lent)]
+    return (values[0] + style_values(tried) - values[1]).astype(np.float16).tobytes()
+
+
 def habit_variety(styles, rng, pairs=1000):
     """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
     variation). None without two saves that have any. Watched because --borrow-habits could make every line alike."""
