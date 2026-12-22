@@ -11231,3 +11231,22 @@ A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' 
 - Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18
   (being raced again). The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
 - Limits: both doors are one history's (P1); never from the crowd; both options together were never raced against neither.
+
+## The supply judge asked at the moment a supply is spent: --judge-moments proves what today's can't, at a fifth of the time (Dec 22; tag: offline, 9 held-out archives, no race; ~/metroid-work/judge/REPORT.md)
+
+Branch judge-moments (900046b), off by default, not merged. It plays the buttons between live saves again, adds tries at even button odds, and at the step before a byte falls asks: does one button
+alone spend it? Does play with little of it see less than the same buttons with much? Answers add up over the run. Marks written first; 8 fresh seeds an archive, both judges.
+
+| held out: 5 Metroid, 3 Zelda, 1 SMB | supplies proven / can't tell / called junk | junk rejected / kept / passed | one judging |
+|---|---|---|---|
+| today | 46 / 48 / 6% | 11 / 89 / 1% | 49 s, 1.2M frames |
+| **--judge-moments** | **74 / 26 / 0%** | 19 / 81 / 1% | **10 s, 0.5M** |
+
+- Hearts proven 24 of 24 (today's calls them junk in 9 of 24), energy 40 of 40, missiles 32 of 32, bombs in Z1 16 of 16. Rupees and keys never, nor bombs in Z2: hardly ever seen spent.
+- FAILS its mark "reject half the junk": most junk never falls, so it can't be judged by spending, and stays.
+- **Why today's fails:** it tests from the parent save, many steps before the byte falls, and looks at 4,000 saves a byte. Dead parents aren't the main cause: 54-64% of live saves have a live one.
+- Young runs, 6 minutes, 8 workers on 2 cores, 2 seeds: Metroid 17.7M and 15.9M frames v 8.3M and 10.5M; Zelda 32.0M and 17.1M v 24.0M and 17.1M (the last with fewer places: 8,298 v 12,429).
+- **Under --proven-first's order it still fails two of that option's bars:** places below their best in P1 52.8 -> 43.9% (bar: a quarter less), rupees held in Z1 -30% (bar: -10%). Those replays had
+  already taken the supplies as proven, so the order loses the rupees, not the judge. By itself the judge hardly changes which saves are kept.
+- **Steadier:** along OR3 and Z1 no byte came back after being dropped (today 6-8 and 1-2 a run). Neither judge touches item entries, so neither makes item sets: those changed in 54 of P1's 256 list changes, 97 of OR3's 281.
+- **--refill-prior leaves hearts off the list at Z2's snapshot,** and bombs and rupees in Z1.
