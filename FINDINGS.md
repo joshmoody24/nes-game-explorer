@@ -11038,7 +11038,14 @@ The price: a reader and a writer now wait for each other.
   - How it ended: a save ran out on row 7 and refilled from drops. OR3 instead arrived with 10 missiles and 192 energy and fired none.
 - **Trap: Metroid's map row ($4F) and column ($50) name the room the camera scrolls towards** ($49: 0 up, 1 down, 2 left, 3 right), so they change when the scroll turns, with no move. Graded by it, scroll turns
   looked like climbs in up to 38% of tries, and a wrong cause was reported for four hours. Real position: the row or column, less one if scrolling down or right with scroll > 0, plus one if Samus's
-  coordinate in her room is under the scroll. It matched the run's dead reckoning on 108 of 108 (y) and 1,256 of 1,256 (x) saves. labels, metroid.progress rooms and the walls still use the raw bytes.
+  coordinate in her room is under the scroll. It matched the run's dead reckoning on 108 of 108 (y) and 1,256 of 1,256 (x) saves. Fixed the same
+  morning: labels, metroid.progress and the walls read metroid.memory.true_cell (reporting only: a test scrambles the labels and the explorer makes the same archive; refcheck unchanged). A run from before keeps
+  its stored rooms, and the scorer says which kind it reads.
+- **What moved in the table above: nothing.** Re-scored by true room (~/metroid-work/power-on/rescore.py): items, tanks, bosses and areas are read off other bytes and stay. Only "upper Norfair" moves: P1 2,203M ->
+  2,230M, F1 2,052M -> 2,076M, OR3 1,811.6M -> 1,811.8M. Node counts are unchanged (P1 27, OR3 42, F1 33, GA1 24).
+  - Early room counts were high: at 500M P1 117 -> 106, OR3 117 -> 108, F1 209 -> 204, GA1 121 -> 107. Later counts can't be redone well: a retired save's true room is worked out from its dead reckoning,
+    right for 92-97% of held-out live saves (the stored label: 57-59%), and a few percent misplaced invents rooms. Read the "rooms at 2B" row as rough.
+  - The graph asked upper Norfair's row 10 for three packs that lie in row 11 (by true room F1 and P1 took one before ever standing in row 10); they now ask for what row 10 asks.
 
 ## Progress markers found without being told: --markers leaves the Lost Woods 5 of 5 v 0 of 5 (Dec 22 ~07:30; tag: forks aimed at the wall, not merged; ~/metroid-work/markers/REPORT.md)
 

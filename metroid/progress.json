@@ -564,7 +564,7 @@
     28
    ],
    "name": "Norfair missiles, upper right (11,28)",
-   "requires": "norfair_upper",
+   "requires": "norfair AND (high_jump OR ice_now OR bombs)",
    "confidence": "likely",
    "sources": [
     "disasm",
@@ -587,7 +587,7 @@
     27
    ],
    "name": "Norfair missiles, upper right (11,27)",
-   "requires": "norfair_upper",
+   "requires": "norfair AND (high_jump OR ice_now OR bombs)",
    "confidence": "likely",
    "sources": [
     "disasm",
@@ -610,7 +610,7 @@
     26
    ],
    "name": "Norfair missiles, upper right (11,26)",
-   "requires": "norfair_upper",
+   "requires": "norfair AND (high_jump OR ice_now OR bombs)",
    "confidence": "likely",
    "sources": [
     "disasm",
