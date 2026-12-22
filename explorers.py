@@ -60,6 +60,9 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
+    # Temporary (FINDINGS Dec 22, Norfair twice): a known look moves a try by half a screen at most. At a whole screen it pulled rooms
+    # onto the twin next door, and P1, OR3, F1 and F4 mapped Norfair twice. Real slips are about a BLOCK.
+    near_snaps: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -94,16 +97,16 @@ def moved(position, previous_scroll, scroll, block):
     return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
 
 
-def within_a_screen(a, b):
-    return all(abs(p - q) <= size for p, q, size in zip(a, b, SCREEN_SIZE))
+def within_a_screen(a, b, share=1):
+    return all(abs(p - q) <= share * size for p, q, size in zip(a, b, SCREEN_SIZE))
 
 
-def recognise(anchors, noted, look, position, scroll, settled, lost):
+def recognise(anchors, noted, look, position, scroll, settled, lost, reach=1):
     """Dead reckoning checked against looks, at a settle (GAME.settle_steps after a camera jump: a door, an elevator, a
     respawn, any teleport) or a stop (the camera still GAME.settle_steps steps): (position, lost) after seeing look.
     anchors maps each look to its first sighting's origin (position minus scroll), or None once seen more than a screen
     from it (a look many rooms share: Brinstar's row 7 repeats every 4 screens); new entries also go into noted.
-    A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
+    A settle within reach (a share of a screen) of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
     nothing to say: a game over resumes at the area's entrance) notes nothing until a known, trusted look places it at
     any distance. Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
     screens off); placing respawns by the scroll filed gen9's Norfair respawns 19 screens off, a second copy of
@@ -115,7 +118,7 @@ def recognise(anchors, noted, look, position, scroll, settled, lost):
     if origin == ():
         noted[look] = anchors[look] = here
     elif origin is not None and within_a_screen(origin, here):
-        return (tuple(o + s for o, s in zip(origin, scroll)) if settled else position), False
+        return (tuple(o + s for o, s in zip(origin, scroll)) if settled and within_a_screen(origin, here, reach) else position), False
     elif origin is not None:
         noted[look] = anchors[look] = None
     return position, False
@@ -538,7 +541,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if settled or (still == GAME.settle_steps and not settling):
             was_lost = lost
             position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
-                                       position, scroll, settled, lost)
+                                       position, scroll, settled, lost, 0.5 if settings.near_snaps else 1)
             # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
             # entrance). A door or an item's jingle is re-placed at or next to the same spot.
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):

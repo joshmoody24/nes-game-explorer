@@ -618,6 +618,7 @@ class Policy:
     place_tries: bool
     borrow_habits: bool
     plain_tries: bool
+    near_snaps: bool
     even_draw: bool
     keep_saves: int
     keep_by: str
