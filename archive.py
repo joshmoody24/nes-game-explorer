@@ -5,7 +5,7 @@ import numpy as np
 
 import hoard
 from choice import Attention, Crowds, Looks
-from supplies import Verdicts
+from supplies import GEAR_QUESTIONS, Evidence
 from column import Column
 from explorers import anchored
 from grading import Rooms
@@ -38,8 +38,8 @@ class Archive:
     holdings: Column = field(default_factory=lambda: Column(object))  # see GAME.holdings
     copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
-    supply_verdicts: Verdicts = field(default_factory=Verdicts)  # live; what they decided is the stored hoard list
-    gear_verdicts: Verdicts = field(default_factory=Verdicts)  # likewise (--gear-items: its NOT_GEAR marks)
+    supply_verdicts: Evidence = field(default_factory=Evidence)  # live; what they decided is the stored hoard list
+    gear_verdicts: Evidence = field(default_factory=lambda: Evidence(GEAR_QUESTIONS))  # likewise (--gear-items: its NOT_GEAR marks)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
@@ -141,6 +141,11 @@ class Archive:
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
         return unpack(self.states[i]) if self.states.live(i) else b""
+
+    def pressed_since_parent(self, i):
+        """The buttons that led from save i's parent to it (b"" where a route is unknown)."""
+        route, before = self.paths[i], self.paths[self.parents[i]]
+        return b"" if route is None or before is None else self.routes.since(route, before)
 
     def retire(self, i):
         """Save i is no longer chosen and its state is freed; its row stays (others refer to saves by row)."""

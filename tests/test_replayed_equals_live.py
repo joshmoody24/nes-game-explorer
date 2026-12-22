@@ -317,7 +317,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: bool(writes.random() < 0.5))  # checkpoints at random
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
-    monkeypatch.setattr(supplies, "needed", lambda *_: False)  # the made-up game cannot run the probe tries
+    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: [] for byte in listed})  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=():

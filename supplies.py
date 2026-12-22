@@ -1,113 +1,194 @@
 """
-Which spendable bytes are supplies worth hoarding (Josh, Dec 15). Two kinds, either is enough:
-a button spends it directly (missiles: fire, and it drops; no press, no drop), or zeroing it costs screens or lives
-(energy). Junk the spend test lets through, like an enemy's countdown or a clock, passes neither, and on the hoard
-list it only splits saves that should beat each other. Tested on R4's saves before building (FINDINGS, Dec 15).
+Which spendable bytes are supplies worth hoarding (Josh, Dec 15), asked at the moments they fall. At most moments a supply
+doesn't matter; just before a missile is fired, one button spends it and nothing else does, and just before a hit lands, play
+with little energy sees less than the same play with much. Junk says neither, and on the hoard list it only splits saves that
+should beat each other. The moments come from playing the buttons between two live saves again, and from tries at even button
+odds: saves rarely press what their line never needed (SELECT, in lines without missiles). Judged from the save before, often
+many steps early, missiles went unproven and Zelda's hearts were called junk (FINDINGS Dec 22).
 
-Which item entries are gear (--gear-items, Josh, Dec 18), by the same paired tries: an item bit whose clearing changes
-nothing is bookkeeping (a pickup-history list), and in item sets it only makes known places new again (FINDINGS "Cross
-race"). Both judges' verdicts follow one rule (Verdicts).
+Which item entries are gear (--gear-items, Josh, Dec 18): an item bit whose clearing changes nothing in paired tries is
+bookkeeping (a pickup-history list), and in item sets it only makes known places new again (FINDINGS "Cross race").
 """
-
 import functools
+import itertools
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import numpy as np
-from scipy.stats import binomtest, fisher_exact
 
+import game
 import hoard
-from controls import ACTIONS, FRAMES_PER_STEP, pickable
+from controls import FRAMES_PER_STEP, actions, pickable
+from emulator import BUTTONS
 
-SITES = 30  # saves just before the byte fell, per test
-EXAMINED = 4000  # saves looked at to find them
-PRESS_STEPS = 2
-MIN_SITES = 15  # spend sites per button sample, below which it can't tell
-MIN_REACTING = 5  # sites where some presses spend it and others don't, for a button to be judged one that spends it
-PRESSED_SPENDS = 0.5  # the button spends it at least this often...
-UNPRESSED_SPENDS = 0.05  # ...and without it, about never (769: 0.71 vs 0.19 fails; missiles: 0.85 vs 0.00 pass)
-PAIRS = 4  # tries per site with the same buttons from the save and from it with the byte at 0
-SURE = 0.01
+PAIRS = 20_000  # live saves compared with the live save they came from, to find falls
+TRIES = 600  # tries at even odds from random live saves, to find more
+TRY_STEPS = 50
+MOMENTS = 12  # a byte's moments asked, from each of the two
+AFTER = 50  # steps played on from a moment
+PRESSES = actions(True)
+EVEN = pickable(actions(False))  # the buttons an even-odds try picks from: the first of PRESSES
+QUESTIONS = (*(name for name in BUTTONS if name != "START"), "less of it")  # each button: does it alone spend it? And: does play go worse with less of it?
+# What an answer says, as log odds of a supply against junk, from the shares measured on Metroid, Zelda and SMB (FINDINGS Dec 22): a
+# button spends its supply at 9 moments in 10 or more, junk at a third at most; less of a supply is worse at half its
+# moments or more and hardly ever better, less of junk is as often better.
+ALONE = {True: np.log(0.9 / 0.33), False: np.log(0.1 / 0.67)}
+LESS_IS = {"worse": np.log(0.5 / 0.08), "better": np.log(0.02 / 0.08), "the same": np.log(0.48 / 0.84)}
+SURE = np.log(1000)
+MOST = 3 * SURE  # what a byte's past counts at most, so that it can change its mind
+
+SITES = 30  # live saves holding an item entry that gear_test tries from
+MIN_SITES = 15  # ... and how many must hold it to be judged
+TRIES_EACH = 4  # tries per save with the same buttons from it and from it with the entry cleared
 # Saves tries from which end differently with an item entry cleared, for it to be gear (gear_test). Of 30 Metroid saves
 # (Dec 18): bombs 5, the long beam 4, the morph ball 8, the tank counter 3; each of 40 pickup-history bits 0.
 CHANGED_SITES = 2
+GEAR_QUESTIONS = ("clearing it changes how tries end",)
+GEAR = {True: 2 * MOST, False: -2.5 * SURE}  # one yes makes gear whatever came before; an entry held for gear is junk after two noes in a row
 
 
-def spend_sites(emulator, archive, byte, rng, wanted=SITES):
-    """Up to wanted live saves whose live child holds less of byte: where it was spent."""
-    sites = []
-    for child in rng.permutation(np.flatnonzero(archive.active.view()))[:EXAMINED]:
-        parent = archive.parents[child]
-        if parent >= 0 and archive.states.live(parent):
-            before, after = archive.state(parent), archive.state(child)
-            if emulator.view(before)[byte] > emulator.view(after)[byte]:
-                sites.append(before)
-                if len(sites) == wanted:
-                    break
-    return sites
+class Moment(NamedTuple):
+    state: bytes  # just before the byte fell
+    buttons: bytes  # what was pressed from there on (indices into PRESSES)
+    held: int
 
 
-def spent_by_a_button(sites, byte, map_):
-    """True when one button spends the byte at once and nothing else does; None when too few sites to tell. Enough
-    sites but few where presses differ is a no: whatever is pressed, it's spent alike (a clock, an enemy's timer). map_
-    runs the presses, as in paired_reaches."""
-    if len(sites) < MIN_SITES:
-        return None
-    actions = ACTIONS[:pickable(ACTIONS)]
-    bits = sorted({bit for action in actions for bit in range(16) if action >> bit & 1})
-    pressed, unpressed = np.zeros((16, 2)), np.zeros((16, 2))  # [spends, presses]
-    reacting = 0
-    for spends in map_(functools.partial(spent_by_each_action, byte), sites):
-        if any(spends) and not all(spends):
-            reacting += 1
-            for action, spent in zip(actions, spends):
-                for bit in bits:
-                    (pressed if action >> bit & 1 else unpressed)[bit] += (spent, 1)
-    if reacting < MIN_REACTING:
-        return False
-    rate = lambda counts: counts[:, 0] / np.maximum(counts[:, 1], 1)
-    clear = (rate(pressed) >= PRESSED_SPENDS) & (rate(unpressed) <= UNPRESSED_SPENDS) & (pressed[:, 1] > 0)
-    # Significance too: a byte judged again and again would otherwise pass by luck once (audit Dec 16: 769 junk 5x in S2, "supply" in N2).
-    return any(fisher_exact([[pressed[b, 0], pressed[b, 1] - pressed[b, 0]], [unpressed[b, 0], unpressed[b, 1] - unpressed[b, 0]]],
-                            alternative="greater")[1] < SURE for b in np.flatnonzero(clear))
-
-
-def spent_by_each_action(byte, state):
-    """Per pickable action, whether pressing it from state spends byte, on this process's emulator (workers.emulator)."""
+def falls(watched, play):
+    """{position in watched: the first Moment that byte fell} as play's buttons are pressed from its state."""
     import workers
     emulator = workers.emulator()
-    spends = []
-    for action in ACTIONS[:pickable(ACTIONS)]:
-        emulator.load(state)
-        before = int(emulator.memory()[byte])
-        emulator.run(action, FRAMES_PER_STEP * PRESS_STEPS)
-        spends.append(int(emulator.memory()[byte]) < before)
-    return spends
+    state, buttons = play
+    emulator.load(state)
+    held, found = emulator.view(state).take(watched), {}
+    for k, button in enumerate(buttons):
+        emulator.run(PRESSES[button], FRAMES_PER_STEP)
+        after = emulator.save()
+        left = emulator.view(after).take(watched)
+        for j in np.flatnonzero(left < held).tolist():
+            found.setdefault(j, Moment(state, buttons[k:], int(held[j])))
+        state, held = after, left
+    return found
 
 
-def needed(emulator, settings, sites, entry, map_):
-    """True when tries from the saves reach more screens, or die less, than the same tries with the hoard list entry
-    (hoard.entries: a byte, or some of its bits) cleared."""
-    reaches = [(score(held), score(without)) for held, without in paired_outcomes(emulator, settings, sites, entry, map_)]
-    better = sum(held > without for held, without in reaches)
-    worse = sum(held < without for held, without in reaches)
-    return better > worse and binomtest(better, better + worse).pvalue < SURE
+def even_odds(rng, steps):
+    """Buttons for a try at even odds, each held as long as plain tries hold theirs (explorers.explore)."""
+    profile = game.current()
+    new = rng.random(steps) > profile.repeat_probability - profile.repeat_spread
+    new[0] = True
+    return bytes(rng.integers(EVEN, size=steps)[np.maximum.accumulate(np.where(new, np.arange(steps), 0))].tolist())
+
+
+def moments(emulator, archive, listed, rng, map_):
+    """({byte: its Moments}, {byte: (the least of it, the most but for one save in 100) in the saves looked at}) for the bytes listed."""
+    watched = np.array(listed)
+    live = np.flatnonzero(archive.active.view())
+    with_parent = (int(i) for i in rng.permutation(live) if archive.parents[i] >= 0 and archive.states.live(archive.parents[i]))
+    children, starts = list(itertools.islice(with_parent, PAIRS)), rng.choice(live, TRIES)
+    amounts = lambda saves: np.array([emulator.view(archive.state(i)).take(watched) for i in saves], np.uint8).reshape(-1, len(watched))
+    left, held = amounts(children), amounts(archive.parents[i] for i in children)
+    fell = [[children[k] for k in np.flatnonzero(column)[:MOMENTS]] for column in (left < held).T]
+    replayed = sorted({i for saves in fell for i in saves})
+    in_plays = functools.partial(map_, functools.partial(falls, watched))
+    replays = dict(zip(replayed, in_plays([(archive.state(archive.parents[i]), archive.pressed_since_parent(i)) for i in replayed])))
+    tries = list(in_plays([(archive.state(i), even_odds(rng, TRY_STEPS)) for i in starts]))
+    seen = np.concatenate([left, held, amounts(starts)])
+    return ({byte: [replays[i][j] for i in fell[j] if j in replays[i]] + [found[j] for found in tries if j in found][:MOMENTS] for j, byte in enumerate(listed)},
+            dict(zip(listed, zip(seen.min(0).tolist(), np.percentile(seen, 99, axis=0, method="nearest").tolist()))))
+
+
+def answers(settings, asked):
+    """The log odds one Moment of a byte gives each of QUESTIONS. asked: (the byte, its place in a state, the least and the most of it, the Moment, a seed)."""
+    import workers
+    emulator = workers.emulator()
+    byte, offset, least, most, moment, seed = asked
+
+    def spends(action):
+        emulator.load(moment.state)
+        emulator.run(action, FRAMES_PER_STEP)
+        return int(emulator.memory()[byte]) < moment.held
+    spent = {action: spends(action) for action in PRESSES[:EVEN]}
+
+    def alone(button):
+        pressed, unpressed = ([s for action, s in spent.items() if bool(action >> BUTTONS[button] & 1) == on] for on in (True, False))
+        return np.mean(pressed) >= 0.5 and not any(unpressed)
+    buttons = moment.buttons[:AFTER] + even_odds(np.random.default_rng(seed), AFTER)
+    poor, rich = (reach(emulator, settings, moment.state[:offset] + bytes([amount]) + moment.state[offset + 1:], buttons)
+                  for amount in (least, max(most, moment.held)))
+    return [*(ALONE[bool(alone(button))] for button in QUESTIONS[:-1]), LESS_IS["worse" if poor < rich else "better" if poor > rich else "the same"]]
+
+
+def reach(emulator, settings, state, buttons):
+    """How far pressing buttons gets: (whether the game still listens at the end, how many places it saw). Dying is neither."""
+    from explorers import frozen, moved
+    from nes import BLOCK
+    profile = game.current()
+    emulator.load(state)
+    scroll = position = emulator.scroll(state)
+    places = set()
+    for button in buttons:
+        emulator.run(PRESSES[button], FRAMES_PER_STEP)
+        state = emulator.save()
+        memory, previous, scroll = emulator.view(state), scroll, emulator.scroll(state)
+        if profile.game_over(memory):
+            return False, -1
+        position = moved(position, previous, scroll, BLOCK)
+        places.add(profile.place(position, scroll, memory, settings))
+    return not frozen(emulator, state), len(places)
+
+
+@dataclass
+class Evidence:
+    """What was answered so far about each key (a spendable byte, an item entry), summed: proven once one question's yeses put it beyond
+    doubt, junk once every question's noes do, and until then it can't tell, which keeps the key. Asked again when the archive has made
+    twice the saves."""
+    questions: tuple = QUESTIONS
+    odds: dict = field(default_factory=dict)  # key -> the log odds each question gives
+    made: dict = field(default_factory=dict)  # key -> saves made when last asked
+
+    def judge(self, made, candidates, test):
+        """(the candidates that are junk, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
+        due = sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
+        said = []
+        for key, answered in (test(due) if due else {}).items():
+            self.odds[key] = np.clip(self.odds.get(key, 0) + np.reshape(answered, (-1, len(self.questions))).sum(0), -MOST, MOST)
+            self.made[key] = made
+            best = int(np.argmax(self.odds[key]))
+            said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best]:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
+        return self.junk() & set(candidates), said
+
+    def verdict(self, key):
+        best = np.max(self.odds.get(key, 0))
+        return "proven" if best >= SURE else "junk" if best <= -SURE else "can't tell"
+
+    def junk(self):
+        return {key for key in self.odds if self.verdict(key) == "junk"}
+
+
+def supply_test(emulator, settings, archive, rng, map_):
+    """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries (paired_outcomes)."""
+    def test(listed):
+        found, amounts = moments(emulator, archive, listed, rng, map_)
+        asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed for k, moment in enumerate(found[byte])]
+        said = {byte: [] for byte in listed}
+        for (byte, *_), answer in zip(asked, map_(functools.partial(answers, settings), asked)):
+            said[byte].append(answer)
+        return said
+    return test
 
 
 def changes_play(emulator, settings, sites, entry, map_):
     """True when, from at least CHANGED_SITES of the saves, tries end differently (other places kept, or a death) with
     the entry cleared."""
-    outcomes = paired_outcomes(emulator, settings, sites, entry, map_, ending=True)
-    return len({k // PAIRS for k, (held, without) in enumerate(outcomes) if held != without}) >= CHANGED_SITES
+    outcomes = paired_outcomes(emulator, settings, sites, entry, map_)
+    return len({k // TRIES_EACH for k, (held, without) in enumerate(outcomes) if held != without}) >= CHANGED_SITES
 
 
-def paired_outcomes(emulator, settings, sites, entry, map_, ending=False):
-    """PAIRS (outcome held, outcome with the entry cleared) per site. ending: whether beating the game counts as a place;
-    score doesn't read it, and looking took nine tenths of the frames of tries from Zelda's saves. map_ runs them: a
-    process pool's map spreads them over its processes, with the same result."""
+def paired_outcomes(emulator, settings, sites, entry, map_):
+    """TRIES_EACH (outcome held, outcome with the entry cleared) per site. map_ runs them: a process pool's map spreads them
+    over its processes, with the same result."""
     offset = emulator.state_offsets([hoard.byte(entry)])[0]
-    pairs = [(state, cleared(state, offset, hoard.mask(entry)), seed) for state in sites for seed in range(PAIRS)]
-    return list(map_(functools.partial(paired_outcome, settings, ending), pairs))
+    pairs = [(state, cleared(state, offset, hoard.mask(entry)), seed) for state in sites for seed in range(TRIES_EACH)]
+    return list(map_(functools.partial(paired_outcome, settings), pairs))
 
 
 def cleared(state, offset, bits):
@@ -116,7 +197,7 @@ def cleared(state, offset, bits):
     return bytes(changed)
 
 
-def paired_outcome(settings, ending, pair):
+def paired_outcome(settings, pair):
     """The outcome of a try from a save and of the same try (same seed) from it with an entry cleared, on this process's
     emulator (workers.emulator)."""
     import explorers
@@ -126,7 +207,7 @@ def paired_outcome(settings, ending, pair):
     state, without, seed = pair
     return tuple(outcome(alone(explorers, lambda: explorers.explore(
         emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0, explorers.place_of_state(emulator, s, settings),
-        emulator.scroll(s), pickups=explorers.PickupsUnread, ending=ending))) for s in (state, without))
+        emulator.scroll(s), pickups=explorers.PickupsUnread))) for s in (state, without))
 
 
 def alone(explorers, try_):
@@ -147,29 +228,6 @@ class Outcome(NamedTuple):
 
 def outcome(segment):
     return Outcome(frozenset(place for place, _ in segment.candidates), segment.died)
-
-
-def score(outcome):
-    """A try's reach: the screens it kept visits in, all lost if it died."""
-    screens = {place[1:3] for place in outcome.places if place[0] == "scroll"}
-    return -1 if outcome.died else len(screens)
-
-
-def supply_test(emulator, settings, archive, rng, map_):
-    """Verdicts.judge's test of a spendable byte: a supply when a button spends it at once and nothing else does, in
-    both halves of its spend sites (spent_by_a_button), or when zeroing it costs screens or lives (needed). Junk takes a
-    decided no from the buttons (enough spend sites, few where presses differ) and zeroing costing nothing."""
-    def test(byte):
-        sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-        halves = [spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2])]
-        if all(halves):
-            return True, "supply (a button spends it)"
-        if needed(emulator, settings, sites, str(byte), map_):
-            return True, "supply (zeroing it costs screens or lives)"
-        if None in halves:
-            return None, f"too few spend sites a button reacts at ({len(sites)} sites)"
-        return False, "junk (no button spends it; zeroing it costs nothing)"
-    return test
 
 
 def holders(archive):
@@ -194,56 +252,9 @@ def gear_candidates(held_by):
 
 
 def gear_test(emulator, settings, archive, held_by, rng, map_):
-    """Verdicts.judge's test of an item entry (gear_candidates): gear when clearing it in saves holding it changes how
-    tries from them end (changes_play)."""
-    def test(entry):
-        sites = [archive.state(i) for i in rng.permutation(held_by[entry])[:SITES]]
-        if changes_play(emulator, settings, sites, entry, map_):
-            return True, "gear (clearing it changes how tries end)"
-        return False, f"not gear (clearing it changed tries from fewer than {CHANGED_SITES} of {len(sites)} saves)"
+    """Evidence.judge's test of item entries (gear_candidates): gear when clearing it in saves holding it changes how tries
+    from them end (changes_play)."""
+    def test(entries):
+        return {entry: [[GEAR[changes_play(emulator, settings, [archive.state(i) for i in rng.permutation(held_by[entry])[:SITES]], entry, map_)]]]
+                for entry in entries}
     return test
-
-
-@dataclass
-class Verdicts:
-    """Each judged key's verdict (a spendable byte: a supply or junk; an item entry: gear or not), judged again once the
-    archive has twice the live saves it had: a supply the run hasn't needed yet (missiles before their first door, if no
-    button spent them) comes back when the run reaches where it is needed, and a lucky pass doesn't stick (both verdicts
-    alike, audit Dec 16). Too few sites to judge keeps a key (dropping a real supply costs more than keeping junk)."""
-    kept: dict = field(default_factory=dict)  # key -> saves made when judged
-    dropped: dict = field(default_factory=dict)
-    doubted: set = field(default_factory=set)  # kept keys judged droppable once since they were last kept
-    unsure: dict = field(default_factory=dict)  # keys too few sites could judge, by saves made then: kept, judged again later
-
-    def judge(self, made, candidates, test):
-        """The candidates dropped now, and lines saying what was judged. made: the saves the archive has made. test(key)
-        says (True: keep, False: drop, None: can't tell; why). A kept key is dropped only after two drop verdicts in a
-        row (S3, Dec 16: too few sites per half read as no, and missiles left the list at 250M frames). Judged again
-        when the saves ever made double: --keep-saves caps live saves."""
-        said = []
-        for key in sorted(set(candidates)):
-            judged = self.dropped.get(key, self.kept.get(key, self.unsure.get(key)))
-            if judged is not None and made < 2 * judged:
-                continue
-            verdict, why = test(key)
-            if verdict:
-                self.kept[key] = made
-                self.doubted.discard(key)
-                self.dropped.pop(key, None)
-                said.append(f"{key}: {why}")
-            elif verdict is None:
-                # Can't tell keeps a key, a dropped one too, until the saves made double (code review Dec 16: it stayed
-                # junk and was probed again at every relearn).
-                self.dropped.pop(key, None)
-                self.unsure[key] = made
-                said.append(f"{key}: {why}, kept until it can be judged")
-            elif key in self.kept and key not in self.doubted:
-                self.doubted.add(key)
-                self.kept[key] = made
-                said.append(f"{key}: WARNING: {why}, after a keep verdict; kept, judged again at {2 * made} saves made")
-            else:
-                self.dropped[key] = made
-                self.kept.pop(key, None)
-                self.doubted.discard(key)
-                said.append(f"{key}: {why}, judged again at {2 * made} saves made")
-        return {key for key in candidates if key in self.dropped}, said

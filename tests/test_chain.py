@@ -355,7 +355,7 @@ def test_a_run_resumes_after_an_option_is_deleted_only_if_it_had_it_off(tmp_path
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = all_off()
-    stored = dataclasses.asdict(policy) | {"a_deleted_option": dropped}
+    stored = go_explore.as_noted(policy) | {"a_deleted_option": dropped}
     facts.update_run(connection, run, policy=json.dumps(stored))
     if resumes:
         go_explore.pin_policy(connection, run, policy)
@@ -369,7 +369,7 @@ def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_
     run = facts.new_run(connection, "test")
     policy = all_off()
     deleted = {"ucb": False, "debt_share": 0.0, "debt_context": False, "stronger_finds": False, "steep_finds": False, "record_budget": False}
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | deleted))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | deleted))
     go_explore.pin_policy(connection, run, policy)
 
 
@@ -384,7 +384,7 @@ def test_a_run_that_chose_by_the_learned_value_is_refused(tmp_path, value_off, p
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = all_off()
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | VALUE_ERA | {"value_off": value_off, "prefer_young": prefer_young}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | VALUE_ERA | {"value_off": value_off, "prefer_young": prefer_young}))
     if refused is None:
         go_explore.pin_policy(connection, run, policy)
         return
@@ -397,7 +397,7 @@ def test_a_run_kept_by_fight_progress_is_refused_wherever_its_saves_would_be_rea
     """F2 and F3 (Dec 20): kept by another rule, or their hoard list read as bytes, their saves would come out wrong."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(all_off()) | {"keep_rule": rule}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": rule}))
     with connection:
         facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": ["263,@1099<room_8_14"], "chunk": [0]})
@@ -426,7 +426,7 @@ def test_a_run_pinned_before_an_option_existed_never_had_it_whatever_todays_defa
     """Turning an option on by default would have changed every older run in mid-run, without a word."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    before = {k: v for k, v in dataclasses.asdict(all_off()).items() if k not in NEWER}
+    before = {k: v for k, v in go_explore.as_noted(all_off()).items() if k not in NEWER}
     facts.update_run(connection, run, policy=json.dumps(before))
     on = dataclasses.replace(all_off(), **{name: True})
     monkeypatch.setattr(go_explore, "policy_of", lambda args: on)  # today's default
@@ -439,9 +439,10 @@ def test_a_run_pinned_before_an_option_existed_never_had_it_whatever_todays_defa
 def test_once_an_option_is_the_behaviour_only_runs_that_had_it_go_on(tmp_path, monkeypatch, ran):
     """One pinned before the option existed never named it (None): it had it off."""
     connection = facts.connect(tmp_path / "facts.sqlite")
+    before = go_explore.as_noted(all_off())
     monkeypatch.setattr(go_explore, "BUILT_IN", go_explore.BUILT_IN | {"since_deleted"})
     old, new = facts.new_run(connection, "pinned before"), facts.new_run(connection, "pinned since")
-    facts.update_run(connection, old, policy=json.dumps(dataclasses.asdict(all_off()) | ({} if ran is None else {"since_deleted": ran})))
+    facts.update_run(connection, old, policy=json.dumps(before | ({} if ran is None else {"since_deleted": ran})))
     if ran:
         go_explore.pin_policy(connection, old, all_off())
     else:
@@ -449,6 +450,18 @@ def test_once_an_option_is_the_behaviour_only_runs_that_had_it_go_on(tmp_path, m
             go_explore.pin_policy(connection, old, all_off())
     go_explore.pin_policy(connection, new, all_off())
     go_explore.pin_policy(connection, new, all_off())
+
+
+@pytest.mark.parametrize("option", sorted(go_explore.BUILT_IN))
+def test_a_run_that_never_named_an_option_now_the_behaviour_goes_on_only_if_policies_didnt_name_it_then(tmp_path, option):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in go_explore.as_noted(all_off()).items() if k != option}))
+    if option in go_explore.BUILT_IN_UNNAMED:
+        go_explore.pin_policy(connection, run, all_off())
+    else:
+        with pytest.raises(SystemExit, match=f"--{option.replace('_', '-')} off, which this code no longer has"):
+            go_explore.pin_policy(connection, run, all_off())
 
 
 @pytest.mark.parametrize("option", ["place_tries", "plain_tries", "borrow_habits", "even_draw"])
@@ -468,9 +481,9 @@ def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = all_off()
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: True}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {built_in: True}))
     go_explore.pin_policy(connection, run, policy)
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {built_in: False}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {built_in: False}))
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, policy)
 
@@ -484,7 +497,7 @@ def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(t
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
-    old = {k: v for k, v in dataclasses.asdict(policy).items() if k != "keep_rule"} | noted
+    old = {k: v for k, v in go_explore.as_noted(policy).items() if k != "keep_rule"} | noted
     facts.update_run(connection, run, policy=json.dumps(old))
     with pytest.raises(SystemExit, match=refusal):
         go_explore.check_policy(connection, run, policy)
@@ -498,9 +511,9 @@ def test_a_run_pinned_with_a_deleted_record_option_on_is_refused_by_name(tmp_pat
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = all_off()
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {deleted: False}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: False}))
     go_explore.pin_policy(connection, run, policy)
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy) | {deleted: True}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: True}))
     with pytest.raises(SystemExit, match=f"--{deleted.replace('_', '-')} on, which this code no longer has"):
         go_explore.pin_policy(connection, run, policy)
 

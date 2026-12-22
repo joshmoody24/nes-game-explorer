@@ -413,8 +413,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
         spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)) - set(items)
         with explorers.spare() as pool:
-            junk, said = archive.supply_verdicts.judge(
-                len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map))
+            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map))
             said = [f"supply rules: {line}" for line in said]
             if gear_items:
                 held_by = supplies.holders(archive)
@@ -424,7 +423,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
             print(line, file=sys.stderr, flush=True)
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
     if gear_items:
-        hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.dropped)
+        hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.junk())
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
@@ -661,8 +660,8 @@ def check_policy(connection, run, policy):
 
 
 # Options deleted because they are now the behaviour, always on. value_off and prefer_young: the learned value was retired
-# for the young-places rank (Dec 20).
-BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young"})
+# for the young-places rank (Dec 20). judge_moments: supplies.Evidence (Dec 22).
+BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moments"})
 # Those built in before policies named them (Dec 22): a policy without one is of a run that had it. No others belong here.
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 

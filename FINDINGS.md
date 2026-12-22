@@ -11409,3 +11409,17 @@ button odds): Ball + Bombs + Ice, median 232 energy, 1 missile, 2 tanks. Main 22
   100 stretches of random play in his room, 35 of 100 elsewhere. "And not when no buttons are pressed from the same moment" leaves his health alone in 4 of 6, with 1 and 4 more bytes in the others. It says he is being hurt, not that
   the fight is won: P1's losing tries hurt him too. False alarms of the filter in ordinary play weren't measured. Nothing built.
 - **Not tested:** that the Ice holders get there, or keep energy and habits on the way (P1's stood at (14,6), one room over the shaft, none in the Lair); a crowd; any switch.
+
+## The judge of moments is the judge of supplies: --judge-moments built in, the old test deleted (Dec 22; Josh: yes; SUITE 75 v 66 and 57 v 31 above)
+
+- supplies.Evidence judges spendables, and item entries for --gear-items too: "junk after two noes in a row, back after one yes" is evidence with a cap. Against the old Verdicts class: the same
+  entries dropped at every step of all 4,096 yes/no histories of 12 answers. spend_sites, spent_by_a_button, needed, Verdicts and checks/supply_rules_check.py are gone.
+- **An older run is refused by name** ("ran with --judge-moments off, which this code no longer has"): judge_moments is in BUILT_IN, not in BUILT_IN_UNNAMED. Checked on P1 (67,690 live saves) and Z2 (195,489): both replay whole, and going on with them is refused. P2 is pinned.
+- **Nothing but judging changed:** with the supply judge silenced on both sides, main a7e94e2 and this code made the same saves, tries and lists in 12,000 tries each of Metroid (30,238 saves), Zelda (18,854)
+  and SMB (26,311), --gear-items on, 3-5 lists learned.
+- **refA stays 818 saves b089bcf7407fd5c1: it never judges.** Its 300 tries end before the first list is learned. So "refA unchanged" says nothing of supplies, gear or the hoard list, here or in any earlier
+  entry; use 12,000 tries (~4 minutes) for those.
+- Live == replayed after a chunk, after a kill -9 in mid-chunk and after the resume, in Metroid (41,469 saves) and Zelda (47,609). A resume starts the evidence afresh, as the old verdicts did.
+- **--refill-prior, with this judge:** in Metroid it cuts the list from 46-106 entries to 3-24 and loses no supply; in Zelda from 57-93 to 5-8 and loses rupees and keys, bombs in Z1, hearts in Z2's snapshot. Still off by default.
+- **The write ratchet's test was too tight, on main too:** the same two chunks wrote 2.1-3.2 MB per million frames with this code (8 runs, mean 2.5) and 2.3-3.8 on main (7, mean 2.7), so nothing more is written, and
+  either failed about 2 runs in 5. It now takes the least of up to three runs, and allows KB per save 75% over the best (was 60%): 1 run in 5 is over that, three in a row about 1 in 100. The bests are unchanged.

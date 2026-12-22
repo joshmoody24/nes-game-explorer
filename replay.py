@@ -27,7 +27,7 @@ from archive import Archive
 from places import read
 from routes import ROOT
 from states import Store
-from supplies import Verdicts
+from supplies import GEAR, GEAR_QUESTIONS, Evidence
 
 SAVE, RETIREMENT, TRY, RELEARN = range(4)  # the order of what happened at one frame count of one chunk
 # An event's place in the order is (frames, chunk, event, order among those: a save's row, a retirement's or list's order
@@ -362,7 +362,8 @@ def load_the_rest(connection, run, archive):
     archive.in_play = facts.outside_pickups(connection, run)
     # Only the not-gear verdicts are in the facts (the list's marks), not when they were judged: judged again once the
     # saves made double from here, never sooner than the run would have.
-    archive.gear_verdicts = Verdicts(dropped=dict.fromkeys(hoard.not_gear(archive.hoard_list), len(archive.places)))
+    not_gear = hoard.not_gear(archive.hoard_list)
+    archive.gear_verdicts = Evidence(GEAR_QUESTIONS, dict.fromkeys(not_gear, GEAR[False]), dict.fromkeys(not_gear, len(archive.places)))
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
 
