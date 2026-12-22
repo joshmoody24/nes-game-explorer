@@ -6,6 +6,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     already_past live saves of its crowd start known to be past it, with the reason beside; any other number is refused
     from         which saves at the spot an alone start takes, when some are nearly past it (default: at)
     no_habits    its run's saves have no inherited button odds: a change of skill isn't judged on its stored starts
+    weak_for     kinds of change (suite.py --changes) the case says little of: it gets a third of the duels
     group        cases held out together (suite.py --developed-on)
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
                  frames None: its live saves as the file is now, which can only start alone (start: whose supply
@@ -54,7 +55,8 @@ CASES = [
     {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 30}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
-    {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
+    # Every kill seen ends at one spot at 6 energy, OR3's one-try safe spot (FINDINGS): it says little of fighting.
+    {"name": "ridley", "weak_for": ("skill",), "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
      "passed": ridley_dead},
     {"name": "kraid", "group": "lair", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
