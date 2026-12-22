@@ -10831,3 +10831,29 @@ doesn't fit, make it write less. Until Dec 23 a job that set no WRITE_GB is warn
 - A second reckoning, from own tries, gives 2.6-5.7x on OR3 and F1 but 1.4-1.9x on F4, the only run on today's rule. Likely because the old chooser fed the lines
   it is scored on (inferred).
 - Limits: exact lines only; a frozen archive can't show how a rule changes the archive.
+
+## Borrowing a live save's button habits: faster, but under its 1.5x bar on new seeds; to the suite (Dec 22 ~03:50; tag: replicated, new seeds; ~/metroid-work/attention/travel/PLAN4.md)
+
+Part of the tries start from other button odds than their save's own; the rest are ordinary. Ordinary median / cure median, frames to 20 rooms.
+
+| share 1/2, 16 seeds (0-15) | past the Lair shaft | Norfair | Brinstar rows 5-13 |
+|---|---|---|---|
+| even odds | 2.26x | 0.95x | 0.81x |
+| a random live save's (borrowed) | 2.37x | 1.46x | 1.20x |
+| the run's button counts in tails that led to kept saves | 2.25x | 1.46x | 1.50x |
+
+Borrowed was carried on (a tie with the run's counts; it stores nothing). NEW seeds, rule first (1.5x at both places at share 1/2):
+
+| borrowed, new seeds | past the shaft | Norfair | both, rank test |
+|---|---|---|---|
+| 1/2 of tries, 32 seeds | 1.34x [0.9-2.0] | 1.53x [1.1-2.8] | p < 0.001 |
+| 1/8, 16 seeds | 1.49x [0.7-2.1] | 1.25x [0.9-2.5] | p 0.04 |
+| measured share, 16 seeds | 2.09x [1.0-3.8] | 1.36x [0.7-3.0] | p < 0.001 |
+
+- The 1.5x rule is NOT met: 2.4x shrank to 1.3x past the shaft. The weaker rule declared with it (faster over both places) is met. Expect ~1.4x.
+- Ordinary never got to 20 rooms in 11 of 64 runs, borrowed (1/2) in 6 of 64.
+- The shares can't be told apart. The measured one (Thompson, by new places on another screen per frame) settled at 60-64% by itself, so 1/2 is
+  close to what results would pick. By the plan's rule 1/8 would do too.
+- "Live saves" here were drawn from the source run's archive at the start's moment, not from the probe's own small one.
+- Built as --borrow-habits (branch borrow-habits, default off, replays exactly). Whether it hurts where one habit wins (Ridley, Kraid, the climb)
+  is for the suite: its walls now start every try at the wall with real odds. An effect of ~1.4x is easy for it to miss.
