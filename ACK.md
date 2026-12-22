@@ -498,3 +498,6 @@ nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead
 (FINDINGS "Aim: no room rule gets near 10x").
 
 **Dropped Dec 22 (aim):** --half-young, half the tries by young saves and half by today's rule: missed its written marks (FINDINGS "Young saves live").
+
+**Closed Dec 22: aim by choice rule.** No room rule, item-set rule or mix of rules came near 10x; the hindsight ceiling is under 3x (FINDINGS "Aim by rule
+closed"). Young saves stays with the suite as a modest candidate.

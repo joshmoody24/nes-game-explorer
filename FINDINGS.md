@@ -10799,3 +10799,13 @@ each. It now presses SELECT too. Frames per try, one worker, saves picked by the
 - Memory: the young arms make ~1.5x the saves but hold only 7-14% more live ones; same peak.
 - In 6 of OR3's 10 longest waits a new place turned up after a long drought and the line was out within 4% of the wait. The run already followed those
   breaks, so reacting faster can't shorten those waits much. RULES.md lists all ten.
+
+## Aim by rule closed: portfolios of rules fail too (Dec 22 ~03:30; offline, frozen archives; ~/metroid-work/attention/aim/RULES.md)
+
+- Each try picks one of k rules by a coin, today's rule always in, 17 rules, no weights. Mark written first: 2x less total wait on the run not used for choosing,
+  both ways round.
+- FAIL: best 2, 3, 4 chosen on OR3 score 1.16 / 1.20 / 1.08x on F1; chosen on F1, 1.19 / 1.26 / 1.21x on OR3. Best pair both ways: today's rule + young saves 1/2.
+- Ceiling: each wall's best single rule in hindsight 1.39x (OR3), 1.68x (F1), 1.97x (F4); per stay 2.6-2.8x. Under 3x, so the line closes.
+- A second reckoning, from own tries, gives 2.6-5.7x on OR3 and F1 but 1.4-1.9x on F4, the only run on today's rule. Likely because the old chooser fed the lines
+  it is scored on (inferred).
+- Limits: exact lines only; a frozen archive can't show how a rule changes the archive.
