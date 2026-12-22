@@ -63,6 +63,9 @@ class Settings:
     # Temporary (FINDINGS Dec 22, Norfair twice): a known look moves a try by half a screen at most. At a whole screen it pulled rooms
     # onto the twin next door, and P1, OR3, F1 and F4 mapped Norfair twice. Real slips are about a BLOCK.
     near_snaps: bool = False
+    # Experiment: half the tries offer the save at one known place they passed holding exactly the same, to take that place (Archive.offer's swap).
+    # A save that can never do what its neighbours can would otherwise hold its place for good. A run with it can't be resumed.
+    swap_equals: bool = False
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -149,6 +152,7 @@ class Segment:
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
+    swap: tuple = None  # (place, kind, state, path length, supplies, position, look) for --swap-equals
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
@@ -462,6 +466,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     changed = None
     found, gaps = {}, []
     found_places = set()
+    swap, passed = None, 0  # --swap-equals: the find offered, of how many known places passed
     judged = None  # the last visit held against the known ones (keep_unless_beaten): (place, kind, holdings)
     hoarded = among({hoard.byte(e) for e in hoard.entries(settings.hoard_list)}, len(start_memory))
     previous_memory = None
@@ -560,6 +565,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             judged = place, alike, held
             if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
                 found_places.add(place)
+            elif settings.swap_equals and any(old.holdings == held for old in known.get(place, [])):
+                passed += 1
+                if rng.random() < 1 / passed:
+                    swap = place, alike, state, length, held, tuple(position)
         if new:
             gaps.append(stale + 1)
             stale = 0
@@ -573,6 +582,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
+    segment.swap = swap + (sprite_look(emulator.view(swap[2])),) if swap and rng.random() < 0.5 else None
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     # A value that held still all try was already seen by the try that kept its start save.

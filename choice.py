@@ -19,14 +19,16 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, fade_tries=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
+        split evenly among its saves, with no look novelty.
+        fade_tries (--fade-tries): once as many tries were chosen as there are live saves, every save's tries count half."""
         self.archive, self.place_tries = archive, place_tries
+        self.fade_tries, self.since_fade = fade_tries, 0
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
@@ -46,6 +48,10 @@ class Choice:
             return self.pick(rng)
         self.cached = (size, rows, cumulative, uses + 1)
         self.archive.chosen(index)
+        self.since_fade += 1
+        if self.fade_tries and self.since_fade >= len(rows):
+            self.archive.attention.fade()
+            self.cached, self.since_fade = None, 0
         return index
 
     def lender(self, index, rng):
@@ -63,7 +69,7 @@ class Choice:
         place. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
         history."""
         archive = self.archive
-        times_chosen = archive.attention.times_chosen.at(rows)
+        times_chosen = archive.attention.times_chosen.at(rows) - archive.attention.faded.at(rows)
         # Saves in the same choice group (a place) share its weight: without this a crowded place takes nearly every
         # try (m10race arm O).
         place_share = self.place_shares(rows)
@@ -110,10 +116,11 @@ class Attention(Watcher):
 
     def __init__(self):
         self.times_chosen, self.children = Column(), Column()  # children: saves its tries created
+        self.faded = Column(float)  # how many of its tries no longer count (--fade-tries); not in the facts, so a resume starts from none
 
     def kept(self, save):
         takes_over = save.inherits
-        for counts in (self.times_chosen, self.children):
+        for counts in (self.times_chosen, self.children, self.faded):
             counts.append(counts[save.replaces] if takes_over else 0)
         if save.parent >= 0:
             self.children[save.parent] += 1
@@ -122,8 +129,12 @@ class Attention(Watcher):
         self.times_chosen[i] += times
 
     def forget(self, live):
-        for counts in (self.times_chosen, self.children):
+        for counts in (self.times_chosen, self.children, self.faded):
             counts.keep_only(live)
+
+    def fade(self):
+        for i, tries in self.times_chosen.items():
+            self.faded[i] += (tries - self.faded[i]) / 2
 
 
 def place_age(archive, rows):

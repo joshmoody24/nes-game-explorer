@@ -82,18 +82,22 @@ class Archive:
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, copy_kind=0, inherits=None):
+              respawned=False, copy_kind=0, inherits=None, swap=False):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
+        packed and it gets the next row. swap (--swap-equals): it takes the place of the one save there if that holds exactly the same,
+        however long its path. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
-        if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
-            return None
-        kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
+        if swap:
+            kept_out, retired = len(here) != 1 or self.holdings[here[0]] != held, [0]
+        else:
+            if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
+                return None
+            kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
         if kept_out:
             return None
         beaten = [here[k] for k in retired]

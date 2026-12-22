@@ -268,6 +268,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
+    parser.add_argument("--fade-tries", action="store_true", help="experiment: once as many tries were chosen as there are live saves, every save's tries so far count half (choice.Choice); a resume starts it afresh")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -619,6 +620,8 @@ class Policy:
     borrow_habits: bool
     plain_tries: bool
     near_snaps: bool
+    swap_equals: bool
+    fade_tries: bool
     even_draw: bool
     keep_saves: int
     keep_by: str
@@ -673,7 +676,7 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries, fade_tries=policy.fade_tries)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -741,7 +744,8 @@ def explore_chunk(explorer, args, run_dir):
                 parent_memory = emulator.memory(parent_state).copy() if parent_state else None
                 kept = []  # (archive index, step of the try, memory) of the saves this try kept
                 kept_indices = []  # every save this try kept
-                for (place, alike), (state, length, held, position, look) in segment.candidates:
+                swapped = [((segment.swap[:2], segment.swap[2:]), True)] if segment.swap else []
+                for ((place, alike), (state, length, held, position, look)), swap in [(find, False) for find in segment.candidates] + swapped:
                     if segment.hoard_list != settings.hoard_list:  # explored before a relearn
                         held = GAME.holdings(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
@@ -750,7 +754,7 @@ def explore_chunk(explorer, args, run_dir):
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
-                                                  position=position, respawned=respawned, copy_kind=alike))
+                                                  position=position, respawned=respawned, copy_kind=alike, swap=swap))
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
