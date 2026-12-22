@@ -10286,3 +10286,13 @@ Primary: ratio 1.05, one-sided p 0.11: NOT SHOWN. A small gain isn't ruled out. 
 the Lair time favour fresh, but were not the decision measure. In Tourian a fresh history sent 99.7% of tries back to old
 rooms (scout 2). The earlier "fresh 43M v kept 134M frames" clue was mostly one slow run.
 In both arms ~80-94% of tries stay behind the front after it moves on: next target.
+
+## Direction change (Dec 21 ~21:45, Josh): one central benchmark suite first
+
+- Ideas are judged by overall value across all known bottlenecks (Metroid in the order a hands-off run meets them, plus Zelda's start
+  menu, Lost Woods and first dungeon), not by one spot. Branch `suite`. Each wall where possible `alone` and in the `crowd` (the
+  archive a real run held), since single-save benches can't show dilution.
+- Stopped unfinished, to be judged there: keep-at-rest power-on guard (rooms at 30M, plain v rest: 18 v 59, 18 v 66, 18 v 18; no
+  verdict), newest-half race (not launched), the Tourian scouts (extra-health control had reached the Zebetite room (11,4) in 1,251 s).
+- Correction: "16 px beats 8 px at 30M frames is settled" was wrong. The Dec 20 place-grain race found 8 px ahead in 8 of 10 pairs
+  (median 66 v 18 rooms); the thinvar bench found the opposite (28.2 v 55.9 mean). Unexplained.
