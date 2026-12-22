@@ -84,6 +84,26 @@ def test_a_reader_keeps_no_writer_out_once_its_history_is_unpacked(tmp_path):
     assert reader.execute("SELECT row, at_frames FROM retirements").fetchall() == [(3, 7)]
 
 
+def test_a_reader_keeps_no_writer_out_between_the_blocks_it_unpacks(tmp_path, monkeypatch):
+    """A big run's take minutes."""
+    writer = facts.connect(tmp_path / "facts.sqlite")
+    with facts.writing(writer):
+        facts.append_blocks(writer, 1, 0, [facts.Block.of("retirements", {"row": [row], "at_frames": [7]}) for row in (3, 4)])
+    writer.execute("PRAGMA busy_timeout = 0")
+    read = facts.columns
+
+    def writing_between(*asked):
+        for block in read(*asked):
+            yield block
+            with facts.writing(writer):
+                writer.execute("UPDATE runs SET name = NULL")
+    monkeypatch.setattr(facts, "columns", writing_between)
+    monkeypatch.setattr(facts.time, "sleep", lambda _: pytest.fail("kept out"))
+    reader = facts.reader(tmp_path / "facts.sqlite")
+    facts.unpacked(reader, 1, "retirements")
+    assert reader.execute("SELECT row FROM retirements").fetchall() == [(3,), (4,)]
+
+
 @pytest.mark.parametrize("open_again", [facts.reader, facts.connect])
 def test_a_write_killed_halfway_leaves_nothing(file, open_again):
     write = f"""import facts, os, signal

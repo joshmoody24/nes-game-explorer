@@ -44,7 +44,7 @@ def rows_of(table, count, rng):
     def value(name, kind, k):
         if name == facts.KEY[table]:
             return k
-        if name == facts.WHEN.get(table):
+        if name in ("found_at_frames", "chosen_at_frames", "at_frames"):
             return 10 * k
         if rng.random() < 0.1:
             return None
@@ -93,12 +93,12 @@ def test_blocks_read_as_the_rows_they_hold(tmp_path):
         assert read(plain, 1) == read(blocks, 1)
 
 
-def test_unpacking_up_to_a_frame_count_gives_the_rows_up_to_it(tmp_path):
-    history, _, blocks = written_both_ways(tmp_path)
+def test_the_saves_live_at_a_frame_count_are_those_found_and_not_yet_retired_then(tmp_path):
+    history, *both = written_both_ways(tmp_path)
     for frames in (0, 95, 190, 200, 10**9):
-        facts.unpacked(blocks, 1, "saves", ("place",), upto=frames)
-        assert blocks.execute("SELECT row, place FROM saves").fetchall() == [
-            (r["row"], r["place"]) for r in history["saves"] if r["found_at_frames"] <= frames]
+        retired = {r["row"] for r in history["retirements"] if r["at_frames"] <= frames}
+        live = [r["place"] for r in history["saves"] if r["found_at_frames"] <= frames and r["row"] not in retired]
+        assert [facts.live_at(connection, 1, frames) for connection in both] == [(len(live), len(set(live)))] * 2
 
 
 def test_rows_are_read_by_key_from_rows_or_blocks(tmp_path):
@@ -260,7 +260,7 @@ def test_a_run_begun_as_rows_and_gone_on_in_blocks_is_never_half_read(tmp_path):
     before = {table: in_sql(plain, table) for table in facts.PACKED}
     row = len(history["saves"])
     with plain:
-        facts.append_blocks(plain, 1, 2, [facts.Block.of(table, {name: [row] for name in (facts.KEY[table], facts.WHEN.get(table)) if name}) for table in facts.PACKED])
+        facts.append_blocks(plain, 1, 2, [facts.Block.of(table, {facts.KEY[table]: [row]}) for table in facts.PACKED])
     reader = sqlite3.connect(f"file:{tmp_path}/plain.sqlite?mode=ro", uri=True)
     for table in facts.PACKED:
         for sql in (f"SELECT count(*) FROM {table}", f"SELECT 1 FROM runs r JOIN {table} t ON t.run = r.id"):

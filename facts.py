@@ -111,7 +111,6 @@ KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "
         "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte",
         "blocks": 'run, "table", id, "column"'}
 KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  # what a packed table's rows are known by
-WHEN = {"saves": "found_at_frames", "tries": "chosen_at_frames", "retirements": "at_frames"}
 
 WAIT_SECONDS = 600  # for others' writes, seconds each, before a read fails
 WRITER_TRY_SECONDS = 5
@@ -120,7 +119,7 @@ WRITER_TRY_SECONDS = 5
 def connect(file=DATABASE, check_same_thread=True):
     file = Path(file)
     file.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(file, timeout=WAIT_SECONDS, check_same_thread=check_same_thread)
+    connection = _opened(file, check_same_thread=check_same_thread)
     _leave_write_ahead_log(connection)
     connection.execute("PRAGMA secure_delete = OFF")  # nixpkgs' SQLite zeroes what is deleted: a chunk wrote 1.7x as much
     with connection:
@@ -132,6 +131,12 @@ def connect(file=DATABASE, check_same_thread=True):
             have = {r[1] for r in connection.execute(f"PRAGMA table_info({table})")}
             for name in columns.keys() - have:
                 connection.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {columns[name]}')
+    return connection
+
+
+def _opened(file, **options):
+    connection = sqlite3.connect(file, timeout=WAIT_SECONDS, **options)
+    connection.execute("PRAGMA temp_store = MEMORY")  # unpacked's tables: on disk, scoring a big run wrote 1.3-2.3 GB
     return connection
 
 
@@ -179,7 +184,7 @@ def reader(file=None, check_same_thread=True):
     if Path(f"{file}-journal").exists():  # of a write going on, or of one killed: undone by the next to read the file, if it may write
         with closing(sqlite3.connect(f"file:{file}?mode=rw", uri=True, timeout=WAIT_SECONDS)) as undoing:
             undoing.execute("SELECT 1 FROM sqlite_master").fetchone()
-    return sqlite3.connect(f"file:{file}?mode=ro", uri=True, timeout=WAIT_SECONDS, check_same_thread=check_same_thread)
+    return _opened(f"file:{file}?mode=ro", uri=True, check_same_thread=check_same_thread)
 
 
 def create(connection, table, schema="main"):
@@ -364,35 +369,26 @@ def arrays(connection, run, table, names, from_chunk=0, from_key=0, none=-1):
         yield chunk, [np.full(rows, none) if data is None else packed.unpack_numbers(data, none) for data in held]
 
 
-def unpacked(connection, runs, table, names=None, upto=None):
+def unpacked(connection, runs, table, names=None):
     """Makes a packed table's rows of runs (an id or several) readable by SQL under its own name: a temporary table over
     the real one, holding them in the order written (rowid). Nothing to do in a database without blocks. names: only
-    these columns (the rest NULL), which is quicker; upto: only what was so far at that frame count."""
+    these columns (the rest NULL), which is quicker and smaller: the table is in memory."""
     runs = (runs,) if isinstance(runs, int) else tuple(runs)
     if _has(connection, "table", table):
         return
     names = [n for n in names or TABLES[table] if n not in ("run", "chunk")]
-    names += [n for n in (KEY[table], WHEN.get(table)) if n and n not in names]
+    names += [KEY[table]] if KEY[table] not in names else []
     connection.execute(f"DROP TABLE IF EXISTS temp.{table}")
     create(connection, table, "temp")
     chunked = "chunk" in TABLES[table]
     into = ", ".join(f'"{n}"' for n in ["run", *names] + ["chunk"] * chunked)
     alone = not connection.in_transaction
     for run in runs:
-        past = None  # the chunk found past upto: a chunk's rows are nearly in the order of WHEN, not quite
         for chunk, held in columns(connection, run, table, names):
-            if past is not None and chunk > past:
-                break
             rows = zip(*([run] * len(held[0]), *held, *([[chunk] * len(held[0])] * chunked)))
-            if upto is not None:
-                when = 1 + names.index(WHEN[table])
-                rows = list(rows)
-                within = [row for row in rows if row[when] is None or row[when] <= upto]
-                past = chunk if len(within) < len(rows) else past
-                rows = within
             connection.executemany(f"INSERT INTO temp.{table} ({into}) VALUES ({', '.join('?' * (1 + len(names) + chunked))})", rows)
-    if alone:
-        connection.commit()  # a transaction left open keeps every writer out, though only temporary tables were written
+            if alone:
+                connection.commit()  # a transaction left open keeps every writer out, though only temporary tables were written
 
 
 def written(connection, run, through_chunk):
@@ -528,11 +524,12 @@ def frames_so_far(connection, run):
 
 def live_at(connection, run, frames):
     """(saves, places) the run held live at its frame count frames."""
-    unpacked(connection, run, "saves", ("place",), upto=frames)
-    unpacked(connection, run, "retirements", upto=frames)
-    return connection.execute(
-        "SELECT count(*), count(DISTINCT s.place) FROM saves s LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
-        "WHERE s.run = ? AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?)", (run, frames, frames)).fetchone()
+    retired = np.zeros(next_key(connection, run, "saves"), bool)
+    for _, (rows, at_frames) in arrays(connection, run, "retirements", ("row", "at_frames")):
+        retired[rows[at_frames <= frames]] = True
+    live = [place for _, held in columns(connection, run, "saves", ("row", "found_at_frames", "place"))
+            for row, found_at, place in zip(*held) if found_at is not None and found_at <= frames and not retired[row]]
+    return len(live), len(set(live))
 
 
 def tally(connection, run):

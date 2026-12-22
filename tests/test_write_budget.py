@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -174,6 +175,20 @@ def test_a_job_that_ends_while_the_ledger_is_locked_passes_its_status_through(di
     lock = f"flock {ledger.parent / 'lock'} sleep 50"
     ended = capped(f"setsid -f timeout 50 {lock}; sleep 1; exit 3", LONG="job")
     assert ended.returncode == 3 and "not in the ledger" in ended.stderr, ended.stderr
+
+
+def test_unpacking_a_run_writes_nothing_to_disk(disk, tmp_path):
+    """Scoring a big run filled 1.3-2.3 GB of temporary tables on disk: past a job's write budget."""
+    rows = 300_000
+    with closing(facts.connect(tmp_path / "facts.sqlite")) as connection, facts.writing(connection):
+        facts.append_blocks(connection, 1, 0, [facts.Block.of("retirements", {"row": list(range(rows)), "at_frames": list(range(rows))})])
+    unpack = f"""import facts, os, write_budget
+connection = facts.reader({str(tmp_path / "facts.sqlite")!r})
+facts.unpacked(connection, 1, "retirements")
+print(connection.execute("SELECT count(*) FROM retirements").fetchone()[0], write_budget.written_bytes(os.getpid()))"""
+    said = subprocess.run([sys.executable, "-c", unpack], cwd=REPO, env=os.environ | {"SQLITE_TMPDIR": str(disk), "PYTHONDONTWRITEBYTECODE": "1"},
+                          capture_output=True, text=True, check=True)
+    assert said.stdout == f"{rows} 0\n"
 
 
 def ratchet():
