@@ -39,6 +39,11 @@ def test_with_one_room_on_screen_the_game_names_it(direction):
     assert true_cell(standing(direction, 5, 0, 120, across=direction in (LEFT, RIGHT)))[direction in (LEFT, RIGHT)] == 5
 
 
+def test_rooms_are_plain_numbers():
+    """A fork's new rooms go into JSON: numpy's numbers crashed one in four forks."""
+    assert all(type(k) is int for direction in range(4) for across in (False, True) for k in true_cell(standing(direction, 6, 100, 30, across)))
+
+
 FAR = 40  # px: Samus moves at most ~20 a step
 
 

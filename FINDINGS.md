@@ -11028,6 +11028,9 @@ The price: a reader and a writer now wait for each other.
 
 - The kill: flag $02 in the winning try's save to the try's end and in 1,375 live saves after the chunk, missile capacity 25 -> 100, screenshot of the empty room. The save held Morph Ball, Bombs, High Jump and 2
   tanks, no Ice Beam. Kraid is alive.
+- After Ridley (one run): Brinstar's second missile pack 2,773M, a Ridley's Lair pack 2,789M, Brinstar's upper tank 2,830M, the Ice Beam 3,445M (7.8 h). 31 of 48 nodes at 3.7B. The Ice Beam's holders come
+  from another line than the Ridley-killers: 2 tanks, room for 10 missiles, Ridley alive. At 3.08B all 14.5K Ridley-killers stood in Ridley's Lair or Norfair, and the 129 saves in Kraid's room were weak ones.
+- Watch every pickup, not the furthest save: the furthest save never held the Ice Beam, and an alarm on it was silent for half an hour.
 - Cost at 2.26B: 1.9 GB peak memory, 68K live saves, 0.35 GB of facts, 3.4 GB written, ~115K frames/s, no restart.
 - The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Why, tested on P1's own saves rebuilt as they were then (marks first; ~/metroid-work/power-on/missiles/):
   - **The shaft before row 7 (most of the wait): the climb itself, not health or the keep rule.** At 500M, 600 tries an arm: armed saves (5+ missiles) climb 12.2 px a try; the same saves given the unarmed
@@ -11187,3 +11190,44 @@ even odds; gain = a save holding something its line never held starts from even 
 - gain was best at the door, but the odds would drift again and it needs a rule for what counts as a gain. Not built; the next thing to try if floor isn't enough.
 - **Limits:** one door, missiles put there by hand; no run has yet carried its own missiles through because of this. The missiles-to-door wall ends on arriving armed, so it shows no gain, only no harm.
 - Built as --even-draw (branch unused-buttons, default off, not merged). Next: the suite, then power-on.
+
+## Fewer item sets don't shrink the haystack: 0.98-1.08x on held-out runs, mark 2x (Dec 22; tag: offline, 4 runs, marks first; ~/metroid-work/item-sets/REPORT.md)
+
+- **Most new item sets aren't pickups.** Sets born when only the item list was relearned (the parent save had the same gear) got 70% (OR3), 56% (F1), 57% (F4), 69% (P1) of the tries; sets born from a
+  real item 4-16%, from a missile pack 10-20%.
+- **The haystack is rooms.** Tries spread over 505-1,650 (room, gear set) pairs late in a run, against 300-465 rooms alone: 2-3x smaller at most, with every set merged. Zelda (Z1) had one item set all run and wastes
+  8-33x anyway.
+- Did a kind of change open what the set it came from couldn't? Same room, 1,000+ dry tries. New places: 1.0-1.5x its share for nearly every kind, list changes included; none beats shuffled labels in every run. New
+  rooms, four runs together: real items 15 v 5.7 expected, list only 48 v 29, missile packs 20 v 17.
+- What starts a line, times less total wait on OR3 / F1 / F4 / P1: list changes don't 1.00 / 1.04 / 1.08 / 1.05; only real gear 1.00 / 1.00 / 1.01 / 1.05; only first-time things 0.78 / 0.95 / 0.95 / 0.96; must earn it
+  0.77 / 0.94 / 1.01 / 0.78; nothing 0.45 / 0.90 / 0.90 / 0.60. The pick on OR3 (first-time things, half the tries even over rooms) 1.20, held out 1.08 / 0.98 / 1.00: FAILS.
+- Ceiling: merging every set that never mattered, in hindsight, 1.03-1.11x. Giving such sets no tries at all 1.8-3.9x, but that is choosing sets, which already failed.
+- Why: an item set acts on choice only by a fresh start (tries at 0, to the power 1/2), and the winning lines live off fresh starts too.
+- Tries freed: 6-14%, 25% if nothing starts a line. Limits: frozen archives, no live run, winners picked in hindsight.
+
+## --markers, settled-health and newest-half in the suite: none shown better or worse (Dec 22 ~09:10; tag: suite, unit ~/suite/ledger.txt)
+
+- **--markers** (67f4d8b), a full hour, 27 versions: 25 v 28, win odds x0.89 (0.52-1.54). Three `alone` cases there are unfair to it: they begin as small fresh archives whose saves
+  double within a minute, so it judged again on the clock and stood still 100-250 s (4-12K frames/s v main's 44-46K). Without them 24 v 21. Harm under about x2 could hide.
+  - Lost Woods (made on it): 0 v 2, with --refill-prior off on both sides, where main gets out by itself. So its 5 of 5 v 0 of 5 was against main with --refill-prior on.
+  - Lost Hills, the maze it hadn't seen: 3 v 1 with every try there, 0 v 0 from the crowd. Main also passes within 20 s once aimed, so this maze doesn't need a marker; Z1 never passed it
+    for want of tries there.
+  - Its first judging takes 19-142 s a fork, up to 134 s on Zelda. With that on the clock of a 1-5 minute fork, an estimate gives 8 v 45: WORSE. A long run pays it once per doubling of
+    its saves, so that is far too harsh for one with a million saves and about right for its first minutes.
+- **settled-health** (c1c8067), a full hour: 34 v 33, x1.03 (0.63-1.67). Harm under x2 could hide.
+- **newest-half** (cd62d8c), crowd cases, 15 minutes: 4 v 7, x0.60 (0.17-1.88). Just after the Kraid kill it put 28-49% of its tries at the Lair's shaft (main 0%), and nobody passed in 300 s.
+
+## --even-draw opens red doors where borrowed habits alone don't, and shows no harm elsewhere (Dec 22 ~10:35; tag: suite; ced5814 v main 7c0e3ac, --borrow-habits on both sides)
+
+Two new suite cases need a supply to be USED: P1's saves that carried 5 missiles to a red door by themselves, cut half-way between their first arrival and the pass, every try from there.
+A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' presses: under 1.25% (even: 12.5%) in 87% of them at the Long Beam's door, 20% at the Bombs'.
+
+| door | duels | --even-draw, per pass | without, per pass |
+|---|---|---|---|
+| Long Beam's, 961M, 15 saves | 10 v 0 | 82 s, 17,700 tries | none in 818 s, 177,000 tries |
+| Bombs', 985M, 115 saves | 7 v 0 | 22 s, 3,900 tries | none in 155 s (about 100 s with a pilot's 8 passes) |
+
+- **17 v 0, BETTER**, stopped by its rule after 5 minutes. Four passes looked at on screen: missiles at 0, Samus inside the item room.
+- Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18
+  (being raced again). The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
+- Limits: both doors are one history's (P1); never from the crowd; both options together were never raced against neither.

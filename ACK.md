@@ -518,3 +518,6 @@ P1's Bombs door (FINDINGS "What-if probe").
 
 **Dropped Dec 22 (aim):** room rarity (rare sprites, tiles, sounds, or what changes when buttons are pressed) as a way to find the right stuck room: 0 of 8 held-out walls. It does pick out boss rooms (Kraid, Ridley). Branch `room-rarity` kept. This
 closes "find the right stuck room" for now (FINDINGS "Rare on screen").
+
+**Dropped Dec 22 (item sets):** fewer changes starting a new item set (list changes don't, real gear only, first-time things only, must earn it, inherit the parent's tries). Best held-out 1.08x against a mark of 2x, and 1.03-1.11x
+even in hindsight. Nothing built. Leftover, not a speed-up: relearning the item list renames whole lines, which look like new item sets (FINDINGS "Fewer item sets").

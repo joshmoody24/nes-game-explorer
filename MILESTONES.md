@@ -152,3 +152,6 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
   from power-on since the value was retired (Dec 20). Main 7badcec, F4's switches (--refill-prior --keep-saves 10000000), 16 px, seed 79,
   10 workers, thinkpad, no hand steps but the profile's START presses through the title. Shown by his kill flag ($02), +75 missile
   capacity and a screenshot of his empty room. One run. OR3 did it at 1,285M, F1 at 3,445M, GA1 at 5,086M, all three with the value.
+- Dec 22 ~09:32 MST: P1, the same run, takes the Ice Beam (Brinstar) at 3,445M frames, 7.8 h of exploring: the first
+  with today's code, not the first ever (gen16 had it Dec 6). 796 live saves held it half an hour later. One run; OR3 took it at 1,223M and GA1 at 1,179M, both with the
+  learned value, F1 never.
