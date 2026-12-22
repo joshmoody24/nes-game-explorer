@@ -49,6 +49,10 @@ armed = lambda memory: memory[at(CURRENT_MISSILES)] >= 5  # a red door takes 5 m
 # main needs 2.4K to 14K, so that was luck. alone says how hard a wall is given the saves the run had by then, not from
 # its first arrival. The bosses are near full health in every save: Kraid 89-96 of 96, Ridley 121-140 of 140.
 CASES = [
+    # Young runs, where judging takes most of the time: OR3 came to the shaft at 16M frames, P1 at 7M.
+    {"name": "to-first-shaft", "versions": ("power-on",), "seconds": 240,
+     "at": lambda m: within(m, BRINSTAR, (14,), range(0, 11)),
+     "passed": lambda m: within(m, BRINSTAR, range(11, 16), (11,))},
     {"name": "first-shaft", "start": "or3-22M", "source": (OR3, 1, 22_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, range(11, 16), (11,)),
      "passed": lambda m: within(m, BRINSTAR, range(0, 11), (11,))},

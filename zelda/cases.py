@@ -17,6 +17,10 @@ CASES = [
     {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "rare": ("power-on",), "full_only": True,
      "at": lambda m: m[MODE] != PLAYING,
      "passed": lambda m: playing(m, 0) and m[SCREEN] == 0x77},
+    # A young run (Z2 came to the woods at about 7M frames).
+    {"name": "to-lost-woods", "without": HURTS, "versions": ("power-on",), "seconds": 180,
+     "at": lambda m: playing(m, 0) and m[SCREEN] != WOODS,
+     "passed": lambda m: playing(m, 0) and m[SCREEN] == WOODS},
     {"name": "lost-woods", "no_habits": True, "without": HURTS, "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
      "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS},
