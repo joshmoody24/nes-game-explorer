@@ -10992,3 +10992,17 @@ The price: a reader and a writer now wait for each other.
 **Traps met**
 - Rating a goal on the tries being scored favoured some arms: three identical arms in Zelda scored 1.0, 1.5 and 1.4. Identical arms are a cheap check; two caught false leads here.
 - P1 opened the Bombs' door between two picks of start saves, so the first door race was void. Take start saves once and check that ordinary tries don't pass.
+
+## Audit (Dec 22 ~06:50) — acting on
+
+1. "Aim is 8-44x" is measured at starts cut just before the real pass, where the run had already built up saves. Say "at late cuts". At the lava corridor
+   and first shaft, tries per pass started at the wall agree between crowd and alone; at the missile door share explains only ~5x of 21x.
+   ACTING: the same measure on P1 cut at 300, 500, 700 and 900M frames.
+2. "Nothing says which stuck room is right" is too strong: the tried rules and count histories don't (15 finds on F1, lead +1 point, -9 to +10).
+   Not tried: what is on screen, and what deliberately spent tries show. A blind sweep of all stuck rooms would gain ~2x at most.
+3. "Too weak" isn't shown as the cause of P1's missile wait: no unarmed control in the room where healthy armed saves also went 0 of 1,000.
+   ACTING: live armed v retired armed v unarmed v energy edited up, in the same rooms.
+4. borrow-habits: merge the switch now, default on after a Zelda check (ACTING). Watch whether hours of borrowing make all habits alike.
+5. What-if probe: the placebo beats the real edit at 7 of 9 walls; no ranking until its positive control passes (ACTING).
+6. Resting on one run or history: the Metroid crowd costs (OR3), P1's missile causes, Lost Woods (one archive), --markers (won on the wall it was finished on).
+7. The thinkpad was over its 80% CPU cap with P1 and Z2 together: Z2 moved to 5 cores. Rejected branches stay, by Josh's Dec 21 decision.
