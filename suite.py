@@ -18,6 +18,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -32,13 +33,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("SUITE_HOME", Path.home() / "suite"))  # starts, arms' code and results: one copy a machine
 FORKS, RESULTS = HOME / "forks.jsonl", HOME / "results.txt"
-GAMES = ("metroid", "zelda", "smb")
 
 SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]  # what the full runs run with (F4.settings.json): both arms, always
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
 SEEDS = {"smoke": 1, "quick": 3, "full": 8}  # forks per version and arm
+# Files a fork never runs: the suite itself, notes, tests and tools.
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 SURE = 1.96  # standard errors either side: a 95% interval
 SEEN = SURE + 0.84  # standard errors an effect must be to be seen 8 times in 10
 
@@ -68,8 +70,9 @@ class Arm:
 def cases():
     """[(game, case)] of every game's cases.py."""
     found = []
-    for game in GAMES:
-        spec = importlib.util.spec_from_file_location(f"{game}_cases", HERE / game / "cases.py")
+    for file in sorted(HERE.glob("*/cases.py")):
+        game = file.parent.name
+        spec = importlib.util.spec_from_file_location(f"{game}_cases", file)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         found += [(game, case) for case in module.CASES]
@@ -121,8 +124,7 @@ def code_at(commit):
 
 def code_of(commit):
     """A hash of the files the arm's play depends on, so a commit that only adds notes or tests shares main's results."""
-    listed = git("ls-tree", "-r", commit, "--", ":(glob)*.py", ":(glob)metroid/*.py", ":(glob)zelda/*.py", ":(glob)smb/*.py", "shim", "nix", "flake.nix", "flake.lock")
-    played = [line for line in listed.splitlines() if not line.endswith(("suite.py", "suite_fork.py", "starts.py", "cases.py", "bench.py"))]
+    played = [line for line in git("ls-tree", "-r", commit).splitlines() if NOT_PLAYED.search(line.split("\t")[1]) is None]
     return subprocess.run(["git", "hash-object", "--stdin"], input="\n".join(played), capture_output=True, text=True).stdout[:12]
 
 
