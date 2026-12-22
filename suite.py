@@ -3,6 +3,9 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
 
     python suite.py race "<branch or commit> [flags]" [--against "main"] [--tier smoke|quick|full] [--only case,...]
     python suite.py starts [--only case,...]       makes the starts this machine lacks, from the runs they name
+    python suite.py cases                          what main's past forks here say of each case: how often it passes, how
+                                                   long it takes, the dilution. To pick cases and seconds, never a verdict:
+                                                   the same settings run hours apart came out up to 2.3x apart
 
 A case (<game>/cases.py, plain data) is a hard spot: at says whether a save stands at it, passed whether one got past.
 Most run in two versions: crowd starts from the whole archive a real run held when it faced the spot (skill and
@@ -303,6 +306,25 @@ def table(lines, idea, against, bar):
     return "\n".join(out)
 
 
+def report_cases(main_arm):
+    """What the code of main_arm, with no flags, did at each version in every race kept here."""
+    kept = [json.loads(line) for line in FORKS.read_text().splitlines()]
+    mine = [line for line in kept if line["code"] == main_arm.code and line["settings"] == SETTINGS and "crashed" not in line]
+    cost, out = {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
+    for version in versions(unsolved=True):
+        found = [line for line in mine if (line["case"], line["kind"], line["allowed"]) == (version.case, version.kind, version.seconds)]
+        passed = sum(line["passed"] for line in found)
+        if passed:
+            cost[version.case, version.kind] = sum(line["seconds"] for line in found) / passed
+        tries = f"{sum(line['tries'] for line in found) / passed:.0f} tries" if passed else ""
+        out.append(f"{version.name:27} {passed}/{len(found)} passed in up to {version.seconds:.0f}s; per pass {cost.get((version.case, version.kind), math.inf):.0f}s {tries}"
+                   + (f"; wall {share(found)}, kfps {speed(found)}, GB {peak(found)}" if found else ""))
+    for case in dict.fromkeys(case for case, _ in cost):
+        if (case, "crowd") in cost and (case, "alone") in cost:
+            out.append(f"{case}: crowd costs {cost[case, 'crowd'] / cost[case, 'alone']:.1f}x alone")
+    return "\n".join(out)
+
+
 def share(lines):
     """The share of tries begun at the wall, early and late in the time played."""
     parts = [[line["wall share"][k] for line in lines if line["wall share"][k] is not None] for k in range(len(lines[0]["wall share"]))]
@@ -355,7 +377,7 @@ def make_state(name, enter, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["race", "starts"])
+    parser.add_argument("command", choices=["race", "starts", "cases"])
     parser.add_argument("idea", nargs="?", default="main")
     parser.add_argument("--against", default="main")
     parser.add_argument("--tier", choices=MINUTES, default="quick")
@@ -364,6 +386,8 @@ def main():
     only = tuple(name for name in args.only.split(",") if name)
     if args.command == "starts":
         return make_starts(only)
+    if args.command == "cases":
+        return print(report_cases(arm_of("main")))
     idea, against = arm_of(args.idea), arm_of(args.against)
     lines, bar = race(idea, against, versions(only, unsolved=args.tier == "full" or bool(only)), MINUTES[args.tier])
     result = table(lines, idea, against, bar)
