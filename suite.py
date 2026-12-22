@@ -3,7 +3,7 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
 
     python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--whole] [--sealed]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
-        the flags come on top of SETTINGS; "main without --refill-prior" drops one of those
+        the flags come on top of SETTINGS; "main without --keep-saves" drops one of those
     python suite.py starts [--only case,...] [--by "<branch>"]
                                                    makes the starts this machine lacks, from the runs they name
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
@@ -49,7 +49,7 @@ HOME = Path(os.environ.get("SUITE_HOME", Path.home() / "suite"))  # starts, arms
 FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "ledger.txt"
 
 # What the full runs run with (F4.settings.json): both arms, unless one says "without".
-SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]
+SETTINGS = ["--keep-saves", "10000000"]
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
@@ -84,7 +84,6 @@ class Version:
     start: str  # its start file, "" for power-on
     seconds: float
     rare: bool  # main hardly ever passes it: it finds big wins and can't show harm
-    without: tuple = ()  # the SETTINGS it is played without
 
     @property
     def name(self):
@@ -126,7 +125,7 @@ def versions(only=(), full=False, sealed=False, kinds=()):
                 continue
             file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
             seconds = case["seconds"][kind] if isinstance(case["seconds"], dict) else case["seconds"]
-            found.append(Version(game, case["name"], kind, file, seconds, kind in case.get("rare", ()), tuple(case.get("without", ()))))
+            found.append(Version(game, case["name"], kind, file, seconds, kind in case.get("rare", ())))
     return found
 
 
@@ -200,17 +199,10 @@ def code_of(commit):
     return subprocess.run(["git", "hash-object", "--stdin"], input="\n".join(played), capture_output=True, text=True).stdout[:12]
 
 
-def as_played(arms, version):
-    """The arms with the flags they play version with: neither has a setting version is played without, unless having it
-    is what sets them apart."""
-    shared = set(version.without).intersection(*(arm.flags for arm in arms))
-    return [dataclasses.replace(arm, flags=tuple(word for word in arm.flags if word not in shared)) for arm in arms]
-
-
 def duel(arms, version, seed, race):
     """The change and main (arms) from the same start at the same time, until one passes: their lines for forks.jsonl,
     the change's first. A coin says which is side a, and the sides take turns to be launched first."""
-    scratch, arms = Path(tempfile.mkdtemp(prefix="suite-", dir="/dev/shm")), as_played(arms, version)
+    scratch = Path(tempfile.mkdtemp(prefix="suite-", dir="/dev/shm"))
     try:
         sides = random.sample("ab", 2)
         launch = [0, 1] if (sides[0] == "a") == bool(seed % 2) else [1, 0]
@@ -477,8 +469,7 @@ def report_cases(main_arm):
     mine = [line for line in kept if line.get("suite") == suite_code()[0] and line["code"] == main_arm.code and not line.get("aim") and "crashed" not in line]
     cost, passes_seen, out = {}, {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
     for version in versions(full=True) + versions(full=True, sealed=True):
-        settings = [word for word in SETTINGS if word not in version.without]
-        found = [line for line in mine if (line["case"], line["kind"], line["allowed"], line["settings"]) == (version.case, version.kind, version.seconds, settings)]
+        found = [line for line in mine if (line["case"], line["kind"], line["allowed"], line["settings"]) == (version.case, version.kind, version.seconds, SETTINGS)]
         passed = sum(line["passed"] for line in found)
         if found:  # never passed: the least it can cost at 95%, passes being Poisson
             cost[version.case, version.kind] = sum(line["seconds"] for line in found) / (passed or NONE_SEEN)
@@ -594,7 +585,7 @@ def make_starts_of(game, only, code):
         if frames is not None and not room and not crowd.exists():
             starts.extract(source, run, frames, crowd, PROCESSES)
         if not crowd.exists():
-            print(f"{case['name']}: {crowd} first (its supply verdicts)")
+            print(f"{case['name']}: {crowd} first (its tally)")
             continue
         if "alone" in case["versions"] and not alone.exists():
             begin_at = case.get("from", case["at"])

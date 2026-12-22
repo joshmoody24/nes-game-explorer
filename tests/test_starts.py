@@ -22,7 +22,7 @@ def run(tmp_path_factory):
     """(facts file, run id) of a run of two chunks."""
     file = tmp_path_factory.mktemp("run") / "facts.sqlite"
     play = lambda *extra: subprocess.run(["python", "-u", "go_explore.py", "test-starts", "--minutes", "3", "--segments", "300", "--workers", "2",
-                                          "--refill-prior", "--facts", str(file), *extra], check=True, capture_output=True)
+                                          "--facts", str(file), *extra], check=True, capture_output=True)
     play("--seed", "1")
     shutil.copy(file, file.with_name("first-chunk.sqlite"))
     play("--seed", "2", "--resume", "1", "--chunk", "1")
@@ -93,3 +93,14 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
                                                    "WHERE l.run = ? AND area = ? AND map_x = ? ORDER BY row", (run, *room))]
     assert starts.styles_in(tmp_path / "room.sqlite") == odds and any(odds)
     states.use(None)
+
+
+def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
+    archive = Archive(states=states.Store(None))
+    with monkeypatch.context() as then:
+        gone = type("Verdicts", (), {"__module__": "supplies"})
+        then.setattr("supplies.Verdicts", gone, raising=False)
+        then.setattr(starts, "JUDGED", ())  # as starts were written then
+        archive.supply_verdicts = gone()
+        blob = starts.packed(archive)
+    assert vars(starts.unpacked(blob).supply_verdicts) == vars(Archive(states=states.Store(None)).supply_verdicts)

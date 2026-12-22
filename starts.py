@@ -5,7 +5,8 @@ go on from the same archive (suite.py). replay.compact's files open only under t
 A start is a facts file (facts.py) holding the live saves' states, the small tables of the run and the runs it comes
 from, and the archive itself (table archive), pickled: each object as its class's name and its attributes. It opens
 under other code as long as the names agree (checked); a commit that changes an attribute of what the archive holds must
-say here how an older start gets it (GONE).
+say here how an older start gets it (GONE). What the run had judged (JUDGED) isn't kept: that code changes most, and a fork
+judges for itself off the clock.
 
 extract makes one from a run's full facts at any past frame count. The states of saves retired since are gone from the
 facts, so every save's buttons are played again from the run's first saves, which also recounts the hoard tally as it
@@ -13,13 +14,13 @@ stood then (the facts keep only the last one).
 """
 import dataclasses
 import gc
+import io
 import multiprocessing
 import os
 import pickle
 import sqlite3
 import time
 import zlib
-from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
@@ -31,7 +32,6 @@ import game
 import hoard
 import replay
 import states
-import supplies
 from archive import Archive
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
@@ -39,6 +39,7 @@ from places import room_of
 
 SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at",)}  # attributes older starts hold that later code dropped, by Archive field
+JUDGED = ("supply_verdicts", "gear_verdicts")  # Archive fields a start leaves to the code that opens it
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -60,7 +61,6 @@ def write(connection, run, archive, path):
             copy_rows(connection, target, "dictionaries", "1", ())
             target.execute("CREATE TABLE archive (run INTEGER, archive BLOB)")
             target.execute("INSERT INTO archive VALUES (?, ?)", (run, packed(archive)))
-        keep_verdicts(target, archive)
         target.execute("PRAGMA journal_mode = DELETE")  # one file, which readers share without writing beside it
         target.execute("VACUUM")
     os.replace(partial, path)
@@ -79,20 +79,28 @@ def opened(path, connection):
     return run, archive
 
 
+class Reader(pickle.Unpickler):
+    """Reads an older start whose archive still holds what it had judged, by a class that may be gone."""
+    def find_class(self, module, name):
+        return type(name, (), {}) if module in ("supplies", "supply_moments") else super().find_class(module, name)
+
+
 def packed(archive):
     store = {"keys": archive.states.keys, "alive": archive.states.alive}
-    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None), store), 5))
+    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None, **dict.fromkeys(JUDGED)), store), 5))
 
 
 def unpacked(blob):
     gc.disable()  # it spends most of loading millions of objects collecting
     try:
-        archive, store = pickle.loads(zstandard.ZstdDecompressor().decompress(blob))
+        archive, store = Reader(io.BytesIO(zstandard.ZstdDecompressor().decompress(blob))).load()
     finally:
         gc.enable()
     archive.states = states.Store(None)
     vars(archive.states).update(store)
     code = Archive(states=states.Store(None))
+    for field in JUDGED:
+        setattr(archive, field, getattr(code, field))
     for field, names in GONE.items():
         for name in names:
             if name not in vars(getattr(code, field)):
@@ -162,7 +170,7 @@ def lineage_of(connection, run):
 
 def extract(source, run, frames, path, processes=8, like=None):
     """Writes the start of run, in the facts file source, as it stood at its frame count frames. like: the same start
-    made by other code, whose states, tally and verdicts are taken: only the archive is replayed anew, by this code."""
+    made by other code, whose states and tally are taken: only the archive is replayed anew, by this code."""
     started = time.perf_counter()
     say = lambda *what: print(f"[{time.perf_counter() - started:.0f}s]", *what, flush=True)
     cut_file = Path(f"/dev/shm/start-{os.getpid()}.sqlite")
@@ -179,8 +187,7 @@ def extract(source, run, frames, path, processes=8, like=None):
                 played = played_again(full, run, rows, processes)
                 say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
                 archive = replayed(cut, run, played)
-                judge_supplies(cut, run, archive, processes)
-            say(f"{np.count_nonzero(archive.active.view()):,} live saves, judged {len(archive.supply_verdicts.kept) + len(archive.supply_verdicts.dropped) + len(archive.supply_verdicts.unsure)} bytes")
+            say(f"{np.count_nonzero(archive.active.view()):,} live saves")
             write(cut, run, archive, path)
             say(f"{path}: {Path(path).stat().st_size / 1e6:.0f} MB")
     finally:
@@ -314,36 +321,20 @@ def replayed(cut, run, played):
 
 
 def replayed_like(cut, run, like):
-    """The run's archive replayed through cut, with the states, tally and verdicts of the start like."""
+    """The run's archive replayed through cut, with the states and tally of the start like."""
     with closing(sqlite3.connect(f"file:{like}?mode=ro", uri=True)) as made:
         for table in ("states", "tallies", "dictionaries"):
             with cut:
                 cut.execute(f"DELETE FROM {table}")
                 copy_rows(made, cut, table, "1", ())
-        verdicts = made.execute("SELECT verdicts FROM verdicts").fetchone()[0]
     archive = replay._folded(cut, run).finished(cut, run)
     replay.load_the_rest(cut, run, archive)
-    archive.supply_verdicts = pickle.loads(verdicts)
     return archive
-
-
-def judge_supplies(connection, run, archive, processes):
-    """Judges which spendable bytes are supplies, as the run had by now (go_explore.relearn_keep): the facts don't keep
-    those verdicts, and every fork judging them all again stood still for its first 20-35 s."""
-    import go_explore
-    from explorers import Settings
-    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
-    settings, _ = go_explore.player_settings(emulator, game.current().start_game(emulator), Settings(hoard_list=archive.hoard_list))
-    freezes = go_explore.acquisition_freezes(connection, *lineage_of(connection, run))
-    spendables = {int(b) for b in hoard.learn(archive.tally, (), True)} | hoard.acquired(archive.tally, freezes)
-    with ProcessPoolExecutor(processes, mp_context=multiprocessing.get_context("spawn")) as pool:
-        archive.supply_verdicts.judge(len(archive.places), spendables - set(go_explore.item_list(connection, run)),
-                                      supplies.supply_test(emulator, settings, archive, np.random.default_rng(0), pool.map))
 
 
 def alone_now(source, run, start, at, path):
     """A facts file at path with only the live saves of run, in the facts file source as it is, whose memory passes at,
-    for go_explore --start-saves: a fresh run from them. Its supply verdicts are the start's. Returns how many."""
+    for go_explore --start-saves: a fresh run from them. Returns how many."""
     with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
         copy_lineage(full, target, run, start)
         readable(full, run, "saves")
@@ -379,8 +370,8 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
 
 
 def copy_lineage(full, target, run, start, frames=None):
-    """Into target, what a fresh run from run's saves reads beside them, as it stood at frames (None: now), and the
-    start's supply verdicts. The facts keep only a run's last tally: at an earlier moment the start's stands in when it
+    """Into target, what a fresh run from run's saves reads beside them, as it stood at frames (None: now). The
+    facts keep only a run's last tally: at an earlier moment the start's stands in when it
     is of the same run, or else the one the run began from, its parent's. Both are older, never newer."""
     lineage = lineage_of(full, run)
     with target:
@@ -395,7 +386,6 @@ def copy_lineage(full, target, run, start, frames=None):
                 copy_rows(made, target, "tallies", "run = ? AND at_frames <= ?", (run, frames))
                 if not target.execute("SELECT 1 FROM tallies WHERE run = ?", (run,)).fetchone():
                     target.execute("INSERT INTO tallies (run, at_frames, tally) SELECT ?, 0, tally FROM tallies WHERE run = ?", (run, lineage[1]))
-            keep_verdicts(target, unpacked(made.execute("SELECT archive FROM archive").fetchone()[0]))
 
 
 def live_where(path, passes):
@@ -407,22 +397,16 @@ def live_where(path, passes):
         return sum(bool(passes(emulator.memory(states.unpack(packed)))) for packed, in start.execute("SELECT state FROM states"))
 
 
-def keep_verdicts(target, archive):
-    with target:
-        target.execute("CREATE TABLE verdicts (verdicts BLOB)")
-        target.execute("INSERT INTO verdicts VALUES (?)", (pickle.dumps(archive.supply_verdicts),))
-
-
 def styles_in(path):
     """The button odds each save of an alone file inherited, in the order go_explore.imported offers them."""
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
         return [style for style, in file.execute("SELECT style FROM saves JOIN states USING (run, row) WHERE x IS NOT NULL ORDER BY row")]
 
 
-def verdicts_in(path):
-    """The supply verdicts an alone file carries, for the archive go_explore makes of its saves."""
+def saves_made(path):
+    """About how many saves the run of an alone file had made when its saves were taken: they are numbered as made."""
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
-        return pickle.loads(file.execute("SELECT verdicts FROM verdicts").fetchone()[0])
+        return file.execute("SELECT max(row) + 1 FROM saves").fetchone()[0]
 
 
 def keep_habits(target, styles):

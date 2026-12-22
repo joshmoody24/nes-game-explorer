@@ -137,11 +137,12 @@ def ended(pid_file):
 
 
 def judged_at(archive, made):
-    """What the archive has judged (supplies.Verdicts) counts as judged when it had made this many saves, as its run had:
+    """What the archive has judged (supply_moments.Evidence, supplies.Verdicts before Dec 22) counts as judged when it had made this many saves, as its run had:
     they are judged again when the saves made double, which a few saves imported afresh do within a minute (--gear-items
     then spent 131 s of a fork's play judging)."""
-    for verdicts in (value for value in vars(archive).values() if type(value).__name__ == "Verdicts"):
-        for judged in (verdicts.kept, verdicts.dropped, verdicts.unsure):
+    where = {"Evidence": ("made",), "Verdicts": ("kept", "dropped", "unsure")}
+    for judgements in vars(archive).values():
+        for judged in (getattr(judgements, name) for name in where.get(type(judgements).__name__, ())):
             judged.update({key: max(at, made) for key, at in judged.items()})
 
 
@@ -266,8 +267,7 @@ def main(job_file, result_file):
     explorer, run_dir = go_explore.started(args, settings)
     if is_alone_file(job["start"]):
         del explorer.archive.offer  # the saves imported are in: tries' finds bring their own styles
-        verdicts = explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
-        watch.made = max([*verdicts.kept.values(), *verdicts.dropped.values(), *verdicts.unsure.values()], default=0)
+        watch.made = starts.saves_made(job["start"])
     if archive is not None:  # alone, a change's own keep rule may take other saves of the same file
         watch.began_from = go_explore.fingerprint(archive)
     watch.follow(explorer.archive, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
