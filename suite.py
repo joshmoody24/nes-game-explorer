@@ -72,7 +72,7 @@ NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 HARM_THAT_MATTERS = 2  # odds: where a harm this big would mostly go unseen, a tie says nothing (5 v 5 at Ridley was taken for even; 48 duels made it 13 v 35)
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|forkbench|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)

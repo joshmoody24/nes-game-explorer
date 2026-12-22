@@ -1,8 +1,9 @@
 """
-Fingerprint of a run's archive, for exact before/after comparisons. With no run named, makes the reference run refA
-and checks it against REFERENCE: a change that shouldn't alter what the explorer does must leave it unchanged.
+Fingerprint of a run's archive, for exact before/after comparisons. With no run named, makes the reference runs and
+checks them against REFERENCES: a change that shouldn't alter what the explorer does must leave them unchanged.
 
-Usage: python refcheck.py              (runs refA, ~2 minutes, and checks it)
+Usage: python refcheck.py              (both reference runs, ~5 minutes)
+       python refcheck.py refA         (the short one alone, seconds: it learns no hoard list)
        python refcheck.py <run id>     (prints that facts run's fingerprint)
 """
 import hashlib
@@ -35,8 +36,12 @@ import states
 # Ridley ~4x faster with --one-per-place --no-records): -> 652 171e2dd6c47a11bf.
 # 2026-12-20, the learned value retired for the young-places rank built into choice (Josh): -> 818 b089bcf7407fd5c1, the
 # same as the code before with --prefer-young (with or without --value-off: refA's 300 tries end before the value's first fit).
-REFERENCE = "818 saves b089bcf7407fd5c1"
-REFERENCE_RUN = "refA --minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1".split()
+REFERENCES = {
+    "refA": ("--minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1", "818 saves b089bcf7407fd5c1"),
+    # refA ends before its first hoard list, so a change to counting, judging or listing supplies passed as "unchanged"
+    # (Dec 22). This one learns several, and judges.
+    "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "?"),
+}
 
 
 def fingerprint(connection, run):
@@ -52,16 +57,28 @@ def fingerprint(connection, run):
     return f"{count} saves {digest.hexdigest()[:16]}"
 
 
-if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        print(sys.argv[1], fingerprint(facts.reader(), int(sys.argv[1])))
-        sys.exit()
-    subprocess.run(["rm", "-rf", "runs/refA"], check=True)
+def lists_learned(connection, run):
+    """The hoard lists the run learned, in order: what counting and judging its supplies came to."""
+    lists = [listed for listed, in connection.execute("SELECT list FROM hoardings WHERE run = ? ORDER BY id", (run,))]
+    return f"{len(lists)} hoard lists {hashlib.sha256(repr(lists).encode()).hexdigest()[:16]}"
+
+
+def check(name):
+    """Makes the reference run name and says whether it is as it was."""
+    options, expected = REFERENCES[name]
+    subprocess.run(["rm", "-rf", f"runs/{name}"], check=True)
     with tempfile.TemporaryDirectory() as scratch:
-        subprocess.run(["python", "-u", "go_explore.py", *REFERENCE_RUN], check=True, capture_output=True,
+        subprocess.run(["python", "-u", "go_explore.py", name, *options.split()], check=True, capture_output=True,
                        env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{scratch}/facts.sqlite"})
         connection = facts.connect(f"{scratch}/facts.sqlite")
         states.use(connection)  # the dictionaries its states are packed with
-        found = fingerprint(connection, 1)
-    print(f"refA {found}: {'unchanged' if found == REFERENCE else 'CHANGED (expected ' + REFERENCE + ')'}")
-    sys.exit(found != REFERENCE)
+        found = fingerprint(connection, 1) + (f", {lists_learned(connection, 1)}" if name == "refB" else "")
+    print(f"{name} {found}: {'unchanged' if found == expected else 'CHANGED (expected ' + expected + ')'}", flush=True)
+    return found == expected
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] not in REFERENCES:
+        print(sys.argv[1], fingerprint(facts.reader(), int(sys.argv[1])))
+        sys.exit()
+    sys.exit(not all([check(name) for name in sys.argv[1:] or REFERENCES]))
