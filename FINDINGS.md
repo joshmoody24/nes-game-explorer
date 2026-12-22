@@ -10555,3 +10555,25 @@ the archive forgets retired saves each time as many saves were made as were live
 - Correction: "today's rule is a blind even split over 110-145 candidates" is wrong for today's rule (those runs used the old chooser).
   F4: ~805 groups; the winning line got 4.8x an even group share. It is close to even over PLACES (ratio 1.08): a room is paid by how
   many places it has, however hopeless. An even split over rooms would give F4's line only ~1.3x more.
+
+## "Others got further here than I have" (--unfinished-rooms): strong on its two walls, fails on unseen ones (Dec 22 ~01:00)
+
+Rule (branch aim): half of tries by today's rule; half take turns in one room of an item set, weighted by the places other sets hold there and
+this one doesn't x its saves / its tries.
+- Live, development cases (tag: few seeds, one snapshot): share at the corridor's front 0.25% -> 16%, missiles ~0.6% -> 8%; 13 corridor passes in
+  ~18 s each v ~1,000 s, but all trace back to two start saves.
+- Offline on 62 walls, pass marks written first (unit ~/attention/ue.log): 5x share at 14 of 62, median 0.5x; pooled over the whole wait OR3 1.3x,
+  F1 1.0x, F4 6.3x; speed-up weighted by the wait 0.66 / 0.63 / 1.15x. FAILS. At 32 of 62 walls nobody else had got further.
+- So it helps an item set cross ground others know (F4's case) and has nothing to say at a true frontier.
+
+## Audit (Dec 22 ~00:50) — acting on
+
+1. Don't promote --unfinished-rooms: recorded above; the lab now develops against the 62-wall scorecard with a held-out half. ACTING.
+2. No real run yet on tonight's combined code (core, step loop, judging, packed facts, forgetting). ACTING: 30-60 min check with a kill,
+   resume and full replay, then the power-on run, re-pinned to current main (its script pinned 7dfc382, without forgetting).
+3. Suite: use it for big effects only; assign sides at random (main v main pooled ~168 v 130, ~1 in 35 by luck; launch order is not the
+   cause); the six-switch races are dropped for tonight: "not shown" is not "delete" or "safe". ACTING.
+4. Disk: packed pre-Dec-19 runs can't be resumed by main or by their own commits; only ~f4cbf08-e6525d2 read both. ACTING: packing of old
+   runs paused, a tag to be tested, approved paths to be listed before any delete.
+5. Claims trimmed: the prize (26-161x) and "18 h to 7 min" are hindsight ceilings on one line. Speed, side by side: F4 fork 1.55 / 1.40 / 1.62x,
+   power-on 2.07 / 1.89x (not 1.9x and 2.8x).
