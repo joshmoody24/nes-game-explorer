@@ -54,7 +54,7 @@ MEMORY = "3G"  # per fork
 RELEARN_COUNTS = False  # --relearn-counts: relearning is on the clock (suite_fork.Watch.uncounted)
 STARTS_AT_ONCE = 3  # an arm's own (fit_starts): each one process, up to ~7 GB
 PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
-MINUTES = {"smoke": 3, "quick": 15, "full": 60}
+MINUTES = {"smoke": 3, "quick": 15, "half": 30, "full": 60}
 ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm in 20
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
 # alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
@@ -65,7 +65,7 @@ DECIDE = {"aim": ("crowd", "power-on"), "skill": ("alone", "power-on"), "keeping
 CHECKED_EVERY = 3  # a check, or a deciding case that is weak_for the change, gets one duel for this many of a deciding version
 CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
-TURNS_AT_RARE = {"smoke": 1, "quick": 2, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
+TURNS_AT_RARE = {"smoke": 1, "quick": 2, "half": 3, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 FEWEST = 5  # duels won or lost before a race is judged
 # Files a fork never runs: the suite itself, notes, tests and tools.
