@@ -75,7 +75,7 @@ def test_not_shown_says_what_harm_could_hide():
 def test_a_race_without_all_its_starts_doesnt_begin(tmp_path):
     version = suite.Version("game", "case", "alone", str(tmp_path / "missing.sqlite"), 90, rare=False)
     with pytest.raises(SystemExit, match="no start for case alone"):
-        suite.race(None, None, [version], "smoke")
+        suite.race(None, None, [version], "smoke", "aim")
 
 
 def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
@@ -84,20 +84,21 @@ def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
         raise OSError("disk full")
     monkeypatch.setattr(suite, "duel", breaks)
     with pytest.raises(SystemExit, match="lanes died.*disk full"):
-        suite.race(None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke")
+        suite.race(None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
 
 
-def test_the_cases_a_change_was_developed_on_decide_nothing(monkeypatch, tmp_path):
+def test_the_cases_a_change_was_developed_on_and_its_checks_decide_nothing(monkeypatch, tmp_path):
     monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
     (tmp_path / "forks.jsonl").write_text("")
     arm = suite.Arm("idea", "c", "x", ())
-    def played(case, outcomes):
-        more = {"case": case, "kind": "alone", "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
+    def played(case, outcomes, kind="crowd"):
+        more = {"case": case, "kind": kind, "live saves": 3, "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
                 "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
         return [line | more for line in lines(outcomes)]
-    text = suite.table(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10), arm, arm, 2.02, ("mine",))
+    text = suite.table(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10) + played("new", [(5, None)] * 20, "alone"), arm, arm, 2.02, "aim", ("mine",))
     overall, developed = (next(line for line in text.splitlines() if line.startswith(name)) for name in ("OVERALL", "developed on"))
     assert " 0 v 10  WORSE" in overall and "30 v 0   BETTER" in developed
+    assert "20 v 0   BETTER" in next(line for line in text.splitlines() if line.startswith("checks"))  # aim: alone only checks
     assert "front 40.00% v 40.00%" in text
 
 

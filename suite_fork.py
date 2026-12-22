@@ -153,6 +153,10 @@ def aimed(choice, watch, aim):
     return Aimed
 
 
+def archive_live(archive):
+    return [i for saves in archive.index.values() for i in saves]
+
+
 def peak_gigabytes(pids):
     lines = (line for pid in pids for line in Path(f"/proc/{pid}/status").read_text().splitlines())
     return round(sum(int(line.split()[1]) for line in lines if line.startswith("VmHWM")) / 1e6, 2)
@@ -197,7 +201,7 @@ def main(job_file, result_file):
             return found
 
         def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
-            result = watch.result() | {"peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
+            result = watch.result() | {"live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
             super().close()
             partial = Path(f"{result_file}.partial")
             partial.write_text(json.dumps(result))
