@@ -31,7 +31,9 @@ Around them:
 ## Working on it
 
 - `tools/test`: the quick tests, for while editing. `tools/test all`: all of them plus `refcheck.py`, before a push.
-- `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, and what's left of its daily budget.
+- `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, what's left of its daily budget, and how full `~/explorer` is.
+- Everything goes in `~/explorer`, nothing loose in the home folder, `~/code` or `/tmp`: `runs/`, `starts/`, `work/<topic>/`, `worktrees/` (made by `tools/worktree <name>`), `scratch/`. Over its cap no job starts.
+- Once a result is in `FINDINGS.md` its data goes. What nobody touched for 3 days in `scratch/` and `worktrees/` is deleted by itself.
 - Never copy a live facts file by hand: a copy taken in mid-write looks fine and holds half a chunk. Use `VACUUM INTO` or sqlite's `.backup`.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `FINDINGS.md`: every experiment and what it showed, by date. `ACK.md`: ideas dropped or parked, waiting for Josh's OK.

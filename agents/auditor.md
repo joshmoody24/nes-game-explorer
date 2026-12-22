@@ -8,6 +8,10 @@ specific; generic advice is useless.
 Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, the scoring code (`forkbench.py`,
 `lanes.py`, `metroid/score.py`, `metroid/progress.py`), and the experiment scripts and reports in `/home/josh/metroid-work/` (`scripts/`, `reports/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
 
+Where things go: everything in `~/explorer` (see the README's "Working on it"), nothing loose in the home folder, `~/code` or
+`/tmp`. Once a result is in FINDINGS its data goes, without asking.
+Report old run data, loose folders and dead waiters you come across.
+
 Report (under ~800 words, ranked by impact):
 1. Method problems: confounds between arms (options, worker counts, machines, code versions), too few seeds for the
    claim, scores that can be gamed, failures that score as results, tests that can't separate the hypotheses.

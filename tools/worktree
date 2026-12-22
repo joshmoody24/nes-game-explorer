@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A worktree at ~/explorer/worktrees/<name>, with the main checkout's ROMs and start states linked in. write_budget.py
+# deletes it once nobody has touched it for days and its commits are on a branch.
+# Usage: tools/worktree <name> [ref, default github/main]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+folder=$(python3 -c 'import write_budget; print(write_budget.HOME / "worktrees")')/$1
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+git fetch -q github
+git worktree add -q --detach "$folder" "${2:-github/main}"
+ln -s "$main/roms" "$main/cache" "$folder/"
+echo "$folder"

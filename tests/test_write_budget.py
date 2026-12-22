@@ -1,5 +1,6 @@
 """Disk writes are rationed: tools/capped stops a job past its budget and refuses one the day has no room for, and what
-exploring writes per frame may only go down (write_budget.py)."""
+exploring writes per frame may only go down. So is space: what we leave on a machine has a cap, and old leftovers go
+(write_budget.py)."""
 import json
 import os
 import shutil
@@ -189,6 +190,62 @@ print(connection.execute("SELECT count(*) FROM retirements").fetchone()[0], writ
     said = subprocess.run([sys.executable, "-c", unpack], cwd=REPO, env=os.environ | {"SQLITE_TMPDIR": str(disk), "PYTHONDONTWRITEBYTECODE": "1"},
                           capture_output=True, text=True, check=True)
     assert said.stdout == f"{rows} 0\n"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(write_budget, "HOME", tmp_path / "explorer")
+    monkeypatch.setenv("EXPLORER_HOME", str(tmp_path / "explorer"))
+    for kind in ("scratch", "worktrees", "runs"):
+        (tmp_path / "explorer" / kind).mkdir(parents=True)
+    return tmp_path / "explorer"
+
+
+IN_A_WEEK = date.today() + timedelta(7)
+
+
+def test_no_job_starts_while_our_folder_is_over_its_cap(ledger, home, monkeypatch):
+    (home / "runs" / "big.sqlite").write_bytes(bytes(2 * MB))
+    monkeypatch.setattr(write_budget, "SPACE_GB", {"any": 0.001})
+    assert "big.sqlite" in write_budget.start("job", MB)[1] and "big.sqlite" in write_budget.summary()
+    monkeypatch.setattr(write_budget, "SPACE_GB", {"any": 0.003})
+    assert write_budget.start("job", MB)[0]
+
+
+def test_the_sweep_takes_old_scratch_that_nobody_uses(home):
+    for name in ("old", "used"):
+        (home / "scratch" / name).mkdir()
+    (home / "runs" / "kept.sqlite").touch()
+    (home / "scratch" / "link").symlink_to(home / "runs")
+    user = subprocess.Popen(["sleep", "50"], cwd=home / "scratch" / "used")
+    write_budget.sweep()
+    assert len(list((home / "scratch").iterdir())) == 3
+    write_budget.sweep(IN_A_WEEK)
+    assert [path.name for path in (home / "scratch").iterdir()] == ["used"] and (home / "runs" / "kept.sqlite").exists()
+    user.kill()
+    user.wait()
+
+
+def test_the_sweep_takes_old_worktrees_whose_work_is_on_a_branch(home):
+    git = lambda *words, at=home / "main": subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b", *words], cwd=at, check=True)
+    (home / "main").mkdir()
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "first")
+    for name in ("done", "edited", "unmerged"):
+        git("worktree", "add", "-q", "--detach", str(home / "worktrees" / name))
+    (home / "worktrees" / "edited" / "new.py").touch()
+    git("commit", "-q", "--allow-empty", "-m", "on no branch", at=home / "worktrees" / "unmerged")
+    write_budget.sweep(IN_A_WEEK)
+    assert {path.name for path in (home / "worktrees").iterdir()} == {"edited", "unmerged"}
+
+
+def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):
+    unset = {"TMPDIR", "TMP", "TEMP", "TEMPDIR", "EXPLORER_HOME"}
+    bare = {name: value for name, value in os.environ.items() if name not in unset}
+    bare |= {"XDG_CACHE_HOME": os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache")), "HOME": str(tmp_path)}
+    say = "import os, write_budget; print(os.environ['TMPDIR'] == str(write_budget.HOME / 'scratch') and write_budget.HOME)"
+    said = subprocess.run([REPO / "tools" / "dev", "python", "-c", say], cwd=REPO, env=bare, capture_output=True, text=True, check=True)
+    assert said.stdout == f"{tmp_path / 'explorer'}\n" and list((tmp_path / "explorer" / "scratch").iterdir()) == []
 
 
 def ratchet():
