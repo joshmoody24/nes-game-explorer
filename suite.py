@@ -585,6 +585,7 @@ def make_state(name, enter, path):
 
 
 def main():
+    os.environ.setdefault("SQLITE_TMPDIR", "/dev/shm")  # its big sorts and temporary tables wear the disk otherwise
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["race", "starts", "cases"])
     parser.add_argument("idea", nargs="?", default="main")
