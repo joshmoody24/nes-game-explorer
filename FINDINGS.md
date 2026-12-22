@@ -10584,3 +10584,11 @@ this one doesn't x its saves / its tries.
    runs paused, a tag to be tested, approved paths to be listed before any delete.
 5. Claims trimmed: the prize (26-161x) and "18 h to 7 min" are hindsight ceilings on one line. Speed, side by side: F4 fork 1.55 / 1.40 / 1.62x,
    power-on 2.07 / 1.89x (not 1.9x and 2.8x).
+
+## Packing is reversible, so runs from before Dec 19 can still be resumed (Dec 22 ~01:20)
+
+New code refuses runs from before Dec 19, and the commits they ran can't read packed facts. No commit does both: e6525d2, the
+last before the refusal, reads packed facts but already refused record saves, which these runs may hold. So `python
+pack_facts.py --unpack <packed> <new>` writes the rows back and compares. Tested on RS2: packed, unpacked, then replayed
+whole by the commit its chunks ran (730f9ce, in that commit's `nix develop`): 562,157 saves, 69,874 live.
+A run's commit is in chunk_codes; runs.code is only the one it was created with (RS2: 93039b3).
