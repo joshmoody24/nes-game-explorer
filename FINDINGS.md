@@ -10345,8 +10345,6 @@ reports/place-size/PLAN.md):
 **--busy-rooms** (branch kraid-trigger 97e4624; forks of OR3, 2 h cap): plain killed Kraid in 5,917 s (1 of 1), --busy-rooms 0 of 2, with
 --fight-progress line too 0 of 1. Kraid hit-tries per hour: plain 197; busy 197 and 285; both 66. The Dec 21 audit's rule was "drop
 unless ~1.5x plain": not met (1.2x on average).
-||||||| e17f7d0
-||||||| c62a0a0
 
 ## First suite run: the lava corridor is an attention wall (Dec 21 ~22:50; branch suite; main 000d0e8 v itself, 54 duels, 15 min on unit)
 
