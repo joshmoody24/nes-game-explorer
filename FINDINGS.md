@@ -11078,7 +11078,7 @@ the wall. Rule set before by the coordinator: if the earliest cut needs over 3x 
 - **The rule fires at 2 of 3 walls: a number from one late cut can't be read as what a wall costs.** Nearly all the ease comes at the very end (98%), once the saves that go on to pass
   stand there. At 65% of the wait two of the three walls were about as hard as at arrival, and the third 4x easier.
 - **Bad aim is still the big cost.** From first arrival, P1 made 88 to 820 tries for each one aimed play needs; 0.2-0.3% of its tries began at the wall. No cut is involved. Each P1
-  figure is one draw: the three pooled give about 130x (50-600x). It is an upper limit: aimed play is told the wall, and P1 did other things meanwhile.
+  figure is one draw: two passes in 1.42M tries over the three give about 190x (50x to over 600x). It is an upper limit: aimed play is told the wall, and P1 did other things meanwhile.
 - P1 passed or came near with fewer wall tries (822 to 1,028) than aimed forks need at rows 9 and 8 (4,340 to 6,120). Likely (inferred) the crowd's other tries bring better saves to the
   wall, so sending every try there wouldn't pay in full.
 - The suite's own cuts aren't that last moment: at each, aimed play needs more wall tries (1,460-6,360) than the real run had left (63-3,296).
