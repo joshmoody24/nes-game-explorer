@@ -377,7 +377,8 @@ def copy_lineage(full, target, run, start, frames=None):
         copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
         copy_rows(full, target, "dictionaries", "1", ())
         for table in (*SMALL, "anchors"):
-            copy_rows(full, target, table, f"run IN ({marks(lineage[1:])})", lineage[1:])
+            if table != "anchors":  # a fresh run reads only the run's own
+                copy_rows(full, target, table, f"run IN ({marks(lineage[1:])})", lineage[1:])
             copy_rows(full, target, table, "run = ?" + ("" if frames is None else f" AND at_frames <= {int(frames)}") + " ORDER BY rowid", (run,))
         with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as made:
             if frames is not None and not target.execute("SELECT 1 FROM tallies WHERE run = ?", (run,)).fetchone():
