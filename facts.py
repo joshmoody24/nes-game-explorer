@@ -488,6 +488,7 @@ def pack_file(old, new):
     if Path(new).exists():
         raise SystemExit(f"{new} exists: pack into a new file")
     source, target = sqlite3.connect(f"file:{Path(old).resolve()}?mode=ro", uri=True), connect(new)
+    target.execute("PRAGMA journal_mode = OFF")  # a new file: a write-ahead log would only write everything twice
     held = {table: [r[1] for r in source.execute(f"PRAGMA table_info({table})") if r[1] in TABLES[table]] for table in TABLES}
     with target:
         for table in TABLES.keys() - {*PACKED, "blocks"}:
@@ -505,7 +506,6 @@ def pack_file(old, new):
                         raise SystemExit(f"{table}.{name} of run {run}, chunk {chunk}, doesn't read back as it was")
                 with target:
                     _insert_blocks(target, run, chunk, [block])
-    fold_write_ahead_log(target)
     source.close()
     target.close()
 
