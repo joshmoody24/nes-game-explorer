@@ -11,6 +11,7 @@ from column import Column
 from keep import Watcher
 from groups import NO_ITEM, pair_entries, room_group
 from places import room_of
+from room_turns import RoomTurns
 
 GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
@@ -19,19 +20,34 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, room_turns=False, young_saves=None):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
+        split evenly among its saves, with no look novelty.
+        room_turns (--room-turns): half the tries go to the least tried room of the drawn save's item set
+        instead of that save (room_turns.RoomTurns).
+        young_saves (--young-saves): weigh by the save's own age, its rank to minus this power, not by its place's age:
+        the learned value's picks were like that (reports attention/logs/vfe.log, Dec 22)."""
         self.archive, self.place_tries = archive, place_tries
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
+        self.young_saves = young_saves
+        self.room_turns = RoomTurns(archive) if room_turns else None
         self.cached = None  # (archive size, live rows, their cumulative weights, uses)
 
     def pick(self, rng):
-        """The save to try next. The weights take time proportional to the archive, so they are reused for
+        """The save to try next."""
+        index = self.drawn(rng)
+        if self.room_turns and rng.random() < 0.5:
+            rows = self.room_turns.turn(self.archive.crowds.room_group_of[index])
+            index = int(rows[cumulative_of(self.weights(rows)).searchsorted(rng.random(), side="right")])
+        self.archive.chosen(index)
+        return index
+
+    def drawn(self, rng):
+        """A live save drawn by the weights. They take time proportional to the archive, so they are reused for
         WEIGHTS_REUSE choices while it grows under 1%."""
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
@@ -39,13 +55,14 @@ class Choice:
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
+            if self.room_turns:
+                self.room_turns.count(live)
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
             self.cached = None
-            return self.pick(rng)
+            return self.drawn(rng)
         self.cached = (size, rows, cumulative, uses + 1)
-        self.archive.chosen(index)
         return index
 
     def weights(self, rows):
@@ -64,6 +81,8 @@ class Choice:
         weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
         if self.pair_fresh:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
+        if self.young_saves is not None:
+            return weights * newest_rank(rows) ** -self.young_saves
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
         return weights * youngness(place_age(archive, rows))
@@ -87,6 +106,11 @@ def youngness(ages):
     A rank, so no scale to pick; ties share one value."""
     ordered = np.sort(ages)
     return (len(ages) - ordered.searchsorted(ages, side="left")) / max(len(ages), 1)
+
+
+def newest_rank(rows):
+    """Each save's rank among rows from the newest, 1, on: saves are numbered as they are made."""
+    return len(rows) - np.sort(rows).searchsorted(rows).astype(float)
 
 
 def tries_penalty(tries, power=None):
@@ -191,25 +215,34 @@ class Crowds(Watcher):
                 self.pair_tries[pair] += times
 
     def least_pair_tries(self, rows):
-        """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of. Per room group:
-        a group's saves are of the same pairs (pairs_of), whose tries are read in one pass (group by group in Python
-        it was most of each recomputing of the weights)."""
+        """For each of live saves rows, the tries of the least tried (item entry, room) pair it is of: its room group's
+        (least_tries), read once per group."""
         of_rows = self.room_group_of.at(rows)
-        if not len(of_rows):
-            return np.zeros(0, np.int64)
         present = np.zeros(len(self.room_of_group), bool)
         present[of_rows] = True
         groups = np.flatnonzero(present)
+        least = np.zeros(len(self.room_of_group), np.int64)
+        least[groups] = self.least_tries(groups)
+        return least[of_rows]
+
+    def least_tries(self, groups):
+        """For each of these room groups, the tries of the least tried pair its saves are of: they are all of the same
+        pairs (pairs_of), whose tries are read in one pass (group by group in Python it was most of each recomputing of
+        the weights)."""
+        if not len(groups):
+            return np.zeros(0, np.int64)
         pairs = [self.pairs_of[group] for group in groups.tolist()]
         first_of_group = np.cumsum([0] + [len(of_group) for of_group in pairs[:-1]])
         tries = self.pair_tries.view()[np.fromiter(itertools.chain.from_iterable(pairs), np.int64)]
-        least = np.zeros(len(self.room_of_group), np.int64)
-        least[groups] = np.minimum.reduceat(tries, first_of_group)
-        return least[of_rows]
+        return np.minimum.reduceat(tries, first_of_group)
 
     def least_pair_tries_of(self, i):
         """least_pair_tries of one live save: over arrays as long as the room groups it was 4% of F4's main process, a pick at a time."""
-        return min(self.pair_tries[pair] for pair in self.pairs_of[self.room_group_of[i]])
+        return self.group_tries(self.room_group_of[i])
+
+    def group_tries(self, group):
+        """least_tries of one room group."""
+        return min(self.pair_tries[pair] for pair in self.pairs_of[group])
 
     def relisted(self, entries):
         """The hoard list's item entries changed to entries: only what live saves hold under them counts from here
