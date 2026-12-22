@@ -10491,3 +10491,16 @@ search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
 2 v 4, first shaft 3 v 5). The suite has no hard climb yet, which is where it helped (Lair shaft, 0.44x tries, 16 seeds per arm), so the two
 don't contradict: it may help climbs and cost a little elsewhere. A nearer Lair-shaft case is asked for, then a full-tier race.
 Not merged.
+
+## Time budget: 18 hours to Kraid, about 7 minutes of it on the winning line (Dec 22 ~00:15; tag: offline, hindsight, one line; ~/metroid-work/attention/BUDGET.md)
+
+time = tries needed / share of tries there / tries per second + time not exploring.
+- The line that killed Kraid (OR3 then F4, outages cut): 18.1 h, 240K own tries of ~35M, 0.69% share, 582 tries/s, 8% not exploring.
+  At full share that is 6.8 min of play; a cautious count of own tries gives ~23 min. F1 to Ridley: 11.5 h, 1.0% share, 5.9 min.
+- At walls (59 stays needing 1,000+ own tries) 57% of the hours, between them 43%: both are aim losses.
+- What each fix would give, power-on to Kraid: perfect aim 7-23 min; perfect room inside the item set, today's item-set share, 1.0 h;
+  perfect item set only 5.3 h; newest-half at its best 6.9 h; skill 2x ~9 h; speed 2x 9.1-9.8 h; skill and speed 2x ~4.5-5 h.
+- Item-set share on the winning line is ~30%, room share inside it ~2.3%: the room is the bigger half of aim (~18x v ~3.4x).
+- Stacking: aim, skill and speed should multiply; two item-set rules compete for one share. After aim is fixed, hours saved by
+  skill or speed shrink to minutes. Past Kraid the Lair is the biggest lump (~5 h for its shaft at 0.67% share); in Tourian, health.
+- Limits: OR3 and F1 used the old learned chooser; one history; own tries are one lucky-or-not sample per step.
