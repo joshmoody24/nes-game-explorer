@@ -97,16 +97,17 @@ def needed(emulator, settings, sites, entry, map_):
 def changes_play(emulator, settings, sites, entry, map_):
     """True when, from at least CHANGED_SITES of the saves, tries end differently (other places kept, or a death) with
     the entry cleared."""
-    outcomes = paired_outcomes(emulator, settings, sites, entry, map_)
+    outcomes = paired_outcomes(emulator, settings, sites, entry, map_, ending=True)
     return len({k // PAIRS for k, (held, without) in enumerate(outcomes) if held != without}) >= CHANGED_SITES
 
 
-def paired_outcomes(emulator, settings, sites, entry, map_):
-    """PAIRS (outcome held, outcome with the entry cleared) per site. map_ runs them: a process pool's map spreads them
-    over its processes, with the same result."""
+def paired_outcomes(emulator, settings, sites, entry, map_, ending=False):
+    """PAIRS (outcome held, outcome with the entry cleared) per site. ending: whether beating the game counts as a place;
+    score doesn't read it, and looking took nine tenths of the frames of tries from Zelda's saves. map_ runs them: a
+    process pool's map spreads them over its processes, with the same result."""
     offset = emulator.state_offsets([hoard.byte(entry)])[0]
     pairs = [(state, cleared(state, offset, hoard.mask(entry)), seed) for state in sites for seed in range(PAIRS)]
-    return list(map_(functools.partial(paired_outcome, settings), pairs))
+    return list(map_(functools.partial(paired_outcome, settings, ending), pairs))
 
 
 def cleared(state, offset, bits):
@@ -115,7 +116,7 @@ def cleared(state, offset, bits):
     return bytes(changed)
 
 
-def paired_outcome(settings, pair):
+def paired_outcome(settings, ending, pair):
     """The outcome of a try from a save and of the same try (same seed) from it with an entry cleared, on this process's
     emulator (workers.emulator)."""
     import explorers
@@ -125,7 +126,7 @@ def paired_outcome(settings, pair):
     state, without, seed = pair
     return tuple(outcome(alone(explorers, lambda: explorers.explore(
         emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0, explorers.place_of_state(emulator, s, settings),
-        emulator.scroll(s)))) for s in (state, without))
+        emulator.scroll(s), pickups=explorers.PickupsUnread, ending=ending))) for s in (state, without))
 
 
 def alone(explorers, try_):
