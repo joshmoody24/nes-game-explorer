@@ -24,6 +24,8 @@ def reader(file):
 def pack(old, new):
     if Path(new).exists():
         raise SystemExit(f"{new} exists: pack into a new file")
+    with closing(reader(old)) as source:
+        refuse_blocks(source, old)
     with closing(reader(old)) as source, closing(sqlite3.connect(new)) as target:
         target.execute("PRAGMA journal_mode = OFF")  # a new file: a write-ahead log would only write everything twice
         with target:
@@ -40,10 +42,24 @@ def pack(old, new):
                     facts.insert_blocks(target, run, chunk, [block])
 
 
+def refuse_blocks(source, old):
+    """Only rows are packed and compared: history already in blocks would be left out of both, and called the same."""
+    if _has_blocks(source):
+        raise SystemExit(f"{old} holds packed history already: only a file that is all rows can be packed")
+
+
+def _has_blocks(connection):
+    there = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'blocks'").fetchone()
+    return bool(there and connection.execute("SELECT 1 FROM blocks LIMIT 1").fetchone())
+
+
 def unpack(old, new):
     """A packed file with its history as plain rows again, in the order written within each run."""
     if Path(new).exists():
         raise SystemExit(f"{new} exists: unpack into a new file")
+    with closing(reader(old)) as source:
+        if mixed := [table for table in facts.PACKED if facts.rows_table(source, table)]:
+            raise SystemExit(f"{old} holds {mixed} partly as rows (a run from before Dec 22 gone on since): this unpacks only a file that is all blocks")
     with closing(reader(old)) as source, closing(sqlite3.connect(new)) as target:
         target.execute("PRAGMA journal_mode = OFF")
         with target:
@@ -82,6 +98,7 @@ def difference(old, new):
     """The first thing the packed file new doesn't hold as the file old does, in words, or None: every value of every
     row of every table, in order (a packed table: in order within each run)."""
     with closing(reader(old)) as before, closing(reader(new)) as after:
+        refuse_blocks(before, old)
         for table in tables(before):
             if table in facts.PACKED:
                 if found := _history_difference(before, after, table):
