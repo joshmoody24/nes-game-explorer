@@ -92,10 +92,10 @@ def begin(start, alone, facts_file):
         shutil.copy(start, facts_file)
         return ["--start-saves", str(facts.connect(facts_file).execute("SELECT max(run) FROM saves").fetchone()[0])], None
     connection = facts.connect(facts_file)
-    run, fold = module_from(HERE / "starts.py", "suite_starts").opened(start, connection)
+    run, archive = module_from(HERE / "starts.py", "suite_starts").opened(start, connection)
     fork = facts.new_run(connection, "a fork of the suite", parent_run=run)
-    fold.archive.run = fork
-    return ["--resume", str(run), "--run-id", str(fork)], fold.archive
+    archive.run = fork
+    return ["--resume", str(run), "--run-id", str(fork)], archive
 
 
 def main(job_file, result_file):

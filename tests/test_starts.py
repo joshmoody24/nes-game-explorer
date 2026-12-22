@@ -10,6 +10,7 @@ import go_explore
 import replay
 import starts
 import states
+from archive import Archive
 from choice import Choice
 from emulator import Emulator
 from explorers import ROM
@@ -39,13 +40,13 @@ def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path):
     starts.extract(file, run, facts.frames_so_far(connection, run), tmp_path / "start.sqlite", processes=2)
     fork = facts.connect(tmp_path / "fork.sqlite")
     states.use(fork)
-    opened_run, fold = starts.opened(tmp_path / "start.sqlite", fork)
-    assert opened_run == run and go_explore.fingerprint(fold.archive) == go_explore.fingerprint(archive)
-    assert np.array_equal(weights(fold.archive), weights(archive))
+    opened_run, opened = starts.opened(tmp_path / "start.sqlite", fork)
+    assert opened_run == run and go_explore.fingerprint(opened) == go_explore.fingerprint(archive)
+    assert np.array_equal(weights(opened), weights(archive))
     live = np.flatnonzero(archive.active.view()).tolist()
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
-    assert all(np.array_equal(emulator.memory(fold.archive.state(i)).copy(), emulator.memory(archive.state(i))) for i in live)
-    mine, theirs = fold.archive.tally, archive.tally
+    assert all(np.array_equal(emulator.memory(opened.state(i)).copy(), emulator.memory(archive.state(i))) for i in live)
+    mine, theirs = opened.tally, archive.tally
     assert mine.keys() == theirs.keys() and mine["steps"] == theirs["steps"]
     assert all(np.array_equal(mine[name], theirs[name]) for name in ("origin", "up", "down", "small", "cleared"))
     assert all(np.array_equal(mine[name][room], held) for name in ("away", "refilled") for room, held in theirs[name].items())
@@ -57,8 +58,8 @@ def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     file, run = run
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
     fork = facts.connect(tmp_path / "fork.sqlite")
-    _, fold = starts.opened(tmp_path / "start.sqlite", fork)
-    fold.archive.crowds.renamed = fold.archive.crowds.__dict__.pop("tried_at")
+    _, opened = starts.opened(tmp_path / "start.sqlite", fork)
+    opened.crowds.renamed = opened.crowds.__dict__.pop("tried_at")
     with pytest.raises(SystemExit, match="Crowds|crowds.*renamed.*tried_at"):
-        starts.check_names(fold)
+        starts.check_names(opened, Archive(states=states.Store(None)))
     states.use(None)

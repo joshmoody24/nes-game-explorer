@@ -3,9 +3,9 @@ Starts: a run's archive as it stood at one moment, in a file any later commit ca
 go on from the same archive (suite.py). replay.compact's files open only under the code that made them.
 
 A start is a facts file (facts.py) holding the live saves' states, the small tables of the run and the runs it comes
-from, and the archive itself (table archive): the replay.Fold pickled by name, each object as its class's name and its
-attributes. It opens under other code as long as the names agree (checked); a commit that changes an attribute of what
-it holds must say here how an older start gets it.
+from, and the archive itself (table archive), pickled: each object as its class's name and its attributes. It opens
+under other code as long as the names agree (checked); a commit that changes an attribute of what the archive holds must
+say here how an older start gets it (GONE).
 
 extract makes one from a run's full facts at any past frame count. The states of saves retired since are gone from the
 facts, so every save's buttons are played again from the run's first saves, which also recounts the hoard tally as it
@@ -36,11 +36,12 @@ from emulator import Emulator
 from places import room_of
 
 SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
+GONE = {"attention": ("found", "took_over")}  # attributes older starts hold that later code dropped, by Archive field
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
-def write(connection, run, fold, path):
-    """The start at path: fold, whose states and run are in connection's facts."""
+def write(connection, run, archive, path):
+    """The start at path: run's archive, whose states are in connection's facts."""
     path = Path(path)
     if path.exists():
         raise SystemExit(f"{path} exists: write a new start")
@@ -55,50 +56,52 @@ def write(connection, run, fold, path):
                 copy_rows(connection, target, table, f"run IN ({marks(lineage)})", lineage)
             copy_rows(connection, target, "states", "run = ?", (run,))
             copy_rows(connection, target, "dictionaries", "1", ())
-            target.execute("CREATE TABLE archive (run INTEGER, fold BLOB)")
-            target.execute("INSERT INTO archive VALUES (?, ?)", (run, packed(fold)))
+            target.execute("CREATE TABLE archive (run INTEGER, archive BLOB)")
+            target.execute("INSERT INTO archive VALUES (?, ?)", (run, packed(archive)))
         target.execute("PRAGMA journal_mode = DELETE")  # one file, which readers share without writing beside it
         target.execute("VACUUM")
     os.replace(partial, path)
 
 
 def opened(path, connection):
-    """(run, its replay.Fold) of the start at path, for a fork whose facts go to connection: what the fork reads besides
+    """(run, its archive) of the start at path, for a fork whose facts go to connection: what the fork reads besides
     the archive is copied there; the live saves' states stay in the start, which is only read."""
     start = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    run, blob = start.execute("SELECT run, fold FROM archive").fetchone()
+    run, blob = start.execute("SELECT run, archive FROM archive").fetchone()
     with connection:
         for table in ("runs", *SMALL, "dictionaries"):
             copy_rows(start, connection, table, "1", ())
-    fold = unpacked(blob)
-    fold.archive.states.connection = start
-    return run, fold
+    archive = unpacked(blob)
+    archive.states.connection = start
+    return run, archive
 
 
-def packed(fold):
-    archive = fold.archive
+def packed(archive):
     store = {"keys": archive.states.keys, "alive": archive.states.alive}
-    bare = dataclasses.replace(fold, archive=dataclasses.replace(archive, states=None))
-    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((bare, store), 5))
+    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None), store), 5))
 
 
 def unpacked(blob):
     gc.disable()  # it spends most of loading millions of objects collecting
     try:
-        fold, store = pickle.loads(zstandard.ZstdDecompressor().decompress(blob))
+        archive, store = pickle.loads(zstandard.ZstdDecompressor().decompress(blob))
     finally:
         gc.enable()
-    fold.archive.states = states.Store(None)
-    vars(fold.archive.states).update(store)
-    check_names(fold)
-    return fold
-
-
-def check_names(fold):
-    """Refuses a start whose objects don't have the attributes this code gives them."""
+    archive.states = states.Store(None)
+    vars(archive.states).update(store)
     code = Archive(states=states.Store(None))
-    pairs = {"Fold": (fold, replay.Fold(code)), "Archive": (fold.archive, code)} | {
-        name: (value, getattr(code, name)) for name, value in vars(fold.archive).items() if hasattr(value, "__dict__") and hasattr(code, name)}
+    for field, names in GONE.items():
+        for name in names:
+            if name not in vars(getattr(code, field)):
+                vars(getattr(archive, field)).pop(name, None)
+    check_names(archive, code)
+    return archive
+
+
+def check_names(archive, code):
+    """Refuses a start whose objects don't have the attributes this code gives them (code: an empty archive of its own)."""
+    pairs = {"archive": (archive, code)} | {name: (value, getattr(code, name)) for name, value in vars(archive).items()
+                                            if hasattr(value, "__dict__") and hasattr(code, name)}
     differ = {name: sorted(vars(mine).keys() ^ vars(theirs).keys()) for name, (mine, theirs) in pairs.items() if vars(mine).keys() != vars(theirs).keys()}
     if differ:
         raise SystemExit(f"this start and this code disagree on {differ}: say in starts.unpacked how an older start gets them")
@@ -135,9 +138,9 @@ def extract(source, run, frames, path, processes=8):
             say(f"cut at {frames:,} frames: {cut.execute('SELECT count(*) FROM saves').fetchone()[0]:,} saves")
             played = played_again(full, cut, run, processes)
             say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
-            fold = folded(cut, run, played)
-            say(f"{np.count_nonzero(fold.archive.active.view()):,} live saves")
-            write(cut, run, fold, path)
+            archive = replayed(cut, run, played)
+            say(f"{np.count_nonzero(archive.active.view()):,} live saves")
+            write(cut, run, archive, path)
             say(f"{path}: {Path(path).stat().st_size / 1e6:.0f} MB")
     finally:
         for file in cut_file.parent.glob(f"{cut_file.name}*"):
@@ -227,8 +230,8 @@ def check_played(full, run, played):
     return stored
 
 
-def folded(cut, run, played):
-    """The run's replay through cut, its tally counted again and its live saves' states put in cut."""
+def replayed(cut, run, played):
+    """The run's archive replayed through cut, its tally counted again and its live saves' states put in cut."""
     emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     memory = lambda row: emulator.memory(states.unpack(played[row])).copy()
     parent = facts.parent_run(cut, run)
@@ -254,15 +257,14 @@ def folded(cut, run, played):
         cut.execute("INSERT INTO tallies VALUES (?, ?, ?)", (run, facts.frames_so_far(cut, run), zlib.compress(pickle.dumps(tally))))
     archive = fold.finished(cut, run)
     replay.load_the_rest(cut, run, archive)
-    return fold
+    return archive
 
 
 def alone(start, at, path):
     """A facts file at path with only the live saves of the start whose memory passes at, for go_explore --start-saves: a
     fresh run from them. Returns how many."""
     with closing(facts.connect(path)) as target:
-        run, fold = opened(start, target)
-        archive = fold.archive
+        run, archive = opened(start, target)
         live = np.flatnonzero(archive.active.view()).tolist()
         return keep_there(target, run, ((archive.rows[i], archive.positions[i], archive.states[i]) for i in live), at)
 
