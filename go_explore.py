@@ -631,30 +631,40 @@ def policy_of(args):
 def pin_policy(connection, run, policy):
     """Notes the run's policy in its runs row on its first chunk; any later chunk must run the same one (check_policy)."""
     check_policy(connection, run, policy)
-    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(policy), sort_keys=True))
+    facts.update_run(connection, run, policy=json.dumps(as_noted(policy), sort_keys=True))
+
+
+def as_noted(policy):
+    """A policy as a run's row holds it: with the options that are now the behaviour, so a run says it had them."""
+    return dict.fromkeys(BUILT_IN, True) | dataclasses.asdict(policy)
 
 
 def check_policy(connection, run, policy):
-    """Refuses a chunk of run with another policy than the run's. An option the code no longer has is the same policy
-    only if the run had it as the code now does: off if deleted, on if built in; one newer than the run only at its default."""
-    mine, noted = dataclasses.asdict(policy), facts.policy(connection, run)
+    """Refuses a chunk of run with another policy than the run's. An option either of them doesn't name is off there: newer
+    than the run, whatever its default now, or deleted since (built in: named, as_noted)."""
+    mine, noted = as_noted(policy), facts.policy(connection, run)
     if not noted:
         return
     noted |= {"keep_rule": keep.rule_of(noted)}
     if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    gone = [f"--{name.replace('_', '-')} {'off' if name in BUILT_IN else 'on'}" for name, value in noted.items()
-            if name not in mine and bool(value) != (name in BUILT_IN)]
-    if gone:
+    noted |= {name: True for name in BUILT_IN_UNNAMED if name not in noted}
+    changed = [name for name in sorted(noted.keys() | mine.keys())
+               if (noted[name] != mine[name] if name in noted and name in mine else noted.get(name) or mine.get(name))]
+    choosable = {f.name for f in dataclasses.fields(Policy)}
+    if gone := [f"--{name.replace('_', '-')} {'on' if noted.get(name) else 'off'}" for name in changed if name not in choosable]:
         raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
-    defaults = dataclasses.asdict(policy_of(parse_arguments(["defaults"])[0]))  # an option newer than the run's pinning: it ran without it
-    if any(noted.get(name, defaults[name]) != value for name, value in mine.items()):
-        raise SystemExit(f"run {run} runs policy {noted}; this chunk asked for {mine}: a run's policy is fixed (fork to change it)")
+    if changed:
+        differences = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in changed)
+        raise SystemExit(f"run {run} runs with {differences} as this chunk asked: a run's policy is fixed (fork to change it)")
 
 
-# Options always on since. value_off and prefer_young: the learned value was retired for the young-places rank (Dec 20).
+# Options deleted because they are now the behaviour, always on. value_off and prefer_young: the learned value was retired
+# for the young-places rank (Dec 20).
 BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young"})
+# Those built in before policies named them (Dec 22): a policy without one is of a run that had it. No others belong here.
+BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
 def explore_chunk(explorer, args, run_dir):

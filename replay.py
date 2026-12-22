@@ -10,6 +10,7 @@ States stay in the facts, read when explored from.
 import dataclasses
 import heapq
 import itertools
+import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -59,15 +60,18 @@ def replayed(connection, run, fork=None):
     """run's archive as its facts leave it. fork: the run id of a fork starting from it (forkbench.py), whose own saves
     are numbered after all of run's. Folded on from the last replay's fold (replay_cache.py) when the facts it folded
     are still all the facts up to where it stopped."""
+    fold = _folded(connection, run)
     with _one_view(connection):
-        archive = _folded(connection, run).finished(connection, run)
+        fold.through(connection, run)  # chunks written meanwhile
+        archive = fold.finished(connection, run)
         archive.run = fork or run
         load_the_rest(connection, run, archive)
     return archive
 
 
 def _folded(connection, run):
-    """run's fold through all its facts, on from its file's when that still holds."""
+    """run's fold through all its facts, on from its file's when that still holds. It takes minutes, in short reads: a run
+    going on writes its chunks in between."""
     _check_replayable(connection, run)
     fold = replay_cache.load(connection, run)
     if fold is None or facts.written(connection, run, fold.chunk) != fold.counted:
@@ -97,7 +101,7 @@ SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pick
 def compact(connection, run, path):
     """A facts file at path holding what a fork of run (go_explore --resume run --fork) reads: run's fold (replay_cache.py)
     in place of every fact it folded, the live saves' rows, states and labels, the rows their routes pass through
-    (facts.buttons), and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
+    (facts.buttons) with their retirements, and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
     Only this code can fork it (the fold's file is this code's). Returns its size in bytes."""
     path = Path(path)
     if path.exists():
@@ -105,39 +109,49 @@ def compact(connection, run, path):
     partial = path.with_name(f"partial-{path.name}")  # renamed when whole: one killed midway stood in the way of the next
     for left in path.parent.glob(f"{partial.name}*"):
         left.unlink()
-    with _one_view(connection):
-        fold = _folded(connection, run)
+    fold, target = _folded(connection, run), None
+    while target is None:
         live = sorted(_live_rows(fold.archive))
-        target = facts.connect(partial)
-        target.execute("PRAGMA journal_mode = OFF")  # nothing to undo in a file thrown away unless whole
-        source = connection.execute("PRAGMA database_list").fetchone()[2]
-        target.execute("ATTACH DATABASE ? AS source", (source,))
-        lineage = [run]
-        while (parent := facts.parent_run(connection, lineage[-1])) is not None:
-            lineage.append(parent)
-        marks = ",".join("?" * len(lineage))
-        with target:
-            target.execute("CREATE TEMP TABLE live (row INTEGER PRIMARY KEY)")
-            target.executemany("INSERT INTO live VALUES (?)", ((r,) for r in live))
-            def copy(table, where, args):
-                have = {r[1] for r in target.execute(f"PRAGMA source.table_info({table})")}
-                names = ", ".join(f'"{n}"' for n in facts.TABLES[table] if n in have)
-                target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
-            copy("runs", f"id IN ({marks})", lineage)
-            for table in SMALL_TABLES:
-                copy(table, f"run IN ({marks})", lineage)
-            copy("states", "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
-            copy("dictionaries", "1", ())
-            for table, rows in (("saves", _on_routes_to(connection, run, live)), ("labels", live)):
-                facts.append_blocks(target, run, fold.chunk, _rows_of(connection, run, table, rows))
-            target.execute("UPDATE main.runs SET compacted = ? WHERE id = ?", (facts.now(), run))
-        target.execute("DETACH DATABASE source")
-        fold.counted = facts.written(target, run, fold.chunk)
-        replay_cache.save(target, run, fold, _rows_in(fold.counted))
-        target.close()
+        on_routes = _on_routes_to(connection, run, live)
+        blocks = [block for table, rows in (("saves", on_routes), ("retirements", on_routes), ("labels", live))
+                  for block in _rows_of(connection, run, table, rows)]
+        with _one_view(connection):
+            if not fold.through(connection, run):  # else a chunk was written meanwhile: the rows to keep are others
+                target = _copied(connection, run, partial, fold.chunk, live, blocks)
+    fold.counted = facts.written(target, run, fold.chunk)
+    replay_cache.save(target, run, fold, _rows_in(fold.counted))
+    target.close()
     for file in sorted(path.parent.glob(f"{partial.name}*"), key=lambda file: file.name == partial.name):  # the facts last
         file.rename(path.with_name(file.name.removeprefix("partial-")))
     return sum(f.stat().st_size for f in path.parent.glob(f"{path.name}*"))
+
+
+def _copied(connection, run, path, chunk, live, blocks):
+    """The connection to a new facts file at path with what compact keeps but the fold."""
+    target = facts.connect(path)
+    target.execute("PRAGMA journal_mode = OFF")  # nothing to undo in a file thrown away unless whole
+    source = connection.execute("PRAGMA database_list").fetchone()[2]
+    target.execute("ATTACH DATABASE ? AS source", (source,))
+    lineage = [run]
+    while (parent := facts.parent_run(connection, lineage[-1])) is not None:
+        lineage.append(parent)
+    marks = ",".join("?" * len(lineage))
+    with target:
+        target.execute("CREATE TEMP TABLE live (row INTEGER PRIMARY KEY)")
+        target.executemany("INSERT INTO live VALUES (?)", ((r,) for r in live))
+        def copy(table, where, args):
+            have = {r[1] for r in target.execute(f"PRAGMA source.table_info({table})")}
+            names = ", ".join(f'"{n}"' for n in facts.TABLES[table] if n in have)
+            target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
+        copy("runs", f"id IN ({marks})", lineage)
+        for table in SMALL_TABLES:
+            copy(table, f"run IN ({marks})", lineage)
+        copy("states", "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
+        copy("dictionaries", "1", ())
+        facts.append_blocks(target, run, chunk, blocks)
+        target.execute("UPDATE main.runs SET compacted = ? WHERE id = ?", (facts.now(), run))
+    target.execute("DETACH DATABASE source")
+    return target
 
 
 def _on_routes_to(connection, run, rows):
@@ -235,14 +249,15 @@ class Fold:
     listed: int = 0  # the hoard list saves come under
 
     def through(self, connection, run):
-        """Folds the run's chunks after chunk; how many facts rows they were."""
+        """Folds the run's chunks after chunk, those written by now; how many facts rows they were."""
         archive, folded = self.archive, 0
+        last = facts.chunks_written(connection, run) - 1
         policy = facts.policy(connection, run)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
         before, chunk_began = None, None  # the last event; the run's frame count when its chunk began: its first event's (its first tries are chosen then)
-        for order, key, fact in _events(connection, run, self.chunk + 1):
+        for order, key, fact in _events(connection, run, self.chunk + 1, last):
             frames, chunk, event, _ = order
             if before and order < before:
                 raise Diverged(f"the facts' events aren't in order: {order} after {before}")
@@ -293,22 +308,25 @@ SAVE_FACTS = ("row", "place", "x", "y", "parent", "replaces", "route_from", "tai
               "found_at_frames", "respawned", "kind", "inherits")
 
 
-def _events(connection, run, from_chunk):
+def _events(connection, run, from_chunk, last=sys.maxsize):
     """(its place in the order (SAVE), row or hoard list id, its fact as {column: value}) of what the run did from a
-    chunk on, in order. A frame count's tries from one save come as one, with how many (times)."""
+    chunk on through chunk last, in order. A frame count's tries from one save come as one, with how many (times)."""
+    def of_these_chunks(read, table, names):
+        return itertools.takewhile(lambda batch: batch[0] <= last, read(connection, run, table, names, from_chunk))
+
     def saves():
-        for chunk, held in facts.columns(connection, run, "saves", SAVE_FACTS, from_chunk):
+        for chunk, held in of_these_chunks(facts.columns, "saves", SAVE_FACTS):
             for values in zip(*held):
                 fact = dict(zip(SAVE_FACTS, values))
                 yield (fact["found_at_frames"], chunk, SAVE, fact["row"]), fact["row"], fact
 
     def retirements():
-        for number, (chunk, (rows, at_frames)) in enumerate(facts.arrays(connection, run, "retirements", ("row", "at_frames"), from_chunk)):
+        for number, (chunk, (rows, at_frames)) in enumerate(of_these_chunks(facts.arrays, "retirements", ("row", "at_frames"))):
             for k, (row, frames) in enumerate(zip(rows.tolist(), at_frames.tolist())):
                 yield (frames, chunk, RETIREMENT, (number, k)), row, None
 
     def tries():
-        batches = facts.arrays(connection, run, "tries", ("chosen_at_frames", "start"), from_chunk)
+        batches = of_these_chunks(facts.arrays, "tries", ("chosen_at_frames", "start"))
         for chunk, parts in itertools.groupby(batches, key=lambda batch: batch[0]):  # noted as they ended, not as chosen: a chunk's together
             chosen = np.concatenate([np.stack(held, 1) for _, held in parts])
             for (frames, start), times in zip(*(a.tolist() for a in np.unique(chosen, axis=0, return_counts=True))):
@@ -316,7 +334,7 @@ def _events(connection, run, from_chunk):
 
     def relearns():
         for number, frames, chunk, listed, added in connection.execute(
-                "SELECT id, at_frames, chunk, list, added FROM hoardings WHERE run = ? AND id > 0 AND chunk >= ? ORDER BY id", (run, from_chunk)):
+                "SELECT id, at_frames, chunk, list, added FROM hoardings WHERE run = ? AND id > 0 AND chunk BETWEEN ? AND ? ORDER BY id", (run, from_chunk, last)).fetchall():
             yield (frames, chunk, RELEARN, number), number, {"list": listed, "added": added}
     return heapq.merge(saves(), retirements(), tries(), relearns(), key=lambda event: event[0])
 
@@ -350,7 +368,6 @@ def load_the_rest(connection, run, archive):
 
 
 if __name__ == "__main__":
-    import sys
     if len(sys.argv) != 4:
         raise SystemExit("usage: python replay.py <facts file> <run id> <new compacted facts file> (compact)")
     import replay  # not this script's own compact: its fold would be kept as __main__.Fold, which no other program can read

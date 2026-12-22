@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 CAPPED = Path(__file__).resolve().parent.parent / "tools" / "capped"
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 JOB = '''
 import signal, sys, time
 from pathlib import Path
@@ -20,12 +21,19 @@ time.sleep(60)
 '''
 
 
-@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def heeding_stops():
+    """nohup and a script's & ignore INT or HUP for all they start, this suite among them."""
+    for stop in STOPS:
+        signal.signal(stop, signal.SIG_DFL)
+
+
+@pytest.mark.parametrize("stop", STOPS)
 def test_a_stop_sent_to_capped_reaches_its_job_and_capped_ends_by_it(tmp_path, stop):
     """INT never arrived: bash starts a script's & jobs with INT ignored."""
     (tmp_path / "job.py").write_text(JOB)
     got, ready = tmp_path / "got", tmp_path / "ready"
-    wrapper = subprocess.Popen([str(CAPPED), "1G", sys.executable, str(tmp_path / "job.py"), str(got), str(ready)])
+    wrapper = subprocess.Popen([str(CAPPED), "1G", sys.executable, str(tmp_path / "job.py"), str(got), str(ready)],
+                               preexec_fn=heeding_stops)
     try:
         while not ready.exists():
             assert wrapper.poll() is None

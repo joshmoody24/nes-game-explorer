@@ -522,3 +522,13 @@ closes "find the right stuck room" for now (FINDINGS "Rare on screen").
 
 **Dropped Dec 22 (item sets):** fewer changes starting a new item set (list changes don't, real gear only, first-time things only, must earn it, inherit the parent's tries). Best held-out 1.08x against a mark of 2x, and 1.03-1.11x
 even in hindsight. Nothing built. Leftover, not a speed-up: relearning the item list renames whole lines, which look like new item sets (FINDINGS "Fewer item sets").
+
+**Dec 22 (right map), not merged, all off by default:** `--mend-map` (branch zelda-places): cures Zelda's false copies at 60M frames but is **not safe over long runs** (an earlier version's map fell apart after 350M; the
+cause, Zelda's warp stairs, is unhandled). `--near-snaps` (branch near-snaps): cures Kraid's Lair being mapped twice, with no gain and no loss over five seeds. For Josh: main still maps Kraid's Lair twice; making
+--near-snaps the default would buy a right map, not speed, and refcheck and the full tests haven't been run on it (FINDINGS "A tidier map isn't faster by itself").
+
+**Parked Dec 22 (right map):** `--map-layers` (branch map-layers) fails its marks, but held 1.2-1.3x main's true ground in four runs of four, noticed afterwards. Handed to the position agent; needs fresh seeds.
+A map that heals (doubt the far sighting, not the look; move the try when several known looks agree) is described in the report, unbuilt.
+
+**Dropped Dec 22 (right map):** placing every known screen by its picture and one learned byte, without dead reckoning (54-83% false in Metroid). **Never run:** `--fade-tries`, `--swap-equals` (branch right-map-reach): built to
+explain a loss that five seeds didn't confirm.

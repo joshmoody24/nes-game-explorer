@@ -46,6 +46,23 @@ def test_a_write_waits_out_a_reader_longer_than_it_tries_at_once(file, monkeypat
     assert capsys.readouterr().err.count("waiting to write the facts") == 1
 
 
+def test_a_run_kept_from_writing_for_long_says_so_once_where_its_job_reports(file, monkeypatch, tmp_path):
+    """A stopped reader keeps it waiting for ever: nobody reads its log in time."""
+    monkeypatch.setattr(facts, "WRITER_TRY_SECONDS", 0.05)
+    monkeypatch.setattr(facts, "REPORT_WAIT_SECONDS", 0.2)
+    monkeypatch.setenv("REPORT_TO", str(tmp_path / "MARK.txt"))
+    monkeypatch.setenv("LONG", "P9 power-on")
+    writer = facts.connect(file)
+    for held_seconds, reports in ((0.05, 0), (0.8, 1)):
+        reading = facts.reader(file, check_same_thread=False).execute("SELECT * FROM outside_pickups")
+        reading.fetchone()
+        threading.Timer(held_seconds, reading.close).start()
+        with facts.writing(writer):
+            pass
+        said = (tmp_path / "MARK.txt").read_text() if (tmp_path / "MARK.txt").exists() else ""
+        assert said.count("P9 power-on: waiting to write the facts") == said.count("\n") == reports
+
+
 def test_others_can_read_while_a_write_waits_for_one_reader(file, monkeypatch):
     """Else a reader that never ends would fail every other process's reads, a run's own among them."""
     monkeypatch.setattr(facts, "WRITER_TRY_SECONDS", 0.1)
@@ -82,6 +99,26 @@ def test_a_reader_keeps_no_writer_out_once_its_history_is_unpacked(tmp_path):
     writer.execute("PRAGMA busy_timeout = 0")
     writer.execute("BEGIN EXCLUSIVE")
     assert reader.execute("SELECT row, at_frames FROM retirements").fetchall() == [(3, 7)]
+
+
+def test_a_reader_keeps_no_writer_out_between_the_blocks_it_unpacks(tmp_path, monkeypatch):
+    """A big run's take minutes."""
+    writer = facts.connect(tmp_path / "facts.sqlite")
+    with facts.writing(writer):
+        facts.append_blocks(writer, 1, 0, [facts.Block.of("retirements", {"row": [row], "at_frames": [7]}) for row in (3, 4)])
+    writer.execute("PRAGMA busy_timeout = 0")
+    read = facts.columns
+
+    def writing_between(*asked):
+        for block in read(*asked):
+            yield block
+            with facts.writing(writer):
+                writer.execute("UPDATE runs SET name = NULL")
+    monkeypatch.setattr(facts, "columns", writing_between)
+    monkeypatch.setattr(facts.time, "sleep", lambda _: pytest.fail("kept out"))
+    reader = facts.reader(tmp_path / "facts.sqlite")
+    facts.unpacked(reader, 1, "retirements")
+    assert reader.execute("SELECT row FROM retirements").fetchall() == [(3,), (4,)]
 
 
 @pytest.mark.parametrize("open_again", [facts.reader, facts.connect])

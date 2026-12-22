@@ -421,15 +421,34 @@ def test_a_run_refuses_a_changed_option(tmp_path):
 NEWER = ["gear_items", "place_tries", "plain_tries", "borrow_habits", "even_draw"]
 
 
-def test_a_run_pinned_before_an_option_existed_resumes_with_it_at_its_default_only(tmp_path):
+@pytest.mark.parametrize("name", NEWER)
+def test_a_run_pinned_before_an_option_existed_never_had_it_whatever_todays_default(tmp_path, monkeypatch, name):
+    """Turning an option on by default would have changed every older run in mid-run, without a word."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
-    facts.update_run(connection, run, policy=json.dumps({k: v for k, v in dataclasses.asdict(policy).items() if k not in NEWER}))
-    for name in NEWER:
-        with pytest.raises(SystemExit):
-            go_explore.pin_policy(connection, run, dataclasses.replace(policy, **{name: not getattr(policy, name)}))
-    go_explore.pin_policy(connection, run, policy)
+    before = {k: v for k, v in dataclasses.asdict(all_off()).items() if k not in NEWER}
+    facts.update_run(connection, run, policy=json.dumps(before))
+    on = dataclasses.replace(all_off(), **{name: True})
+    monkeypatch.setattr(go_explore, "policy_of", lambda args: on)  # today's default
+    with pytest.raises(SystemExit, match=f"--{name.replace('_', '-')}"):
+        go_explore.pin_policy(connection, run, on)
+    go_explore.pin_policy(connection, run, all_off())
+
+
+@pytest.mark.parametrize("ran", [None, False, True])
+def test_once_an_option_is_the_behaviour_only_runs_that_had_it_go_on(tmp_path, monkeypatch, ran):
+    """One pinned before the option existed never named it (None): it had it off."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    monkeypatch.setattr(go_explore, "BUILT_IN", go_explore.BUILT_IN | {"since_deleted"})
+    old, new = facts.new_run(connection, "pinned before"), facts.new_run(connection, "pinned since")
+    facts.update_run(connection, old, policy=json.dumps(dataclasses.asdict(all_off()) | ({} if ran is None else {"since_deleted": ran})))
+    if ran:
+        go_explore.pin_policy(connection, old, all_off())
+    else:
+        with pytest.raises(SystemExit, match="--since-deleted off"):
+            go_explore.pin_policy(connection, old, all_off())
+    go_explore.pin_policy(connection, new, all_off())
+    go_explore.pin_policy(connection, new, all_off())
 
 
 @pytest.mark.parametrize("option", ["place_tries", "plain_tries", "borrow_habits", "even_draw"])

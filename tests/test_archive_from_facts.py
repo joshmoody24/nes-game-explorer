@@ -1,4 +1,5 @@
 """Archives replayed from a run's facts (replay.py), from a few hand-made saves."""
+import itertools
 import os
 import sqlite3
 import subprocess
@@ -154,6 +155,58 @@ def test_a_compact_killed_midway_can_be_done_again(tmp_path, monkeypatch):
     assert sorted(f.name for f in tmp_path.glob("small*")) == [
         "small.sqlite", f"small.sqlite.replay-{run}", f"small.sqlite.replay-costs-{run}.json"]
     assert replayed(facts.connect(tmp_path / "small.sqlite"), run).active.view().all()
+    states.use(None)
+
+
+def test_a_compact_file_says_which_saves_on_its_routes_were_retired(tmp_path):
+    """It held them without their retirements: they counted as live (911 for 758), for the score and the viewer."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    with connection:
+        connection.execute("UPDATE saves SET route_from = 0 WHERE row = 1")
+        facts.append(connection, "retirements", {"run": [run], "row": [0], "at_frames": [5], "chunk": [1]})
+        connection.execute("DELETE FROM states WHERE row = 0")
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    small = facts.connect(tmp_path / "small.sqlite")
+    assert facts.next_key(small, run, "saves") == 2
+    assert [facts.live_at(small, run, frames) for frames in (4, 5)] == [facts.live_at(connection, run, frames) for frames in (4, 5)] == [(2, 2), (1, 1)]
+    states.use(None)
+
+
+def goes_on(connection, run, chunk):
+    """A chunk of the run that finds one save and retires the one before it."""
+    row = facts.next_key(connection, run, "saves")
+    with facts.writing(connection):
+        facts.append_blocks(connection, run, chunk, [
+            facts.Block.of("saves", {"row": [row], "place": [repr(("scroll", row, 0, 16 * row + 1, 1))], "x": [0], "y": [0], "tail": [b"\0"], "hoarding": [0], "supplies": [b""],
+                                     "look": [7], "found_at_frames": [100 * chunk], "inherits": [0]}),
+            facts.Block.of("retirements", {"row": [row - 1], "at_frames": [100 * chunk]}),
+            facts.Block.of("tries", {"try": [chunk], "start": [row], "chosen_at_frames": [100 * chunk]})])
+        connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, states.pack(bytes(100))))
+        connection.execute("DELETE FROM states WHERE run = ? AND row = ?", (run, row - 1))
+
+
+@pytest.mark.parametrize("compacting", [False, True])
+@pytest.mark.parametrize("packed", [False, True])
+def test_a_run_goes_on_writing_while_others_fold_it(tmp_path, monkeypatch, compacting, packed):
+    """A replay or a compact kept the run from writing a chunk for as long as it folded, up to 19 minutes."""
+    live, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    if packed:
+        goes_on(live, run, 1)
+    reader, chunks, offered = facts.reader(tmp_path / "facts.sqlite"), iter((2, 3)), replay._offered
+
+    def a_chunk_ends_meanwhile(*args):
+        for chunk in itertools.islice(chunks, 1):
+            goes_on(live, run, chunk)
+        return offered(*args)
+    with monkeypatch.context() as patch:
+        patch.setattr(replay, "_offered", a_chunk_ends_meanwhile)
+        patch.setattr(facts.time, "sleep", lambda _: pytest.fail("the run was kept from writing"))
+        patch.setattr(facts, "WRITER_TRY_SECONDS", 0.1)
+        if compacting:
+            replay.compact(reader, run, tmp_path / "small.sqlite")
+            reader = facts.reader(tmp_path / "small.sqlite")
+        archive = replayed(reader, run)
+    assert replay._live_rows(archive) == [0, facts.next_key(live, run, "saves") - 1]
     states.use(None)
 
 

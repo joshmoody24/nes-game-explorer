@@ -11284,3 +11284,109 @@ hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walke
   Compact files count retired saves as live. All being fixed, with tests.
 - A kill in mid-write, leftover journals, old write-ahead files and two writers behave. A hand copy of a live file can hold half a chunk: use .backup.
 - true_cell held on 86K replayed steps; SELECT in the beaten check can't change a try; nothing running stops at midnight.
+
+## The Dec 22 review's findings fixed (~14:00; main acfa888)
+
+- An option a run's policy doesn't name was off in that run, whatever its default is now. Such a run is refused if the option is on; it no longer changes in mid-run. Options that become
+  the behaviour go in BUILT_IN and are noted in each run's policy from now on.
+- Scoring writes nothing to disk: unpacked tables are in memory. OC3 (2,190M frames) wrote over 0.6 GB and was stopped; now 0.03 MB at a 0.7 GB peak in 29 s. F4 (5,166M): 0.03 MB, 2.5 GB, 107 s.
+- A replay or compact no longer keeps a live run from writing while it folds. It holds the file only at the end, for the states. A write kept waiting over 5 minutes is reported to REPORT_TO.
+- Compact files made from now on hold the retirements of the retired saves on their routes. Older ones still count those as live.
+- The write ledger's lock gives up after 20 s and names the process that holds it.
+
+## --judge-moments is better in young runs; --mend-map shows no harm (Dec 22 ~14:30; tag: suite; ledger on unit)
+
+- **--judge-moments** (900046b v main 04e205f), half an hour from power-on with judging ON the clock: **57 v 31, win odds x1.83 (1.18-2.86): BETTER**, about 1.5x as fast. SMB to 1-2
+  21 v 7, Zelda to the Lost Woods 19 v 11, Metroid to its first shaft 17 v 13. Mostly time: 36-52K frames/s v 30-36K, because it judges less. Forks of 1.5 to 4 minutes; the gain shrinks as a
+  run ages (judging comes once per doubling of the saves).
+  - The full hour before, judging off the clock, 25 versions: 75 v 66, x1.14 (0.81-1.59), no harm shown. 0.02-0.1 GB more memory a fork. The statues and the sword dungeon went 2 v 6 each, not raced again.
+- **--mend-map** (868e8d3 v main f259a19), an hour from power-on, for harm: 80 v 69, x1.16 (0.83-1.61), none shown (SMB 29 v 20, Metroid 28 v 23, Zelda 23 v 26). The forks stop at the woods, before
+  copies pile up, so this says nothing of how well it mends the map.
+- **Two faults in the suite before 13:25 on Dec 22** (code review; the duels were fair, both sides alike): Metroid cases passed when the screen began to show the next room, about half a wall
+  early; and with every try at a wall, --borrow-habits borrowed only from saves at that wall. Both fixed; main v main on the corrected cases: 33 v 34. The skill verdicts before that
+  (--borrow-habits 130 v 90, --even-draw 17 v 0 and 115 v 107) tested a narrower borrowing.
+
+## Kraid needs the Ice Beam AND the habit of standing still and mashing fire; not missiles, not only tries (Dec 22 ~14:35; tag: aimed forks, edited saves for diagnosis, marks first; ~/metroid-work/kraid/)
+
+No power-on run has killed him. Every try here began in his room (his true room), 2 workers a fork, P1's saves as they stood at its end (136 there: Ball + Bombs, median 40 energy, 15 missiles)
+against F4's (Ice, Long Beam, Varia, High Jump, 480 energy, 153 missiles). Graded by his death flag. Kills looked at on screen.
+
+| saves | supplies | items | button habits | tries | kills |
+|---|---|---|---|---|---|
+| P1's (A, A2) | own | own | own | 376,000 | 0 |
+| P1's (Ax) | own | own | own, --borrow-habits --even-draw | 135,000 | 0 |
+| P1's (K / Kx, with both switches) | 380 energy, 100 missiles | own | own | 123,000 / 97,000 | 1 / 0 |
+| P1's (B / Bx, with both switches) | F4's | own | own | 79,000 / 87,000 | 1 / 0 |
+| P1's (BH) | F4's | own | F4's | 117,000 | 0 |
+| P1's (BG) | F4's | F4's | own | 88,000 | 1 |
+| **P1's (BGH)** | F4's | **F4's** | **F4's** | **5,600** | **2, in 19 and 32 s** |
+| F4's (F) | own | own | own | 80,000 | 5 |
+| F4's (FI) | own | **P1's** | own | 130,000 | 0 |
+| F4's (FS) | P1's | own | own | 86,000 | 1 |
+
+- **Items:** with F4's habits and supplies, 7 kills in 85,000 tries with F4's items, 0 in 247,000 with P1's (under 1 in 10,000 by luck). **Habits:** BGH v BG, about 1 in 100 by luck: likely.
+  **Supplies:** a help at most (F v FS about 1 in 10 by luck; B+K v A+A2 about 1 in 8). **Where she stands:** BGH began at P1's spots and won as fast as F.
+- **The winning fight** (all 6 kills of the second round replayed, equal to the kept kill frame for frame; fights.txt): at least 94 of his 96 health to the beam in each, missiles 0, bombs at most 2 (unclear).
+  In 5 of 6: right up against him, hold left, mash fire, one health every 4 frames, ~7 s, at a cost of 10-110 energy; one winner had 30. Missiles are no part of it.
+- P1's saves in his room press "left + mash fire" 0.00% of the time, F4's 23%, even odds 2.5%. One even draw a try (--even-draw) can't give a move held 100 steps; in these forks a lender is another save of the
+  room, with the same habits. In a run it is any live save, so the switches weren't tested fairly from a crowd.
+- The same winning buttons with one item gone: without Ice 1 of 6 still kills, without Long Beam 1, without High Jump 4, without Varia 5. A hint only: any change moves the timing too.
+- **P1's strong line isn't the Ridley-killers:** let loose for 40 min (307,000 tries, 82M frames) none left Norfair and Ridley's Lair; no Ice, three in four with 6 or fewer missiles, and 0.00% (median) of the winning move.
+  **It is the Ice holders:** 11,600 live saves at P1's end, median 219 energy, 41% of them press the winning move over 10% of the time, standing as near as (14,6), the room over the shaft to Kraid's Lair. None is in the Lair.
+- Importing P1's end would give his room 0.13% of the first tries (P1's own share 0.10-0.42%), about 3,000 tries an hour.
+- **Not tested:** Ice alone or Long Beam alone in play (only by replay), P1's own Ice holders in his room, wiped habits (F4 began wiped), any crowd, any second power-on run. One history each. Experiment 1's five kills can't be replayed: their
+  buttons weren't kept. Kill counts are small: read rates to within ~5x.
+
+## A tidier map isn't faster by itself: Zelda's false copies, and Kraid's Lair mapped twice (Dec 22; tag: live runs, all options off by default, none merged; ~/metroid-work/zelda-places/REPORT.md)
+
+Two faults in the map found and mostly cured; no cured map got further that we could show.
+
+| option | does the map come right? | further? | long runs |
+|---|---|---|---|
+| --near-snaps (near-snaps, 9820ee8; Metroid) | yes: saves on a second map of Kraid's Lair 0.0% v main's 8-55%, five seeds | no: true spots 1.03x main's, below it in 12 of 25 pairs | not tested |
+| --mend-map (zelda-places, 868e8d3) | Zelda: false copies 9.7/5.0% v 79.9/79.9% at 60M; SMB no: 50.6/28.5% v 54.4/50.3% | not shown | **not safe over long runs** |
+| --map-layers (map-layers, 3befae2, needs --mend-map) | no: Zelda 52.5/54.8% false, SMB 34.3/37.0% | see the lead below | not tested |
+
+- **Metroid, on main today: Kraid's Lair is mapped twice**, one screen apart: 46% of P1's live saves there, OR3 35%, F1 20%, F4 31% (Norfair 11/23/4/18%, Brinstar 0/20/12/10%, Ridley's Lair 0%). It starts
+  within 3M frames of first reaching it. A run importing P1's end inherits both maps. Cause: a known look may move a try by a whole screen, and after a door it pulls a room onto the twin next door. In 46,130 fresh
+  tries all 247 snaps there were a whole screen; none mended a slip. 23% of P1's spots there are held on both maps; whether it slowed the road to Kraid isn't shown.
+- **Zelda: 96% of Z2's places are copies of screens it already had** (130 true screens filed as 1,355 rooms; Z1 98-99%). Cause: the Lost Woods lead back to themselves, and each lap moves the map a screen; known
+  looks then turn up far away and lose trust for good. Slips of 16 px where the scroll wraps come second. The suite's Zelda crowd starts are cut from these maps.
+- **Why --mend-map isn't safe:** Z4 (63a33bd, two fixes earlier) held 12% false at 288M frames and 63% at 457M. Zelda's hidden stairs warp between screens 0x1d, 0x23, 0x49 and 0x79 with no scroll; 868e8d3 doesn't
+  handle that either. One rare jump spoils the whole map, because nothing ever moves a try back. Ways to make it heal are in the report, unbuilt.
+- **A lead, noticed afterwards, needs fresh seeds:** --map-layers held more true ground than main in four runs of four (Zelda 1.25x, 1.29x; SMB 1.23x, 1.34x), kept the sword's cave (main and --mend-map lose most of
+  it to saves on the ground around its door) and held the sword in both Zelda runs. Handed to the position agent.
+- Dropped: snapping every known picture plus one learned byte to where it was first placed (Metroid 54-83% false). Not run: --fade-tries and --swap-equals (right-map-reach), built for a loss that five seeds
+  didn't confirm.
+
+**Rules from the mistakes here**
+- **A replay tool must first reproduce the live baseline within 5 points before any number from it is quoted, and must be cut where the real tries were cut.** Played whole, the first --mend-map scored 3% false;
+  cut, 60%; live, 75-80%.
+- Look at a tool's misses. 9-20% of my Metroid replays ended off the recorded spot; that was Kraid's Lair's second map, and I quoted "0.0% false".
+- Check every starting save: one of 434 on the wrong map made nearly all of a second map, in both arms.
+- Two seeds showed a loss that five didn't; one version's dungeon gain vanished on the same seeds.
+- Look names up. For hours I called Kraid's Lair Norfair and told the Kraid agent the Lair was fine.
+
+## --borrow-habits with --even-draw: better overall, clearly worse at both bosses (Dec 22 ~15:30; tag: suite, main c778ab7, corrected cases)
+
+Both options v neither, an hour, every try at the wall or from power-on, borrowing from every live save as a run does: **178 v 117, win odds x1.52 (1.20-1.93): BETTER** (about 1.35x as fast). P1's two
+doors, where --even-draw was found, apart: 17 v 5.
+
+| | won v lost | seconds a pass, with v without |
+|---|---|---|
+| F1's Bombs' door, a third history | 7 v 0 * | 12 v none in 85 |
+| lava corridor | 7 v 0 * | 3 v none in 22 |
+| first Metroids | 11 v 1 * | 30 v 336 |
+| elevator shaft | 16 v 3 * | 82 v 439 |
+| missiles | 25 v 7 * | 15 v 53 |
+| first shaft; Metroid from power-on | 27 v 13 each | 34 v 70; 65 v 131 |
+| SMB 1-2 | 23 v 17 | 43 v 62 |
+| lair-climb; the statues | 17 v 22; 17 v 23 | 62 v 48; 88 v 65 |
+| **Ridley** | **1 v 11 *** | 88 v 14 |
+| **Kraid** | **0 v 7 *** | none in 417 v 60 |
+
+(* settled on its own, 1 false alarm in 20 each.)
+
+- Likely the borrowing: --even-draw alone had been even at both bosses (16 v 14, 5 v 5), and so had borrowing from the wall's own saves only (20 v 8, 5 v 5). New here: borrowing from all live saves.
+- 6x slower is more than wasting half the tries would do (2x). Guess, not tested: what a borrowed try finds keeps the borrowed habits, so a line that fights well loses its own step by step.
+- Not built in. Next: each option alone at the bosses.

@@ -1,5 +1,6 @@
 """Disk writes are rationed: tools/capped stops a job past its budget and refuses one the day has no room for, and what
-exploring writes per frame may only go down (write_budget.py)."""
+exploring writes per frame may only go down. So is space: what we leave on a machine has a cap, and old leftovers go
+(write_budget.py)."""
 import json
 import os
 import shutil
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -131,6 +133,135 @@ def test_a_job_running_past_midnight_is_charged_to_each_day_what_it_wrote_then(l
     job.end()
     assert ledger.read_text() == f"2026-01-01\t30\tnight job\n{date.today()}\t20\tnight job\n"
     assert list(write_budget.FOLDER.glob("running/*")) == []
+
+
+@pytest.fixture
+def stopped(ledger):
+    """The pid of a stopped process that holds the ledger's lock."""
+    hold = f"""import fcntl, os, signal
+lock = open({str(ledger.parent / "lock")!r}, "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.kill(os.getpid(), signal.SIGSTOP)"""
+    ledger.parent.mkdir(exist_ok=True)
+    holder = subprocess.Popen([sys.executable, "-c", hold])
+    os.waitpid(holder.pid, os.WUNTRACED)
+    yield holder.pid
+    holder.kill()
+    holder.wait()
+
+
+def test_a_job_is_refused_naming_the_process_that_keeps_the_ledger_locked(stopped, monkeypatch):
+    """It waited for ever, as did every job after it, and nothing said why."""
+    monkeypatch.setattr(write_budget, "LOCK_SECONDS", 0.2)
+    job, refused = write_budget.start("job", MB)
+    assert job is None and f"process {stopped}" in refused
+
+
+def test_a_running_job_goes_on_past_midnight_while_the_ledger_is_locked(ledger, request, monkeypatch):
+    job, _ = write_budget.start("night job", MB)
+    job.day = "2026-01-01"
+    holder = request.getfixturevalue("stopped")
+    monkeypatch.setattr(write_budget, "TURN_SECONDS", 0.2)
+    with pytest.raises(write_budget.Locked, match=f"process {holder}"):
+        job.turn_day()
+    assert job.day == "2026-01-01"  # it tries again
+    os.kill(holder, signal.SIGKILL)
+    os.waitpid(holder, 0)
+    job.turn_day()
+    assert job.day == str(date.today()) and ledger.read_text().startswith("2026-01-01\t")
+
+
+@pytest.mark.slow  # LOCK_SECONDS
+def test_a_job_that_ends_while_the_ledger_is_locked_passes_its_status_through(disk, ledger, tmp_path):
+    lock = f"flock {ledger.parent / 'lock'} sleep 50"
+    ended = capped(f"setsid -f timeout 50 {lock}; sleep 1; exit 3", LONG="job")
+    assert ended.returncode == 3 and "not in the ledger" in ended.stderr, ended.stderr
+
+
+def test_unpacking_a_run_writes_nothing_to_disk(disk, tmp_path):
+    """Scoring a big run filled 1.3-2.3 GB of temporary tables on disk: past a job's write budget."""
+    rows = 300_000
+    with closing(facts.connect(tmp_path / "facts.sqlite")) as connection, facts.writing(connection):
+        facts.append_blocks(connection, 1, 0, [facts.Block.of("retirements", {"row": list(range(rows)), "at_frames": list(range(rows))})])
+    unpack = f"""import facts, os, write_budget
+connection = facts.reader({str(tmp_path / "facts.sqlite")!r})
+facts.unpacked(connection, 1, "retirements")
+print(connection.execute("SELECT count(*) FROM retirements").fetchone()[0], write_budget.written_bytes(os.getpid()))"""
+    said = subprocess.run([sys.executable, "-c", unpack], cwd=REPO, env=os.environ | {"SQLITE_TMPDIR": str(disk), "PYTHONDONTWRITEBYTECODE": "1"},
+                          capture_output=True, text=True, check=True)
+    assert said.stdout == f"{rows} 0\n"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(write_budget, "HOME", tmp_path / "explorer")
+    monkeypatch.setenv("EXPLORER_HOME", str(tmp_path / "explorer"))
+    for kind in ("scratch", "worktrees", "runs"):
+        (tmp_path / "explorer" / kind).mkdir(parents=True)
+    return tmp_path / "explorer"
+
+
+IN_A_WEEK = date.today() + timedelta(7)
+
+
+def test_no_job_starts_while_our_folder_is_over_its_cap(ledger, home, monkeypatch):
+    (home / "runs" / "big.sqlite").write_bytes(bytes(2 * MB))
+    monkeypatch.setattr(write_budget, "SPACE_GB", {"any": 0.001})
+    assert "big.sqlite" in write_budget.start("job", MB)[1] and "big.sqlite" in write_budget.summary()
+    monkeypatch.setattr(write_budget, "SPACE_GB", {"any": 0.003})
+    assert write_budget.start("job", MB)[0]
+
+
+def names(folder):
+    return {path.name for path in folder.glob("[!.]*")}
+
+
+def test_the_sweep_moves_old_scratch_that_nobody_uses_to_the_trash_and_a_later_one_deletes_it(home):
+    for name in ("old", "used"):
+        (home / "scratch" / name).mkdir()
+    (home / "runs" / "kept.sqlite").touch()
+    (home / "scratch" / "link").symlink_to(home / "runs")
+    user = subprocess.Popen(["sleep", "50"], cwd=home / "scratch" / "used")
+    write_budget.sweep()
+    assert names(home / "scratch") == {"old", "used", "link"}
+    write_budget.sweep(IN_A_WEEK)
+    assert names(home / "scratch") == {"used"} and names(home / "trash") == {f"{IN_A_WEEK}-scratch-old", f"{IN_A_WEEK}-scratch-link"}
+    write_budget.sweep(IN_A_WEEK)
+    assert names(home / "trash") == set() and names(home / "scratch") == {"used"} and (home / "runs" / "kept.sqlite").exists()
+    user.kill()
+    user.wait()
+
+
+def test_a_sweep_that_cant_see_who_uses_what_takes_nothing(home, monkeypatch):
+    """A check that read an empty list passed, and took the folder from under a running job (Dec 22)."""
+    (home / "scratch" / "old").mkdir()
+    monkeypatch.setattr(write_budget, "_in_use", lambda: "")
+    write_budget.sweep(IN_A_WEEK)
+    assert names(home / "scratch") == {"old"}
+
+
+def test_the_sweep_takes_old_worktrees_whose_work_is_on_a_branch(home):
+    git = lambda *words, at=home / "main": subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b", *words], cwd=at, check=True)
+    (home / "main").mkdir()
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "first")
+    for name in ("done", "edited", "unmerged"):
+        git("worktree", "add", "-q", "--detach", str(home / "worktrees" / name))
+        (home / "worktrees" / name / "roms").symlink_to(home)
+    (home / "worktrees" / "broken").mkdir()
+    (home / "worktrees" / "edited" / "new.py").touch()
+    git("commit", "-q", "--allow-empty", "-m", "on no branch", at=home / "worktrees" / "unmerged")
+    write_budget.sweep(IN_A_WEEK)
+    assert names(home / "worktrees") == {"edited", "unmerged", "broken"}
+
+
+def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):
+    unset = {"TMPDIR", "TMP", "TEMP", "TEMPDIR", "EXPLORER_HOME"}
+    bare = {name: value for name, value in os.environ.items() if name not in unset}
+    bare |= {"XDG_CACHE_HOME": os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache")), "HOME": str(tmp_path)}
+    say = "import os, write_budget; print(os.environ['TMPDIR'] == str(write_budget.HOME / 'scratch') and write_budget.HOME)"
+    said = subprocess.run([REPO / "tools" / "dev", "python", "-c", say], cwd=REPO, env=bare, capture_output=True, text=True, check=True)
+    assert said.stdout == f"{tmp_path / 'explorer'}\n" and list((tmp_path / "explorer" / "scratch").iterdir()) == []
 
 
 def ratchet():

@@ -2,10 +2,14 @@
 
 Review github main (`git fetch github`, then a worktree of `github/main` or `git show`; the checkout in
 `~/code/metroid-explorer` is old) for bugs and quality, focusing on files changed since the last review
-(`git log --since=... --stat`). Read-only analysis plus tiny CPU-light checks (`nix develop -c python -c ...`,
+(`git log --since=... --stat`). Read-only analysis plus tiny CPU-light checks (`tools/dev python -c ...`,
 `nix run nixpkgs#ruff -- check`, single small test files); no explorations, no edits, no commits, no other machines.
 The owner's style rules are in `~/.claude/CLAUDE.md` (simplicity, few comments, immutability, no duplication, deep
 modules, no hidden coupling).
+
+Where things go: everything in `~/explorer` (see the README's "Working on it"), nothing loose in the home folder, `~/code` or
+`/tmp`. Once a result is in FINDINGS its data goes, without asking.
+A worktree to look at: `tools/worktree review`.
 
 Look for, most important first:
 1. Bugs: wrong results, hidden coupling (e.g. place tuple layouts parsed in several files), resume/checkpoint

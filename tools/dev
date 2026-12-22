@@ -15,6 +15,11 @@ if ! built; then
   nix print-dev-env --profile "$kept.profile" "$repo" > "$kept.sh.$$"
   mv "$kept.sh.$$" "$kept.sh"
 fi
+temp="${TMPDIR:-${EXPLORER_HOME:-$HOME/explorer}/scratch}"  # write_budget.HOME, which it sweeps
+mkdir -p "$temp"
 set +eu
 source "$kept.sh" >/dev/null
+# Each time, that made a temporary folder that nothing ever deletes: 31,000 of them, with what programs left there, by Dec 22.
+rmdir "$NIX_BUILD_TOP"
+export TMPDIR="$temp" TMP="$temp" TEMP="$temp" TEMPDIR="$temp" NIX_BUILD_TOP="$temp"
 exec "$@"
