@@ -151,12 +151,21 @@ class Cap:
     def __init__(self, archive, policy):
         self.archive, self.budget, self.keep_by = archive, policy.keep_saves, policy.keep_by
         self.bar = self.budget
+        self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
     def hold(self):
-        live = np.count_nonzero(self.archive.active.view())
-        if live > self.bar * (1 + self.SLACK):
+        most = self.bar * (1 + self.SLACK)
+        if self.live + len(self.archive.places) - self.made <= most:  # though none was retired since
+            return
+        self.count()
+        if self.live > most:
             trim(self.archive, self.budget, self.keep_by)
-            self.bar = max(self.budget, np.count_nonzero(self.archive.active.view()))
+            self.count()
+            self.bar = max(self.budget, self.live)
+
+    def count(self):
+        """Counts the live saves, a pass over every save ever made: after each try it took half a millisecond at F4's 10M."""
+        self.live, self.made = np.count_nonzero(self.archive.active.view()), len(self.archive.places)
 
 
 FRESH_PAIR = 100  # tries: reported only (the chunk's last line)
@@ -166,7 +175,7 @@ def count_pick(picks, crowds, index):
     """Counts the pick just made of save index in the chunk's reported shares, whatever the options. The pair's tries
     have this pick in them already: at FRESH_PAIR, it was under before."""
     picks["all"] += 1
-    picks["fresh pair"] += crowds.least_pair_tries([index])[0] <= FRESH_PAIR
+    picks["fresh pair"] += crowds.least_pair_tries_of(index) <= FRESH_PAIR
 
 
 def resumed(connection, run, fork=None):
