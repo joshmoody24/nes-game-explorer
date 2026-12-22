@@ -10873,6 +10873,7 @@ held at that wall; alone = the same archive with every try started at the wall. 
 | Zelda, a dungeon with the sword (Z1 at 1,361M) | none in 797 s | 74 s (11) | at least 4x |
 | Zelda, Lost Woods (Z1 at 840M) | none in 990 s | 2,143 s (1) | can't say |
 
+- From twice the forks (05:12): missiles 21x (7-59), lava corridor 36x (14-92), SMB castle 8x (3-21), Ridley at least 44x, first shaft 1.8x (0.8-4.2).
 - Past the first shaft, main can do most walls in seconds to a minute or two once it aims at them, and hardly gets to them otherwise. Two games.
 - Upper limits for an aiming rule: alone was told where the wall is. The starts are cut 36 to 3,300 wall tries before the real run passed, so this is skill
   given the saves the run had by then, not from its first arrival. All Metroid crowd starts are one history (OR3).
@@ -10929,6 +10930,6 @@ Cause test: --refill-prior on, plus one byte treated as an item; every try start
 
 - **--borrow-habits** (2c2b066 v main fdfafa7), a full hour, a change of skill: **130 v 90, win odds x1.44 (1.10-1.90): BETTER** (about 1.3x as fast). Crowd versions and
   the SMB castle, as checks: 29 v 19. No case shows harm: kraid 20 v 8, lair-climb 15 v 13, ridley 5 v 5, elevator-shaft 15 v 9, lava corridor 16 v 13,
-  missiles 17 v 12, SMB 1-2 16 v 12; to-statues 11 v 18 is raced again. Uneven: first-shaft 7 v 0 and first-metroids 8 v 0; 115 v 90 without them. Zelda not played.
+  missiles 17 v 12, SMB 1-2 16 v 12; to-statues 11 v 18, then 51 v 41 raced again: luck. Uneven: first-shaft 7 v 0 and first-metroids 8 v 0; 115 v 90 without them. Zelda not played.
 - **--young-saves** (d188ef0), 15 minutes each: 0.5: 6 v 11 on the first shaft and SMB, 8 v 6 on the other Metroid walls. 1: 11 v 8 and 9 v 10. Ties, so no full
   hour (rule set before). Neither Zelda crowd case was ever passed. Harm or help under about x4 could hide.
