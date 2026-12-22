@@ -1,5 +1,12 @@
 """The suite's verdicts: false alarms stay as rare as they are said to be, and real effects show."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 import suite
 
@@ -54,3 +61,25 @@ def test_a_version_main_never_passes_is_given_up_unless_the_change_passes_it():
     assert suite.worth_a_duel(version, [], 0) and not suite.worth_a_duel(version, nobody, 2)
     assert suite.worth_a_duel(version, idea, 2)
     assert not suite.worth_a_duel(version, lines([(5, None)] * 7), 7)  # settled
+
+
+def fork(folder, seconds):
+    """The result of one fork of this checkout's code from power-on, for a case that can't pass in the seconds given."""
+    (folder / "roms").symlink_to(Path("roms").resolve())
+    (folder / "job.json").write_text(json.dumps({
+        "game": "metroid", "case": "first-shaft", "start": "", "alone": False, "seconds": seconds, "seed": 1, "workers": 1, "aim": "at",
+        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json")}))
+    subprocess.run([sys.executable, "-P", str(Path("suite_fork.py").resolve()), "job.json", "result.json"], cwd=folder, check=True, timeout=120,
+                   env=os.environ | {"PYTHONPATH": str(Path.cwd()), "EXPLORER_GAME": "metroid"})
+    return json.loads((folder / "result.json").read_text())
+
+
+@pytest.mark.slow
+def test_a_fork_plays_its_seconds_and_stops_once_its_rival_passed_in_fewer(tmp_path):
+    """Also what fails when go_explore renames something the driver uses (suite_fork.main)."""
+    for name in ("alone", "beaten"):
+        (tmp_path / name).mkdir()
+    played = fork(tmp_path / "alone", 5)
+    assert not played["passed"] and 5 <= played["seconds"] < 8 and played["tries"] > 0 and played["frames"] > 0
+    (tmp_path / "beaten" / "rival.json").write_text(json.dumps({"passed": True, "seconds": 1}))
+    assert fork(tmp_path / "beaten", 30)["seconds"] < 5
