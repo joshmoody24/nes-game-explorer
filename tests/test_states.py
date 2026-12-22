@@ -66,6 +66,30 @@ def test_a_packed_state_takes_the_memory_of_its_own_bytes(tmp_path, monkeypatch)
     assert taken < len(packed[0]) + 300, f"{taken:.0f} bytes held per packed state of {len(packed[0])}"
 
 
+def test_unpacking_a_state_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
+    """Whatever only read a state opened the default facts to write, which adds today's tables and columns to them."""
+    monkeypatch.setattr(states, "TRAIN_ON", 20)
+    monkeypatch.setattr(states, "DICTIONARY_BYTES", 4000)
+    file = tmp_path / "facts.sqlite"
+    connection = facts.connect(file)
+    states.use(connection)
+    parts = np.random.default_rng(0).integers(0, 256, (10, 50), np.uint8)
+    raw = b"".join(parts[k % 10].tobytes() for k in range(40))
+    packer = states._Packer()
+    packed = [packer.pack(raw) for _ in range(21)][-1]
+    connection.execute("DROP TABLE blocks")
+    connection.close()
+    before = file.read_bytes()
+    states.use(None)
+    monkeypatch.setattr(states, "_decompressors", states._Decompressors())
+    monkeypatch.setattr(facts, "DATABASE", file)
+    connect = facts.connect
+    monkeypatch.setattr(facts, "connect", lambda database=file, **options: connect(database, **options))
+    assert states.unpack(packed) == raw
+    assert file.read_bytes() == before
+    states.use(None)
+
+
 def test_a_store_keeps_new_states_waiting_until_taken(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     with connection:
