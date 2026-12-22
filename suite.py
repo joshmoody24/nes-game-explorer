@@ -213,7 +213,7 @@ def race(idea, against, chosen, minutes):
             with lock:
                 if over():
                     return
-                undecided = [v for v in chosen if not (v.unsolved and begun[v] >= TRIES_AT_UNSOLVED) and not settled(*wins([line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)]))]
+                undecided = [v for v in chosen if worth_a_duel(v, [line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)], begun[v])]
                 if not undecided:
                     return
                 version = min(undecided, key=lambda v: (begun[v], v.seconds))
@@ -232,6 +232,12 @@ def race(idea, against, chosen, minutes):
     for thread in threads:
         thread.join()
     return lines, bar[0]
+
+
+def worth_a_duel(version, lines, begun):
+    """Whether another duel at version could say more: not once it is settled, crashes or has had its turns unsolved."""
+    crashed = any("crashed" in line for line in lines)
+    return not crashed and not (version.unsolved and begun >= TRIES_AT_UNSOLVED) and not settled(*wins(lines))
 
 
 def said(line):
@@ -390,10 +396,10 @@ def make_starts_of(game, only, code):
             continue
         source, run, frames = case["source"]
         crowd, alone = start_file(game, case.get("start")), alone_file(game, case)
-        if not Path(source).expanduser().exists():
+        source = Path(source).expanduser()
+        if not source.exists() and (frames is None or not crowd.exists()):
             print(f"{case['name']}: its run {source} isn't on this machine")
             continue
-        source = Path(source).expanduser()
         if frames is not None and not crowd.exists():
             starts.extract(source, run, frames, crowd)
         if not crowd.exists():
@@ -427,7 +433,10 @@ def main():
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
     idea, against = arm_of(args.idea), arm_of(args.against)
-    lines, bar = race(idea, against, versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed), MINUTES[args.tier])
+    chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed)
+    if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
+        raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
+    lines, bar = race(idea, against, chosen, MINUTES[args.tier])
     result = table(lines, idea, against, bar)
     print(result)
     with open(RESULTS, "a") as log:
