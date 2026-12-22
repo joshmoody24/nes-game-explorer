@@ -53,6 +53,7 @@ nothing behind, then folds the write-ahead log back into the file (it had grown 
 (replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
 for the lock instead of failing.
 """
+import bisect
 import functools
 import itertools
 import json
@@ -276,11 +277,36 @@ def _plain(connection, run, table, names, from_chunk, from_key):
         return
     chunk = "coalesce(chunk, 0)" if "chunk" in TABLES[table] else "0"
     # +run: in the order written, without sorting what an index would give by key.
-    cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {", ".join(f'"{n}"' for n in names)} FROM main.{plain}
+    cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {_picked(connection, plain, names)} FROM main.{plain}
                                     WHERE {"+" if not from_key else ""}run = ? AND in_chunk >= ? AND {KEY[table]} >= ? ORDER BY rowid""", (run, from_chunk, from_key))
     while rows := cursor.fetchmany(ROWS_READ):
         for in_chunk, group in itertools.groupby(rows, key=lambda row: row[0]):
             yield in_chunk, [list(values) for values in list(zip(*group))[1:]]
+
+
+def _picked(connection, table, names):
+    """SQL for these columns of a table of rows, NULL for one it lacks: SQLite takes an unknown name in quotes for text."""
+    there = {row[1] for row in connection.execute(f"PRAGMA main.table_info({table})")}
+    return ", ".join(f'"{name}"' if name in there else "NULL" for name in names)
+
+
+def rows_at(connection, run, table, names, keys):
+    """{key: the values of names} of the run's rows of a packed table at these keys (KEY), those it holds; reads only the
+    blocks they are in."""
+    wanted, found = sorted(set(keys)), {}
+    if plain := rows_table(connection, table):
+        for key in wanted:
+            for row in connection.execute(f"SELECT {_picked(connection, plain, names)} FROM main.{plain} WHERE run = ? AND {KEY[table]} = ?", (run, key)):
+                found[key] = row
+    ranges = _of_blocks(connection, 'SELECT DISTINCT id, first, last FROM blocks WHERE run = ? AND "table" = ?', (run, table))
+    for block, first, last in ranges:
+        here = set(wanted[bisect.bisect_left(wanted, first):bisect.bisect_right(wanted, last)])
+        if here:
+            held = dict(connection.execute('SELECT "column", data FROM blocks WHERE run = ? AND "table" = ? AND id = ?', (run, table, block)))
+            at = [(k, key) for k, key in enumerate(packed.unpack(held[KEY[table]])) if key in here]
+            values = [packed.unpack(held[name]) if name in held else None for name in names]
+            found |= {key: tuple(column and column[k] for column in values) for k, key in at}
+    return found
 
 
 def columns(connection, run, table, names, from_chunk=0, from_key=0):

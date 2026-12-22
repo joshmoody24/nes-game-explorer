@@ -100,6 +100,22 @@ def test_unpacking_up_to_a_frame_count_gives_the_rows_up_to_it(tmp_path):
             (r["row"], r["place"]) for r in history["saves"] if r["found_at_frames"] <= frames]
 
 
+def test_rows_are_read_by_key_from_rows_or_blocks(tmp_path):
+    history, plain, blocks = written_both_ways(tmp_path)
+    for connection in (plain, blocks):
+        assert facts.rows_at(connection, 1, "saves", ("place", "look"), [39, 3, 17, 500]) == {
+            row: (history["saves"][row]["place"], history["saves"][row]["look"]) for row in (3, 17, 39)}
+
+
+def test_a_column_an_old_file_lacks_reads_as_none(tmp_path):
+    """SQLite takes a quoted name it doesn't know for text: every save's player_x was the word player_x."""
+    old = sqlite3.connect(tmp_path / "old.sqlite")
+    old.execute("CREATE TABLE saves (run INTEGER, row INTEGER, chunk INTEGER, x INTEGER)")
+    old.execute("INSERT INTO saves VALUES (1, 0, 0, 5)")
+    assert list(facts.columns(old, 1, "saves", ("x", "player_x"))) == [(0, [[5], [None]])]
+    assert facts.rows_at(old, 1, "saves", ("x", "player_x"), [0]) == {0: (5, None)}
+
+
 def test_a_route_is_followed_across_blocks(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")

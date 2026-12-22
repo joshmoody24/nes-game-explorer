@@ -3,6 +3,8 @@ import sqlite3
 import numpy as np
 
 import facts
+import game
+import pack_facts
 import states
 from viewer import pictures, queries, server
 
@@ -24,13 +26,12 @@ def tiny_facts(path):
                                        "found_by": [0]})
     facts.append(connection, "tries", {"run": [fork] * 2, "try": [0, 1], "start": [2, 3]})
     connection.commit()
-    queries.unpacked(connection, fork)
     return connection, run, fork
 
 
 def test_summary_replays_tries_and_finds(tmp_path):
     connection, run, _ = tiny_facts(tmp_path / "facts.sqlite")
-    summary = queries.summary(connection, run)
+    summary = queries.summary(queries.History(connection, run))
     assert summary["try_cell"].tolist() == [0, 0, 1]  # saves 1 and 2 share the 16 px cell at x 32-47
     assert list(zip(summary["cells"]["x"], summary["cells"]["y"])) == [(0, 0), (2, 0)]
     assert summary["try_died"].tolist() == [0, 1, 0]
@@ -39,16 +40,16 @@ def test_summary_replays_tries_and_finds(tmp_path):
 
 def test_a_fork_is_drawn_with_its_own_saves_over_its_sources(tmp_path):
     connection, run, fork = tiny_facts(tmp_path / "facts.sqlite")
-    summary = queries.summary(connection, fork)
+    summary = queries.summary(queries.History(connection, fork))
     assert summary["source_run"] == run and summary["tiles_run"] == run
     cells = list(zip(summary["cells"]["x"], summary["cells"]["y"]))
     assert [cells[c] for c in summary["try_cell"].tolist()] == [(2, 0), (6, 0)]  # its second try starts from its own save
-    assert queries.save(connection, fork, 2)["tries_from"][0]["children"] == 1
+    assert queries.save(queries.History(connection, fork), 2)["tries_from"][0]["children"] == 1
 
 
 def test_a_save_lists_its_tries_and_what_each_found(tmp_path):
     connection, run, _ = tiny_facts(tmp_path / "facts.sqlite")
-    save = queries.save(connection, run, 0)
+    save = queries.save(queries.History(connection, run), 0)
     assert [(t["try"], t["children"]) for t in save["tries_from"]] == [(0, 1), (1, 0)]
     assert save["deaths"] == 1 and save["children"] == 1
 
@@ -64,7 +65,7 @@ def test_the_reference_map_is_fitted_to_the_main_copy_and_names_the_others(tmp_p
     facts.append(connection, "labels", {"run": [run] * len(places), "row": list(range(len(places))),
                                         "map_x": [p[2] for p in places], "map_y": [p[3] for p in places]})
     connection.commit()
-    fit = queries.reference_fit(connection, run)
+    fit = queries.reference_fit(queries.History(connection, run))
     assert (round(fit["room_w"]), round(fit["room_h"]), round(fit["left"]), round(fit["top"])) == (256, 240, 1000 - 128, -500 - 120)
     assert [(c["rooms_x"], c["rooms_y"]) for c in fit["other_copies"]] == [(-19, 1)]
 
@@ -92,3 +93,29 @@ def test_looking_at_a_save_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
     assert pictures.state_of(server.connect(), 1, 29) == raws[29]
     assert schema() == before
     states.use(None)
+
+
+def test_the_page_is_the_same_from_rows_and_from_blocks(tmp_path):
+    connection, run, fork = tiny_facts(tmp_path / "facts.sqlite")
+    facts.append(connection, "labels", {"run": [run] * 3, "row": [0, 1, 2], "area": [1, None, 2], "map_x": [3, 4, 5], "map_y": [0, 0, 1], "energy": [30, 40, 50],
+                                        "game_mode": [3, game.current().game_over_mode, 3]})
+    facts.append(connection, "retirements", {"run": [run], "row": [1], "at_frames": [250]})
+    facts.append(connection, "states", {"run": [run] * 2, "row": [0, 2], "state": [b"", b""]})
+    connection.commit()
+    pack_facts.pack(tmp_path / "facts.sqlite", tmp_path / "packed.sqlite")
+
+    def page(file):
+        read_only = sqlite3.connect(f"file:{file}?mode=ro", uri=True)
+        shown = []
+        for r in (run, fork):
+            history = queries.History(read_only, r)
+            cells = queries.summary(history)
+            shown += [{k: v.tolist() if hasattr(v, "tolist") else v for k, v in cells.items()}]
+            shown += [queries.saves_in_cell(history, x, y) for x, y in zip(cells["cells"]["x"], cells["cells"]["y"])]
+            shown += [queries.save(history, row) for row in range(-1, 5)] + [pictures.nearest_per_square(history, -1)]
+        assert not read_only.execute("SELECT * FROM temp.sqlite_master").fetchall()  # no scratch tables: 9 GB of them for an 8M-save run
+        return shown
+    shown = page(tmp_path / "facts.sqlite")
+    assert shown == page(tmp_path / "packed.sqlite")
+    cell = next(part for part in shown if part and part.get("count") == 2)  # saves 1 and 2, of run 1
+    assert (cell["live"], cell["tries"], cell["deaths"], [save["retired_at_frames"] for save in cell["saves"]]) == (1, 1, 0, [250, None])
