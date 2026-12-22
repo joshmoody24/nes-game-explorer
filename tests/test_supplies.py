@@ -1,115 +1,141 @@
-"""Supply rules: what supplies.Verdicts keeps and drops, and hoard.learn leaving junk out. The emulator tests run in
-checks/supply_rules_check.py on a finished run's saves (missiles and energy supplies, 1574/40/769 junk on R4)."""
+"""Which bytes are supplies (supplies.Evidence): what the answers add up to, where moments come from, what real saves say, and
+hoard.learn leaving junk out."""
 import numpy as np
+import pytest
 
 import hoard
 import supplies
-from supplies import Verdicts
+from supplies import ALONE, LESS_IS, QUESTIONS, Evidence
+
+NOTHING = [*[ALONE[False]] * (len(QUESTIONS) - 1), LESS_IS["the same"]]
 
 
-def judged(monkeypatch, sites, by_button, needed):
-    monkeypatch.setattr(supplies, "spend_sites", lambda emulator, archive, byte, rng, wanted=30: sites)
-    monkeypatch.setattr(supplies, "spent_by_a_button", lambda s, byte, map_: by_button)
-    monkeypatch.setattr(supplies, "needed", lambda emulator, settings, s, entry, map_: needed)
+def says(**answers):
+    return [answers.get(question.replace(" ", "_"), nothing) for question, nothing in zip(QUESTIONS, NOTHING)]
 
 
-def judge(verdicts, made, candidates):
-    return verdicts.judge(made, candidates, supplies.supply_test(None, None, None, None, map))
+FIRED, HURT = says(B=ALONE[True]), says(less_of_it=LESS_IS["worse"])
 
 
-def test_a_byte_a_button_spends_or_one_that_costs_reach_is_a_supply_until_judged_again(monkeypatch):
-    verdicts = Verdicts()
-    judged(monkeypatch, [b""] * 30, True, False)
-    assert judge(verdicts, 100, [4217])[0] == set()
-    judged(monkeypatch, [b""] * 30, False, True)
-    assert judge(verdicts, 100, [263])[0] == set()
-    judged(monkeypatch, [b""] * 30, False, False)
-    assert judge(verdicts, 150, [4217, 263])[0] == set()  # not judged again yet
-    assert judge(verdicts, 200, [4217, 263])[0] == set()  # one no: kept, in doubt
-    assert judge(verdicts, 400, [4217, 263])[0] == {4217, 263}  # two in a row: junk
+@pytest.mark.parametrize("judgings, verdict", [
+    ([[FIRED] * 24], "proven"), ([[HURT] * 24], "proven"), ([[NOTHING] * 24], "junk"),
+    ([[]], "can't tell"),  # never seen falling
+    ([[FIRED] * 4], "can't tell"), ([[FIRED] * 4] * 2, "proven"),  # answers add up
+    ([[HURT] * 24, [], [NOTHING] * 12], "proven"),  # one judging that finds little drops nothing
+    ([[NOTHING] * 24] * 4 + [[HURT] * 24], "proven")])  # junk the run comes to need
+def test_a_bytes_answers_add_up_to_a_verdict(judgings, verdict):
+    evidence = Evidence()
+    for k, answered in enumerate(judgings):
+        junk, _ = evidence.judge(2 ** k, [5], lambda listed: {5: answered})
+    assert evidence.verdict(5) == verdict and junk == ({5} if verdict == "junk" else set())
 
 
-def test_a_supply_the_button_test_cant_judge_stays_a_supply(monkeypatch):
-    """S3, Dec 16: halves too small to judge read as no, and missiles left the list."""
-    verdicts = Verdicts()
-    judged(monkeypatch, [b""] * 30, True, False)
-    judge(verdicts, 100, [4217])
-    judged(monkeypatch, [b""] * 30, None, False)
-    for made in (200, 400, 800, 1600):
-        assert judge(verdicts, made, [4217])[0] == set()
+def test_a_byte_is_asked_again_once_the_archive_has_made_twice_the_saves():
+    evidence, asked = Evidence(), []
+    for made in (100, 150, 199, 200, 399, 400):
+        evidence.judge(made, [5], lambda listed: asked.append(made) or {b: [NOTHING] for b in listed})
+    assert asked == [100, 200, 400]
 
 
-def test_a_junk_bytes_twin_leaves_with_it():
-    tally = hoard.new_tally(np.full(4, 50, np.uint8))
+class Archive:
+    """One live save fired from its parent, which holds one more of byte 0x1079."""
+
+    def __init__(self, emulator, parent, buttons):
+        self.kept, self.parents, self.buttons = [parent, played(emulator, parent, buttons)], [-1, 0], buttons
+        self.active = type("Column", (), {"view": lambda _: np.ones(2, bool)})()
+        self.states = type("Store", (), {"live": lambda _, i: True})()
+
+    def state(self, i):
+        return self.kept[i]
+
+    def pressed_since_parent(self, i):
+        return self.buttons
+
+
+def played(emulator, state, buttons):
+    emulator.load(state)
+    for button in buttons:
+        emulator.run(supplies.PRESSES[button], supplies.FRAMES_PER_STEP)
+    return emulator.save()
+
+
+MISSILES, ENERGY = 4217, 263
+
+
+@pytest.fixture
+def armed(monkeypatch):
+    """The emulator, settings, and an archive of a save with missiles selected and the save a shot later."""
+    import explorers
+    import workers
+    monkeypatch.setattr(supplies, "TRIES", 40)
+    emulator = workers.emulator()
+    state = open("cache/kraid-honest-farmed.state", "rb").read()
+    wait, shoot, select = 0, 2, 4  # controls.actions: no direction held, with nothing, B, SELECT
+    return emulator, explorers.Settings(player_bytes="782,781"), Archive(emulator, state, bytes([wait] * 5 + [select] * 2 + [wait] * 5 + [shoot] * 2 + [wait] * 5))
+
+
+def test_a_moment_is_the_step_before_the_byte_fell(armed):
+    emulator, _, archive = armed
+    found, amounts = supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0), map)
+    assert found[MISSILES]
+    for moment in found[MISSILES]:
+        after = played(emulator, moment.state, moment.buttons[:1])
+        assert emulator.view(moment.state)[MISSILES] == moment.held > emulator.view(after)[MISSILES]
+
+
+def test_missiles_are_a_supply_though_only_one_line_ever_fired_them(armed):
+    emulator, settings, archive = armed
+    evidence = Evidence()
+    evidence.judge(1, [MISSILES], supplies.supply_test(emulator, settings, archive, np.random.default_rng(0), map))
+    assert evidence.verdict(MISSILES) == "proven"
+
+
+def test_the_answers_are_the_same_on_a_process_pool(armed):
+    import workers
+    emulator, settings, archive = armed
+    test = lambda map_: supplies.supply_test(emulator, settings, archive, np.random.default_rng(3), map_)([MISSILES, ENERGY])
+    with workers.pool(2) as pool:
+        assert test(pool.map) == test(map)
+
+
+def test_the_buttons_since_a_parent_are_the_ones_pressed_after_its_route():
+    from routes import ROOT, Routes
+    routes = Routes()
+    first = routes.add(ROOT, b"ab")
+    second = routes.add(first, b"cd")
+    assert routes.since(second, first) == b"cd" and routes.since(second, second) == b""
+    assert routes.since(first, second) == b""  # no route on from it: unknown
+
+
+@pytest.mark.parametrize("together, listed, junk, left", [
+    (True, ("1",), {1}, ()),  # bytes 1 and 2 move together: one stands for both, and both go
+    (False, ("1", "2"), {2}, ("1",))])
+def test_junk_leaves_the_learned_list_and_its_twin_with_it(together, listed, junk, left):
     base = np.full(4, 50, np.uint8)
+    tally = hoard.new_tally(base)
     for room in range(300):
         hoard.count(tally, base, base, ("room", room, 0))
-    for room in range(20):  # bytes 1 and 2 move together: one group
-        spent = base.copy()
-        spent[[1, 2]] = 49 if room % 4 else 51
-        hoard.count(tally, base, spent, ("room", room, 0))
-    assert hoard.learn(tally, (), False) == ("1",)
-    assert hoard.learn(tally, (), False, junk={1}) == ()
-    assert hoard.learn(tally, {2}, False, junk={2}) == ()  # junk outranks the run having acquired it
+    for room in range(20):
+        for step, fell in enumerate([[1, 2]] if together else [[1], [2]]):
+            spent = base.copy()
+            spent[fell] = 49 if room % 4 else 51
+            hoard.count(tally, base, spent, ("room", room + step, 0))
+    assert hoard.learn(tally, (), False) == listed
+    assert hoard.learn(tally, (), False, junk=junk) == hoard.learn(tally, junk, False, junk=junk) == left  # junk outranks the run having acquired it
 
 
-def test_junk_is_judged_again_once_the_archive_has_twice_the_saves(monkeypatch):
-    verdicts = Verdicts()
-    judged(monkeypatch, [b""] * 30, False, False)
-    assert judge(verdicts, 100, [1574])[0] == {1574}
-    judged(monkeypatch, [b""] * 30, True, False)
-    assert judge(verdicts, 150, [1574])[0] == {1574}  # not yet judged again
-    assert judge(verdicts, 200, [1574])[0] == set()
-
-
-def test_a_byte_with_too_few_spend_sites_stays_hoarded(monkeypatch):
-    assert supplies.spent_by_a_button([b""] * (supplies.MIN_SITES - 1), 811, map) is None  # can't tell, before any emulation
-    judged(monkeypatch, [b""] * 20, None, False)
-    assert judge(Verdicts(), 100, [811])[0] == set()
-
-
-def test_junk_leaves_the_learned_list():
-    tally = hoard.new_tally(np.full(4, 50, np.uint8))
-    base = np.full(4, 50, np.uint8)
-    for room in range(300):
-        hoard.count(tally, base, base, ("room", room, 0))
-    for room in range(20):  # bytes 1 and 3 are both spent, on different steps
-        one, three = base.copy(), base.copy()
-        one[1], three[3] = (49 if room % 4 else 51,) * 2
-        hoard.count(tally, base, one, ("room", room, 0))
-        hoard.count(tally, base, three, ("room", room + 1, 0))
-    assert hoard.learn(tally, (), False) == ("1", "3")
-    assert hoard.learn(tally, (), False, junk={3}) == ("1",)
-
-
-def test_a_junk_byte_too_few_sites_can_judge_is_kept_and_not_probed_again_until_the_saves_double(monkeypatch):
-    verdicts = Verdicts()
-    judged(monkeypatch, [b""] * 30, False, False)
-    assert judge(verdicts, 100, [811])[0] == {811}
-    calls = []
-    judged(monkeypatch, [b""] * 10, None, False)
-    monkeypatch.setattr(supplies, "needed", lambda emulator, settings, s, entry, map_: calls.append(entry) or False)
-    assert judge(verdicts, 200, [811])[0] == set()
-    assert judge(verdicts, 300, [811])[0] == set()
-    assert len(calls) == 1
-
-
-def test_probes_come_out_the_same_on_a_process_pool_as_in_this_process(monkeypatch):
-    """judge's probes run on a pool (Explorers.spare); in the main process they ran amid the run's own worker globals,
-    which alone() keeps out."""
-    import functools
+def test_gear_probes_come_out_the_same_on_a_process_pool_as_in_this_process():
+    """They run on a pool (Explorers.spare); in the main process they ran amid the run's own worker globals, which alone() keeps out."""
     import explorers
     import workers
     sites = [open(f"cache/{name}.state", "rb").read() for name in ("col11-bottom", "after-kraid-honest")]
-    reaches = supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(0x0107), map)
-    presses = list(map(functools.partial(supplies.spent_by_each_action, 4217), sites))
+    ends = supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(ENERGY), map)
     with workers.pool(2) as pool:
-        assert supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(0x0107), pool.map) == reaches
-        assert list(pool.map(functools.partial(supplies.spent_by_each_action, 4217), sites)) == presses
-    assert len({tuple(map(supplies.score, pair)) for pair in reaches}) > 1 and any(map(any, presses))
+        assert supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(ENERGY), pool.map) == ends
+    assert any(held != without for held, without in ends)
 
 
-def test_a_probe_try_plays_the_same_though_nobody_reads_its_pickups_or_ending(monkeypatch):
+def test_a_probe_try_plays_the_same_though_nobody_reads_its_pickups(monkeypatch):
     """A probe's steps are judged for pickups only when the game idles (explorers.PickupsUnread): its buttons, START
     among them, and what it kept are those of a try judged step by step."""
     import dataclasses
@@ -127,7 +153,7 @@ def test_a_probe_try_plays_the_same_though_nobody_reads_its_pickups_or_ending(mo
                 return supplies.alone(explorers, lambda: explorers.explore(
                     emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, explorers.place_of_state(emulator, state, settings),
                     emulator.scroll(state), **read))
-            full, unread = tried(), tried(pickups=explorers.PickupsUnread, ending=False)
+            full, unread = tried(), tried(pickups=explorers.PickupsUnread)
             assert unread.actions == full.actions and unread.candidates == full.candidates and unread.died == full.died
             saved += full.frames - unread.frames
             pressed_start += start in full.actions

@@ -2,6 +2,7 @@
 import glob
 
 import numpy as np
+import pytest
 
 import explorers
 import go_explore
@@ -11,7 +12,7 @@ import workers
 from archive import Archive
 from nes import holdings
 from states import Store
-from supplies import Outcome, Verdicts
+from supplies import GEAR, GEAR_QUESTIONS, Evidence, Outcome
 
 BOMBS, HISTORY = "4216&1", "4231&2"  # Metroid's bombs bit; a bit of its pickup-history list
 PLACE = ("scroll", 1, 1, 0, 0)
@@ -62,9 +63,9 @@ def test_pruning_a_save_already_retired_remembers_nothing():
 def test_an_entry_is_gear_when_clearing_it_changes_how_tries_end_from_enough_saves(monkeypatch):
     same, other = Outcome(frozenset({PLACE}), False), Outcome(frozenset(), False)
     def outcomes(changed_sites):
-        return lambda emulator, settings, sites, entry, map_, ending: [
-            (same, other if k // supplies.PAIRS < changed_sites and k % supplies.PAIRS == 0 else same)
-            for k in range(len(sites) * supplies.PAIRS)]
+        return lambda emulator, settings, sites, entry, map_: [
+            (same, other if k // supplies.TRIES_EACH < changed_sites and k % supplies.TRIES_EACH == 0 else same)
+            for k in range(len(sites) * supplies.TRIES_EACH)]
     monkeypatch.setattr(supplies, "paired_outcomes", outcomes(supplies.CHANGED_SITES))
     assert supplies.changes_play(None, None, [b""] * 30, BOMBS, map)
     monkeypatch.setattr(supplies, "paired_outcomes", outcomes(supplies.CHANGED_SITES - 1))
@@ -108,6 +109,14 @@ def test_clearing_metroids_bombs_changes_tries_and_clearing_a_pickup_history_bit
     held_by = supplies.holders(saves)
     assert supplies.gear_candidates(held_by) == [BOMBS, HISTORY]
     with workers.pool(4) as pool:
-        dropped, said = Verdicts().judge(len(paths), supplies.gear_candidates(held_by), supplies.gear_test(
+        dropped, said = Evidence(GEAR_QUESTIONS).judge(len(paths), supplies.gear_candidates(held_by), supplies.gear_test(
             workers.emulator(), explorers.Settings(), saves, held_by, np.random.default_rng(0), pool.map))
     assert dropped == {HISTORY}, said
+
+
+@pytest.mark.parametrize("answers, junk", [("n", True), ("y", False), ("yn", False), ("ynn", True), ("nny", False), ("nnnyn", False), ("nyynn", True)])
+def test_an_entry_held_for_gear_is_dropped_after_two_noes_in_a_row_and_comes_back_after_one_yes(answers, junk):
+    evidence = Evidence(GEAR_QUESTIONS)
+    for k, answer in enumerate(answers):
+        evidence.judge(2 ** k, [BOMBS], lambda entries: {BOMBS: [[GEAR[answer == "y"]]]})
+    assert (BOMBS in evidence.junk()) == junk

@@ -446,9 +446,9 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups, ending=True):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups):
     """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
-    try's acquisitions, nor its frames. ending: whether to look if its last step beat the game."""
+    try's acquisitions, nor its frames."""
     died = False
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
@@ -564,7 +564,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
     pickups.end(emulator, state, step)
-    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died) if ending else (False, 0)
+    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames

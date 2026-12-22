@@ -41,6 +41,14 @@ class Routes:
             route = self.parent[route]
         return b"".join(reversed(pieces))
 
+    def since(self, route, before):
+        """The buttons route presses after the route before, which it goes on from (b"" if it doesn't)."""
+        pieces = []
+        while route not in (before, ROOT):
+            pieces.append(self.tail[route])
+            route = self.parent[route]
+        return b"".join(reversed(pieces)) if route == before else b""
+
     def subtree(self, ids):
         """
         Only the routes ids use (and their beginnings), renumbered: (Routes, {old id: new id}). A route's parent is always

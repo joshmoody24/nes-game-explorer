@@ -155,7 +155,7 @@ def learn(tally, keep, refill, junk=()):
     """hoard_list entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired).
-    junk (ints): spendables judged not worth hoarding (supplies.Verdicts)."""
+    junk (ints): spendables judged not worth hoarding (supplies.Evidence)."""
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
     _, gained, spent = byte_roles(tally)
