@@ -10241,3 +10241,27 @@ The flag trap is now seen live: once the statues rise, 4219 and 4220 are both ba
 4219 only because it inherited its list). vouched-stays fixes it. Tourian entry (20:04): 6 energy, 240 missiles; the run
 stopped there by design (--stop-when). First Tourian save in the OR3/F4 lineage; the November layered chain got there and beat the
 game with hand-picked layer starts.
+
+## DIAGNOSTIC scout 2: in Tourian, health is the wall (Dec 21 ~21:00, interim; tag: one run each; ~/metroid-work/F4/scout2.md)
+
+Starts: scout 1's 149 live saves with both statues up, all 6 energy, no full tank, 240 missiles. 10 workers.
+- 737K tries in 40 min: stuck at the first Metroids (7,4). Best live energy in Tourian 30 (what a respawn gives), anywhere 79.
+  Only ~0.3% of tries started in Tourian: this run began with a fresh history, so every old room was new again.
+- Controls, every try aimed at Tourian, 2 workers, never fed back:
+
+| | energy edited to 599 | real energy (6-30) |
+|---|---|---|
+| tries | 13.7K | 39.2K |
+| past the row-7 Metroids | 267 s | never |
+| 10-missile door (7,10) | 367 s | never |
+| (11,10) | 577 s, 226 energy left | never |
+| tries from (7,4) that died | 0 of 413 | 859 of 861 |
+
+So focus alone doesn't pass it; health does. "Health top-ups rarely find new places" (health-credit.md) misses value that
+only shows at a later wall.
+
+## Dying saves can read as the healthiest (Dec 21 21:10; tag: measured on F4's live saves)
+
+Energy wraps to 990-999 for an instant on a killing blow. 7 of 49,827 sampled live saves read that; all 7 read 0 after 16
+idle frames. "Healthiest wins" lets such a save hold its place for good. ~28 in F4 (0.014%): too few to explain its stall.
+Fix on branch settled-health.
