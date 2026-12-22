@@ -6,6 +6,7 @@ import nes
 MODE, LEVEL, SCREEN, SWORD, PLAYING = 0x12, 0x10, 0xEB, 0x657, 5
 Z1 = "~/games/Z1.sqlite"  # hands-off through the name screen, Dec 20-21
 WOODS, PAST_THE_WOODS = 0x61, 0x60  # the maze screen, which every wrong way out leads back to, and the one west of it
+HILLS, PAST_THE_HILLS = 0x1B, 0x0B  # the same trick in the mountains: up leads on only at the fourth time
 # With it, healthier saves replace those a step from the woods' exit (FINDINGS, Dec 22: Lost Woods).
 HURTS = ("--refill-prior",)
 
@@ -18,6 +19,10 @@ CASES = [
     {"name": "lost-woods", "no_habits": True, "without": HURTS, "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
      "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS},
+    # Up four times: every other way leads out, and nothing on the screen counts the steps. Z1 never got past it.
+    {"name": "lost-hills", "no_habits": True, "without": HURTS, "start": "z1-1361M", "source": (Z1, 1, 1_361_000_000), "versions": ("crowd", "alone"), "seconds": 120,
+     "at": lambda m: playing(m, 0) and m[SCREEN] == HILLS,
+     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS},
     {"name": "dungeon-with-sword", "no_habits": True, "without": HURTS, "start": "z1-1361M", "source": (Z1, 1, 1_361_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] in (0x73, 0x74, 0x75) and m[SWORD] > 0,
      "passed": lambda m: m[MODE] == PLAYING and 1 <= m[LEVEL] <= 9 and m[SWORD] > 0},
