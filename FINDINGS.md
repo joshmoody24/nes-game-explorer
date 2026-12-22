@@ -10296,3 +10296,27 @@ In both arms ~80-94% of tries stay behind the front after it moves on: next targ
   verdict), newest-half race (not launched), the Tourian scouts (extra-health control had reached the Zebetite room (11,4) in 1,251 s).
 - Correction: "16 px beats 8 px at 30M frames is settled" was wrong. The Dec 20 place-grain race found 8 px ahead in 8 of 10 pairs
   (median 66 v 18 rooms); the thinvar bench found the opposite (28.2 v 55.9 mean). Unexplained.
+
+## Two finished races nobody wrote up: thinning and 8 px places, and --busy-rooms (Dec 21 evening; tag: replicated, 10 seeds per arm / one or two runs per arm)
+
+Found on the unit during the complexity review (~/thinvar, ~/ktrace), scored read-only.
+
+**Thinning and place size** (branch thin-variants fe1292f, power-on, 30M frames, seeds 401-410 paired, rule declared before the race in
+reports/place-size/PLAN.md):
+
+| arm | median rooms at 30M | runs past the first shaft | live saves v the same place size unthinned |
+|---|---|---|---|
+| 16 px | 55.5 | 10 of 10 | |
+| 16 px + --thin-interior | 57.5 | 8 of 10 | 0.85 |
+| 8 px | 19 | 3 of 10 | |
+| 8 px + --thin-interior | 24.5 | 5 of 10 | 0.70 |
+| 8 px + --thin-interior --thin-visited | 46 | 6 of 10 | 0.46 |
+
+- By the declared rule --thin-interior **hurts** at 16 px, our place size (2 fewer runs past the shaft; under the 25% cut asked for).
+- Both thinned 8 px arms pass the rule against plain 8 px, but **8 px itself loses to 16 px from power-on**: behind in 8 of 10 pairs,
+  median 36.5 rooms fewer. The 8 px win at the lava corridor (Dec 19: 11/12 v 7/12) doesn't carry over to a start from nothing.
+- Limits: the code had the learned value switched off by flag (before its removal), and 30M frames only shows the first shaft.
+
+**--busy-rooms** (branch kraid-trigger 97e4624; forks of OR3, 2 h cap): plain killed Kraid in 5,917 s (1 of 1), --busy-rooms 0 of 2, with
+--fight-progress line too 0 of 1. Kraid hit-tries per hour: plain 197; busy 197 and 285; both 66. The Dec 21 audit's rule was "drop
+unless ~1.5x plain": not met (1.2x on average).
