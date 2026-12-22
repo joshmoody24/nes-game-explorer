@@ -157,6 +157,7 @@ def code_at(commit):
     if not code.exists():
         git("worktree", "prune")
         git("worktree", "add", "-q", "--detach", str(code), commit)
+        subprocess.run([str(code / "tools/dev"), "true"], check=True)  # builds its shell and emulator core, once
     return code
 
 
@@ -245,9 +246,10 @@ def race(idea, against, chosen, minutes):
 
 
 def worth_a_duel(version, lines, begun):
-    """Whether another duel at version could say more: not once it is settled, crashes or has had its turns unsolved."""
-    crashed = any("crashed" in line for line in lines)
-    return not crashed and not (version.unsolved and begun >= TRIES_AT_UNSOLVED) and not settled(*wins(lines))
+    """Whether another duel at version could say more: not once it is settled or crashes, nor where main never passes and
+    the change hasn't either by its turns."""
+    crashed, won = any("crashed" in line for line in lines), wins(lines)
+    return not crashed and not (version.unsolved and not any(won) and begun >= TRIES_AT_UNSOLVED) and not settled(*won)
 
 
 def said(line):
