@@ -11006,7 +11006,6 @@ The price: a reader and a writer now wait for each other.
 5. What-if probe: the placebo beats the real edit at 7 of 9 walls; no ranking until its positive control passes (ACTING).
 6. Resting on one run or history: the Metroid crowd costs (OR3), P1's missile causes, Lost Woods (one archive), --markers (won on the wall it was finished on).
 7. The thinkpad was over its 80% CPU cap with P1 and Z2 together: Z2 moved to 5 cores. Rejected branches stay, by Josh's Dec 21 decision.
-||||||| parent of 9bae603 (MILESTONES, FINDINGS: P1 kills Ridley from power-on without the learned value)
 
 ## P1: today's code from power-on kills Ridley at 2.2B frames (Dec 22; tag: one run, still going; ~/metroid-work/power-on/P1.md)
 
@@ -11255,3 +11254,18 @@ alone spend it? Does play with little of it see less than the same buttons with 
 
 Z2 at 589M (its tries inherit habits), every try from the maze, half an hour: 30 v 29, win odds x1.03 (0.62-1.74), not shown. Lost Hills 26 v 26, Lost Woods 4 v 3. Harm under about 2x could
 hide, and so could a gain like Metroid's x1.44. A maze wants one fixed way walked, so it says little of button habits in general. No crowd: Zelda's places are 96% false copies until --mend-map.
+
+## Audit (Dec 22 ~12:50) — acting on
+
+1. Metroid gets the main effort back. The Zelda/SMB places work finishes its two-seed test of layers, then stops. Kraid's fight is solved from strong
+   saves (F4's kill him in ~80 s, 2 workers); getting strong saves to him isn't, and no case measures it. ACTING: P1's end on unit, every try aimed:
+   its saves in his room as they are, the same with F4's energy and missiles, and only the Ridley-killers.
+2. --even-draw is real but was overstated: borrowed habits alone pass the Bombs' door (8 passes, ~100 s each); with it ~5x faster there, at least 10x at
+   the Long Beam's; both doors from P1. ACTING: wording, the switch on main (default off), and the race never run: both options v neither.
+3. P2 can't settle the options: one run against one, and P1 was the slowest of four to the Bombs. Use it for time at the two red doors and habit variety.
+4. Today's withdrawn results share one cause: a tool was trusted before it matched a known live number (the Zelda replay said 59% false where live
+   runs showed 80-96%; the map row was never checked against Samus). GUARD: reproduce the live baseline within 5 points before quoting anything else;
+   small counts are repeated on fresh seeds before Josh hears them.
+5. Does burying (two layers, one place) hurt Metroid too? ACTING: offsets of P1's saves, and offers turned away between them.
+6. "~90x from bad aim" rests on one shaft and two passes (pooled 50-600x), and P1 needed fewer wall tries than aimed forks at one row: not a gain on offer.
+7. Stopped: the outdated Zelda run Z4 (it also broke the thinkpad's 80% CPU cap), new "which room" signals, the extra --judge-moments rerun.
