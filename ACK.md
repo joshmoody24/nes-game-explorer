@@ -509,3 +509,6 @@ closed"). Young saves stays with the suite as a modest candidate.
 
 **Dropped Dec 22 (aim):** --young-saves, both powers. Quick suite races against main: 6-11 and 11-8 on the cases that decide, 8-6 and 9-10 on the other Metroid
 walls. Ties, so no full race (the rule was set before). It also halved the share at the front of the first shaft. Branch `aim` kept.
+
+**Dropped Dec 22 (aim):** the what-if probe (edit up supplies, see which stuck room opens) as a way to pick rooms: 0 of 8 held-out walls. Parked, not dropped: using it only to list doors that need a supply the saves there lack, which worked at
+P1's Bombs door (FINDINGS "What-if probe").

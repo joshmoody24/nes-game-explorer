@@ -11116,3 +11116,17 @@ of chunk. Now a lot of 65,536 rows in which a chunk comes back goes by run and c
   (corridor 0 of 10), so the corridor must be in its race.
 - For a race: clear the starts' "can't tell" verdicts (missiles stay unproven otherwise); Zelda with --refill-prior off, or there is nothing to see; the Zelda start at 1,361M has hearts off its list.
 - The judge calls Zelda's hearts junk in 4 of 8 fresh seeds late in Z1. Two in a row drop them.
+
+## What-if probe (November's "need"): finds locked doors, not the right stuck room; dropped as an aim signal (Dec 22 ~08:15; tag: offline archives, live tries, marks first; ~/metroid-work/whatif/REPORT.md)
+
+From each stuck room of an item set midway through a wait: the same tries unedited and with supplies raised to the most the run ever held. Does the room that won rank first?
+
+- **F1's 8 walls, held out: DROP.** By new rooms gained the winner is in the top 10% at 0 of 8 (mark: 4) and beats a random stuck room 0.51 (0.42-0.60) of the time. By any new place: 3 of 8, and plain unedited tries also 3 of 8.
+- **P1's Bombs door at 700M, saves with 0 missiles: works.** 4th of 90, and all six rooms that gained are the three real missile doors (pictures checked). At the door 85 v 0 of 12,000 tries got through. One door, one run.
+- **Dead habits:** with the saves' inherited button odds that control FAILED (8 v 7): 0.3% of tries fired. SELECT is 0.05% of their draws, 12.5% at even odds. Any test of a new supply or item must not use habits from before it.
+- **Why it fails elsewhere:** the right room's saves mostly lack nothing. OR3's held 10-39 missiles at 8 of 9 walls; F1's two doors were already armed. Winner alone, an edit raised real new places at 6 of 17 walls, real new rooms at 1.
+  Where saves starve, energy keeps tries alive in most rooms at once.
+- **Traps:** a junk byte on the hoard list (800) threw the player into solid wall, 177 false new rooms in 1,200 tries: edit only what supplies.py accepts. Random bytes find "new places" by moving the player; without bytes that move in
+  play they equal unedited.
+- Why it was left in November: the next wall was a long trip, where it said 0 everywhere. That still holds.
+- Not tested: Zelda, SMB, single items, item edits in a ranking, carrying what the probe asks for (P1's armed saves had 2-13 energy and 0 of 1,800 tries crossed the shaft). Several settings were changed after looking; MARKS.md lists them.
