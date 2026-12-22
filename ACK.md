@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: two cures for lost buttons dropped or put off, --even-draw kept.** *Even odds for a quarter of the tries* dropped: less help at P1's Bombs' door
+  (12 v 16 of 6,000 tries), and 0.85x borrowing's passes per frame at four walls. *Even odds after gaining something new* put off, not refuted: the best at the
+  door (35 of 6,000), but the odds drift again and it needs a rule for what counts as new. FINDINGS "Lines stop pressing SELECT by drift".
 - **Dec 22: short presses that lean one way dropped** (--loose-presses: half the tries change buttons every few steps and favour one direction). Offline it reached rare places 2-3x as often in Metroid,
   Zelda and SMB; live it added nothing on top of --borrow-habits (1.02x) and spends 2-4x the missiles. Never merged; patch in ~/metroid-work/discovery/loose-presses.patch. Several saves per place and
   learned room choice are closed by the same work. FINDINGS "Discovery lab".

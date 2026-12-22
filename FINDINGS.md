@@ -11149,3 +11149,41 @@ Midway through each wait, stuck rooms of the item set ranked by how few of the r
   and 18th in OR3.
 - Limits: Zelda's waits are short (8-15K tries), its screens unchecked for false copies, and some show one sprite tile. Background tokens include a strip of the room next door. Rarity by room only, not by save. P1's door not scored.
 - With choice rules, raw histories and the what-if probe, four kinds of information have now failed to point at the winning room beforehand.
+
+## Lines stop pressing SELECT by drift; one even draw a try brings it back at no cost seen (Dec 22 ~09:00; tags below; ~/metroid-work/attention/habits, marks written first)
+
+**How common** (measured, up to 20,000 live saves a moment). Share of saves whose odds press SELECT under a tenth as often as even odds, and how much the live saves press it on average, against even:
+
+| | P1 0.3B / 0.7B / now | OR3 104M / 585M / 1.28B / end | F1 280M / end | F4 603M / end | Zelda Z2 now |
+|---|---|---|---|---|---|
+| SELECT nearly lost | 46 / 49 / 49% | 86 / 79 / 84 / 76% | 61 / 26% | 13 / 65% | 28% |
+| all live saves' average | 0.30 / 0.50 / 0.55 | 0.06 / 0.18 / 0.13 / 0.23 | 0.18 / 1.16 | 0.65 / 0.30 | 0.30 |
+
+- UP or DOWN is nearly lost in 38-53% of saves at most moments past 500M, 90% (UP) in OR3 at 104M. LEFT, RIGHT, A and B hardly ever in Metroid (0-11%).
+- **It is drift.** Each try adds a random step to its line's odds and nothing pulls them back. Such a walk that nobody selects would lose SELECT in 52-80% of Metroid's saves at
+  these depths and 18% of Z2's: about what is seen. LEFT, RIGHT, A and B are lost far less than that walk says, so those are held up by selection.
+- **It grows with depth:** F4 began with wiped odds, and at 603M SELECT was nearly lost in 0% of saves ~5 tries deep, 1% at ~19, 19% at ~65, 31% at ~104. In the older runs depth no longer orders it.
+- **Borrowing cures part of it:** a random live save presses SELECT at half of even or more in 22-27% of cases in P1, 2-13% in OR3, 9-52% in F1, 17-53% in F4.
+
+**Cures, on top of --borrow-habits** (B, played twice with other seeds). floor = each draw is an even one with chance 1 / (draws a try makes on average); split = half of the borrowed tries press
+even odds; gain = a save holding something its line never held starts from even odds, given its best case here (every try right after the gain).
+
+| | own odds | B | B again | split | floor | gain |
+|---|---|---|---|---|---|---|
+| P1's Bombs' door, missiles given: tries through, of 6,000 | 1 | 3 | 4 | 12 | 16 and 16 | 35 |
+| tries that fire a missile there | 0.4% | 8.7% | 9.8% | 17% | 15% | 34% |
+| P1's armed saves on the shaft: tries further up still holding 5+, of 3,000 | 11.6% | 11.5% | 11.3% | 10.5% | 11.5% | 10.5% |
+
+| aimed forks, 10 an arm, M frames per pass (every fork passed) | B | B again | split | floor |
+|---|---|---|---|---|
+| missiles to the Long Beam door | 1.61 | 1.04 | 1.91 | 1.60 |
+| lava corridor | 0.20 | 0.16 | 0.14 | 0.10 |
+| Lair climb | 1.57 | 0.76 | 1.70 | 1.11 |
+| Kraid | 1.48 | 1.99 | 1.82 | 2.11 |
+| passes per frame, all four, v both B | | | 0.85x [0.55-1.19] | 1.02x [0.71-1.36] |
+
+- **Floor is picked, by the marks:** it helps where the button is needed (4.6x, p 0.0001, on two seeds) and shows no harm where it isn't. B v B again differs by 1.2-1.4x, so only big harm could show.
+- Its share is not typed: one even draw a try on average, 8% of draws in the 200-step tries at the door, 27% in the 50-step tries of the forks (and of runs). The odds a save hands on are untouched, so a habit can still be unlearned.
+- gain was best at the door, but the odds would drift again and it needs a rule for what counts as a gain. Not built; the next thing to try if floor isn't enough.
+- **Limits:** one door, missiles put there by hand; no run has yet carried its own missiles through because of this. The missiles-to-door wall ends on arriving armed, so it shows no gain, only no harm.
+- Built as --even-draw (branch unused-buttons, default off, not merged). Next: the suite, then power-on.
