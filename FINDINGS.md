@@ -10924,3 +10924,11 @@ Cause test: --refill-prior on, plus one byte treated as an item; every try start
 - Open: finding such bytes without being told (0x52f was picked by hand, as a diagnosis).
 - Limits: 5-8 forks an arm, one wall, one archive. As an item the byte also makes its saves "new" at each place, which isn't told apart from shielding them. 0x18 keeps
   far more saves and made a fifth of the tries, yet per try did about as well as off: keeping more saves of any kind may help too.
+
+## --borrow-habits races better in the suite; young saves tie (Dec 22 ~05:15; tag: suite; ledger on unit, ~/suite/ledger.txt)
+
+- **--borrow-habits** (2c2b066 v main fdfafa7), a full hour, a change of skill: **130 v 90, win odds x1.44 (1.10-1.90): BETTER** (about 1.3x as fast). Crowd versions and
+  the SMB castle, as checks: 29 v 19. No case shows harm: kraid 20 v 8, lair-climb 15 v 13, ridley 5 v 5, elevator-shaft 15 v 9, lava corridor 16 v 13,
+  missiles 17 v 12, SMB 1-2 16 v 12; to-statues 11 v 18 is raced again. Uneven: first-shaft 7 v 0 and first-metroids 8 v 0; 115 v 90 without them. Zelda not played.
+- **--young-saves** (d188ef0), 15 minutes each: 0.5: 6 v 11 on the first shaft and SMB, 8 v 6 on the other Metroid walls. 1: 11 v 8 and 9 v 10. Ties, so no full
+  hour (rule set before). Neither Zelda crowd case was ever passed. Harm or help under about x4 could hide.
