@@ -60,8 +60,8 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
-    # Temporary (FINDINGS Dec 22, Norfair twice): a known look moves a try by half a screen at most. At a whole screen it pulled rooms
-    # onto the twin next door, and P1, OR3, F1 and F4 mapped Norfair twice. Real slips are about a BLOCK.
+    # Temporary (FINDINGS Dec 22, Kraid's Lair twice): a known look moves a try by half a screen at most. At a whole screen it pulled rooms
+    # onto the twin next door, and P1, OR3, F1 and F4 mapped Kraid's Lair twice. Real slips are about a BLOCK.
     near_snaps: bool = False
 
 
