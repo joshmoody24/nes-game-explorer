@@ -11031,3 +11031,26 @@ The price: a reader and a writer now wait for each other.
 - Cost at 2.26B: 1.9 GB peak memory, 68K live saves, 0.35 GB of facts, 3.4 GB written, ~115K frames/s, no restart.
 - The one long wall was bringing 5 missiles to the Bombs' door: 767M frames. Its cause is still being tested (~/metroid-work/power-on/missiles/). The first report there named weak saves; the audit rightly said
   that wasn't shown.
+
+## Progress markers found without being told: --markers leaves the Lost Woods 5 of 5 v 0 of 5 (Dec 22 ~07:30; tag: forks aimed at the wall, not merged; ~/metroid-work/markers/REPORT.md)
+
+Branch progress-markers (67f4d8b), --markers, off by default. A byte is a marker if it counts up by one and falls straight back to rest, random play raises it far
+more often than waiting does, and from saves holding it the same presses show more screens than with it put back to rest. Two saves competing for a place are then
+judged by items, then the marker, then health: no new places. Saves each ahead on another marker don't compete.
+
+| Lost Woods, 5 forks an arm, 100 s | out | tries per pass |
+|---|---|---|
+| --refill-prior | 0 of 5 | none in 71,900 |
+| **+ --markers** (found 0x52f itself in 5 of 5) | **5 of 5** | 5,200 |
+| + placebo 0x620 (walk animation) | 2 of 5 | 31,900 |
+| + placebo 0x18 (always changing) | 2 of 5 | 18,200 |
+
+- **Not in those seconds: judging, 194-372 s on 2 shared cores.** On the clock it would not have won. It is paid again each time the saves made double.
+- Picks: Zelda 1-3 bytes (0x52f always; 0x50, 0x5a sometimes), SMB 0-2 (0x71b is the page of the level, 0x723 unknown), Metroid none in OR3 (4 ages) and F4, one unknown byte in
+  one fork. Few in all three games; "mostly sensible" is not shown for SMB, and Metroid had nothing to find.
+- The woods are not a clean test: my four definitions as first written failed (shape, or shape and rarity: mostly junk; short tests of play: missed 0x52f), and I fixed two after seeing why.
+  Higher values being rarer told nothing: clocks and animations look the same.
+- Adding markers up failed: a kill count outvoted the maze's steps. Judging new counters at every relearn stalled a young fork for 2 minutes. Both fixed.
+- Harm, all aimed: lava corridor 4 v 4 of 4, first shaft 6 v 6 of 6 (final version), SMB castle 4 v 4 of 4. Harm under about 2x could hide. refA unchanged when off.
+- Differs from the deleted --fight-progress and pushable counters: one list for the whole run, not one entry per room, and only bytes shown to lead further.
+- Untested: the crowd, power-on, long runs, counters where lower is further (a boss's health).
