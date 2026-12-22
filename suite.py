@@ -454,7 +454,10 @@ def report_cases(main_arm):
         if (case, "crowd") in cost and (case, "alone") in cost:
             if not passes_seen[case, "alone"]:
                 continue
-            out.append(f"{case}: crowd costs {'' if passes_seen[case, 'crowd'] else 'at least '}{cost[case, 'crowd'] / cost[case, 'alone']:.1f}x alone")
+            crowd, alone = (passes_seen[case, kind] for kind in ("crowd", "alone"))
+            ratio, spread = cost[case, "crowd"] / cost[case, "alone"], math.exp(1.96 * math.sqrt(1 / max(crowd, 1) + 1 / alone))
+            out.append(f"{case}: crowd costs " + (f"{ratio:.1f}x alone ({ratio / spread:.1f}-{ratio * spread:.1f}, {crowd} and {alone} passes)" if crowd
+                                                 else f"at least {ratio:.1f}x alone (no crowd pass, {alone} alone)"))
     return "\n".join(out)
 
 

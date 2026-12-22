@@ -41,6 +41,9 @@ def within(memory, area, rows, columns):
 holds = lambda memory, items: int(memory[at(ITEMS)]) & items == items
 armed = lambda memory: memory[at(CURRENT_MISSILES)] >= 5  # a red door takes 5 missile hits
 
+# The cuts are late: from each to the real run's own pass were 36 to 800 tries at the wall (3,300 at the first shaft), but
+# main needs 2.4K to 14K, so that was luck. alone says how hard a wall is given the saves the run had by then, not from
+# its first arrival. The bosses are near full health in every save: Kraid 89-96 of 96, Ridley 121-140 of 140.
 CASES = [
     {"name": "first-shaft", "start": "or3-22M", "source": (OR3, 1, 22_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: within(m, BRINSTAR, range(11, 16), (11,)),
