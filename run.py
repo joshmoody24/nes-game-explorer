@@ -97,7 +97,7 @@ def pin_code(name, ref):
 
 
 def go_explore_command(settings, folder, seed, run_id, *extra):
-    """go_explore for a chunk or a bench fork (forkbench.py): the flags and start state
+    """go_explore for a chunk or a fork: the flags and start state
     of settings (beating the game stops it and leaves goal.steps in its folder), then extra (a flag given again there
     wins). Last, the facts file those were read from: the explorer's too."""
     import facts

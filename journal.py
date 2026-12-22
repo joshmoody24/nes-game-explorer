@@ -21,7 +21,7 @@ BLOCK_ROWS = 1 << 16
 
 class Journal:
     def __init__(self, connection, run, chunk, archive, emulator, fork=False, adopt=True):
-        """fork=True: a fork's journal (forkbench.py), small because the fork is thrown away: its tries,
+        """fork=True: a fork's journal (suite.py), small because the fork is thrown away: its tries,
         acquisitions, tally, the anchors it adopted (not those it resumed) and its own saves, with no states, labels or
         retirements. adopt=False: the saves already
         in the archive aren't noted here (a fork's resumed saves are its source run's, see facts.py)."""

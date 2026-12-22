@@ -57,7 +57,7 @@ class Diverged(Exception):
 
 
 def replayed(connection, run, fork=None):
-    """run's archive as its facts leave it. fork: the run id of a fork starting from it (forkbench.py), whose own saves
+    """run's archive as its facts leave it. fork: the run id of a fork starting from it, whose own saves
     are numbered after all of run's. Folded on from the last replay's fold (replay_cache.py) when the facts it folded
     are still all the facts up to where it stopped."""
     fold = _folded(connection, run)

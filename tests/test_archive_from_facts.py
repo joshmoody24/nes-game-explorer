@@ -219,7 +219,7 @@ def test_a_route_through_a_save_the_facts_lack_fails_by_name(tmp_path):
     states.use(None)
 
 
-def test_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced_and_a_live_ones_not_in_memory(tmp_path, monkeypatch):
+def test_a_fold_is_written_once_and_a_stale_one_replaced_and_none_in_memory(tmp_path, monkeypatch):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
     path = replay_cache._path(connection, run)
     with monkeypatch.context() as patch:
@@ -229,7 +229,7 @@ def test_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced_and_a_live_
     replayed(connection, run)
     assert path.exists()  # a live run on disk: its first fold, unmeasured, is written
     path.unlink()
-    facts.update_run(connection, run, name=f"{facts.SNAPSHOT}test")
+    monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: True)
     replayed(connection, run)
     written = path.stat().st_ino
     replayed(connection, run)
@@ -244,9 +244,9 @@ def test_a_frozen_runs_fold_is_written_once_and_a_stale_one_replaced_and_a_live_
     states.use(None)
 
 
-def test_a_fold_file_is_refolded_when_its_runs_rows_were_written_anew_or_it_is_corrupt(tmp_path, capsys):
+def test_a_fold_file_is_refolded_when_its_runs_rows_were_written_anew_or_it_is_corrupt(tmp_path, capsys, monkeypatch):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
-    facts.update_run(connection, run, name=f"{facts.SNAPSHOT}test")
+    monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: True)
     path = replay_cache._path(connection, run)
     replayed(connection, run)
     written = path.stat().st_ino
@@ -266,7 +266,7 @@ def test_a_fold_file_is_refolded_when_its_runs_rows_were_written_anew_or_it_is_c
 def test_the_fold_files_code_is_the_modules_a_fold_runs_and_the_game_named_as_game_py_does(monkeypatch):
     import game
     names = {str(p.relative_to(replay_cache.CODE)) for p in replay_cache.folding_modules("metroid")}
-    assert {"replay.py", "archive.py", "metroid/memory.py"} <= names and not names & {"go_explore.py", "forkbench.py", "run.py"}
+    assert {"replay.py", "archive.py", "metroid/memory.py"} <= names and not names & {"go_explore.py", "suite.py", "run.py"}
     monkeypatch.delenv("EXPLORER_GAME", raising=False)
     unset = replay_cache._code()
     monkeypatch.setenv("EXPLORER_GAME", game.current_name())

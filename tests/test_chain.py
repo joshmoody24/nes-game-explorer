@@ -251,13 +251,6 @@ def test_an_emulator_on_a_stale_shim_says_to_restart_nix_develop(tmp_path):
         Emulator(os.environ["QUICKNES_CORE"], ROM, shim_path=str(tmp_path / "libold.so"))
 
 
-def test_a_ladder_counts_rungs_and_stops_at_a_gap():
-    from grading import ladder
-    assert ladder({0: 5, 1: 9, 2: 12, 9: 20}) == {"rungs": 4, "highest": 10, "gapless": 3, "frames at each rung": {0: 5, 1: 9, 2: 12, 9: 20}}
-    assert ladder({"0": 5, "2": 7}) == {"rungs": 2, "highest": 3, "gapless": 3, "frames at each rung": {0: 5, 2: 7}}  # JSON keys
-    assert ladder({}) == {"rungs": 0, "highest": 0, "gapless": 0, "frames at each rung": {}}
-
-
 def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     import numpy as np
     import hoard
@@ -518,18 +511,14 @@ def test_a_run_pinned_with_a_deleted_record_option_on_is_refused_by_name(tmp_pat
         go_explore.pin_policy(connection, run, policy)
 
 
-def test_a_copy_and_an_import_keep_saves_by_the_runs_rule(tmp_path):
-    """A replay keeps saves by the policy's rule (replay.replayed). A snapshot (facts.copy_run) without the policy
-    replayed by the oldest rule, and an import (go_explore.imported) offered its saves by the default rule before the
-    run's rule was set: both diverged (forkbench test flake, F2's import, Dec 20)."""
+def test_an_import_keeps_saves_by_the_runs_rule(tmp_path):
+    """A replay keeps saves by the policy's rule (replay.replayed). An import (go_explore.imported) offered its saves by the
+    default rule before the run's rule was set, and diverged (F2's import, Dec 20)."""
     connection = facts.connect(tmp_path / "facts.sqlite")
-    source = facts.new_run(connection, "source")
+    run = facts.new_run(connection, "a run")
     policy = dataclasses.replace(all_off(), keep_rule=keep.HEALTHIEST, thin_interior=True, place_grain=2.0)
-    go_explore.pin_policy(connection, source, policy)
-    copy = facts.new_run(connection, "snapshot")
-    facts.copy_run(connection, source, copy)
-    assert facts.policy(connection, copy) == facts.policy(connection, source)
-    archive = go_explore.new_archive(connection, copy, policy)
+    go_explore.pin_policy(connection, run, policy)
+    archive = go_explore.new_archive(connection, run, policy)
     assert (archive.keep_rule, archive.thin_grain) == (keep.HEALTHIEST, 2.0)
 
 

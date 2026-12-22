@@ -1,9 +1,9 @@
 """
 A replay's fold part way (replay.Fold) kept in a file beside the facts, so the next replay of the run folds on from
-it instead of from nothing: every fork of a fork-bench snapshot replays the same run (Q2: 3.4M saves, ~8 min each). The facts stay the only truth: replay.py folds on from a file only
+it instead of from nothing. The facts stay the only truth: replay.py folds on from a file only
 when the facts up to where it stopped are exactly the ones it folded, and the file is only ever from this code (a hash
 of the modules a fold runs); anything else folds from nothing and replaces it.
-A frozen run's fold (facts.frozen: a fork-bench snapshot) is written once per run and code. A live run's is a checkpoint
+It is a checkpoint
 (Dec 19: GA1 took ~19 min to resume, all of it folding), written from its archive at a chunk's end (replay.checkpoint)
 or by a resume's fold, when worth_writing says so; not when its database sits in /dev/shm, where the file would eat
 memory. One file per run, replaced whole, zstd-compressed: Josh weighs disk (size and bytes written) above CPU.
@@ -80,16 +80,13 @@ def _header(file, run):
 def keeps(connection, run):
     """Whether run's fold is kept in a file."""
     path = _path(connection, run)
-    return path is not None and (facts.frozen(connection, run) or not path.resolve().is_relative_to(IN_MEMORY))
+    return path is not None and not path.resolve().is_relative_to(IN_MEMORY)
 
 
 def worth_writing(connection, run, replay_seconds):
-    """Whether to write a fold that saves a resume replay_seconds of folding. A frozen run's: always (every fork of it
-    replays it). A live run's: when the replay time a resume would save, times the odds of a resume before the next
+    """Whether to write a fold that saves a resume replay_seconds of folding: when the replay time a resume would save, times the odds of a resume before the next
     chunk ends (the run's own resumes per chunk, with one of each assumed before any: Laplace), exceeds what the last
     write took. Unmeasured, it writes."""
-    if facts.frozen(connection, run):
-        return True
     known = costs(connection, run)
     if "write seconds" not in known:
         return True

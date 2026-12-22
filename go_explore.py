@@ -269,20 +269,17 @@ def parse_arguments(argv=None):
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
-    parser.add_argument("--known-rooms", help="with --stop-new-rooms: a JSON list of the rooms (grading labels) the resumed archive already holds")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--keep-by", choices=("productive", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), or the least healthy at their place (healthiest)")
-    parser.add_argument("--fork", action="store_true", help="a throwaway fork (forkbench.py): small facts, no checkpoints or furthest save")
-    parser.add_argument("--ladder-px", type=int, default=0, help="with --stop-new-rooms: a ladder rung's height (forkbench.py); 0: no ladder")
-    parser.add_argument("--stop-new-rooms", type=int, default=0, help="stop once this many rooms outside --known-rooms are seen (grading.Grader); no checkpoints (a throwaway fork, forkbench.py)")
-    parser.add_argument("--stop-when", help="a wall name (GameProfile.walls): stop as soon as a new save passes that wall's success test")
+    parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
+    parser.add_argument("--stop-when", help="a case of the game's cases.py: stop as soon as a new save passes it")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
     parser.add_argument("--start-saves", type=int, help="a facts run id: start from that run's live saves as fresh saves of a new run (imported), instead of power-on")
     parser.add_argument("--start-rows", help="with --start-saves: a file of the save rows to take (one per line; default: every live save)")
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
-    parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, forkbench.py); default: a new run")
+    parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, suite_fork.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
@@ -499,7 +496,6 @@ def noted_milestones(run_dir, emulator, segment, frames):
 
 def started(args, settings):
     """The explorer for args, its archive resumed or started, and the first chunk's folder."""
-    args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = GAME.start_game(emulator)
     if not args.resume and (step := first_drift(emulator, game_start)) is not None:
@@ -717,7 +713,7 @@ def explore_chunk(explorer, args, run_dir):
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
-    grader = grading.Grader(args, archive)
+    grader = grading.Grader(args.stop_when)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
@@ -767,7 +763,7 @@ def explore_chunk(explorer, args, run_dir):
                         kept_indices.append(len(archive.places) - 1)
                         if start_path is not None:
                             kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
-                        why = "the game is beaten" if place == BEATEN else grader.saw(memory, position, frames)
+                        why = "the game is beaten" if place == BEATEN else grader.saw(memory)
                         if why:
                             # The save that passed, as small files: the run's final video.
                             passed = len(archive.places) - 1
@@ -839,7 +835,7 @@ def explore_chunk(explorer, args, run_dir):
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
-                       "goal passed": (run_dir / "goal.steps").exists()} | (grader.fork_outcome() if args.stop_new_rooms else {})
+                       "goal passed": (run_dir / "goal.steps").exists()}
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
 
@@ -872,7 +868,7 @@ def main():
     # Stopped (run.py's leftovers, a run's end): exit as on an error, so exit handlers remove the workers' snapshots.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     args, settings = parse_arguments()
-    if args.serve and (args.fork or args.stop_new_rooms or not args.run_id and not args.resume):
+    if args.serve and (args.fork or not args.run_id and not args.resume):
         raise SystemExit("--serve is for a run's chunks (--run-id or --resume), not forks")
     explorer, run_dir = started(args, settings)
     if args.serve:

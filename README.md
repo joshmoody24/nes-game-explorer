@@ -24,7 +24,7 @@ Around them:
 - `game.py` is what the explorer needs to know about one game. `metroid/`, `zelda/` and `smb/` supply it; generic code never
   imports a game directly.
 - `grading.py` and `metroid/progress.py` say how far a run got. The search never sees them.
-- `forkbench.py` and `tools/lanes` run races between options.
+- `tools/lanes` runs long benches from power-on, run by run.
 - `viewer/` is a web page over the facts: each run's tries on its map. Start it with `viewer/serve.sh` on the unit, then
   `ssh -N -L 8765:localhost:8765 unit` and open http://localhost:8765.
 

@@ -23,7 +23,7 @@ def read(text):
 
 def room_of(place):
     """The room a place is in: ("room", screen x, screen y) for scroll places."""
-    if place[0] == "record":  # runs before Dec 19 kept record saves, ("record", room, byte, value): grading reads their facts (checks.door_effort)
+    if place[0] == "record":  # runs before Dec 19 kept record saves, ("record", room, byte, value): grading reads their facts
         return tuple(place[1])
     if place[0] == "scroll":
         return ("room",) + tuple(place[1:3])

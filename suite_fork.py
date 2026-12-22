@@ -219,7 +219,7 @@ def main(job_file, result_file):
     options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):
-        def saw(self, memory, position, frames):
+        def saw(self, memory, *_):  # code from before Dec 22 says more
             return watch.saw(memory)
 
     class CaseExplorers(go_explore.Explorers):

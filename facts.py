@@ -2,12 +2,12 @@
 Every run's facts, in one SQLite file per machine (runs/explorer.sqlite): one row per fact, only ever appended. Counts
 (times a save was chosen, its children, which saves are live) are queries over these tables, never stored.
 
-runs          one per run: a chain (run.py) is one run however many chunks; a fork (forkbench.py) is one run.
+runs          one per run: a chain (run.py) is one run however many chunks; a fork is one run.
               purpose is a plain sentence saying why it ran; start_kind is power-on, state file or run; parent_run is
               the run it resumed or forked from; experiment and arm say which race it was part of; outcome (JSON) is
               filled when it ends (a chain: after each chunk).
               compacted: when its facts were cut to a fork's needs (replay.compact): its fold stands in for the rest.
-experiments   one per forkbench race: the question, the arms (JSON {arm: options}), the result once done.
+experiments   races between runs before Dec 22 (since then the suite keeps its own ledger): the question, the arms, the result.
 saves         one per save the archive kept, in the order found. row numbers a save within its run (parent, replaces,
               start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
               plus tail (from the start state when route_from is NULL); route_from is its parent, except for saves
@@ -19,7 +19,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
               kind: GAME.copy_kind (saves holding the same are copies only when of the same kind); NULL in rows before Dec 14: 0.
-              A fork (forkbench.py, go_explore --stop-new-rooms) notes only its own saves, without states or labels.
+              A fork (go_explore --fork) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
               source run, which parent_run leads to; a checkpoint from before facts: its save index) and numbers its
               own saves after them, so its tries' start, parent and replaces name either, never ambiguously.
@@ -49,8 +49,8 @@ tallies       the run's latest hoard tally (hoard.py): not a fact but a running 
               can't be redone once retired states are gone; replaced at each write.
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
-nothing behind; run.py and forkbench.py create runs and experiments rows. Who reads: go_explore --resume <run id>
-(replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may read and write at once, one waiting for
+nothing behind; run.py and suite_fork.py create runs rows. Who reads: go_explore --resume <run id>
+(replays the archive, replay.py), the viewer. Several processes may read and write at once, one waiting for
 the other: a writer needs the file to itself (writing), as SQLite's rollback journal has it. A write-ahead log lets both go on
 together, but writes everything twice (Dec 22: 114 MB a chunk v 65).
 """
@@ -450,22 +450,6 @@ def update_run(connection, run, **fields):
         connection.execute(f"UPDATE runs SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", [*fields.values(), run])
 
 
-def new_arm(connection, purpose, name, parent_run, flags, **fields):
-    """A runs row for an arm of a race or bench: a run that goes on from parent_run's saves under go_explore flags of
-    its own, noted in its settings."""
-    return new_run(connection, purpose, name=name, parent_run=parent_run, settings={"flags": list(flags)}, **{"start_kind": "run", **fields})
-
-
-SNAPSHOT = "bench/"  # a fork-bench snapshot's name starts with this (forkbench.snapshot)
-
-
-def frozen(connection, run):
-    """Whether run's facts can never grow: a fork-bench snapshot. A chain's run can always go on (its ended_at is set
-    after every chunk)."""
-    name = connection.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()
-    return bool(name and name[0] and name[0].startswith(SNAPSHOT))
-
-
 def run_row(connection, run):
     cursor = connection.execute("SELECT * FROM runs WHERE id = ?", (run,))
     found = cursor.fetchone()
@@ -580,27 +564,3 @@ def anchors(connection, run):
 def latest_hoarding(connection, run):
     """(id, list) of the run's latest hoard list, or (None, "")."""
     return connection.execute("SELECT id, list FROM hoardings WHERE run = ? ORDER BY id DESC LIMIT 1", (run,)).fetchone() or (None, "")
-
-
-def copy_run(connection, source, run):
-    """Everything source's facts hold, as run's too (a frozen copy: a fork-bench snapshot of a run that goes on)."""
-    with writing(connection):
-        for name, columns in TABLES.items():
-            table = rows_table(connection, name) if name in PACKED else name
-            if table and "run" in columns:
-                names = ", ".join(f'"{n}"' for n in columns)
-                picked = ", ".join("?" if n == "run" else f'"{n}"' for n in columns)
-                connection.execute(f"INSERT INTO main.{table} ({names}) SELECT {picked} FROM main.{table} WHERE run = ?", (run, source))
-        # Its replay keeps saves by the policy's rule: without it a snapshot replayed by the oldest rule and diverged.
-        connection.execute("UPDATE runs SET policy = (SELECT policy FROM runs WHERE id = ?) WHERE id = ?", (source, run))
-
-
-def new_experiment(connection, question, arms):
-    with writing(connection):
-        return connection.execute("INSERT INTO experiments (started_at, question, arms) VALUES (?, ?, ?)",
-                                  (now(), question, json.dumps(arms))).lastrowid
-
-
-def finish_experiment(connection, experiment, result):
-    with writing(connection):
-        connection.execute("UPDATE experiments SET result = ? WHERE id = ?", (result, experiment))

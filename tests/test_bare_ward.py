@@ -136,16 +136,6 @@ def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_pa
     states.use(None)
 
 
-def test_the_norfair_bombs_wall_passes_a_bombs_holder_in_norfair_only():
-    from metroid.bench import WALLS
-    from metroid.memory import at
-    passed = WALLS["norfair-bombs"][1]
-    memory = np.zeros(0x2800, np.uint8)
-    for area, items, through in ((0x11, 0x11, True), (0x11, 0x10, False), (0x10, 0x11, False)):
-        memory[0x74], memory[at(0x6878)] = area, items
-        assert bool(passed(memory)) == through
-
-
 def test_a_try_notes_every_value_its_worker_saw():
     """Pickups writes down only values that bring something new (brings): seeing any other again changes nothing, so what
     it has seen is every step's bits OR'd and the highest."""

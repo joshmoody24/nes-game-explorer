@@ -1,11 +1,9 @@
 """
 Grading: how far a run got by the game's own measures (GameProfile's grading pieces), never shown to the explorer. It reads
-the facts and the archive after a chunk, except for what a Grader sees of each kept save as the chunk goes: a fork keeps
-no states or labels, so its ladder and new rooms can't be read afterwards, and --stop-when and --stop-new-rooms stop the
-run on what it sees (run control, not search).
+the facts and the archive after a chunk, except for what a Grader sees of each kept save as the chunk goes.
 """
+import importlib
 import json
-from pathlib import Path
 
 import numpy as np
 
@@ -18,28 +16,12 @@ GAME = game.current()
 
 FRONTIER_ROOMS = 10  # rooms with the latest finds the furthest save is picked from
 FURTHEST_CANDIDATES = 300  # saves whose state is read: reading all of a ~1M-save archive's would take minutes
-LADDER_GAP = 3  # rungs a climb may skip; one save misfiled by a whole Metroid screen (15 rungs) mustn't score as a climb
 
 
 def room(memory):
     """The room (area, map y, map x) a save stands in, by its labels; None out of play."""
     area, map_y, map_x, _, mode = GAME.labels(memory)
     return (area, map_y, map_x) if mode == GAME.playing_mode else None
-
-
-def ladder(rungs):
-    """A climb scored from {rung: frames when first reached} (keys may be JSON strings): rungs reached, the highest, and
-    gapless: how high it climbed skipping at most LADDER_GAP rungs at a time, so one misfiled save can't score a climb
-    (audit, Dec 4 ~23:50)."""
-    above = sorted(map(int, rungs))
-    top = 0
-    for k in above:
-        if k - top > LADDER_GAP:
-            break
-        top = k + 1
-    frames = {int(k): v for k, v in rungs.items()}
-    return {"rungs": len(above), "highest": above[-1] + 1 if above else 0, "gapless": top,
-            "frames at each rung": {k: frames[k] for k in above}}
 
 
 class Rooms(Watcher):
@@ -59,35 +41,20 @@ class Rooms(Watcher):
 
 
 class Grader:
-    """Sees each save a chunk keeps: the rooms they stand in, a fork's ladder (each --ladder-px step higher than any save
-    the fork began with is a rung, so a fork that climbs a ledge and stops still scores), and the stops it was given."""
+    """Sees each save a chunk keeps, and stops the run on what it sees (run control, not search): --stop-when."""
 
-    def __init__(self, args, archive):
-        self.stop_when = args.stop_when
-        self.stop_new_rooms = args.stop_new_rooms
-        self.known_rooms = {tuple(r) for r in json.loads(Path(args.known_rooms).read_text())} if args.known_rooms else set()
-        heights = [p[1] for p in archive.positions.at(np.flatnonzero(archive.active.view())).tolist() if p is not None]
-        self.ladder_px = args.ladder_px
-        self.ladder_top = min(heights) if heights and args.stop_new_rooms and args.ladder_px else None  # dead-reckoned y grows down
-        self.rooms, self.rungs, self.through_at = set(), {}, None
+    def __init__(self, stop_when):
+        self.stop_when = stop_when
+        self.passed = stop_when and hard_spots()[stop_when]["passed"]
 
-    def saw(self, memory, position, frames):
-        """A kept save's memory and dead-reckoned position, at the chunk's frame count: why the run stops, or None."""
-        if (here := room(memory)) is not None:
-            self.rooms.add(here)
-        if self.ladder_top is not None and position is not None and position[1] < self.ladder_top:
-            self.rungs.setdefault((self.ladder_top - position[1]) // self.ladder_px, frames)
-        if self.stop_when and GAME.walls[self.stop_when][1](memory):
-            self.through_at = frames if self.through_at is None else self.through_at  # a fork's finish line (audit Dec 16 19:10)
-            return f"--stop-when {self.stop_when} passed"
-        if self.stop_new_rooms and self.through_at is None and len(self.rooms - self.known_rooms) >= self.stop_new_rooms:
-            self.through_at = frames
-            return f"{self.stop_new_rooms} rooms outside --known-rooms seen"
-        return None
+    def saw(self, memory):
+        """A kept save's memory: why the run stops, or None."""
+        return f"--stop-when {self.stop_when} passed" if self.passed and self.passed(memory) else None
 
-    def fork_outcome(self):
-        return {"through": self.through_at is not None, "through at frames": self.through_at,
-                "new rooms": sorted(self.rooms - self.known_rooms), "ladder": ladder(self.rungs) if self.ladder_top is not None else None}
+
+def hard_spots():
+    """{name: case} of the game's hard spots, the suite's cases (suite.py)."""
+    return {case["name"]: case for case in importlib.import_module(f"{game.current_name()}.cases").CASES}
 
 
 def rooms(connection, run, live_only=False):

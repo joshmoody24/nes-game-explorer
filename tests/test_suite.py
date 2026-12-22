@@ -138,3 +138,12 @@ def test_a_win_that_took_long_judging_counts_less_with_the_judging_on_the_clock(
         line["relearning"] = 1000
     won, lost = suite.wins_judging_counted(found)
     assert won < 0.1 and won + lost == pytest.approx(20)
+
+
+def test_a_run_told_to_stop_at_a_hard_spot_stops_at_a_save_past_it():
+    import grading
+    grader = grading.Grader("kraid")
+    memory = np.zeros(0x2800, np.uint8)
+    assert grading.Grader(None).saw(memory) is None and grader.saw(memory) is None
+    memory[0x687B - 0x6000 + 0x800] = 1  # his death flag
+    assert grader.saw(memory) == "--stop-when kraid passed"

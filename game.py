@@ -25,7 +25,6 @@ class GameProfile:
     playing_mode: int  # the labels' game mode during play: a save in play stands in the room (area, map y, map x)
     game_over_mode: int  # the labels' game mode once the game is over
     progress: Callable  # memory -> {measure: count}: how far along a save is, compared in this order (higher is further)
-    walls: dict  # {name: (start state file, memory -> whether a save got past)}: the hard spots go_explore --stop-when names
     milestones: dict  # {name: memory -> bool}, such as a boss's death: one counts only if a try turns it true and it stays true to the try's end (explorers.explore); go_explore saves its first frame's state and screenshot
 
     # How this game describes a save; NES defaults in nes.py
@@ -84,7 +83,7 @@ def unread(rom, start_game, player_axes):
     import nes  # here: nes.py's own imports read this module
     return dataclasses.replace(load("metroid"), rom=rom, start_game=start_game, player_axes=player_axes,
                                game_over=lambda memory: False, watch=lambda memory: {}, labels=nes.no_labels, playing_mode=0,
-                               game_over_mode=-1, progress=lambda memory: {}, walls={}, milestones={})
+                               game_over_mode=-1, progress=lambda memory: {}, milestones={})
 
 
 @functools.lru_cache(maxsize=None)

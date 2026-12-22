@@ -5,7 +5,7 @@ Metroid; goal: beat the game with general search and ~10x more efficient search 
 Read-only: don't edit files, run explorations or anything CPU-heavy, or touch other machines. Be skeptical and
 specific; generic advice is useless.
 
-Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, the scoring code (`forkbench.py`,
+Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, the scoring code (`suite.py`,
 `lanes.py`, `metroid/score.py`, `metroid/progress.py`), and the experiment scripts and reports in `/home/josh/metroid-work/` (`scripts/`, `reports/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
 
 Where things go: everything in `~/explorer` (see the README's "Working on it"), nothing loose in the home folder, `~/code` or
