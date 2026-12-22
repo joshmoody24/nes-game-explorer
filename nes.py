@@ -20,12 +20,17 @@ PLAYER_STEP = 32
 
 
 def player_values(memory, settings):
-    return tuple(int(memory[int(b)]) for b in settings.player_bytes.split(",") if b)
+    return tuple(int(memory[b]) for b in _indices(settings.player_bytes))
+
+
+@functools.lru_cache(maxsize=4)
+def _indices(player_bytes):
+    return tuple(int(b) for b in player_bytes.split(",") if b)
 
 
 def world_position(camera, scroll, memory, settings):
     """The player's position in the world: the dead-reckoned camera plus where the player is on screen."""
-    on_screen = [int(memory[int(b)]) for b in settings.player_bytes.split(",") if b][:2]
+    on_screen = [int(memory[b]) for b in _indices(settings.player_bytes)[:2]]
     if settings.player_x_scrolled:
         scrolled = [True, not settings.player_y_screen]
         on_screen = [(v - s) % r if on else v for v, s, r, on in zip(on_screen, scroll, SCREEN_SIZE, scrolled)]
