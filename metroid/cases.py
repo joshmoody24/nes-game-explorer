@@ -20,8 +20,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
-from metroid import memory
-from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, MAP_X, MAP_Y, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead
+from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead, true_cell
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM = 0x01, 0x04
@@ -32,9 +31,10 @@ SCOUT = "~/scout/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid sa
 
 
 def spot(memory):
-    """(area, map y, map x) of a save in play and alive; None otherwise. Energy past 899 is a dying save's, wrapped."""
+    """(area, map y, map x) of the room Samus stands in, of a save in play and alive; None otherwise. Energy past 899 is a
+    dying save's, wrapped. Not the room the game names: it changes once the screen starts to scroll there, half a wall early."""
     digits = int(memory[0x107]) << 8 | int(memory[0x106])
-    return (area_of(memory), int(memory[MAP_Y]), int(memory[MAP_X])) if memory[GAME_MODE] == PLAYING and 0 < digits < 0x9000 else None
+    return (area_of(memory), *true_cell(memory)) if memory[GAME_MODE] == PLAYING and 0 < digits < 0x9000 else None
 
 
 def within(memory, area, rows, columns):
@@ -65,12 +65,12 @@ CASES = [
     # Halfway from P1's first armed save in the door's room (972M) to its pass (1,000M): 115 saves, 5 missiles each. It takes
     # SELECT, then 5 hits: the one case that needs a rarely pressed button.
     {"name": "bombs-door", "start": "p1-985M", "source": (P1, 1, 985_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
-     "at": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and armed(m) and memory.true_cell(m) == (5, 26),
-     "passed": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and memory.true_cell(m) == (5, 25)},
+     "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
+     "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
     # The other door that takes 5 missiles, halfway from P1's first armed save beside it to its pass at 964M: 15 saves.
     {"name": "beam-door", "start": "p1-961M", "source": (P1, 1, 961_236_184), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
-     "at": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and armed(m) and memory.true_cell(m) == (5, 8),
-     "passed": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and memory.true_cell(m) == (5, 7)},
+     "at": lambda m: within(m, BRINSTAR, (5,), (8,)) and armed(m),
+     "passed": lambda m: within(m, BRINSTAR, (5,), (7,))},
     # Every kill seen ends at one spot at 6 energy, OR3's one-try safe spot (FINDINGS): it says little of fighting.
     {"name": "ridley", "weak_for": ("skill",), "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),

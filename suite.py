@@ -42,6 +42,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import write_budget
+
 HERE = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("SUITE_HOME", Path.home() / "suite"))  # starts, arms' code and results: one copy a machine
 FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "ledger.txt"
@@ -216,6 +218,8 @@ def duel(arms, version, seed, race):
         for k, (arm, side) in enumerate(zip(arms, sides)):
             fork, log = forks[k]
             status, result = fork.wait(), scratch / side / "result.json"
+            if status == write_budget.REFUSED:
+                raise SystemExit(f"tools/capped refused a fork its disk writes: {log.read_text().strip()[-300:]}")
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
             if outcome.get("passed"):
                 shutil.copy(scratch / side / "passed.state", log.with_suffix(".state"))
