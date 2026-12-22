@@ -48,6 +48,16 @@ class Choice:
         self.archive.chosen(index)
         return index
 
+    def lender(self, index, rng):
+        """The save whose button odds a try from save index presses (--borrow-habits): half the time a random live save's.
+        A line's odds outlive what shaped them, and its tries go on pressing them where they no longer help."""
+        if rng.random() < 0.5:
+            return index
+        rows = self.cached[1]
+        while not self.archive.active[other := int(rng.choice(rows))]:  # retired since the weights were computed
+            pass
+        return other
+
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
         place. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
