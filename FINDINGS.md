@@ -10544,3 +10544,14 @@ the archive forgets retired saves each time as many saves were made as were live
   and its descendants ("Go with uncertainty", arxiv 2603.22273); (4) merge item sets that make no difference in a room; (5) one-off
   outcomes as a "not dry yet" signal. Unlikely to help: smarter bandits, successive halving, restarts alone, thinning alone.
 - Offline counts for (1) and (2) are running; the top 3 went to the aim lab.
+
+## Open ends and unpaid walls: both dropped by their pre-written rules (Dec 22 ~00:50; tag: offline, OR3 + F1 + F4; ~/metroid-work/attention/logs/oe,oc,up,upf.log)
+
+- Open ends (groups never left for a room new to their item set; even split): 5x today's share at 1 of 62 walls, median 0.1x. In the lava
+  corridor 0 of the wall's 6 groups qualify; at 21 of 62 walls the room that mattered already had an exit; dead ends pile up to
+  900-1,500. Five narrower lists fail too (1-5 of 62).
+- Unpaid walls (rooms where sets without the new item wasted the most tries): median rank 229 as declared, 101 on a fairer target
+  (post hoc), v 90 for "few tries". 19 of 48 target rooms had already paid someone.
+- Correction: "today's rule is a blind even split over 110-145 candidates" is wrong for today's rule (those runs used the old chooser).
+  F4: ~805 groups; the winning line got 4.8x an even group share. It is close to even over PLACES (ratio 1.08): a room is paid by how
+  many places it has, however hopeless. An even split over rooms would give F4's line only ~1.3x more.
