@@ -8,6 +8,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
                  verdicts they take)
     rare         versions main passes in fewer than 1 in 10 forks: they find big wins and can't show harm
     full_only    raced only in the full tier or by name
+                 a fourth, (area, map y, map x): only its live saves there then, rebuilt alone (start: as above)
                  a path: one hand-made save state
     versions     crowd (the whole archive), alone (only its saves at the spot), power-on
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass, 90 or more where it can't
@@ -55,6 +56,15 @@ CASES = [
     {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
      "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 27), range(32))},
+    {"name": "lair-climb-a", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
+     "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
+     "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
+    {"name": "lair-climb-b", "start": "or3-1280M", "source": (OR3, 1, 2_708_000_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
+     "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
+     "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
+    {"name": "lair-climb-c", "start": "or3-1280M", "source": (OR3, 1, 2_709_500_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
+     "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
+     "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
     {"name": "brinstar-shaft", "start": "f4-603M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
      "at": lambda m: kraid_dead(m) and within(m, BRINSTAR, range(15, 20), range(6, 9)),
      "passed": lambda m: kraid_dead(m) and within(m, BRINSTAR, (14,), range(32))},

@@ -63,3 +63,17 @@ def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     with pytest.raises(SystemExit, match="Crowds|crowds.*renamed.*tried_at"):
         starts.check_names(opened, Archive(states=states.Store(None)))
     states.use(None)
+
+
+def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run, tmp_path):
+    file, run = run
+    connection = facts.connect(file)
+    frames = facts.frames_so_far(connection, run)
+    starts.extract(file, run, frames, tmp_path / "start.sqlite", processes=2)
+    facts.unpacked(connection, run, "labels")
+    room = connection.execute("SELECT area, map_x, count(*) FROM labels JOIN states USING (run, row) WHERE run = ? GROUP BY 1, 2 ORDER BY 3 DESC",
+                              (run,)).fetchone()[:2]
+    held = connection.execute("SELECT count(*) FROM labels JOIN states USING (run, row) WHERE run = ? AND area = ? AND map_x = ?", (run, *room)).fetchone()[0]
+    kept = starts.alone_then(file, run, frames, (room[0], None, room[1]), tmp_path / "start.sqlite", lambda memory: True, tmp_path / "room.sqlite", processes=2)
+    assert kept == held > 0
+    states.use(None)

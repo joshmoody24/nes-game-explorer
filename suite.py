@@ -418,7 +418,7 @@ def make_starts_of(game, only, code):
     if code:
         for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and "crowd" in case["versions"]
                               and (not only or case["name"] in only)}.items():
-            own, (facts_file, run, frames) = start_file(game, start, code), source
+            own, (facts_file, run, frames, *_) = start_file(game, start, code), source
             if not own.exists() and Path(facts_file).expanduser().exists():
                 starts.extract(Path(facts_file).expanduser(), run, frames, own, like=start_file(game, start))
         return
@@ -431,19 +431,20 @@ def make_starts_of(game, only, code):
         if isinstance(case["source"], str):
             shutil.copy(HERE / case["source"], state_file(game, case["name"]))
             continue
-        source, run, frames = case["source"]
+        source, run, frames, *room = case["source"]
         crowd, alone = start_file(game, case.get("start")), alone_file(game, case)
         source = Path(source).expanduser()
         if not source.exists() and (frames is None or not crowd.exists()):
             print(f"{case['name']}: its run {source} isn't on this machine")
             continue
-        if frames is not None and not crowd.exists():
+        if frames is not None and not room and not crowd.exists():
             starts.extract(source, run, frames, crowd, PROCESSES)
         if not crowd.exists():
             print(f"{case['name']}: {crowd} first (its supply verdicts)")
             continue
         if "alone" in case["versions"] and not alone.exists():
-            there = starts.alone_now(source, run, crowd, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone)
+            there = (starts.alone_then(source, run, frames, *room, crowd, case["at"], alone, PROCESSES) if room else
+                     starts.alone_now(source, run, crowd, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone))
             print(f"{case['name']}: {there} saves at the wall", flush=True)
 
 

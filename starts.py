@@ -156,7 +156,8 @@ def extract(source, run, frames, path, processes=8, like=None):
             if like:
                 archive = replayed_like(cut, run, like)
             else:
-                played = played_again(full, cut, run, processes)
+                rows = cut.execute("SELECT row, route_from, tail FROM saves WHERE run = ? ORDER BY row", (run,)).fetchall()
+                played = played_again(full, run, rows, processes)
                 say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
                 archive = replayed(cut, run, played)
                 judge_supplies(cut, run, archive, processes)
@@ -184,26 +185,27 @@ def cut_at(full, cut, run, frames):
                 copy_rows(full, cut, table, "run = ?", (parent,))
 
 
-def played_again(full, cut, run, processes):
-    """Every save's packed state, by row, each played from the save its route goes on from."""
+def played_again(full, run, rows, processes):
+    """{row: packed state} of rows [(row, the row its route goes on from, the buttons after it)], each played from there."""
     global _tree
-    rows = cut.execute("SELECT row, route_from, tail FROM saves WHERE run = ? ORDER BY row", (run,)).fetchall()
-    children = {}
-    for row, route_from, _ in rows:
+    children, tails = {}, {}
+    for row, route_from, tail in rows:
         children.setdefault(route_from, []).append(row)
-    _tree = children, [tail for _, _, tail in rows]
-    played = [None] * len(rows)
+        tails[row] = tail
+    _tree, played = (children, tails), {}
     with multiprocessing.get_context("fork").Pool(processes, _begin) as pool:
         waiting = []
-        for row, state in zip(children[None], first_states(full, run), strict=True):
-            played[row] = states.pack(state)
-            waiting.append([(state, child) for child in children.get(row, ())])
+        for row, state in first_states(full, run):
+            if row in tails:
+                played[row] = states.pack(state)
+                waiting.append([(state, child) for child in children.get(row, ())])
         jobs = [pool.apply_async(_play, (job,)) for job in waiting if job]
         while jobs:
             found, left = jobs.pop(0).get()
             for row, state in found:
                 played[row] = states.pack(state)
             jobs += [pool.apply_async(_play, (job,)) for job in left]
+    assert len(played) == len(rows), f"{len(rows) - len(played)} saves' routes don't lead back to the run's first saves"
     return played
 
 
@@ -228,26 +230,28 @@ def _play(waiting):
 
 
 def first_states(full, run):
-    """The states of the saves no other led to: the saves the run was started from (its parent run's live ones, in order:
+    """[(row, state)] of the saves no other led to: the saves the run was started from (its parent run's live ones, in order:
     go_explore.imported), or its start: as stored while still live, since the code's way into the game may have changed."""
     row = facts.run_row(full, run)
     if row["start_kind"] == "run saves":
         readable(full, row["parent_run"], "saves")
-        return [states.unpack(packed) for packed, in full.execute(
-            "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],))]
+        return enumerate(states.unpack(packed) for packed, in full.execute(
+            "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],)))
     stored = full.execute("SELECT state FROM states WHERE run = ? AND row = 0", (run,)).fetchone()
     if stored:
-        return [states.unpack(stored[0])]
+        return [(0, states.unpack(stored[0]))]
     if row["start_detail"]:
-        return [Path(row["start_detail"]).read_bytes()]
-    return [game.current().start_game(Emulator(os.environ["QUICKNES_CORE"], game.current().rom))]
+        return [(0, Path(row["start_detail"]).read_bytes())]
+    return [(0, game.current().start_game(Emulator(os.environ["QUICKNES_CORE"], game.current().rom)))]
 
 
 def check_played(full, run, played):
     """How many played states the facts still store; each must hold the same memory (a few bytes of a state are the
     emulator's own padding, different at each power-on)."""
     stored, emulator = 0, Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
-    for row, packed in full.execute("SELECT row, state FROM states WHERE run = ? AND row < ?", (run, len(played))):
+    for row, packed in full.execute("SELECT row, state FROM states WHERE run = ?", (run,)):
+        if row not in played:
+            continue
         if not np.array_equal(emulator.memory(states.unpack(packed)).copy(), emulator.memory(states.unpack(played[row]))):
             raise SystemExit(f"save {row} played again from its buttons isn't the save the run kept")
         stored += 1
@@ -327,17 +331,46 @@ def alone(start, at, path):
 def alone_now(source, run, start, at, path):
     """The same from the saves run holds live in the facts file source as it is; its supply verdicts are the start's."""
     with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
-        lineage = lineage_of(full, run)
-        with target:
-            for table in SMALL:
-                copy_rows(full, target, table, f"run IN ({marks(lineage)})", lineage)
-            copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
-            copy_rows(full, target, "dictionaries", "1", ())
-        with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as judged:
-            keep_verdicts(target, unpacked(judged.execute("SELECT archive FROM archive").fetchone()[0]))
+        copy_lineage(full, target, run, start)
         readable(full, run, "saves")
         saves = full.execute("SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
         return keep_there(target, run, ((row, None if x is None else (x, y), state) for row, x, y, state in saves), at)
+
+
+def alone_then(source, run, frames, room, start, at, path, processes=8):
+    """The same from the saves run held live at its frame count frames, rebuilt from their buttons, without rebuilding
+    the rest of its archive. room: (area, map y, map x) labels to look among, each a value or None for any."""
+    with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
+        copy_lineage(full, target, run, start)
+        for table in ("saves", "retirements", "labels"):
+            readable(full, run, table)
+        states.use(target)
+        states._packer = states._Packer()
+        near = " AND ".join(f"l.{name} = {int(value)}" for name, value in zip(("area", "map_y", "map_x"), room) if value is not None)
+        there = full.execute(f"SELECT s.row, s.x, s.y FROM labels l JOIN saves s USING (run, row) LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
+                             f"WHERE l.run = ? AND {near} AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?) ORDER BY s.row",
+                             (run, frames, frames)).fetchall()
+        needed, waiting = {}, [row for row, _, _ in there]
+        while waiting:
+            row = waiting.pop()
+            if row is not None and row not in needed:
+                needed[row] = full.execute("SELECT row, route_from, tail FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()
+                waiting.append(needed[row][1])
+        played = played_again(full, run, sorted(needed.values()), processes)
+        print(f"{len(there)} live there then, {len(needed)} saves played, {check_played(full, run, played)} of them as still stored", flush=True)
+        return keep_there(target, run, ((row, None if x is None else (x, y), played[row]) for row, x, y in there), at)
+
+
+def copy_lineage(full, target, run, start):
+    """Into target, what a fresh run from run's saves reads beside them; the supply verdicts are the start's."""
+    lineage = lineage_of(full, run)
+    with target:
+        for table in SMALL:
+            copy_rows(full, target, table, f"run IN ({marks(lineage)})", lineage)
+        copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
+        copy_rows(full, target, "dictionaries", "1", ())
+    with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as judged:
+        keep_verdicts(target, unpacked(judged.execute("SELECT archive FROM archive").fetchone()[0]))
 
 
 def keep_verdicts(target, archive):
