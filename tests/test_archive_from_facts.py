@@ -157,6 +157,20 @@ def test_a_compact_killed_midway_can_be_done_again(tmp_path, monkeypatch):
     states.use(None)
 
 
+def test_a_compact_file_says_which_saves_on_its_routes_were_retired(tmp_path):
+    """It held them without their retirements: they counted as live (911 for 758), for the score and the viewer."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    with connection:
+        connection.execute("UPDATE saves SET route_from = 0 WHERE row = 1")
+        facts.append(connection, "retirements", {"run": [run], "row": [0], "at_frames": [5], "chunk": [1]})
+        connection.execute("DELETE FROM states WHERE row = 0")
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    small = facts.connect(tmp_path / "small.sqlite")
+    assert facts.next_key(small, run, "saves") == 2
+    assert [facts.live_at(small, run, frames) for frames in (4, 5)] == [facts.live_at(connection, run, frames) for frames in (4, 5)] == [(2, 2), (1, 1)]
+    states.use(None)
+
+
 def test_a_route_through_a_save_the_facts_lack_fails_by_name(tmp_path):
     connection, run = run_with_saves(tmp_path, [OLD_ROOM])
     with connection:

@@ -97,7 +97,7 @@ SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pick
 def compact(connection, run, path):
     """A facts file at path holding what a fork of run (go_explore --resume run --fork) reads: run's fold (replay_cache.py)
     in place of every fact it folded, the live saves' rows, states and labels, the rows their routes pass through
-    (facts.buttons), and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
+    (facts.buttons) with their retirements, and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
     Only this code can fork it (the fold's file is this code's). Returns its size in bytes."""
     path = Path(path)
     if path.exists():
@@ -128,7 +128,8 @@ def compact(connection, run, path):
                 copy(table, f"run IN ({marks})", lineage)
             copy("states", "run = ? AND row IN (SELECT row FROM temp.live)", (run,))
             copy("dictionaries", "1", ())
-            for table, rows in (("saves", _on_routes_to(connection, run, live)), ("labels", live)):
+            on_routes = _on_routes_to(connection, run, live)
+            for table, rows in (("saves", on_routes), ("retirements", on_routes), ("labels", live)):
                 facts.append_blocks(target, run, fold.chunk, _rows_of(connection, run, table, rows))
             target.execute("UPDATE main.runs SET compacted = ? WHERE id = ?", (facts.now(), run))
         target.execute("DETACH DATABASE source")
