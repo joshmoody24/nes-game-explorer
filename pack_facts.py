@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 import facts
+import packed
 
 ROWS_AT_ONCE = 1 << 16
 UNKNOWN = "chunk_unknown"
@@ -54,12 +55,10 @@ def _has_blocks(connection):
 
 
 def unpack(old, new):
-    """A packed file with its history as plain rows again, in the order written within each run."""
+    """A packed file with its history as plain rows again, in the order written within each run; a run begun as rows and
+    gone on in blocks is all rows."""
     if Path(new).exists():
         raise SystemExit(f"{new} exists: unpack into a new file")
-    with closing(reader(old)) as source:
-        if mixed := [table for table in facts.PACKED if facts.rows_table(source, table)]:
-            raise SystemExit(f"{old} holds {mixed} partly as rows (a run from before Dec 22 gone on since): this unpacks only a file that is all blocks")
     with closing(reader(old)) as source, closing(sqlite3.connect(new)) as target:
         target.execute("PRAGMA journal_mode = OFF")
         with target:
@@ -69,12 +68,14 @@ def unpack(old, new):
                 target.executemany(f'INSERT INTO "{table}" VALUES ({marks})', source.execute(f'SELECT * FROM "{table}" ORDER BY rowid'))
         for table in facts.PACKED:
             facts.create(target, table)
-            held = [name for name, in source.execute('SELECT DISTINCT "column" FROM blocks WHERE "table" = ?', (table,)) if name != UNKNOWN]
+            rows = facts.rows_table(source, table)
+            held = {name for name, in source.execute('SELECT DISTINCT "column" FROM blocks WHERE "table" = ?', (table,))} | set(columns(source, rows) if rows else ())
+            held = sorted(held - {UNKNOWN, "run", "chunk"})
             for name in set(held) - set(columns(target, table)):  # one the schema has dropped since
                 target.execute(f'ALTER TABLE {table} ADD COLUMN "{name}"')
             chunked = "chunk" in columns(target, table)
             into = ", ".join(f'"{name}"' for name in ["run", *["chunk"] * chunked, *held])
-            for run, in source.execute('SELECT DISTINCT run FROM blocks WHERE "table" = ? ORDER BY run', (table,)).fetchall():
+            for run in _runs(source, table):
                 with target:
                     target.executemany(f"INSERT INTO {table} ({into}) VALUES (?, {', '.join('?' * (len(held) + chunked))})",
                                        ((run, *row) for row in _held(source, run, table, held, chunked)))
@@ -116,8 +117,7 @@ def difference(old, new):
 def _history_difference(before, after, table):
     names = columns(before, table)
     others = [name for name in names if name not in ("run", "chunk")]
-    runs = [run for run, in after.execute('SELECT DISTINCT run FROM blocks WHERE "table" = ? ORDER BY run', (table,))]
-    held = {run: _held(after, run, table, others, "chunk" in names) for run in runs}
+    held = {run: _held(after, run, table, others, "chunk" in names) for run in _runs(after, table)}
     cursor = before.execute(f"SELECT {', '.join(['run', *(['chunk'] if 'chunk' in names else []), *others])} FROM {table} ORDER BY rowid")
     number = 0
     for row in cursor:
@@ -129,15 +129,29 @@ def _history_difference(before, after, table):
     return f"{table}: more rows of runs {left} than there were" if left else None
 
 
+def _runs(connection, table):
+    """The runs with history of a packed table, as rows or in blocks."""
+    rows = facts.rows_table(connection, table)
+    return sorted({run for run, in connection.execute('SELECT DISTINCT run FROM blocks WHERE "table" = ?', (table,))}
+                  | {run for run, in connection.execute(f"SELECT DISTINCT run FROM {rows}" if rows else "SELECT 1 LIMIT 0")})
+
+
 def _held(after, run, table, names, chunked):
-    for chunk, (*values, unknown) in facts.columns(after, run, table, [*names, UNKNOWN]):
+    """The run's rows, (chunk, *names) or (*names), in the order written: those kept as rows, then those in blocks."""
+    if rows := facts.rows_table(after, table):
+        there = columns(after, rows)
+        picked = ["chunk"] * chunked + [f'"{name}"' if name in there else "NULL" for name in names]
+        yield from after.execute(f"SELECT {', '.join(picked)} FROM {rows} WHERE +run = ? ORDER BY rowid", (run,))
+    for chunk, count, held in facts.blocks_of(after, run, table, [*names, UNKNOWN]):
+        *values, unknown = [[None] * count if data is None else packed.unpack(data) for data in held]
         chunks = [[None if mark else chunk for mark in unknown]] if chunked else []
         yield from zip(*chunks, *values)
 
 
 def tables(connection):
-    """{name: the SQL that made it} of a file's tables of rows."""
-    return dict(connection.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'blocks'"))
+    """{name: the SQL that made it} of a file's tables of rows, but for history beside blocks (facts.rows_table)."""
+    return {name: sql for name, sql in connection.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+            if name not in ("blocks", *(f"{table}_rows" for table in facts.PACKED))}
 
 
 def columns(connection, table):

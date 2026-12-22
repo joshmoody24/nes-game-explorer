@@ -158,6 +158,20 @@ def point_to_unpacked(connection):
                                SELECT * FROM "{table} is packed: call facts.unpacked(connection, run, '{table}') first" """)
 
 
+def refuse_to_strand(connection, run):
+    """Blocks for run rename the whole database's tables of rows (point_to_unpacked), which code from before Dec 22 then
+    can't find: refused while they hold runs other than run and those it comes from."""
+    lineage = [run]
+    while (parent := parent_run(connection, lineage[-1])) is not None:
+        lineage.append(parent)
+    tables = [table for table in PACKED if _has(connection, "table", table)]
+    stranded = [f"{other} ({name})" for other, name in connection.execute("SELECT id, name FROM runs").fetchall() if other not in lineage
+                and any(connection.execute(f"SELECT 1 FROM main.{table} WHERE run = ? LIMIT 1", (other,)).fetchone() for table in tables)]
+    if stranded:
+        raise SystemExit(f"this facts file holds the rows of older runs, {', '.join(stranded[:5])}, which their own commits couldn't read once run "
+                         f"{run}'s packed history is beside them: give this run another facts file (--facts), or pack this one first (pack_facts.py)")
+
+
 def _of_blocks(connection, sql, parameters):
     """A query over blocks: its rows, none in a file from before them opened read-only (connect adds the table)."""
     return connection.execute(sql, parameters).fetchall() if _has(connection, "table", "blocks") else []
@@ -213,6 +227,7 @@ class Block:
 
 def append_blocks(connection, run, chunk, blocks):
     """The caller commits. A save or a try numbered as one the facts hold is a numbering bug: fails."""
+    refuse_to_strand(connection, run)
     next_keys = {table: next_key(connection, run, table) for table in ("saves", "tries")}
     for block in blocks:
         if block.first < next_keys.get(block.table, block.first):
@@ -240,7 +255,7 @@ def next_key(connection, run, table):
     return max((end + 1 for end in ends if end is not None), default=0)
 
 
-def _blocks(connection, run, table, names, from_chunk, from_key):
+def blocks_of(connection, run, table, names, from_chunk, from_key):
     """(chunk, rows, the packed column of each of names, None for one the block lacks) of the run's blocks, in order."""
     for number, chunk, rows in _of_blocks(connection, """SELECT DISTINCT id, chunk, rows FROM blocks
                                                          WHERE run = ? AND "table" = ? AND chunk >= ? AND last >= ? ORDER BY id""",
@@ -272,7 +287,7 @@ def columns(connection, run, table, names, from_chunk=0, from_key=0):
     """The run's rows of a packed table in the order written, many at a time: (chunk, the values of each of names, as
     lists). from_key: those from this save's row or try on (KEY), with maybe some before."""
     yield from _plain(connection, run, table, names, from_chunk, from_key)
-    for chunk, rows, held in _blocks(connection, run, table, names, from_chunk, from_key):
+    for chunk, rows, held in blocks_of(connection, run, table, names, from_chunk, from_key):
         yield chunk, [[None] * rows if data is None else packed.unpack(data) for data in held]
 
 
@@ -280,7 +295,7 @@ def arrays(connection, run, table, names, from_chunk=0, from_key=0, none=-1):
     """columns(), for columns of numbers: as int64 arrays, none standing for None."""
     for chunk, held in _plain(connection, run, table, names, from_chunk, from_key):
         yield chunk, [np.array([none if v is None else v for v in values], np.int64) for values in held]
-    for chunk, rows, held in _blocks(connection, run, table, names, from_chunk, from_key):
+    for chunk, rows, held in blocks_of(connection, run, table, names, from_chunk, from_key):
         yield chunk, [np.full(rows, none) if data is None else packed.unpack_numbers(data, none) for data in held]
 
 

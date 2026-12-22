@@ -29,6 +29,7 @@ class Journal:
         self.fork = fork
         if chunk < facts.chunks_written(connection, run):
             raise SystemExit(f"run {run}'s facts hold its chunk {chunk} already")
+        facts.refuse_to_strand(connection, run)  # now, not when the chunk is written
         self.base_frames = facts.frames_so_far(connection, run)
         self.next_try = facts.next_key(connection, run, "tries")
         self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
