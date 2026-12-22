@@ -10769,3 +10769,20 @@ Every arm of a race got the same, so comparisons between arms mostly stand; how 
 - **The habits tests above had real odds:** all 8 start saves past the shaft and all 16 of F1 carry them, worth 1.4 to 9.2 equally likely buttons of 40.
 - Watch for: a wall whose winners had one strong habit (Ridley: 25-34% of the odds on one action) may have looked harder from stored saves than it is.
 - Fix: imports keep the odds, and print a warning when saves have none. A test carries odds through a compact file and an import.
+
+## Zelda's 1,700-frame tries were paused games waited out (Dec 22 ~02:20; perf/SPEED.md)
+
+When a try ends on a quiet step, explorers.beaten asks whether any button still does something, for up to 1,000 steps. It tried the
+directions and START, never SELECT, and Zelda pauses on SELECT: 76 of 400 tries from the suite's Zelda start ended paused, 16,032 frames
+each. It now presses SELECT too. Frames per try, one worker, saves picked by the run's own choice rule, one pass on the busy unit:
+
+| | before | after | CPU |
+|---|---|---|---|
+| suite's Zelda start (z1-1370M, 219K live), 600 tries | 3,283 (91% this check) | 355 | 13.4 -> 5.1 s |
+| younger Zelda (20K live), 600 tries | 1,010 | 367 | 7.1 -> 5.4 s |
+| F4, 800 tries | 285 | 289 | about the same |
+
+- Every try pressed the same buttons, found the same saves and ended the same way.
+- Not 9x more tries a minute but up to ~2.6x: paused frames were cheap. Whole forks weren't timed.
+- It does change Zelda runs: relearning and --max-frames count frames, so both now span about 9x more tries on that start (F4: ~1%).
+  Zelda arms from before and after it must not be raced against each other.
