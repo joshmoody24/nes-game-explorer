@@ -11216,7 +11216,7 @@ even odds; gain = a save holding something its line never held starts from even 
 - **settled-health** (c1c8067), a full hour: 34 v 33, x1.03 (0.63-1.67). Harm under x2 could hide.
 - **newest-half** (cd62d8c), crowd cases, 15 minutes: 4 v 7, x0.60 (0.17-1.88). Just after the Kraid kill it put 28-49% of its tries at the Lair's shaft (main 0%), and nobody passed in 300 s.
 
-## --even-draw opens red doors where borrowed habits alone don't, and shows no harm elsewhere (Dec 22 ~10:35; tag: suite; ced5814 v main 7c0e3ac, --borrow-habits on both sides)
+## --even-draw gets through P1's red doors about 5x and at least 10x faster than borrowed habits alone, and shows no harm elsewhere (Dec 22 ~10:35; tag: suite; ced5814 v main 7c0e3ac, --borrow-habits on both sides)
 
 Two new suite cases need a supply to be USED: P1's saves that carried 5 missiles to a red door by themselves, cut half-way between their first arrival and the pass, every try from there.
 A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' presses: under 1.25% (even: 12.5%) in 87% of them at the Long Beam's door, 20% at the Bombs'.
@@ -11226,7 +11226,8 @@ A pass is Samus in the item room (true_cell). SELECT's share of the wall saves' 
 | Long Beam's, 961M, 15 saves | 10 v 0 | 82 s, 17,700 tries | none in 818 s, 177,000 tries |
 | Bombs', 985M, 115 saves | 7 v 0 | 22 s, 3,900 tries | none in 155 s (about 100 s with a pilot's 8 passes) |
 
-- **17 v 0, BETTER**, stopped by its rule after 5 minutes. Four passes looked at on screen: missiles at 0, Samus inside the item room.
+- **17 v 0, BETTER**, stopped by its rule after 5 minutes. Borrowed habits alone do open the Bombs' door: 8 passes in the pilot, about 100 s each over pilot and race,
+  so --even-draw is about 5x as fast there; at the Long Beam's, at least 10x (they never passed). Four passes looked at on screen: missiles at 0, Samus inside the item room.
 - Everything else, an hour, for harm: aimed and power-on 115 v 107, win odds x1.07 (0.82-1.40); crowd versions and SMB's castle 18 v 24, x0.76 (0.40-1.39). Worst: SMB 1-2 from power-on, 10 v 18;
   raced again for half an hour, 48 v 53, x0.91 (0.6-1.35): even, a small loss not ruled out. The lava corridor went 7 v 0 aimed and 3 v 7 from the crowd: luck.
 - Limits: both doors are one history's (P1); never from the crowd; both options together were never raced against neither.
