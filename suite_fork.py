@@ -1,0 +1,130 @@
+"""
+One fork of the suite (suite.py): plays the code on PYTHONPATH from a case's start until the case passes or its seconds
+are up, and writes what happened to a JSON file. It drives that code's own go_explore from outside, so any branch can
+race without the suite merged into it. Code that lacks a name it uses fails the fork: a job is never scored by guesswork.
+
+Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
+"""
+import importlib.util
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PARTS = 10  # of the seconds allowed: the share of tries begun at the wall is noted for each
+
+
+def module_from(path, name):
+    """The suite's own module at path, whatever the code on PYTHONPATH holds under that name."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Watch:
+    """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
+
+    def __init__(self, case, seconds):
+        self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
+        self.archive = self.emulator = self.began = self.passed_after = None
+        self.at_wall = {}  # save -> whether it stands at the wall
+        self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
+
+    def follow(self, archive, emulator):
+        self.archive, self.emulator = archive, emulator
+        chosen = archive.chosen
+
+        def noted(i, times=1):
+            self.began = self.began or time.perf_counter()
+            part = min(int(self.played() / self.seconds * PARTS), PARTS - 1)
+            self.tries[part] += times
+            self.wall_tries[part] += times * self.stands_at_wall(i)
+            return chosen(i, times)
+        archive.chosen = noted
+
+    def played(self):
+        return time.perf_counter() - self.began
+
+    def stands_at_wall(self, i):
+        if i not in self.at_wall:
+            self.at_wall[i] = bool(self.at(self.emulator.memory(self.archive.state(i))))
+        return self.at_wall[i]
+
+    def saw(self, memory):
+        """A save just kept: why the fork stops, or None."""
+        self.at_wall[len(self.archive.places) - 1] = bool(self.at(memory))
+        if self.passed_after is None and self.passes(memory):
+            self.passed_after = self.played()
+            return "the case passed"
+
+    def result(self):
+        seconds = self.passed_after or self.played()
+        return {"passed": self.passed_after is not None, "seconds": round(seconds, 2), "tries": sum(self.tries),
+                "frames": self.frames, "fps": round(self.frames / self.played()),
+                "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
+
+
+def peak_gigabytes(pids):
+    lines = (line for pid in pids for line in Path(f"/proc/{pid}/status").read_text().splitlines())
+    return round(sum(int(line.split()[1]) for line in lines if line.startswith("VmHWM")) / 1e6, 2)
+
+
+def begin(start, alone, facts_file):
+    """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one)."""
+    import facts
+    if not start:
+        return [], None
+    if start.endswith(".state"):
+        return ["--start-state", start], None
+    if alone:
+        shutil.copy(start, facts_file)
+        return ["--start-saves", str(facts.connect(facts_file).execute("SELECT max(run) FROM saves").fetchone()[0])], None
+    connection = facts.connect(facts_file)
+    run, fold = module_from(HERE / "starts.py", "suite_starts").opened(start, connection)
+    fork = facts.new_run(connection, "a fork of the suite", parent_run=run)
+    fold.archive.run = fork
+    return ["--resume", str(run), "--run-id", str(fork)], fold.archive
+
+
+def main(job_file, result_file):
+    job = json.loads(Path(job_file).read_text())
+    case = next(c for c in module_from(HERE / job["game"] / "cases.py", "suite_cases").CASES if c["name"] == job["case"])
+    import go_explore
+    import grading
+    watch = Watch(case, job["seconds"])
+    options, archive = begin(job["start"], job["alone"], job["facts"])
+
+    class CaseGrader(grading.Grader):
+        def saw(self, memory, position, frames):
+            return watch.saw(memory)
+
+    class CaseExplorers(go_explore.Explorers):
+        def finished(self):
+            found = super().finished()
+            watch.frames += sum(segment.frames for _, segment in found)
+            return found
+
+        def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
+            result = watch.result() | {"peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
+            super().close()
+            Path(result_file).write_text(json.dumps(result))
+            sys.exit(0)
+
+    grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
+    if archive is not None:
+        assert callable(go_explore.resumed), "go_explore.resumed is how a run's archive is opened"
+        go_explore.resumed = lambda connection, run, fork=None: archive
+    args, settings = go_explore.parse_arguments([
+        "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
+        "--minutes", str(job["seconds"] / 60), *job["flags"]])
+    explorer, run_dir = go_explore.started(args, settings)
+    watch.follow(explorer.archive, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
+    go_explore.explore_chunk(explorer, args, run_dir)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

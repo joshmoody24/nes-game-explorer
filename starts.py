@@ -1,0 +1,270 @@
+"""
+Starts: a run's archive as it stood at one moment, in a file any later commit can open, so two versions of the code can
+go on from the same archive (suite.py). replay.compact's files open only under the code that made them.
+
+A start is a facts file (facts.py) holding the live saves' states, the small tables of the run and the runs it comes
+from, and the archive itself (table archive): the replay.Fold pickled by name, each object as its class's name and its
+attributes. It opens under other code as long as the names agree (checked); a commit that changes an attribute of what
+it holds must say here how an older start gets it.
+
+extract makes one from a run's full facts at any past frame count. The states of saves retired since are gone from the
+facts, so every save's buttons are played again from the run's first saves, which also recounts the hoard tally as it
+stood then (the facts keep only the last one).
+"""
+import dataclasses
+import gc
+import multiprocessing
+import os
+import pickle
+import sqlite3
+import time
+import zlib
+from contextlib import closing
+from pathlib import Path
+
+import numpy as np
+import zstandard
+
+import facts
+import game
+import hoard
+import replay
+import states
+from archive import Archive
+from controls import FRAMES_PER_STEP, actions
+from emulator import Emulator
+from places import room_of
+
+SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
+PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
+
+
+def write(connection, run, fold, path):
+    """The start at path: fold, whose states and run are in connection's facts."""
+    path = Path(path)
+    if path.exists():
+        raise SystemExit(f"{path} exists: write a new start")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f"{path.name}.partial")
+    partial.unlink(missing_ok=True)
+    lineage = lineage_of(connection, run)
+    with closing(facts.connect(partial)) as target:
+        with target:
+            copy_rows(connection, target, "runs", f"id IN ({marks(lineage)})", lineage)
+            for table in SMALL:
+                copy_rows(connection, target, table, f"run IN ({marks(lineage)})", lineage)
+            copy_rows(connection, target, "states", "run = ?", (run,))
+            copy_rows(connection, target, "dictionaries", "1", ())
+            target.execute("CREATE TABLE archive (run INTEGER, fold BLOB)")
+            target.execute("INSERT INTO archive VALUES (?, ?)", (run, packed(fold)))
+        target.execute("PRAGMA journal_mode = DELETE")  # one file, which readers share without writing beside it
+        target.execute("VACUUM")
+    os.replace(partial, path)
+
+
+def opened(path, connection):
+    """(run, its replay.Fold) of the start at path, for a fork whose facts go to connection: what the fork reads besides
+    the archive is copied there; the live saves' states stay in the start, which is only read."""
+    start = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    run, blob = start.execute("SELECT run, fold FROM archive").fetchone()
+    with connection:
+        for table in ("runs", *SMALL, "dictionaries"):
+            copy_rows(start, connection, table, "1", ())
+    fold = unpacked(blob)
+    fold.archive.states.connection = start
+    return run, fold
+
+
+def packed(fold):
+    archive = fold.archive
+    store = {"keys": archive.states.keys, "alive": archive.states.alive}
+    bare = dataclasses.replace(fold, archive=dataclasses.replace(archive, states=None))
+    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((bare, store), 5))
+
+
+def unpacked(blob):
+    gc.disable()  # it spends most of loading millions of objects collecting
+    try:
+        fold, store = pickle.loads(zstandard.ZstdDecompressor().decompress(blob))
+    finally:
+        gc.enable()
+    fold.archive.states = states.Store(None)
+    vars(fold.archive.states).update(store)
+    check_names(fold)
+    return fold
+
+
+def check_names(fold):
+    """Refuses a start whose objects don't have the attributes this code gives them."""
+    code = Archive(states=states.Store(None))
+    pairs = {"Fold": (fold, replay.Fold(code)), "Archive": (fold.archive, code)} | {
+        name: (value, getattr(code, name)) for name, value in vars(fold.archive).items() if hasattr(value, "__dict__") and hasattr(code, name)}
+    differ = {name: sorted(vars(mine).keys() ^ vars(theirs).keys()) for name, (mine, theirs) in pairs.items() if vars(mine).keys() != vars(theirs).keys()}
+    if differ:
+        raise SystemExit(f"this start and this code disagree on {differ}: say in starts.unpacked how an older start gets them")
+
+
+def copy_rows(source, target, table, where, args):
+    names = [n for n in facts.TABLES[table] if n in {r[1] for r in source.execute(f"PRAGMA table_info({table})")}]
+    columns = ", ".join(f'"{n}"' for n in names)
+    target.executemany(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES ({marks(names)})",
+                       source.execute(f"SELECT {columns} FROM {table} WHERE {where}", args))
+
+
+def marks(values):
+    return ",".join("?" * len(values))
+
+
+def lineage_of(connection, run):
+    lineage = [run]
+    while (parent := facts.parent_run(connection, lineage[-1])) is not None:
+        lineage.append(parent)
+    return lineage
+
+
+def extract(source, run, frames, path, processes=8):
+    """Writes the start of run, in the facts file source, as it stood at its frame count frames."""
+    started = time.perf_counter()
+    say = lambda *what: print(f"[{time.perf_counter() - started:.0f}s]", *what, flush=True)
+    cut_file = Path(f"/dev/shm/start-{os.getpid()}.sqlite")
+    try:
+        with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(cut_file)) as cut:
+            states.use(cut)
+            states._packer = states._Packer()  # its dictionary was in the last start's cut
+            cut_at(full, cut, run, frames)
+            say(f"cut at {frames:,} frames: {cut.execute('SELECT count(*) FROM saves').fetchone()[0]:,} saves")
+            played = played_again(full, cut, run, processes)
+            say(f"played every save again, {check_played(full, run, played):,} of them as still stored")
+            fold = folded(cut, run, played)
+            say(f"{np.count_nonzero(fold.archive.active.view()):,} live saves")
+            write(cut, run, fold, path)
+            say(f"{path}: {Path(path).stat().st_size / 1e6:.0f} MB")
+    finally:
+        for file in cut_file.parent.glob(f"{cut_file.name}*"):
+            file.unlink()
+
+
+def cut_at(full, cut, run, frames):
+    """Copies into cut the facts run had written by frames. A try chosen by then but not ended is one the cut ended."""
+    with cut:
+        copy_rows(full, cut, "runs", "1", ())
+        copy_rows(full, cut, "dictionaries", "1", ())
+        for table, at in {"saves": "found_at_frames", "retirements": "at_frames", "tries": "chosen_at_frames", "hoardings": "at_frames",
+                          "acquisitions": "at_frames", "outside_pickups": "at_frames", "anchors": "at_frames"}.items():
+            copy_rows(full, cut, table, f"run = ? AND {at} <= ? ORDER BY rowid", (run, frames))
+        cut.execute("UPDATE tries SET frames_at_end = NULL, new_places = NULL, died = NULL, found = NULL WHERE frames_at_end > ?", (frames,))
+        for parent in lineage_of(full, run)[1:]:
+            for table in SMALL:
+                copy_rows(full, cut, table, "run = ?", (parent,))
+
+
+def played_again(full, cut, run, processes):
+    """Every save's packed state, by row, each played from the save its route goes on from."""
+    global _tree
+    rows = cut.execute("SELECT row, route_from, tail FROM saves WHERE run = ? ORDER BY row", (run,)).fetchall()
+    children = {}
+    for row, route_from, _ in rows:
+        children.setdefault(route_from, []).append(row)
+    _tree = children, [tail for _, _, tail in rows]
+    played = [None] * len(rows)
+    with multiprocessing.get_context("fork").Pool(processes, _begin) as pool:
+        waiting = []
+        for row, state in zip(children[None], first_states(full, run, len(children[None])), strict=True):
+            played[row] = states.pack(state)
+            waiting.append([(state, child) for child in children.get(row, ())])
+        jobs = [pool.apply_async(_play, (job,)) for job in waiting if job]
+        while jobs:
+            found, left = jobs.pop(0).get()
+            for row, state in found:
+                played[row] = states.pack(state)
+            jobs += [pool.apply_async(_play, (job,)) for job in left]
+    return played
+
+
+def _begin():
+    global _emulator
+    _emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+
+
+def _play(waiting):
+    """[(row, state)] of up to PLAYED_AT_ONCE saves from waiting [(state before, row)] on, and the jobs left."""
+    children, tails = _tree
+    buttons, found = actions(True), []
+    while waiting and len(found) < PLAYED_AT_ONCE:
+        before, row = waiting.pop()
+        _emulator.load(before)
+        for action in tails[row]:
+            _emulator.run(buttons[action], FRAMES_PER_STEP)
+        state = _emulator.save()
+        found.append((row, state))
+        waiting += [(state, child) for child in children.get(row, ())]
+    return found, [waiting[k::2] for k in range(2) if waiting[k::2]]
+
+
+def first_states(full, run, count):
+    """The states of the saves no other led to: the run's start, or the saves it was started from (its parent run's live
+    ones, in order: go_explore.imported)."""
+    row = facts.run_row(full, run)
+    if row["start_kind"] == "run saves":
+        return [states.unpack(packed) for packed, in full.execute(
+            "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],))]
+    if row["start_detail"]:
+        return [Path(row["start_detail"]).read_bytes()]
+    return [game.current().start_game(Emulator(os.environ["QUICKNES_CORE"], game.current().rom))]
+
+
+def check_played(full, run, played):
+    """How many played states the facts still store; each must be the same."""
+    stored = 0
+    for row, packed in full.execute("SELECT row, state FROM states WHERE run = ? AND row < ?", (run, len(played))):
+        if states.unpack(packed) != states.unpack(played[row]):
+            raise SystemExit(f"save {row} played again from its buttons isn't the save the run kept")
+        stored += 1
+    return stored
+
+
+def folded(cut, run, played):
+    """The run's replay through cut, its tally counted again and its live saves' states put in cut."""
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+    memory = lambda row: emulator.memory(states.unpack(played[row])).copy()
+    parent = facts.parent_run(cut, run)
+    tally = facts.tally(cut, parent) if parent is not None else hoard.new_tally(memory(0))
+    offered, reading = replay._offered, {"try": None, "memory": None}
+
+    def counted(archive, fact, place, listed, run):
+        if fact["found_by"] is None:  # a start save: the run counted none
+            return offered(archive, fact, place, listed, run)
+        if fact["found_by"] != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk)
+            reading.update({"try": fact["found_by"], "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
+        hoard.count(tally, reading["memory"], memory(fact["row"]), room_of(place))
+        return offered(archive, fact, place, listed, run)
+
+    replay._offered = counted
+    try:
+        fold = replay._folded(cut, run)
+    finally:
+        replay._offered = offered
+    live = fold.archive.rows.at(np.flatnonzero(fold.archive.active.view())).tolist()
+    with cut:
+        cut.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, row, played[row]) for row in live))
+        cut.execute("INSERT INTO tallies VALUES (?, ?, ?)", (run, facts.frames_so_far(cut, run), zlib.compress(pickle.dumps(tally))))
+    archive = fold.finished(cut, run)
+    replay.load_the_rest(cut, run, archive)
+    return fold
+
+
+def alone(start, at, path):
+    """A facts file at path with only the start's live saves whose memory passes at, for go_explore --start-saves: a fresh
+    run from them. Returns how many."""
+    with closing(facts.connect(path)) as target:
+        run, fold = opened(start, target)
+        states.use(target)
+        archive, emulator = fold.archive, Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+        there = [i for i in np.flatnonzero(archive.active.view()).tolist() if at(emulator.memory(archive.state(i)))]
+        with target:
+            target.executemany("INSERT INTO saves (run, row, x, y) VALUES (?, ?, ?, ?)",
+                               ((run, archive.rows[i], *archive.positions[i]) for i in there if archive.positions[i]))
+            target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, archive.rows[i], archive.states[i]) for i in there))
+        target.execute("PRAGMA journal_mode = DELETE")
+        target.execute("VACUUM")
+    return len(there)
