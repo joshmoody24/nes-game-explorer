@@ -46,6 +46,23 @@ def test_a_write_waits_out_a_reader_longer_than_it_tries_at_once(file, monkeypat
     assert capsys.readouterr().err.count("waiting to write the facts") == 1
 
 
+def test_a_run_kept_from_writing_for_long_says_so_once_where_its_job_reports(file, monkeypatch, tmp_path):
+    """A stopped reader keeps it waiting for ever: nobody reads its log in time."""
+    monkeypatch.setattr(facts, "WRITER_TRY_SECONDS", 0.05)
+    monkeypatch.setattr(facts, "REPORT_WAIT_SECONDS", 0.2)
+    monkeypatch.setenv("REPORT_TO", str(tmp_path / "MARK.txt"))
+    monkeypatch.setenv("LONG", "P9 power-on")
+    writer = facts.connect(file)
+    for held_seconds, reports in ((0.05, 0), (0.8, 1)):
+        reading = facts.reader(file, check_same_thread=False).execute("SELECT * FROM outside_pickups")
+        reading.fetchone()
+        threading.Timer(held_seconds, reading.close).start()
+        with facts.writing(writer):
+            pass
+        said = (tmp_path / "MARK.txt").read_text() if (tmp_path / "MARK.txt").exists() else ""
+        assert said.count("P9 power-on: waiting to write the facts") == said.count("\n") == reports
+
+
 def test_others_can_read_while_a_write_waits_for_one_reader(file, monkeypatch):
     """Else a reader that never ends would fail every other process's reads, a run's own among them."""
     monkeypatch.setattr(facts, "WRITER_TRY_SECONDS", 0.1)

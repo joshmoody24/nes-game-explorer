@@ -114,6 +114,7 @@ KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  #
 
 WAIT_SECONDS = 600  # for others' writes, seconds each, before a read fails
 WRITER_TRY_SECONDS = 5
+REPORT_WAIT_SECONDS = 300  # a writer kept waiting for longer says so where its job reports (REPORT_TO, tools/capped)
 
 
 def connect(file=DATABASE, check_same_thread=True):
@@ -157,9 +158,10 @@ def _busy(error):
 @contextmanager
 def writing(connection):
     """A transaction with the file to itself from its start, so that nobody reading can make it fail halfway: it waits as
-    long as they read, saying so. New readers wait too, but only WRITER_TRY_SECONDS at a time."""
+    long as they read, saying so. New readers wait too, but only WRITER_TRY_SECONDS at a time. Reads that take minutes go in
+    short steps (unpacked, _plain, replay._folded)."""
     began = time.monotonic()
-    said = began
+    said, reported = began, False
     connection.execute(f"PRAGMA busy_timeout = {int(WRITER_TRY_SECONDS * 1000)}")
     while True:
         try:
@@ -168,13 +170,24 @@ def writing(connection):
         except sqlite3.OperationalError as error:
             if not _busy(error):
                 raise
+            waited = time.monotonic() - began
+            line = f"waiting to write the facts: another process has been reading or writing them for {waited:.0f} s (lslocks names it)"
             if time.monotonic() >= said:
-                print(f"waiting to write the facts: another process has been reading or writing them for {time.monotonic() - began:.0f} s", file=sys.stderr, flush=True)
+                print(line, file=sys.stderr, flush=True)
                 said = time.monotonic() + 60
+            if waited > REPORT_WAIT_SECONDS and not reported:
+                reported = True
+                _report(line)
             time.sleep(WRITER_TRY_SECONDS / 5)
     connection.execute(f"PRAGMA busy_timeout = {WAIT_SECONDS * 1000}")
     with connection:
         yield
+
+
+def _report(line):
+    if report := os.environ.get("REPORT_TO"):
+        with open(report, "a") as out:
+            out.write(f"{os.environ.get('LONG') or os.getpid()}: {line} at {datetime.now():%b %d %H:%M}\n")
 
 
 def reader(file=None, check_same_thread=True):
@@ -313,17 +326,25 @@ ROWS_READ = 1 << 16
 
 
 def _plain(connection, run, table, names, from_chunk, from_key):
-    """(chunk, the values of each of names) of the run's rows kept as rows, in the order written; labels' chunk isn't known: 0."""
-    plain = rows_table(connection, table)
+    """(chunk, the values of each of names) of the run's rows kept as rows, in the order written; labels' chunk isn't known: 0.
+    A statement for every ROWS_READ rows: one left open keeps every writer out while its rows are used."""
+    last = -1
+    while rows := _plain_after(connection, last, run, table, names, from_chunk, from_key):
+        last = rows[-1][0]
+        for in_chunk, group in itertools.groupby(rows, key=lambda row: row[1]):
+            yield in_chunk, [list(values) for values in list(zip(*group))[2:]]
+
+
+def _plain_after(connection, last, run, table, names, from_chunk, from_key):
+    plain = rows_table(connection, table)  # each time: another process's first blocks rename it
     if plain is None:
-        return
+        return []
     chunk = f"coalesce({_picked(connection, plain, ['chunk'])}, 0)"
-    # +run: in the order written, without sorting what an index would give by key.
-    cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {_picked(connection, plain, names)} FROM main.{plain}
-                                    WHERE {"+" if not from_key else ""}run = ? AND in_chunk >= ? AND {KEY[table]} >= ? ORDER BY rowid""", (run, from_chunk, from_key))
-    while rows := cursor.fetchmany(ROWS_READ):
-        for in_chunk, group in itertools.groupby(rows, key=lambda row: row[0]):
-            yield in_chunk, [list(values) for values in list(zip(*group))[1:]]
+    # Without a + SQLite may use an index on it: from a key on the key's, else the order written.
+    by_order, by_key = ("+", "") if from_key else ("", "+")
+    return connection.execute(f"""SELECT rowid, {chunk} AS in_chunk, {_picked(connection, plain, names)} FROM main.{plain}
+                                  WHERE {by_order}rowid > ? AND {by_key}run = ? AND in_chunk >= ? AND {KEY[table]} >= ?
+                                  ORDER BY rowid LIMIT {ROWS_READ}""", (last, run, from_chunk, from_key)).fetchall()
 
 
 def _picked(connection, table, names):
@@ -510,8 +531,8 @@ def beaten_rows(connection, run, from_row=0):
 def chunks_written(connection, run):
     """How many chunks of the run the facts hold: the number the next one gets."""
     ends = [end for end, in _of_blocks(connection, "SELECT max(chunk) FROM blocks WHERE run = ?", (run,))]
-    if plain := rows_table(connection, "tries"):
-        ends.append(connection.execute(f"SELECT max(chunk) FROM main.{plain} WHERE run = ?", (run,)).fetchone()[0])
+    ends += [connection.execute(f"SELECT max(chunk) FROM main.{plain} WHERE run = ?", (run,)).fetchone()[0]
+             for table in PACKED if "chunk" in TABLES[table] and (plain := rows_table(connection, table))]
     return max((end + 1 for end in ends if end is not None), default=0)
 
 
