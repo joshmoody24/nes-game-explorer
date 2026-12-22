@@ -342,11 +342,17 @@ def peak(lines):
 
 
 def make_starts(only):
+    """Each game's starts in a process of its own: the explorer's modules read their game once, when imported."""
+    for game in dict.fromkeys(game for game, _ in cases()):
+        subprocess.run([sys.executable, "-u", "-c", f"import suite; suite.make_starts_of({game!r}, {only!r})"], cwd=HERE, check=True,
+                       env=os.environ | {"EXPLORER_GAME": game})
+
+
+def make_starts_of(game, only):
     import starts
-    for game, case in cases():
+    for case in (case for its_game, case in cases() if its_game == game):
         if only and case["name"] not in only or "source" not in case:
             continue
-        os.environ["EXPLORER_GAME"] = game
         if callable(case["source"]):  # a way into the game, by buttons
             make_state(game, case["source"], state_file(game, case["start"]))
             continue
