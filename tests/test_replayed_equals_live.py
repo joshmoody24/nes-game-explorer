@@ -464,6 +464,23 @@ def test_a_resumed_run_keeps_its_gear_verdicts(seed, tmp_path, monkeypatch):
     assert hoard_lists(4) == unbroken
 
 
+@pytest.mark.parametrize("seed", range(6))
+def test_forgetting_retired_saves_as_a_chunk_goes_changes_nothing_it_does(seed, tmp_path, monkeypatch):
+    def played(at_least):
+        (tmp_path / str(at_least)).mkdir()
+        explorer, connection, order = begun(Script(seed), tmp_path / str(at_least) / "facts.sqlite", monkeypatch)
+        monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", at_least)
+        try:
+            for chunk in range(3):
+                go_explore.take_order(explorer, order(chunk))
+            facts_written = {table: list(facts.columns(connection, 1, table, [n for n in facts.TABLES[table] if n != "run"])) for table in facts.PACKED}
+            return described(explorer.archive), facts_written
+        finally:
+            states.use(None)
+            connection.close()
+    assert played(5) == played(10**9)
+
+
 def test_a_replay_takes_no_more_prunes_at_one_moment_than_the_cap_needs():
     """Once one prune at a moment passed the cap check, every other one at that moment used to pass unchecked."""
     trim = replay.CapTrim(10)
