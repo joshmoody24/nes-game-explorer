@@ -1,0 +1,21 @@
+"""Zelda's hard spots for the suite (metroid/cases.py says what the fields mean). Z1 played with plain defaults, not the
+suite's settings, so its archive is another explorer's."""
+import nes
+
+MODE, LEVEL, SCREEN, SWORD, PLAYING = 0x12, 0x10, 0xEB, 0x657, 5
+Z1 = "~/games/Z1.sqlite"  # hands-off through the name screen, Dec 20-21
+WOODS, PAST_THE_WOODS = 0x61, 0x60  # the maze screen, which every wrong way out leads back to, and the one west of it
+
+playing = lambda memory, level: memory[MODE] == PLAYING and memory[LEVEL] == level
+
+CASES = [
+    {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "unsolved": True,
+     "at": lambda m: m[MODE] != PLAYING,
+     "passed": lambda m: playing(m, 0) and m[SCREEN] == 0x77},
+    {"name": "lost-woods", "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+     "at": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
+     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS},
+    {"name": "dungeon-with-sword", "start": "z1-1370M", "source": (Z1, 1, 1_370_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+     "at": lambda m: playing(m, 0) and m[SCREEN] in (0x73, 0x74, 0x75) and m[SWORD] > 0,
+     "passed": lambda m: m[MODE] == PLAYING and 1 <= m[LEVEL] <= 9 and m[SWORD] > 0},
+]

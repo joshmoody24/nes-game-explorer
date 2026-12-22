@@ -169,7 +169,7 @@ def played_again(full, cut, run, processes):
     played = [None] * len(rows)
     with multiprocessing.get_context("fork").Pool(processes, _begin) as pool:
         waiting = []
-        for row, state in zip(children[None], first_states(full, run, len(children[None])), strict=True):
+        for row, state in zip(children[None], first_states(full, run), strict=True):
             played[row] = states.pack(state)
             waiting.append([(state, child) for child in children.get(row, ())])
         jobs = [pool.apply_async(_play, (job,)) for job in waiting if job]
@@ -201,13 +201,16 @@ def _play(waiting):
     return found, [waiting[k::2] for k in range(2) if waiting[k::2]]
 
 
-def first_states(full, run, count):
-    """The states of the saves no other led to: the run's start, or the saves it was started from (its parent run's live
-    ones, in order: go_explore.imported)."""
+def first_states(full, run):
+    """The states of the saves no other led to: the saves the run was started from (its parent run's live ones, in order:
+    go_explore.imported), or its start: as stored while still live, since the code's way into the game may have changed."""
     row = facts.run_row(full, run)
     if row["start_kind"] == "run saves":
         return [states.unpack(packed) for packed, in full.execute(
             "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],))]
+    stored = full.execute("SELECT state FROM states WHERE run = ? AND row = 0", (run,)).fetchone()
+    if stored:
+        return [states.unpack(stored[0])]
     if row["start_detail"]:
         return [Path(row["start_detail"]).read_bytes()]
     return [game.current().start_game(Emulator(os.environ["QUICKNES_CORE"], game.current().rom))]

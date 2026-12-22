@@ -1,0 +1,15 @@
+"""Super Mario Bros' spots for the suite (metroid/cases.py says what the fields mean): cheap ones, to see a change that
+only suits Metroid. S1 played with plain defaults, not the suite's settings, so its archive is another explorer's."""
+MODE, WORLD, STAGE, PLAYING = 0x770, 0x75F, 0x75C, 1
+S1 = "~/games/S1.sqlite"  # hands-off, Dec 20-21
+
+level = lambda memory: (int(memory[WORLD]) + 1, int(memory[STAGE]) + 1) if memory[MODE] == PLAYING else (0, 0)
+
+CASES = [
+    {"name": "world-1-2", "versions": ("power-on",), "seconds": 90,
+     "at": lambda m: level(m) == (1, 1),
+     "passed": lambda m: level(m) == (1, 2)},
+    {"name": "first-castle", "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+     "at": lambda m: level(m) == (1, 4),
+     "passed": lambda m: level(m) == (2, 1)},
+]

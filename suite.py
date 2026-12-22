@@ -85,13 +85,17 @@ def versions(only=()):
             continue
         start = case.get("start", "")
         for kind in case["versions"]:
-            file = {"power-on": start and str(HERE / start), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case["name"]))}[kind]
+            file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case["name"]))}[kind]
             found.append(Version(game, case["name"], kind, file, case["seconds"]))
     return found
 
 
 def start_file(game, start):
     return HOME / "starts" / game / f"{start}.sqlite"
+
+
+def state_file(game, start):
+    return HOME / "starts" / game / f"{start}.state"
 
 
 def alone_file(game, case):
@@ -287,6 +291,9 @@ def make_starts(only):
         if only and case["name"] not in only or "source" not in case:
             continue
         os.environ["EXPLORER_GAME"] = game
+        if callable(case["source"]):  # a way into the game, by buttons
+            make_state(game, case["source"], state_file(game, case["start"]))
+            continue
         source, run, frames = case["source"]
         crowd, alone = start_file(game, case["start"]), alone_file(game, case["name"])
         if not Path(source).expanduser().exists():
@@ -296,6 +303,13 @@ def make_starts(only):
             starts.extract(Path(source).expanduser(), run, frames, crowd)
         if "alone" in case["versions"] and not alone.exists():
             print(f"{case['name']}: {starts.alone(crowd, case['at'], alone)} saves at the wall")
+
+
+def make_state(name, enter, path):
+    import game
+    from emulator import Emulator
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(enter(Emulator(os.environ["QUICKNES_CORE"], game.load(name).rom)))
 
 
 def main():
