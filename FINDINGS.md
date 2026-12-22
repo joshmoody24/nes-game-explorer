@@ -10662,3 +10662,17 @@ Storage (packed facts, pack_facts, replay, forgetting):
   rebuild exactly from the saved rows plus the kept files (PF1 262,987, Q2 260,496, Q4 272,813, GA1 345,999 saves). Deletes resumed.
 - CONFIRMED, being fixed: saves' routes can't be read from compact files (194 of 200 sampled fail), so no videos or rungs from forks of one;
   one new run strands older runs that share its database file.
+
+## Storage review's five fixes (Dec 22 ~01:45)
+
+Each had a failing test first.
+- Compact files (replay.compact) hold the rows their live saves' routes pass through: before, facts.buttons failed for almost
+  every save in one. For F4: 392K rows instead of 239K, 14 MB more. A route that leads out of the facts now fails by name.
+- A compact file that can't be forked says why: fold file missing, unreadable, or other code's. A killed compact can be redone.
+- A run's packed history is refused in a facts file holding another run's plain rows: its first block renames those tables
+  for the whole file, and code from before Dec 22 couldn't read them any more. `pack_facts.py --unpack` takes files that hold
+  both, so a run begun as rows and gone on in blocks can still go back to its old commit.
+- pack_facts.py refuses a file whose history is in blocks already: it lost that history and called the copy the same. No file
+  of the cleanup was affected (the reviewer checked all of them).
+- The viewer reads state dictionaries through a read-only connection; its own could add tables to an old file.
+Compact files made before this lack routes: don't let one stand in for an original.
