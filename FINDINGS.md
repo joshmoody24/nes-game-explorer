@@ -10630,7 +10630,7 @@ In each test arm every try is a coin flip between that kind and an ordinary one.
 isn't ruled out, but the change is now put on side a or b by a coin in every duel, so an edge can only add noise. Earlier races had the change
 on side a: newest-half (16 v 18) and keep-at-rest (11 v 19) didn't win even so.
 
-## The retired learned value v today's rule: not settled; it favoured young SAVES, not young places (Dec 22 ~02:20; tag: offline, frozen archives; ~/metroid-work/attention/logs/ve,vfe,vp-*.log)
+## The retired learned value v today's rule: not settled; it favoured young SAVES, not young places (Dec 22 01:15; tag: offline, frozen archives; ~/metroid-work/attention/logs/ve,vfe,vp-*.log)
 
 - Rebuild of today's rule matches F4's real shares within 1%.
 - Winning lines, real share under the value v today's rule on the same archives: OR3 0.93 v 0.45% (2.1x), F1 0.88 v 0.28% (3.1x); F4, on today's
@@ -10642,7 +10642,7 @@ on side a: newest-half (16 v 18) and keep-at-rest (11 v 19) didn't win even so.
 - Offline share on the winning lines, OR3 / F1 / F4: today 0.43 / 0.29 / 0.12%; young saves 1/sqrt(rank) 0.61 / 0.51 / 0.19%; 1/rank 1.12 / 1.10 /
   0.33%. Expect at most ~2x. The model stays retired; "young saves" is being built and raced.
 
-## Code review (Dec 22 ~02:35; main fd8653b..17efffb, suite 4c3f16a) — three reviewers
+## Code review (Dec 22 01:21; main fd8653b..17efffb, suite 4c3f16a) — three reviewers
 
 Emulator and search loop (0908ef3, 2bae498, 2abc804, 032dd04 and the deletions): no bug that changes results. 24 chains of 60 tries and 310
 judging tries identical, old code v new; 40 more random programs match.
@@ -10688,7 +10688,7 @@ Each had a failing test first.
 - The viewer reads state dictionaries through a read-only connection; its own could add tables to an old file.
 Compact files made before this lack routes: don't let one stand in for an original.
 
-## Young saves built (branch aim, d188ef0); room rules look capped (Dec 22 ~02:50; tags below; ~/metroid-work/attention/aim/RULES.md)
+## Young saves built (branch aim, d188ef0); room rules look capped (Dec 22 01:46; tags below; ~/metroid-work/attention/aim/RULES.md)
 
 - Offline, three frozen runs (F4 continues OR3, so two independent): share v today's rule, power 1/2 1.4-3.6x, power 1 1.7-4.4x.
 - Live, ONE 10-minute fork each: lava corridor crossed at 148 s (1/2) and 114 s (1), main never. Missiles door: both powers starve the front,
