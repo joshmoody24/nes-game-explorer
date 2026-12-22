@@ -122,3 +122,10 @@ def test_a_fork_plays_its_seconds_and_stops_once_its_rival_passed_in_fewer(tmp_p
     assert not played["passed"] and 5 <= played["seconds"] < 8 and played["tries"] > 0 and played["frames"] > 0
     (tmp_path / "beaten" / "rival.json").write_text(json.dumps({"passed": True, "seconds": 1}))
     assert fork(tmp_path / "beaten", 30)["seconds"] < 5
+
+
+def test_a_change_of_skill_isnt_judged_where_no_save_has_habits():
+    judged = {(v.case, v.kind) for v in suite.versions(full=True) if suite.part_of(v.case, v.kind, "skill", ()) == "decides"}
+    assert {("ridley", "alone"), ("world-1-2", "power-on")} <= judged
+    assert not judged & {("first-castle", "alone"), ("lost-woods", "alone"), ("ridley", "crowd")}
+    assert suite.part_of("lost-woods", "crowd", "aim", ()) == "decides"

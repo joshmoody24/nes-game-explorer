@@ -5,6 +5,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
                  began at the spot, so at runs all the way up to passing (suite_fork.Watch.went_past)
     already_past live saves of its crowd start known to be past it, with the reason beside; any other number is refused
     from         which saves at the spot an alone start takes, when some are nearly past it (default: at)
+    no_habits    its run's saves have no inherited button odds: a change of skill isn't judged on its stored starts
     group        cases held out together (suite.py --developed-on)
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
                  frames None: its live saves as the file is now, which can only start alone (start: whose supply

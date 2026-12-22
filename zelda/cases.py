@@ -1,5 +1,6 @@
 """Zelda's hard spots for the suite (metroid/cases.py says what the fields mean). Z1 played with plain defaults, not the
-suite's settings, so its archive is another explorer's."""
+suite's settings, so its archive is another explorer's; and at a commit (76e16cf)
+where tries didn't inherit button odds, so its saves have none (no_habits): a change of skill isn't judged on them."""
 import nes
 
 MODE, LEVEL, SCREEN, SWORD, PLAYING = 0x12, 0x10, 0xEB, 0x657, 5
@@ -12,10 +13,10 @@ CASES = [
     {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "rare": ("power-on",), "full_only": True,
      "at": lambda m: m[MODE] != PLAYING,
      "passed": lambda m: playing(m, 0) and m[SCREEN] == 0x77},
-    {"name": "lost-woods", "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+    {"name": "lost-woods", "no_habits": True, "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
      "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS},
-    {"name": "dungeon-with-sword", "start": "z1-1361M", "source": (Z1, 1, 1_361_000_000), "versions": ("crowd", "alone"), "seconds": 90,
+    {"name": "dungeon-with-sword", "no_habits": True, "start": "z1-1361M", "source": (Z1, 1, 1_361_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] in (0x73, 0x74, 0x75) and m[SWORD] > 0,
      "passed": lambda m: m[MODE] == PLAYING and 1 <= m[LEVEL] <= 9 and m[SWORD] > 0},
 ]

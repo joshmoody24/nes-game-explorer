@@ -1,5 +1,6 @@
 """Super Mario Bros' spots for the suite (metroid/cases.py says what the fields mean): cheap ones, to see a change that
-only suits Metroid. S1 played with plain defaults, not the suite's settings, so its archive is another explorer's."""
+only suits Metroid. S1 played with plain defaults, not the suite's settings, so its archive is another explorer's; and at a commit (76e16cf)
+where tries didn't inherit button odds, so its saves have none (no_habits): a change of skill isn't judged on them."""
 MODE, WORLD, STAGE, PLAYING = 0x770, 0x75F, 0x75C, 1
 S1 = "~/games/S1.sqlite"  # hands-off, Dec 20-21
 
@@ -10,7 +11,7 @@ CASES = [
      "at": lambda m: level(m) == (1, 1),
      "passed": lambda m: level(m) == (1, 2)},
     # 4 live saves are in 2-1 already, through 1-2's warp zone at 4.5M frames: a pass from them doesn't count.
-    {"name": "first-castle", "already_past": 4, "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 60,
+    {"name": "first-castle", "already_past": 4, "no_habits": True, "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 60,
      "at": lambda m: level(m) == (1, 4),
      "passed": lambda m: level(m) == (2, 1)},
 ]

@@ -95,6 +95,7 @@ class Arm:
     aim: str = ""  # a control, not a change to the code: every try starts "at" the wall, or "away" from it
 
 
+@functools.cache
 def cases():
     """[(game, case)] of every game's cases.py."""
     found = []
@@ -319,7 +320,10 @@ def worth_a_duel(version, lines, begun, turns):
 
 def part_of(case, kind, changes, developed_on):
     """What a version's duels are to a race: they decide it, check it, or show the cases the change was developed on."""
-    return "developed on" if case in developed_on else "decides" if kind in DECIDE[changes] else "checks"
+    if case in developed_on:
+        return "developed on"
+    forgetful = changes == "skill" and kind != "power-on" and case in {c["name"] for _, c in cases() if c.get("no_habits")}
+    return "decides" if kind in DECIDE[changes] and not forgetful else "checks"
 
 
 def of_part(lines, part, changes, developed_on):
