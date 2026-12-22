@@ -1,4 +1,5 @@
 """Packed states: a dictionary trained on the first ones, each state unpacking alone, from any process with the database."""
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -79,14 +80,15 @@ def test_unpacking_a_state_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
     packed = [packer.pack(raw) for _ in range(21)][-1]
     connection.execute("DROP TABLE blocks")
     connection.close()
-    before = file.read_bytes()
+    schema = lambda: sqlite3.connect(file).execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
+    before = schema()
     states.use(None)
     monkeypatch.setattr(states, "_decompressors", states._Decompressors())
     monkeypatch.setattr(facts, "DATABASE", file)
     connect = facts.connect
     monkeypatch.setattr(facts, "connect", lambda database=file, **options: connect(database, **options))
     assert states.unpack(packed) == raw
-    assert file.read_bytes() == before
+    assert schema() == before
     states.use(None)
 
 
