@@ -10800,11 +10800,11 @@ each. It now presses SELECT too. Frames per try, one worker, saves picked by the
 - In 6 of OR3's 10 longest waits a new place turned up after a long drought and the line was out within 4% of the wait. The run already followed those
   breaks, so reacting faster can't shorten those waits much. RULES.md lists all ten.
 
-## Disk writes have budgets (Dec 22 ~04:00; tag: measured from /proc/<pid>/io)
+## Disk writes have budgets (Dec 22 ~03:30; tag: measured from /proc/<pid>/io)
 
 The unit's disk took 11.3 TB in 68 days (rated 1,200), the thinkpad's 3.6 TB in 77 (rated 100). Josh's limits: a job 1 GB (`WRITE_GB=N` for more),
 a day's jobs together 50 GB on the unit, 15 on the thinkpad, 0.5 on the laptop. tools/capped stops and refuses; write_budget.py says how. If work
-doesn't fit, make it write less.
+doesn't fit, make it write less. Until Dec 23 a job that set no WRITE_GB is warned at 1 GB and stopped at 5.
 
 | job | wrote | why |
 |---|---|---|
@@ -10812,7 +10812,7 @@ doesn't fit, make it write less.
 | P1, power-on, 10 workers | 434 MB in 6 chunks, 80 the last: 4-6 GB in 14 h | 4x what its facts grow (below) |
 | a suite race with all its forks | 110 MB in 33 min | logs; the forks' facts are in /dev/shm |
 | habit tests, the aim lab | under 1 MB | |
-| the tests | quick 0.22 GB, all 0.27 | throwaway facts files: now in /dev/shm, quick 0.02 |
+| the tests | quick 0.22 GB, all 0.27 | throwaway facts files: now in /dev/shm: 0.02 and 0.04 |
 
 - **Why a run writes 4x its facts' growth:** a made-up copy of P1's chunks (10,000 new states each, 9,000 old ones deleted, 12 MB of blocks) wrote
   330 MB for an 86 MB file. Everything goes to the write-ahead log and then to the file (2x), and deleting states scattered over the file rewrites
@@ -10822,3 +10822,12 @@ doesn't fit, make it write less.
 - Fixed: trajectories.npz (3.4 MB a chunk of P1, 5% of its writes), which nothing read; the tests' files.
 - Exploring 2 x 1M frames writes 4.2-5.3 MB per million frames, 0.9-1.4 KB per save made (5 runs): the test's ratchet, never to be raised.
 - Not ours, on the unit: GNOME's file indexer (localsearch) wrote 71 GB in 5 days, more than most of our jobs.
+## Aim by rule closed: portfolios of rules fail too (Dec 22 ~03:30; offline, frozen archives; ~/metroid-work/attention/aim/RULES.md)
+
+- Each try picks one of k rules by a coin, today's rule always in, 17 rules, no weights. Mark written first: 2x less total wait on the run not used for choosing,
+  both ways round.
+- FAIL: best 2, 3, 4 chosen on OR3 score 1.16 / 1.20 / 1.08x on F1; chosen on F1, 1.19 / 1.26 / 1.21x on OR3. Best pair both ways: today's rule + young saves 1/2.
+- Ceiling: each wall's best single rule in hindsight 1.39x (OR3), 1.68x (F1), 1.97x (F4); per stay 2.6-2.8x. Under 3x, so the line closes.
+- A second reckoning, from own tries, gives 2.6-5.7x on OR3 and F1 but 1.4-1.9x on F4, the only run on today's rule. Likely because the old chooser fed the lines
+  it is scored on (inferred).
+- Limits: exact lines only; a frozen archive can't show how a rule changes the archive.
