@@ -488,3 +488,7 @@ and its last commit; `git branch <name> <commit>` brings one back:
   ran on. Their facts stay readable by SQL and the viewer, and --start-saves still imports their saves. OR3's rule (one healthiest save per
   place) stays. OR3 and F1 were replayed whole on this code; F1 gave its recorded fingerprint.
 - Rejected, superseded and live branches stay, and so do all tags.
+
+**Dropped Dec 22 (aim):** --unfinished-rooms, "others got further in this room than I have". It helps an item set walking ground others know, and has
+nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead ends, few tries, work to reach, recent finds, and turns for item sets
+(FINDINGS "Aim: no room rule gets near 10x").

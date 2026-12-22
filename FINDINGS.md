@@ -10698,3 +10698,22 @@ Compact files made before this lack routes: don't let one stand in for an origin
   looked like every other stuck room until one new place turned up, then the line left quickly. So (inferred) the prize is in reacting fast to
   a breakthrough and in skill at the wall, not in predicting the room. No more room rules.
 - Next: a coin per try between young saves and today's rule, which can at most halve any wall's share.
+
+## Aim: no room rule gets near 10x; young saves goes to the suite (Dec 22 ~02:00; ~/metroid-work/attention/aim/RULES.md has every rule tried)
+
+- **--unfinished-rooms dropped** (half the tries in rooms where other item sets got further). Live it passed the lava corridor every time in 14-59 s,
+  main never; offline it failed on unseen walls: 5x share at 14 of 62, wait-weighted speed-up 0.66 / 0.63 / 1.15x (OR3 / F1 / F4). Its corridor
+  passes trace back to two start saves. Kept on branch aim-unfinished.
+- **A fairer offline score** (aim/steps.py): the average over the winning lines' steps of the rule's share / the run's share. The wait-weighted
+  speed-up treats that exact step as the only way on, so it reads far too low. Checks: the run's own shares 0.96x, the right room every time 19.6x.
+- **Room rules by that score** (half the tries, OR3): 0.6-1.7x, every range includes 1x or lies under it. On F1, once, mark written first: saves / tries
+  0.80x (0.60-1.02) and a model fitted on 22 columns 1.40x (0.79-2.24), both FAIL. Drawing item sets evenly or in turns made every rule worse.
+- **Why:** in 6 of OR3's 10 longest waits the right room looked like every other stuck room, until one new place turned up; then the line left
+  within 4% of the wait.
+- **Young saves for young places** (offline, whole rule, against today's rule): power 1/2 1.4-3.6x, power 1 1.7-4.4x over OR3, F1 and F4. The levels are
+  off (F4 on its own rule should score 1 and scores 0.17), so only the comparison counts.
+- **Live, 10 minutes, one fork each:** corridor crossed at 148 s (1/2) and 114 s (1), main never. At the missiles door both take the front from 0.5%
+  of tries to about 0; nobody passed. Power 1 gives 62-69% of tries to the newest 1% of saves. Both keep ~2x the new saves.
+- **--room-turns** (half the tries at the item set's least tried room): 9-20x the new (room, items) pairs a minute, no aim at either wall (3 forks a
+  side). With young saves 1 it didn't cross the corridor: no sign the two multiply.
+- All three options are on branch aim (d188ef0), default off, refA unchanged, handed to the suite each alone. Not merged.
