@@ -11366,3 +11366,27 @@ Two faults in the map found and mostly cured; no cured map got further that we c
 - Check every starting save: one of 434 on the wrong map made nearly all of a second map, in both arms.
 - Two seeds showed a loss that five didn't; one version's dungeon gain vanished on the same seeds.
 - Look names up. For hours I called Kraid's Lair Norfair and told the Kraid agent the Lair was fine.
+
+## --borrow-habits with --even-draw: better overall, clearly worse at both bosses (Dec 22 ~15:30; tag: suite, main c778ab7, corrected cases)
+
+Both options v neither, an hour, every try at the wall or from power-on, borrowing from every live save as a run does: **178 v 117, win odds x1.52 (1.20-1.93): BETTER** (about 1.35x as fast). P1's two
+doors, where --even-draw was found, apart: 17 v 5.
+
+| | won v lost | seconds a pass, with v without |
+|---|---|---|
+| F1's Bombs' door, a third history | 7 v 0 * | 12 v none in 85 |
+| lava corridor | 7 v 0 * | 3 v none in 22 |
+| first Metroids | 11 v 1 * | 30 v 336 |
+| elevator shaft | 16 v 3 * | 82 v 439 |
+| missiles | 25 v 7 * | 15 v 53 |
+| first shaft; Metroid from power-on | 27 v 13 each | 34 v 70; 65 v 131 |
+| SMB 1-2 | 23 v 17 | 43 v 62 |
+| lair-climb; the statues | 17 v 22; 17 v 23 | 62 v 48; 88 v 65 |
+| **Ridley** | **1 v 11 *** | 88 v 14 |
+| **Kraid** | **0 v 7 *** | none in 417 v 60 |
+
+(* settled on its own, 1 false alarm in 20 each.)
+
+- Likely the borrowing: --even-draw alone had been even at both bosses (16 v 14, 5 v 5), and so had borrowing from the wall's own saves only (20 v 8, 5 v 5). New here: borrowing from all live saves.
+- 6x slower is more than wasting half the tries would do (2x). Guess, not tested: what a borrowed try finds keeps the borrowed habits, so a line that fights well loses its own step by step.
+- Not built in. Next: each option alone at the bosses.
