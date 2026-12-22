@@ -524,8 +524,9 @@ def make_starts_of(game, only, code):
             print(f"{case['name']}: {crowd} first (its supply verdicts)")
             continue
         if "alone" in case["versions"] and not alone.exists():
-            there = (starts.alone_then(source, run, frames, *room, crowd, case["at"], alone, PROCESSES) if room else
-                     starts.alone_now(source, run, crowd, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone))
+            begin_at = case.get("from", case["at"])
+            there = (starts.alone_then(source, run, frames, *room, crowd, begin_at, alone, PROCESSES) if room else
+                     starts.alone_now(source, run, crowd, begin_at, alone) if frames is None else starts.alone(crowd, begin_at, alone))
             print(f"{case['name']}: {there} saves at the wall", flush=True)
         for kind, start in (("crowd", crowd), ("alone", alone)):
             if kind in case["versions"]:
