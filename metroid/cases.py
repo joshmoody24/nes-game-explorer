@@ -13,7 +13,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     full_only    raced only in the full tier or by name
                  a fourth, (area, map y, map x): only its live saves there then, rebuilt alone (start: as above)
                  a path: one hand-made save state
-    versions     crowd (the whole archive), alone (only its saves at the spot), power-on
+    versions     crowd (the whole archive), alone (only its saves at the spot, every try from there), power-on
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
@@ -63,7 +63,8 @@ CASES = [
     # OR3 climbed the Lair's shaft once, from 2,695M to 2,715M: these are its saves there part-way, in the poses they had.
     # From the shaft's foot it is 72K tries on average (FINDINGS Dec 21), from here about 13K.
     {"name": "lair-climb", "group": "lair", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
-     "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
+     "from": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
+     "at": lambda m: within(m, KRAIDS_LAIR, (27, 28, 29), (12,)),
      "passed": lambda m: within(m, KRAIDS_LAIR, range(24, 27), (11, 12))},
     # The November wall: a bombed hole in the floor of (14,6) that closes again (FINDINGS "Post-Kraid shaft wall").
     {"name": "elevator-shaft", "start": "or3-1280M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,

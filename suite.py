@@ -12,7 +12,8 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
 
 A case (<game>/cases.py, plain data) is a hard spot: at says whether a save stands at it, passed whether one got past.
 Most run in two versions: crowd starts from the whole archive a real run held when it faced the spot (skill and
-attention), alone only from that archive's saves at the spot (skill). Crowd time / alone time is the dilution.
+attention); alone starts from only that archive's saves at the spot, and every try starts at the spot (skill: left
+free, a fresh archive wanders off, since every old room is new to it). Crowd time / alone time is the dilution.
 Adding a case or a game changes only its cases.py.
 
 The change and main duel: both play from the same start at the same time, whatever else the machine does, and the first
@@ -228,7 +229,7 @@ def begin(arm, version, seed, race, folder, rival):
     folder.mkdir()
     (folder / "roms").symlink_to(HERE / "roms")
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "alone": version.kind == "alone", "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim,
+           "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
