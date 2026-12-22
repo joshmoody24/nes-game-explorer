@@ -85,20 +85,30 @@ def batches(source, table):
     chunk_at = names.index("chunk") if "chunk" in names else None
     chunk_of = lambda row: 0 if chunk_at is None else row[chunk_at]
     cursor = source.execute(f"SELECT * FROM {table} ORDER BY rowid")
-    while rows := cursor.fetchmany(ROWS_AT_ONCE):
+    for rows in in_chunk_order(cursor, lambda row: (row[at], chunk_of(row))):
         for (run, chunk), same in itertools.groupby(rows, key=lambda row: (row[at], chunk_of(row))):
             unknown = {} if chunk is not None else {UNKNOWN: 1}
             yield run, chunk or 0, [names[k] for k in others] + list(unknown), [(*(row[k] for k in others), *unknown.values()) for row in same]
 
 
-def difference(old, new):
+def in_chunk_order(cursor, run_and_chunk):
+    """A cursor's rows, ROWS_AT_ONCE at a time, as written; but a lot in which a chunk comes back after another goes by run
+    and chunk. A fork bench's snapshot was copied with its chunks mixed up: as written, one became 3.8M blocks, nearly as
+    big as its rows."""
+    while rows := cursor.fetchmany(ROWS_AT_ONCE):
+        stretches = [key for key, _ in itertools.groupby(rows, key=run_and_chunk)]
+        yield rows if len(stretches) == len(set(stretches)) else sorted(rows, key=lambda row: [(value is not None, value) for value in run_and_chunk(row)])
+
+
+def difference(old, new, mixed_chunks=True):
     """The first thing the packed file new doesn't hold as the file old does, in words, or None: every value of every
-    row of every table, in order (a packed table: in order within each run)."""
+    row of every table, in order (a packed table: within each run, in the order it was packed: in_chunk_order, or with
+    mixed_chunks=False as old has it)."""
     with closing(facts.reader(old)) as before, closing(facts.reader(new)) as after:
         refuse_blocks(before, old)
         for table in tables(before):
             if table in facts.PACKED:
-                if found := _history_difference(before, after, table):
+                if found := _history_difference(before, after, table, mixed_chunks):
                     return found
                 continue
             names = ", ".join(f'"{name}"' for name in columns(before, table))
@@ -110,13 +120,14 @@ def difference(old, new):
                     return f"{table}, row {number}: {a!r:.200} became {b!r:.200}"
 
 
-def _history_difference(before, after, table):
+def _history_difference(before, after, table, mixed_chunks):
     names = columns(before, table)
     others = [name for name in names if name not in ("run", "chunk")]
     held = {run: _held(after, run, table, others, "chunk" in names) for run in _runs(after, table)}
     cursor = before.execute(f"SELECT {', '.join(['run', *(['chunk'] if 'chunk' in names else []), *others])} FROM {table} ORDER BY rowid")
     number = 0
-    for row in cursor:
+    rows = itertools.chain.from_iterable(in_chunk_order(cursor, lambda row: (row[0], row[1] if "chunk" in names else None))) if mixed_chunks else cursor
+    for row in rows:
         packed_row = next(held[row[0]], None) if row[0] in held else None
         if packed_row != row[1:]:
             return f"{table}, row {number}: {row!r:.300} became {packed_row!r:.300}"
@@ -160,6 +171,6 @@ if __name__ == "__main__":
         raise SystemExit("usage: python pack_facts.py [--unpack] <facts file> <new facts file>")
     old, new = sys.argv[1 + back:]
     unpack(old, new) if back else pack(old, new)
-    if found := difference(new, old) if back else difference(old, new):
+    if found := difference(new, old, mixed_chunks=False) if back else difference(old, new):
         raise SystemExit(f"NOT the same: {found}")
     print(f"{new} holds every value of {old}: {Path(old).stat().st_size / 1e9:.2f} -> {Path(new).stat().st_size / 1e9:.2f} GB")

@@ -11083,3 +11083,13 @@ the wall. Rule set before by the coordinator: if the earliest cut needs over 3x 
   wall, so sending every try there wouldn't pay in full.
 - The suite's own cuts aren't that last moment: at each, aimed play needs more wall tries (1,460-6,360) than the real run had left (63-3,296).
 - Limits: one history, one shaft, every wall needs missiles. The walls are ones P1 did pass (or nearly).
+
+## Packing a fork bench's old snapshot (Dec 22 ~07:50; tag: measured; pack_facts.py)
+
+A snapshot (`bench/...`, facts.copy_run) made by old code holds its base run's rows with the chunks mixed up. pack_facts.py began a new block at every change
+of chunk. Now a lot of 65,536 rows in which a chunk comes back goes by run and chunk; the order within a chunk stays, and the comparison checks it.
+
+| file | rows | packed before | written to make it | packed now | written now |
+|---|---|---|---|---|---|
+| Q4-bench (4 forks) | 4.80 GB | 4.16 GB, 3.8M blocks | 64 GB (in memory) | 1.15 GB | 1.27 GB |
+| bisect bench (65 forks) | 6.01 GB | 3.10 GB | 31 GB (in memory) | 1.80 GB | 1.84 GB |

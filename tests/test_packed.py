@@ -1,5 +1,6 @@
 """Columns packed and read back (packed.py), and a run's history in blocks of them (facts.py)."""
 import sqlite3
+from contextlib import closing
 
 import numpy as np
 import pytest
@@ -225,6 +226,21 @@ def test_a_packed_file_unpacks_to_the_rows_it_was_made_from(tmp_path):
         assert set(names) == set(pack_facts.columns(after, table))
         rows = lambda c: c.execute(f"SELECT {', '.join(names)} FROM {table} ORDER BY {'run, ' if table in facts.PACKED else ''}rowid").fetchall()
         assert rows(before) == rows(after), table
+
+
+def test_a_snapshot_copied_with_its_chunks_mixed_up_packs_into_few_blocks(tmp_path):
+    old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
+    with closing(facts.connect(old)) as connection, connection:
+        facts.append(connection, "tries", {"run": [2] * 900, "try": list(range(900)), "chunk": [k * 7 % 3 for k in range(900)], "start": list(range(900))})
+    pack_facts.pack(old, new)
+    assert pack_facts.difference(old, new) is None
+    with closing(facts.reader(new)) as packed_file:
+        assert [(chunk, tries) for chunk, (tries,) in facts.columns(packed_file, 2, "tries", ("try",))] == [
+            (chunk, [k for k in range(900) if k * 7 % 3 == chunk]) for chunk in range(3)]
+    with closing(sqlite3.connect(old)) as connection, connection:  # two tries of one chunk trade places
+        connection.execute("UPDATE tries SET try = -try WHERE try IN (3, 6)")
+        connection.execute("UPDATE tries SET try = 9 + try, start = 9 - start WHERE try < 0")
+    assert "tries, row" in pack_facts.difference(old, new)
 
 
 @pytest.mark.parametrize("change", ["UPDATE saves SET look = 9 WHERE row = 30", "DELETE FROM labels WHERE row = 39", "UPDATE tries SET chunk = 0 WHERE run = 7 AND try = 0",
