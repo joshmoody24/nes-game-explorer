@@ -6,6 +6,7 @@ import functools
 
 import numpy as np
 
+from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import button_mask
 import hoard
 from places import SCREEN
@@ -108,3 +109,23 @@ def start_game(emulator):
 def no_labels(memory):
     """labels for a game read for nothing: every save in play in one room (grading's rooms then say nothing)."""
     return 0, 0, 0, 0, 0
+
+
+def first_drift(emulator, start, steps=1000):
+    """The first step of random play from start that comes out another way if the game is saved and loaded after every
+    step, or None. Saves leave out when the sound chip's frame interrupt is due (loading counts it from zero again), so
+    in a game that uses it a save's buttons don't lead back to it."""
+    buttons = actions(True)
+    pressed = np.random.default_rng(0).integers(pickable(buttons), size=steps)
+
+    def states(loading):
+        emulator.load(start)
+        for button in pressed:
+            emulator.run(buttons[button], FRAMES_PER_STEP)
+            state = emulator.save()
+            if loading:
+                emulator.load(state)
+            yield state
+
+    unbroken = list(states(loading=False))
+    return next((step for step, state in enumerate(states(loading=True)) if state != unbroken[step]), None)
