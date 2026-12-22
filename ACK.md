@@ -399,9 +399,11 @@ move to the bottom with the date.
 
 Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leaves the default explorer unchanged (refA the same).
 
-- **Deleted --fight-progress** (Josh, Dec 21: "Yes we can delete the kraid progress rule"). F4 killed Kraid without it (FINDINGS "F4:
-  plain recipe from OR3 kills Kraid"); pooled bench 4/8 with v 2/9 without, "no arm proven better" (FINDINGS "Kraid is a budget
-  and attention question"). F2 and F3 used it: this code refuses to resume, fork or import them and says to use their commit.
+- **--fight-progress: waiting for Josh.** He approved deleting it, on a summary that left out its best result, so he is being asked
+  again. For: 4 of 6 Kraid kills v 0 of 6 at 3M frames, with the learned value, since retired (FINDINGS "Fight progress in the keep
+  order"). Against: with today's chooser 0 of 6 at 3M and 4 of 8 v 2 of 9 at 10M (FINDINGS "Kraid is a budget and attention
+  question"), and F4 killed Kraid without it. The deletion is ready on branch drop-fight-progress; tag fight-progress-last marks
+  the last main commit that has the option.
 - **Deleted --log-thin.** It deleted 80% of the armed door saves, and the fixed version erased the value race's gain (FINDINGS Dec
   17). This ends the Dec 17 plan above that it would replace --keep-saves; one save per line of item sets does that job now.
 - **Deleted --item-places.** 0 of 2 at the lava corridor, and a resume broke on it (FINDINGS Dec 19).
@@ -409,7 +411,8 @@ Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leave
 
 **Branches. Nothing is deleted: Josh decides.**
 
-Live (6):
+Live (7):
+- drop-fight-progress: the deletion above, held for Josh.
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
@@ -419,8 +422,8 @@ Live (6):
 No verdict yet (2):
 - share-focus: --findrate, --drop-outdated and --line-age. One round, "no arm is rejected" (FINDINGS "Share race, round 1 only").
   Also has two useful grading logs (rooms.jsonl, tries by milestone) worth merging alone.
-- thin-variants: --thin-visited passed its declared rule at 8 px, but 8 px lost to 16 px (FINDINGS "Two finished races nobody
-  wrote up"). Only worth more work if 8 px comes back.
+- thin-variants: --thin-visited passed its declared rule at 8 px, in a batch the suite's reanalysis doesn't trust (FINDINGS "Two
+  finished races nobody wrote up"). Worth more only if 8 px wins; place size is undecided.
 
 Rejected (13):
 - kraid-trigger (--busy-rooms): 0 of 2 kills v 1 of 1 plain, 1.2x the hits against a bar of 1.5x (same entry).
@@ -443,7 +446,7 @@ Parked (1):
 Superseded, their useful part is on main (7):
 - lost-look-responds: contained in generic-start.
 - fresh-line: contained in share-focus.
-- fight-progress: replaced by fast-fight-progress, deleted today.
+- fight-progress: replaced by fast-fight-progress.
 - item-trap-fix: built in as a37a9df.
 - place-size: --place-grain fractions merged as 702f3ef.
 - supply-probe: grew into supplies.py.

@@ -10307,6 +10307,19 @@ Half of all tries go to live saves holding the newest thing no save in the run e
   Tag: one run. First rule here whose live share didn't fade: it picks a pool first instead of reweighting one crowd.
 To be judged on the suite.
 
+## How the suite should decide, and which old verdicts stand (Dec 21 ~22:15; tag: reanalysis + simulation; ~/metroid-work/suite/EFFICIENCY.md)
+
+- Design: duels. Main and the change run side by side on one case; first to pass wins, both stop. No seed matching (same-seed
+  correlation ~0.1) and no stored main baseline (batches drift: a 5% false alarm becomes ~18-28%).
+- Simulated chance of "faster" when every case improves: 2x is seen 78% of the time in 15 min and 98% in 60; 1.25x only 12% and
+  20%. A 4x harm to one middling case is flagged 33% / 53%: a quiet result doesn't prove no harm.
+- Place size, 8 v 16 px: UNDECIDED. Dec 20: 8 of 10 v 2 of 10 past the first shaft; thinvar: 3 of 10 v 9 of 10. Both 16 px batches
+  were unusual against other 16 px runs (12/20, 11/25). 16 px stays because it is lighter.
+- Stand: start-item trap fix; OR3's keep rule; 2 px too fine; plain tries on the Norfair corridor (one wall).
+- Likely, more duels needed: keep-at-rest; 8 px on that corridor; the fight-progress line on Kraid; fresh history leaving the Lair.
+- No longer trusted: both power-on place-size verdicts; "no thinning wins"; any 4-seed Ridley verdict; "retiring the learned value
+  costs nothing" (never shown: undecided at the first shaft, untested later); small gaps in Kraid's lowest HP; one-seed races.
+
 ## Two finished races nobody wrote up: thinning and 8 px places, and --busy-rooms (Dec 21 evening; tag: replicated, 10 seeds per arm / one or two runs per arm)
 
 Found on the unit during the complexity review (~/thinvar, ~/ktrace), scored read-only.
@@ -10322,12 +10335,15 @@ reports/place-size/PLAN.md):
 | 8 px + --thin-interior | 24.5 | 5 of 10 | 0.70 |
 | 8 px + --thin-interior --thin-visited | 46 | 6 of 10 | 0.46 |
 
-- By the declared rule --thin-interior **hurts** at 16 px, our place size (2 fewer runs past the shaft; under the 25% cut asked for).
-- Both thinned 8 px arms pass the rule against plain 8 px, but **8 px itself loses to 16 px from power-on**: behind in 8 of 10 pairs,
-  median 36.5 rooms fewer. The 8 px win at the lava corridor (Dec 19: 11/12 v 7/12) doesn't carry over to a start from nothing.
+- By the declared rule --thin-interior "hurts" at 16 px, our place size (2 fewer runs past the shaft; under the 25% cut asked for), and
+  both thinned 8 px arms pass against plain 8 px.
+- **Don't decide from this batch alone.** 8 px was behind 16 px in 8 of 10 pairs, but the suite's reanalysis ("How the suite should
+  decide", which counts 9 of 10 past the shaft at 16 px where this counts any save at map (7,12)) finds this 16 px batch unusually
+  fast against other 16 px runs. So place size stays undecided, and so does thinning.
 - Limits: the code had the learned value switched off by flag (before its removal), and 30M frames only shows the first shaft.
 
 **--busy-rooms** (branch kraid-trigger 97e4624; forks of OR3, 2 h cap): plain killed Kraid in 5,917 s (1 of 1), --busy-rooms 0 of 2, with
 --fight-progress line too 0 of 1. Kraid hit-tries per hour: plain 197; busy 197 and 285; both 66. The Dec 21 audit's rule was "drop
 unless ~1.5x plain": not met (1.2x on average).
 ||||||| e17f7d0
+||||||| c62a0a0
