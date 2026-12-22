@@ -164,7 +164,8 @@ def main(job_file, result_file):
             sys.exit(0)
 
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
-    go_explore.relearn_keep = watch.uncounted_once(go_explore.relearn_keep)
+    if not job.get("relearn counts"):
+        go_explore.relearn_keep = watch.uncounted_once(go_explore.relearn_keep)
     if job["aim"]:
         go_explore.Choice = aimed(go_explore.Choice, watch, job["aim"])
     if archive is not None:

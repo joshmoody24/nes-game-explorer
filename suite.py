@@ -45,6 +45,7 @@ SETTINGS = ["--refill-prior", "--keep-saves", "10000000"]
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
 MEMORY = "3G"  # per fork
+RELEARN_COUNTS = False  # --relearn-counts: the first relearn is on the clock (suite_fork.Watch.uncounted_once)
 PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
 MINUTES = {"smoke": 3, "quick": 15, "full": 60}
 ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm in 20
@@ -198,7 +199,8 @@ def begin(arm, version, seed, race, folder, rival):
     folder.mkdir()
     (folder / "roms").symlink_to(HERE / "roms")
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "alone": version.kind == "alone", "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim}
+           "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim,
+           "relearn counts": RELEARN_COUNTS}
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"PYTHONPATH": str(code_at(arm.commit)), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 6)}
@@ -460,9 +462,12 @@ def main():
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
+    parser.add_argument("--relearn-counts", action="store_true", help="a fork's first relearn is on the clock: for a change to relearning itself")
     parser.add_argument("--whole", action="store_true", help="race all the tier's minutes even once the change is shown better: to look for harm at each spot")
     parser.add_argument("--sealed", action="store_true", help="race the sealed cases instead: once, for a change about to merge")
     args = parser.parse_args()
+    global RELEARN_COUNTS
+    RELEARN_COUNTS = args.relearn_counts
     only = tuple(name for name in args.only.split(",") if name)
     if args.command == "starts":
         return make_starts(only, args.by and arm_of(args.by))
@@ -477,7 +482,7 @@ def main():
     lines, bar = race(idea, against, chosen, MINUTES[args.tier], args.whole)
     result = table(lines, idea, against, bar)
     print(result)
-    when = f"{time.strftime('%F %H:%M')} {args.tier}{' sealed' if args.sealed else ''}{f' only {args.only}' if only else ''}"
+    when = f"{time.strftime('%F %H:%M')} {args.tier}{' sealed' if args.sealed else ''}{f' only {args.only}' if only else ''}{' relearn counts' if args.relearn_counts else ''}"
     with open(RESULTS, "a") as log:
         log.write(f"{when}\n{result}\n\n")
     with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
