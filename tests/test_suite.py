@@ -129,3 +129,10 @@ def test_a_change_of_skill_isnt_judged_where_no_save_has_habits():
     assert {("ridley", "alone"), ("world-1-2", "power-on")} <= judged
     assert not judged & {("first-castle", "alone"), ("lost-woods", "alone"), ("ridley", "crowd")}
     assert suite.part_of("lost-woods", "crowd", "aim", ()) == "decides"
+
+
+def test_a_setting_a_case_is_played_without_goes_from_both_sides_unless_it_is_the_thing_raced():
+    version = suite.Version("game", "case", "alone", "", 90, rare=False, without=("--a",))
+    arm = lambda *flags: suite.Arm("", "", "", flags)
+    assert [side.flags for side in suite.as_played([arm("--a", "--b", "--new"), arm("--a", "--b")], version)] == [("--b", "--new"), ("--b",)]
+    assert [side.flags for side in suite.as_played([arm("--a", "--b"), arm("--b")], version)] == [("--a", "--b"), ("--b",)]

@@ -6,6 +6,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     already_past live saves of its crowd start known to be past it, with the reason beside; any other number is refused
     from         which saves at the spot an alone start takes, when some are nearly past it (default: at)
     no_habits    its run's saves have no inherited button odds: a change of skill isn't judged on its stored starts
+    without      of the settings both sides get (suite.SETTINGS), those the case is played without
     weak_for     kinds of change (suite.py --changes) the case says little of: it gets a third of the duels
     group        cases held out together (suite.py --developed-on)
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
