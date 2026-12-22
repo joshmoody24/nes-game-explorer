@@ -170,7 +170,10 @@ def extract(source, run, frames, path, processes=8, like=None):
 
 
 def cut_at(full, cut, run, frames):
-    """Copies into cut the facts run had written by frames. A try chosen by then but not ended is one the cut ended."""
+    """Copies into cut the facts run had written by frames. A try chosen by then but not ended is one the cut ended. A
+    chunk's first tries are chosen at the frame count the last one ended at: no try of it ended by then, so none is in."""
+    readable(full, run, "tries", frames)
+    chunk = full.execute("SELECT max(chunk) FROM tries WHERE run = ? AND frames_at_end <= ?", (run, frames)).fetchone()[0]
     with cut:
         copy_rows(full, cut, "runs", "1", ())
         copy_rows(full, cut, "dictionaries", "1", ())
@@ -178,7 +181,8 @@ def cut_at(full, cut, run, frames):
                           "acquisitions": "at_frames", "outside_pickups": "at_frames", "anchors": "at_frames"}.items():
             readable(full, run, table, frames)
             writable(cut, table)
-            copy_rows(full, cut, table, f"run = ? AND {at} <= ? ORDER BY rowid", (run, frames))
+            in_time = f"{at} <= {int(frames)}" + (f" AND chunk <= {chunk}" if "chunk" in facts.TABLES[table] else "")
+            copy_rows(full, cut, table, f"run = ? AND {in_time} ORDER BY rowid", (run,))
         cut.execute("UPDATE tries SET frames_at_end = NULL, new_places = NULL, died = NULL, found = NULL WHERE frames_at_end > ?", (frames,))
         for parent in lineage_of(full, run)[1:]:
             for table in SMALL:
