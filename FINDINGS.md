@@ -10755,3 +10755,17 @@ GB1's summary: 5 s from its packed file (78 s through scratch tables, 112 s by S
 is the same except for the 16th digit of the map fit.
 Also fixed: a column an old file lacks (player_x before Dec 5) read as the text "player_x", since SQLite takes an unknown name in
 quotes for text; it reads as None.
+||||||| parent of 54cd366 (FINDINGS: which results began with wiped button habits)
+## Results that began with wiped button habits (Dec 22 ~02:30; tag: checked in the files and scripts, not from memory)
+
+`--start-saves` never passed on a save's button odds, so every imported save's tries began from even odds (its descendants then drifted anew).
+Every arm of a race got the same, so comparisons between arms mostly stand; how fast or how often a wall was passed may not.
+
+- **Began wiped:** F2, F3 and F4 (F4's 88,350 imported saves: 0 with odds); scout 2 and its Tourian controls (not scout 1, a `--resume` fork); the
+  exit wall's `reset` arm (its `kept` arms had odds, one more difference between them); all suite `alone` cases before 02:10 Dec 22 (11 of 11 files, 0
+  saves with odds), so main's Ridley, Kraid and climb rates there too; and the benches run from stored saves since Dec 18: the corridor bisect, cap-sweep,
+  hypo-batch, vk2, weights, strong-kraid, fight-records, value-dissect and value-rank, place-size's wall benches, valley's, fight-progress's, ktrace, rrace.
+- **Not affected:** power-on runs (OR3, F1, OC3), `--resume` forks, and the fresh v kept history race (its fresh arm clears tries and history, not odds).
+- **The habits tests above had real odds:** all 8 start saves past the shaft and all 16 of F1 carry them, worth 1.4 to 9.2 equally likely buttons of 40.
+- Watch for: a wall whose winners had one strong habit (Ridley: 25-34% of the odds on one action) may have looked harder from stored saves than it is.
+- Fix: imports keep the odds, and print a warning when saves have none. A test carries odds through a compact file and an import.
