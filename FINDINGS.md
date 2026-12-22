@@ -10512,3 +10512,22 @@ buttons from anywhere 0.11M (1.7x [1.5-2.8]), travel 0.06M (3.1x [1.9-5.5]; 1.8x
 way" holds only past the Lair shaft, where a few crossings defeat borrowed moves too. Travel pays where the way is open, and those
 stretches are already cheap (~0.1M frames saved here). The kill rule named one place and stands for it; the idea is parked, not refuted:
 revisit once aim is better, since 43% of the hours to Kraid went between the hard spots.
+
+## A fork of F4 holds 1.4 GB, not growing with everything it finds (Dec 22 ~00:15; tag: one 40-min fork)
+
+A fork is one long chunk. It used to hold its new facts as Python rows and every retired save's data until its end: the
+share race's 4 h forks reached 5.0-5.2 GB in the main process, 3.1 of it facts. Now facts are packed as the chunk goes, and
+the archive forgets retired saves each time as many saves were made as were live (go_explore.Forgetting).
+
+| fork of F4 run 2, 3 workers | main process | frames |
+|---|---|---|
+| packed facts and forgetting: at 2 min / 40 min | 0.93 / 1.34 GB (peak 1.41) | 123M |
+| before: share race forks at 12 min | 1.03-1.05 GB | 32-34M |
+| before: share race forks at 4 h | 5.0-5.2 GB | 556-677M |
+
+- Growth slowed over the run and was near flat for 10 minutes after the one mid-chunk forget. A 4 h fork hasn't been run on this code.
+- The forget took 3.1 s of the main process, once in 40 min; 3 workers held 0.92-0.97 GB together throughout.
+- It sent 68 MB to disk in all, 0.55 GB per billion frames (a fork writes no states). No measured figure for before.
+- The resume took 12 s and gave F4's own fingerprint (6809f6f02b329476), so packed F4 folds to the archive F4 had.
+- Forgetting changes nothing a run writes (six seeds, facts and archive compared with and without).
+- Fixed: `python replay.py` (compact) saved its fold under a name no other program could read, so its file couldn't be forked.
