@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+MINUTES_SPARE = 4  # over the seconds allowed, which leave out the first relearn: the fork ends itself on those
 PARTS = 10  # of the seconds allowed: the share of tries begun at the wall is noted for each
 
 
@@ -31,7 +32,7 @@ class Watch:
     def __init__(self, case, seconds, rival):
         self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = self.began_from = None
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = None
         self.at_wall = {}  # save -> whether it stands at the wall
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
 
@@ -49,6 +50,19 @@ class Watch:
 
     def played(self):
         return 0 if self.began is None else time.perf_counter() - self.began
+
+    def uncounted_once(self, relearn):
+        """relearn (go_explore.relearn_keep), its first call left out of the seconds played: every fork relearns at once,
+        judging anew what its run judged long ago (up to 35 s), where a long run hardly notices it. Play stands still
+        meanwhile. Later calls count."""
+        def timed(*args, **kwargs):
+            started = time.perf_counter()
+            result = relearn(*args, **kwargs)
+            if self.first_relearn is None:
+                self.first_relearn = time.perf_counter() - started
+                self.began += self.first_relearn
+            return result
+        return timed
 
     def beaten(self):
         """Whether the rival passed in fewer seconds than this fork has played."""
@@ -72,7 +86,7 @@ class Watch:
     def result(self):
         seconds = self.passed_after or self.played()
         return {"began from": self.began_from, "passed": self.passed_after is not None, "seconds": round(seconds, 2), "tries": sum(self.tries),
-                "frames": self.frames, "fps": round(self.frames / self.played()),
+                "first relearn": round(self.first_relearn or 0, 1), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
 
 
@@ -126,7 +140,7 @@ def main(job_file, result_file):
         def finished(self):
             found = super().finished()
             watch.frames += sum(segment.frames for _, segment in found)
-            if watch.beaten():
+            if watch.beaten() or watch.played() >= watch.seconds:
                 self.close()
             return found
 
@@ -139,6 +153,7 @@ def main(job_file, result_file):
             sys.exit(0)
 
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
+    go_explore.relearn_keep = watch.uncounted_once(go_explore.relearn_keep)
     if job["aim"]:
         go_explore.Choice = aimed(go_explore.Choice, watch, job["aim"])
     if archive is not None:
@@ -146,7 +161,7 @@ def main(job_file, result_file):
         go_explore.resumed = lambda connection, run, fork=None: archive
     args, settings = go_explore.parse_arguments([
         "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
-        "--minutes", str(job["seconds"] / 60), *job["flags"]])
+        "--minutes", str(job["seconds"] / 60 + MINUTES_SPARE), *job["flags"]])
     explorer, run_dir = go_explore.started(args, settings)
     if job["alone"] and not job["start"].endswith(".state"):
         explorer.archive.supply_verdicts = starts.verdicts_in(job["start"])
