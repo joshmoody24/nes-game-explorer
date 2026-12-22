@@ -119,12 +119,14 @@ def saves(paths, rng, count):
     """(state, button odds) of count saves drawn from the facts files."""
     drawn = []
     for path in paths:
-        connection = facts.connect(path)
+        connection = facts.reader(path)
         states.use(connection)
         keys = connection.execute("SELECT run, row FROM states").fetchall()
-        for k in rng.integers(len(keys), size=-(-count // len(paths))):
-            packed, style = connection.execute("SELECT st.state, s.style FROM states st JOIN saves s USING (run, row) WHERE run = ? AND row = ?", keys[k]).fetchone()
-            drawn.append((states.unpack(packed), style))
+        chosen = [keys[k] for k in rng.integers(len(keys), size=-(-count // len(paths)))]
+        styles = {run: facts.rows_at(connection, run, "saves", ("style",), [row for r, row in chosen if r == run]) for run in {run for run, _ in chosen}}
+        for run, row in chosen:
+            packed, = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()
+            drawn.append((states.unpack(packed), styles[run][row][0]))
     return [drawn[k] for k in rng.permutation(len(drawn))]
 
 

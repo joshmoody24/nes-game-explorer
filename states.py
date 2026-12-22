@@ -24,6 +24,7 @@ RETRAIN_AT = 4
 MAGIC = b"\x28\xb5\x2f\xfd"
 
 _connection = None
+_reading = None  # the default database, for what only unpacks
 _lock = threading.Lock()
 
 
@@ -42,6 +43,14 @@ def use(connection):
     _connection = connection
 
 
+def _reader():
+    global _reading
+    with _lock:
+        if _reading is None or _reading[0] != facts.DATABASE:
+            _reading = facts.DATABASE, facts.reader(check_same_thread=False)
+    return _reading[1]
+
+
 def _database():
     with _lock:  # the viewer unpacks from several threads
         if _connection is None:
@@ -55,7 +64,7 @@ def unpack(packed):
     number = zstd.get_frame_parameters(packed).dict_id
     mine = _decompressors.by_dictionary
     if number not in mine:
-        connection = _database()
+        connection = _connection or _reader()
         with _lock:  # one connection, several threads: unguarded, a query here came back empty or raised
             data = connection.execute("SELECT data FROM dictionaries WHERE id = ?", (number,)).fetchone()
         assert data, f"state packed with dictionary {number}, which isn't in the database"

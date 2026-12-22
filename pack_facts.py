@@ -18,16 +18,12 @@ ROWS_AT_ONCE = 1 << 16
 UNKNOWN = "chunk_unknown"
 
 
-def reader(file):
-    return sqlite3.connect(f"file:{Path(file).resolve()}?mode=ro", uri=True)
-
-
 def pack(old, new):
     if Path(new).exists():
         raise SystemExit(f"{new} exists: pack into a new file")
-    with closing(reader(old)) as source:
+    with closing(facts.reader(old)) as source:
         refuse_blocks(source, old)
-    with closing(reader(old)) as source, closing(sqlite3.connect(new)) as target:
+    with closing(facts.reader(old)) as source, closing(sqlite3.connect(new)) as target:
         target.execute("PRAGMA journal_mode = OFF")  # a new file: a write-ahead log would only write everything twice
         with target:
             for table, sql in tables(source).items():
@@ -59,7 +55,7 @@ def unpack(old, new):
     gone on in blocks is all rows."""
     if Path(new).exists():
         raise SystemExit(f"{new} exists: unpack into a new file")
-    with closing(reader(old)) as source, closing(sqlite3.connect(new)) as target:
+    with closing(facts.reader(old)) as source, closing(sqlite3.connect(new)) as target:
         target.execute("PRAGMA journal_mode = OFF")
         with target:
             for table, sql in tables(source).items():
@@ -98,7 +94,7 @@ def batches(source, table):
 def difference(old, new):
     """The first thing the packed file new doesn't hold as the file old does, in words, or None: every value of every
     row of every table, in order (a packed table: in order within each run)."""
-    with closing(reader(old)) as before, closing(reader(new)) as after:
+    with closing(facts.reader(old)) as before, closing(facts.reader(new)) as after:
         refuse_blocks(before, old)
         for table in tables(before):
             if table in facts.PACKED:

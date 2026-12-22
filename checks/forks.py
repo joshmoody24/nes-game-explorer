@@ -4,7 +4,6 @@ Usage: python -m checks.forks <facts.sqlite> <the snapshot's run id> [the fork n
 Lists every fork; given names to score, exits non-zero when they leave any fork out.
 """
 import json
-import sqlite3
 import sys
 
 import facts
@@ -31,7 +30,7 @@ def scored(connection, snapshot, names):
 
 
 def main(database, snapshot, *names):
-    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection = facts.reader(database)
     for fork in forks(connection, int(snapshot)):
         print(f"{fork['name']} (run {fork['run']}): {fork['frames'] / 1e6:.1f}M frames, {'finished' if fork['finished'] else 'NOT finished'}, "
               f"{'through' if fork['through'] else 'not through'}")

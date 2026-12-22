@@ -54,7 +54,7 @@ def fingerprint(connection, run):
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        print(sys.argv[1], fingerprint(facts.connect(), int(sys.argv[1])))
+        print(sys.argv[1], fingerprint(facts.reader(), int(sys.argv[1])))
         sys.exit()
     subprocess.run(["rm", "-rf", "runs/refA"], check=True)
     with tempfile.TemporaryDirectory() as scratch:

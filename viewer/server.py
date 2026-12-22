@@ -7,7 +7,6 @@ Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhos
 import gzip
 import os
 import json
-import sqlite3
 import sys
 import threading
 import time
@@ -32,7 +31,7 @@ REFERENCE_MAP = Path("cache/reference-map.png")
 
 def connect(**options):
     """Read-only: the viewer never writes the facts."""
-    return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30, **options)
+    return facts.reader(**options)
 
 
 class LastLooked:
