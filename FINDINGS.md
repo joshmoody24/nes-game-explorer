@@ -10603,3 +10603,23 @@ A run's commit is in chunk_codes; runs.code is only the one it was created with 
 - Zelda and SMB (no item sets): 1 / tries per room gives 1.5x share and 1.6x speed-up (Zelda), 4.7x and 3.5x (SMB), offline.
 - Two limits remain: nothing tested gets more than ~1.4x of a possible ~17x inside the item set on OR3 and F1; and the item set itself is
   drawn by today's rule, which almost never draws a brand-new one (1 post-Kraid save of 144,819).
+
+## Inherited button habits get stuck: half the tries with other buttons cross rooms ~2x faster (Dec 22 ~01:30; tag: replicated, 16 seeds per arm and place, 2 Metroid histories; ~/metroid-work/attention/travel)
+
+Rule first: proven moves (buttons that once led to a kept save, from elsewhere) must beat ordinary by 1.5x at both of the first two places.
+In each test arm every try is a coin flip between that kind and an ordinary one. Median frames to 20 rooms:
+
+| | past the Lair shaft (F4) | Norfair (F1) | Brinstar rows 5-13 (F1) |
+|---|---|---|---|
+| ordinary | 5.46M | 2.53M | 2.08M |
+| proven moves | 1.94M | 1.37M | 1.51M |
+| the same moves, steps shuffled | 2.00M | 1.67M | 1.75M |
+| ordinary at the moves' length | 4.20M | 2.31M | 2.54M |
+| ordinary / proven [95%] | 2.8x [1.7-5.3] | 1.85x [1.2-2.8] | 1.4x [0.9-2.0] |
+
+- PASSES (Norfair alone p 0.07; both together p < 0.001). Shuffling keeps nearly all of it and length explains none, so it is WHICH buttons and
+  how long they are held, not the sequence: no need to store moves.
+- Likely cause (inferred): a save inherits its line's button odds, and they stay stuck after the thing that shaped them. Past the shaft ordinary
+  tries press left or right in 16% of steps v 72% in stored moves. In Norfair the mix is alike (70 v 75%), so that isn't all of it.
+- Next: flat odds, another live save's odds, or the run's overall mix, for part of the tries; then the suite. This acts on skill, so it should
+  multiply with better aim.
