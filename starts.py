@@ -325,6 +325,9 @@ def alone(start, at, path):
         run, archive = opened(start, target)
         live = np.flatnonzero(archive.active.view()).tolist()
         keep_verdicts(target, archive)
+        with target:
+            target.executemany("INSERT OR IGNORE INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, 0)",
+                               ((run, look, repr(origin)) for look, origin in archive.anchors.items()))
         return keep_there(target, run, ((archive.rows[i], archive.positions[i], archive.states[i]) for i in live), at)
 
 
@@ -341,7 +344,7 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
     """The same from the saves run held live at its frame count frames, rebuilt from their buttons, without rebuilding
     the rest of its archive. room: (area, map y, map x) labels to look among, each a value or None for any."""
     with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
-        copy_lineage(full, target, run, start)
+        copy_lineage(full, target, run, start, frames)
         for table in ("saves", "retirements", "labels"):
             readable(full, run, table)
         states.use(target)
@@ -361,16 +364,32 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
         return keep_there(target, run, ((row, None if x is None else (x, y), played[row]) for row, x, y in there), at)
 
 
-def copy_lineage(full, target, run, start):
-    """Into target, what a fresh run from run's saves reads beside them; the supply verdicts are the start's."""
+def copy_lineage(full, target, run, start, frames=None):
+    """Into target, what a fresh run from run's saves reads beside them, as it stood at frames (None: now), and the
+    start's supply verdicts. The facts keep only a run's last tally: at an earlier moment the start's stands in when it
+    is of the same run, or else the one the run began from, its parent's. Both are older, never newer."""
     lineage = lineage_of(full, run)
     with target:
-        for table in SMALL:
-            copy_rows(full, target, table, f"run IN ({marks(lineage)})", lineage)
         copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
         copy_rows(full, target, "dictionaries", "1", ())
-    with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as judged:
-        keep_verdicts(target, unpacked(judged.execute("SELECT archive FROM archive").fetchone()[0]))
+        for table in (*SMALL, "anchors"):
+            copy_rows(full, target, table, f"run IN ({marks(lineage[1:])})", lineage[1:])
+            copy_rows(full, target, table, "run = ?" + ("" if frames is None else f" AND at_frames <= {int(frames)}") + " ORDER BY rowid", (run,))
+        with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as made:
+            if frames is not None and not target.execute("SELECT 1 FROM tallies WHERE run = ?", (run,)).fetchone():
+                copy_rows(made, target, "tallies", "run = ? AND at_frames <= ?", (run, frames))
+                if not target.execute("SELECT 1 FROM tallies WHERE run = ?", (run,)).fetchone():
+                    target.execute("INSERT INTO tallies (run, at_frames, tally) SELECT ?, 0, tally FROM tallies WHERE run = ?", (run, lineage[1]))
+            keep_verdicts(target, unpacked(made.execute("SELECT archive FROM archive").fetchone()[0]))
+
+
+def live_where(path, passes):
+    """How many of the saves a start (either kind) holds live have a memory that passes."""
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as start:
+        states.use(start)
+        states._decompressors.by_dictionary = {0: zstandard.ZstdDecompressor()}
+        emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+        return sum(bool(passes(emulator.memory(states.unpack(packed)))) for packed, in start.execute("SELECT state FROM states"))
 
 
 def keep_verdicts(target, archive):

@@ -1,8 +1,10 @@
 """
 Metroid's hard spots for the suite (suite.py), in game order. Plain data:
 
-    at, passed   memory -> whether a save stands at the spot, and whether one got past it (at: all the way up to passing,
-                 or tries aimed at the spot could never go on from a save halfway)
+    at, passed   memory -> whether a save stands at the spot, and whether one got past it. A pass counts when its try
+                 began at the spot, so at runs all the way up to passing (suite_fork.Watch.went_past)
+    already_past live saves of its crowd start known to be past it, with the reason beside; any other number is refused
+    group        cases held out together (suite.py --developed-on)
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
                  frames None: its live saves as the file is now, which can only start alone (start: whose supply
                  verdicts they take)
@@ -50,21 +52,21 @@ CASES = [
     {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
      "passed": ridley_dead},
-    {"name": "kraid", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
+    {"name": "kraid", "group": "lair", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
      "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
      "passed": kraid_dead},
     # One live save has Kraid dead. The shaft is 72K tries on average even with every try on such saves (FINDINGS Dec 21).
-    {"name": "lair-shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
+    {"name": "lair-shaft", "group": "lair", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
-     "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(0, 27), range(32))},
+     "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(24, 27), (11, 12))},
     # OR3 climbed the Lair's shaft once, from 2,695M to 2,715M: these are its saves there part-way, in the poses they had.
     # From the shaft's foot it is 72K tries on average (FINDINGS Dec 21), from here about 13K.
-    {"name": "lair-climb", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
+    {"name": "lair-climb", "group": "lair", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
      "at": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
-     "passed": lambda m: within(m, KRAIDS_LAIR, range(16, 27), range(32))},
+     "passed": lambda m: within(m, KRAIDS_LAIR, range(24, 27), (11, 12))},
     {"name": "brinstar-shaft", "start": "or3-1280M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
      "at": lambda m: kraid_dead(m) and within(m, BRINSTAR, range(15, 20), range(6, 9)),
-     "passed": lambda m: kraid_dead(m) and within(m, BRINSTAR, (14,), range(32))},
+     "passed": lambda m: kraid_dead(m) and within(m, BRINSTAR, (14,), range(5, 9))},  # not column 3, where a death restarts
     {"name": "statue-room", "start": "or3-1280M", "source": (SCOUT, 3, None), "versions": ("alone",), "seconds": 120,
      "at": lambda m: kraid_dead(m) and ridley_dead(m) and (within(m, BRINSTAR, range(3, 7), (11,)) or within(m, BRINSTAR, (2,), range(5, 12))),
      "passed": lambda m: kraid_dead(m) and ridley_dead(m) and within(m, BRINSTAR, (2,), (3, 4))},

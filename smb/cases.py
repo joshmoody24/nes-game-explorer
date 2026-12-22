@@ -9,7 +9,8 @@ CASES = [
     {"name": "world-1-2", "versions": ("power-on",), "seconds": 90,
      "at": lambda m: level(m) == (1, 1),
      "passed": lambda m: level(m) == (1, 2)},
-    {"name": "first-castle", "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 60,
+    # 4 live saves are in 2-1 already, through 1-2's warp zone at 4.5M frames: a pass from them doesn't count.
+    {"name": "first-castle", "already_past": 4, "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 60,
      "at": lambda m: level(m) == (1, 4),
      "passed": lambda m: level(m) == (2, 1)},
 ]

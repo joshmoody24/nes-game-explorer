@@ -19,9 +19,13 @@ def lines(outcomes):
 
 def test_the_first_to_pass_wins_and_a_duel_neither_passed_says_nothing():
     assert suite.wins(lines([(5, None), (None, 5), (None, 7), (4, 6), (None, None)])) == (2, 2)
-    crashed = lines([(5, None)])
-    crashed[1]["crashed"] = 1
-    assert suite.wins(crashed) == (0, 0)
+
+
+def test_a_crash_of_the_change_is_a_loss_and_one_of_main_says_nothing():
+    for role, counts in ((0, (0, 1)), (1, (0, 0))):
+        crashed = lines([(5, None)])
+        crashed[role]["crashed"] = 1
+        assert suite.wins(crashed) == counts
 
 
 def test_looking_after_every_duel_calls_an_even_version_settled_at_most_1_time_in_20():

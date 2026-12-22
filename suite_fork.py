@@ -14,7 +14,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MINUTES_SPARE = 4  # over the seconds allowed, which leave out the first relearn: the fork ends itself on those
+WAIT_AT_MOST = 600  # seconds for the rival's first relearn (meet)
+MINUTES_SPARE = 15  # over the seconds allowed, which leave out the first relearn: the fork ends itself on those
 PARTS = 10  # of the seconds allowed: the share of tries begun at the wall is noted for each
 
 
@@ -29,11 +30,12 @@ def module_from(path, name):
 class Watch:
     """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
 
-    def __init__(self, case, seconds, rival, labels):
+    def __init__(self, case, seconds, rival, labels, relearn_counts):
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
-        self.rival = rival  # its result file
+        self.rival, self.folder = rival, Path.cwd()  # its result file, in its folder; this fork's own
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.passed_at = self.passed_from = self.began_at = None
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.met_after = self.passed_at = self.passed_from = self.began_at = None
+        self.relearn_counts = relearn_counts  # its first relearn is on the clock (uncounted_once)
         self.made = 0  # saves the start's run had made
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
@@ -44,7 +46,10 @@ class Watch:
         chosen = archive.chosen
 
         def noted(i, times=1):
-            self.began, self.began_at = self.began or time.perf_counter(), self.began_at or time.time()
+            if self.began is None:
+                if self.relearn_counts:
+                    self.met_after = self.meet()
+                self.began, self.began_at = time.perf_counter(), time.time()
             part = min(int(self.played() / self.seconds * PARTS), PARTS - 1)
             self.tries[part] += times
             self.wall_tries[part] += times * self.stands_at_wall(i)
@@ -64,8 +69,9 @@ class Watch:
             result = relearn(*args, **kwargs)
             if self.first_relearn is None:
                 self.first_relearn = time.perf_counter() - started
-                self.began += self.first_relearn
                 judged_at(self.archive, self.made)
+                self.met_after = self.meet()
+                self.began += self.first_relearn + self.met_after
             return result
         return timed
 
@@ -89,17 +95,42 @@ class Watch:
         """A save just kept: why the fork stops, or None."""
         kept = len(self.archive.places) - 1
         self.sees(kept, memory)
-        if self.passed_after is None and self.passes(memory):
+        if self.passed_after is None and self.passes(memory) and self.went_past(kept):
             self.passed_after, self.passed_at = self.played(), self.cells[kept]
-            self.passed_from = self.cells.get(self.archive.parents[kept])
+            self.passed_from = self.cells[self.archive.parents[kept]]
             return "the case passed"
+
+    def went_past(self, kept):
+        """Whether the try that found save kept really went past: it began at the wall (not from a save already past, or
+        one coming from beyond), and it didn't die and come back past the wall."""
+        began, archive = self.archive.parents[kept], self.archive
+        return began >= 0 and self.stands_at_wall(began) and not (archive.respawned[kept] and not archive.respawned[began])
+
+    def meet(self):
+        """Waits for the rival to come this far (or to be gone), off the clock: neither plays while the other still loads
+        or judges, on a machine that is quieter or busier for it."""
+        waited = time.perf_counter()
+        (self.folder / "here").touch()
+        while not (self.rival.parent / "here").exists() and not ended(self.rival.parent / "pid") and time.perf_counter() - waited < WAIT_AT_MOST:
+            time.sleep(0.01)
+        return time.perf_counter() - waited
 
     def result(self):
         seconds = self.passed_after or self.played()
         return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
                 "tries from": [[*cell, tries] for cell, tries in sorted(self.tries_from.items())], "seconds": round(seconds, 2), "tries": sum(self.tries),
-                "first relearn": round(self.first_relearn or 0, 1), "frames": self.frames, "fps": round(self.frames / self.played()),
+                "first relearn": round(self.first_relearn or 0, 1), "waited": round(self.met_after or 0, 2), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
+
+
+def ended(pid_file):
+    """Whether the process suite.begin noted in pid_file is over (False: not begun yet)."""
+    if not pid_file.exists():
+        return False
+    try:
+        return Path(f"/proc/{pid_file.read_text()}/stat").read_text().rpartition(")")[2].split()[0] == "Z"
+    except FileNotFoundError:
+        return True
 
 
 def judged_at(archive, made):
@@ -150,7 +181,7 @@ def main(job_file, result_file):
     import go_explore
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
-    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels)
+    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"])
     options, archive = begin(starts, job["start"], job["alone"], job["facts"])
 
     class CaseGrader(grading.Grader):
@@ -174,7 +205,7 @@ def main(job_file, result_file):
             sys.exit(0)
 
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
-    if not job.get("relearn counts"):
+    if not job["relearn counts"]:
         go_explore.relearn_keep = watch.uncounted_once(go_explore.relearn_keep)
     if job["aim"]:
         go_explore.Choice = aimed(go_explore.Choice, watch, job["aim"])

@@ -1,6 +1,8 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
 import os
+import shutil
 import subprocess
+from contextlib import closing
 
 import numpy as np
 import pytest
@@ -23,6 +25,9 @@ def run(tmp_path_factory):
     play = lambda *extra: subprocess.run(["python", "-u", "go_explore.py", "test-starts", "--minutes", "3", "--segments", "300", "--workers", "2",
                                           "--refill-prior", "--facts", str(file), *extra], check=True, capture_output=True)
     play("--seed", "1")
+    with closing(facts.connect(file)) as connection:
+        facts.fold_write_ahead_log(connection)
+    shutil.copy(file, file.with_name("first-chunk.sqlite"))
     play("--seed", "2", "--resume", "1", "--chunk", "1")
     return file, 1
 
@@ -32,9 +37,11 @@ def weights(archive):
 
 
 @pytest.mark.slow
-def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path):
+@pytest.mark.parametrize("moment", ["facts.sqlite", "first-chunk.sqlite"])  # the run's end, and its middle
+def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path, moment):
+    """A start cut in the middle of the run is the archive the run had there: its facts as they were then, replayed."""
     file, run = run
-    connection = facts.connect(file)
+    connection = facts.connect(file.with_name(moment))
     states.use(connection)
     archive = replay.replayed(connection, run)
     starts.extract(file, run, facts.frames_so_far(connection, run), tmp_path / "start.sqlite", processes=2)
@@ -74,6 +81,13 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
     room = connection.execute("SELECT area, map_x, count(*) FROM labels JOIN states USING (run, row) WHERE run = ? GROUP BY 1, 2 ORDER BY 3 DESC",
                               (run,)).fetchone()[:2]
     held = connection.execute("SELECT count(*) FROM labels JOIN states USING (run, row) WHERE run = ? AND area = ? AND map_x = ?", (run, *room)).fetchone()[0]
+    middle = facts.frames_so_far(facts.connect(file.with_name("first-chunk.sqlite")), run)
+    starts.extract(file, run, middle, tmp_path / "middle.sqlite", processes=2)
+    assert starts.alone_then(file, run, middle, (room[0], None, room[1]), tmp_path / "middle.sqlite", lambda memory: True, tmp_path / "then.sqlite", processes=2)
+    then = facts.connect(tmp_path / "then.sqlite")
+    for table in ("hoardings", "tallies", "acquisitions", "outside_pickups", "anchors"):  # nothing it didn't know yet
+        assert (then.execute(f"SELECT max(at_frames) FROM {table} WHERE run = ?", (run,)).fetchone()[0] or 0) <= middle, table
+    assert facts.tally(then, run)["steps"] == facts.tally(facts.connect(tmp_path / "middle.sqlite"), run)["steps"]
     kept = starts.alone_then(file, run, frames, (room[0], None, room[1]), tmp_path / "start.sqlite", lambda memory: True, tmp_path / "room.sqlite", processes=2)
     assert kept == held > 0
     states.use(None)

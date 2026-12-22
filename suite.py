@@ -21,6 +21,7 @@ Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
 import dataclasses
+import hashlib
 import importlib.util
 import json
 import math
@@ -55,6 +56,7 @@ ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm 
 # When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
 # alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
 LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
+CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
 TURNS_AT_RARE = {"smoke": 1, "quick": 2, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
@@ -194,12 +196,29 @@ def duel(arms, version, seed, race):
             fork, log = forks[k]
             status, result = fork.wait(), scratch / side / "result.json"
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
-            lines.append({"race": race, "role": ROLES[k], "side": side, "launched first": launch[0] == k, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
+            lines.append({"race": race, "suite": suite_code()[0], "role": ROLES[k], "side": side, "launched first": launch[0] == k, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
                           "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
                           "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def suite_code():
+    """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the driver,
+    the starts' format and every game's cases. Forks pool only when this is equal."""
+    files = [HERE / "suite_fork.py", HERE / "starts.py", *sorted(HERE.glob("*/cases.py"))]
+    digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
+    copy = HOME / "suite-code" / digest
+    if not copy.exists():
+        with tempfile.TemporaryDirectory(dir=HOME) as making:
+            for file in files:
+                to = Path(making, "code", file.relative_to(HERE))
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(file, to)
+            copy.parent.mkdir(exist_ok=True)
+            Path(making, "code").rename(copy)
+    return digest, copy
 
 
 def begin(arm, version, seed, race, folder, rival):
@@ -214,9 +233,11 @@ def begin(arm, version, seed, race, folder, rival):
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 6)}
     log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(code_at(arm.commit) / "tools/dev"), "python", "-P", str(HERE / "suite_fork.py"), "job.json", "result.json"]
+    command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(code_at(arm.commit) / "tools/dev"), "python", "-P", str(suite_code()[1] / "suite_fork.py"), "job.json", "result.json"]
     with open(log, "w") as out:
-        return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out), log
+        fork = subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out)
+    (folder / "pid").write_text(str(fork.pid))
+    return fork, log
 
 
 def race(idea, against, chosen, tier, whole=False, developed_on=()):
@@ -251,6 +272,8 @@ def race(idea, against, chosen, tier, whole=False, developed_on=()):
                 begun[version] += 1
                 seed = begun[version]
             found = duel((idea, against), version, seed, name)
+            if "crashed" in found[1]:  # main's crash says nothing of the change: once more
+                found = duel((idea, against), version, seed, name)
             with lock:
                 lines.extend(line | {"duel": seed} for line in found)
                 with open(FORKS, "a") as log:
@@ -266,10 +289,10 @@ def race(idea, against, chosen, tier, whole=False, developed_on=()):
 
 
 def worth_a_duel(version, lines, begun, turns):
-    """Whether another duel at version could say more: not once it is settled or crashes, nor where main hardly
+    """Whether another duel at version could say more: not once it is settled or keeps crashing, nor where main hardly
     ever passes once its turns went by unwon."""
-    crashed, won = any("crashed" in line for line in lines), wins(lines)
-    return not crashed and not (version.rare and not any(won) and begun >= turns) and not settled(*won)
+    crashed, won = sum("crashed" in line for line in lines), wins(lines)
+    return crashed < CRASHES_AT_MOST and not (version.rare and not any(won) and begun >= turns) and not settled(*won)
 
 
 def held_out(lines, developed_on):
@@ -284,15 +307,18 @@ def said(line):
 
 
 def wins(lines):
-    """(duels the idea passed first in, duels main did), of forks' lines, two by two as they were played. A duel neither
-    passed says nothing."""
+    """(duels the change passed first in, duels main did), of forks' lines, two by two: the change's, then main's. A duel
+    neither passed says nothing, nor one main crashed in; one only the change crashed in it lost."""
     won = lost = 0
     for mine, theirs in zip(lines[::2], lines[1::2]):
-        if "crashed" in mine or "crashed" in theirs or not (mine["passed"] or theirs["passed"]) or mine["seconds"] == theirs["seconds"] and mine["passed"] == theirs["passed"]:
+        if "crashed" in theirs:
+            continue
+        if "crashed" in mine:
+            lost += 1
             continue
         assert mine.get("began from") == theirs.get("began from"), f"not a duel: the two sides began from different archives, {mine} and {theirs}"
-        first = mine["passed"] and (not theirs["passed"] or mine["seconds"] < theirs["seconds"])
-        won, lost = won + first, lost + (not first)
+        times = [line["seconds"] if line["passed"] else math.inf for line in (mine, theirs)]
+        won, lost = won + (times[0] < times[1]), lost + (times[1] < times[0])
     return won, lost
 
 
@@ -317,20 +343,20 @@ def tilt(won, lost, chance=0.5):
 
 
 def odds(chance):
-    """How many times as fast a side passes that wins a duel with this chance: at steady rates, a side r times as fast
-    wins r duels for every one it loses."""
+    """The duels won for each one lost at this chance of winning. Speed is less lopsided: passing takes several steps, so
+    a side r times as fast wins about r ** 1.4 duels for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md)."""
     return chance / (1 - chance)
 
 
 def times_faster(won, lost, rules_out):
-    """(low, best, high) of how many times as fast the idea passes: the range is every chance of winning not ruled out."""
+    """(low, best, high) of the change's odds of winning a duel: the range is every chance not ruled out."""
     chances = [k / 1000 for k in range(1, 1000)]
     likely = [chance for chance in chances if not rules_out(won, lost, chance)]
     return odds(likely[0]) if likely[0] > chances[0] else 0, (won + 0.5) / (lost + 0.5), odds(likely[-1]) if likely[-1] < chances[-1] else math.inf
 
 
 def could_see(duels, rules_out):
-    """How many times as fast (or as slow) a change must be for this many duels to show it 8 times in 10."""
+    """The odds a change must win (or lose) duels at for this many to show it 8 times in 10."""
     fewest = next((won for won in range((duels + 1) // 2, duels + 1) if rules_out(won, duels - won)), None)
     if fewest is None:
         return math.inf
@@ -342,7 +368,7 @@ def verdict(won, lost, rules_out):
     low, best, high = times_faster(won, lost, rules_out)
     said = ("NOT SHOWN" if not rules_out(won, lost) else "BETTER" if won > lost else "WORSE")
     seen = could_see(won + lost, rules_out)
-    hidden = "any harm could hide" if seen == math.inf else f"harm under x{seen:.1f} slower could hide"
+    hidden = "any harm could hide" if seen == math.inf else f"harm under x{seen:.1f} could hide"
     return f"{won:3} v {lost:<3} {said:9} x{best:<5.2f} ({low:.2f}-{high:.2f}); {hidden}"
 
 
@@ -351,8 +377,8 @@ def table(lines, idea, against, bar, developed_on=()):
     of = lambda version: [line for line in lines if (line["case"], line["kind"]) == version]
     played = lambda found, role: [line for line in found if "crashed" not in line and line["role"] == role]
     scores = {version: wins(of(version)) for version in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
-    out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}",
-           f"{'duels won v lost':30}"]
+    out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}; suite {suite_code()[0]}",
+           "duels won v lost, xN: the odds of winning one, not speed (x2.5 is about 1.9x as fast)"]
     overall = lambda *score: abs(tilt(*score)) >= bar
     out.append(f"{'OVERALL':27}" + verdict(*wins(held_out(lines, developed_on)), overall))
     if developed_on:
@@ -371,14 +397,14 @@ def table(lines, idea, against, bar, developed_on=()):
     out.append(f"NOT SHOWN never means no harm, or safe to delete: it means this race couldn't tell. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
-        out.append(f"CRASHED {len(crashed)} forks, in no score: " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
+        out.append(f"CRASHED {len(crashed)} forks (the change's count as lost, main's as nothing): " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
     return "\n".join(out)
 
 
 def report_cases(main_arm):
     """What the code of main_arm, with no flags, did at each version in every race kept here."""
     kept = [json.loads(line) for line in FORKS.read_text().splitlines()]
-    mine = [line for line in kept if line["code"] == main_arm.code and line["settings"] == SETTINGS and not line.get("aim") and "crashed" not in line]
+    mine = [line for line in kept if line.get("suite") == suite_code()[0] and line["code"] == main_arm.code and line["settings"] == SETTINGS and not line.get("aim") and "crashed" not in line]
     cost, passes_seen, out = {}, {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
     for version in versions(full=True) + versions(full=True, sealed=True):
         found = [line for line in mine if (line["case"], line["kind"], line["allowed"]) == (version.case, version.kind, version.seconds)]
@@ -407,7 +433,7 @@ def share(lines):
 def earlier(version):
     """Every fork kept here of a version (case, kind)."""
     kept = (json.loads(line) for line in FORKS.read_text().splitlines())
-    return [line for line in kept if (line["case"], line["kind"]) == version and line.get("passed from")]
+    return [line for line in kept if (line["case"], line["kind"]) == version and line.get("suite") == suite_code()[0] and line.get("passed from")]
 
 
 def front(lines):
@@ -490,6 +516,12 @@ def make_starts_of(game, only, code):
             there = (starts.alone_then(source, run, frames, *room, crowd, case["at"], alone, PROCESSES) if room else
                      starts.alone_now(source, run, crowd, case["at"], alone) if frames is None else starts.alone(crowd, case["at"], alone))
             print(f"{case['name']}: {there} saves at the wall", flush=True)
+        for kind, start in (("crowd", crowd), ("alone", alone)):
+            if kind in case["versions"]:
+                past = starts.live_where(start, case["passed"])
+                print(f"{case['name']} {kind}: {past} live saves already past it", flush=True)
+                if past != (case.get("already_past", 0) if kind == "crowd" else 0):
+                    raise SystemExit(f"{case['name']}: {start} holds {past} saves already past it: cut its run earlier, or say why in already_past")
 
 
 def make_state(name, enter, path):
@@ -524,7 +556,14 @@ def main():
     idea = arm_of(args.idea)
     against = arm_of(args.against) if args.against else dataclasses.replace(arm_of(left_main(idea)), text="main")
     chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed, kinds=names(args.kinds))
+    if not args.against and (idea.code, idea.flags, idea.aim) == (against.code, against.flags, against.aim):
+        raise SystemExit(f"{idea.text} plays exactly as main ({against.commit}) does: merged already? Say --against main to race main with itself")
     developed_on = names(args.developed_on)
+    known = {case["name"]: case for _, case in cases()}
+    if unknown := set(only + developed_on) - set(known):
+        raise SystemExit(f"no case called {', '.join(sorted(unknown))}; there are {', '.join(known)}")
+    groups = {known[name].get("group", name) for name in developed_on}
+    developed_on = tuple(name for name, case in known.items() if case.get("group", name) in groups)
     fit_starts((idea, against), [version for version in chosen if Path(version.start).exists()])
     lines, bar = race(idea, against, chosen, args.tier, args.whole, developed_on)
     result = table(lines, idea, against, bar, developed_on)
@@ -534,7 +573,7 @@ def main():
         log.write(f"{when}\n{result}\n\n")
     with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
         log.write(f"{when} | {idea.text} v {against.text} | " + " | ".join(
-            " ".join(line.split(" | ")[0].split(" [")[0].split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "developed on")) or "BETTER" in line or "WORSE" in line) + "\n")
+            " ".join(line.split(" | ")[0].split(" [")[0].split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "developed on", "WORST", "CRASHED")) or "BETTER" in line or "WORSE" in line) + "\n")
 
 
 if __name__ == "__main__":
