@@ -10641,3 +10641,24 @@ on side a: newest-half (16 v 18) and keep-at-rest (11 v 19) didn't win even so.
   So the Dec 20 stand-in copied the wrong input.
 - Offline share on the winning lines, OR3 / F1 / F4: today 0.43 / 0.29 / 0.12%; young saves 1/sqrt(rank) 0.61 / 0.51 / 0.19%; 1/rank 1.12 / 1.10 /
   0.33%. Expect at most ~2x. The model stays retired; "young saves" is being built and raced.
+
+## Code review (Dec 22 ~02:35; main fd8653b..17efffb, suite 4c3f16a) — three reviewers
+
+Emulator and search loop (0908ef3, 2bae498, 2abc804, 032dd04 and the deletions): no bug that changes results. 24 chains of 60 tries and 310
+judging tries identical, old code v new; 40 more random programs match.
+- CONFIRMED: kill -9 during supply judging leaves the judging helpers alive for good (~100 MB each). Being fixed, with a test.
+- CONFIRMED, stock QuickNES, not ours: loading a save isn't neutral in games that use the sound chip's frame interrupt (14 of 60 test
+  programs). Metroid, Zelda, SMB: no difference in 3-4 seeds of 1,500 steps. A check for every new game is being added.
+Suite: the counting is right (seven races recomputed), but its cases had holes, all being fixed before any new race:
+- CONFIRMED: two starts already held saves past the wall (SMB first castle 4, Zelda dungeon-with-sword 31), so a pass there may not cross it.
+  The known-good control still holds without that castle: 47 v 18, x2.6 (1.4-4.9).
+- CONFIRMED: the kraid and lair-climb starts carried item lists from the run's future.
+- LIKELY: three shaft cases can be passed by dying and respawning. CONFIRMED by reading: a merged branch would race itself; crashes count
+  for nobody. "xN" is win odds, not speed: x2.49 is about 1.9x as fast.
+- newest-half and keep-at-rest had the holed castle in their totals; both stay "not shown".
+Storage (packed facts, pack_facts, replay, forgetting):
+- CONFIRMED and fixed (9eae95c): packing a file that already held packed history dropped all of it and reported "holds every value". None of
+  the 11 replaced files hit it: numbering unbroken, saves minus retirements = stored states in each. The seven deleted benches' live sets
+  rebuild exactly from the saved rows plus the kept files (PF1 262,987, Q2 260,496, Q4 272,813, GA1 345,999 saves). Deletes resumed.
+- CONFIRMED, being fixed: saves' routes can't be read from compact files (194 of 200 sampled fail), so no videos or rungs from forks of one;
+  one new run strands older runs that share its database file.
