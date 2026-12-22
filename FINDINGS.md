@@ -10263,8 +10263,12 @@ only shows at a later wall.
 ## Dying saves can read as the healthiest (Dec 21 21:10; tag: measured on F4's live saves)
 
 Energy wraps to 990-999 for an instant on a killing blow. 7 of 49,827 sampled live saves read that; all 7 read 0 after 16
-idle frames. "Healthiest wins" lets such a save hold its place for good. ~28 in F4 (0.014%): too few to explain its stall.
-Fix on branch settled-health.
+idle frames. "Healthiest wins" lets such a save hold its place for good. Every state checked: F4 has 12 (not ~28, which was scaled
+up from the sample), each the only live save of its item set at its place; too few to explain its stall. Whether they turned
+healthy visits away isn't recorded; 44 of 45 neighbouring later saves would have lost to them (inferred harm).
+Fix on branch settled-health (c1c8067), not merged: a supply that rose is read again after settle_steps, and the save is
+refused if it fell back. +0.55% try time; full suite passes but for one SIGHUP case caused by nohup (passes without it); refA
+unchanged. Doesn't remove saves already kept. Conflicts with keep-at-rest in explorers.py. No live race yet.
 
 ## Fresh v kept history after the Kraid kill: no big difference (Dec 21 21:05; tag: replicated, 6 seeds per arm, DIAGNOSTIC hand-picked starts)
 
