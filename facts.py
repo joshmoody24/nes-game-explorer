@@ -53,6 +53,7 @@ nothing behind, then folds the write-ahead log back into the file (it had grown 
 (replays the archive, replay.py), forkbench (fork outcomes), the viewer. Several processes may write at once: WAL, and waits
 for the lock instead of failing.
 """
+import bisect
 import functools
 import itertools
 import json
@@ -130,6 +131,12 @@ def connect(file=DATABASE, check_same_thread=True):
     return connection
 
 
+def reader(file=None, check_same_thread=True):
+    """A connection that only reads (default: DATABASE): connect adds today's tables and columns to an older file. A column
+    the file lacks is NULL through columns, arrays and rows_at; SQL naming it fails."""
+    return sqlite3.connect(f"file:{Path(file or DATABASE).resolve()}?mode=ro", uri=True, timeout=600, check_same_thread=check_same_thread)
+
+
 def create(connection, table, schema="main"):
     """Makes the table unless it's there; its name in the database (a packed table's rows: see rows_table)."""
     name = f"{table}_rows" if schema == "main" and table in PACKED and _has(connection, "view", table) else table
@@ -156,6 +163,20 @@ def point_to_unpacked(connection):
     for table in PACKED:  # after every renaming: SQLite refuses to rename beside a view of a missing table
         connection.execute(f"""CREATE VIEW IF NOT EXISTS main.{table} AS
                                SELECT * FROM "{table} is packed: call facts.unpacked(connection, run, '{table}') first" """)
+
+
+def refuse_to_strand(connection, run):
+    """Blocks for run rename the whole database's tables of rows (point_to_unpacked), which code from before Dec 22 then
+    can't find: refused while they hold runs other than run and those it comes from."""
+    lineage = [run]
+    while (parent := parent_run(connection, lineage[-1])) is not None:
+        lineage.append(parent)
+    tables = [table for table in PACKED if _has(connection, "table", table)]
+    stranded = [f"{other} ({name})" for other, name in connection.execute("SELECT id, name FROM runs").fetchall() if other not in lineage
+                and any(connection.execute(f"SELECT 1 FROM main.{table} WHERE run = ? LIMIT 1", (other,)).fetchone() for table in tables)]
+    if stranded:
+        raise SystemExit(f"this facts file holds the rows of older runs, {', '.join(stranded[:5])}, which their own commits couldn't read once run "
+                         f"{run}'s packed history is beside them: give this run another facts file (--facts), or pack this one first (pack_facts.py)")
 
 
 def _of_blocks(connection, sql, parameters):
@@ -213,6 +234,7 @@ class Block:
 
 def append_blocks(connection, run, chunk, blocks):
     """The caller commits. A save or a try numbered as one the facts hold is a numbering bug: fails."""
+    refuse_to_strand(connection, run)
     next_keys = {table: next_key(connection, run, table) for table in ("saves", "tries")}
     for block in blocks:
         if block.first < next_keys.get(block.table, block.first):
@@ -240,7 +262,7 @@ def next_key(connection, run, table):
     return max((end + 1 for end in ends if end is not None), default=0)
 
 
-def _blocks(connection, run, table, names, from_chunk, from_key):
+def blocks_of(connection, run, table, names, from_chunk=0, from_key=0):
     """(chunk, rows, the packed column of each of names, None for one the block lacks) of the run's blocks, in order."""
     for number, chunk, rows in _of_blocks(connection, """SELECT DISTINCT id, chunk, rows FROM blocks
                                                          WHERE run = ? AND "table" = ? AND chunk >= ? AND last >= ? ORDER BY id""",
@@ -261,18 +283,45 @@ def _plain(connection, run, table, names, from_chunk, from_key):
         return
     chunk = "coalesce(chunk, 0)" if "chunk" in TABLES[table] else "0"
     # +run: in the order written, without sorting what an index would give by key.
-    cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {", ".join(f'"{n}"' for n in names)} FROM main.{plain}
+    cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {_picked(connection, plain, names)} FROM main.{plain}
                                     WHERE {"+" if not from_key else ""}run = ? AND in_chunk >= ? AND {KEY[table]} >= ? ORDER BY rowid""", (run, from_chunk, from_key))
     while rows := cursor.fetchmany(ROWS_READ):
         for in_chunk, group in itertools.groupby(rows, key=lambda row: row[0]):
             yield in_chunk, [list(values) for values in list(zip(*group))[1:]]
 
 
+def _picked(connection, table, names):
+    """SQL for these columns of a table of rows, NULL for one it lacks: SQLite takes an unknown name in quotes for text."""
+    there = {row[1] for row in connection.execute(f"PRAGMA main.table_info({table})")}
+    return ", ".join(f'"{name}"' if name in there else "NULL" for name in names)
+
+
+def rows_at(connection, run, table, names, keys):
+    """{key: the values of names} of the run's rows of a packed table at these keys (KEY), those it holds; reads only the
+    blocks they are in."""
+    wanted, found = sorted(set(keys)), {}
+    if plain := rows_table(connection, table):
+        for key in wanted:
+            for row in connection.execute(f"SELECT {_picked(connection, plain, names)} FROM main.{plain} WHERE run = ? AND {KEY[table]} = ?", (run, key)):
+                found[key] = row
+    ranges = _of_blocks(connection, 'SELECT DISTINCT id, first, last FROM blocks WHERE run = ? AND "table" = ?', (run, table))
+    for block, first, last in ranges:
+        here = set(wanted[bisect.bisect_left(wanted, first):bisect.bisect_right(wanted, last)])
+        if here:
+            needed = (KEY[table], *names)
+            held = dict(connection.execute(f"""SELECT "column", data FROM blocks WHERE run = ? AND "table" = ? AND id = ?
+                                               AND "column" IN ({",".join("?" * len(needed))})""", (run, table, block, *needed)))
+            at = [(k, key) for k, key in enumerate(packed.unpack(held[KEY[table]])) if key in here]
+            values = [packed.unpack(held[name]) if name in held else None for name in names]
+            found |= {key: tuple(column and column[k] for column in values) for k, key in at}
+    return found
+
+
 def columns(connection, run, table, names, from_chunk=0, from_key=0):
     """The run's rows of a packed table in the order written, many at a time: (chunk, the values of each of names, as
     lists). from_key: those from this save's row or try on (KEY), with maybe some before."""
     yield from _plain(connection, run, table, names, from_chunk, from_key)
-    for chunk, rows, held in _blocks(connection, run, table, names, from_chunk, from_key):
+    for chunk, rows, held in blocks_of(connection, run, table, names, from_chunk, from_key):
         yield chunk, [[None] * rows if data is None else packed.unpack(data) for data in held]
 
 
@@ -280,7 +329,7 @@ def arrays(connection, run, table, names, from_chunk=0, from_key=0, none=-1):
     """columns(), for columns of numbers: as int64 arrays, none standing for None."""
     for chunk, held in _plain(connection, run, table, names, from_chunk, from_key):
         yield chunk, [np.array([none if v is None else v for v in values], np.int64) for values in held]
-    for chunk, rows, held in _blocks(connection, run, table, names, from_chunk, from_key):
+    for chunk, rows, held in blocks_of(connection, run, table, names, from_chunk, from_key):
         yield chunk, [np.full(rows, none) if data is None else packed.unpack_numbers(data, none) for data in held]
 
 
@@ -396,7 +445,10 @@ def buttons(connection, run, row):
     while row is not None:
         found = _route_step(connection, blocks, run, row)
         if found is None:
-            run = run_row(connection, run)["parent_run"]
+            parent = parent_run(connection, run)
+            if parent is None:
+                raise LookupError(f"no route: it leads through save {row} of run {run}, which these facts don't hold")
+            run = parent
             continue
         row, tail = found
         pieces.append(tail)

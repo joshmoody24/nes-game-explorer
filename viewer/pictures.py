@@ -5,6 +5,8 @@ import os
 import threading
 from pathlib import Path
 
+import numpy as np
+
 import facts
 from emulator import Emulator, png
 from explorers import ROM
@@ -19,6 +21,19 @@ def state_of(connection, run, row):
     """A live save's raw emulator state (a retired save's state is gone)."""
     stored = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()
     return stored and unpack(stored[0])
+
+
+def nearest_per_square(history, after_row):
+    """[(row, x, y, sx, sy)]: per square of the world with a live playing save after after_row, the one whose camera is nearest its corner."""
+    stored = np.array([row for row, in history.connection.execute("SELECT row FROM states WHERE run = ? AND row > ?", (history.run, after_row))], np.int64)
+    playing = [row[mode == game.current().playing_mode] for _, (row, mode) in facts.arrays(history.connection, history.run, "labels", ("row", "game_mode"), from_key=after_row + 1)]
+    rows = np.intersect1d(stored, np.concatenate(playing)) if playing else stored[:0]
+    rows = rows[history.placed[rows]]
+    camera, size = np.stack([history.x[rows], history.y[rows]], 1).astype(np.int64), np.array(SCREEN)
+    square = np.floor_divide(camera + size // 2, size)  # the square holding the middle of the camera's screen
+    order = np.lexsort([rows, np.abs(camera - square * size).sum(1)])
+    _, first = np.unique(square[order], axis=0, return_index=True)
+    return [(int(rows[k]), *camera[k].tolist(), *square[k].tolist()) for k in order[first].tolist()]
 
 
 class Pictures:
@@ -49,10 +64,11 @@ class Pictures:
         file = self.cache / str(run) / "tiles" / f"{row}.png"
         return file.read_bytes() if file.exists() else None
 
-    def tiles(self, connection, run):
+    def tiles(self, history):
         """The map background, [{row, left, top, square}]: per screen-sized square of the world, the live playing save
         whose camera (saves.x, saves.y: the screen's top-left) is nearest the square's corner, drawn there. Kept with
         the last save row it has looked at, so a run still going only adds squares its newer saves reached."""
+        connection, run = history.connection, history.run
         index = self.cache / str(run) / "tiles.json"
         with self._tiles_lock:
             known = json.loads(index.read_text()) if index.exists() else {}
@@ -62,16 +78,7 @@ class Pictures:
             newest = facts.next_key(connection, run, "saves") - 1
             if newest <= seen:
                 return tiles
-            w, h = SCREEN
-            # The square holding the middle of the camera's screen.
-            square_x, square_y = (f"(s.{c} + {n // 2} - ((s.{c} + {n // 2}) % {n} + {n}) % {n}) / {n}" for c, n in (("x", w), ("y", h)))
-            candidates = connection.execute(f"""
-                SELECT row, x, y, sx, sy FROM (
-                    SELECT *, ROW_NUMBER() OVER (PARTITION BY sx, sy ORDER BY abs(x - sx * {w}) + abs(y - sy * {h})) AS rank
-                    FROM (SELECT s.row, s.x, s.y, {square_x} AS sx, {square_y} AS sy
-                          FROM saves s JOIN labels l ON l.run = s.run AND l.row = s.row JOIN states t ON t.run = s.run AND t.row = s.row
-                          WHERE s.run = ? AND s.row > ? AND l.game_mode = {game.current().playing_mode} AND s.x IS NOT NULL))
-                WHERE rank = 1""", (run, seen)).fetchall()
+            candidates = nearest_per_square(history, seen)
             drawn = {tuple(t["square"]) for t in tiles}
             folder = index.parent / "tiles"
             folder.mkdir(parents=True, exist_ok=True)

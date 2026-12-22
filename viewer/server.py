@@ -7,7 +7,6 @@ Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhos
 import gzip
 import os
 import json
-import sqlite3
 import sys
 import threading
 import time
@@ -19,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 
 import facts
+import states
 from viewer import queries
 from viewer.pictures import Pictures
 
@@ -31,35 +31,33 @@ REFERENCE_MAP = Path("cache/reference-map.png")
 
 def connect(**options):
     """Read-only: the viewer never writes the facts."""
-    return sqlite3.connect(f"file:{facts.DATABASE.resolve()}?mode=ro", uri=True, timeout=30, **options)
+    return facts.reader(**options)
 
 
-class Unpacked:
-    """The last run looked at, readable by SQL (queries.unpacked) until it has more tries: pages ask about one run many
-    times. Held (with it) for one query at a time."""
+class LastLooked:
+    """The history of the last run looked at (queries.History), until it has more tries: pages ask about one run many
+    times, and a long run takes a minute to read. Held for one query at a time."""
 
     def __init__(self):
-        self.lock, self.shown, self.connection = threading.Lock(), None, None
+        self.lock, self.shown, self.history = threading.Lock(), None, None
 
     @contextmanager
     def of(self, run):
         with self.lock:
             shown = (run, version(run)["last_try"])
             if shown != self.shown:
-                if self.connection:
-                    self.connection.close()
-                self.shown, self.connection = None, connect(check_same_thread=False)
-                queries.unpacked(self.connection, run)
+                self.shown = self.history = None  # the old one's memory goes first
+                self.history = queries.History(connect(check_same_thread=False), run)
                 self.shown = shown
-            yield self.connection
+            yield self.history
 
 
-UNPACKED = Unpacked()
+LAST_LOOKED = LastLooked()
 
 
 def asked(query, run, *more):
-    with UNPACKED.of(run) as connection:
-        return query(connection, run, *more)
+    with LAST_LOOKED.of(run) as history:
+        return query(history, *more)
 
 
 SUMMARIES = {}  # run -> (its last try, the summary's JSON, its tries packed): one per run, redone when it has more tries
@@ -150,8 +148,13 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def begin(cache):
+    states.use(connect(check_same_thread=False))  # its own connection may write: it adds today's tables to an old file
+    Handler.pictures = Pictures(cache)
+
+
 if __name__ == "__main__":
-    Handler.pictures = Pictures(facts.DATABASE.parent / "viewer")
+    begin(facts.DATABASE.parent / "viewer")
     threading.Thread(target=keep_warm, daemon=True).start()
     print(f"viewer on http://localhost:{PORT}, facts from {facts.DATABASE}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

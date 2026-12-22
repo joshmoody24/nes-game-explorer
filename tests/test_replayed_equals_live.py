@@ -187,6 +187,8 @@ def assert_compacts(live, connection):
             compacted = replayed(small, 1)
         assert_same_archive(live, compacted)
         assert go_explore.fingerprint(compacted) == go_explore.fingerprint(live)
+        for i in np.flatnonzero(live.active.view()).tolist():
+            assert facts.buttons(small, 1, live.rows[i]) == facts.buttons(connection, 1, live.rows[i]) == live.routes.buttons(live.paths[i])
         rows = np.flatnonzero(live.active.view())
         switches = [name for name, p in inspect.signature(Choice).parameters.items() if p.default is False]
         for options in [{}] + [{name: True} for name in switches]:
@@ -266,7 +268,7 @@ class Script:
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
-            start_checksum=0, died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
+            died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
             acquired=acquired, watched=None, milestones=None, blips=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 

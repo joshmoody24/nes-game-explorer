@@ -46,7 +46,7 @@ import grading
 from archive import Archive
 import keep
 from keep import health
-from nes import scroll_neighbours, sprite_look, world_position
+from nes import first_drift, scroll_neighbours, sprite_look, world_position
 from places import room_of
 import states
 import supplies
@@ -56,7 +56,6 @@ GAME = game.current()
 RUNS = Path("runs")
 MAX_RUNS_GIGABYTES = 80
 LOG_EVERY_SECONDS = 2
-RECORDED_SHARE = 0.1  # tries whose buttons are saved to trajectories.npz; nothing reads it, but dropping the draw changes refA
 
 
 KEEP_SAVES = 1_000_000  # states kept for at most this many saves, the least valuable dropped (see Cap)
@@ -215,28 +214,6 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
             found.append((min(holders)[1], b, v))
     pending -= {(b, v) for b, v in pending if not new(b, v)}
     return sorted(found)
-
-
-class Recordings:
-    """
-    Button sequences of sampled segments, saved as trajectories.npz: for recording i, the segment started
-    from archive index start[i] (whose state had checksum start_checksum[i]) and pressed
-    actions[offsets[i]:offsets[i + 1]] (indices into controls.actions(True)). Emulation is
-    deterministic, so replaying those buttons from that state regenerates every frame.
-    """
-
-    def __init__(self):
-        self.starts, self.checksums, self.actions, self.offsets = [], [], bytearray(), [0]
-
-    def add(self, segment):
-        self.starts.append(segment.start)
-        self.checksums.append(segment.start_checksum)
-        self.actions += segment.actions
-        self.offsets.append(len(self.actions))
-
-    def save(self, path):
-        np.savez(path, start=np.array(self.starts), start_checksum=np.array(self.checksums, dtype=np.uint32),
-                 actions=np.frombuffer(bytes(self.actions), np.uint8), offsets=np.array(self.offsets))
 
 
 class Forgetting:
@@ -525,6 +502,9 @@ def started(args, settings):
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = GAME.start_game(emulator)
+    if not args.resume and (step := first_drift(emulator, game_start)) is not None:
+        raise SystemExit(f"{game.current_name()} can't be explored: its play changes when it is saved and loaded (random play differed at "
+                         f"step {step}), so a save's buttons wouldn't lead back to it (nes.first_drift)")
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
@@ -600,23 +580,27 @@ def new_archive(connection, run, policy):
 
 def imported(connection, emulator, settings, archive, source, rows=None):
     """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
-    route before it, its place by this run's settings; and what source learned besides its saves (its last hoard list,
-    tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
+    route before it, its button odds, its place by this run's settings; and what source learned besides its saves (its last hoard
+    list, tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     if "@" in archive.hoard_list:
         raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
-    facts.unpacked(connection, source, "saves", ("row", "x", "y"))
-    query = "SELECT row, x, y, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
-    for row, x, y, packed in connection.execute(query, (source,)):
+    facts.unpacked(connection, source, "saves", ("row", "x", "y", "style"))
+    query = "SELECT row, x, y, style, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
+    for row, x, y, style, packed in connection.execute(query, (source,)):
         if rows is not None and row not in rows:
             continue
         state = states.unpack(packed)
         memory = emulator.view(state)
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),
-                      path=archive.routes.add(ROOT, b""), position=(x, y), look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+                      path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+    bare = sum(style is None for style in archive.styles.view())
+    if bare:
+        print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",
+              file=sys.stderr, flush=True)
     return archive
 
 
@@ -697,7 +681,6 @@ def explore_chunk(explorer, args, run_dir):
     gaps = []
     tries_finished = 0
     thinned = 0
-    recordings = Recordings()
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -798,8 +781,7 @@ def explore_chunk(explorer, args, run_dir):
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 forgetting.after_a_try(start for queue in queued for start, *_ in queue)
-                if rng.random() < RECORDED_SHARE:
-                    recordings.add(segment)
+                rng.random()  # it once chose tries to record: dropping the draw changes refA
                 tries_finished += 1
                 if (args.max_frames and frames >= args.max_frames) or (args.segments and tries_finished >= args.segments):
                     deadline = time.perf_counter()
@@ -824,8 +806,6 @@ def explore_chunk(explorer, args, run_dir):
         for start, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
-    if not args.fork:
-        recordings.save(run_dir / "trajectories.npz")
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)

@@ -47,8 +47,10 @@ def rule_of(policy):
     one_healthiest = policy.get("one_per_place") and policy.get("records") is False
     rule = policy.get("keep_rule", HEALTHIEST if one_healthiest else "every save none beats")
     if rule not in (HEALTHIEST, NESTED_ITEMS):
-        raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit it "
-                         f"ran on (runs.code in its facts), or, unless it used --fight-progress, start a new run from its saves (--start-saves)")
+        raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit its "
+                         f"chunks ran (chunk_codes in its facts, or runs.code), whose dev shell it needs too. Code from before Dec 22 can't read packed "
+                         f"facts: write them back first (python pack_facts.py --unpack). Or, unless it used --fight-progress, start a new run from "
+                         f"its saves (--start-saves)")
     return rule
 
 

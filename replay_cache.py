@@ -29,7 +29,7 @@ import game
 from states import Store
 
 CODE = Path(__file__).parent
-IN_MEMORY = Path("/dev/shm")
+IN_MEMORY = Path(os.environ.get("EXPLORER_IN_MEMORY", "/dev/shm"))
 
 
 def load(connection, run):
@@ -46,6 +46,18 @@ def load(connection, run):
     if fold:
         fold.archive.states.connection = connection
     return fold
+
+
+def why_not(connection, run):
+    """Why load gives no fold of run, in words."""
+    path = _path(connection, run)
+    if path is None or not path.exists():
+        return f"its fold file {path} is missing"
+    try:
+        with open(path, "rb") as file:
+            return f"its fold file {path} was written by other code" if _header(file, run) is None else f"its fold file {path} is unreadable, or of other facts"
+    except Exception:
+        return f"its fold file {path} is unreadable"
 
 
 def rows(connection, run):

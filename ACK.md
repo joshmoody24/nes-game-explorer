@@ -6,6 +6,10 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: travelling known ground parked** (playing the buttons an earlier save used from the same spot). Past the Lair shaft it was
+  1.9x faster to 20 known rooms, under its 3x rule, and no better than random stored buttons. On open ground it did work (3.1x, and 1.8x
+  over random stored buttons), but offline on OR3 and F1 those easy crossings take under 2% of a run's tries. Never built into the
+  explorer. Comes back if better aim makes walking a large share of the tries. FINDINGS Dec 21-22 "Travelling known ground", "Travel on easy ground".
 - **Dec 20: Zelda and SMB starts are button scripts** (zelda/, smb/ start_game). The explorer can't get through a name
   screen or a pause by itself: START is never random, and the idle rule never fires while presses change controller
   bytes. Open: a generic fix (e.g. let START be a rare random press, or ignore bytes that track the controller when
@@ -488,3 +492,12 @@ and its last commit; `git branch <name> <commit>` brings one back:
   ran on. Their facts stay readable by SQL and the viewer, and --start-saves still imports their saves. OR3's rule (one healthiest save per
   place) stays. OR3 and F1 were replayed whole on this code; F1 gave its recorded fingerprint.
 - Rejected, superseded and live branches stay, and so do all tags.
+
+**Dropped Dec 22 (aim):** --unfinished-rooms, "others got further in this room than I have". It helps an item set walking ground others know, and has
+nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead ends, few tries, work to reach, recent finds, and turns for item sets
+(FINDINGS "Aim: no room rule gets near 10x").
+
+**Dropped Dec 22 (aim):** --half-young, half the tries by young saves and half by today's rule: missed its written marks (FINDINGS "Young saves live").
+
+**Closed Dec 22: aim by choice rule.** No room rule, item-set rule or mix of rules came near 10x; the hindsight ceiling is under 3x (FINDINGS "Aim by rule
+closed"). Young saves stays with the suite as a modest candidate.

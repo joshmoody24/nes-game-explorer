@@ -32,6 +32,12 @@ def test_a_none_no_number_can_stand_for_fails():
         packed.pack([-BIG - 1, None])
 
 
+@pytest.mark.parametrize("values", [[5, 5.0], [None, 0.5], [1, "2"], [b"a", 1], ["a", b"a"], [2**64]], ids=repr)
+def test_what_would_not_read_back_as_it_was_is_refused(values):
+    with pytest.raises((TypeError, AttributeError, OverflowError)):
+        packed.pack(values)
+
+
 def rows_of(table, count, rng):
     """Random rows of a packed table under their own column names, a tenth of the values None."""
     def value(name, kind, k):
@@ -94,6 +100,22 @@ def test_unpacking_up_to_a_frame_count_gives_the_rows_up_to_it(tmp_path):
             (r["row"], r["place"]) for r in history["saves"] if r["found_at_frames"] <= frames]
 
 
+def test_rows_are_read_by_key_from_rows_or_blocks(tmp_path):
+    history, plain, blocks = written_both_ways(tmp_path)
+    for connection in (plain, blocks):
+        assert facts.rows_at(connection, 1, "saves", ("place", "look"), [39, 3, 17, 500]) == {
+            row: (history["saves"][row]["place"], history["saves"][row]["look"]) for row in (3, 17, 39)}
+
+
+def test_a_column_an_old_file_lacks_reads_as_none(tmp_path):
+    """SQLite takes a quoted name it doesn't know for text: every save's player_x was the word player_x."""
+    old = sqlite3.connect(tmp_path / "old.sqlite")
+    old.execute("CREATE TABLE saves (run INTEGER, row INTEGER, chunk INTEGER, x INTEGER)")
+    old.execute("INSERT INTO saves VALUES (1, 0, 0, 5)")
+    assert list(facts.columns(old, 1, "saves", ("x", "player_x"))) == [(0, [[5], [None]])]
+    assert facts.rows_at(old, 1, "saves", ("x", "player_x"), [0]) == {0: (5, None)}
+
+
 def test_a_route_is_followed_across_blocks(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
@@ -130,6 +152,72 @@ def test_an_old_file_packs_to_the_same_facts(tmp_path):
         facts.unpacked(packed_file, 1, table)
         assert packed_file.execute(f"SELECT run, {facts.KEY[table]} FROM {table} ORDER BY rowid").fetchall() == plain.execute(
             f"SELECT run, {facts.KEY[table]} FROM {table} WHERE run = 1 ORDER BY rowid").fetchall()
+
+
+def test_blocks_are_refused_beside_another_runs_rows(tmp_path):
+    """The first block renames the tables of rows for the whole database: code from before blocks lost every old run in it."""
+    old = an_old_file(tmp_path)
+    connection = facts.connect(old)
+    fork = facts.new_run(connection, "a fork of run 1", parent_run=1)
+    stranger = facts.new_run(connection, "a run of its own")
+    block = [facts.Block.of("saves", {"row": [100]})]
+    for refused in (lambda: facts.refuse_to_strand(connection, stranger), lambda: facts.append_blocks(connection, stranger, 0, block)):
+        with pytest.raises(SystemExit, match="another facts file"):
+            refused()
+    assert connection.execute("SELECT count(*) FROM saves").fetchone()[0] == 40  # still under its own name
+    with connection:
+        facts.append_blocks(connection, fork, 0, block)  # its own source's rows
+
+
+def test_a_run_gone_on_in_blocks_unpacks_to_rows_for_its_old_commit(tmp_path):
+    old = an_old_file(tmp_path)
+    before = {table: sqlite3.connect(old).execute(f"SELECT * FROM {table} WHERE run = 1 ORDER BY rowid").fetchall() for table in facts.PACKED}
+    with facts.connect(old) as gone_on:
+        facts.append_blocks(gone_on, 1, 2, [facts.Block.of("saves", {"row": [100], "found_at_frames": [9000]}), facts.Block.of("tries", {"try": [100]})])
+    pack_facts.unpack(old, tmp_path / "back.sqlite")
+    assert pack_facts.difference(tmp_path / "back.sqlite", old) is None
+    back = sqlite3.connect(tmp_path / "back.sqlite")
+    assert not {"saves_rows", "tries_rows"} & pack_facts.tables(back).keys()
+    for table in facts.PACKED:
+        now = back.execute(f"SELECT {', '.join(pack_facts.columns(sqlite3.connect(tmp_path / 'back.sqlite'), table))} FROM {table} WHERE run = 1 ORDER BY rowid").fetchall()
+        names = pack_facts.columns(back, table)
+        order = [names.index(n) for n in ([n for n in facts.TABLES[table]] + (["generation"] if table == "saves" else []))]
+        assert [tuple(row[k] for k in order) for row in now[:40]] == before[table][:40]
+    assert back.execute("SELECT chunk, found_at_frames FROM saves WHERE run = 1 AND row = 100").fetchall() == [(2, 9000)]
+
+
+def test_history_already_in_blocks_is_never_packed_or_called_the_same(tmp_path):
+    """Neither the copy nor the comparison saw it: the file lost its history and was said to hold every value."""
+    old, packed_file = an_old_file(tmp_path), tmp_path / "new.sqlite"
+    pack_facts.pack(old, packed_file)
+    with facts.connect(old) as gone_on:  # rows, then blocks by new code
+        facts.append_blocks(gone_on, 1, 2, [facts.Block.of("saves", {"row": [100]})])
+    for source in (packed_file, old):
+        with pytest.raises(SystemExit, match="packed history already"):
+            pack_facts.pack(source, tmp_path / "again.sqlite")
+        assert not (tmp_path / "again.sqlite").exists()
+        with pytest.raises(SystemExit, match="packed history already"):
+            pack_facts.difference(source, packed_file)
+
+
+def test_a_file_new_code_only_opened_still_packs(tmp_path):
+    old = an_old_file(tmp_path)
+    facts.connect(old).close()  # adds an empty table of blocks
+    pack_facts.pack(old, tmp_path / "new.sqlite")
+    assert pack_facts.difference(old, tmp_path / "new.sqlite") is None
+
+
+def test_a_packed_file_unpacks_to_the_rows_it_was_made_from(tmp_path):
+    old, packed_file, back = an_old_file(tmp_path), tmp_path / "new.sqlite", tmp_path / "back.sqlite"
+    pack_facts.pack(old, packed_file)
+    pack_facts.unpack(packed_file, back)
+    before, after = sqlite3.connect(old), sqlite3.connect(back)
+    assert pack_facts.tables(before).keys() == pack_facts.tables(after).keys()
+    for table in pack_facts.tables(before):
+        names = pack_facts.columns(before, table)
+        assert set(names) == set(pack_facts.columns(after, table))
+        rows = lambda c: c.execute(f"SELECT {', '.join(names)} FROM {table} ORDER BY {'run, ' if table in facts.PACKED else ''}rowid").fetchall()
+        assert rows(before) == rows(after), table
 
 
 @pytest.mark.parametrize("change", ["UPDATE saves SET look = 9 WHERE row = 30", "DELETE FROM labels WHERE row = 39", "UPDATE tries SET chunk = 0 WHERE run = 7 AND try = 0",

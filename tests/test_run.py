@@ -40,7 +40,7 @@ def test_the_limits_are_shares_of_the_scopes_cap_with_room_for_a_cycles_jump(tmp
     """Fixed at 40 and 30 GB, a scope capped under 44 GB was killed by the kernel before the clean stop could fire."""
     monkeypatch.setattr(run, "RUNS", tmp_path)
     capped = (Path(run.__file__).with_name("tools") / "capped").read_text()
-    memory_high_share = float(re.search(r"high=.*\$1 \* ([0-9.]+)", capped).group(1))
+    memory_high_share = float(re.search(r"MEMORY_HIGH_SHARE = ([0-9.]+)", capped).group(1))
     largest_jump = 0.14  # of the cap, from one cycle to the next: gen17, 22.1 -> 28.3 of 44.4 GB
     assert run.STOP_SHARE + largest_jump <= memory_high_share + 1e-9
     for cap, stops in ((50, False), (24, True)):

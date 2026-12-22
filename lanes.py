@@ -3,8 +3,8 @@ A bench: jobs run in N lanes, each job one run.py run to a frame budget under to
 (the game's score module, e.g. metroid.score) into one results line. The bench folder holds:
 
     bench.json   what every job shares: {"code": git commit, "flags": [go_explore flags], "frames": budget,
-                 "memory": tools/capped limit, "minutes": time cap, "score_at": [budgets] (default [frames]),
-                 "start_state", "chunk_minutes", "game" (optional, as in run.py's settings), "purpose": why the bench}
+                 "memory": tools/capped limit, "minutes": time cap, "write_gb": its WRITE_GB (optional),
+                 "score_at": [budgets] (default [frames]), "start_state", "chunk_minutes", "game" (optional, as in run.py's settings), "purpose": why the bench}
     jobs.txt     one job per line: <id> <seed> [more flags...]; a lane takes the first line and deletes it
     results.txt  one line per job (and a line when a cap or supervise stops one, or a job is refused)
 
@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 import facts
+import write_budget
 
 REPO = Path(__file__).resolve().parent
 POLL_SECONDS = 30
@@ -54,6 +55,10 @@ def note(results, line):
         out.write(f"{line}\n")
 
 
+class NoWritesLeft(Exception):
+    """tools/capped refused the job (its line in the results says why): no later job of the bench would fit either."""
+
+
 def next_job(jobs):
     """The first line of the jobs file, deleted from it; None when none are left."""
     with open(jobs, "r+") as file:
@@ -65,9 +70,17 @@ def next_job(jobs):
     return lines[0] if lines else None
 
 
+def put_back(jobs, line):
+    with open(jobs, "r+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        later = file.read()
+        file.seek(0)
+        file.write(f"{line}\n{later}")
+
+
 def played(database):
     try:
-        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        with facts.reader(database) as connection:
             run = connection.execute("SELECT MIN(id) FROM runs").fetchone()[0]
             return 0 if run is None else facts.frames_so_far(connection, run)
     except sqlite3.Error:
@@ -105,6 +118,8 @@ def run_job(bench, line):
     budget = bench["frames"]
     environment = os.environ | {"EXPLORER_FACTS": str(database), "LONG": f"{folder.name} {job}",
                                 "LONG_MINUTES": str(bench["minutes"]), "REPORT_TO": str(results)}
+    if bench["write_gb"]:
+        environment["WRITE_GB"] = str(bench["write_gb"])
     with open(log, "a") as out:
         capped = subprocess.Popen(["nice", "-n", "19", "tools/capped", bench["memory"], "tools/dev", "tools/supervise", name, str(settings_file)],
                                   cwd=REPO, env=environment, stdout=out, stderr=subprocess.STDOUT)
@@ -113,6 +128,8 @@ def run_job(bench, line):
         if capped.poll() is None:
             capped.send_signal(signal.SIGTERM)  # tools/capped passes it to the run
         status = capped.wait()
+        if status == write_budget.REFUSED:
+            raise NoWritesLeft
         if (code := REPO / "runs" / name / "code").exists():  # run.py may die before making it
             subprocess.run(["tools/dev", "python", "-c", "import run, sys; run.kill_leftovers(sys.argv[1])", name],
                            cwd=code, env=environment, stdout=out, stderr=subprocess.STDOUT)
@@ -129,6 +146,8 @@ def lane(bench):
     while (line := next_job(bench["folder"] / "jobs.txt")) is not None:
         try:
             run_job(bench, line)
+        except NoWritesLeft:
+            return put_back(bench["folder"] / "jobs.txt", line)
         except Exception as error:  # one broken job must not end the lane
             note(bench["folder"] / "results.txt", f"{line.split()[0]} FAILED: {error!r}")
 
@@ -139,7 +158,8 @@ def load(folder):
     settings = {"code": shared["code"], "flags": shared["flags"], "start_state": shared.get("start_state", ""),
                 "chunk_minutes": shared.get("chunk_minutes", 15)} | ({"game": shared["game"]} if "game" in shared else {})
     return {"folder": folder, "settings": settings, "frames": shared["frames"], "memory": shared["memory"],
-            "minutes": shared["minutes"], "score_at": shared.get("score_at", [shared["frames"]]), "purpose": shared["purpose"]}
+            "minutes": shared["minutes"], "write_gb": shared.get("write_gb"),
+            "score_at": shared.get("score_at", [shared["frames"]]), "purpose": shared["purpose"]}
 
 
 def main(folder, lanes):

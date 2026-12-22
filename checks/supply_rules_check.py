@@ -3,7 +3,6 @@ supplies.Verdicts on a finished run's saves, as a live run would judge them: pyt
 <facts.sqlite> <bytes,...> [seeds]. On R4 (Dec 15) missiles 4217 and energy 263 must be supplies, 1574, 40, 811 junk.
 """
 import json
-import sqlite3
 import sys
 import time
 from dataclasses import fields, replace
@@ -36,7 +35,7 @@ class Saves:
 
 
 def main():
-    connection = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+    connection = facts.reader(sys.argv[1])
     states.use(connection)
     run, stored = connection.execute("SELECT id, settings FROM runs ORDER BY id LIMIT 1").fetchone()
     known = {f.name for f in fields(Settings)}

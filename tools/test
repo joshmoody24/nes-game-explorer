@@ -4,7 +4,10 @@
 #        tools/test all [pytest args]   everything, then refcheck: once before a push
 set -uo pipefail
 cd "$(dirname "$0")/.."
-tests() { tools/dev python -m pytest -q tests -n "${TEST_WORKERS:-$(( $(nproc) / 2 ))}" --dist loadgroup "$@"; }
+# Their throwaway files stay in memory: on disk the quick tests wrote 0.2 GB each time.
+scratch=$(mktemp -d /dev/shm/tests-XXXXXX)
+trap 'rm -rf "$scratch"' EXIT
+tests() { tools/dev env TMPDIR="$scratch" python -m pytest -q tests -n "${TEST_WORKERS:-$(( $(nproc) / 2 ))}" --dist loadgroup "$@"; }
 if [ "${1:-}" != all ]; then
   tests -m "not slow" "$@"
   exit

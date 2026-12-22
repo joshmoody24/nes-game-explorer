@@ -6,7 +6,6 @@ its own saves are matched by room).
 Usage: python -m checks.door_effort <facts.sqlite> <the snapshot's run id>
 """
 import argparse
-import sqlite3
 from collections import Counter
 
 import facts
@@ -55,7 +54,7 @@ def main(argv=None):
     parser.add_argument("facts", help="the facts database")
     parser.add_argument("snapshot", type=int, help="the snapshot's run id: its labels say which saves are at the door")
     args = parser.parse_args(argv)
-    connection = sqlite3.connect(f"file:{args.facts}?mode=ro", uri=True)
+    connection = facts.reader(args.facts)
     rooms, forks = efforts(connection, args.snapshot)
     print(f"door rooms (the snapshot's door saves in each): {dict(rooms)}")
     for fork in forks:

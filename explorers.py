@@ -9,7 +9,6 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 import atexit
 import dataclasses
 from collections import deque
-from concurrent.futures import ProcessPoolExecutor
 import cProfile
 import os
 import queue
@@ -27,6 +26,7 @@ import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 import shared_places
+import workers
 
 import game
 from looks import screen_look
@@ -141,7 +141,6 @@ class Segment:
     frames: int
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
-    start_checksum: int  # zlib.crc32 of the start state; a replay is only valid from a state that matches
     died: bool = False  # ended in game over
     style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
     hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
@@ -273,10 +272,10 @@ BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten 
 
 def beaten(emulator, state):
     """(whether the game is beaten at state, the frames that took): for GAME.beaten_steps steps no button changes
-    anything (the directions, nor START pressed every GAME.start_every steps), and the game goes on by itself all the
-    while (moves_by_itself). Every other wait (a door, an elevator, a jingle, a game over's continue) listens sooner; a
-    game that takes START (a pause) is being played, even where the directions do nothing for good; a game that hangs
-    ignores every button too, and is over without being beaten."""
+    anything (the directions, nor START or SELECT pressed every GAME.start_every steps), and the game goes on by itself
+    all the while (moves_by_itself). Every other wait (a door, an elevator, a jingle, a game over's continue) listens
+    sooner; a game that takes START or SELECT (a pause: Zelda's is SELECT) is being played, even where the directions do
+    nothing for good; a game that hangs ignores every button too, and is over without being beaten."""
     frames = 0
     emulator.load(state)
     for k in range(0, GAME.beaten_steps + 1, GAME.start_every):
@@ -288,14 +287,14 @@ def beaten(emulator, state):
         if k == GAME.beaten_steps:
             break
         ends = []
-        for first in (0, button_mask("START")):
+        for first in (0, button_mask("SELECT"), button_mask("START")):
             emulator.load(here)
             emulator.run(first, FRAMES_PER_STEP)
             for _ in range(GAME.start_every - 1):
                 emulator.run(0, FRAMES_PER_STEP)
             ends.append(emulator.memory().copy())
-        frames += 2 * GAME.start_every * FRAMES_PER_STEP
-        if np.count_nonzero(ends[0] != ends[1]) > GAME.frozen_diff:
+        frames += len(ends) * GAME.start_every * FRAMES_PER_STEP
+        if any(np.count_nonzero(end != ends[0]) > GAME.frozen_diff for end in ends[1:]):
             return False, frames
     return moves_by_itself(emulator, state, GAME.beaten_steps), frames + GAME.beaten_steps * FRAMES_PER_STEP
 
@@ -549,7 +548,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames
-    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed), zlib.crc32(start_state),
+    segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
     segment.acquired = pickups.acquired
@@ -652,7 +651,7 @@ class Explorers:
     def spare(self):
         """A process pool as big as this one, for emulation the main process waits on while the workers sit idle. Its
         processes start at its first task."""
-        return ProcessPoolExecutor(self.count, mp_context=get_context("spawn"))
+        return workers.pool(self.count)
 
     def relearned(self, hoard_list, updates):
         """Workers hoard hoard_list from their next task on, with a snapshot of the rebuilt log updates."""

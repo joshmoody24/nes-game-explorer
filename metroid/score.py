@@ -9,7 +9,6 @@ prints one line of key=value (key@budget for each budget), for tools/lanes' resu
 """
 import importlib
 import json
-import sqlite3
 import sys
 
 import facts
@@ -38,5 +37,5 @@ def score(connection, budgets):
 
 
 if __name__ == "__main__":
-    connection = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+    connection = facts.reader(sys.argv[1])
     print(" ".join(f"{k}={v}" for k, v in score(connection, [int(b) for b in sys.argv[2:]]).items()))

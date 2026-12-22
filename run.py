@@ -19,7 +19,7 @@ Each boundary logs the scope's peak anonymous memory over the last chunk and the
 STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tools/supervise restarts it, its explorers
 rebuilt from the facts). Stopped so again at its first chunk after such a stop, it ends for good (exit MEMORY_STUCK).
 After each chunk a resources line (also the last line of its metrics.jsonl) says what the run takes of a light
-computer (Josh's design goal, Dec 19): live saves, saves made, peak memory, facts size and growth, the last resume's time.
+computer (Josh's design goal, Dec 19): live saves, saves made, peak memory, facts size and growth, disk writes, the last resume's time.
 The run's own state (its facts run id, the chunk of its last stop for memory) is
 kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
@@ -39,6 +39,7 @@ import time
 from pathlib import Path
 
 import served
+import write_budget
 
 RUNS = Path("runs").resolve()
 # The last cycle's peak of the scope's own memory (anon + shmem) is held against this share of its memory cap
@@ -396,14 +397,17 @@ def run(name):
         noted_code(run_id, chunk, sha)
         folder = f"{name}/c{chunk:02d}"
         shutil.rmtree(RUNS / folder, ignore_errors=True)  # what a crash left of this chunk
+        written_before = write_budget.written_bytes(os.getpid())
         metrics = explore(code, settings, folder, chunk, run_id)
+        written = write_budget.written_bytes(os.getpid()) - written_before
         if confirmed_wins(run_id, rows_before):
             return finish(code, name, settings, run_id)
         found = len(discoveries.new_in(chunk))
         print(f"[{sha}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')}", flush=True)
-        used = resources(metrics, saves_rows(run_id), watch.highest, facts_before, facts_bytes())
+        rows = saves_rows(run_id)
+        used = resources(metrics, rows, watch.highest, facts_before, facts_bytes()) | write_budget.rates(written, metrics["frames"], rows - rows_before)
         print(f"[{sha}] resources: " + ", ".join(f"{k} {v}" for k, v in used.items()), flush=True)
         with open(RUNS / folder / "metrics.jsonl", "a") as log:
             log.write(json.dumps({"resources": used}) + "\n")

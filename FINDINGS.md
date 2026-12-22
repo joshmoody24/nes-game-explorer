@@ -10450,15 +10450,21 @@ and is missing. The just-after-the-Kraid-kill start, where its smoke run did wel
 ## Speed: a faster emulator core, a leaner step, cheaper judging (Dec 21 ~23:50; perf/SPEED.md)
 
 Same tries and saves throughout: refA unchanged at each merge, and one worker's 600 tries give the same finds on old and
-new code (F4's saves, young Metroid, Zelda). Thinkpad, 3 workers, 3-minute runs, one run each:
+new code (F4's saves, young Metroid, Zelda). Old (aa5db38) and new side by side, thinkpad, 3 workers, 3 minutes,
+tries per second of wall time, start-up and judging included (corrected Dec 22; the first version quoted single runs, which flattered the new code):
 
-| | before | after the first three changes |
-|---|---|---|
-| Metroid from power-on | 20.6K frames/s, 71 tries/s | 57.0K, 204 |
-| fork of F4 (199K live saves) | 29.4K, 107 | 56.4K, 208 |
-| Zelda from power-on | stuck judging supplies for 4+ minutes at 1M frames | 84.6K, 289 |
+| 3 workers, 3 minutes | tries/s old -> new, each repeat | ratio | frames/s ratio | seconds spent judging, old -> new |
+|---|---|---|---|---|
+| Metroid, fork of F4 (199K live saves) | 95 -> 152, 99 -> 143, 78 -> 130 | 1.60, 1.44, 1.67 | 1.55, 1.40, 1.62 | 22-27 -> 16-17 |
+| Metroid, power-on | 78 -> 171, 61 -> 119 | 2.20, 1.95 | 2.07, 1.89 | 78-85 -> 54-59 |
+| Zelda, started from an old run's saves (399K) | 13 -> 109, 14 -> 107, 11 -> 88 | 8.4, 7.9, 8.3 | 3.9, 3.8, 4.2 | 8-10 -> 8-9 |
+| Zelda, power-on | 10 -> 194, 1 -> 155 | 19, 155 | 12, 39 | 258-305 -> 53-64 |
+| SMB, started from an old run's saves (9K) | 78 -> 135, 80 -> 165, 51 -> 140 | 1.73, 2.08, 2.77 | 1.67, 2.02, 2.67 | 70-98 -> 47-90 |
+| SMB, power-on | 50 -> 194, 61 -> 126 | 3.9, 2.1 | 3.8, 2.0 | 120-121 -> 73-74 |
 
-The before runs shared the machine with more jobs, so a part of the gain may be that. Measured by themselves, 5 repeats:
+Two or three repeats; other jobs shared the machine, so only the ratios hold. No 15-minute chunks were played. For a long Zelda run
+the frames ratio (~4x) is the safer figure; from power-on the old code was stuck judging nearly all run.
+Measured by themselves, 5 repeats:
 - Core (0908ef3): 44% of the CPU's cycles in F4's saves were Metroid spinning until the next interrupt. shim/quicknes.patch
   skips such passes, for any game, and makes no sound: 1.4x on F4's saves; 2.1x at Metroid's start and 5x on Zelda (one
   pass each). Byte for byte the stock core's play over 32M frames of Metroid (1.7M in Kraid's room, 1.1M in Ridley's), 39M of
@@ -10473,8 +10479,9 @@ The before runs shared the machine with more jobs, so a part of the gain may be 
 F4 fork by workers, 1-minute runs, relearn included (14 cores, 20 threads): 1: 12K, 2: 31K, 4: 64K, 8: 102K, 12: 124K,
 16: 126K, 20: 109K frames/s. Past 12 more workers buy nothing on that machine.
 What limits a run now: with few workers the 6502 interpreter (56% of a worker on F4's saves) and Python around it (about
-a third, spread thin); early in a run judging supplies (44 of 183 s from power-on). Proposal for that, a change to the
-search, so not built: judge beside the search, one task in ten (perf/SPEED.md).
+a third, spread thin); early in a run judging supplies (54-73 s of a 3-minute
+run from power-on). For that, --judge-beside plays the judges' tries among the search's (branch judge-beside 0a39813, off by default):
+it changes when lists change, so it waits for its race.
 
 ## Correction: newest-half's first suite race was unfair (Dec 22 ~00:20); why it can't aim at the corridor
 
@@ -10544,3 +10551,283 @@ the archive forgets retired saves each time as many saves were made as were live
   and its descendants ("Go with uncertainty", arxiv 2603.22273); (4) merge item sets that make no difference in a room; (5) one-off
   outcomes as a "not dry yet" signal. Unlikely to help: smarter bandits, successive halving, restarts alone, thinning alone.
 - Offline counts for (1) and (2) are running; the top 3 went to the aim lab.
+
+## Open ends and unpaid walls: both dropped by their pre-written rules (Dec 22 ~00:50; tag: offline, OR3 + F1 + F4; ~/metroid-work/attention/logs/oe,oc,up,upf.log)
+
+- Open ends (groups never left for a room new to their item set; even split): 5x today's share at 1 of 62 walls, median 0.1x. In the lava
+  corridor 0 of the wall's 6 groups qualify; at 21 of 62 walls the room that mattered already had an exit; dead ends pile up to
+  900-1,500. Five narrower lists fail too (1-5 of 62).
+- Unpaid walls (rooms where sets without the new item wasted the most tries): median rank 229 as declared, 101 on a fairer target
+  (post hoc), v 90 for "few tries". 19 of 48 target rooms had already paid someone.
+- Correction: "today's rule is a blind even split over 110-145 candidates" is wrong for today's rule (those runs used the old chooser).
+  F4: ~805 groups; the winning line got 4.8x an even group share. It is close to even over PLACES (ratio 1.08): a room is paid by how
+  many places it has, however hopeless. An even split over rooms would give F4's line only ~1.3x more.
+
+## "Others got further here than I have" (--unfinished-rooms): strong on its two walls, fails on unseen ones (Dec 22 ~01:00)
+
+Rule (branch aim): half of tries by today's rule; half take turns in one room of an item set, weighted by the places other sets hold there and
+this one doesn't x its saves / its tries.
+- Live, development cases (tag: few seeds, one snapshot): share at the corridor's front 0.25% -> 16%, missiles ~0.6% -> 8%; 13 corridor passes in
+  ~18 s each v ~1,000 s, but all trace back to two start saves.
+- Offline on 62 walls, pass marks written first (unit ~/attention/ue.log): 5x share at 14 of 62, median 0.5x; pooled over the whole wait OR3 1.3x,
+  F1 1.0x, F4 6.3x; speed-up weighted by the wait 0.66 / 0.63 / 1.15x. FAILS. At 32 of 62 walls nobody else had got further.
+- So it helps an item set cross ground others know (F4's case) and has nothing to say at a true frontier.
+
+## Audit (Dec 22 ~00:50) — acting on
+
+1. Don't promote --unfinished-rooms: recorded above; the lab now develops against the 62-wall scorecard with a held-out half. ACTING.
+2. No real run yet on tonight's combined code (core, step loop, judging, packed facts, forgetting). ACTING: 30-60 min check with a kill,
+   resume and full replay, then the power-on run, re-pinned to current main (its script pinned 7dfc382, without forgetting).
+3. Suite: use it for big effects only; assign sides at random (main v main pooled ~168 v 130, ~1 in 35 by luck; launch order is not the
+   cause); the six-switch races are dropped for tonight: "not shown" is not "delete" or "safe". ACTING.
+4. Disk: packed pre-Dec-19 runs can't be resumed by main or by their own commits; only ~f4cbf08-e6525d2 read both. ACTING: packing of old
+   runs paused, a tag to be tested, approved paths to be listed before any delete.
+5. Claims trimmed: the prize (26-161x) and "18 h to 7 min" are hindsight ceilings on one line. Speed, side by side: F4 fork 1.55 / 1.40 / 1.62x,
+   power-on 2.07 / 1.89x (not 1.9x and 2.8x).
+
+## Packing is reversible, so runs from before Dec 19 can still be resumed (Dec 22 ~01:20)
+
+New code refuses runs from before Dec 19, and the commits they ran can't read packed facts. No commit does both: e6525d2, the
+last before the refusal, reads packed facts but already refused record saves, which these runs may hold. So `python
+pack_facts.py --unpack <packed> <new>` writes the rows back and compares. Tested on RS2: packed, unpacked, then replayed
+whole by the commit its chunks ran (730f9ce, in that commit's `nix develop`): 562,157 saves, 69,874 live.
+A run's commit is in chunk_codes; runs.code is only the one it was created with (RS2: 93039b3).
+
+## The 62-wall scorecard, in full (Dec 22 ~01:15; tag: offline; ~/metroid-work/attention/logs/ue.log)
+
+- Scorer v live: corridor front 10% v ~15%, missiles front 17% v ~8%: good to about 2x.
+- Half the walls (32 of 62) are true frontiers: Bombs, Ice, long beam, high jump, wave, screw attack.
+- What works in "unfinished rooms": dividing by tries. "Places others hold" helps where others got further and hurts at frontiers; staying
+  in one room adds nothing to the share. Plain 1 / tries: 5x at 23 of 62 walls (median 6.9x where nobody had been further), but
+  0.9 / 1.0 / 2.8x over the whole wait in OR3 / F1 / F4.
+- Zelda and SMB (no item sets): 1 / tries per room gives 1.5x share and 1.6x speed-up (Zelda), 4.7x and 3.5x (SMB), offline.
+- Two limits remain: nothing tested gets more than ~1.4x of a possible ~17x inside the item set on OR3 and F1; and the item set itself is
+  drawn by today's rule, which almost never draws a brand-new one (1 post-Kraid save of 144,819).
+
+## Inherited button habits get stuck: half the tries with other buttons cross rooms ~2x faster (Dec 22 ~01:30; tag: replicated, 16 seeds per arm and place, 2 Metroid histories; ~/metroid-work/attention/travel)
+
+Rule first: proven moves (buttons that once led to a kept save, from elsewhere) must beat ordinary by 1.5x at both of the first two places.
+In each test arm every try is a coin flip between that kind and an ordinary one. Median frames to 20 rooms:
+
+| | past the Lair shaft (F4) | Norfair (F1) | Brinstar rows 5-13 (F1) |
+|---|---|---|---|
+| ordinary | 5.46M | 2.53M | 2.08M |
+| proven moves | 1.94M | 1.37M | 1.51M |
+| the same moves, steps shuffled | 2.00M | 1.67M | 1.75M |
+| ordinary at the moves' length | 4.20M | 2.31M | 2.54M |
+| ordinary / proven [95%] | 2.8x [1.7-5.3] | 1.85x [1.2-2.8] | 1.4x [0.9-2.0] |
+
+- PASSES (Norfair alone p 0.07; both together p < 0.001). Shuffling keeps nearly all of it and length explains none, so it is WHICH buttons and
+  how long they are held, not the sequence: no need to store moves.
+- Likely cause (inferred): a save inherits its line's button odds, and they stay stuck after the thing that shaped them. Past the shaft ordinary
+  tries press left or right in 16% of steps v 72% in stored moves. In Norfair the mix is alike (70 v 75%), so that isn't all of it.
+- Next: flat odds, another live save's odds, or the run's overall mix, for part of the tries; then the suite. This acts on skill, so it should
+  multiply with better aim.
+
+## Suite side check: no edge shown, and it can't matter any more (Dec 22 ~01:35)
+
+402 decided main v main duels: side a 213 v 189 (53.0%, 48.1-57.9%, p 0.25); launched first 203 v 199; speeds equal. An edge up to 58% of wins
+isn't ruled out, but the change is now put on side a or b by a coin in every duel, so an edge can only add noise. Earlier races had the change
+on side a: newest-half (16 v 18) and keep-at-rest (11 v 19) didn't win even so.
+
+## The retired learned value v today's rule: not settled; it favoured young SAVES, not young places (Dec 22 01:15; tag: offline, frozen archives; ~/metroid-work/attention/logs/ve,vfe,vp-*.log)
+
+- Rebuild of today's rule matches F4's real shares within 1%.
+- Winning lines, real share under the value v today's rule on the same archives: OR3 0.93 v 0.45% (2.1x), F1 0.88 v 0.28% (3.1x); F4, on today's
+  rule, 0.12 v 0.13%. Passes the first rule, but inflated: those lines won because the value fed them.
+- Tests that don't pick the run's own winners disagree: rooms where another run found a way on 0.84x / 0.89x (for the rule); new places per try
+  1.67x / 1.58x (for the value). By the added rule: NOT SHOWN. Somewhere between equal and 2-3x (inferred).
+- What it did: its picks match 1/sqrt(rank of save age) best (0.63 / 0.64), v young places 0.53 / 0.52, which is slightly worse than no factor.
+  So the Dec 20 stand-in copied the wrong input.
+- Offline share on the winning lines, OR3 / F1 / F4: today 0.43 / 0.29 / 0.12%; young saves 1/sqrt(rank) 0.61 / 0.51 / 0.19%; 1/rank 1.12 / 1.10 /
+  0.33%. Expect at most ~2x. The model stays retired; "young saves" is being built and raced.
+
+## Code review (Dec 22 01:21; main fd8653b..17efffb, suite 4c3f16a) — three reviewers
+
+Emulator and search loop (0908ef3, 2bae498, 2abc804, 032dd04 and the deletions): no bug that changes results. 24 chains of 60 tries and 310
+judging tries identical, old code v new; 40 more random programs match.
+- CONFIRMED: kill -9 during supply judging leaves the judging helpers alive for good (~100 MB each). Being fixed, with a test.
+- CONFIRMED, stock QuickNES, not ours: loading a save isn't neutral in games that use the sound chip's frame interrupt (14 of 60 test
+  programs). Metroid, Zelda, SMB: no difference in 3-4 seeds of 1,500 steps. A check for every new game is being added.
+Suite: the counting is right (seven races recomputed), but its cases had holes, all being fixed before any new race:
+- CONFIRMED: two starts already held saves past the wall (SMB first castle 4, Zelda dungeon-with-sword 31), so a pass there may not cross it.
+  The known-good control still holds without that castle: 47 v 18, x2.6 (1.4-4.9).
+- CONFIRMED: the kraid and lair-climb starts carried item lists from the run's future.
+- LIKELY: three shaft cases can be passed by dying and respawning. CONFIRMED by reading: a merged branch would race itself; crashes count
+  for nobody. "xN" is win odds, not speed: x2.49 is about 1.9x as fast.
+- newest-half and keep-at-rest had the holed castle in their totals; both stay "not shown".
+Storage (packed facts, pack_facts, replay, forgetting):
+- CONFIRMED and fixed (9eae95c): packing a file that already held packed history dropped all of it and reported "holds every value". None of
+  the 11 replaced files hit it: numbering unbroken, saves minus retirements = stored states in each. The seven deleted benches' live sets
+  rebuild exactly from the saved rows plus the kept files (PF1 262,987, Q2 260,496, Q4 272,813, GA1 345,999 saves). Deletes resumed.
+- CONFIRMED, being fixed: saves' routes can't be read from compact files (194 of 200 sampled fail), so no videos or rungs from forks of one;
+  one new run strands older runs that share its database file.
+
+## Two review findings fixed (Dec 22)
+
+- Judging helpers outlived a killed main process: each holds both ends of the pool's pipes. workers.pool now starts them with a thread that
+  waits for the main process to go. tests/test_workers.py and test_side_by_side (kill -9 while judging) fail on the old code.
+- A new run (not a resume or fork) first plays 1,000 steps twice, once saving and loading after each (nes.first_drift, ~0.15 s), and stops
+  if a state differs. Metroid, Zelda and SMB pass. Of 26 random programs 5 differ, all with the sound chip's frame interrupt on; the sixth
+  with it on didn't differ in 1,000 steps, so a pass isn't proof.
+- The core could be fixed, not done (from reading the source, not tried): a load could work out when the interrupt is due from the frame
+  step and delay the save already holds, but only to within a cycle (2 or 3 cycles after the flag, by whether the game has rewritten $4017
+  since). Exact needs one more value in the save: a new format, and saves that no longer match the stock core's.
+
+## Storage review's five fixes (Dec 22 ~01:45)
+
+Each had a failing test first.
+- Compact files (replay.compact) hold the rows their live saves' routes pass through: before, facts.buttons failed for almost
+  every save in one. For F4: 392K rows instead of 239K, 14 MB more. A route that leads out of the facts now fails by name.
+- A compact file that can't be forked says why: fold file missing, unreadable, or other code's. A killed compact can be redone.
+- A run's packed history is refused in a facts file holding another run's plain rows: its first block renames those tables
+  for the whole file, and code from before Dec 22 couldn't read them any more. `pack_facts.py --unpack` takes files that hold
+  both, so a run begun as rows and gone on in blocks can still go back to its old commit.
+- pack_facts.py refuses a file whose history is in blocks already: it lost that history and called the copy the same. No file
+  of the cleanup was affected (the reviewer checked all of them).
+- The viewer reads state dictionaries through a read-only connection; its own could add tables to an old file.
+Compact files made before this lack routes: don't let one stand in for an original.
+
+## Young saves built (branch aim, d188ef0); room rules look capped (Dec 22 01:46; tags below; ~/metroid-work/attention/aim/RULES.md)
+
+- Offline, three frozen runs (F4 continues OR3, so two independent): share v today's rule, power 1/2 1.4-3.6x, power 1 1.7-4.4x.
+- Live, ONE 10-minute fork each: lava corridor crossed at 148 s (1/2) and 114 s (1), main never. Missiles door: both powers starve the front,
+  0.5% to about 0; nobody passed. Tries on the newest 1% of saves: main 1-6%, power 1/2 12-24%, power 1 62-69%. Twice as many new saves kept.
+- Fewest tries per room: 9-20x more new (room, item set) pairs a minute, but aims at neither wall; no sign that it multiplies with young saves.
+- Offline: no room rule gets near 10x. A model fitted on 22 columns scores 1.4x (0.8-2.2) on F1. In 6 of OR3's 10 longest waits the right room
+  looked like every other stuck room until one new place turned up, then the line left quickly. So (inferred) the prize is in reacting fast to
+  a breakthrough and in skill at the wall, not in predicting the room. No more room rules.
+- Next: a coin per try between young saves and today's rule, which can at most halve any wall's share.
+
+## Aim: no room rule gets near 10x; young saves goes to the suite (Dec 22 ~02:00; ~/metroid-work/attention/aim/RULES.md has every rule tried)
+
+- **--unfinished-rooms dropped** (half the tries in rooms where other item sets got further). Live it passed the lava corridor every time in 14-59 s,
+  main never; offline it failed on unseen walls: 5x share at 14 of 62, wait-weighted speed-up 0.66 / 0.63 / 1.15x (OR3 / F1 / F4). Its corridor
+  passes trace back to two start saves. Kept on branch aim-unfinished.
+- **A fairer offline score** (aim/steps.py): the average over the winning lines' steps of the rule's share / the run's share. The wait-weighted
+  speed-up treats that exact step as the only way on, so it reads far too low. Checks: the run's own shares 0.96x, the right room every time 19.6x.
+- **Room rules by that score** (half the tries, OR3): 0.6-1.7x, every range includes 1x or lies under it. On F1, once, mark written first: saves / tries
+  0.80x (0.60-1.02) and a model fitted on 22 columns 1.40x (0.79-2.24), both FAIL. Drawing item sets evenly or in turns made every rule worse.
+- **Why:** in 6 of OR3's 10 longest waits the right room looked like every other stuck room, until one new place turned up; then the line left
+  within 4% of the wait.
+- **Young saves for young places** (offline, whole rule, against today's rule): power 1/2 1.4-3.6x, power 1 1.7-4.4x over OR3, F1 and F4. The levels are
+  off (F4 on its own rule should score 1 and scores 0.17), so only the comparison counts.
+- **Live, 10 minutes, one fork each:** corridor crossed at 148 s (1/2) and 114 s (1), main never. At the missiles door both take the front from 0.5%
+  of tries to about 0; nobody passed. Power 1 gives 62-69% of tries to the newest 1% of saves. Both keep ~2x the new saves.
+- **--room-turns** (half the tries at the item set's least tried room): 9-20x the new (room, items) pairs a minute, no aim at either wall (3 forks a
+  side). With young saves 1 it didn't cross the corridor: no sign the two multiply.
+- All three options are on branch aim (d188ef0), default off, refA unchanged, handed to the suite each alone. Not merged.
+
+## Suite: `alone` cases measured wandering as well as skill; now every try there starts at the wall (Dec 22; from SUITE; tag: measured)
+
+- Share of tries at the wall, first to last tenth of a fork: Ridley 17 -> 0%, Kraid 18-22 -> 0%, lair-climb 26-31 -> 0%, first shaft
+  45-49 -> 16-19%. To a small fresh archive every old room is new, so its tries leave.
+- VOID: lair-climb's 79 s per pass (no pass in 240 s under the stricter rule), and every dilution figure except the corridor's (~100x; 89% of
+  its tries were at the wall early on).
+- Main v main with the review's fixes, 15 min: 11-6, not shown, no crashes. brinstar-shaft and statue-room replaced (some starts stood at the top).
+- From now on: changes to aim are decided on `crowd` cases, changes to skill on `alone`, changes to keeping on both, named before the race.
+- --room-turns not raced: Zelda and SMB suggested it, so almost nothing is left to judge it on.
+
+## Travel on easy ground could save under 2% of a run's tries: parked (Dec 22 ~02:15; tag: offline, OR3 and F1, one calibration; ~/metroid-work/attention/travel/recross.py)
+
+An item set's first crossing of a room edge another set had already crossed, and the tries its (room, item set) group had made since its last
+such crossing. Easy = 215 tries or fewer: the midpoint of ordinary play at the two travel places (42 tries a room above the Lair, 1,100 past the shaft).
+
+| | OR3 | F1 |
+|---|---|---|
+| first crossings of an edge by an item set, already crossed by another | 22,742 of 24,404 (93%) | 8,169 of 9,420 (87%) |
+| of these, easy | 82% | 85% |
+| tries before them spent on the easy ones | 13% | 14% |
+| a line had stood at the same place and gone on over that edge | 93% | 79% |
+| tries before all such crossings, of the whole run | 13% | 10% |
+
+- So travel on the easy ones could save at most 1.7% (OR3) and 1.4% (F1) of the run's tries. The hard 15-18% take 85-87% of the tries before
+  crossings, and past the shaft borrowed moves didn't make those either.
+- Most tries (87-90%) aren't before a new re-crossing at all: their group had made its last one, or never made any. That is aim, not walking.
+- PARKED (ACK.md). Limits: nobody played these donors' buttons, "easy" is a cost, not a tested donor, and tries that led nowhere aren't charged to travel.
+
+
+## The viewer reads packed history as arrays (Dec 22 ~02:20)
+
+Unpacking a run into scratch tables for the viewer's SQL wrote 9.2 GB to disk for an 8M-save run (GB1), each time a page of it was
+opened. It now reads the columns it draws from straight into arrays (viewer/queries.History), from packed files and old ones.
+GB1's summary: 5 s from its packed file (78 s through scratch tables, 112 s by SQL from its rows), no scratch, peak 2.3 GB; the page
+is the same except for the 16th digit of the map fit.
+Also fixed: a column an old file lacks (player_x before Dec 5) read as the text "player_x", since SQLite takes an unknown name in
+quotes for text; it reads as None.
+
+## Results that began with wiped button habits (Dec 22 ~02:30; tag: checked in the files and scripts, not from memory)
+
+`--start-saves` never passed on a save's button odds, so every imported save's tries began from even odds (its descendants then drifted anew).
+Every arm of a race got the same, so comparisons between arms mostly stand; how fast or how often a wall was passed may not.
+
+- **Began wiped:** F2, F3 and F4 (F4's 88,350 imported saves: 0 with odds); scout 2 and its Tourian controls (not scout 1, a `--resume` fork); the
+  exit wall's `reset` arm (its `kept` arms had odds, one more difference between them); all suite `alone` cases before 02:10 Dec 22 (11 of 11 files, 0
+  saves with odds), so main's Ridley, Kraid and climb rates there too; and the benches run from stored saves since Dec 18: the corridor bisect, cap-sweep,
+  hypo-batch, vk2, weights, strong-kraid, fight-records, value-dissect and value-rank, place-size's wall benches, valley's, fight-progress's, ktrace, rrace.
+- **Not affected:** power-on runs (OR3, F1, OC3), `--resume` forks, and the fresh v kept history race (its fresh arm clears tries and history, not odds).
+- **The habits tests above had real odds:** all 8 start saves past the shaft and all 16 of F1 carry them, worth 1.4 to 9.2 equally likely buttons of 40.
+- Watch for: a wall whose winners had one strong habit (Ridley: 25-34% of the odds on one action) may have looked harder from stored saves than it is.
+- Fix: imports keep the odds, and print a warning when saves have none. A test carries odds through a compact file and an import.
+
+## Zelda's 1,700-frame tries were paused games waited out (Dec 22 ~02:20; perf/SPEED.md)
+
+When a try ends on a quiet step, explorers.beaten asks whether any button still does something, for up to 1,000 steps. It tried the
+directions and START, never SELECT, and Zelda pauses on SELECT: 76 of 400 tries from the suite's Zelda start ended paused, 16,032 frames
+each. It now presses SELECT too. Frames per try, one worker, saves picked by the run's own choice rule, one pass on the busy unit:
+
+| | before | after | CPU |
+|---|---|---|---|
+| suite's Zelda start (z1-1370M, 219K live), 600 tries | 3,283 (91% this check) | 355 | 13.4 -> 5.1 s |
+| younger Zelda (20K live), 600 tries | 1,010 | 367 | 7.1 -> 5.4 s |
+| F4, 800 tries | 285 | 289 | about the same |
+
+- Every try pressed the same buttons, found the same saves and ended the same way.
+- Not 9x more tries a minute but up to ~2.6x: paused frames were cheap. Whole forks weren't timed.
+- It does change Zelda runs: relearning and --max-frames count frames, so both now span about 9x more tries on that start (F4: ~1%).
+  Zelda arms from before and after it must not be raced against each other.
+
+## Young saves live, 5 forks per arm: not shown to be faster; half-and-half dropped (Dec 22 ~03:15; ~/metroid-work/attention/aim/RULES.md)
+
+- Corrects "Aim: no room rule gets near 10x": there main never crossed the corridor in 10 minutes, but that was one fork. Here it crossed in 4 of 5.
+- Corridor, 10-minute forks, passes and seconds played per pass: main 4 of 5, 444 s; young saves 1/2 4 of 5, 400 s; half young saves 1 and half today's
+  rule (--half-young) 3 of 5, 507 s. The young arms hold 3-4x main's front share, partly from after the crossing.
+- Missiles door: main 1 of 5, young saves 1/2 2 of 5, half-and-half 0 of 5. Front share, pooled: 0.86 / 0.25 / 0.32%.
+- **--half-young dropped** by the rule written before the runs: its door front fell under half of main's. (Its other missed mark, main + 2 passes at the
+  corridor, couldn't be reached with main at 4 of 5.) Branch aim-half-young f14b128, not raced.
+- Offline it was the safest: worst find 0.55x today's speed, against 0.38x for power 1/2 and 0.11x for power 1, which puts 14 of 59 finds under half speed.
+- Memory: the young arms make ~1.5x the saves but hold only 7-14% more live ones; same peak.
+- In 6 of OR3's 10 longest waits a new place turned up after a long drought and the line was out within 4% of the wait. The run already followed those
+  breaks, so reacting faster can't shorten those waits much. RULES.md lists all ten.
+
+## Disk writes have budgets (Dec 22 ~03:30; tag: measured from /proc/<pid>/io)
+
+The unit's disk took 11.3 TB in 68 days (rated 1,200), the thinkpad's 3.6 TB in 77 (rated 100). Josh's limits: a job 1 GB (`WRITE_GB=N` for more),
+a day's jobs together 50 GB on the unit, 15 on the thinkpad, 0.5 on the laptop. tools/capped stops and refuses; write_budget.py says how. If work
+doesn't fit, make it write less. Until Dec 23 a job that set no WRITE_GB is warned at 1 GB and stopped at 5.
+
+| job | wrote | why |
+|---|---|---|
+| packing old files (since 01:18, 4-20 GB each) | 27 GB in 1.6 h; F4 5.2 GB for a 2.9 GB file | the new file, pages of it more than once |
+| P1, power-on, 10 workers | 434 MB in 6 chunks, 80 the last: 4-6 GB in 14 h | 4x what its facts grow (below) |
+| a suite race with all its forks | 110 MB in 33 min | logs; the forks' facts are in /dev/shm |
+| habit tests, the aim lab | under 1 MB | |
+| the tests | quick 0.22 GB, all 0.27 | throwaway facts files: now in /dev/shm: 0.02 and 0.04 |
+
+- **Why a run writes 4x its facts' growth:** a made-up copy of P1's chunks (10,000 new states each, 9,000 old ones deleted, 12 MB of blocks) wrote
+  330 MB for an 86 MB file. Everything goes to the write-ahead log and then to the file (2x), and deleting states scattered over the file rewrites
+  nearly every page holding them. SQLite's cache size and spilling change nothing. A rollback journal instead of the log: 216 MB (-35%), but a
+  reader (the viewer) and the run would then block each other. Deletes put off to the end: 311. Not built. Longer chunks would help too: a state
+  born and retired within one is never written.
+- Fixed: trajectories.npz (3.4 MB a chunk of P1, 5% of its writes), which nothing read; the tests' files.
+- Exploring 2 x 1M frames writes 4.2-5.3 MB per million frames, 0.9-1.4 KB per save made (5 runs): the test's ratchet, never to be raised.
+- Not ours, on the unit: GNOME's file indexer (localsearch) wrote 71 GB in 5 days, more than most of our jobs.
+## Aim by rule closed: portfolios of rules fail too (Dec 22 ~03:30; offline, frozen archives; ~/metroid-work/attention/aim/RULES.md)
+
+- Each try picks one of k rules by a coin, today's rule always in, 17 rules, no weights. Mark written first: 2x less total wait on the run not used for choosing,
+  both ways round.
+- FAIL: best 2, 3, 4 chosen on OR3 score 1.16 / 1.20 / 1.08x on F1; chosen on F1, 1.19 / 1.26 / 1.21x on OR3. Best pair both ways: today's rule + young saves 1/2.
+- Ceiling: each wall's best single rule in hindsight 1.39x (OR3), 1.68x (F1), 1.97x (F4); per stay 2.6-2.8x. Under 3x, so the line closes.
+- A second reckoning, from own tries, gives 2.6-5.7x on OR3 and F1 but 1.4-1.9x on F4, the only run on today's rule. Likely because the old chooser fed the lines
+  it is scored on (inferred).
+- Limits: exact lines only; a frozen archive can't show how a rule changes the archive.
