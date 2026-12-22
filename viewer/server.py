@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 
 import facts
+import states
 from viewer import queries
 from viewer.pictures import Pictures
 
@@ -151,6 +152,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def begin(cache):
+    states.use(connect(check_same_thread=False))  # its own connection may write: it adds today's tables to an old file
     Handler.pictures = Pictures(cache)
 
 
