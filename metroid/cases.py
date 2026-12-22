@@ -20,12 +20,14 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
+from metroid import memory
 from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, MAP_X, MAP_Y, PLAYING, area_of, at, in_kraid_room, kraid_dead, ridley_dead
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM = 0x01, 0x04
 OR3 = "~/pairs/OR3.sqlite"  # hands-off from power-on, Dec 19
 F4 = "~/pairs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
+P1 = "~/games/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
 SCOUT = "~/scout/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
 
 
@@ -56,6 +58,11 @@ CASES = [
     {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 30}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
+    # Halfway from P1's first armed save in the door's room (972M) to its pass (1,000M): 115 saves, 5 missiles each. It takes
+    # SELECT, then 5 hits: the one case that needs a rarely pressed button.
+    {"name": "bombs-door", "start": "p1-985M", "source": (P1, 1, 985_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
+     "at": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and armed(m) and memory.true_cell(m) == (5, 26),
+     "passed": lambda m: spot(m) is not None and area_of(m) == BRINSTAR and memory.true_cell(m) == (5, 25)},
     # Every kill seen ends at one spot at 6 energy, OR3's one-try safe spot (FINDINGS): it says little of fighting.
     {"name": "ridley", "weak_for": ("skill",), "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
