@@ -156,6 +156,8 @@ class Segment:
 
 def watching(ranges, values):
     """ranges ({name: (lowest, highest)}) widened to hold values (GAME.watch's)."""
+    if not values:
+        return ranges
     return ranges | {k: (min(v, ranges[k][0]), max(v, ranges[k][1])) if k in ranges else (v, v) for k, v in values.items()}
 
 
@@ -330,9 +332,11 @@ class Pickups:
     def step(self, emulator, state, step, changed, fresh, memory):
         """A step whose changed bytes are changed (fresh: those to judge, all of them on the first step)."""
         # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
-        now = memory[fresh]
-        self.rose = self.rose[1 - GAME.rise_steps:] + [fresh[brings(now, (_seen[0][fresh], _seen[1][fresh]))]]
-        candidates = np.unique(np.concatenate(self.rose))
+        new = fresh[brings(memory[fresh], (_seen[0][fresh], _seen[1][fresh]))]
+        if len(new):  # seeing any other value again changes nothing
+            _seen[0][new], _seen[1][new] = seeing((_seen[0][new], _seen[1][new]), memory[new])
+        self.rose = self.rose[1 - GAME.rise_steps:] + [new]
+        candidates = np.unique(np.concatenate(self.rose)) if any(map(len, self.rose)) else ()
         if len(candidates) and len(changed) <= GAME.quiet_changes:
             self.probe_frames += PROBE_FRAMES
             self.waiting, self.frozen_since, self.frozen_at, heard = watched_freeze(
@@ -347,12 +351,6 @@ class Pickups:
                 self.acquired += [(b, v) for b, v in self.waiting if memory[b] == v and step - self.frozen_since >= GAME.long_freeze]
                 self.waiting = []
 
-    def saw(self, fresh, memory):
-        """Notes fresh's values as seen by this worker."""
-        now = memory[fresh]
-        _seen[0][fresh] |= now
-        _seen[1][fresh] = np.maximum(_seen[1][fresh], now)
-
     def end(self, emulator, state, step):
         """The try ended at step: one that ended frozen waits for the game to listen again."""
         if self.waiting:
@@ -362,6 +360,43 @@ class Pickups:
             self.acquired += [(b, v) for b, v in self.waiting if long and emulator.memory()[b] == v]
 
 
+class PickupsUnread(Pickups):
+    """The pickups of a try nobody asks for them (supplies.paired_outcome): only a game that idles does (presses_start), and
+    the steps so far are judged then. Such tries start with nothing seen, so nearly every quiet step had a probe: most of
+    their frames (Zelda relearned for minutes)."""
+
+    def __init__(self, memory):
+        self.unjudged = []
+        super().__init__(memory)
+
+    def step(self, *step):
+        self.unjudged.append(step)
+
+    @property
+    def waiting(self):
+        steps, self.unjudged = self.unjudged, []
+        for step in steps:
+            super().step(*step)
+        if steps:
+            emulator, state, *_ = steps[-1]
+            emulator.load(state)  # a probe leaves the emulator at the step it judged
+        return self._waiting
+
+    @waiting.setter
+    def waiting(self, bytes_waiting):
+        self._waiting = bytes_waiting
+
+    def end(self, emulator, state, step):
+        pass
+
+
+def among(indices, size):
+    """A mask of a memory's size bytes: whether each is one of indices."""
+    mask = np.zeros(size, bool)
+    mask[list(indices)] = True
+    return mask
+
+
 class ItemsInPlay:
     """
     An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an item
@@ -369,14 +404,12 @@ class ItemsInPlay:
     leaves the list (hoard.item_bytes).
     """
 
-    def __init__(self, hoard_list):
-        self.indices = np.array(hoard.items_listed(hoard_list), np.int64)
+    def __init__(self, hoard_list, memory_size):
+        self.listed = among(hoard.items_listed(hoard_list), memory_size)
         self.unexplained, self.in_play, self.probe_frames = {}, set(), 0  # item byte -> step it changed with no freeze seen since
 
     def step(self, emulator, state, step, changed):
-        if not len(self.indices):
-            return
-        self.unexplained |= {int(b): step for b in np.intersect1d(changed, self.indices) if int(b) not in self.in_play}
+        self.unexplained |= {b: step for b in changed[self.listed[changed]].tolist() if b not in self.in_play}
         if self.unexplained:
             self.probe_frames += PROBE_FRAMES
             if frozen(emulator, state):
@@ -396,19 +429,22 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
-    """known: the archive's kept visits per place (shared_places.Known)."""
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups, ending=True):
+    """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
+    try's acquisitions, nor its frames. ending: whether to look if its last step beat the game."""
     died = False
     emulator.load(start_state)
-    pickups, items = Pickups(emulator.memory(start_state)), ItemsInPlay(settings.hoard_list)
-    lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     start_memory = emulator.memory(start_state)
+    pickups, items = pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
+    lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
     holding, blips = {}, {}  # milestone -> (the step since which it holds, the state then); -> most steps it held then broke
     changed = None
     found, gaps = {}, []
     found_places = set()
+    judged = None  # the last visit held against the known ones (keep_unless_beaten): (place, kind, holdings)
+    hoarded = among({hoard.byte(e) for e in hoard.entries(settings.hoard_list)}, len(start_memory))
     previous_memory = None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
@@ -441,12 +477,12 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
+        idles = idle_steps >= GAME.idle_steps  # asked first: what waits costs PickupsUnread its probes
+        press = len(buttons) - 1 if idles and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
         if press != action and not lost:
             lost_at = position
-        lost = lost or press != action
-        pickups.waiting = pickups.waiting if press == action else []
-        idle_steps = 0 if press != action else idle_steps
+        if press != action:
+            lost, idle_steps, pickups.waiting = True, 0, []
         emulator.run(buttons[press], FRAMES_PER_STEP)
         pressed.append(press)
         state = emulator.save()
@@ -462,7 +498,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
-            pickups.saw(fresh, full_memory)
         previous_memory = full_memory
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():
@@ -473,10 +508,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
         scroll = emulator.scroll(state)
-        position = moved(position, previous_scroll, scroll, BLOCK)
-        still = still + 1 if scroll == previous_scroll else 0
+        camera_moved = scroll != previous_scroll
+        position = moved(position, previous_scroll, scroll, BLOCK) if camera_moved else position
+        still = 0 if camera_moved else still + 1
         settled = False
-        if room_load(previous_scroll, scroll):
+        if camera_moved and room_load(previous_scroll, scroll):
             settling = GAME.settle_steps
         elif settling:
             settling -= 1
@@ -491,21 +527,25 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 respawned_at = step
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         previous_scroll = scroll
-        held = GAME.holdings(memory, settings)
+        if changed is None or hoarded[changed].any():
+            held = GAME.holdings(memory, settings)
         place = GAME.place(position, scroll, memory, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
-        if not unsure and keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
-            found_places.add(place)
+        # Judged already on an earlier step: what beat that visit, or that visit itself, beats this longer path to the same.
+        if not unsure and (place, alike, held) != judged:
+            judged = place, alike, held
+            if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
+                found_places.add(place)
         if new:
             gaps.append(stale + 1)
             stale = 0
         else:
             stale += 1
     pickups.end(emulator, state, step)
-    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
+    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died) if ending else (False, 0)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames

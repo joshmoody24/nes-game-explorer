@@ -18,13 +18,15 @@ import hoard
 from keep import Visit, Watcher, kept
 
 ROOT = Path("/dev/shm")
+PLAIN = frozenset({str, int})  # parts of a place spelled the same however they were made
 
 
 def key(place):
     """A place's number, the same in every process and for equal places whatever their number types: a hash of its
     canonical spelling. Not hash(): hash(-1) == hash(-2), so cells at x -1 and -2 collided, and a string's hash is
     seeded per process."""
-    return int.from_bytes(hashlib.blake2b(repr(_canonical(place)).encode(), digest_size=8).digest(), "little") >> 1
+    canonical = place if PLAIN.issuperset(map(type, place)) else _canonical(place)
+    return int.from_bytes(hashlib.blake2b(repr(canonical).encode(), digest_size=8).digest(), "little") >> 1
 
 
 def _canonical(part):

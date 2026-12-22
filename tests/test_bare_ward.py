@@ -11,6 +11,7 @@ from archive import Archive
 from choice import Choice
 from controls import actions, pickable
 from emulator import Emulator
+import explorers
 from explorers import ROM, Settings, explore, place_of_state, travelled
 from go_explore import imported
 from shared_places import Known
@@ -139,3 +140,19 @@ def test_the_norfair_bombs_wall_passes_a_bombs_holder_in_norfair_only():
     for area, items, through in ((0x11, 0x11, True), (0x11, 0x10, False), (0x10, 0x11, False)):
         memory[0x74], memory[at(0x6878)] = area, items
         assert bool(passed(memory)) == through
+
+
+def test_a_try_notes_every_value_its_worker_saw():
+    """Pickups writes down only values that bring something new (brings): seeing any other again changes nothing, so what
+    it has seen is every step's bits OR'd and the highest."""
+    memories = np.random.default_rng(0).integers(0, 8, (60, 500), dtype=np.uint8)  # small values: most were seen before; loud steps: no freeze is probed
+    explorers._seen = None
+    try:
+        pickups = explorers.Pickups(memories[0])
+        for step in range(1, len(memories)):
+            changed = np.flatnonzero(memories[step] != memories[step - 1])
+            pickups.step(None, None, step, changed, changed, memories[step])
+            bits, highest = explorers._seen
+            assert (bits == np.bitwise_or.reduce(memories[:step + 1])).all() and (highest == memories[:step + 1].max(0)).all()
+    finally:
+        explorers._seen = None
