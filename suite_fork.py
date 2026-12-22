@@ -33,7 +33,7 @@ class Watch:
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival = rival  # its result file
         self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
-        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.passed_at = self.passed_from = None
+        self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.first_relearn = self.passed_at = self.passed_from = self.began_at = None
         self.made = 0  # saves the start's run had made
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
@@ -44,7 +44,7 @@ class Watch:
         chosen = archive.chosen
 
         def noted(i, times=1):
-            self.began = self.began or time.perf_counter()
+            self.began, self.began_at = self.began or time.perf_counter(), self.began_at or time.time()
             part = min(int(self.played() / self.seconds * PARTS), PARTS - 1)
             self.tries[part] += times
             self.wall_tries[part] += times * self.stands_at_wall(i)
@@ -96,7 +96,7 @@ class Watch:
 
     def result(self):
         seconds = self.passed_after or self.played()
-        return {"began from": self.began_from, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
+        return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
                 "tries from": [[*cell, tries] for cell, tries in sorted(self.tries_from.items())], "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "first relearn": round(self.first_relearn or 0, 1), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}

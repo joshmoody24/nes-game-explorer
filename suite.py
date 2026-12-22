@@ -188,7 +188,7 @@ def duel(arms, version, seed, race):
             fork, log = forks[side]
             status, result = fork.wait(), scratch / side / "result.json"
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
-            lines.append({"race": race, "side": side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
+            lines.append({"race": race, "side": side, "launched first": sides[0][0] == side, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
                           "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
                           "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
