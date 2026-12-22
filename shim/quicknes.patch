@@ -1,0 +1,197 @@
+--- x/nes_emu/Nes_Cpu.cpp
++++ x/nes_emu/Nes_Cpu.cpp
+@@ -114,6 +114,72 @@
+ 	3,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7 // F
+ };
+ 
++// A game waits for an interrupt in a short loop that reads RAM, writes nothing and gives itself the same registers again:
++// until the next event only the clock changes. pass() plays one pass of such a loop from pc and returns its cycles,
++// or 0 if an instruction it doesn't know (one that could write, or read a device) comes first or the pass doesn't return
++// to pc. If the registers come out as they went in, every pass before the event is the same as this one.
++struct Wait_Loop
++{
++	int a, x, y, nz, c;
++	
++	enum { max_bytes = 16, max_ops = 8 };
++	
++	bool operator == ( Wait_Loop const& o ) const { return a == o.a && x == o.x && y == o.y && nz == o.nz && c == o.c; }
++	
++	void compare( int reg, int data ) { nz = reg - data; c = ~nz; nz &= 0xFF; }
++	
++	int pass( uint8_t const* const* code_map, uint8_t const* low_mem, unsigned start )
++	{
++		int cycles = 0;
++		unsigned pc = start;
++		for ( int n = max_ops; n--; )
++		{
++			uint8_t const* at = code_map [pc >> Nes_Cpu::page_bits] + pc;
++			int const opcode = at [0], data = at [1];
++			int const address = data + 0x100 * at [2];
++			bool taken = false;
++			cycles += clock_table [opcode];
++			switch ( opcode )
++			{
++			case 0xA9: a = nz = data; pc += 2; break;              // LDA #
++			case 0xA5: a = nz = low_mem [data]; pc += 2; break;    // LDA zp
++			case 0xA6: x = nz = low_mem [data]; pc += 2; break;    // LDX zp
++			case 0xA4: y = nz = low_mem [data]; pc += 2; break;    // LDY zp
++			case 0xAD:                                             // LDA abs
++				if ( address >= 0x800 )
++					return 0;
++				a = nz = low_mem [address]; pc += 3; break;
++			case 0x29: a = nz = a & data; pc += 2; break;          // AND #
++			case 0xAA: x = nz = a; pc += 1; break;                 // TAX
++			case 0xA8: y = nz = a; pc += 1; break;                 // TAY
++			case 0x8A: a = nz = x; pc += 1; break;                 // TXA
++			case 0x98: a = nz = y; pc += 1; break;                 // TYA
++			case 0xC9: compare( a, data ); pc += 2; break;         // CMP #
++			case 0xC5: compare( a, low_mem [data] ); pc += 2; break; // CMP zp
++			case 0x4C: pc = address; break;                        // JMP
++			case 0xF0: taken = !(uint8_t) nz; goto branch;         // BEQ
++			case 0xD0: taken = (uint8_t) nz; goto branch;          // BNE
++			case 0x10: taken = !(nz & 0x880); goto branch;         // BPL
++			case 0x30: taken = nz & 0x880; goto branch;            // BMI
++			branch:
++				pc += 2;
++				if ( taken )
++				{
++					cycles += (((pc & 0xFF) + (int8_t) data) >> 8) & 1;
++					pc = uint16_t( pc + (int8_t) data );
++				}
++				else
++					cycles--;
++				break;
++			default: return 0;
++			}
++			if ( pc == start )
++				return cycles;
++		}
++		return 0;
++	}
++};
++
+ Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
+ {
+ 	set_end_time_( end );
+@@ -169,6 +235,20 @@
+ 		SET_STATUS( temp );
+ 	}
+ 	
++	unsigned busy_loop = 0x10000; // where the last loop that isn't a wait starts
++	
++	goto loop;
++jumped_back: // to pc, a few bytes: maybe a wait
++	if ( pc != busy_loop && clock_count < clock_limit )
++	{
++		Wait_Loop const before = { a, x, y, nz, c };
++		Wait_Loop after = before;
++		int cycles = after.pass( code_map, low_mem, pc );
++		if ( !cycles )
++			busy_loop = pc;
++		else if ( after == before )
++			clock_count += (clock_limit - clock_count) / cycles * cycles;
++	}
+ 	goto loop;
+ dec_clock_loop:
+ 	clock_count--;
+@@ -280,6 +360,8 @@
+ 	pc += offset;       \
+ 	pc = uint16_t( pc ); \
+ 	clock_count += (extra_clock >> 8) & 1;  \
++	if ( (unsigned) (offset + Wait_Loop::max_bytes) < Wait_Loop::max_bytes ) \
++		goto jumped_back; \
+ 	goto loop;          \
+ }
+ 
+@@ -305,7 +387,10 @@
+ 	}
+ 	
+ 	case 0x4C: // JMP abs
++		data = pc;
+ 		pc = GET_OPERAND16( pc );
++		if ( data - pc <= Wait_Loop::max_bytes )
++			goto jumped_back;
+ 		goto loop;
+ 	
+ 	case 0xE8: INC_DEC_XY( x, 1 )  // INX
+--- x/nes_emu/Nes_Oscs.cpp
++++ x/nes_emu/Nes_Oscs.cpp
+@@ -195,7 +195,7 @@
+ 	if ( remain > 0 )
+ 	{
+ 		int count = (remain + timer_period - 1) / timer_period;
+-		phase = ((unsigned) phase + 1 - count) & (phase_range * 2 - 1);
++		phase = ((unsigned) phase - 1 - count) & (phase_range * 2 - 1);
+ 		phase++;
+ 		time += (long) count * timer_period;
+ 	}
+@@ -392,9 +392,7 @@
+ void Nes_Dmc::run( nes_time_t time, nes_time_t end_time )
+ {
+ 	int delta = update_amp( dac );
+-	if ( !output )
+-		silence = true;
+-	else if ( delta )
++	if ( output && delta )
+ 		synth.offset( time, delta, output );
+ 	
+ 	time += delay;
+@@ -422,7 +420,8 @@
+ 					bits >>= 1;
+ 					if ( unsigned (dac + step) <= 0x7F ) {
+ 						dac += step;
+-						synth.offset_inline( time, step, output );
++						if ( output )
++							synth.offset_inline( time, step, output );
+ 					}
+ 				}
+ 				
+@@ -438,8 +437,6 @@
+ 						silence = false;
+ 						bits = buf;
+ 						buf_full = false;
+-						if ( !output )
+-							silence = true;
+ 						fill_buffer();
+ 					}
+ 				}
+@@ -474,9 +471,27 @@
+ 	
+ 	if ( !output )
+ 	{
+-		// TODO: clean up
++		// the shift register as the sounding path below leaves it
+ 		time += delay;
+-		delay = time + (end_time - time + period - 1) / period * period - end_time;
++		if ( time < end_time )
++		{
++			int count = (end_time - time + period - 1) / period;
++			time += count * period;
++			bool const short_mode = regs [2] & 0x80;
++			if ( this->volume() )
++			{
++				int const other_bit = short_mode ? 6 : 1; // fed back with bit 0
++				int const at_once = 15 - other_bit;       // steps whose bits are all in the register already
++				for ( ; count > 0; count -= at_once )
++				{
++					int n = min( count, at_once );
++					noise = (noise >> n) | (((noise ^ (noise >> other_bit)) & ((1 << n) - 1)) << (15 - n));
++				}
++			}
++			else if ( !short_mode )
++				noise = ((noise << 13 ^ noise << 14) & 0x4000) | (noise >> 1);
++		}
++		delay = time - end_time;
+ 		return;
+ 	}
+ 	
+--- x/nes_emu/Nes_Ppu_Impl.cpp
++++ x/nes_emu/Nes_Ppu_Impl.cpp
+@@ -149,6 +149,7 @@
+ void Nes_Ppu_Impl::save_state( Nes_State_* out ) const
+ {
+ 	*out->ppu = *this;
++	memset( out->ppu->unused2, 0, sizeof out->ppu->unused2 ); // never set: the same play saved different bytes in each process
+ 	out->ppu_valid = true;
+ 	
+ 	memcpy( out->spr_ram, spr_ram, out->spr_ram_size );

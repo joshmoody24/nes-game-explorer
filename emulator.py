@@ -14,6 +14,7 @@ BUTTONS = {"B": 0, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGH
 SYSTEM_RAM = 2
 PIXEL_FORMAT_XRGB8888 = 1
 PIXEL_FORMAT_RGB565 = 2
+SILENT = 8  # in shim/shim.c's shim_outputs: the core makes no sound (nobody hears it)
 
 VideoCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_size_t)
 # The per-frame callbacks are answered in C (shim/shim.c) so emulation never calls back into Python.
@@ -25,7 +26,7 @@ SHIM_CALLBACKS = {
     "retro_set_input_state": "shim_input_state",
 }
 
-SHIM_FUNCTIONS = [*SHIM_CALLBACKS.values(), "shim_run", "shim_environment", "shim_set_directory", "shim_video_enabled", "shim_pixel_format"]
+SHIM_FUNCTIONS = [*SHIM_CALLBACKS.values(), "shim_run", "shim_environment", "shim_set_directory", "shim_outputs", "shim_pixel_format"]
 
 class GameInfo(ctypes.Structure):
     _fields_ = [("path", ctypes.c_char_p), ("data", ctypes.c_void_p), ("size", ctypes.c_size_t),
@@ -104,6 +105,7 @@ class Emulator:
         self._core.retro_set_environment(ctypes.cast(self._shim.shim_environment, ctypes.c_void_p))
         for setter, shim_function in SHIM_CALLBACKS.items():
             getattr(self._core, setter)(ctypes.cast(getattr(self._shim, shim_function), ctypes.c_void_p))
+        self._output(video=False)
         self._retro_run = ctypes.cast(self._core.retro_run, ctypes.c_void_p)
         self._core.retro_init()
         self._rom = open(rom_path, "rb").read()
@@ -215,11 +217,16 @@ class Emulator:
         self.capture_video(was_capturing)
         return self.picture()
 
+    def _output(self, video):
+        # QUICKNES_CORE=$STOCK_QUICKNES_CORE plays on the stock core, whose sound registers drift when it is silent.
+        silent = 0 if self._core._name == os.environ.get("STOCK_QUICKNES_CORE") else SILENT
+        ctypes.c_int.in_dll(self._shim, "shim_outputs").value = silent | int(video)
+
     def capture_video(self, on):
         """With video on, every frame is drawn and picture() shows the latest. Off skips drawing (faster)."""
         self._core.retro_set_video_refresh(self._capture_callback if on else ctypes.cast(self._shim.shim_video, ctypes.c_void_p))
         self._capturing_video = on
-        ctypes.c_int.in_dll(self._shim, "shim_video_enabled").value = int(on)
+        self._output(video=on)
 
     def picture(self):
         """The last frame drawn while capturing video, as RGB [height, width, 3]."""
