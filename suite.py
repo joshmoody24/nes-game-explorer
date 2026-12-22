@@ -251,10 +251,10 @@ def wins(lines):
     passed says nothing."""
     won = lost = 0
     for mine, theirs in zip(lines[::2], lines[1::2]):
-        if "crashed" in mine or "crashed" in theirs or not (mine["passed"] or theirs["passed"]):
+        if "crashed" in mine or "crashed" in theirs or not (mine["passed"] or theirs["passed"]) or mine["seconds"] == theirs["seconds"] and mine["passed"] == theirs["passed"]:
             continue
         assert mine.get("began from") == theirs.get("began from"), f"not a duel: the two sides began from different archives, {mine} and {theirs}"
-        first = mine["passed"] and (not theirs["passed"] or mine["seconds"] <= theirs["seconds"])
+        first = mine["passed"] and (not theirs["passed"] or mine["seconds"] < theirs["seconds"])
         won, lost = won + first, lost + (not first)
     return won, lost
 
