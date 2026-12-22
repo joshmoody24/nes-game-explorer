@@ -10405,3 +10405,26 @@ The chunk lines are two real F4 chunks pushed through both writers offline, not 
 - States train their dictionary on an even sample of the run's states: about a third smaller on F4's (offline simulation).
 - The "found" credit (Attention.found, Fold.trying) is gone: nothing had read it since the learned value went.
 - What limits disk writes now is states: each chunk writes those of its new live saves (145K at F4's size), and most retire soon after.
+
+## Travelling known ground: fails its kill rule; proven moves from anywhere do as well (Dec 21 ~23:50; ~/metroid-work/attention/travel)
+
+Just past the Lair shaft, F4/scout line, 12 seeds per arm, 10M frame cap. Rule first: drop if not 3x faster to 20 known rooms.
+
+| arm | median frames | v ordinary [95%] |
+|---|---|---|
+| ordinary tries | 5.2M | |
+| ordinary, straight on from each arrival | 5.5M | |
+| travel: buttons an earlier save used from the same spot | 2.8M | 1.9x [0.8-3.4] |
+| placebo: stored buttons from other places | 2.4M | 2.2x [1.3-3.9] |
+
+- DROPPED: 1.9x, and no better than its placebo. One step works (62% v 38% arrive), chaining doesn't: hit rate on new targets falls
+  from 18% to 8% as it repeats crossings that fail. No healthier (56 v 58 energy).
+- Unplanned lead (tag: 12 seeds, one stretch, post hoc): buttons that once led to a kept save, played anywhere, beat ordinary
+  tries about 2x. Being tested on new seeds, a second area, and against shuffled and length-matched moves. Related: --mine-macros
+  (deleted Dec 4, no help on one climb).
+
+## The suite's positive control (Dec 21 ~23:50; tag: one suite run, 8 min)
+
+Main with every try starting at the wall v main (f4cbf08): 53 wins v 21, BETTER, ~2.5x [1.4-4.6]. Shown on their own: missiles to the
+Long Beam door, crowd (7 v 0) and lava corridor, crowd (7 v 0; main never passes). Both are crowds where main spends 2-7% of tries at
+the wall. The overall factor includes `alone` cases, where aim has nothing to give: read the crowd rows for attention ideas.
