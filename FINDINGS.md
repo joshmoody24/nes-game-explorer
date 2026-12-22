@@ -10629,3 +10629,15 @@ In each test arm every try is a coin flip between that kind and an ordinary one.
 402 decided main v main duels: side a 213 v 189 (53.0%, 48.1-57.9%, p 0.25); launched first 203 v 199; speeds equal. An edge up to 58% of wins
 isn't ruled out, but the change is now put on side a or b by a coin in every duel, so an edge can only add noise. Earlier races had the change
 on side a: newest-half (16 v 18) and keep-at-rest (11 v 19) didn't win even so.
+
+## The retired learned value v today's rule: not settled; it favoured young SAVES, not young places (Dec 22 ~02:20; tag: offline, frozen archives; ~/metroid-work/attention/logs/ve,vfe,vp-*.log)
+
+- Rebuild of today's rule matches F4's real shares within 1%.
+- Winning lines, real share under the value v today's rule on the same archives: OR3 0.93 v 0.45% (2.1x), F1 0.88 v 0.28% (3.1x); F4, on today's
+  rule, 0.12 v 0.13%. Passes the first rule, but inflated: those lines won because the value fed them.
+- Tests that don't pick the run's own winners disagree: rooms where another run found a way on 0.84x / 0.89x (for the rule); new places per try
+  1.67x / 1.58x (for the value). By the added rule: NOT SHOWN. Somewhere between equal and 2-3x (inferred).
+- What it did: its picks match 1/sqrt(rank of save age) best (0.63 / 0.64), v young places 0.53 / 0.52, which is slightly worse than no factor.
+  So the Dec 20 stand-in copied the wrong input.
+- Offline share on the winning lines, OR3 / F1 / F4: today 0.43 / 0.29 / 0.12%; young saves 1/sqrt(rank) 0.61 / 0.51 / 0.19%; 1/rank 1.12 / 1.10 /
+  0.33%. Expect at most ~2x. The model stays retired; "young saves" is being built and raced.
