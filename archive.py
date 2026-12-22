@@ -173,7 +173,7 @@ class Archive:
         """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain
         BLOCKs wide) holds a live save that covers it (keep.covers)."""
         place, visit = self.places[i], self.visit(i)
-        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list, self.keep_rule) for j in self.index.get(n, ()))
+        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list) for j in self.index.get(n, ()))
                                             for n in scroll_neighbours(place, grain))
 
     def forget_retired(self):
@@ -213,17 +213,9 @@ class Archive:
         new = hoard.entries(hoard_list)
         live = np.flatnonzero(self.active.view()).tolist()
         added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
-        changed = [k for k, e in enumerate(new) if old.get(e) != k]
-        if len(new) == len(old) and len(changed) == 1:  # only the progress entry, as a relist changes it: a save's other values stay
-            k, = changed
-            for i, (value,) in zip(live, added.tolist()):
-                held = self.holdings[i]
-                if held[k] != value:
-                    self.holdings[i] = hoard.shared(held[:k] + (value,) + held[k + 1:])
-        else:
-            for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
-                values = iter(values)
-                self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
+        for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
+            values = iter(values)
+            self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):

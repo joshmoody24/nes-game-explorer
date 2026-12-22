@@ -392,16 +392,20 @@ def test_a_run_that_chose_by_the_learned_value_is_refused(tmp_path, value_off, p
         go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("pinned, asked, named", [("line", "", "--fight-progress line"), ("", "first", "--fight-progress first")])
-def test_a_changed_fight_progress_names_the_flag(tmp_path, pinned, asked, named):
-    """Not the pre-superset rule's advice: the run only needs its flag back."""
+@pytest.mark.parametrize("rule", ["healthiest of nested items, one per line of progress", "healthiest of nested items, progress before supplies"])
+def test_a_run_kept_by_fight_progress_is_refused_wherever_its_saves_would_be_read(tmp_path, rule):
+    """F2 and F3 (Dec 20): kept by another rule, or their hoard list read as bytes, their saves would come out wrong."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    rule = lambda flag: dataclasses.replace(all_off(), keep_rule=go_explore.FIGHT_PROGRESS_RULES[flag])
-    go_explore.pin_policy(connection, run, rule(pinned))
-    with pytest.raises(SystemExit, match=named) as refusal:
-        go_explore.pin_policy(connection, run, rule(asked))
-    assert "pre-superset" not in str(refusal.value)
+    facts.update_run(connection, run, policy=json.dumps(dataclasses.asdict(all_off()) | {"keep_rule": rule}))
+    with connection:
+        facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
+    reads = {"a chunk of it": lambda: go_explore.check_policy(connection, run, all_off()),
+             "a resume or fork": lambda: go_explore.resumed(connection, run, fork=run + 1),
+             "an import": lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run)}
+    for read in reads.values():
+        with pytest.raises(SystemExit, match="--fight-progress.*the commit it ran on"):
+            read()
 
 
 def test_a_run_refuses_a_changed_option(tmp_path):
@@ -488,10 +492,10 @@ def test_a_copy_and_an_import_keep_saves_by_the_runs_rule(tmp_path):
     run's rule was set: both diverged (forkbench test flake, F2's import, Dec 20)."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     source = facts.new_run(connection, "source")
-    policy = dataclasses.replace(all_off(), keep_rule=keep.PROGRESS_LINE, thin_interior=True, place_grain=2.0)
+    policy = dataclasses.replace(all_off(), keep_rule=keep.HEALTHIEST, thin_interior=True, place_grain=2.0)
     go_explore.pin_policy(connection, source, policy)
     copy = facts.new_run(connection, "snapshot")
     facts.copy_run(connection, source, copy)
     assert facts.policy(connection, copy) == facts.policy(connection, source)
     archive = go_explore.new_archive(connection, copy, policy)
-    assert (archive.keep_rule, archive.thin_grain) == (keep.PROGRESS_LINE, 2.0)
+    assert (archive.keep_rule, archive.thin_grain) == (keep.HEALTHIEST, 2.0)
