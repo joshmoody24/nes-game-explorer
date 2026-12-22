@@ -170,11 +170,11 @@ def supply_test(emulator, settings, archive, rng, map_, prove=False):
     prove: a byte with too few spend sites is also pressed in saves that hold it (holding_sites). Only a yes counts there: a
     no would drop what the run has had no use for yet, like a key before any lock."""
     def in_halves(sites, byte):
-        return [spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2])]
+        return (spent_by_a_button(half, byte, map_) for half in (sites[0::2], sites[1::2]))
 
     def test(byte):
         sites = spend_sites(emulator, archive, byte, rng, 2 * SITES)
-        halves = in_halves(sites, byte)
+        halves = list(in_halves(sites, byte))
         if all(halves):
             return True, "supply (a button spends it)"
         if needed(emulator, settings, sites, str(byte), map_):
