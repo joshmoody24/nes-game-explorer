@@ -8,7 +8,6 @@ Usage: python -m checks.tries_check <state file> <area,map y,map x of the target
 
 import os
 import sys
-from multiprocessing import get_context
 
 import numpy as np
 
@@ -16,6 +15,7 @@ from metroid.memory import map_place
 from controls import ACTIONS, FRAMES_PER_STEP
 from emulator import Emulator
 from explorers import ROM
+import workers
 from metroid.memory import GAME_MODE, GAME_OVER, energy_of
 
 STEPS = int(os.environ.get("STEPS", 100))
@@ -60,7 +60,7 @@ def main():
     print(f"{sys.argv[1]}: at {map_place(emulator.view(state))[:5]}, target room {target}, {tries} tries of {STEPS} steps"
           + (f", last button {last}" if last is not None else ""), flush=True)
     chunks = np.array_split(np.arange(tries), 16)
-    with get_context("spawn").Pool(16) as pool:
+    with workers.pool(16) as pool:
         for name, (keep, spread, momentum) in STYLES.items():
             if momentum and last is None:
                 continue

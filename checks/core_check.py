@@ -3,6 +3,7 @@ Does the patched QuickNES (shim/quicknes.patch) play exactly as the stock one? T
 side, and compares the whole save state, the RAM and any picture asked for. Tries are the explorer's own
 (explorers.explore: its buttons, probes and START presses) from saves drawn at random from the facts; then play from
 power-on (title and menus), and play that never loads a state. Raises Differ at the first byte that isn't the same.
+Not for cartridges with their own sound chip (VRC6, VRC7, Namco 163, FME-7): its wave positions stop with the sound off, so the states differ.
 
 Usage: python -m checks.core_check <facts file> [<facts file> ...] [--frames 10000000] [--unbroken 1000000] [--workers 10]
 (the game is EXPLORER_GAME's; --unbroken frames are played by each worker, --frames by all of them together)
@@ -13,14 +14,13 @@ import shutil
 import tempfile
 import zlib
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
 
 import numpy as np
 
 import facts
 import game
 import states
+import workers
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
 from explorers import Settings, explore, place_of_state, room_load
@@ -160,7 +160,7 @@ def main():
     parser.add_argument("--unbroken", type=int, default=1_000_000)
     parser.add_argument("--workers", type=int, default=10)
     args = parser.parse_args()
-    with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn")) as pool:
+    with workers.pool(args.workers) as pool:
         shares = [pool.submit(compare, args.facts, args.frames // args.workers, args.unbroken, seed) for seed in range(args.workers)]
         seen = sum((share.result() for share in shares), Counter())
     kinds = {kind: {key: steps for key, steps in seen.items() if key[0] == kind} for kind in ("room", "background")}

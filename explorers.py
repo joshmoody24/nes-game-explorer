@@ -9,7 +9,6 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 import atexit
 import dataclasses
 from collections import deque
-from concurrent.futures import ProcessPoolExecutor
 import cProfile
 import os
 import queue
@@ -27,6 +26,7 @@ import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 import shared_places
+import workers
 
 import game
 from looks import screen_look
@@ -652,7 +652,7 @@ class Explorers:
     def spare(self):
         """A process pool as big as this one, for emulation the main process waits on while the workers sit idle. Its
         processes start at its first task."""
-        return ProcessPoolExecutor(self.count, mp_context=get_context("spawn"))
+        return workers.pool(self.count)
 
     def relearned(self, hoard_list, updates):
         """Workers hoard hoard_list from their next task on, with a snapshot of the rebuilt log updates."""

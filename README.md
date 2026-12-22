@@ -36,7 +36,8 @@ Around them:
 - `agents/`: standing briefs for the review and audit agents.
 
 The emulator core is QuickNES with `shim/quicknes.patch`, 1.4-5x faster: it skips the passes of a loop in which the game only
-waits for an interrupt, and makes no sound. `checks/core_check.py` holds it to the stock core, byte for byte. To check a
+waits for an interrupt, and makes no sound. `checks/core_check.py` holds it to the stock core, byte for byte (except on
+cartridges with their own sound chip, VRC6, VRC7, Namco 163 and FME-7, whose wave positions stop with the sound off). To check a
 result on the stock core, run it with `tools/dev bash -c 'QUICKNES_CORE=$STOCK_QUICKNES_CORE ...'`: nothing else changes.
 
 No ROM is included. Bring your own `roms/metroid.nes`; the Nix flake provides the emulator core (QuickNES).

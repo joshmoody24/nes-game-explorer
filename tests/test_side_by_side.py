@@ -1,7 +1,7 @@
 """
 A full run (run.py) survives kill -9 mid-chunk: after a restart its rows are numbered once and in order, the restart
 replays from the facts the archive the served one had trimmed to (the same rows and places: go_explore.fingerprint),
-and no worker snapshot is left in /dev/shm. Timing decides whether the rebuild check gets anything to check: when it
+and no process of the killed run and no worker snapshot in /dev/shm is left. Timing decides whether the rebuild check gets anything to check: when it
 didn't, the test is skipped with the reason.
 """
 import json
@@ -34,9 +34,33 @@ def started(log):
                             stdout=open(log, "a"), stderr=subprocess.STDOUT, start_new_session=True)
 
 
-def explorers_of_run():
-    return [p for p in Path("/proc").iterdir() if p.name.isdigit() and _argv(p) and any(a.startswith(f"{NAME}/") for a in _argv(p))
-            and any(a.endswith("go_explore.py") for a in _argv(p))]
+def main_processes():
+    """run.py, its tools/capped and its explorer."""
+    return [p for p in Path("/proc").iterdir() if p.name.isdigit() and any(a == NAME or a.startswith(f"{NAME}/") for a in _argv(p))]
+
+
+def processes_of_run():
+    """Every process of the run's chunks, helpers without its name in their command line among them: all work in its pinned code."""
+    code = str(Path("runs").resolve() / NAME / "code")
+    return [p for p in Path("/proc").iterdir() if p.name.isdigit() and _cwd(p) == code]
+
+
+def judging():
+    """Whether the run's explorer has started helpers beside its 2 workers (Explorers.spare)."""
+    return sum(any("spawn_main" in a for a in _argv(p)) for p in processes_of_run()) > 2
+
+
+def kill_9():
+    for p in main_processes():
+        os.kill(int(p.name), signal.SIGKILL)
+    waiting(lambda: not processes_of_run(), 10, "end of the killed run's processes")
+
+
+def _cwd(proc):
+    try:
+        return os.readlink(proc / "cwd")
+    except OSError:
+        return None
 
 
 def _argv(proc):
@@ -73,7 +97,11 @@ def test_a_run_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
     monkeypatch.setenv("EXPLORER_ARCHIVE_DUMPS", str(tmp_path))
     c = facts.connect()
     try:
-        # A crash (kill -9 of run.py and its explorer) while a chunk runs.
+        # A crash (kill -9 of run.py and its explorer) while supplies are judged, then one while a chunk explores.
+        run_py = started(log)
+        waiting(judging, 120, "judging")
+        kill_9()
+        run_py.wait()
         run_py = started(log)
         run_id = lambda: json.loads((Path("runs") / NAME / "state.json").read_text())["run_id"]
         trims = lambda: re.findall(r"between chunks: (\d+ saves) .* archive (\w+)", log.read_text())
@@ -83,8 +111,7 @@ def test_a_run_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
         run = run_id()
         rows_then = facts.next_key(c, run, "saves")
         time.sleep(1)
-        for p in [run_py.pid] + [int(p.name) for p in explorers_of_run()]:
-            os.kill(p, signal.SIGKILL)
+        kill_9()
         run_py.wait()
         trimmed, trimmed_at_kill = trims()[-1], len(trims())
         rows_at_kill = facts.next_key(c, run, "saves")
@@ -96,7 +123,7 @@ def test_a_run_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
         waiting(lambda: len(boundaries(log.read_text().split("KILLED")[-1])) >= 2, 240, "two boundaries after the restart")
         run_py.send_signal(signal.SIGTERM)
         assert run_py.wait() == -signal.SIGTERM, "the restarted run.py ended by itself"
-        waiting(lambda: not explorers_of_run(), 60, "explorers gone")
+        waiting(lambda: not main_processes() and not processes_of_run(), 60, "end of the stopped run's processes")
         after = log.read_text().split("KILLED")[-1]
 
         facts.unpacked(c, run, "saves", ("row",))
@@ -113,7 +140,7 @@ def test_a_run_survives_kill_9_mid_chunk(tmp_path, monkeypatch):
         if not quiet:
             pytest.skip("a chunk's write landed between the last trim and the kill: the replay wasn't held to the served archive")
     finally:
-        for p in explorers_of_run():
+        for p in main_processes() + processes_of_run():
             os.kill(int(p.name), signal.SIGKILL)
         shutil.rmtree(Path("runs") / NAME, ignore_errors=True)
         (Path("runs") / f"{NAME}.json").unlink(missing_ok=True)

@@ -46,7 +46,7 @@ import grading
 from archive import Archive
 import keep
 from keep import health
-from nes import scroll_neighbours, sprite_look, world_position
+from nes import first_drift, scroll_neighbours, sprite_look, world_position
 from places import room_of
 import states
 import supplies
@@ -525,6 +525,9 @@ def started(args, settings):
     args.fork = args.fork or bool(args.stop_new_rooms)  # forkbench's forks stop at new rooms
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     game_start = GAME.start_game(emulator)
+    if not args.resume and (step := first_drift(emulator, game_start)) is not None:
+        raise SystemExit(f"{game.current_name()} can't be explored: its play changes when it is saved and loaded (random play differed at "
+                         f"step {step}), so a save's buttons wouldn't lead back to it (nes.first_drift)")
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).

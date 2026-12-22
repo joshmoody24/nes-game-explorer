@@ -10663,6 +10663,17 @@ Storage (packed facts, pack_facts, replay, forgetting):
 - CONFIRMED, being fixed: saves' routes can't be read from compact files (194 of 200 sampled fail), so no videos or rungs from forks of one;
   one new run strands older runs that share its database file.
 
+## Two review findings fixed (Dec 22)
+
+- Judging helpers outlived a killed main process: each holds both ends of the pool's pipes. workers.pool now starts them with a thread that
+  waits for the main process to go. tests/test_workers.py and test_side_by_side (kill -9 while judging) fail on the old code.
+- A new run (not a resume or fork) first plays 1,000 steps twice, once saving and loading after each (nes.first_drift, ~0.15 s), and stops
+  if a state differs. Metroid, Zelda and SMB pass. Of 26 random programs 5 differ, all with the sound chip's frame interrupt on; the sixth
+  with it on didn't differ in 1,000 steps, so a pass isn't proof.
+- The core could be fixed, not done (from reading the source, not tried): a load could work out when the interrupt is due from the frame
+  step and delay the save already holds, but only to within a cycle (2 or 3 cycles after the flag, by whether the game has rewritten $4017
+  since). Exact needs one more value in the save: a new format, and saves that no longer match the stock core's.
+
 ## Storage review's five fixes (Dec 22 ~01:45)
 
 Each had a failing test first.
