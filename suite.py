@@ -1,7 +1,7 @@
 """
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
-    python suite.py race "<branch or commit> [flags]" [--against "main"] [--tier smoke|quick|full] [--only case,...] [--sealed]
+    python suite.py race "<branch or commit> [flags]" [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--sealed]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
     python suite.py starts [--only case,...] [--by "<branch>"]
                                                    makes the starts this machine lacks, from the runs they name
@@ -141,6 +141,16 @@ def arm_of(text):
     return Arm(text, commit[:9], code_of(commit), tuple(word for word in words if not word.startswith("--aim-")), aim)
 
 
+def left_main(arm):
+    """What the arm's branch is a change to: main where it left it. Against today's main it would also race whatever
+    main gained since (the faster emulator core of 0908ef3 alone would beat any older branch)."""
+    base = git("merge-base", arm.commit, "origin/main")
+    behind = git("rev-list", "--count", f"{base}..origin/main")
+    if behind != "0" and not arm.commit.startswith(base[:9]):
+        print(f"{arm.text} left main {behind} commits ago: racing main as it was then ({base[:9]})", flush=True)
+    return base
+
+
 def code_at(commit):
     """The arm's code: a worktree at commit."""
     code = HOME / "code" / commit[:9]
@@ -186,7 +196,7 @@ def begin(arm, version, seed, race, folder, rival):
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 6)}
     log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(HERE / "tools/dev"), "python", "-P", str(HERE / "suite_fork.py"), "job.json", "result.json"]
+    command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, str(code_at(arm.commit) / "tools/dev"), "python", "-P", str(HERE / "suite_fork.py"), "job.json", "result.json"]
     with open(log, "w") as out:
         return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out), log
 
@@ -421,7 +431,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["race", "starts", "cases"])
     parser.add_argument("idea", nargs="?", default="main")
-    parser.add_argument("--against", default="main")
+    parser.add_argument("--against", help="default: main where the idea's branch left it")
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--only", default="")
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
@@ -432,7 +442,8 @@ def main():
         return make_starts(only, args.by and arm_of(args.by))
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
-    idea, against = arm_of(args.idea), arm_of(args.against)
+    idea = arm_of(args.idea)
+    against = arm_of(args.against or left_main(idea))
     chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed)
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
