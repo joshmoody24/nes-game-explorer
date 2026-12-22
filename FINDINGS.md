@@ -10769,3 +10769,33 @@ Every arm of a race got the same, so comparisons between arms mostly stand; how 
 - **The habits tests above had real odds:** all 8 start saves past the shaft and all 16 of F1 carry them, worth 1.4 to 9.2 equally likely buttons of 40.
 - Watch for: a wall whose winners had one strong habit (Ridley: 25-34% of the odds on one action) may have looked harder from stored saves than it is.
 - Fix: imports keep the odds, and print a warning when saves have none. A test carries odds through a compact file and an import.
+
+## Zelda's 1,700-frame tries were paused games waited out (Dec 22 ~02:20; perf/SPEED.md)
+
+When a try ends on a quiet step, explorers.beaten asks whether any button still does something, for up to 1,000 steps. It tried the
+directions and START, never SELECT, and Zelda pauses on SELECT: 76 of 400 tries from the suite's Zelda start ended paused, 16,032 frames
+each. It now presses SELECT too. Frames per try, one worker, saves picked by the run's own choice rule, one pass on the busy unit:
+
+| | before | after | CPU |
+|---|---|---|---|
+| suite's Zelda start (z1-1370M, 219K live), 600 tries | 3,283 (91% this check) | 355 | 13.4 -> 5.1 s |
+| younger Zelda (20K live), 600 tries | 1,010 | 367 | 7.1 -> 5.4 s |
+| F4, 800 tries | 285 | 289 | about the same |
+
+- Every try pressed the same buttons, found the same saves and ended the same way.
+- Not 9x more tries a minute but up to ~2.6x: paused frames were cheap. Whole forks weren't timed.
+- It does change Zelda runs: relearning and --max-frames count frames, so both now span about 9x more tries on that start (F4: ~1%).
+  Zelda arms from before and after it must not be raced against each other.
+
+## Young saves live, 5 forks per arm: not shown to be faster; half-and-half dropped (Dec 22 ~03:15; ~/metroid-work/attention/aim/RULES.md)
+
+- Corrects "Aim: no room rule gets near 10x": there main never crossed the corridor in 10 minutes, but that was one fork. Here it crossed in 4 of 5.
+- Corridor, 10-minute forks, passes and seconds played per pass: main 4 of 5, 444 s; young saves 1/2 4 of 5, 400 s; half young saves 1 and half today's
+  rule (--half-young) 3 of 5, 507 s. The young arms hold 3-4x main's front share, partly from after the crossing.
+- Missiles door: main 1 of 5, young saves 1/2 2 of 5, half-and-half 0 of 5. Front share, pooled: 0.86 / 0.25 / 0.32%.
+- **--half-young dropped** by the rule written before the runs: its door front fell under half of main's. (Its other missed mark, main + 2 passes at the
+  corridor, couldn't be reached with main at 4 of 5.) Branch aim-half-young f14b128, not raced.
+- Offline it was the safest: worst find 0.55x today's speed, against 0.38x for power 1/2 and 0.11x for power 1, which puts 14 of 59 finds under half speed.
+- Memory: the young arms make ~1.5x the saves but hold only 7-14% more live ones; same peak.
+- In 6 of OR3's 10 longest waits a new place turned up after a long drought and the line was out within 4% of the wait. The run already followed those
+  breaks, so reacting faster can't shorten those waits much. RULES.md lists all ten.

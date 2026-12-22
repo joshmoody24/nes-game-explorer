@@ -80,7 +80,7 @@ def put_back(jobs, line):
 
 def played(database):
     try:
-        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        with facts.reader(database) as connection:
             run = connection.execute("SELECT MIN(id) FROM runs").fetchone()[0]
             return 0 if run is None else facts.frames_so_far(connection, run)
     except sqlite3.Error:

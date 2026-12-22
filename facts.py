@@ -131,6 +131,12 @@ def connect(file=DATABASE, check_same_thread=True):
     return connection
 
 
+def reader(file=None, check_same_thread=True):
+    """A connection that only reads (default: DATABASE): connect adds today's tables and columns to an older file. A column
+    the file lacks is NULL through columns, arrays and rows_at; SQL naming it fails."""
+    return sqlite3.connect(f"file:{Path(file or DATABASE).resolve()}?mode=ro", uri=True, timeout=600, check_same_thread=check_same_thread)
+
+
 def create(connection, table, schema="main"):
     """Makes the table unless it's there; its name in the database (a packed table's rows: see rows_table)."""
     name = f"{table}_rows" if schema == "main" and table in PACKED and _has(connection, "view", table) else table
@@ -302,7 +308,9 @@ def rows_at(connection, run, table, names, keys):
     for block, first, last in ranges:
         here = set(wanted[bisect.bisect_left(wanted, first):bisect.bisect_right(wanted, last)])
         if here:
-            held = dict(connection.execute('SELECT "column", data FROM blocks WHERE run = ? AND "table" = ? AND id = ?', (run, table, block)))
+            needed = (KEY[table], *names)
+            held = dict(connection.execute(f"""SELECT "column", data FROM blocks WHERE run = ? AND "table" = ? AND id = ?
+                                               AND "column" IN ({",".join("?" * len(needed))})""", (run, table, block, *needed)))
             at = [(k, key) for k, key in enumerate(packed.unpack(held[KEY[table]])) if key in here]
             values = [packed.unpack(held[name]) if name in held else None for name in names]
             found |= {key: tuple(column and column[k] for column in values) for k, key in at}

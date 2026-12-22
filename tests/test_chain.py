@@ -499,3 +499,40 @@ def test_a_copy_and_an_import_keep_saves_by_the_runs_rule(tmp_path):
     assert facts.policy(connection, copy) == facts.policy(connection, source)
     archive = go_explore.new_archive(connection, copy, policy)
     assert (archive.keep_rule, archive.thin_grain) == (keep.HEALTHIEST, 2.0)
+
+
+def test_a_game_paused_by_select_is_soon_seen_as_played():
+    """Zelda pauses on SELECT, and START does nothing there: nine tenths of the frames of tries from an old Zelda archive
+    went to waiting such pauses out. A press still held from the try isn't a new one, so SELECT may take a second round."""
+    from emulator import button_mask
+    from explorers import PROBE_FRAMES, beaten
+    HELD, PAUSED, CLOCK = 0, 1, 2
+
+    class Paused:
+        """A game whose state is its memory: SELECT, newly pressed, pauses it or lets it go on."""
+        def __init__(self, held):
+            self.now = np.zeros(100, np.uint8)
+            self.now[[HELD, PAUSED]] = held, 1
+
+        def run(self, buttons, frames, **_):
+            select = bool(buttons & button_mask("SELECT"))
+            self.now[PAUSED] ^= select and not self.now[HELD]
+            self.now[HELD] = select
+            if not self.now[PAUSED]:
+                self.now[CLOCK:] += 1
+
+        def save(self):
+            return self.now.tobytes()
+
+        def load(self, state):
+            self.now = np.frombuffer(state, np.uint8).copy()
+
+        def memory(self):
+            return self.now
+
+        def scroll(self, state):
+            return 0, 0
+    for held in (False, True):
+        game = Paused(held)
+        won, frames = beaten(game, game.save())
+        assert not won and PROBE_FRAMES < frames < 12 * PROBE_FRAMES

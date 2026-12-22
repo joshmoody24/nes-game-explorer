@@ -11,7 +11,6 @@ e.g. gen16: python -m checks.export_saves runs/explorer.sqlite runs/exports/gen1
          --all 2,29,8 --rich 2,29,9 2,29,10 2,27,9 2,28,9 2,28,8
 """
 import os
-import sqlite3
 import sys
 
 import facts
@@ -83,7 +82,7 @@ if __name__ == "__main__":
     runs = [int(a) for a in args[2:args.index("--all")]]
     cells = lambda flag, stop: {tuple(int(v) for v in c.split(",")) for c in args[args.index(flag) + 1:stop]}
     all_cells, rich_cells = cells("--all", args.index("--rich")), cells("--rich", len(args))
-    src = sqlite3.connect(f"file:{os.path.abspath(source)}?mode=ro", uri=True, timeout=600)
+    src = facts.reader(source)
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     dst = facts.connect(out)
     with dst:

@@ -356,7 +356,7 @@ if __name__ == "__main__":
         raise SystemExit("usage: python replay.py <facts file> <run id> <new compacted facts file> (compact)")
     import replay  # not this script's own compact: its fold would be kept as __main__.Fold, which no other program can read
     import states
-    source = facts.connect(sys.argv[1])
+    source = facts.reader(sys.argv[1])
     states.use(source)
     started = time.perf_counter()
     size = replay.compact(source, int(sys.argv[2]), sys.argv[3])

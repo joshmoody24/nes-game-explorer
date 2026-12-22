@@ -22,7 +22,6 @@ import argparse
 import json
 import math
 import re
-import sqlite3
 import zlib
 from collections import defaultdict
 from pathlib import Path
@@ -383,7 +382,7 @@ def main():
     args = parser.parse_args()
     database, run = args.database, args.run
     graph = json.loads(GRAPH.read_text())
-    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection = facts.reader(database)
     run = run if run is not None else connection.execute("SELECT MIN(id) FROM runs").fetchone()[0]
     (name,) = connection.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()
     report(graph, evidence_of(connection, run, graph, args.furthest), f"{run} ({name})")
