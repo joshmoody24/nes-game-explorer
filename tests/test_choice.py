@@ -56,6 +56,14 @@ def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
     assert habit_variety([None, presses(1)], rng) is None
 
 
+def test_habit_variety_reads_odds_of_another_length_as_a_try_would():
+    """A --plain-tries run started from a normal one's saves (--start-saves) died at its chunk's end, its facts written."""
+    from explorers import habit_variety
+    normal, plain = np.arange(40.0).astype(np.float16), np.arange(25.0).astype(np.float16)
+    assert habit_variety([normal.tobytes(), plain.tobytes()], np.random.default_rng(0)) == 0
+    assert habit_variety([plain.tobytes(), normal.tobytes()], np.random.default_rng(0)) > 0
+
+
 def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_found_something():
     from explorers import Settings
     from nes import holdings

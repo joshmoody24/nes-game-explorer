@@ -326,10 +326,11 @@ def odds_of(style):
 def habit_variety(styles, rng, pairs=1000):
     """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
     variation). None without two saves that have any. Watched because --borrow-habits could make every line alike."""
-    known = [style for style in styles if style is not None]
+    known = [style_values(style) for style in styles if style is not None]
     if len(known) < 2:
         return None
-    apart = lambda a, b: np.abs(odds_of(style_values(a)) - odds_of(style_values(b))).sum() / 2
+    choices = len(known[-1])  # the newest save's: what this run's tries draw from (explore)
+    apart = lambda a, b: np.abs(odds_of(np.resize(a, choices)) - odds_of(np.resize(b, choices))).sum() / 2
     return float(np.mean([apart(*(known[i] for i in rng.choice(len(known), 2, replace=False))) for _ in range(pairs)]))
 
 
