@@ -82,7 +82,7 @@ def main(limit, *command):
     child = os.posix_spawnp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}",
                                             *(word for name, value in caps.items() for word in ("-p", f"{name}={value}")), *command],
                             os.environ, setsigmask=mask, setsigdef=[signal.SIGPIPE, signal.SIGXFSZ])  # Python ignores these two
-    status = stopped = over = warned = None
+    status = stopped = over = warned = unnoted = None
     while status is None:
         got = signal.sigtimedwait(waited_for, CHECK_SECONDS)
         if got and got.si_signo != signal.SIGCHLD:
@@ -90,8 +90,13 @@ def main(limit, *command):
             os.kill(child, stopped)
         status = ended_children().get(child)
         if job:
-            job.turn_day()
             job.today()
+            try:
+                job.turn_day()
+            except write_budget.Locked as locked:
+                if not unnoted:
+                    unnoted = True
+                    say(f"WARNING: yesterday's writes not in the ledger yet: {locked}", label)
         written = write_budget.written_bytes(os.getpid())
         if not over and not warned and stop_gb * write_budget.GB >= written > write_gb * write_budget.GB:
             warned = True
@@ -101,7 +106,10 @@ def main(limit, *command):
             over = True
             subprocess.run(["systemctl", "--user", "stop", "--no-block", unit], check=False)
     if job:
-        job.end()
+        try:
+            job.end()
+        except write_budget.Locked as locked:
+            say(f"what it wrote is not in the ledger, so the next job to start charges it its whole budget: {locked}", label)
     # systemd keeps a capped scope as failed, with its result, until reset.
     result = subprocess.run(["systemctl", "--user", "show", "-p", "Result", "--value", unit], capture_output=True, text=True).stdout.strip()
     subprocess.run(["systemctl", "--user", "reset-failed", unit], capture_output=True)

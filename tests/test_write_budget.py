@@ -133,6 +133,49 @@ def test_a_job_running_past_midnight_is_charged_to_each_day_what_it_wrote_then(l
     assert list(write_budget.FOLDER.glob("running/*")) == []
 
 
+@pytest.fixture
+def stopped(ledger):
+    """The pid of a stopped process that holds the ledger's lock."""
+    hold = f"""import fcntl, os, signal
+lock = open({str(ledger.parent / "lock")!r}, "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.kill(os.getpid(), signal.SIGSTOP)"""
+    ledger.parent.mkdir(exist_ok=True)
+    holder = subprocess.Popen([sys.executable, "-c", hold])
+    os.waitpid(holder.pid, os.WUNTRACED)
+    yield holder.pid
+    holder.kill()
+    holder.wait()
+
+
+def test_a_job_is_refused_naming_the_process_that_keeps_the_ledger_locked(stopped, monkeypatch):
+    """It waited for ever, as did every job after it, and nothing said why."""
+    monkeypatch.setattr(write_budget, "LOCK_SECONDS", 0.2)
+    job, refused = write_budget.start("job", MB)
+    assert job is None and f"process {stopped}" in refused
+
+
+def test_a_running_job_goes_on_past_midnight_while_the_ledger_is_locked(ledger, request, monkeypatch):
+    job, _ = write_budget.start("night job", MB)
+    job.day = "2026-01-01"
+    holder = request.getfixturevalue("stopped")
+    monkeypatch.setattr(write_budget, "TURN_SECONDS", 0.2)
+    with pytest.raises(write_budget.Locked, match=f"process {holder}"):
+        job.turn_day()
+    assert job.day == "2026-01-01"  # it tries again
+    os.kill(holder, signal.SIGKILL)
+    os.waitpid(holder, 0)
+    job.turn_day()
+    assert job.day == str(date.today()) and ledger.read_text().startswith("2026-01-01\t")
+
+
+@pytest.mark.slow  # LOCK_SECONDS
+def test_a_job_that_ends_while_the_ledger_is_locked_passes_its_status_through(disk, ledger, tmp_path):
+    lock = f"flock {ledger.parent / 'lock'} sleep 50"
+    ended = capped(f"setsid -f timeout 50 {lock}; sleep 1; exit 3", LONG="job")
+    assert ended.returncode == 3 and "not in the ledger" in ended.stderr, ended.stderr
+
+
 def ratchet():
     return json.loads(RATCHET.read_text())
 

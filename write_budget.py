@@ -15,6 +15,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date
@@ -28,6 +29,8 @@ JOB_GB = 1
 STRICT_FROM = date(2026, 12, 23)
 GRACE_GB = 5
 MIN_FREE_GB = 100
+LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
+TURN_SECONDS = 1  # a running job's budget goes unchecked meanwhile
 REFUSED = 75  # exit status of a job tools/capped didn't start (EX_TEMPFAIL: tomorrow it may fit)
 FOLDER = Path(os.environ.get("EXPLORER_WRITES") or Path.home() / ".local/state/nes-explorer/writes")
 
@@ -57,12 +60,45 @@ def stop_gb(asked):
     return float(asked or (JOB_GB if date.today() >= STRICT_FROM else GRACE_GB))
 
 
+class Locked(Exception):
+    """Another process keeps the ledger to itself."""
+
+
 @contextmanager
-def _locked():
+def _locked(seconds=None):
+    seconds = LOCK_SECONDS if seconds is None else seconds
     FOLDER.mkdir(parents=True, exist_ok=True)
     with open(FOLDER / "lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        give_up = time.monotonic() + seconds
+        while not _took(lock):
+            if time.monotonic() > give_up:
+                raise Locked(f"the ledger of writes stayed locked for {seconds:g} s by {_holder(lock)}: if that is stopped, let it go on "
+                             f"(kill -CONT) or end it ({lock.name})")
+            time.sleep(0.05)
         yield
+
+
+def _took(lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def _holder(lock):
+    inode = str(os.fstat(lock.fileno()).st_ino)
+    for held in map(str.split, Path("/proc/locks").read_text().splitlines()):
+        if held[1] == "FLOCK" and held[5].endswith(f":{inode}"):
+            return f"process {held[4]} ({' '.join(_command(held[4]))[:120]})"
+    return "a process that can't be seen from here"
+
+
+def _command(pid):
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_text(errors="replace").split("\0")
+    except OSError:
+        return ["gone"]
 
 
 def _status(pid):
@@ -111,9 +147,9 @@ class Job:
         return max(self.budget - self.before_today, self.today())
 
     def turn_day(self):
-        """At the first call of a new day, yesterday's share goes to the ledger."""
+        """At the first call of a new day, yesterday's share goes to the ledger. Locked: call again."""
         if str(date.today()) != self.day:
-            with _locked():
+            with _locked(TURN_SECONDS):
                 _add_to_ledger(self.day, self.today(), self.name)
                 self.day, self.before_today = str(date.today()), self.before_today + self.today()
                 self.save()
@@ -151,6 +187,13 @@ def _biggest(written, most=5):
 
 def start(name, budget):
     """(the Job, None) for this process, (None, why) when it mustn't start, (None, None) inside another job, which counts it."""
+    try:
+        return _start(name, budget)
+    except Locked as locked:
+        return None, str(locked)
+
+
+def _start(name, budget):
     with _locked():
         running = _running()
         if _within(running):
@@ -181,6 +224,9 @@ def summary():
 
 if __name__ == "__main__":
     if not sys.argv[1:]:
-        print(summary())
+        try:
+            print(summary())
+        except Locked as locked:
+            sys.exit(str(locked))
     for host in sys.argv[1:]:  # sent along, so a host needs no checkout with this file
         subprocess.run(["ssh", host, "python3 -"], input=Path(__file__).read_bytes(), check=False)
