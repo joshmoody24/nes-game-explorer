@@ -4,6 +4,7 @@ for each run its map with its tries replayed.
 Start on the unit: viewer/serve.sh (a user service under a 4G cap).
 Then on the laptop: ssh -N -L 8765:localhost:8765 unit, and open http://localhost:8765
 """
+import ctypes
 import gzip
 import os
 import json
@@ -39,7 +40,7 @@ class LastLooked:
     times, and a long run takes a minute to read. Held for one query at a time."""
 
     def __init__(self):
-        self.lock, self.shown, self.history = threading.Lock(), None, None
+        self.lock, self.shown, self.history, self.used = threading.Lock(), None, None, 0
 
     @contextmanager
     def of(self, run):
@@ -50,6 +51,14 @@ class LastLooked:
                 self.history = queries.History(connect(check_same_thread=False), run)
                 self.shown = shown
             yield self.history
+            self.used = time.monotonic()
+
+    def let_go(self, after_seconds):
+        """Frees the history if nobody asked about it for that long: gen19's takes 2 GB."""
+        with self.lock:
+            if self.history is not None and time.monotonic() - self.used >= after_seconds:
+                self.shown = self.history = None
+                ctypes.CDLL(None).malloc_trim(0)
 
 
 LAST_LOOKED = LastLooked()
@@ -64,6 +73,7 @@ SUMMARIES = {}  # run -> (its last try, the summary's JSON, its tries packed): o
 SUMMARIES_LOCK = threading.Lock()
 SUMMARIES_KEPT = 4
 WARM_EVERY_SECONDS = 30
+HELD_IDLE_SECONDS = 600
 # The tries as columns of little-endian numbers, one after another (the page reads them as typed arrays): JSON of a
 # 1.2M-try run was 33 MB and 9 s.
 TRY_COLUMNS = (("try_cell", "<i4"), ("try_frames", "<u4"), ("try_new", "<u2"), ("try_died", "u1"))
@@ -97,6 +107,7 @@ def keep_warm():
         summary(latest[0])
     while True:
         time.sleep(WARM_EVERY_SECONDS)
+        LAST_LOOKED.let_go(HELD_IDLE_SECONDS)
         for run in list(SUMMARIES):
             try:
                 summary(run)

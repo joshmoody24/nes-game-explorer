@@ -281,7 +281,7 @@ def _plain(connection, run, table, names, from_chunk, from_key):
     plain = rows_table(connection, table)
     if plain is None:
         return
-    chunk = "coalesce(chunk, 0)" if "chunk" in TABLES[table] else "0"
+    chunk = f"coalesce({_picked(connection, plain, ['chunk'])}, 0)"
     # +run: in the order written, without sorting what an index would give by key.
     cursor = connection.execute(f"""SELECT {chunk} AS in_chunk, {_picked(connection, plain, names)} FROM main.{plain}
                                     WHERE {"+" if not from_key else ""}run = ? AND in_chunk >= ? AND {KEY[table]} >= ? ORDER BY rowid""", (run, from_chunk, from_key))

@@ -70,6 +70,22 @@ def test_the_reference_map_is_fitted_to_the_main_copy_and_names_the_others(tmp_p
     assert [(c["rooms_x"], c["rooms_y"]) for c in fit["other_copies"]] == [(-19, 1)]
 
 
+def test_the_history_of_a_run_nobody_looks_at_is_let_go(tmp_path, monkeypatch):
+    """gen19's held 2.4 GB between visits."""
+    _, run, _ = tiny_facts(tmp_path / "facts.sqlite")
+    monkeypatch.setattr(facts, "DATABASE", tmp_path / "facts.sqlite")
+    looked = server.LastLooked()
+    with looked.of(run) as first:
+        pass
+    looked.let_go(after_seconds=60)
+    with looked.of(run) as again:
+        assert again is first
+    looked.let_go(after_seconds=0)
+    assert looked.history is None
+    with looked.of(run) as anew:
+        assert anew.run == run
+
+
 def test_looking_at_a_save_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
     """Reading a state's dictionary opened the facts to write, which added today's tables to them."""
     monkeypatch.setattr(states, "TRAIN_ON", 20)

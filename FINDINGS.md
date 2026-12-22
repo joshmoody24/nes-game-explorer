@@ -10831,3 +10831,104 @@ doesn't fit, make it write less. Until Dec 23 a job that set no WRITE_GB is warn
 - A second reckoning, from own tries, gives 2.6-5.7x on OR3 and F1 but 1.4-1.9x on F4, the only run on today's rule. Likely because the old chooser fed the lines
   it is scored on (inferred).
 - Limits: exact lines only; a frozen archive can't show how a rule changes the archive.
+
+## Borrowing a live save's button habits: faster, but under its 1.5x bar on new seeds; to the suite (Dec 22 ~03:50; tag: replicated, new seeds; ~/metroid-work/attention/travel/PLAN4.md)
+
+Part of the tries start from other button odds than their save's own; the rest are ordinary. Ordinary median / cure median, frames to 20 rooms.
+
+| share 1/2, 16 seeds (0-15) | past the Lair shaft | Norfair | Brinstar rows 5-13 |
+|---|---|---|---|
+| even odds | 2.26x | 0.95x | 0.81x |
+| a random live save's (borrowed) | 2.37x | 1.46x | 1.20x |
+| the run's button counts in tails that led to kept saves | 2.25x | 1.46x | 1.50x |
+
+Borrowed was carried on (a tie with the run's counts; it stores nothing). NEW seeds, rule first (1.5x at both places at share 1/2):
+
+| borrowed, new seeds | past the shaft | Norfair | both, rank test |
+|---|---|---|---|
+| 1/2 of tries, 32 seeds | 1.34x [0.9-2.0] | 1.53x [1.1-2.8] | p < 0.001 |
+| 1/8, 16 seeds | 1.49x [0.7-2.1] | 1.25x [0.9-2.5] | p 0.04 |
+| measured share, 16 seeds | 2.09x [1.0-3.8] | 1.36x [0.7-3.0] | p < 0.001 |
+
+- The 1.5x rule is NOT met: 2.4x shrank to 1.3x past the shaft. The weaker rule declared with it (faster over both places) is met. Expect ~1.4x.
+- Ordinary never got to 20 rooms in 11 of 64 runs, borrowed (1/2) in 6 of 64.
+- The shares can't be told apart. The measured one (Thompson, by new places on another screen per frame) settled at 60-64% by itself, so 1/2 is
+  close to what results would pick. By the plan's rule 1/8 would do too.
+- "Live saves" here were drawn from the source run's archive at the start's moment, not from the probe's own small one.
+- Built as --borrow-habits (branch borrow-habits, default off, replays exactly). Whether it hurts where one habit wins (Ridley, Kraid, the climb)
+  is for the suite: its walls now start every try at the wall with real odds. An effect of ~1.4x is easy for it to miss.
+
+## What the crowd costs at each wall; --refill-prior on v off (Dec 22 ~03:40; tag: suite, main 2937b29 and 96e98be; ~/metroid-work/suite/README.md)
+
+The benchmark suite (branch suite): main and a change duel from the same start at the same moment, first past the wall wins. crowd = the whole archive a real run
+held at that wall; alone = the same archive with every try started at the wall. crowd / alone = what bad aim costs. --refill-prior on, 2 workers a fork.
+
+| wall | crowd, per pass | alone, per pass | crowd / alone (95%, Poisson) |
+|---|---|---|---|
+| first shaft (OR3 at 22M) | 65 s (6 passes) | 35 s (15) | 1.8x (0.7-4.8) |
+| SMB castle 1-4 (S1 at 18M) | 156 s (2) | 12 s (6) | 13x (2.7-67) |
+| missiles to the Long Beam door (OR3 at 104M) | 1,486 s (1) | 39 s (16) | 38x (5-285) |
+| lava corridor (OR3 at 585M) | 550 s (2) | 12 s (4) | 46x (8-249) |
+| Ridley (OR3 at 1,280M) | none in 817 s | 15 s (18) | at least 18x |
+| Zelda, a dungeon with the sword (Z1 at 1,361M) | none in 797 s | 74 s (11) | at least 4x |
+| Zelda, Lost Woods (Z1 at 840M) | none in 990 s | 2,143 s (1) | can't say |
+
+- Past the first shaft, main can do most walls in seconds to a minute or two once it aims at them, and hardly gets to them otherwise. Two games.
+- Upper limits for an aiming rule: alone was told where the wall is. The starts are cut 36 to 3,300 wall tries before the real run passed, so this is skill
+  given the saves the run had by then, not from its first arrival. All Metroid crowd starts are one history (OR3).
+- Both Zelda rows were played with --refill-prior on, which cripples main in the Lost Woods (next entry): don't read them as Zelda's. Ridley's kills all end at OR3's one-try safe spot, so that wall says little of fighting.
+- alone only means this since every try starts at the wall: left free, tries from a fresh archive drifted to 0% at the wall and nobody passed.
+- **--refill-prior on v off**, an hour, every case, 88 decided duels: on won 52 v 36, win odds x1.44 (0.94-2.23): NOT SHOWN, leaning better. Harm under x1.9 could
+  hide. No case settled but Lost Woods: 0 v 4 there, then 1 v 11 on fresh duels: WORSE, x0.13 (0.00-0.93). It stays off by default (next entry). Off uses more memory: 2.36 v 1.26 GB just after the Kraid kill.
+- Checks on the suite itself: main v main 32 v 36; every try at the wall v main 22 v 3 (better); no try at the wall v main 2 v 21 (worse, before the pass rule was
+  tightened; 0 v 19 without the one case that had a hole).
+
+## Young saves in the suite: two ties, dropped (Dec 22 morning; tag: one quick race per power, 15 min each)
+
+- Power 1/2: 6-11 on the deciding cases (x0.57, 0.20-1.46), 8-6 on the Metroid cases it was developed on. Power 1: 11-8 (x1.35, 0.56-3.41) and 9-10.
+  Harm under about x4-5 in win odds could hide. No Zelda crowd case was won by anyone, so this says nothing about Zelda.
+- Share at the front, young saves v main: first shaft 4.0 v 10.4% and 3.5 v 9.7%; missiles crowd 0.7 v 1.5% and 0.3 v 1.4%; corridor crowd 1.0 v 0.4% and 0.2 v 0.4%.
+- So the retired value's leaning to young saves doesn't explain OR3's and F1's better runs, as far as this can show.
+
+## The unit's old runs packed: 265 GiB freed (Dec 22 ~04:20; metroid-work/perf/DISK-CLEANUP.md)
+
+- 20 run files packed in place, 139.9 -> 27.1 GB, each compared with its original in every value first. F4: 20.18 -> 2.87 GB,
+  F1: 8.30 -> 1.43. F4 and OR3 are packed beside their originals, which stay until the suite's older branches have raced.
+- 11 files deleted (100.5 GB): seven fork benches, their own forks saved packed in ~/old-facts/bench-forks (3.0 GB); three more
+  copies of OR3, whose rows were all in pairs/OR3 (one had states of its own: saved); the Dec 5 red door benches, of which only
+  the lists of runs and experiments are kept.
+- Code from before Dec 22 reads a packed file only after `python pack_facts.py --unpack <packed> <new>`.
+- The viewer reads packed files (gen19's summary in 5-11 s, 304 s before) and lets go of a run's history after 10 idle minutes.
+
+## Lost Woods: the keep rule lets a save with no progress replace one a step from the exit (Dec 22 ~05:00; tag: diagnosed, cause tested; ~/metroid-work/suite/lostwoods/)
+
+Zelda's maze is one screen; the way out is up, left, down, left. Byte 0x52f counts the right steps (found by walking the maze: equal to the steps taken in 19 of 19
+entries; seen 0-3 in play). Every traced win starts from a save at 3. The start (Z1 at 840M) holds 24 of those among 16,866 saves in the woods.
+
+- Why --refill-prior hurts here: of the step-3 saves retired, **59% (187 of 319) lost to a save with a lower count; with it off 8% (26 of 307)**.
+- Neither list has 0x52f. Off lists 55 more bytes; one, 0x6e0 (likely that screen's record of kills), shields the step-3 saves by luck.
+- Not a mid-run shock, as far as this shows: the first relearn retires at most 1 of the woods' saves on either side; the loss comes with play. Not tested by a fresh run.
+
+Cause test: --refill-prior on, plus one byte treated as an item; every try starts in the woods, 90 s at most, main 7c73dcf:
+
+| arm | out of the woods | tries per pass |
+|---|---|---|
+| off | 4 of 5 | 12,100 |
+| on | 1 of 5 | 103,900 |
+| **on + 0x52f** | **8 of 8** | 4,800 |
+| on + 0x6e0 | 6 of 8 | 13,900 |
+| placebo: on + 0x6ca (also on off's list) | 0 of 5 | none in 117,000 |
+| placebo: on + 0x18 (changes all the time) | 2 of 5 | 9,400 |
+
+- So a place's saves compete on health and nothing says "this one is further along". A progress marker (goes up, resets often) passes neither the gained nor the spent test.
+- Open: finding such bytes without being told (0x52f was picked by hand, as a diagnosis).
+- Limits: 5-8 forks an arm, one wall, one archive. As an item the byte also makes its saves "new" at each place, which isn't told apart from shielding them. 0x18 keeps
+  far more saves and made a fifth of the tries, yet per try did about as well as off: keeping more saves of any kind may help too.
+
+## --borrow-habits races better in the suite; young saves tie (Dec 22 ~05:15; tag: suite; ledger on unit, ~/suite/ledger.txt)
+
+- **--borrow-habits** (2c2b066 v main fdfafa7), a full hour, a change of skill: **130 v 90, win odds x1.44 (1.10-1.90): BETTER** (about 1.3x as fast). Crowd versions and
+  the SMB castle, as checks: 29 v 19. No case shows harm: kraid 20 v 8, lair-climb 15 v 13, ridley 5 v 5, elevator-shaft 15 v 9, lava corridor 16 v 13,
+  missiles 17 v 12, SMB 1-2 16 v 12; to-statues 11 v 18 is raced again. Uneven: first-shaft 7 v 0 and first-metroids 8 v 0; 115 v 90 without them. Zelda not played.
+- **--young-saves** (d188ef0), 15 minutes each: 0.5: 6 v 11 on the first shaft and SMB, 8 v 6 on the other Metroid walls. 1: 11 v 8 and 9 v 10. Ties, so no full
+  hour (rule set before). Neither Zelda crowd case was ever passed. Harm or help under about x4 could hide.
