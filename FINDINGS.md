@@ -10876,10 +10876,10 @@ held at that wall; alone = the same archive with every try started at the wall. 
 - Past the first shaft, main can do most walls in seconds to a minute or two once it aims at them, and hardly gets to them otherwise. Two games.
 - Upper limits for an aiming rule: alone was told where the wall is. The starts are cut 36 to 3,300 wall tries before the real run passed, so this is skill
   given the saves the run had by then, not from its first arrival. All Metroid crowd starts are one history (OR3).
-- Lost Woods is hard even when aimed. Ridley's kills all end at OR3's one-try safe spot, so that wall says little of fighting.
+- Both Zelda rows were played with --refill-prior on, which cripples main in the Lost Woods (next entry): don't read them as Zelda's. Ridley's kills all end at OR3's one-try safe spot, so that wall says little of fighting.
 - alone only means this since every try starts at the wall: left free, tries from a fresh archive drifted to 0% at the wall and nobody passed.
 - **--refill-prior on v off**, an hour, every case, 88 decided duels: on won 52 v 36, win odds x1.44 (0.94-2.23): NOT SHOWN, leaning better. Harm under x1.9 could
-  hide. No case settled; Lost Woods alone went 0 v 4 against it and is being raced again. Off uses more memory: 2.36 v 1.26 GB just after the Kraid kill.
+  hide. No case settled but Lost Woods: 0 v 4 there, then 1 v 11 on fresh duels: WORSE, x0.13 (0.00-0.93). It stays off by default (next entry). Off uses more memory: 2.36 v 1.26 GB just after the Kraid kill.
 - Checks on the suite itself: main v main 32 v 36; every try at the wall v main 22 v 3 (better); no try at the wall v main 2 v 21 (worse, before the pass rule was
   tightened; 0 v 19 without the one case that had a hole).
 
@@ -10899,3 +10899,28 @@ held at that wall; alone = the same archive with every try started at the wall. 
   the lists of runs and experiments are kept.
 - Code from before Dec 22 reads a packed file only after `python pack_facts.py --unpack <packed> <new>`.
 - The viewer reads packed files (gen19's summary in 5-11 s, 304 s before) and lets go of a run's history after 10 idle minutes.
+
+## Lost Woods: the keep rule lets a save with no progress replace one a step from the exit (Dec 22 ~05:00; tag: diagnosed, cause tested; ~/metroid-work/suite/lostwoods/)
+
+Zelda's maze is one screen; the way out is up, left, down, left. Byte 0x52f counts the right steps (found by walking the maze: equal to the steps taken in 19 of 19
+entries; seen 0-3 in play). Every traced win starts from a save at 3. The start (Z1 at 840M) holds 24 of those among 16,866 saves in the woods.
+
+- Why --refill-prior hurts here: of the step-3 saves retired, **59% (187 of 319) lost to a save with a lower count; with it off 8% (26 of 307)**.
+- Neither list has 0x52f. Off lists 55 more bytes; one, 0x6e0 (likely that screen's record of kills), shields the step-3 saves by luck.
+- Not a mid-run shock, as far as this shows: the first relearn retires at most 1 of the woods' saves on either side; the loss comes with play. Not tested by a fresh run.
+
+Cause test: --refill-prior on, plus one byte treated as an item; every try starts in the woods, 90 s at most, main 7c73dcf:
+
+| arm | out of the woods | tries per pass |
+|---|---|---|
+| off | 4 of 5 | 12,100 |
+| on | 1 of 5 | 103,900 |
+| **on + 0x52f** | **8 of 8** | 4,800 |
+| on + 0x6e0 | 6 of 8 | 13,900 |
+| placebo: on + 0x6ca (also on off's list) | 0 of 5 | none in 117,000 |
+| placebo: on + 0x18 (changes all the time) | 2 of 5 | 9,400 |
+
+- So a place's saves compete on health and nothing says "this one is further along". A progress marker (goes up, resets often) passes neither the gained nor the spent test.
+- Open: finding such bytes without being told (0x52f was picked by hand, as a diagnosis).
+- Limits: 5-8 forks an arm, one wall, one archive. As an item the byte also makes its saves "new" at each place, which isn't told apart from shielding them. 0x18 keeps
+  far more saves and made a fifth of the tries, yet per try did about as well as off: keeping more saves of any kind may help too.
