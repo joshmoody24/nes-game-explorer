@@ -1,0 +1,53 @@
+# Ideas
+
+Every live idea has one line here: whose, where it stands, what comes next. (J) = Josh's. Dropped ones go to ACK.md with the reason, and one
+of Josh's isn't dropped before he has seen what was and wasn't tested. Whoever finishes a test updates its line; the auditor checks the list.
+Numbers and reports are in FINDINGS.
+
+## Being tested now (Dec 23, 14:15)
+
+| idea | in one sentence | stands | next |
+|---|---|---|---|
+| Errands (J: locks, keys, a map with costs) | the nearest strong enough save goes to a room its kind never reached | small world: 3 of 3 v 0 of 3 | a second run (F4); inside one crowded run; no harm in a young run, Zelda, SMB |
+| One question for keeping | a save stays if nobody with its items ever had as much of a proven supply there | strong saves are thrown out at Kraid's lift over 5 missiles of room | costs about 2x live saves: test it, then look for a cheaper form. Replaces --proven-health (67 v 4 at strong-toward-kraid) |
+| Dreaming (J) | lend an item in a throwaway world and see which places nobody ever reached it opens | one-try dreams by changed picture: 18 of 29 named rooms real, half the locks missed | longer dreams scored by discovery; then the order for errands |
+| Dreaming "more" (J) | lend energy in steps: does this place ask for more of something? | untested | Kraid, lower Norfair's lava |
+| Actions (J) | "use item X", or any wanted change, as a learned piece of buttons | untested | the red door, the blocks of (14,6) |
+| Position from the game's own bytes (J) | places come from where the game says you are | Zelda 31 dungeon rooms v 8; dying saves piled up, mended | 8 v 8 runs, a 300M run, then the behaviour (J: yes) |
+| --odd-tries | half the tries keep their habits, a quarter hold one button, a quarter are random | 1.33x in normal play (0.82-2.11) | a long run, then the behaviour (J: yes) |
+| --items-return | an item that lost its place gets it back at the next real pickup | keeps Ridley's kills in 7 of 8 forks v 0 of 8 | two small mends, then the behaviour (J: yes) |
+| Old ground is new for a new item: --item-age (J: debt) | a room is young for a holder nobody of its kind has been there | 12,421 strong Kraid-dead saves v 0 at the same frames, one run each | the fork's end (21:50); then power-on, off against on |
+
+## Agreed or promising, nobody on it yet
+
+| idea | why | first step |
+|---|---|---|
+| The whole graph: needs that chain (J) | errands plan one hop; "get High Jump, then the lock" takes two | after dreams give needs: plan over them, Kraid-then-Ridley as the known case |
+| A small world that opens and closes by itself (J: incubator) | a plain one fails, one that knows the map works | only if errands fail in the crowd |
+| One place that says what a byte is (J: the 54 "supplies") | lists of 4-7 real bytes for 58-130; sees Zelda's sword | second opinion for "what is a supply", three yeses instead of one |
+| Energy's low digit | 14 to 19 energy counts as no gain | the table's test for two bytes that are one number |
+| Finds turned away leave a note (J: pay attention later) | what's refused is lost for good | first values only, about 1 try in 100 |
+| Readable core, one adapter per game (J) | pretend games play the real rules already | when errands settle: write the core in the words of its one-sentence rules |
+| From both bosses to Tourian | saves with both dead stand in Norfair, 30 energy | F4's strong ones first |
+| Progress markers as a third kind of state (J) | Zelda's maze counter: 8 of 8 forks out v 1 of 5 when it counts | find markers without being told; the Lost Woods stops every Zelda run |
+| Saves about to die | they get 24-38% of the attention and earn a third | its own question, its own marks |
+| SMB plays two-player | nobody holds controller 2; 14% of its attention | press both controllers, or keep SELECT off the title |
+| Look at pictures on a timer | three false "through the floor" in one day | looks/looks.sh every few hours |
+| Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
+| Next run from power-on | the only proof that counts | --odd-tries, --items-return, --item-age, the keep rule; errands once they pass |
+| Options to delete | --gear-items, --borrow-habits, --refill-prior, --even-draw | after the next long run |
+
+## Waiting for something else
+
+- **What a supply is worth against another** (J: learned value): measure it by lending, 30 energy against 30 missiles. Waits for a clean list of supplies.
+- **A trained player for short trips** (J): the one thing it did better was shortening a route, 367 steps to 67. Waits until trips are the cost.
+- **Worth = work saved; lean saves; space saves by difficulty** (J, Dec 21). Waits for the keep rule.
+- **Surprise: learn what causes what** (J). Actions are its first small piece.
+- **Fit the run's own settings at a stall, and go on** (J: outer loop).
+- **One stitched pixel map** (J): if a game hides its position. **Graph places** (J): if dead reckoning drifts in a long run.
+- **A model of byte roles learned on many toy games** (J), for new games. **The three held-out games** stay shut until the rules are settled.
+- **Habits:** a fresh start at a new item; a steady pull back to even; one draw for how long to hold a button.
+- **From the dice** (ideas/sparks.md): mules (join two champions' bytes to see what a boss needs), buried alive (the same buttons from two saves), launch pads.
+- **Resting near a front:** if energy's low digit counts.
+- **Storage and speed:** columnar archive, sum tree for choice, SPRT for races.
+- **Show it:** a video of both bosses falling, for the tapes page.

@@ -1,5 +1,7 @@
 # Waiting for Josh's acknowledgement
 
+Live ideas are in IDEAS.md.
+
 Every idea dropped, parked, or pivoted away from goes here the moment it happens, with why. Claude may change direction
 without asking, but each entry stays here, and is shown to Josh again, until he acknowledges it. Acknowledged entries
 move to the bottom with the date.

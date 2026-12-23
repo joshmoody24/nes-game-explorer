@@ -27,3 +27,5 @@ Report (under ~800 words, ranked by impact):
 6. Unmerged work: run `git fetch github` then list every branch with commits more than a day old that are not on
    `github/main` (`git log github/main..<branch> --before='1 day ago'`). Plumbing merges the same day; experiments merge
    as switches that default off (Josh, Dec 18). Name each stale branch.
+7. Ideas: read `IDEAS.md`. Name every idea that was tested, promised or raised since your last audit and is missing or out of date there, every
+   one of Josh's (J) that nobody has moved for a day, and any dropped on a narrow miss or on a job it needn't do.
