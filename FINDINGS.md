@@ -11877,7 +11877,7 @@ Which saves compete reads how high a counter stands (keep.holds_every_item); whi
 - **Junk counters (offline, swaps the runs made):** they decide 0.07% of P3's (4233 with 4234), 0.6% of Z2's (1737), under 0.05% of OR3's. Finds turned away aren't in the facts, so this is a low count. P4 lists 4233 and 4234 too. Z1 and S1 never listed a counter.
 - **Items that swap (Ice for Wave)** are held neither way, so such saves don't compete and both stay, as today.
 - **--proven-health's two old bars, live offers, one seed each:** P1 at 961M: places keeping a save plainly worse than one offered 25.9 -> 0.0% (met). Z1 at 840M: 9.7 -> 1.0%, hearts 1.89 -> 2.12, rupees 2.95 -> 1.55, -47% (bar -10%: missed again).
-- Branches, both off by default and not merged: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
+- (Since raced and built in: "A higher item counter is more items", below.) Branches then, both off by default: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
 
 ## A save kept as she reappears after a death is starved by its empty screen, not by age: weight 1/12,284 (Dec 23 02:20; tag: two live runs, facts and code read; ~/metroid-work/kraid/look_share.py, why_none.py)
 
@@ -12058,3 +12058,31 @@ A mission = a holder of an item set to a room others have stood in and no holder
 - On the known case it picks strong Kraid-dead saves to Ridley over Ridley-dead ones to Kraid (7,200 v 11,200 tries, fights included). With 200+ energy asked for, walking only, that holds in 88% of draws with every cost off by about 5x; without energy in 44%. Whether Ridley falls without High Jump isn't known.
 - No save ever lost an item to another in 60M saves, and none held Ice and Wave together. They replace each other in the game: compare sets, don't count.
 - Zelda not judged: the item lists there are too poor.
+
+## A higher item counter is more items: built in (Josh, Dec 23). Ridley 18 v 0, no harm shown at five other spots; Kraid 7 v 15 against --refill-prior, a missed mark (tag: suite, 4 races, 3 h, commit 07d401d on main c1425a1; marks first; ~/metroid-work/proven-sum/MARKS.md)
+
+Of two saves at a place where one holds every item of the other, the one holding strictly more wins, a counter standing higher included. Until now the items were counted, so missile room 85 tied with 10 and the sum of
+all counted bytes, mostly junk, decided. It threw away Ridley's kills.
+
+| race, one duel at a time | spot | won v lost | kills made / kept, new rule | made / kept, other side | seconds a pass, new v other |
+|---|---|---|---|---|---|
+| v main, 30 min | Ridley alone | **18 v 0** | 18 / 18 | **28 / 0** | 34 v none in 673 s |
+| | Kraid alone | 9 v 10 | 9 / 9 | 10 / 10 | 65 v 59 |
+| v --refill-prior, 30 min | Ridley alone | 11 v 12 | 14 / 14 | 15 / 15 | 18 v 17 |
+| | Kraid alone | **7 v 15** | 7 / 7 | 15 / 15 | 125 v 58 |
+
+| harm, v main, two hours added up | won v lost | half as fast would have shown |
+|---|---|---|
+| lava corridor, aimed | 16 v 18 | 58% |
+| Lost Woods, reached from power-on | 15 v 16 | 40% |
+| first missiles to the door, aimed | 17 v 17 | 62% |
+| SMB 1-2, from power-on | 19 v 14 | 48% |
+| first shaft, from power-on | 20 v 14 | 55% |
+
+- **Mark missed: at least half as fast as --refill-prior at both bosses.** At Kraid it was 2.15 times slower. 7 v 15 comes up by luck about 1 time in 8, and against main Kraid is even, so it may be the flag that helps there, not this rule that hurts. Not settled.
+- **Harm: no bad spot, OVERALL 0.523 (0.457-0.589), not shown.** A change half as fast at one spot would have been missed about every second time, so a smaller harm could hide. No crowd spot was raced: they hardly pass in the time.
+- **Junk among the counters doesn't rule the order.** In two live forks every contest was judged by both rules: 0 of 647,046 (P3 at 944M) and 2 of 436,225 (P1 at 961M) came out otherwise by a junk counter alone (4233, 4234), and in both the better save won. My limit was 1%.
+- **It doesn't help where the items are the same.** Of the strong saves P1-item-age retired at (15,6), 33 lost 200+ energy to a weak one and 57 to a plainly worse one, by junk in the sum: none turns round under this rule, all 90 under --proven-health's order (offline, pair by pair, not raced).
+- **What it can't keep:** a win that raises no byte listed yet (a boss's flag alone). The pretend games hold that fault (tests/test_pretend.py).
+- **Older runs** keep their rule: the code replays them by it (also for a fork or a suite start), and refuses to go on with them by another. Their old counting stays in keep.health for that; no option chooses it.
+- **References:** refA unchanged. refB 26048 saves -> 25550; with the rule before put back, the same code gives the old numbers exactly, so nothing else changed.

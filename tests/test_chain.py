@@ -481,6 +481,15 @@ def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path
         go_explore.pin_policy(connection, run, policy)
 
 
+def test_a_run_kept_by_the_rule_before_higher_counters_goes_on_only_as_a_fork(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "P4")
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": keep.NESTED_ITEMS}))
+    with pytest.raises(SystemExit, match="another rule"):
+        go_explore.pin_policy(connection, run, all_off())
+    assert keep.rule_of(facts.policy(connection, run)) == keep.NESTED_ITEMS  # what replays it, for a fork too
+
+
 @pytest.mark.parametrize("noted, refusal", [({}, "every save none beats"), ({"one_per_place": False, "records": True}, "every save none beats"),
                                             ({"one_per_place": True, "records": False}, "--one-per-place on"),
                                             ({"one_per_place": True, "records": True}, "every save none beats")])

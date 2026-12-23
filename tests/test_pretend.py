@@ -40,7 +40,6 @@ def test_every_quick_world_can_be_won():
         steps_to_goal(world)  # refuses one that can't be
 
 
-@known_fault
 def test_ridleys_kill_is_kept_though_it_cost_energy():
     """FINDINGS Dec 23: 77 kills made, 3 kept."""
     assert share_of_wins_kept(worlds.BOSS_PAYS) > 0.8

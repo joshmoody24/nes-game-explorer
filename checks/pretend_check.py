@@ -8,14 +8,11 @@ from statistics import median
 
 from scipy.stats import mannwhitneyu
 
-import keep
 import pretend_worlds
 from pretend import World, play, play_blind, play_knowing, steps_to_goal
 
 WORLDS = {name: world for name, world in vars(pretend_worlds).items() if isinstance(world, World)}
 RULES = {"today": {}, "--item-age": {"item_age": True}}
-if hasattr(keep, "HIGHER_COUNTERS"):  # branch higher-counters
-    RULES["--higher-counters"] = {"keep_rule": keep.HIGHER_COUNTERS}
 
 
 def middle(tries, most_tries):

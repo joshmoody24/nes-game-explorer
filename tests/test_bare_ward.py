@@ -49,6 +49,15 @@ def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both
     assert a.offer(SPOT, b"", (99, 1, 0)) is None  # Ice Beam alone, however healthy, competes with the save holding both
 
 
+@pytest.mark.parametrize("rule, kept", [(keep.NESTED_ITEMS, None), (keep.HIGHER_COUNTERS, "new")])
+def test_a_higher_item_counter_outranks_supplies_but_under_the_rules_of_older_runs(rule, kept):
+    a = Archive(states=Store(None), keep_rule=rule)
+    a.hoard_list = "263,4218&255,4216&1"  # a spendable, missile room (a counter), an item bit
+    assert a.offer(SPOT, b"", (90, 10, 1)) == "new"
+    assert a.offer(SPOT, b"", (6, 85, 1)) == kept
+    assert a.offer(SPOT, b"", (99, 200, 0)) == "new"  # room but no item: neither holds all of the other's
+
+
 def test_a_replay_keeps_saves_by_its_runs_rule():
     held = ((10, 1, 0), (90, 0, 32), (95, 0, 32))
     kept = {}

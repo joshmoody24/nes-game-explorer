@@ -36,11 +36,13 @@ import states
 # Ridley ~4x faster with --one-per-place --no-records): -> 652 171e2dd6c47a11bf.
 # 2026-12-20, the learned value retired for the young-places rank built into choice (Josh): -> 818 b089bcf7407fd5c1, the
 # same as the code before with --prefer-young (with or without --value-off: refA's 300 tries end before the value's first fit).
+# 2026-12-23, a higher item counter is more items (keep.HIGHER_COUNTERS, Josh: main threw away its Ridley kills): refB 26048 saves
+# c2ad55ac05279548, 6 hoard lists bd28dba87c1e7eff -> below. With keep.RULE set back to NESTED_ITEMS this code gives the old ones.
 REFERENCES = {
     "refA": ("--minutes 5 --segments 300 --seed 3 --start-state cache/col11-bottom.state --workers 1", "818 saves b089bcf7407fd5c1"),
     # refA ends before its first hoard list, so a change to counting, judging or listing supplies passed as "unchanged"
     # (Dec 22). This one learns several, and judges.
-    "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "26048 saves c2ad55ac05279548, 6 hoard lists bd28dba87c1e7eff"),
+    "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "25550 saves eae53b3714891428, 6 hoard lists c3b0686e25a9bef4"),
 }
 
 

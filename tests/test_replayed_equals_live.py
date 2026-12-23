@@ -318,7 +318,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(), proven=None:
-                        ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
+                        ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
     connection = facts.connect(database)
@@ -363,9 +363,10 @@ def covered(seed, coverage_folder, monkeypatch):
 
     plain_healthier = keep.healthier
 
-    def healthier(a, b, hoard_list):
-        replaces = plain_healthier(a, b, hoard_list)
+    def healthier(a, b, hoard_list, rule):
+        replaces = plain_healthier(a, b, hoard_list, rule)
         counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
+        counts.update(["a higher counter won"] if replaces and not plain_healthier(a, b, hoard_list, keep.NESTED_ITEMS) else [])
         return replaces
     monkeypatch.setattr(keep, "healthier", healthier)
     rivals = keep.rivals
@@ -418,8 +419,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
 
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
-    marked item entries not gear (--gear-items), replaced a place's save with a healthier one it didn't beat, kept saves at
-    one place holding items neither holds all of the other's (keep.rivals), and wrote checkpoints from the live archive."""
+    marked item entries not gear (--gear-items), replaced a place's save with a healthier one it didn't beat (one of
+    them for a higher counter), kept saves at one place holding items neither holds all of the other's (keep.rivals), and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -430,7 +431,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "forgot mid-chunk",
+                                                 "lists with entries not gear", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
                                                  "forgot around a retired start")), total
 
 

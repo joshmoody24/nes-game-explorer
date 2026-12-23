@@ -604,6 +604,9 @@ def check_policy(connection, run, policy):
     choosable = {f.name for f in dataclasses.fields(Policy)}
     if gone := [f"--{name.replace('_', '-')} {'on' if noted.get(name) else 'off'}" for name in changed if name not in choosable]:
         raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
+    if noted["keep_rule"] != policy.keep_rule:
+        raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this code does ({policy.keep_rule}): go on with it "
+                         f"with its pinned commit, or fork it (a fork replays its saves by its rule and keeps new ones by this one)")
     if changed:
         differences = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in changed)
         raise SystemExit(f"run {run} runs with {differences} as this chunk asked: a run's policy is fixed (fork to change it)")
