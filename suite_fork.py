@@ -136,8 +136,8 @@ def ended(pid_file):
 
 def judged_at(archive, made):
     """What the archive has judged (supplies.Evidence) counts as judged when it had made this many saves, as its run had:
-    they are judged again when the saves made double, which a few saves imported afresh do within a minute (--gear-items
-    then spent 131 s of a fork's play judging)."""
+    they are judged again when the saves made double, which a few saves imported afresh do within a minute: it took
+    131 s of a fork's play."""
     for judged in vars(archive).values():
         if type(judged).__name__ == "Evidence":
             judged.made.update({key: max(at, made) for key, at in judged.made.items()})

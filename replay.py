@@ -235,6 +235,8 @@ def _one_view(connection):
 def _check_replayable(connection, run):
     if not facts.next_key(connection, run, "saves"):
         raise SystemExit(f"run {run} has no saves to resume")
+    for hoard_list, in connection.execute("SELECT list FROM hoardings WHERE run = ?", (run,)):
+        hoard.refuse_older(run, hoard_list)
 
 
 def rules(connection, run):
@@ -369,7 +371,7 @@ def load_the_rest(connection, run, archive):
     evidence = facts.evidence(connection, run)
     if not evidence:
         print(f"run {run}'s facts are from before its judges' evidence was kept: they start afresh, as every resume did then", file=sys.stderr, flush=True)
-    for name, (questions, odds, made) in evidence.items():
+    for name, (questions, odds, made) in ((name, evidence[name]) for name in JUDGES if name in evidence):
         if questions == getattr(archive, name).questions:  # else other code's answers, which don't add up with this code's
             # An import has made fewer saves than its source had: asked again once those double, not the source's.
             setattr(archive, name, Evidence(questions, odds, {key: min(at, len(archive.places)) for key, at in made.items()}))

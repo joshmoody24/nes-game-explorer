@@ -39,8 +39,9 @@ from places import room_of
 from replay import SMALL_TABLES
 
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
-GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of"),
-        "archive": ("thin_grain",)}
+GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
+                                                          "room_group_of", "room_of_group"),
+        "archive": ("thin_grain", "gear_verdicts")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 

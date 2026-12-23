@@ -70,7 +70,7 @@ def test_a_rule_keeps_group_shares_and_every_save_weighed(name):
 def test_the_world_has_what_the_rules_are_checked_on():
     a = world()
     crowds = a.crowds
-    assert crowds.group_of[2] == crowds.group_of[3] and crowds.room_group_of[2] != crowds.room_group_of[3]
+    assert crowds.group_of[2] == crowds.group_of[3] and a.holdings[2] != a.holdings[3]
     moved = weights_with(a, {"item_age": True}) / weights_with(a)
     assert len(set(moved.round(9).tolist())) > 1  # item age moves weight here: its checks are not idle
 

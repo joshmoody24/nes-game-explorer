@@ -5,7 +5,7 @@ import numpy as np
 
 import hoard
 from choice import Attention, Crowds, Looks
-from supplies import GEAR_QUESTIONS, Evidence
+from supplies import Evidence
 from column import Column
 from grading import Rooms
 from history import History
@@ -17,7 +17,7 @@ from shared_places import WorkerLog
 from states import Store, pack, unpack
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
-JUDGES = ("supply_verdicts", "gear_verdicts")  # Archive's fields that are supplies.Evidence
+JUDGES = ("supply_verdicts",)  # Archive's fields that are supplies.Evidence
 
 
 @dataclass
@@ -39,7 +39,6 @@ class Archive:
     copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
     supply_verdicts: Evidence = field(default_factory=Evidence)  # which spendables are supplies
-    gear_verdicts: Evidence = field(default_factory=lambda: Evidence(GEAR_QUESTIONS))  # which item entries are gear (--gear-items)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
@@ -159,7 +158,7 @@ class Archive:
     def prune(self, i):
         """Retires save i though nothing beats it: to keep the archive within a budget (go_explore.trim). Its visit stays
         known (History.remember): finding its place again isn't news unless better. A save already retired is left alone: its supplies
-        follow the hoard list of when it retired, and remembered they reached workers' snapshots (--gear-items, GC1)."""
+        follow the hoard list of when it retired, and remembered they reached workers' snapshots (GC1)."""
         if not self.active[i]:
             return
         visit = self.visit(i)
@@ -208,7 +207,7 @@ class Archive:
             self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
-        if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
+        if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
             # Longest there first: an entry listed only now makes no ground young where a holder already stood (Crowds.item_first).
             for i in sorted(live, key=self.crowds.item_first_at.__getitem__):
                 items = hoard.items_held(self.holdings[i], hoard_list)

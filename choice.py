@@ -7,7 +7,6 @@ import numpy as np
 import game
 from column import Column
 from keep import Watcher
-from groups import room_group
 from places import room_of
 
 GAME = game.current()
@@ -22,7 +21,6 @@ class Choice:
         before (Crowds.item_first): doors, floors and bosses there may open to it."""
         self.archive, self.item_age = archive, item_age
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
-        self.lenders = None  # every live row, as of the same moment
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -32,7 +30,7 @@ class Choice:
             live = np.flatnonzero(self.archive.active.view())
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
-            size, uses, self.lenders = len(self.archive.places), 0, live
+            size, uses = len(self.archive.places), 0
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
@@ -41,15 +39,6 @@ class Choice:
         self.cached = (size, rows, cumulative, uses + 1)
         self.archive.chosen(index)
         return index
-
-    def lender(self, index, rng):
-        """The save whose button odds a try from save index presses (--borrow-habits): half the time a random live save's.
-        A line's odds outlive what shaped them, and its tries go on pressing them where they no longer help."""
-        if rng.random() < 0.5:
-            return index
-        while not self.archive.active[other := int(rng.choice(self.lenders))]:  # retired since the weights were computed
-            pass
-        return other
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
@@ -121,8 +110,7 @@ def place_age(archive, rows, item_age=False):
 
 
 class Crowds(Watcher):
-    """Each choice group's (a place's) live saves (they share its weight), and each save's room group (groups.room_group, under
-    the hoard list in force: holds)."""
+    """Each choice group's (a place's) live saves (they share its weight), and since when each place and room is known ground."""
 
     def __init__(self):
         self.group_numbers = {}  # choice group -> a small number
@@ -132,10 +120,7 @@ class Crowds(Watcher):
         self.first_with = {}  # item entry -> {room number: the first save there holding it}
         self.item_first_at = Column()  # first_at, or a later save that first brought an item it holds to its room (item_first)
         self.saves_at = Column()  # group number -> how many live saves it has
-        self.room_group_numbers = {}  # (room, item set) -> a small number
-        self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
-        self.room_of_group = Column()  # room group number -> its room's number
 
     def kept(self, save):
         number = self.group_numbers.setdefault(save.place, len(self.group_numbers))
@@ -144,33 +129,23 @@ class Crowds(Watcher):
         if number == len(self.saves_at):
             self.saves_at.append(0)
         self.saves_at[number] += 1
-        self.room_group_of.append(self.room_group(save.place, save.items))
-        self.item_first_at.append(self.item_first(save.index, save.items, save.index))
+        self.item_first_at.append(self.item_first(save.index, save.place, save.items, save.index))
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
 
     def forget(self, live):
-        for column in (self.group_of, self.first_at, self.item_first_at, self.room_group_of):
+        for column in (self.group_of, self.first_at, self.item_first_at):
             column.keep_only(live)
 
-    def item_first(self, i, items, since):
-        """What item_first_at holds for save i, holding items: an item not known in its room yet came with save since."""
-        room = self.room_of_group[self.room_group_of[i]]
+    def item_first(self, i, place, items, since):
+        """What item_first_at holds for save i, at place holding items: an item not known in its room yet came with save since."""
+        room = self.room_numbers.setdefault(room_of(place), len(self.room_numbers))
         return max([self.first_at[i]] + [self.first_with.setdefault(entry, {}).setdefault(room, since) for entry, _ in items])
 
-    def room_group(self, place, items):
-        """The number of the room group of a save at place holding items."""
-        room = self.room_numbers.setdefault(room_of(place), len(self.room_numbers))
-        number = self.room_group_numbers.setdefault(room_group(place, items), len(self.room_group_numbers))
-        if number == len(self.room_of_group):
-            self.room_of_group.append(room)
-        return number
-
     def holds(self, i, place, items):
-        """Live save i, at place, holds items under a relearned hoard list: its room group is theirs."""
-        self.room_group_of[i] = self.room_group(place, items)
-        self.item_first_at[i] = self.item_first(i, items, self.item_first_at[i])
+        """Live save i, at place, holds items under a relearned hoard list."""
+        self.item_first_at[i] = self.item_first(i, place, items, self.item_first_at[i])
 
 
 class Looks(Watcher):

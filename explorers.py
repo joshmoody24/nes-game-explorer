@@ -13,7 +13,6 @@ import cProfile
 import os
 import queue
 import threading
-import zlib
 from dataclasses import dataclass
 from multiprocessing import get_context
 from multiprocessing.connection import wait
@@ -54,9 +53,6 @@ class Settings:
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
-    # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
-    plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
-    even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
 
 FOUND_IN_PLAY = ("hoard_list", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
@@ -246,7 +242,7 @@ def odds_of(style):
 
 def habit_variety(styles, rng, pairs=1000):
     """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
-    variation). None without two saves that have any. Watched because --borrow-habits could make every line alike."""
+    variation). None without two saves that have any."""
     known = [style_values(style) for style in styles if style is not None]
     if len(known) < 2:
         return None
@@ -298,36 +294,6 @@ class Pickups:
             self.acquired += [(b, v) for b, v in self.waiting if long and emulator.memory()[b] == v]
 
 
-class PickupsUnread(Pickups):
-    """The pickups of a try nobody asks for them (supplies.paired_outcome): only a game that idles does (presses_start), and
-    the steps so far are judged then. Such tries start with nothing seen, so nearly every quiet step had a probe: most of
-    their frames (Zelda relearned for minutes)."""
-
-    def __init__(self, memory):
-        self.unjudged = []
-        super().__init__(memory)
-
-    def step(self, *step):
-        self.unjudged.append(step)
-
-    @property
-    def waiting(self):
-        steps, self.unjudged = self.unjudged, []
-        for step in steps:
-            super().step(*step)
-        if steps:
-            emulator, state, *_ = steps[-1]
-            emulator.load(state)  # a probe leaves the emulator at the step it judged
-        return self._waiting
-
-    @waiting.setter
-    def waiting(self, bytes_waiting):
-        self._waiting = bytes_waiting
-
-    def end(self, emulator, state, step):
-        pass
-
-
 def among(indices, size):
     """A mask of a memory's size bytes: whether each is one of indices."""
     mask = np.zeros(size, bool)
@@ -367,13 +333,12 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups):
-    """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
-    try's acquisitions, nor its frames."""
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
+    """known: the archive's kept visits per place (shared_places.Known)."""
     died = False
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
-    pickups, items = pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
+    pickups, items = Pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
     holding, blips = {}, {}  # milestone -> (the step since which it holds, the state then); -> most steps it held then broke
@@ -386,17 +351,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
-    if settings.plain_tries:
-        choices = pickable(actions(False))  # the plain buttons come first in actions(True)
-        style = np.zeros(choices)
-    else:
-        choices = pickable(buttons)
-        inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-        style = inherited + rng.normal(0, GAME.style_mutation, choices)
+    choices = pickable(buttons)
+    inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
+    style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = odds_of(style)
-    if settings.even_draw:
-        draws = 1 + settings.steps_per_segment * (1 - GAME.repeat_probability + GAME.repeat_spread / 2)  # a try makes on average
-        odds += (1 / choices - odds) / draws
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
@@ -404,11 +362,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
-    if settings.plain_tries:
-        repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
-    else:
-        repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-        length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
+    length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     if settings.odd_tries and rng.random() < 0.5:
         odds = np.full(choices, 1 / choices)
         action = rng.choice(choices)
@@ -416,8 +371,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        idles = idle_steps >= GAME.idle_steps  # asked first: what waits costs PickupsUnread its probes
-        press = len(buttons) - 1 if idles and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
+        press = len(buttons) - 1 if idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
         if press != action:
             camera.lose()
             idle_steps, pickups.waiting = 0, []

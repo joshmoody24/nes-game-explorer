@@ -95,8 +95,8 @@ def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
     tally["steps"], tally["up"][[100, 4217]], tally["down"][[100, 4217]], tally["small"][[100, 4217]] = 1000, 3, 30, 33
     mask = np.isin(np.arange(4300), [100, 4217])
     tally["away"] = {("room", 0, 0): mask, ("room", 0, 1): mask}
-    assert "4217" not in hoard.learn(tally, (), False) and "100" in hoard.learn(tally, (), False)
-    assert "4217" in hoard.learn(tally, {4217}, False)
+    assert "4217" not in hoard.learn(tally, ()) and "100" in hoard.learn(tally, ())
+    assert "4217" in hoard.learn(tally, {4217})
     assert hoard.why_not_listed(tally, 4217)["moved with"] == [100]
 
 
@@ -338,7 +338,7 @@ def test_an_item_held_in_one_room_is_listed_though_a_supply_there_is_not():
     tally["up"][[1, 2]] = 3  # 1: a pickup raised it; 2: goes up and stays, but no pickup raised it
     tally["away"] = {"a": np.array([0, 1, 1, 0, 0, 0, 0, 0], bool), "b": np.zeros(8, bool)}
     assert hoard.item_bytes(tally, [{1: 16}]) == [1]
-    assert "2" not in hoard.learn(tally, (), refill=False)
+    assert "2" not in hoard.learn(tally, ())
 
 
 
@@ -439,6 +439,21 @@ def test_a_run_that_chose_by_the_learned_value_is_refused(tmp_path, value_off, p
         go_explore.pin_policy(connection, run, policy)
 
 
+def test_a_run_whose_list_left_items_out_is_refused_wherever_its_saves_would_be_read(tmp_path):
+    """--gear-items marked entries "~": read as items like any other, a fork's first sightings would come out otherwise."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "GC1")
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"gear_items": True}))
+    with connection:
+        facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": ["263,4216&1,4231&2~"], "chunk": [0]})
+    for read in (lambda: go_explore.check_policy(connection, run, all_off()), lambda: go_explore.resumed(connection, run, fork=run + 1),
+                 lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run)):
+        with pytest.raises(SystemExit, match="gear-items"):
+            read()
+    assert hoard.entries("263,4216&1,4231&2~") == ["263", "4216&1", "4231&2"]  # its facts are still read (viewer)
+
+
 @pytest.mark.parametrize("rule", ["healthiest of nested items, one per line of progress", "healthiest of nested items, progress before supplies"])
 def test_a_run_kept_by_fight_progress_is_refused_wherever_its_saves_would_be_read(tmp_path, rule):
     """F2 and F3 (Dec 20): kept by another rule, or their hoard list read as bytes, their saves would come out wrong."""
@@ -465,7 +480,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "odd_tries", "item_age", "proven_stays"]
+NEWER = ["odd_tries", "item_age", "proven_stays"]
 
 
 @pytest.mark.parametrize("name", NEWER)
@@ -511,8 +526,8 @@ def test_a_run_that_never_named_an_option_now_the_behaviour_goes_on_only_if_poli
             go_explore.pin_policy(connection, run, all_off())
 
 
-@pytest.mark.parametrize("option", ["plain_tries", "borrow_habits", "even_draw", "odd_tries"])
-def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
+@pytest.mark.parametrize("option", NEWER)
+def test_a_run_keeps_its_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     args = go_explore.parse_arguments(["test"])[0]

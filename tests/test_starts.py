@@ -57,7 +57,7 @@ def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path, moment):
     mine, theirs = opened.tally, archive.tally
     assert mine.keys() == theirs.keys() and mine["steps"] == theirs["steps"]
     assert all(np.array_equal(mine[name], theirs[name]) for name in ("origin", "up", "down", "small", "cleared"))
-    assert all(np.array_equal(mine[name][room], held) for name in ("away", "refilled") for room, held in theirs[name].items())
+    assert all(np.array_equal(mine["away"][room], held) for room, held in theirs["away"].items())
     states.use(None)
 
 

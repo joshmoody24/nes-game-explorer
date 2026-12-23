@@ -84,25 +84,6 @@ def tried(settings, seed=0, style=None):
     return explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
 
 
-def test_plain_tries_press_only_the_plain_buttons_for_one_length():
-    settings = Settings(plain_tries=True, steps_per_segment=100)
-    start = len(actions(True)) - 1
-    for seed in range(6):
-        segment = tried(settings, seed)
-        assert len(segment.actions) == 100
-        assert all(a < pickable(actions(False)) or a == start for a in segment.actions)
-
-
-def test_a_lost_button_is_pressed_again_with_even_draw_and_stays_lost_in_what_a_try_hands_on():
-    lost = 4  # SELECT alone
-    habits = np.zeros(pickable(actions(True)), np.float16)
-    habits[lost] = -20
-    for even_draw in (False, True):
-        tries = [tried(Settings(even_draw=even_draw), seed, habits.tobytes()) for seed in range(150)]
-        assert any(lost in segment.actions for segment in tries) == even_draw
-        assert all(np.frombuffer(segment.style, np.float16)[lost] < -15 for segment in tries)
-
-
 def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
     habit = 6
     habits = np.full(pickable(actions(True)), -20, np.float16)

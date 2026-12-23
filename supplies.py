@@ -5,9 +5,6 @@ with little energy sees less than the same play with much. Junk says neither, an
 should beat each other. The moments come from playing the buttons between two live saves again, and from tries at even button
 odds: saves rarely press what their line never needed (SELECT, in lines without missiles). Judged from the save before, often
 many steps early, missiles went unproven and Zelda's hearts were called junk (FINDINGS Dec 22).
-
-Which item entries are gear (--gear-items, Josh, Dec 18): an item bit whose clearing changes nothing in paired tries is
-bookkeeping (a pickup-history list), and in item sets it only makes known places new again (FINDINGS "Cross race").
 """
 import functools
 import itertools
@@ -17,7 +14,6 @@ from typing import NamedTuple
 import numpy as np
 
 import game
-import hoard
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS
 
@@ -40,15 +36,6 @@ LESS_IS = {"worse": np.log(0.5 / 0.08), "better": np.log(0.02 / 0.08), "the same
 ITS_WAY, BACK = np.log(0.95 / 0.5), np.log(0.05 / 0.5)
 SURE = np.log(1000)
 MOST = 3 * SURE  # what a byte's past counts at most, so that it can change its mind
-
-SITES = 30  # live saves holding an item entry that gear_test tries from
-MIN_SITES = 15  # ... and how many must hold it to be judged
-TRIES_EACH = 4  # tries per save with the same buttons from it and from it with the entry cleared
-# Saves tries from which end differently with an item entry cleared, for it to be gear (gear_test). Of 30 Metroid saves
-# (Dec 18): bombs 5, the long beam 4, the morph ball 8, the tank counter 3; each of 40 pickup-history bits 0.
-CHANGED_SITES = 2
-GEAR_QUESTIONS = ("clearing it changes how tries end",)
-GEAR = {True: 2 * MOST, False: -2.5 * SURE}  # one yes makes gear whatever came before; an entry held for gear is junk after two noes in a row
 
 
 class Moment(NamedTuple):
@@ -149,7 +136,7 @@ def reach(emulator, settings, state, buttons):
 
 @dataclass
 class Evidence:
-    """What was answered so far about each key (a spendable byte, an item entry), summed: proven once one question's yeses put it beyond
+    """What was answered so far about each key (a spendable byte), summed: proven once one question's yeses put it beyond
     doubt, junk once every question's noes do, and until then it can't tell, which keeps the key. Asked again when the archive has made
     twice the saves."""
     questions: tuple = QUESTIONS
@@ -184,8 +171,8 @@ def against_one_way(its_way, back):
 
 
 def supply_test(emulator, settings, archive, rng, map_, must_prove=None):
-    """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries (paired_outcomes).
-    must_prove (--proven-stays; None: off): of these, one that tries raise too readily for a supply answers no to every question.
+    """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries: a pool's map spreads them
+    over its processes, with the same result. must_prove (--proven-stays; None: off): of these, one that tries raise too readily for a supply answers no to every question.
     Of the others, kept for going up and staying, one that tries move too readily both ways (Zelda's pause flag)."""
     def test(listed):
         found, amounts, moved = moments(emulator, archive, listed, rng, map_)
@@ -197,88 +184,4 @@ def supply_test(emulator, settings, archive, rng, map_, must_prove=None):
         for (byte, *_), answer in zip(asked, map_(functools.partial(answers, settings), asked)):
             said[byte].append(answer)
         return said
-    return test
-
-
-def changes_play(emulator, settings, sites, entry, map_):
-    """True when, from at least CHANGED_SITES of the saves, tries end differently (other places kept, or a death) with
-    the entry cleared."""
-    outcomes = paired_outcomes(emulator, settings, sites, entry, map_)
-    return len({k // TRIES_EACH for k, (held, without) in enumerate(outcomes) if held != without}) >= CHANGED_SITES
-
-
-def paired_outcomes(emulator, settings, sites, entry, map_):
-    """TRIES_EACH (outcome held, outcome with the entry cleared) per site. map_ runs them: a process pool's map spreads them
-    over its processes, with the same result."""
-    offset = emulator.state_offsets([hoard.byte(entry)])[0]
-    pairs = [(state, cleared(state, offset, hoard.mask(entry)), seed) for state in sites for seed in range(TRIES_EACH)]
-    return list(map_(functools.partial(paired_outcome, settings), pairs))
-
-
-def cleared(state, offset, bits):
-    changed = bytearray(state)
-    changed[offset] &= ~bits & 0xFF
-    return bytes(changed)
-
-
-def paired_outcome(settings, pair):
-    """The outcome of a try from a save and of the same try (same seed) from it with an entry cleared, on this process's
-    emulator (workers.emulator)."""
-    import explorers
-    import workers
-    from shared_places import Known
-    emulator = workers.emulator()
-    state, without, seed = pair
-    return tuple(outcome(alone(explorers, lambda: explorers.explore(
-        emulator, np.random.default_rng(seed), settings, Known(), 0, s, 0, explorers.place_of_state(emulator, s, settings),
-        emulator.scroll(s), pickups=explorers.PickupsUnread))) for s in (state, without))
-
-
-def alone(explorers, try_):
-    """A probe try with fresh worker-globals, put back after: no try changes what the run's or the next probe's sees
-    (code review Dec 16: swapped once per byte, the held try of each pair leaked into the zeroed one)."""
-    kept = explorers._seen, explorers._waits_end
-    try:
-        explorers._seen, explorers._waits_end = None, set()
-        return try_()
-    finally:
-        explorers._seen, explorers._waits_end = kept
-
-
-class Outcome(NamedTuple):
-    places: frozenset  # where the try kept visits
-    died: bool
-
-
-def outcome(segment):
-    return Outcome(frozenset(place for place, _ in segment.candidates), segment.died)
-
-
-def holders(archive):
-    """{item entry: the live saves holding it, ascending} under the archive's hoard list."""
-    by_held = {}  # by the tuple's id: saves mostly share one (hoard.shared), and hashing ~100 numbers per save is slow
-    for i in np.flatnonzero(archive.active.view()).tolist():
-        by_held.setdefault(id(archive.holdings[i]), (archive.holdings[i], []))[1].append(i)
-    found = {}
-    for k, entry in enumerate(hoard.entries(archive.hoard_list)):
-        if "&" in entry:
-            saves = sorted(i for held, at in by_held.values() if held[k] for i in at)
-            if saves:
-                found[entry] = saves
-    return found
-
-
-def gear_candidates(held_by):
-    """The item entries (holders) enough live saves hold for gear_test to judge. One held by fewer stays in item sets
-    until it can be judged: wrongly left out, a new item loses its holders' first sightings for good; wrongly kept, a
-    pickup-history bit splits places only until then."""
-    return sorted(entry for entry, saves in held_by.items() if len(saves) >= MIN_SITES)
-
-
-def gear_test(emulator, settings, archive, held_by, rng, map_):
-    """Evidence.judge's test of item entries (gear_candidates): gear when clearing it in saves holding it changes how tries
-    from them end (changes_play)."""
-    def test(entries):
-        return {entry: [[GEAR[changes_play(emulator, settings, [archive.state(i) for i in rng.permutation(held_by[entry])[:SITES]], entry, map_)]]]
-                for entry in entries}
     return test

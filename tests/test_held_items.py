@@ -41,7 +41,7 @@ def listed_after_rises(values):
         memories = [np.zeros(5000, np.uint8) for _ in range(2)]
         memories[0][ITEMS], memories[1][ITEMS] = parent, child
         hoard.count(tally, *memories, ("room", 0, 0))
-    return hoard.hoard_list(tally, [], [ITEMS], False)
+    return hoard.hoard_list(tally, [], [ITEMS])
 
 
 def test_an_item_byte_seen_rising_by_counting_compares_as_a_number():
@@ -82,3 +82,15 @@ def test_saves_at_one_spot_holding_different_items_share_its_place_in_choice():
     assert a.crowds.group_of[0] == a.crowds.group_of[1] != a.crowds.group_of[2]
     weights = Choice(a).weights(np.arange(3)) / youngness(place_age(a, np.arange(3)))  # without the young-places rank
     assert weights[0] == weights[1] == weights[2] / 2
+
+
+def test_pruning_a_save_already_retired_remembers_nothing():
+    """GC1 (Dec 18): a superseded record another save had beaten was pruned, and its supplies, under an older hoard
+    list, reached a worker snapshot."""
+    a = Archive(states=Store(None))
+    a.hoard_list = "4216&1"
+    a.offer(("scroll", 1, 1, 0, 0), b"", (0,))
+    a.offer(("scroll", 1, 1, 0, 0), b"", (1,))
+    assert not a.active[0]
+    a.prune(0)
+    assert a.history.visits() == []
