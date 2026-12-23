@@ -28,6 +28,7 @@ import dataclasses
 import functools
 import hashlib
 import importlib.util
+import itertools
 import json
 import math
 import os
@@ -73,6 +74,7 @@ CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
 TURNS_AT_RARE = {"smoke": 1, "quick": 2, "half": 3, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
+FELL = 5  # times rarer than it used to pass, for main to be said to have fallen: the same settings run hours apart came out up to 2.3x apart
 # The duels a change half as fast as main wins. Passing takes several steps, so a side r times as fast wins about r ** 1.4 duels
 # for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md).
 HALF_AS_FAST = 1 / (1 + 2**1.4)
@@ -392,9 +394,50 @@ def group_of(case):
     return next((c.get("group", case) for _, c in cases() if c["name"] == case), case)
 
 
+@dataclass(frozen=True)
+class Pace:
+    """How often main passes a spot, by its own forks: per second played, since a fork stops when its rival passes."""
+    forks: int
+    passes: int
+    seconds: float
+
+    def __str__(self):
+        return f"{self.passes} of {self.forks}, {self.seconds / self.passes:.0f}s a pass" if self.passes else f"0 of {self.forks} in {self.seconds:.0f}s" if self.forks else "never raced"
+
+    def fell_from(self, past, luck):
+        """Whether it passes at least FELL times rarer than in past, and that seldom at most this often by luck (passes being Poisson)."""
+        expected = self.seconds * past.passes / past.seconds if past.passes else 0
+        return self.passes <= expected / FELL and sum(math.exp(-expected) * expected**k / math.factorial(k) for k in range(self.passes + 1)) <= luck
+
+    def within(self, seconds):
+        """The chance that it passes in one fork of this many seconds."""
+        return 1 - math.exp(-seconds * self.passes / self.seconds) if self.passes else 0
+
+
+def pace(lines):
+    played = [line for line in lines if "crashed" not in line]
+    return Pace(len(played), sum(line["passed"] for line in played), sum(line["seconds"] for line in played))
+
+
+def pasts(lines, every):
+    """Those of every fork kept that main played, with no option of its own, as the main of these lines did: the same spot, start and
+    seconds. Whatever main's code, the suite's settings or the driver were then: what a change to those did is what this is to show."""
+    like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers"))
+    these, races = {like(line) for line in lines if "crashed" not in line}, {line["race"] for line in lines}
+    return [line for line in every if line.get("role") == "main" and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races]
+
+
+def harm_shown(duels, seconds, main_now, bar):
+    """What harm this many duels at a spot could show."""
+    fewest = next(n for n in itertools.count(1) if 0.5**n <= bar) if bar else math.inf
+    if (would := duels * main_now.within(seconds)) < fewest:
+        return f"CAN'T SHOW HARM HERE (main would pass in {would:.1f} of {duels} duels; it takes {fewest})"
+    return f"half as fast would show {seen_half_as_fast(round(would), bar):.0%}"
+
+
 def mean_score(scores):
-    """(the mean, low, high at 95%, spots counted) of scores {(case, kind): score}. Spots of one skill count as one, by their own mean. The range goes by how
-    much the spots differ."""
+    """(the mean, low, high at 95%, spots counted) of scores {(case, kind): score}. Spots of one skill count as one, by their own
+    mean. The range goes by how much the spots differ."""
     skills = {}
     for (case, kind), its in scores.items():
         skills.setdefault((group_of(case), kind), []).append(its)
@@ -420,6 +463,7 @@ def table(lines, idea, against, changes, developed_on=()):
     bar = bar_for([sum(its) for its in won.values()])
     is_bad, is_good = (lambda spot: as_few(won[spot][0], sum(won[spot])) <= bar), (lambda spot: as_few(won[spot][1], sum(won[spot])) <= bar)
     names = lambda found: ", ".join(" ".join(spot) for spot in found) or "none"
+    every = kept()
     out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}; suite {suite_code()[0]}",
            "duels won v lost; a spot's score is the share won"]
     for name, its, why in (("OVERALL", "decides", f"a change of {changes}: decided by {', '.join(DECIDE[changes])}"), ("checks", "checks", "for harm, decides nothing"),
@@ -427,14 +471,18 @@ def table(lines, idea, against, changes, developed_on=()):
         if counted := {spot: scores[spot] for spot in scores if part(spot) == its}:
             out.append(f"{name:14}{said_mean(counted)} ({why})")
     out.append(f"{'BAD SPOTS':14}{names(filter(is_bad, won))} (a harmless change shows any 1 time in 20)")
+    now = {spot: pace([line for line in of(spot) if line["role"] == "main"]) for spot in won}
+    then = {spot: pace(pasts([line for line in of(spot) if line["role"] == "main"], every)) for spot in won}
+    if fell := [f"{' '.join(spot)} ({now[spot]}; it was {then[spot]})" for spot in won if now[spot].fell_from(then[spot], FALSE_ALARMS / len(won))]:
+        out.append(f"{'MAIN FELL':14}{FELL}x or more: {'; '.join(fell)}")
     out.append(f"{'GOOD SPOTS':14}{names(filter(is_good, won))} (likewise)")
     for spot in sorted(won, key=scores.get):
         found = of(spot)
         mine, theirs = (played(found, role) for role in ROLES)
         mark = "BAD " if is_bad(spot) else "GOOD" if is_good(spot) else "    "
-        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} half as fast would show {seen_half_as_fast(sum(won[spot]), bar):.0%}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
+        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} main {now[spot]} (was {then[spot]}), {harm_shown(sum('crashed' not in line for line in found if line['role'] == 'main'), found[0]['allowed'], now[spot], bar)}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
         if mine and theirs:
-            fronts = front(found + earlier(spot))
+            fronts = front(found + earlier(spot, every))
             row += f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}"
         out.append(row)
     out.append("NOT SHOWN, and no bad spot, never mean no harm, or safe to delete: read how often half as fast would show.")
@@ -446,8 +494,7 @@ def table(lines, idea, against, changes, developed_on=()):
 
 def report_cases(main_arm):
     """What the code of main_arm, with no flags, did at each version in every race kept here."""
-    kept = [json.loads(line) for line in FORKS.read_text().splitlines()]
-    mine = [line for line in kept if line.get("suite") == suite_code()[0] and line["code"] == main_arm.code and not line.get("aim") and "crashed" not in line]
+    mine = [line for line in kept() if line.get("suite") == suite_code()[0] and line["code"] == main_arm.code and not line.get("aim") and "crashed" not in line]
     cost, passes_seen, out = {}, {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
     for version in versions(full=True):
         found = [line for line in mine if (line["case"], line["kind"], line["allowed"], line["settings"]) == (version.case, version.kind, version.seconds, SETTINGS)]
@@ -469,6 +516,11 @@ def report_cases(main_arm):
     return "\n".join(out)
 
 
+def kept():
+    """Every fork's line on this machine. Those from before Dec 22 say less."""
+    return [json.loads(line) for line in FORKS.read_text().splitlines()]
+
+
 def judging(lines):
     """The median seconds the forks spent relearning, which is off their clock."""
     return f"{statistics.median(line.get('relearning') or 0 for line in lines):.0f}s"
@@ -481,10 +533,9 @@ def share(lines):
     return f"{known[0]:.0%}>{known[-1]:.0%}"
 
 
-def earlier(version):
-    """Every fork kept here of a version (case, kind)."""
-    kept = (json.loads(line) for line in FORKS.read_text().splitlines())
-    return [line for line in kept if (line["case"], line["kind"]) == version and line.get("suite") == suite_code()[0] and line.get("passed from")]
+def earlier(version, every):
+    """Those of every fork kept that played a version (case, kind)."""
+    return [line for line in every if (line.get("case"), line.get("kind")) == version and line.get("suite") == suite_code()[0] and line.get("passed from")]
 
 
 def front(lines):
@@ -645,7 +696,7 @@ def main():
         log.write(f"{when}\n{result}\n\n")
     with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
         log.write(f"{when} | {idea.text} v {against.text} | changes {args.changes} | " + " | ".join(
-            " ".join(line.split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "checks", "developed on", "BAD", "GOOD", "CRASHED"))) + "\n")
+            " ".join(line.split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "checks", "developed on", "BAD", "GOOD", "MAIN FELL", "CRASHED"))) + "\n")
 
 
 if __name__ == "__main__":

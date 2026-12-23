@@ -87,6 +87,25 @@ def test_every_case_is_whole_and_named_once():
     assert all("source" in case for case in found if "start" in case)
 
 
+def test_main_fell_where_it_passes_5_times_rarer_than_it_did_and_not_by_luck():
+    ridley = suite.Pace(447, 314, 4640)
+    assert suite.Pace(18, 1, 1212).fell_from(ridley, 0.001) and not suite.Pace(2, 0, 40).fell_from(ridley, 0.001)
+    assert not suite.Pace(18, 30, 1212).fell_from(ridley, 0.001) and not suite.Pace(18, 0, 1212).fell_from(suite.pace([]), 0.001)
+
+
+def test_a_spot_says_when_it_cant_show_harm():
+    bar = suite.bar_for([24] * 17)
+    assert "CAN'T SHOW HARM" in suite.harm_shown(24, 120, suite.Pace(18, 1, 1212), bar) and "CAN'T" in suite.harm_shown(5, 120, suite.Pace(5, 5, 60), bar)
+    assert "half as fast would show" in suite.harm_shown(24, 120, suite.Pace(447, 314, 4640), bar)
+
+
+def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
+    fork = {"race": "old", "role": "main", "arm": "main", "case": "ridley", "kind": "alone", "allowed": 120, "began from": "a", "workers": 2}
+    others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90})]
+    then = fork | {"settings": ["--refill-prior"], "suite": "older", "arm": "6500754"}
+    assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, *others]) == [then]
+
+
 def test_a_version_main_hardly_ever_passes_is_given_up_unless_somebody_passes_it():
     version = suite.Version("game", "case", "crowd", "", 90, rare=True)
     nobody, idea = lines([(None, None)] * 2), lines([(None, None), (5, None)])
@@ -111,10 +130,11 @@ def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
 
 def test_the_cases_a_change_was_developed_on_and_its_checks_decide_nothing(monkeypatch, tmp_path):
     monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
+    monkeypatch.setattr(suite, "suite_code", lambda: ("hash", tmp_path))
     (tmp_path / "forks.jsonl").write_text("")
     arm = suite.Arm("idea", "c", "x", ())
     def played(case, outcomes, kind="crowd"):
-        more = {"case": case, "kind": kind, "live saves": 3, "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
+        more = {"race": "now", "allowed": 90, "case": case, "kind": kind, "live saves": 3, "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
                 "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
         return [line | more for line in lines(outcomes)]
     text = suite.table(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10) + played("new", [(5, None)] * 20, "alone"), arm, arm, "aim", ("mine",))
