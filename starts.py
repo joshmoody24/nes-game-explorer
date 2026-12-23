@@ -20,6 +20,7 @@ import multiprocessing
 import os
 import pickle
 import sqlite3
+import sys
 import time
 import zlib
 from contextlib import closing
@@ -37,6 +38,7 @@ from archive import JUDGES, Archive
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
 from places import room_of
+from room_map import RoomMap
 from replay import SMALL_TABLES
 
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
@@ -110,6 +112,11 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
+    archive.respawned = archive.respawned.cast(np.int8)  # until Dec 23 only yes or no
+    if "room_map" not in vars(archive):
+        archive.room_map = RoomMap.of_live(archive)
+        print("THIS START HAS NO MAP OF ROOMS: errands go by what its live saves tell. To judge --errands from it, make it anew (suite.py starts --by).",
+              file=sys.stderr, flush=True)
     check_names(archive, code)
     return archive
 

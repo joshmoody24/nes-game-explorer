@@ -1,12 +1,17 @@
 """Who --errands sends, and where (errands.py), on a map the archive drew itself (room_map.py)."""
+import pickle
+
 import numpy as np
+import zstandard
 
 import hoard
+import starts
 import workers
 from archive import IN_ITS_LINE, IN_ITS_TRY, Archive
 from choice import Choice
 from errands import Errands, costs
 from explorers import Explorers, Settings
+from places import room_of
 from states import Store
 
 HALL, DOOR, BEYOND, FAR = (("scroll", x, 0, 16 * x, 0) for x in range(4))
@@ -121,3 +126,21 @@ def test_a_worker_makes_no_errand_try_from_a_save_that_ignores_the_buttons():
         assert said == [(True, True, False), (False, False, True), (False, False, True)]
     finally:
         explorers.close()
+
+
+def test_a_start_from_before_the_map_is_given_what_its_live_saves_tell(capsys):
+    a = archive(*WEAK_AHEAD, (FAR, 5, NOTHING, 2, ("respawned", IN_ITS_TRY)))
+    a.chosen(1, 4)
+    a.prune(0)
+    told = a.room_map
+    older, store = pickle.loads(zstandard.ZstdDecompressor().decompress(starts.packed(a)))
+    older.respawned = older.respawned.cast(bool)
+    del older.room_map
+    opened = starts.unpacked(zstandard.ZstdCompressor().compress(pickle.dumps((older, store))))
+    assert opened.room_map.visitors[room_of(BEYOND)] == told.visitors[room_of(BEYOND)] and opened.room_map.tries[room_of(DOOR)] == 4
+    assert set(opened.room_map.moves) == {(room_of(DOOR), room_of(BEYOND))}  # HALL's first save is gone, and a death is no way
+    assert "NO MAP OF ROOMS" in capsys.readouterr().err
+    choice, rng = Choice(opened, errands=True), np.random.default_rng(0)
+    assert {choice.pick(rng) for _ in range(100)} >= {1, 3}
+    opened.offer(DOOR, b"", (90, *KEY), 3, respawned=IN_ITS_TRY)
+    assert opened.respawned[5] == IN_ITS_TRY

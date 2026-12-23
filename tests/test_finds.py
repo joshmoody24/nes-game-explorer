@@ -6,7 +6,7 @@ import pytest
 
 import finds
 import hoard
-from archive import Archive
+from archive import IN_ITS_LINE, IN_ITS_TRY, Archive
 from explorers import Settings
 from routes import ROOT
 from states import Store
@@ -32,11 +32,12 @@ def tried(steps, respawned_at=None, same_place=False):
     return SimpleNamespace(start=0, candidates=found, actions=bytes(range(10)), hoard_list="", style=None, respawned_at=respawned_at)
 
 
-@pytest.mark.parametrize("line, at, marks", [(False, None, [False] * 4), (False, RESPAWNED_AT, [False, False, True, True]), (True, None, [True] * 4)])
+@pytest.mark.parametrize("line, at, marks", [(False, None, [0] * 4), (False, RESPAWNED_AT, [0, 0, IN_ITS_TRY, IN_ITS_TRY]),
+                                             (True, None, [IN_ITS_LINE] * 4), (True, RESPAWNED_AT, [IN_ITS_LINE, IN_ITS_LINE, IN_ITS_TRY, IN_ITS_TRY])])
 def test_a_find_carries_a_respawn_from_the_step_that_placed_the_try_anew_or_from_its_start(line, at, marks):
     archive = begun(respawned=line)
     taken = finds.take_in(archive, EMULATOR, Settings(), tried((1, 2, 3, 4), respawned_at=at))
-    assert [bool(archive.respawned[save.index]) for save in taken] == marks
+    assert [archive.respawned[save.index] for save in taken] == marks
 
 
 def test_a_finds_route_is_its_starts_and_the_buttons_up_to_its_step():

@@ -7,6 +7,8 @@ A per-save column can forget the entries of saves nobody reads again (keep_only,
 holds what live saves need instead of every save ever made (OR3: ~1 KB per save made, 7 GB at 7.2M saves). Indices stay
 the same: an entry is still read by its save's index, and reading a forgotten one raises Forgotten.
 """
+import copy
+
 import numpy as np
 
 
@@ -27,6 +29,12 @@ class Column:
         column = cls(values.dtype)
         column._data = np.concatenate([values, np.zeros(16, values.dtype)])
         column._size = len(values)
+        return column
+
+    def cast(self, dtype):
+        """The same column, its entries of dtype."""
+        column = copy.copy(self)
+        column._data, column._kept_values = self._data.astype(dtype), self._kept_values.astype(dtype)
         return column
 
     def append(self, value):
