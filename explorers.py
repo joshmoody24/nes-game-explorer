@@ -60,6 +60,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
+    songs: bool = False  # half the tries loop a tune (made_up_tune) instead of pressing their line's habits; a find still inherits those
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -446,6 +447,13 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
+def made_up_tune(rng, choices, hold_probability):
+    """A few notes to loop, as the button of each step: any button, held as long as a try holds one. Another note follows
+    while a coin says so."""
+    notes = rng.geometric(0.5)
+    return np.repeat(rng.integers(choices, size=notes), rng.geometric(1 - hold_probability, size=notes))
+
+
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups):
     """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
     try's acquisitions, nor its frames."""
@@ -493,8 +501,11 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     else:
         repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
         length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    tune = made_up_tune(rng, choices, repeat_probability) if settings.songs and rng.random() < 0.5 else None
     for step in range(length):
-        if rng.random() > repeat_probability:
+        if tune is not None:
+            action = tune[step % len(tune)]
+        elif rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
         idles = idle_steps >= GAME.idle_steps  # asked first: what waits costs PickupsUnread its probes
         press = len(buttons) - 1 if idles and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below

@@ -623,6 +623,7 @@ class Policy:
     borrow_habits: bool
     plain_tries: bool
     even_draw: bool
+    songs: bool
     keep_saves: int
     keep_by: str
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)

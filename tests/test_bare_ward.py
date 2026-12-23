@@ -13,7 +13,7 @@ from choice import Choice
 from controls import actions, pickable
 from emulator import Emulator
 import explorers
-from explorers import ROM, Settings, explore, place_of_state, travelled
+from explorers import ROM, Settings, explore, made_up_tune, place_of_state, travelled
 from go_explore import imported
 from shared_places import Known
 from states import Store
@@ -100,6 +100,22 @@ def test_a_lost_button_is_pressed_again_with_even_draw_and_stays_lost_in_what_a_
         tries = [tried(Settings(even_draw=even_draw), seed, habits.tobytes()) for seed in range(150)]
         assert any(lost in segment.actions for segment in tries) == even_draw
         assert all(np.frombuffer(segment.style, np.float16)[lost] < -15 for segment in tries)
+
+
+def test_half_the_tries_loop_a_tune_and_hand_on_their_lines_habits():
+    habit = 6
+    habits = np.full(pickable(actions(True)), -20, np.float16)
+    habits[habit] = 0
+    tries = [tried(Settings(songs=True), seed, habits.tobytes()) for seed in range(60)]
+    sung = [segment for segment in tries if set(segment.actions) - {habit, len(actions(True)) - 1}]
+    assert 15 < len(sung) < 45
+    assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in sung)
+
+
+def test_a_tune_is_whole_notes_of_any_button():
+    tunes = [made_up_tune(np.random.default_rng(seed), 40, 0.9) for seed in range(500)]
+    assert set(np.concatenate(tunes)) == set(range(40))
+    assert 150 < sum(len(set(tune)) == 1 for tune in tunes) < 350
 
 
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
