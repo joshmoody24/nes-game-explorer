@@ -33,6 +33,7 @@ Each fork is one line of forks.jsonl; every table is computed from those lines.
 import argparse
 import collections
 import dataclasses
+import fcntl
 import functools
 import hashlib
 import importlib.util
@@ -398,8 +399,7 @@ def race(name, idea, against, chosen, tier, changes, developed_on=()):
                 found += duel((idea, against), version, seed + PLAYED_AGAIN, name)
             with lock:
                 lines.extend(found)
-                with open(FORKS, "a") as log:
-                    log.writelines(json.dumps(line) + "\n" for line in found)
+                added(FORKS, "".join(json.dumps(line) + "\n" for line in found))
                 print(f"{version.name} {seed}: " + " | ".join(said(line) for line in found), flush=True)
     def watched_lane():
         try:
@@ -708,9 +708,18 @@ def columns(head, rows):
     return "\n".join("| " + " | ".join(map(str, row)) + " |" for row in (head, ["---"] * len(head), *rows))
 
 
+def added(file, text):
+    """Adds text to a file that another race may be adding to: whole, not mixed with its."""
+    with open(file, "a") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)  # let go when closed, which is after all of it is written
+        log.write(text)
+
+
 def kept():
     """Every fork's line on this machine. Those from before Dec 22 say less."""
-    return [json.loads(line) for line in FORKS.read_text().splitlines()]
+    with open(FORKS) as log:
+        fcntl.flock(log, fcntl.LOCK_SH)
+        return [json.loads(line) for line in log]
 
 
 def judging(lines):
@@ -892,8 +901,7 @@ def main():
     fit_starts((idea, against), [version for version in chosen if Path(version.start).exists()])
     name = time.strftime("%b%d-%H%M%S")
     race(name, idea, against, chosen, args.tier, args.changes, developed_on)
-    with open(RACES, "a") as log:
-        log.write(json.dumps(record_of(name, idea, against, chosen, args.changes, developed_on)) + "\n")
+    added(RACES, json.dumps(record_of(name, idea, against, chosen, args.changes, developed_on)) + "\n")
     report(f"{args.tier}{f' only {args.only}' if only else ''}{f' {args.kinds}' if args.kinds else ''}{' relearn counts' if args.relearn_counts else ''}", verdict([name]))
 
 
@@ -901,10 +909,8 @@ def report(how, result):
     """Prints a table, and keeps it in RESULTS and its first lines in LEDGER: every race, so a lucky one can be seen among how many it is."""
     print(result)
     when, (title, *said) = time.strftime("%F %H:%M"), result.splitlines()
-    with open(RESULTS, "a") as log:
-        log.write(f"{when} {how}\n{result}\n\n")
-    with open(LEDGER, "a") as log:
-        log.write(" | ".join([f"{when} {how}", title, *(" ".join(line.split()) for line in said if line.startswith(SUMMARY))]) + "\n")
+    added(RESULTS, f"{when} {how}\n{result}\n\n")
+    added(LEDGER, " | ".join([f"{when} {how}", title, *(" ".join(line.split()) for line in said if line.startswith(SUMMARY))]) + "\n")
 
 
 if __name__ == "__main__":

@@ -375,12 +375,23 @@ class Archive:
     def __init__(self, *start):
         self.places, self.parents, self.respawned = list(start), [-1] * len(start), [False] * len(start)
 
+    def chosen(self, i, times=1):
+        pass
+
+    def path_length(self, i):
+        return 10
+
+    def offer(self, place, state, held, parent, respawned):
+        self.places.append(place), self.parents.append(parent), self.respawned.append(respawned)
+
     def state(self, i):
         return self.places[i].encode()
 
     def finds(self, watch, parent, where, died=False):
-        """What the watch says of a save just kept, found by a try from parent."""
-        self.places.append(where), self.parents.append(parent), self.respawned.append(died)
+        """What the watch says of a save just kept, found at step 7 of a try from parent (died: at step 5), as go_explore offers and marks it."""
+        state = where.encode()
+        watch.came_in(SimpleNamespace(start=parent, respawned_at=5 if died else None, candidates=[(("a place", 0), (state, 17, (), None, None))]))
+        self.offer(where, state, (), parent, respawned=self.respawned[parent] or died)
         return watch.saw(where)
 
 
@@ -392,7 +403,7 @@ def watched(monkeypatch, tmp_path):
         asked, archive, case = [], Archive(*start), {"at": lambda where: where == "wall", "looks_past": lambda where: where in ("past", "back")}
         judge = SimpleNamespace(looks_past=marks.looks_past, stands=lambda emulator, state, case: asked.append(state) or state == b"past")
         watch = suite_fork.Watch(case, 90, tmp_path / "rival.json", lambda where: (0, 0, 0, 0, 3), False, judge)
-        watch.archive, watch.emulator = archive, SimpleNamespace(memory=bytes.decode)
+        watch.follow(archive, SimpleNamespace(memory=bytes.decode))
         return archive, watch, asked
     return follow
 
@@ -417,6 +428,37 @@ def test_a_line_that_crossed_and_fell_back_can_pass_from_wherever_it_stands_but_
     assert not watch.stands_at_wall(4)
     assert archive.finds(watch, 5, "past") is None and archive.finds(watch, 1, "past") is None and archive.finds(watch, 4, "past", died=True) is None
     assert archive.finds(watch, 4, "past") == "the case passed"
+
+
+def test_a_line_that_dies_again_may_be_past_by_its_restart_and_one_that_died_long_ago_may_pass(watched):
+    archive, watch, _ = watched("wall", "wall")
+    archive.respawned[:] = [True, True]  # as nearly every save of an old run
+    assert archive.finds(watch, 0, "past", died=True) is None  # died long ago, dies again
+    archive.finds(watch, 0, "elsewhere", died=True)  # 3: dies, and comes back away from the wall
+    assert archive.finds(watch, 3, "past") is None
+    archive.finds(watch, 3, "wall")  # 5: returns to the wall
+    assert archive.finds(watch, 5, "past", died=True) is None  # and dies again
+    archive.finds(watch, 5, "elsewhere")  # 7
+    assert archive.finds(watch, 7, "past") == "the case passed"
+
+
+def test_a_find_from_before_the_tries_death_is_no_restart():
+    segment = SimpleNamespace(respawned_at=5)
+    assert [suite_fork.restarted(segment, length, begun=10) for length in (14, 15, 16)] == [False, False, True]
+
+
+def test_two_races_lines_dont_mix(tmp_path):
+    import fcntl
+    file = tmp_path / "forks.jsonl"
+    with open(file, "a") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        adding = threading.Thread(target=suite.added, args=(file, "ours\n"))
+        adding.start()
+        other.write("their first half "), other.flush(), time.sleep(0.2)
+        assert "ours" not in file.read_text()
+        other.write("and second\n")
+    adding.join()
+    assert file.read_text() == "their first half and second\nours\n"
 
 
 def test_a_start_save_that_falls_back_is_at_the_wall_and_is_asked_about_once_when_first_picked(watched):

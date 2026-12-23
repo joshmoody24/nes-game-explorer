@@ -2,7 +2,7 @@
 Metroid's hard spots for the suite (suite.py), in game order. Plain data:
 
     at           memory -> whether a save stands at the spot. A pass counts when its try began there, so at runs all the way up to
-                 the mark (suite_fork.Watch.came_from_wall)
+                 the mark (suite_fork.Lines)
     looks_past   memory -> whether one looks past it, at one moment. Never a pass by itself: only marks.py reads it (marks.stands)
     already_past live saves of its crowd start known to be past it, with the reason beside; any other number is refused
     from         which saves at the spot an alone start takes, when some are nearly past it (default: at)
