@@ -12001,3 +12001,22 @@ Follow-up of "Why Zelda never lists an item". A byte that goes up and stays is a
 ## --pair-fresh, --pair-power, --thin-interior, --place-tries and --keep-by are deleted (Dec 23; Josh: yes)
 
 The suite never raced them. Earlier tests: --keep-by health crossed the lava corridor 2 of 12 against 0 of 28, before the keep rule went by health itself ("Which saves", Dec 19); --thin-interior lost by its own rule, on a batch not to be decided from ("Thinning and place size"); --pair-fresh showed no clear gain in forks. The default doesn't change: before and after, 12,000 tries each of Metroid (with --item-age --gear-items, 14,234 saves), Zelda (17,397) and SMB (23,745) made the same saves, tries and hoard lists. Gone too: the count of tries per (item, room) pair and its line in a chunk's report, which only --pair-fresh used. A run that had one on is refused by name, one that had it off goes on; stored starts still open (starts.GONE).
+
+## The game's own position: the explorer finds the bytes a game keeps it in, and false copies go to 0-5% (Dec 23 ~05:00; tag: 20 live runs at 40M, 9 at 60M, 18 at 10M; branch position 1698a87, --game-position, off by default, not merged)
+
+Josh's idea. From a run's own tries, no addresses: a page byte that steps once each time the camera has crossed a screen; a byte that says when it names the next screen already (Metroid's scroll direction: the missing
+piece); the scroll byte; and the fewest bytes that tell apart two pictures at one position (cave, dungeon, level). Checked against the scroll and the picture; what doesn't clearly add up changes nothing. Then every live save is filed again.
+It found Metroid's map column and row, Zelda's screen byte as row and column with its caves and dungeon level, SMB's page and level.
+
+| | false copies, main | game position | true 16 px spots v main |
+|---|---|---|---|
+| Metroid, 40M from P1's first saves by Kraid's Lair, 10 v 10 | 8-62% | 0.0% in all ten | **1.09x, low end 1.03x: NOT SLOWER** (rule written before: 0.80) |
+| Zelda, 60M from power-on, 3 v 6 | 64-83% | 1.3, 1.3, 4.7% | 1.29-1.32x main's median, all three above all six; the sword's cave held in 3 of 3 v 1 of 6 |
+| SMB, 10M from power-on, 3 v 6 | 32-82% | 0.0% | 0.96, 1.07, 1.33x: can't say |
+
+- The case is a map to trust, not speed. By the clock it's open: my Metroid runs took 54 minutes v 45, but at other hours beside other jobs. The Zelda and SMB runs are older code that paid 1.1M frames a look.
+- SMB uses whole level maps again in later worlds; it can't tell those apart. About 3% of an old run's saves (S1) would lose their place to another world's.
+- Two faults on the way: a wrong row byte from play in one corner (2M frames filed wrong), and a junk layer byte from seven tries that died. Both have limits set after seeing them, tests, and no wrong byte at the 20 looks since (all Metroid).
+- SMB's 0x750, which I and smb_score.py used as "which area", is where the next pipe leads. By the right bytes main's false copies in SMB at 10M were 84 and 58%, not 54 and 50%.
+- Open: saves that can't be placed (menu open, between screens) keep old spots; Zelda's caves split in two. Not tested: Metroid from power-on, over 60M frames, many workers, a fourth game.
+- **Josh: it becomes the behaviour** once those two are fixed and a 300M-frame Zelda run holds up by its written mark (playing now). It's more code (whereabouts.py, 490 lines) for about 165 deleted. Steps: ~/metroid-work/position/HANDOVER.md; report beside it.
