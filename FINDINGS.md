@@ -12265,3 +12265,113 @@ A stronger save presses the stored buttons that once led out of its place, where
 - **By hand in the Kraid-dead wave:** the goal above the floor (its front ends below it), and the way lengthened by the shortest chain of old moves, without which nothing was owed: 0 presses in 20,000 tries. A rule would need its own roads over old moves (travel, parked).
 - **For whoever goes on:** most tries went to hard spots, where only aim helps. Ordinary tries from the furthest room did both Kraid-dead marks too; P1's strong Ice holders got about 200 tries in 500M frames.
 - Limits: one moment each of two histories (the fork shares P1's); the archive stands still but for the wave's own saves; memory for a live rule not measured. Josh has allowed tries to press buttons from our own runs again.
+
+## A pickup taken while dying cost P4 its missile room; --items-return gives such a byte back at its next pickup: 7 v 0 kept Ridley kills (Dec 23; tag: metroid only, branch items-return d2fdf8f, default off, NOT merged: Josh decides; marks first; ~/metroid-work/rule-change/MARKS-items-return.md)
+- **The cause:** a byte seen changing with no pickup's pause after it was never an item again (0be621b, Dec 7: for clocks and for lists that also record doors). At 1,831M frames of P4 she died on the very step she took a missile pack (room 25 -> 30, energy 0): the jingle never came, and missile room was out for good. The tanks went the same way at 1,450M. Both tries were played again from power-on. No other Metroid run looked at had either mark (P1, P1-item-age, P2, P3, OR3, F1, F4).
+- **The change:** a later pickup that raises the byte takes the mark away; the next change outside a pickup sets it again. Bytes the clock check found (they change while nobody plays) stay out: 80-171 of them a Metroid run would come back. The death itself isn't a special case: one mechanism for every wrong mark.
+- **Test with real kills:** the suite's Ridley start (OR3 at 1,280M) with P4's mark put in by hand, tries aimed at him, 120 s, 8 seeds. A kill made and kept: no mark 7 of 8; mark 0 of 8 (30 kills made, all lost); mark and --items-return 7 of 8.
+- **P4's own saves:** the kill offline at the 168 places of his room: 20 kept as it is, 168 with missile room an item and the counters rule, 168 with --proven-health alone (124 if no missiles were left). Played live from those 168 saves for 20 minutes, no kill in either arm (90M and 75M frames), so nothing live about P4's kills. Missile room did count again: 94% of the live saves ended with room 40, against 4% without.
+- **What comes back at the end of old runs (from their facts):** a real item only in P4, missile room. Pickup-history slots, which also record doors, or their count: P4 5, P1 7, OR3 2, F1 4, P3 none. Zelda (Z1, Z2) and SMB (S1): nothing. Old facts note only a byte's first mark, so a door may have marked these again since.
+- **Flips, live:** P4 forked with the option and played on for one normal 15-minute chunk (134M frames): the item list changed 4 times. Two history slots came back and left again, once each. Missile room came back and stayed, and so did three history slots (4245, 4246, 4250), junk that splits item sets: 236 of them became 272, by how much through the option isn't known (no chunk without it was played beside).
+- **Not mended:** saves that lost their place while the byte was marked stay lost; P4's kill is one. The tanks come back only at the next tank.
+- **References:** refA and refB unchanged, with the option off and on. No byte came back in them, so "on" says little.
+
+## Resting near a front, dreaming in pairs, clearing the list: all three fail their marks (Dec 23; tag: offline, real tries thrown away, P1, OR3, F1, P1's fork, P4; marks first; ~/metroid-work/rest/MARKS.md)
+
+The three tests that could kill the ideas of "Missions, dreams and a map with needs". "Stood in" and "energy" always mean: still so after 180 frames with no buttons.
+
+**1. Rest near the front: DROPPED.** 20 weak Ice holders (14 energy) at P1's front, 5,234M, 5,000 tries, 5 seeds. Health = what the supply judge proves there (bytes 263 and 4217), added up as shares of their usual most.
+
+| best energy gained, per seed | | middle (mark 150) |
+|---|---|---|
+| rest where rooms gave before | 18, 10, 20, 0, 0 | 10 |
+| random place | 15, 20, 0, 0, 0 | 0 |
+| always the healthiest, rooms unknown | 5, 15, 30, 0, 15 | 15 |
+| only the 20 themselves | 0, 0, 0, 10, 0 | 0 |
+
+- This is the second version; the first charged a failed walk to one goal only and never rested (15, 0, 0, 5, 5).
+- 10 of 1,500 tries there gain energy, 5 each: 150 needs about 4,500 tries with nothing ever lost. The "1,300-2,000 tries for 200" of the earlier entry was far too low.
+- **A lead, NOT a pass:** byte 263 counts tens, so 14 to 19 looks like nothing and is thrown away. With energy read to the unit by hand: rest 35, 5, 70, 155, 190 (middle 70), always the healthiest 25, 90, 15, 95, 15. Still under the mark.
+  The low digit went to the agent building the byte table.
+
+**2. Dream in pairs, 300 pairs a room: DROPPED on F1**, 4 of 10 locks where the mark was half. Named = the background changed in 3+ pairs.
+
+| Bombs | F1 | P1 | OR3 |
+|---|---|---|---|
+| rooms named | 8 of 144 | 12 of 141 | 9 of 142 |
+| real locks among them (at random) | 4 of 10 (0.6) | 8 of 13 (1.1) | 6 of 18 (1.1) |
+| without elevators, map copies, restarts | 2 of 3 | 5 of 6 | 4 of 9 |
+| pairs that show the bombed floor (14,6) | 9 | 37 | 5 |
+| rooms named by a placebo byte; locks among them (at random) | 21; 2 (1.5) | 54; 1 (5.0) | 64; 7 (8.1) |
+
+- What it names is far above chance, and more pairs help slowly (F1: 1 lock at 60 pairs, 4 at 300).
+- A changed picture alone says little: the placebo changes more rooms than the Bombs do.
+- The elevator filter was mended after F1 and P1 were seen; as first written it gave 2 of 4 and 5 of 8.
+- **Red doors: a sign was tried once and failed.** The background never changes when one opens. "A sprite that stood still is gone" showed in the 3 real openings it was made from; with 5 missiles lent at P1's 700M it named all 3 rooms at the two doors and 60 of the 91 others (mark: a tenth).
+
+**3. Clear the list: FAILED in both runs.** Holders go to each listed room in turn, equal turns that double, old moves first. From the first Ice Beam holders, 40,000 tries. Mark: twice the better control.
+
+| listed rooms stood in, seeds 1, 2 | clear | random place | room with fewest tries |
+|---|---|---|---|
+| P1, 460 listed | 7, 7 | 7, 7 | 7, 54 |
+| OR3, 390 listed | 7, 6 | 6, 6 | 7, 6 |
+
+- The third marked seed wasn't played: it couldn't change the verdict. A first attempt at seed 1 was stopped for a fault that turned out not to be one; it had the same counts.
+- **In P1 it never got to start:** at most 1 of 40,000 tries found an old move to use. Getting away from the Ice Beam is itself a hard spot. P1's own holders stood in 8 listed rooms after 10,000 of their tries, 35 after 40,000.
+- **Two fronts, on P1's fork at 8,137M (bar for a full run: 0.3% of tries at both): MISSED.** The 66 strong Ice holders at (15,6) got 0 of 10,000 tries, the 24 strong Kraid-dead ones at (21,7) 0 of 10,000. The rule starts from whoever stands nearest, and those are weak.
+  Equal turns by room, no aim: 0.19% and 0.14%.
+- **A lead, NOT a pass:** where holders have spread out, it reaches listed rooms and equal turns don't. 10,000 tries each:
+
+| | clear | equal turns by room |
+|---|---|---|
+| fork, Kraid dead, 463 listed, seed 1 (seen first) | 8 | 0 |
+| the same, seeds 2-4 | 1, 1, 7 | 0, 0, 0 |
+| P4 at 3,476M, Ice, 34 listed, seeds 1-3 | 2, 2, 13 | 0, 0, 0 |
+| fork, Ice, 172 listed, seed 1 | 3 | 0 |
+
+  The mark for seeds 2-4 and P4 (middle seed 3 rooms or more in both) is missed: 1 and 2. In 2 of the 4 Kraid-dead seeds weak saves went up through the floor of (14,6) and stood in row 14.
+- So the missing aim rule is still missing. Clearing picks where to go, not who is worth sending; a next version would have to ask how strong the traveller is.
+
+Limits: frozen archives of one game; most counts are 2-5 seeds; the fork shares P1's history. Zelda not played.
+
+## Work songs dropped; their simpler cousin --odd-tries beats main at most spots when every try starts there, Ridley too, but can't be told from --even-draw (Dec 23 ~09:00; tag: single tries, then aimed forks, marks first; ~/metroid-work/songs)
+
+**The idea:** some tries make up a tune of a few random buttons and loop it, so a rare habit is held long enough to matter. Every rule here leaves the odds a find inherits alone, and all are off by default.
+- **--songs** (branch work-songs): half the tries sing; one note, and another while a coin says so.
+- **--odd-tries** (branch odd-tries-main, on today's main): half the tries press own habits, a quarter hold one random button to the end, a quarter draw every button at even odds. Noticed in the single tries, so it has its own marks.
+- **--even-draw** (on main): one even draw a try.
+
+**Single tries of 200 steps**, no explorer, wins per 10,000 (4,000 tries an arm, 2,000 where own is 0; all 51 wins of a first pass came in 200-step tries, one try in ten of a run's)
+
+| | own, own again | one even draw | all even | 1 note | 2 notes | 3 notes |
+|---|---|---|---|---|---|---|
+| Bombs' door, P1 / F1 | 0, 0 / 0, 0 | 10 / 48 | 38 / 60 | 0 / 0 | 50 / 15 | 50 / 40 |
+| Kraid's red door, P1 at 5,234M | 0, 0 | 8 | 78 | 0 | 38 | 35 |
+| Ridley, OR3 | 43, 43 | 15 | 1 | 68 | 10 | 3 |
+| Kraid, F4's saves / P1's with its Ice holders' gear and habits | 3, 0 / 48, 55 | 3 / 48 | 5 / 10 | 58 / 105 | 15 / 10 | 8 / 8 |
+
+- **Bosses want one button held, doors want even odds.** The looping itself helps at neither.
+
+**Forks, every try at the spot, one worker** (main also played twice; passes, or kills made, per million frames; 95% by redrawing forks)
+
+| | main | --odd-tries | --even-draw | odd v main |
+|---|---|---|---|---|
+| three red doors | 0.007 (1 of 36 forks) | 0.31 (13 of 18) | 0.59 (17 of 18) | x43 (12-121) |
+| of them the Long Beam's | 0 of 12 | 1 of 6 | 6 of 6 | |
+| Kraid, F4's saves | 0.22 | 0.64 | 0.47 | x3.0 (1.2-9.9) |
+| Ridley, fresh seeds, kills | 0.50 (52 in 18 forks) | 0.88 (86 in 18) | 0.32 (21 in 12) | x1.8 (1.3-2.4) |
+| elevator shaft | 0.07 (4 of 18) | 0.32 (10 of 12) | 0.34 (5 of 6) | x4.7 (1.9-23) |
+| first shaft, power-on | 0.22 | 0.33 | 0.32 | x1.5 (1.0-2.7) |
+| SMB 1-2, power-on | 0.48 | 0.49 | 0.53 | x1.0 (0.6-1.6) |
+| Zelda, Lost Hills | 0.32 | 0.71 | 0.35 | x2.2 (1.3-4.1) |
+
+- **--songs: DROPPED.** It met every mark on the first history (P1's doors 8 of 12 forks v 1 of 24) and missed both on the second: F1's door 3 of 6 v 0 of 12, p 0.023 (mark 0.01); Kraid from P1's saves x0.6 (mark 1; within luck).
+- **--odd-tries met every mark against main**, on both histories, and no spot shows harm. Kraid from P1's saves is x1.7 (within luck; about x1 is expected, those saves already have the winning habit).
+- **Odd v even: NOT TOLD APART.** Mean ratio over the seven skills 1.21 (0.91-1.58). Even is better at doors (x1.9), odd at Ridley (x2.7) and Lost Hills (x2.1). By the rule written first, --even-draw stands, being on main already.
+  My mark "odd at least as good as even at the doors" was missed. --even-draw kills Ridley x0.65 (0.37-1.01) as often as main: earlier losses there agree.
+- **Corrects a first look:** Ridley x0.69 for odd in round one (25 kills v 55, clustered) turned round on 18 fresh seeds.
+- **What flatters all of this:** the start saves stand where their own lines kept failing, so their habits are wrong there by selection; and every try starts at the spot. Nothing here says a run gets further. That is the crowd test, not run:
+  plan and time in CROWD-ESTIMATE.md.
+- **Typed numbers left:** the two halves. A coin between two things we can't rank is the no-opinion choice, and the first is the coin --borrow-habits uses. Letting finds set the share is tempting but finds aren't wins (see "Tries since a find").
+  Drawing the hold chance from never-let-go down to a new button each step would replace the second coin; not tried.
+- Limits: one worker a fork; Ridley and the elevator shaft are one history each; 0 of 20,846 at Kraid's red door is another set of saves (P1 at 5,580M, Ice), not on unit.
