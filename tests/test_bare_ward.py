@@ -125,6 +125,18 @@ def test_a_lost_button_is_pressed_again_with_even_draw_and_stays_lost_in_what_a_
         assert all(np.frombuffer(segment.style, np.float16)[lost] < -15 for segment in tries)
 
 
+def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
+    habit = 6
+    habits = np.full(pickable(actions(True)), -20, np.float16)
+    habits[habit] = 0
+    tries = [tried(Settings(odd_tries=True, steps_per_segment=100), seed, habits.tobytes()) for seed in range(80)]
+    pressed = [set(segment.actions) - {len(actions(True)) - 1} for segment in tries]
+    held = [buttons for buttons in pressed if len(buttons) == 1 and buttons != {habit}]
+    assert 10 < len(held) < 35
+    assert 8 < sum(len(buttons) > 1 for buttons in pressed) < 35
+    assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in tries)
+
+
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
