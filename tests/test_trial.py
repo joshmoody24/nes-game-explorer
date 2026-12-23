@@ -197,10 +197,11 @@ def test_a_death_on_the_way_is_no_pass():
     def tried(start, died):
         ended = segment(start, died)
         score.came_in([ended])
-        archive.offer("p", ended.candidates[0][1][0], (), start)
+        for _ in range(2):  # two finds of it that count as one try
+            archive.offer("p", ended.candidates[0][1][0], (), start)
     tried(0, died=True)
     assert score.made == score.kept == [0]
-    tried(1, died=False)  # from the one that died
+    tried(1, died=False)  # from one it left
     assert score.made == score.kept == [0]
     tried(0, died=False)
     assert score.made == score.kept == [1] and score.first[0]["tries"] == 3

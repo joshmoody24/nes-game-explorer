@@ -38,6 +38,7 @@ class Try:
     row: int  # of its start
     pressed: int  # a checksum of its buttons
     furthest: int = 0  # the furthest step a find of it reached (Score.steps, from 1), kept or not
+    kept_to: int = 0  # the same of the finds that were kept
     outcomes: str = ""  # of each find: n(ew), b(etter) or -
 
 
@@ -117,9 +118,10 @@ class Score:
         if died or parent in self.fell:
             self.fell.add(i)
             return
-        for k in range(self.reached[parent], along):
+        for k in range(max(self.reached[parent], this.kept_to), along):
             self.kept[k] += 1
             self.first[k] = self.first[k] or {"frames": self.frames, "tries": len(self.tries), "seconds": round(time.perf_counter() - self.began, 1)}
+        this.kept_to = max(this.kept_to, along)
 
     def sample_memory(self):
         if time.perf_counter() - self.sampled >= SAMPLE_SECONDS:
