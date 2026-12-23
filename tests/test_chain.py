@@ -19,7 +19,7 @@ from states import Store
 
 
 def kept_save(index, step, memory):
-    return Taken(index, new=False, state=b"", memory=memory, player=(None, None), step=step)
+    return Taken(index, new=False, state=b"", memory=memory, player=(None, None), step=step, restarted=False)
 
 
 def tally_with_gained(gained, size=4096):

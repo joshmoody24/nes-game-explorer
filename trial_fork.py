@@ -63,7 +63,7 @@ class Watch:
         """finds.take_in, with each try seen on its way."""
         def watched(archive, emulator, settings, segment, noted=lambda save: None):
             start, begun, row, kept = segment.start, archive.path_length(segment.start), archive.rows[segment.start], self.kept
-            restarted = lambda length: beside("suite_fork").restarted(segment, length, begun)
+            restarted = lambda length: beside("marks").restarted(segment, length, begun)
             self.tries += 1
             self.frames += segment.frames
             self.from_spot += self.at_spot[start]
@@ -114,7 +114,7 @@ def memory_held():
 
 def opened(job):
     """(the Explorer at the job's start, its folder, its arguments, the Watch on it)."""
-    suite_fork, case = beside("suite_fork"), beside("marks").case_named(job["event"])
+    suite_fork, case = beside("suite_fork"), beside("asked").case_named(job["event"])
     options, archive = suite_fork.begin(beside("starts"), job["start"], job["facts"])
     if archive is not None:
         go_explore.resumed = lambda connection, run, fork=None: archive

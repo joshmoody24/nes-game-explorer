@@ -401,7 +401,7 @@ def watched(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     def follow(*start):
         asked, archive, case = [], Archive(*start), {"at": lambda where: where == "wall", "looks_past": lambda where: where in ("past", "back")}
-        judge = SimpleNamespace(looks_past=marks.looks_past, stands=lambda emulator, state, case: asked.append(state) or state == b"past")
+        judge = SimpleNamespace(looks_past=marks.looks_past, restarted=marks.restarted, stands=lambda emulator, state, case: asked.append(state) or state == b"past")
         watch = suite_fork.Watch(case, 90, tmp_path / "rival.json", lambda where: (0, 0, 0, 0, 3), False, judge)
         watch.follow(archive, SimpleNamespace(memory=bytes.decode))
         return archive, watch, asked
@@ -444,7 +444,7 @@ def test_a_line_that_dies_again_may_be_past_by_its_restart_and_one_that_died_lon
 
 def test_a_find_from_before_the_tries_death_is_no_restart():
     segment = SimpleNamespace(respawned_at=5)
-    assert [suite_fork.restarted(segment, length, begun=10) for length in (14, 15, 16)] == [False, False, True]
+    assert [marks.restarted(segment, length, begun=10) for length in (14, 15, 16)] == [False, False, True]
 
 
 def test_two_races_lines_dont_mix(tmp_path):

@@ -3,6 +3,7 @@ from typing import NamedTuple
 
 import game
 import hoard
+import marks
 from nes import world_position
 from places import room_of
 
@@ -17,6 +18,7 @@ class Taken(NamedTuple):
     memory: object
     player: tuple  # the player's world position, or (None, None)
     step: int  # of the try, from 0
+    restarted: bool  # the try had died and restarted before it
 
 
 def take_in(archive, emulator, settings, segment, noted=lambda save: None):
@@ -30,14 +32,15 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None):
         if segment.hoard_list != settings.hoard_list:  # explored before a relearn
             held = GAME.holdings(emulator.memory(state), settings)
         # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
-        respawned = archive.respawned[start] or (segment.respawned_at is not None and length - begun > segment.respawned_at)
+        restarted = marks.restarted(segment, length, begun)
+        respawned = archive.respawned[start] or restarted
         path = None if route is None else archive.routes.add(route, segment.actions[:length - begun])
         outcome = archive.offer(place, state, held, start, style=segment.style, look=look, path=path, position=position, respawned=respawned, copy_kind=alike)
         if outcome:
             memory = emulator.memory(state)
             hoard.count(archive.tally, start_memory, memory, room_of(place))
             player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
-            taken.append(Taken(len(archive.places) - 1, outcome == "new", state, memory, player, length - begun - 1))
+            taken.append(Taken(len(archive.places) - 1, outcome == "new", state, memory, player, length - begun - 1, restarted))
             noted(taken[-1])
     return taken
 

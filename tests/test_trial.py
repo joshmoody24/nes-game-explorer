@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import links
+import marks
 import suite_fork
 import trial
 import trial_fork
@@ -419,8 +420,8 @@ def take_in(archive, emulator, settings, segment, noted):
 @pytest.fixture
 def fork(monkeypatch, tmp_path):
     """A watched fork: (tried, watch). tried plays a try from a save that finds these states after 17 steps: the watch's (made, kept)."""
-    marks = SimpleNamespace(looks_past=lambda case, memory: memory.startswith(b"past"), stands=lambda emulator, state, case: state != b"past for a moment")
-    monkeypatch.setattr(trial_fork, "beside", {"marks": marks, "suite_fork": suite_fork}.get)
+    judge = SimpleNamespace(looks_past=lambda case, memory: memory.startswith(b"past"), stands=lambda emulator, state, case: state != b"past for a moment", restarted=marks.restarted)
+    monkeypatch.setattr(trial_fork, "beside", {"marks": judge, "suite_fork": suite_fork}.get)
     monkeypatch.setattr(trial_fork, "memory_held", lambda: 1)
     monkeypatch.chdir(tmp_path)
 
@@ -499,11 +500,11 @@ def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fo
     asked, archive, stored = [], Archive(), object()
     explore = SimpleNamespace(parse_arguments=lambda words: (asked.extend(words), None), started=lambda args, settings: (SimpleNamespace(archive=archive), "folder"),
                               Emulator=lambda *_: SimpleNamespace(memory=lambda state: state), ROM="", take_in=take_in, Explorers=object, Choice="its own")
-    marks = SimpleNamespace(case_named=lambda name: {"at": lambda memory: True}, looks_past=lambda *_: False)
-    forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], stored), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines, restarted=suite_fork.restarted)
+    asked_of = SimpleNamespace(case_named=lambda name: {"at": lambda memory: True})
+    forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], stored), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines)
     monkeypatch.setattr(trial_fork, "go_explore", explore)
     monkeypatch.setattr(trial_fork.grading, "Grader", trial_fork.grading.Grader)
-    monkeypatch.setattr(trial_fork, "beside", {"marks": marks, "suite_fork": forks, "starts": None}.get)
+    monkeypatch.setattr(trial_fork, "beside", {"marks": SimpleNamespace(looks_past=lambda *_: False), "asked": asked_of, "suite_fork": forks, "starts": None}.get)
     trial_fork.opened({"event": "ridley", "start": "", "facts": "f", "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"})
     assert asked[:7] == ["fork", "--fork", "--resume", "1", "--odd-tries", "--place-grain", "2"]
     assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in and explore.resumed(None, 1) is stored
