@@ -8,7 +8,7 @@ Numbers and reports are in FINDINGS.
 
 | idea | in one sentence | stands | next |
 |---|---|---|---|
-| Errands (J: locks, keys, a map with costs) | the nearest strong enough save goes to a room its kind never reached | small world: 3 of 3 v 0 of 3 | a second run (F4); inside one crowded run; no harm in a young run, Zelda, SMB |
+| Errands (J: locks, keys, a map with costs) | the nearest strong enough save goes to a room its kind never reached | small world: 3 of 3 v 0 of 3; on a second run (F4) 0 of 1 v 1 of 1, held | F4 again through `trial`, the judge mended; inside one crowded run; no harm in a young run, Zelda, SMB |
 | One question for keeping (--keep-unmatched) | a save stays if nobody with its items ever had as much of a proven supply there | takes the place of --proven-health, which won strong-toward-kraid 67 v 4 and harmed no spot raced, but can't mend Kraid's lift; both keep P4's Ridley kill at 168 of 168 places | costs about 2x live saves. Race it as ~/metroid-work/proven-health/HANDOVER.md says: it must beat main and not lose to --proven-health at strong-toward-kraid; then a cheaper form |
 | Dreaming (J) | lend an item in a throwaway world and see which places nobody ever reached it opens | one-try dreams by changed picture: 18 of 29 named rooms real, half the locks missed | longer dreams scored by discovery; then the order for errands |
 | Dreaming "more" (J) | lend energy in steps: does this place ask for more of something? | untested | Kraid, lower Norfair's lava |
@@ -23,7 +23,7 @@ Numbers and reports are in FINDINGS.
 | idea | why | first step |
 |---|---|---|
 | The whole graph: needs that chain (J) | errands plan one hop; "get High Jump, then the lock" takes two | after dreams give needs: plan over them, Kraid-then-Ridley as the known case |
-| A small world that opens and closes by itself (J: incubator) | a plain one fails, one that knows the map works | only if errands fail in the crowd |
+| A small world that opens and closes by itself (J: incubator) | a plain one failed at P1's edge and worked at F4's (one seed); one that knows the map the other way round | only if errands fail in the crowd |
 | One place that says what a byte is (J: the 54 "supplies") | lists of 4-7 real bytes for 58-130; sees Zelda's sword | second opinion for "what is a supply", three yeses instead of one |
 | Energy's low digit | 14 to 19 energy counts as no gain | the table's test for two bytes that are one number |
 | Finds turned away leave a note (J: pay attention later) | what's refused is lost for good | first values only, about 1 try in 100 |
