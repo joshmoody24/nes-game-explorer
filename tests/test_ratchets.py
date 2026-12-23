@@ -26,6 +26,10 @@ def test_a_number_is_worse_only_past_its_wobble_and_what_isnt_held_never_is():
     assert [row[-1] for row in worse(0.11)] == [False, False] and [row[-1] for row in worse(0.13)] == [True, False]
 
 
+def test_a_number_is_the_mean_of_its_seeds_and_wobbles_as_far_as_they_lie_apart():
+    assert ratchets.together([{"copies": 0.1}, {"copies": 0.2}, {"copies": 0.3}]) == ({"copies": 0.2}, {"copies": 0.2})
+
+
 def test_a_save_that_all_but_stopped_pressing_one_button_has_lost_it():
     buttons = [np.array([True, False]), np.array([False, True])]
     assert ratchets.shunning([np.zeros(2), np.array([0.0, -9.0])], buttons) == 0.5

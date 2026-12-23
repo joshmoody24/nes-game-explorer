@@ -143,13 +143,19 @@ def state_file(game, start):
     return HOME / "starts" / game / f"{start}.state"
 
 
+def is_cut(case):
+    """Whether the case starts from a run's whole archive at a frame count, which each code can also make for itself."""
+    source = case.get("source")
+    return isinstance(source, tuple) and len(source) == 3 and source[2] is not None
+
+
 def alone_file(game, case):
     """What an alone fork starts from: the case's whole archive, its tries aimed at the spot, so nothing but the aim
     differs from crowd; or, where no archive stands for one, a file of the saves at the spot (starts.alone_*)."""
     source = case.get("source")
     if isinstance(source, str):
         return state_file(game, case["name"])
-    if isinstance(source, tuple) and len(source) == 3 and source[2] is not None:
+    if is_cut(case):
         return start_file(game, case["start"])
     return HOME / "starts" / game / f"{case['name']}-alone.sqlite"
 
@@ -250,7 +256,7 @@ def begin(arm, version, seed, race, folder, rival):
            "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     (folder / "job.json").write_text(json.dumps(job))
-    environment = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
+    environment = os.environ | {"TMPDIR": str(folder), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 15)}
     log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -530,12 +536,24 @@ def peak(lines):
     return max(line["peak GB"] for line in lines)
 
 
+# A program on an arm's code but with this suite and its starts.py: since Dec 22 every arm has a copy of its own, which
+# doesn't know newer cases (it skipped one in silence, and a race lost the case it was for).
+OURS = """import sys, importlib.util
+sys.path[1:1] = {paths!r}
+def ours(name):
+    spec = importlib.util.spec_from_file_location(name, {here!r} + "/" + name + ".py")
+    sys.modules[name] = module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+starts, suite = ours("starts"), ours("suite")"""
+
+
 def make_starts(only, by=None):
     """Each game's starts in a process of its own: the explorer's modules read their game once, when imported. by: an
     arm whose archives hold more than main's: its own code makes the crowd starts it needs, from the same facts."""
     code = code_at(by.commit) if by else HERE
     for game in dict.fromkeys(game for game, _ in cases()):
-        program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; import suite; suite.make_starts_of({game!r}, {only!r}, {by and by.code!r})"
+        program = OURS.format(paths=[str(code), str(HERE)], here=str(HERE)) + f"\nsuite.make_starts_of({game!r}, {only!r}, {by and by.code!r})"
         subprocess.run([str(code / "tools/dev"), "python", "-P", "-u", "-c", program], cwd=HERE, check=True, env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": f"{code}:{HERE}"})
 
 
@@ -550,18 +568,20 @@ def fit_start(arm, version):
     code = code_at(arm.commit)
     with tempfile.TemporaryDirectory(prefix="suite-", dir="/dev/shm") as scratch:
         opens = f"import facts, starts, states; c = facts.connect({scratch + '/facts.sqlite'!r}); starts.opened({start_for(arm, version)!r}, c)"
-        program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; {opens}"
+        program = OURS.format(paths=[str(code), str(HERE)], here=str(HERE)) + f"\n{opens}"
         refused = subprocess.run([str(code / "tools/dev"), "python", "-P", "-c", program], cwd=HERE, capture_output=True, text=True,
                                  env=os.environ | {"EXPLORER_GAME": version.game, "PYTHONPATH": f"{code}:{HERE}"})
     if refused.returncode:
         print(f"{arm.text} makes its own start for {version.case}: {(refused.stderr.strip().splitlines() or ['?'])[-1]}", flush=True)
         make_starts([version.case], by=arm)
+        if start_for(arm, version) == version.start:
+            raise SystemExit(f"{arm.text} couldn't make its own start for {version.case}, and can't open ours")
 
 
 def make_starts_of(game, only, code):
     import starts
     if code:
-        for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and "crowd" in case["versions"]
+        for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and is_cut(case)
                               and (not only or case["name"] in only)}.items():
             own, (facts_file, run, frames, *_) = start_file(game, start, code), source
             if not own.exists() and Path(facts_file).expanduser().exists():
