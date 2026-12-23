@@ -9,6 +9,7 @@ import hoard
 import keep
 import states
 import wall
+import workers
 from controls import pickable
 from emulator import button_mask
 from explorers import odds_of
@@ -41,6 +42,14 @@ def looked(own=0, back=None, lent=0, arrived=0, kept=0, had=1000, plays=60, up=0
               "as good at the goal": won_already, "seconds": {"reading": 1, "all": 2}, "cores": 4}
     result["links"] = links(result)
     return result | verdict(result)
+
+
+@pytest.fixture
+def at_power_on():
+    """A process has one core, and another test may have put another game in it."""
+    workers.emulator.cache_clear()
+    yield
+    workers.emulator.cache_clear()
 
 
 def ok(result, name):
@@ -131,7 +140,7 @@ def test_a_goal_already_lived_in_by_as_good_a_save_is_no_keeping_wall():
     assert told_of(live, a_find("start", 56, 79, 95))[GOAL] == {"arrived": 1, "kept": 1, "beaten by": []}  # a boss killed where the group stands: they are as good, but haven't won
 
 
-def test_a_find_that_dies_at_the_goal_did_not_arrive(monkeypatch):
+def test_a_find_that_dies_at_the_goal_did_not_arrive(monkeypatch, at_power_on):
     state, question = Path("cache/col11-bottom.state").read_bytes(), wall.Question("", 0, None, (), "", "m[GAME_MODE] == PLAYING")
     assert wall.stands_at_goal(question, state)
     monkeypatch.setattr(wall, "left_alone", lambda state: "dies")
@@ -184,7 +193,7 @@ def test_rates_and_chances():
     assert is_better(20, 1000, 0, 1000) < 1e-5 < 0.3 < is_better(3, 1000, 2, 1000)
 
 
-def test_a_whole_look(tmp_path):
+def test_a_whole_look(tmp_path, at_power_on):
     """Two saves at the foot of Brinstar's first shaft; the one that lives beside them holds more missiles."""
     state = Path("cache/col11-bottom.state").read_bytes()
     connection = facts.connect(tmp_path / "facts.sqlite")
