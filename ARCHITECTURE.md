@@ -7,7 +7,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 1. A run keeps **save states**.
 2. Every save stands at a **place**.
 3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap.
-4. The next save to play is drawn from those that stayed.
+4. The next save to play is drawn from those that stayed. (With `--errands` some stay only for errands: an ordinary try starts from the place's foremost.)
 5. A **try** presses random buttons from it and offers what it finds.
 6. What counts as an item or a supply is learned from play.
 7. What happened is written down as facts, and replaying them gives the same archive.
@@ -21,6 +21,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
 | `choice.py` | which save is next | how a try is played *(tested)* |
+| `errands.py`, `room_map.py` | where a save has yet to go that weaker or poorer ones have been, and which save is sent (`--errands`) | how a try is played |
 | `explorers.py`, `workers.py` | how one try is played, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |

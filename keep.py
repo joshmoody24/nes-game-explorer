@@ -28,8 +28,8 @@ def beats(a, b):
 HEALTHIEST = "healthiest"  # OR3's: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # until Dec 23; one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
 HIGHER_COUNTERS = "healthiest of nested items, a higher counter being more"  # saves with Ridley dead, their missile room up from 10 to 85, tied on items and lost their places to junk
-UNMATCHED = "whoever nobody there matches in some proven supply"  # --keep-unmatched: saves with 380 energy lost the lift out of Kraid's Lair to ones with 30, for 5 missiles of room (FINDINGS Dec 23)
-RULE = HIGHER_COUNTERS  # the one new saves are kept by, but for UNMATCHED; the others are only for replaying older runs
+FOR_ERRANDS = "healthiest of nested items, and whoever nobody there matches in some proven supply"  # --errands: saves with 380 energy lost the lift out of Kraid's Lair to ones with 30, for 5 missiles of room (FINDINGS Dec 23)
+RULE = HIGHER_COUNTERS  # the one new saves are kept by, but for FOR_ERRANDS; the others are only for replaying older runs
 
 
 def health(visit, hoard_list, rule):
@@ -53,7 +53,7 @@ def rule_of(policy):
     replayed by another it would lose saves the run kept. OR3 noted its rule as one_per_place without records."""
     one_healthiest = policy.get("one_per_place") and policy.get("records") is False
     rule = policy.get("keep_rule", HEALTHIEST if one_healthiest else "every save none beats")
-    if rule not in (HEALTHIEST, NESTED_ITEMS, HIGHER_COUNTERS, UNMATCHED):
+    if rule not in (HEALTHIEST, NESTED_ITEMS, HIGHER_COUNTERS, FOR_ERRANDS):
         raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit its "
                          f"chunks ran (chunk_codes in its facts, or runs.code), whose dev shell it needs too. Code from before Dec 22 can't read packed "
                          f"facts: write them back first (python pack_facts.py --unpack). Or, unless it used --fight-progress, start a new run from "
@@ -76,32 +76,45 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
+class Verdict(NamedTuple):
+    """What becomes of a place when a visit is offered to its saves (contest)."""
+    turned_away: bool
+    retired: list  # the positions of the saves that go
+    displaced: list  # the positions of those whose turn at being tried it takes over; FOR_ERRANDS keeps some of them
+
+
 def contest(rule, visit, visits, hoard_list):
-    """visit joining visits (the saves at its place) under rule: (whether one of them keeps it out, the positions of those
-    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals. UNMATCHED: those that
-    unmatched leaves out go."""
+    """The Verdict on visit joining visits (the saves at its place) under rule. It must be beaten by nobody and healthier than
+    each rival, and then retires them all. FOR_ERRANDS: whoever unmatched leaves out goes."""
     if any(beats(old, visit) for old in visits):
-        return True, []
-    if rule == UNMATCHED:
-        stay = unmatched([*visits, visit], hoard_list)
-        kept_out = len(visits) not in stay
-        return kept_out, [] if kept_out else [k for k in range(len(visits)) if k not in stay]
+        return Verdict(True, [], [])
+    if rule == FOR_ERRANDS:
+        joined, last = [*visits, visit], len(visits)
+        stay = unmatched(joined, hoard_list, [k for k, _ in hoard.proven_entries(hoard_list)])
+        if last not in stay:
+            return Verdict(True, [], [])
+        retired, first = sorted(set(range(last)) - stay), foremost(joined, hoard_list)
+        return Verdict(False, retired, sorted(foremost(visits, hoard_list) - first) if last in first else retired)
     competing = rivals(rule, visit, visits, hoard_list)
-    kept_out = not all(healthier(visit, visits[k], hoard_list, rule) for k in competing)
-    return kept_out, [] if kept_out else competing
+    if all(healthier(visit, visits[k], hoard_list, rule) for k in competing):
+        return Verdict(False, competing, competing)
+    return Verdict(True, [], [])
 
 
-def unmatched(visits, hoard_list):
-    """The positions of the visits that nobody else among them matches in every proven supply: nobody holding all their items has
-    as much of some supply. Errands (errands.py) asks the same of a room. A tie goes to the healthier, then to the one holding more
-    in all, the shorter path, the earlier. While no supply is proven, all tie."""
-    ranks = [(*health(visit, hoard_list, UNMATCHED), sum(visit.holdings), -visit.path_length, -k) for k, visit in enumerate(visits)]
-    amounts = [[visit.holdings[k] for visit in visits] for k, _ in hoard.proven_entries(hoard_list)] or [[0] * len(visits)]
+def unmatched(visits, hoard_list, supplies=()):
+    """The positions of the visits that some rank leaves standing: nobody else among them holding all their items ranks higher. The
+    ranks are health, and the amount of each of supplies (positions in the holdings; errands.py asks the same of a room). A tie goes to
+    the healthier, then to the one holding more in all, the shorter path, the earlier."""
+    health_ranks = [(*health(visit, hoard_list, FOR_ERRANDS), sum(visit.holdings), -visit.path_length, -k) for k, visit in enumerate(visits)]
+    holders = [[j for j, other in enumerate(visits) if holds_every_item(other.holdings, visit.holdings, hoard_list)] for visit in visits]
+    rankings = [health_ranks] + [[(visit.holdings[supply], rank) for visit, rank in zip(visits, health_ranks)] for supply in supplies]
+    return {k for ranks in rankings for k in range(len(visits)) if ranks[k] == max(ranks[j] for j in holders[k])}
 
-    def matched(k, amount):
-        return any((amount[j], ranks[j]) > (amount[k], ranks[k]) and holds_every_item(other.holdings, visits[k].holdings, hoard_list)
-                   for j, other in enumerate(visits))
-    return {k for amount in amounts for k in range(len(visits)) if not matched(k, amount)}
+
+def foremost(visits, hoard_list):
+    """The positions of the visits, all those kept at a place, that today's rule would have left there. Under FOR_ERRANDS an ordinary
+    try starts from these alone: the others took half the tries of a pretend game and won nothing (FINDINGS Dec 23)."""
+    return unmatched(visits, hoard_list)
 
 
 def kept(visits, visit):
@@ -115,7 +128,7 @@ class Kept(NamedTuple):
     place: tuple
     visit: Visit
     parent: int  # the save whose try found it (-1: none)
-    replaces: int  # the beaten save it takes the place of, in attention too (-1: none)
+    replaces: int  # the save whose place it takes, in attention too (-1: none); --errands may keep that one
     holds_more: bool  # it holds more than the save it replaces (not just a shorter path)
     look: int  # what its screen shows (nes.sprite_look), or None
     new: bool  # the first save at its place holding its item set (History.first_sighting)

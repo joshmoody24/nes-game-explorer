@@ -118,6 +118,10 @@ FEW_BEHIND_MANY = World("""
     """, {"k": Prize("key"), "W": Fight(hits=12, hurts=1, shuts=True), "B": Fight(hits=5, hurts=12, prize=Prize("dead"))},
     capacity=0, line=((25, "k"), (12, "k"), (10, "k")))
 
+# (d3) Kraid's lift: the weak line holds one item more (room for 5 missiles), which nobody else can fetch, and restarts beyond W.
+LIFT = replace(FEW_BEHIND_MANY, map=FEW_BEHIND_MANY.map.replace("#G#", "rG#").replace("^.^.##.......", "^.^.##......R", 1),
+               things={**FEW_BEHIND_MANY.things, "r": Prize("room")}, line=((25, "kr"), (12, "kr"), (10, "kr")), restarts_at_r="room")
+
 # (i) Nothing but new ground, hall after hall: whoever leaves the front alone is slow here.
 FAR_FRONT = World("""
     #############################################################

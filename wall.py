@@ -294,7 +294,7 @@ def proven_before(connection, run):
 
 
 def policy_marks_proven(args):
-    return getattr(args, "proven_health", False) or getattr(args, "keep_unmatched", False)
+    return getattr(args, "proven_health", False) or getattr(args, "keep_unmatched", False) or getattr(args, "errands", False)
 
 
 def last_rule(connection, run, policy):

@@ -97,7 +97,8 @@ def productive(times_chosen, children):
 
 
 def trim(archive, budget):
-    """Prunes the live saves past budget, the least productive first (kept_within). A policy, not the
+    """Prunes the live saves past budget, the least productive first (kept_within): the most tried, so of --errands' saves the foremost
+    before those kept only for errands, of which one then takes their part (keep.foremost). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
@@ -228,9 +229,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with as many items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it holds (explorers.Refills); everything else counted only breaks ties (keep.health)")
-    parser.add_argument("--keep-unmatched", action="store_true", help="temporary: instead of its healthiest save, a place keeps every save that nobody there holding all its items matches in some proven supply (keep.UNMATCHED); takes the place of --proven-health")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--errands", action="store_true", help="temporary: every other try, when the room drawn for it is one nobody with a random live save's items and strength has stood in, starts from the nearest save that could go there (errands.Errands); needs --keep-unmatched or --proven-health, which say what strength is")
+    parser.add_argument("--errands", action="store_true", help="temporary: every other try, when the room drawn for it is one nobody with a random live save's items and strength has stood in, starts from the nearest save that could go there (errands.Errands). For them a place also keeps every save that nobody there holding all its items matches in some proven supply (keep.FOR_ERRANDS); no other try starts from those (keep.foremost)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -253,10 +253,8 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
-    if args.keep_unmatched and args.proven_health:
-        parser.error("--keep-unmatched or --proven-health: each says how proven supplies count in who is kept")
-    if args.errands and not (args.keep_unmatched or args.proven_health):
-        parser.error("--errands needs --keep-unmatched or --proven-health: who is strong is read from the supplies they mark as proven")
+    if args.errands and args.proven_health:
+        parser.error("--errands or --proven-health: each says how proven supplies count in who is kept")
     settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})
     return args, settings
 
@@ -586,7 +584,7 @@ class Policy:
 
 def policy_of(args):
     return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"},
-                  keep_rule=keep.UNMATCHED if args.keep_unmatched else keep.RULE)
+                  keep_rule=keep.FOR_ERRANDS if args.errands else keep.RULE)
 
 
 def pin_policy(connection, run, policy):
@@ -761,7 +759,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      proven_health=policy.proven_health or policy.keep_rule == keep.UNMATCHED)
+                                                      proven_health=policy.proven_health or policy.errands)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

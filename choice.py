@@ -5,6 +5,7 @@ Choice reads the archive; the archive doesn't know about it.
 import numpy as np
 
 import game
+import keep
 from column import Column
 from errands import Errands
 from keep import Watcher
@@ -19,9 +20,11 @@ WEIGHTS_REUSE = 200
 class Choice:
     def __init__(self, archive, item_age=False, errands=False):
         """item_age (--item-age): to a save, old ground is young again when it holds an item no save had brought to that room
-        before (Crowds.item_first): doors, floors and bosses there may open to it. errands (--errands): every other try is for them."""
+        before (Crowds.item_first): doors, floors and bosses there may open to it. errands (--errands): every other try is for them,
+        and an ordinary one starts from no save that is only kept for them (keep.foremost)."""
         self.archive, self.item_age = archive, item_age
         self.errands, self.errands_turn = Errands(archive) if errands else None, False
+        self.foremost = Foremost(archive) if errands else None
         self.on_errand = False  # whether the last save picked was sent on one
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
 
@@ -41,8 +44,9 @@ class Choice:
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
             live = np.flatnonzero(self.archive.active.view())
-            weights = self.weights(live)
-            rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
+            seen = self.foremost.among(live) if self.foremost else live
+            weights = self.weights(seen)
+            rows, cumulative = seen[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
@@ -69,6 +73,35 @@ class Choice:
     def place_shares(self, rows):
         """Each save's share of its place: equal among rows."""
         return 1 / sharing(self.archive.crowds.group_of.at(rows))
+
+
+class Foremost:
+    """Which live saves an ordinary try may start from (keep.foremost), asked anew only at places whose saves changed: asking every
+    place took seconds at 200,000 live saves."""
+
+    def __init__(self, archive):
+        self.archive = archive
+        self.hoard_list = None  # the one the answers are by
+        self.answers = np.zeros(0, bool)  # by save
+
+    def among(self, live):
+        """Those of live (every live save, ascending) that are."""
+        archive, crowds = self.archive, self.archive.crowds
+        groups, places = crowds.group_of.at(live), len(crowds.group_numbers)
+        if archive.hoard_list != self.hoard_list:
+            self.hoard_list, self.residents = archive.hoard_list, np.zeros((0, 2))
+        # A save made later has a higher number than all before it, so a place with as many saves and the same sum has the same ones.
+        residents = np.stack([np.bincount(groups, minlength=places), np.bincount(groups, live, minlength=places)], axis=1)
+        before = np.zeros_like(residents)
+        before[:len(self.residents)] = self.residents
+        changed = (residents != before).any(axis=1)
+        self.residents = residents
+        self.answers = np.concatenate([self.answers, np.zeros(len(archive.places) - len(self.answers), bool)])
+        for place in set(archive.places.at(live[changed[groups]]).tolist()):
+            here = archive.index[place]
+            self.answers[here] = False
+            self.answers[[here[k] for k in keep.foremost([archive.visit(i) for i in here], self.hoard_list)]] = True
+        return live[self.answers[live]]
 
 
 def sharing(numbers):

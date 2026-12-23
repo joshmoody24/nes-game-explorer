@@ -49,7 +49,7 @@ class Archive:
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
     next_row: int = 0
-    replaces: Column = field(default_factory=Column)  # the save each one beat and took the tries and children of (-1: none)
+    replaces: Column = field(default_factory=Column)  # the save each one took the place, tries and children of (-1: none); --errands may keep that one (keep.Verdict)
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
@@ -84,9 +84,9 @@ class Archive:
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
               respawned=0, copy_kind=0, inherits=None):
-        """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
-        retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
-        set (History.first_sighting). Returns "new", "better" or None.
+        """Keeps the visit unless one already kept there, or pruned history there, beats it, or the keep rule turns it away. It
+        takes over the attention of the first save it displaces (keep.Verdict) unless it is new: the first save at place holding
+        its item set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
         packed and it gets the next row. respawned: see Archive.respawned. copy_kind: see GAME.copy_kind."""
         held = hoard.shared(held)
@@ -94,14 +94,14 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit):
             return None
-        kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
-        if kept_out:
+        verdict = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
+        if verdict.turned_away:
             return None
-        beaten = [here[k] for k in retired]
+        retired = [here[k] for k in verdict.retired]
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
-        replaces = beaten[0] if beaten and not new else -1
-        for i in beaten:
+        replaces = here[verdict.displaced[0]] if verdict.displaced and not new else -1
+        for i in retired:
             self.retire(i)
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
         for watcher in self.watchers():

@@ -11,7 +11,7 @@ experiments   races between runs before Dec 22 (since then the suite keeps its o
 saves         one per save the archive kept, in the order found. row numbers a save within its run (parent, replaces,
               start, retirements, labels and states name saves by it). Its route of buttons is route_from's route
               plus tail (from the start state when route_from is NULL); route_from is its parent, except for saves
-              whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
+              whose parent is unknown (imported, resumed from an older run). replaces is the save whose place it took, with the tries and
               children of (go_explore Archive.offer). supplies are one byte per entry of hoarding (the list in hoardings; hoard.holdings_blob).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
               whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a

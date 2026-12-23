@@ -13,8 +13,8 @@ import keep
 from pretend import World, play, play_blind, play_knowing, steps_to_goal
 
 WORLDS = {name: world for name, world in vars(pretend_worlds).items() if isinstance(world, World)}
-RULES = {"today": {}, "--item-age": {"item_age": True}, "--proven-health": {"proven_health": True}, "--keep-unmatched": {"keep_rule": keep.UNMATCHED},
-         "--errands --proven-health": {"errands": True}, "--errands --keep-unmatched": {"errands": True, "keep_rule": keep.UNMATCHED}}
+RULES = {"today": {}, "--item-age": {"item_age": True}, "--proven-health": {"proven_health": True}, "errands, today's keep rule": {"errands": True},
+         "--errands": {"errands": True, "keep_rule": keep.FOR_ERRANDS}, "--errands --item-age": {"errands": True, "keep_rule": keep.FOR_ERRANDS, "item_age": True}}
 
 
 def middle(tries, most_tries):

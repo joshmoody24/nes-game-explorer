@@ -448,7 +448,7 @@ async function showSave(row, center = false) {
       <dt>place</dt><dd>${escape(s.place)}</dd>
       <dt>player at</dt><dd>${s.at_x}, ${s.at_y} <span class="note">(camera ${s.x}, ${s.y})</span></dd>
       <dt>found</dt><dd>${s.run !== run ? `in run #${s.run}, before this fork` : s.found_by !== null ? `by <a id="foundBy">try ${s.found_by}</a> at ${frames(s.found_at_frames)} frames` : "at the start"}</dd>
-      <dt>parent</dt><dd>${s.parent === null ? "none" : `<a id="parent">${s.parent}</a>`}${s.replaces !== null ? ` · beat <a id="replaces">${s.replaces}</a>` : ""}</dd>
+      <dt>parent</dt><dd>${s.parent === null ? "none" : `<a id="parent">${s.parent}</a>`}${s.replaces !== null ? ` · took the place of <a id="replaces">${s.replaces}</a>` : ""}</dd>
       <dt>tries from it</dt><dd>${s.tries}: ${s.new_places} new places, ${s.deaths} died, ${s.children} children</dd>
       <dt>labels</dt><dd>${label(s)}</dd></dl>
     ${s.run !== sum.tiles_run ? `<div class="note">A fork's own save: no screenshot (forks keep no states).</div>`
