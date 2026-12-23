@@ -45,7 +45,8 @@ from pathlib import Path
 import write_budget
 
 HERE = Path(__file__).resolve().parent
-HOME = Path(os.environ.get("SUITE_HOME", Path.home() / "suite"))  # starts, arms' code and results: one copy a machine
+EXPLORER = Path(os.environ.get("EXPLORER_HOME", Path.home() / "explorer"))  # everything of ours on a machine (write_budget.py)
+HOME, STARTS = EXPLORER / "work/suite", EXPLORER / "starts"  # results and arms' code; the archives forks begin from
 FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "ledger.txt"
 
 # What the full runs run with (F4.settings.json): both arms, unless one says "without".
@@ -131,7 +132,7 @@ def versions(only=(), full=False, sealed=False, kinds=()):
 
 def start_file(game, start, code=None):
     """A crowd start; code: the one that code made for itself (suite.py starts --by)."""
-    return HOME / "starts" / game / (f"{start}.sqlite" if code is None else f"{start}-by-{code}.sqlite")
+    return STARTS / game / (f"{start}.sqlite" if code is None else f"{start}-by-{code}.sqlite")
 
 
 def start_for(arm, version):
@@ -140,7 +141,7 @@ def start_for(arm, version):
 
 
 def state_file(game, start):
-    return HOME / "starts" / game / f"{start}.state"
+    return STARTS / game / f"{start}.state"
 
 
 def is_cut(case):
@@ -157,7 +158,7 @@ def alone_file(game, case):
         return state_file(game, case["name"])
     if is_cut(case):
         return start_file(game, case["start"])
-    return HOME / "starts" / game / f"{case['name']}-alone.sqlite"
+    return STARTS / game / f"{case['name']}-alone.sqlite"
 
 
 def git(*args):
