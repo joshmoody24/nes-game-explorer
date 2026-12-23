@@ -11959,7 +11959,7 @@ Checks: --item-age's ages rebuilt equal to the code's on 98,087 of 98,087 saves;
 - Limits: one line of one run; a frozen archive doesn't show the saves extra tries would make. OR3 ran another choice rule, so there only "who would pay" counts: the same as --item-age.
 - So for (15,6) age is the wrong lever. What's left: aim that isn't a tilt of today's four factors, or cheaper crossings.
 
-## P1's Kraid-dead line climbs through the bombed floor of (14,6) on its own; the fork's strong one spreads inside the Lair (Dec 23 03:20; tag: two live runs, one look each, true rooms; ~/metroid-work/kraid)
+## P1's Kraid-dead line first touches (14,6) from below, mid-jump, and falls back (NOT through: next entry); the fork's strong one spreads inside the Lair (Dec 23 03:20; tag: two live runs, one look each, true rooms; ~/metroid-work/kraid)
 
 - **P1 (hands-off), 8,355M:** two live saves with Kraid dead in (14,6), in play, 22 energy, 87 missiles, no death on the way up. It is the November wall. 1,560M frames after the line's first save in Brinstar (6,795M), ~600-2,200 tries a
   chunk in the shaft, in row 15 from chunk 76. Seven saves were ever kept above the floor, five of them restarts at (14,3), none of those ever tried (entry of 02:20). No forecast was written for this.
