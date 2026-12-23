@@ -536,12 +536,24 @@ def peak(lines):
     return max(line["peak GB"] for line in lines)
 
 
+# A program on an arm's code but with this suite and its starts.py: since Dec 22 every arm has a copy of its own, which
+# doesn't know newer cases (it skipped one in silence, and a race lost the case it was for).
+OURS = """import sys, importlib.util
+sys.path[1:1] = {paths!r}
+def ours(name):
+    spec = importlib.util.spec_from_file_location(name, {here!r} + "/" + name + ".py")
+    sys.modules[name] = module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+starts, suite = ours("starts"), ours("suite")"""
+
+
 def make_starts(only, by=None):
     """Each game's starts in a process of its own: the explorer's modules read their game once, when imported. by: an
     arm whose archives hold more than main's: its own code makes the crowd starts it needs, from the same facts."""
     code = code_at(by.commit) if by else HERE
     for game in dict.fromkeys(game for game, _ in cases()):
-        program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; import suite; suite.make_starts_of({game!r}, {only!r}, {by and by.code!r})"
+        program = OURS.format(paths=[str(code), str(HERE)], here=str(HERE)) + f"\nsuite.make_starts_of({game!r}, {only!r}, {by and by.code!r})"
         subprocess.run([str(code / "tools/dev"), "python", "-P", "-u", "-c", program], cwd=HERE, check=True, env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": f"{code}:{HERE}"})
 
 
@@ -556,12 +568,14 @@ def fit_start(arm, version):
     code = code_at(arm.commit)
     with tempfile.TemporaryDirectory(prefix="suite-", dir="/dev/shm") as scratch:
         opens = f"import facts, starts, states; c = facts.connect({scratch + '/facts.sqlite'!r}); starts.opened({start_for(arm, version)!r}, c)"
-        program = f"import sys; sys.path[1:1] = [{str(code)!r}, {str(HERE)!r}]; {opens}"
+        program = OURS.format(paths=[str(code), str(HERE)], here=str(HERE)) + f"\n{opens}"
         refused = subprocess.run([str(code / "tools/dev"), "python", "-P", "-c", program], cwd=HERE, capture_output=True, text=True,
                                  env=os.environ | {"EXPLORER_GAME": version.game, "PYTHONPATH": f"{code}:{HERE}"})
     if refused.returncode:
         print(f"{arm.text} makes its own start for {version.case}: {(refused.stderr.strip().splitlines() or ['?'])[-1]}", flush=True)
         make_starts([version.case], by=arm)
+        if start_for(arm, version) == version.start:
+            raise SystemExit(f"{arm.text} couldn't make its own start for {version.case}, and can't open ours")
 
 
 def make_starts_of(game, only, code):

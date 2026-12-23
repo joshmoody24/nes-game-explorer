@@ -147,3 +147,11 @@ def test_a_run_told_to_stop_at_a_hard_spot_stops_at_a_save_past_it():
     assert grading.Grader(None).saw(memory) is None and grader.saw(memory) is None
     memory[0x687B - 0x6000 + 0x800] = 1  # his death flag
     assert grader.saw(memory) == "--stop-when kraid passed"
+
+
+def test_an_arms_starts_are_made_by_this_suite_not_by_the_arms_own_copy(tmp_path):
+    (tmp_path / "suite.py").write_text("raise SystemExit('the arm\'s own')")
+    (tmp_path / "starts.py").write_text("raise SystemExit('the arm\'s own')")
+    program = suite.OURS.format(paths=[str(tmp_path), str(suite.HERE)], here=str(suite.HERE)) + "\nprint(suite.__file__, starts.__file__)"
+    said = subprocess.run([sys.executable, "-P", "-c", program], check=True, capture_output=True, text=True).stdout.split()
+    assert said == [str(suite.HERE / "suite.py"), str(suite.HERE / "starts.py")]
