@@ -20,7 +20,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `contingency.py` | which bytes hold the player's position, by pressing buttons at a run's start | places, saves |
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
-| `choice.py`, `groups.py` | which save is next, and what counts as one group of saves | how a try is played *(tested)* |
+| `choice.py` | which save is next | how a try is played *(tested)* |
 | `explorers.py`, `workers.py` | how one try is played, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
@@ -31,8 +31,10 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 
-Tools stand around the core: `run.py` and `served.py` chain chunks into a run; `suite.py`, `lanes.py`, `wall.py` and `ratchets.py` measure;
-`starts.py` and `fork.py` make something to go on from; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
+Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `suite.py` (`suite_fork.py`),
+`lanes.py`, `wall.py` and `ratchets.py` measure; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
+made-up games; `starts.py` and `fork.py` make something to go on from; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
+its cores; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
 They read the core. The core doesn't import them *(tested)*, but for `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
 

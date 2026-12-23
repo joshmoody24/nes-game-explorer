@@ -1,5 +1,6 @@
 """Who may import whom (ARCHITECTURE.md), and that generic code reaches a game only through its GameProfile (game.py)."""
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -43,3 +44,10 @@ def test_the_core_never_imports_a_tool(module):
 @pytest.mark.parametrize("module", sorted(MUST_NOT_KNOW))
 def test_a_module_doesnt_import_what_it_must_not_know(module):
     assert MUST_NOT_KNOW[module] & set(imported(Path(f"{module}.py"))) == set()
+
+
+def test_the_page_names_every_module_and_no_file_that_is_gone():
+    named = set(re.findall(r"`(\w+)\.py`", Path("ARCHITECTURE.md").read_text()))
+    modules = {path.stem for path in Path(".").glob("*.py")}
+    assert named - modules - {"cases"} == set()
+    assert modules - named == set()
