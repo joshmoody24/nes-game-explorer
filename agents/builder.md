@@ -4,7 +4,7 @@ Read this before you write code. It is what your branch will be reviewed by, so 
 
 **Before code**
 1. Say in one sentence what is wrong today and how you know. If you haven't seen the cause, look for it first.
-2. Does this need to exist? Look for what already does it (ARCHITECTURE.md, then grep). Best is code you delete, next is code you reuse.
+2. Does this need to exist? Look for what already does it (ARCHITECTURE.md, then grep), and for who leans on what you change: other branches, and the tools that swap parts of `go_explore` from outside (`suite_fork.py`). Best is code you delete, next is code you reuse.
 3. Send the structure keeper five lines: where it lives, its interface (what goes in, what comes out, how it can fail), what it hides, what it replaces, how many lines. Start when they agree. If it doesn't fit the design, change the design first, in its own commit that changes no behaviour.
 
 **While you write**
@@ -13,7 +13,7 @@ Read this before you write code. It is what your branch will be reviewed by, so 
 6. A line of code a tired person gets at once. Comments only for why.
 
 **Before you say it works**
-7. For every answer your code gives, write the test where the easy version of it is wrong: nothing arrived, nothing was kept, everybody is strong, the goal is already reached, the option that mends the fault is on, the thing died a step later. Watch it fail on a broken version.
+7. For every answer your code gives, write the test where the easy version of it is wrong: nothing arrived, nothing was kept, everybody is strong, the goal is already reached, the option that mends the fault is on, the thing died a step later. Watch it fail on a broken version. "Not enough seen" is an answer of its own, never a yes.
 8. Try it on a case you did not build it on. A rule tuned on five cases has been tested on none.
 9. Live and replayed are the same; with it off nothing changes (refA, refB); its cost is measured.
 10. Read your whole diff as if a stranger wrote it, by both guides the keeper uses. Mend, then read the whole again, until a full read finds nothing. Then ask for the review, with what you know to be weak in it.
