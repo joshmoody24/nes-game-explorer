@@ -11849,3 +11849,14 @@ Simulated with the suite's own turns, 17 spots, four duels at a time:
 
 \* where main itself passes often enough; it takes 7 to 9 lost duels. Where it doesn't, the table says CAN'T SHOW HARM HERE.
 So one hour over 17 spots misses a change that is half as fast at one of them 4 times in 5. For that, race fewer spots: about 55 duels each catch it 8 times in 10.
+
+## --item-age's long fork: a pass, then a stall (Dec 23 ~02:10)
+
+One run against one: P1 forked at 6,669.5M frames with the option (P1-item-age) beside P1 without it.
+- **It passed:** a strong Ice holder (262 energy) stood below (14,6) after 199.8M frames; P1 has none on that road. Its Ridley-killers spread through Brinstar (1,486 saves at +456M; P1 had 43
+  at +990M). The second Zelda race came out 30 v 27, so the option isn't dropped.
+- **Then it stalled:** at +833M, 83 strong saves stand at (15,6), none lower, with 211 of 2.2M tries in eight chunks; aimed, a pass took 5,000-17,000. Weak Ice holders had stood there
+  since 5,100M, so for the item it's old ground again. The option brings strong saves to the front of new ground, not past ground that weak holders of the same item have used up.
+  What's missing is a sign that someone much STRONGER has come (Josh's debt idea; the tested IOU rules spread too thin). No rule yet; don't tune on this one run.
+- **No sign of harm** at +750-833M: rooms new to Ice lines 16 v 4, to other lines 3 v 3, live saves +14.8K v +14.3K, 41M v 37M frames a chunk. Rooms new to anyone 1 v 2, too few.
+- P1 without the option refilled its weak line at the Lair's own energy tank (2,413 holders with 200+), so strength can also come from in front.
