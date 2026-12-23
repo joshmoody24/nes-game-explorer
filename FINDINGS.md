@@ -12233,7 +12233,6 @@ A save showing no sprite shares its look with every game-over screen, and its we
 
 - **SMB is being played as a two-player game:** 273 of 300 live saves of S1. Luigi is on the second controller, which we never press, so he stands until his time is up: about 2,608 steps (174 s, 52 ordinary tries) from a Mario's death until Mario moves again (12 saves).
   A death there is nearly a dead end. The start script begins a one-player game; that SELECT on the title screen after a game over switched it is a guess, not traced. Every SMB result from such saves carries it, both arms alike.
-||||||| parent of 790049e (FINDINGS: long forks can change the keep rule; it has no grip on P4's Ridley kill)
 
 ## Long forks can change the keep rule; but in P4 today's rule would keep its Ridley kill at no more places than the old one (Dec 23; tag: P4's facts after chunk 15, one kill state, offline, plus 13M frames of play; commit e94b002; ~/metroid-work/rule-change)
 - **How:** each chunk notes the rule it ran by (chunk_codes.keep_rule) and a replay follows it. `python fork.py` makes a long fork by copying a run's facts. On P4 (6.7M saves made) the fork's 66,391 live saves are P4's own, with the same tries, places, holdings and hoard list; a kill -9 and a resume lose nothing.
