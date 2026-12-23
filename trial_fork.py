@@ -157,7 +157,7 @@ def opened(job):
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]), *job["options"]])
     explorer, run_dir = go_explore.started(args, settings)
     emulator = go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM)
-    score = Score(case, group, lambda state: graders.stands(emulator, state, case["passed"]), emulator)
+    score = Score(case, group, lambda state: graders.stands(emulator, state, case), emulator)
     score.follow(explorer.archive)
 
     class Watched(go_explore.Explorers):

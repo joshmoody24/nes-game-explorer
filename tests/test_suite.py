@@ -7,11 +7,13 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 import suite
+import suite_fork
 
 
 def lines(outcomes):
@@ -225,6 +227,54 @@ def test_a_verdict_names_the_spots_without_duels_and_the_crashes(kept_here):
     kept_here(played("new", [(5, None)] * 3) + crashes, {"now": {"spots": [["new", "crowd"], ["broken", "crowd"], ["never", "crowd"]]}})
     none, crashed, overall = starting(suite.verdict(["now"]), "NO DUELS", "CRASHED", "OVERALL")
     assert "broken crowd, never crowd" in none and "change at broken crowd 2, main at broken crowd 2" in crashed and "over 1 spot" in overall
+
+
+class Archive:
+    """Saves as a Watch reads them: where each stands ("wall", "past", "back": past it but not for good, "beyond"), and whose find it is."""
+    def __init__(self, *start):
+        self.places, self.parents, self.respawned = list(start), [-1] * len(start), [False] * len(start)
+
+    def state(self, i):
+        return self.places[i].encode()
+
+    def finds(self, watch, parent, where, died=False):
+        """What the watch says of a save just kept, found by a try from parent."""
+        self.places.append(where), self.parents.append(parent), self.respawned.append(died)
+        return watch.saw(where)
+
+
+@pytest.fixture
+def watched(monkeypatch, tmp_path):
+    """An archive of these start saves, a Watch that follows it, and the states it asked about."""
+    monkeypatch.chdir(tmp_path)
+    def follow(*start):
+        asked, archive, case = [], Archive(*start), {"at": lambda where: where == "wall", "passed": lambda where: where in ("past", "back")}
+        stands = lambda emulator, state, case: asked.append(state) or state == b"past"
+        watch = suite_fork.Watch(case, 90, tmp_path / "rival.json", lambda where: (0, 0, 0, 0, 3), False, stands)
+        watch.archive, watch.emulator = archive, SimpleNamespace(memory=bytes.decode)
+        return archive, watch, asked
+    return follow
+
+
+def test_the_top_of_a_jump_past_the_mark_ends_no_fork_and_a_try_from_it_can_still_pass(watched):
+    archive, watch, _ = watched("wall")
+    assert archive.finds(watch, 0, "back") is None and watch.fell_back == 1 and watch.passed_after is None
+    assert archive.finds(watch, 1, "past") == "the case passed" and Path("passed.state").read_bytes() == b"past"
+
+
+def test_a_start_save_that_falls_back_is_at_the_wall_and_is_asked_about_once_when_first_picked(watched):
+    archive, watch, asked = watched("wall", "back", "past", "beyond")
+    assert not asked
+    assert [watch.stands_at_wall(i) for i in (0, 1, 2, 3, 1)] == [True, True, False, False, True] and asked == [b"back", b"past"]
+    assert archive.finds(watch, 2, "past") is None and archive.finds(watch, 3, "past") is None
+    assert archive.finds(watch, 1, "past") == "the case passed"
+
+
+def test_a_save_that_died_on_the_way_or_came_from_beyond_isnt_at_the_wall_for_falling_back(watched):
+    archive, watch, asked = watched("wall", "beyond")
+    archive.finds(watch, 0, "back", died=True), archive.finds(watch, 1, "back")
+    assert watch.fell_back == 0 and not asked and not watch.stands_at_wall(2) and not watch.stands_at_wall(3)
+    assert archive.finds(watch, 0, "past", died=True) is None and archive.finds(watch, 3, "past") is None
 
 
 def fork(folder, seconds):

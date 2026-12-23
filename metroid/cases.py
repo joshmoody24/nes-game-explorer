@@ -17,6 +17,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     versions     crowd (the whole archive), alone (every try from its saves at the spot), power-on
     yes, no      stored states truly past it, and ones that only look so (dead a moment later, or still on this side), by the hash
                  that names their file beside the starts (trial.known_states; never in the repo): trial.py offers them to an arm's archive
+    ends_the_game  passing it ends the game, which then no longer plays (graders.stands)
     rungs        steps on the way to it, in order: a trial's lesser scores (trial.py)
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
@@ -180,5 +181,6 @@ CASES = [
      "yes": ("24a394a91b39", "780e8d0f7f98"), "no": ("4c46095b1d38", "c185a6822713")},  # no: under the blocks
     {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
-     "passed": lambda m: bool(m[at(0x6883)])},
+     "passed": lambda m: bool(m[at(0x6883)]), "ends_the_game": True,
+     "yes": ("15e1df857008", "27c57843d328"), "no": ("fc169889b40f", "e4d8a95aed47")},  # no: the clock runs; near the shaft's top
 ]

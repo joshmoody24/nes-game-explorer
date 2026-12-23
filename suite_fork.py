@@ -30,12 +30,13 @@ def module_from(path, name):
 class Watch:
     """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
 
-    def __init__(self, case, seconds, rival, labels, relearn_counts):
+    def __init__(self, case, seconds, rival, labels, relearn_counts, stands):
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival, self.folder = rival, Path.cwd()  # its result file, in its folder; this fork's own
-        self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
+        self.case, self.seconds, self.stands = case, seconds, stands  # (emulator, state, case) -> whether it is past the mark for good
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
         self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
+        self.fell_back = 0  # saves a try from the wall brought past the mark that didn't stand there
         self.made = 0  # saves the start's run had made
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
@@ -84,18 +85,26 @@ class Watch:
 
     def stands_at_wall(self, i):
         if i not in self.at_wall:
-            self.sees(i, self.emulator.memory(self.archive.state(i)))
+            memory = self.emulator.memory(self.archive.state(i))
+            self.sees(i, memory, self.case["passed"](memory) and not self.is_past(i))
         return self.at_wall[i]
 
-    def sees(self, i, memory):
-        """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map."""
-        self.at_wall[i], self.cells[i] = bool(self.at(memory)), tuple(int(label) for label in self.labels(memory)[:3])
+    def is_past(self, i):
+        return self.stands(self.emulator, self.archive.state(i), self.case)
+
+    def sees(self, i, memory, falls_back):
+        """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map. One past the
+        mark that falls back or dies there (falls_back) is still at the wall: a try from it may get past."""
+        self.at_wall[i], self.cells[i] = bool(falls_back or self.case["at"](memory)), tuple(int(label) for label in self.labels(memory)[:3])
 
     def saw(self, memory):
         """A save just kept: why the fork stops, or None."""
         kept = len(self.archive.places) - 1
-        self.sees(kept, memory)
-        if self.passed_after is None and self.passes(memory) and self.went_past(kept):
+        went_past = self.passed_after is None and self.case["passed"](memory) and self.went_past(kept)
+        stands = went_past and self.is_past(kept)
+        self.sees(kept, memory, went_past and not stands)
+        self.fell_back += went_past and not stands
+        if stands:
             self.passed_after, self.passed_at = self.played(), self.cells[kept]
             self.passed_from = self.cells[self.archive.parents[kept]]
             (self.folder / "passed.state").write_bytes(self.archive.state(kept))  # so a person can see it happened
@@ -118,7 +127,7 @@ class Watch:
 
     def result(self):
         seconds = self.passed_after or self.played()
-        return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
+        return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from, "fell back": self.fell_back,
                 "tries from": [[*cell, tries] for cell, tries in sorted(self.tries_from.items())], "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "relearning": round(self.relearning, 1), "waited": round(self.met_after or 0, 2), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
@@ -198,7 +207,7 @@ def main(job_file, result_file):
     import go_explore
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
-    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"])
+    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "graders.py", "suite_graders").stands)
     options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):

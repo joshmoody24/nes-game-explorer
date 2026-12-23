@@ -8,7 +8,6 @@ from pathlib import Path
 
 import game
 import hoard
-from suite_fork import module_from
 
 STEP_FRAMES = 20  # a boss's death freezes the game (~230 frames of Metroid): waited out in steps of this many...
 FREEZE_FRAMES = 600  # ... and at most this long
@@ -18,6 +17,7 @@ STANDS_FRAMES = 180  # then left alone for 3 s: who is still past the mark got t
 @functools.cache
 def words():
     """What an expression can name: everything in the game's own files, and its hard spots."""
+    from suite_fork import module_from  # here: code from before the suite, which a fork may play, hasn't got it, and stands doesn't need it
     folder = Path(__file__).resolve().parent / game.current_name()
     found = vars(importlib.import_module(f"{game.current_name()}.memory")).copy() if importlib.util.find_spec(f"{game.current_name()}.memory") else {}
     for file in ("grading", "cases"):
@@ -42,10 +42,10 @@ def case_named(name):
     return next(case for case in words()["CASES"] if case["name"] == name)
 
 
-def stands(emulator, state, passed):
-    """Whether a state is past the mark for good: once the game plays again, and still after 3 s without buttons."""
+def stands(emulator, state, case):
+    """Whether a state is past the case's mark for good: once the game plays again, and still after 3 s without buttons."""
     profile = game.current()
-    playing = lambda memory: profile.labels(memory)[-1] == profile.playing_mode
+    playing = lambda memory: case.get("ends_the_game") or profile.labels(memory)[-1] == profile.playing_mode
     emulator.load(state)
     for _ in range(0, FREEZE_FRAMES, STEP_FRAMES):
         if playing(emulator.memory()):
@@ -53,7 +53,7 @@ def stands(emulator, state, passed):
         emulator.run(0, STEP_FRAMES)
     def there():
         memory = emulator.memory()
-        return bool(playing(memory) and passed(memory))
+        return bool(playing(memory) and case["passed"](memory))
     if not there():
         return False
     emulator.run(0, STANDS_FRAMES)
