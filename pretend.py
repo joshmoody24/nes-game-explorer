@@ -245,6 +245,7 @@ def steps_to_goal(world):
             if earlier not in left:
                 left[earlier] = left[state] + 1
                 queue.append(earlier)
+    assert start in left, "this world can't be won"
     return left
 
 
