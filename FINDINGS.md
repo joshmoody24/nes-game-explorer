@@ -11369,7 +11369,7 @@ Two faults in the map found and mostly cured; no cured map got further that we c
 
 ## --borrow-habits with --even-draw: better overall, clearly worse at both bosses (Dec 22 ~15:30; tag: suite, main c778ab7, corrected cases)
 
-Both options v neither, an hour, every try at the wall or from power-on, borrowing from every live save as a run does: **178 v 117, win odds x1.52 (1.20-1.93): BETTER** (about 1.35x as fast). P1's two
+Both options v neither, an hour, every try at the wall or from power-on, borrowing from every live save as a run does: **178 v 117, win odds x1.52 (1.20-1.93): BETTER** (about 1.35x as fast; corrected Dec 23: NOT SHOWN with each spot counted once). P1's two
 doors, where --even-draw was found, apart: 17 v 5.
 
 | | won v lost | seconds a pass, with v without |
@@ -11639,11 +11639,11 @@ The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 1
 2da34cc `--borrow-habits --lend-once --lend-even` against main, won v lost: Long Beam's door 12 v 1, Bombs' door 7 v 0 (P1) and 7 v 0 (F1), missiles 16 v 3, lava corridor 16 v 3, Kraid 152 v 101, elevator shaft 13 v 10,
 Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 13, lair-climb 10 v 13, first shaft 10 v 14, statues 9 v 14, first Metroids 0 v 0, **Metroid from power-on 7 v 16**, Ridley 107 v 146.
 
-- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721. **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
+- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721 (corrected Dec 23: NOT SHOWN with the red doors as one, and the 17 came from two setups). **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
   looked at again for it.
 - Ridley is a real loss: 0.71 (0.56-0.90) of main's kills per try over 253 duels; a second count, over 10 forks an arm, gave 0.37 (0.14-0.81). Its leak test is read as passed (borrowed finds replaced 100 of the 180
   killing saves, but kill as well, and without borrowing all 180 are replaced too); that reading was made after the numbers.
-- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE.
+- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE. (Dec 23: each spot once, neither is shown better.)
 - What it is good at: red doors (26 v 1 over three doors and two histories). Come back to it if a run stalls at one.
 - The rule's own weakness, seen afterwards: 1 in 20 a spot over 17 spots trips on an even change 37% of the time, given the duels these spots had. Next time, set the bar for all spots together.
 
@@ -11736,3 +11736,127 @@ step on which buttons do anything. Measured with the explorer's own probe (probe
   something was listed, 14 v 17 where nothing was.
 - Together, with Zelda's second race instead of its first: 56 v 46, x1.2, not shown. Harm up to about 1.8x in win odds could hide. Aimed checks 11 v 9.
 - Not merged: there was no rule for that, and what it is for takes hundreds of millions of frames. The long run P3 is the test.
+
+## P3 threw its missiles away: a supply that is refilled more than half as often as it is spent falls off the hoard list, proven or not (Dec 23 00:15; tag: read of a power-on run at 944M, a proved copy; ~/metroid-work/power-on/p3-stall)
+
+P3 (power-on, 6500754 `--item-age`, no `--refill-prior`, seed 82) got the Long Beam at 288M, sooner than any run before, then found no new room from 477M to 944M (106 rooms), before the Bombs' red door, which takes 5 missiles.
+
+- **Cause:** hoard.byte_roles lists a spendable only if it falls at least twice as often as it rises (spent_ratio 2). P3's missiles (4217) fell 15,786 times and rose 8,209: 1.92. P1's: 127,763 and 36,976, 3.5. The new supply judge called them "proven" at
+  every look, but a verdict can only take a byte off the list (junk), never keep one on.
+- **On and off the list:** P3's missiles left it 23 times or more and were off nearly all the time from 354M on, with 43-68 other counted bytes on it. P1's stayed on from 205M (4-16 counted bytes), P2's from 21M (5-21). Both had `--refill-prior`, which
+  only takes more bytes off, so it isn't what kept missiles on; whether it moved the ratio wasn't looked at.
+
+| the Bombs' door, room (5,26) | first armed save (5+ missiles) | armed tries there | passed |
+|---|---|---|---|
+| P1 | 972M | 1,037 to 1,007M | 1,000M |
+| P2 | 401M | 1,209 to 452M | 440M |
+| P3 | 330M | 784, all from 330M to 381M | not by 944M |
+
+- **Live at 944M:** 76 saves in the door's room, all with 2 missiles and most with 190 energy; 12 armed saves on the whole way there against some 3,840 unarmed ones. So the healthy unarmed saves had taken their places.
+- **SELECT is nearly forgotten there too:** median 0.15% of draws at the door (even odds: 12.5%), under 1% in all 76, missiles switched on in one. It would be the next wall; with 2 missiles the door can't open anyway.
+- **`--item-age` isn't the cause:** 97% of the Long Beam's holders find old ground young again, which is nearly every save, so the choice hardly changes: the door's room 0.57% -> 0.67%, armed saves 9.1% -> 9.5%.
+- Limits: one run. Armed tries are counted by the hoard list's own notes, so they run low while missiles are off it; the live counts don't. Why P3 refills more than P1 wasn't looked at.
+- **Ended at 1,416M (Dec 23 00:40): failed.** Still 106 rooms, stalled before the Bombs' door from about 350M on; missiles were on the list for 3.5% of the frames after 354M. By the rules set before it started (~/metroid-work/power-on/P3.md): Long Beam 288M, first
+  of six; first missiles 30M, third; the other seven landmarks never, so median rank 6; Kraid never. Neither mark met. It says nothing against `--item-age`.
+- A fix is being tried by another agent (default off): what the judge calls proven stays on the list whatever the ratio. Test bed: unit ~/explorer/runs/P3-missiles-off-list/P3-c03.sqlite.
+
+## --item-age brought a strong Ice Beam holder below (14,6) after 200M frames; P1 without it hadn't in 890M (Dec 23 00:15; tag: one long fork against its own source, marks first; ~/metroid-work/item-age/LONG-FORK-MARKS.md)
+
+P1-item-age is P1 copied after chunk 64 (6,669.5M frames) and played on with 6500754 `--item-age`; P1 itself (7badcec) played on beside it. The mark: the first save with the Ice Beam and 200+ energy in Brinstar rows 15-19, columns 5-8, that came down from
+row 14 and not up from the Lair.
+
+- **Met at 6,869.3M, 199.8M after the start:** save 11619080, room (15,6), 262 energy, 6 of 10 missiles. Its line stood strong in row 14 (262-292 energy) for 168M frames and never entered the Lair.
+- The forecast was +1,900M (500M to 5,500M), so sooner than its whole range: too gloomy a sum, or luck.
+- **P1 beside it: none by about 7,560M**, 890M after the same point.
+- One run against one, and the fork's code is newer (the supply judge) and its seed another: a lead that agrees with the suite's 25x more tries for these saves, not proof.
+- At 6,877M, 8M later, 47 live saves of that line stand in (15,6) with 246-262 energy and 6 missiles; none further down yet.
+- Its other marks said nothing: P1 had strong holders in the Lair before the copy (refilled there, 379-399 energy), and got Kraid's killers into Brinstar 1.5M after it.
+
+## Audit (Dec 23 ~00:55) — acting on
+
+P4 is worth starting, but the shortest path to the end of the game is P1's line with --item-age. In order of worth:
+1. **P1's next safety copy would have failed about 01:30** (545 MB by the auditor's sum, limit 0.5 GB, no fall-back). Acting: a new base link, a higher limit, a fall-back.
+2. **P1-item-age gets the 12 fast cores, P1 the four slow ones.** P1 has found no new room for 1.09B frames; its fork has the only strong Ice holder below (14,6).
+   A fork with an option switched on by us isn't hands-off proof; it shows what lies past Kraid.
+3. **P4 gets stops:** no Bombs by 1,500M frames, or 2,000 armed tries at the door without a pass. Kraid by 3,270M is its headline; the rank mark is met by luck
+   1 time in 3-4. Power-on runs find walls; paired forks from one archive rank options.
+4. **One judge for supplies, in the list and in the health sum.** At P3's 944M the list held 56-59 counted bytes, 3-4 of them proven, and keep.health adds them all. Acting: an
+   offline test of "items, then proven supplies only".
+5. **Typed numbers likely to bite next:** spent_ratio = 2 (bit P3); the plain health sum; rare = 0.01 and one_way = 0.9 (an item byte that falls when Ice and Wave swap);
+   a verdict asked again only at twice the saves; small = 16 and small_share = 0.99; the 32-step pickup freeze (missed Zelda's items); START after 30 idle steps. Acting: an alarm
+   when a proven supply or known item leaves the list.
+6. **--proven-stays before its merge:** is Zelda's byte 224, kept as proven, the pause flag? The missed cost mark is filed as missed.
+7. **To delete after that merge:** --borrow-habits, --even-draw (tag lend-even-main stays for red doors), and --pair-fresh, --pair-power, --gear-items, --thin-interior, --place-tries, --keep-by
+   unless someone names a use. --refill-prior waits for its race.
+8. **Agents:** those with 500-900K tokens of context retire with hand-over notes. Zelda's items and the learned position finish what is queued, then stop.
+
+## Code review (Dec 23 ~01:15; main 22e9230..854e0c8) — two reviewers
+
+**The largest (CORRECTED: it kills him, and throws the kill away; next entry): without --refill-prior, main hardly ever kills Ridley** (from stored races, same start, every try at him, recounted before filing: 1 of 18 forks passed against
+314 of 447 with it, about 228,000 tries a kill against 2,900; Kraid 135 s a kill against 69). When the suite's settings dropped the option on Dec 22, no verdict showed it. P4 plays
+without it. Likely cause, untested: keep.health adds up every listed byte, 40-100 of them, of which 3-4 are proven supplies. An agent tests that and the cure (count only what's proven).
+**The suite** (nothing decided on Dec 22 changes): results at Ridley after 16:30 say nothing; spots.py never calls a spot bad that is lost 0 v 7; the summed OVERALL drifts to the undecided
+spots, so three BETTERs become "not shown" with each spot counted once; --lend-even's 17 spots came from two setups, and with the three doors as one skill it isn't shown better.
+**The core:** a resume forgets the supply judge's evidence, so junk returns to the list and a proof can be lost; --proven-stays has two junk bytes proven in P4 (815, 1366);
+the daily sweep takes a file copied in today with its old date, and a worktree whose ignored runs/ holds facts (both reproduced here); --start-saves keeps the source's save table in memory;
+the write ledger can under-count; the write budget's day of grace is over.
+All are with agents: the judge's two with --proven-stays, the suite's with its new keeper, the rest on branch review-fixes-dec23.
+
+## Without --refill-prior main kills Ridley about as often, and throws the kill away: junk in the health sum (Dec 23 ~01:45; tag: the suite's stored logs, and forks with every offered save logged; ~/metroid-work/proven-sum)
+
+Corrects the review above. Every fork that tried only Ridley (both sides of each race): "made" counts the MILESTONE lines in its log, "kept" the forks that passed.
+
+| | forks | tries a kill made | kills made | kept |
+|---|---|---|---|---|
+| with --refill-prior | 1,013 | 3,750 | 571 | 568 |
+| without | 29 | 5,400 | 77 | 3 |
+
+- **The kill's save is turned away at its place.** keep.health adds up every counted byte, about 95 there, of which 2 are proven (energy 263, missiles 4217). One fork made 4 kills in 6,900 tries and lost all 4: one with
+  30 energy and 85 missiles (sum 1,457) to a save with 30 energy and 10 missiles (sum 1,958). In another fork five undecided bytes (4879 to 4943, 16 apart: probably enemy slots) added 100 a swap while energy fell 0.8.
+- **Nothing else saves it.** The byte that says he is dead (4220) is listed only once a save holding it is kept. The kill raises missile capacity from 10 to 85, a listed item counter, but the health order counts items, not how high one stands.
+- **Kraid isn't like this:** 16 of 16 kills kept without the flag, 13,500 tries a kill against 9,300 with it: too few to call a difference.
+- A pass in the suite means a kill was made AND kept: count both before saying a change can't fight.
+- Tried now, off by default: --proven-health, which puts proven supplies before the rest of the sum. It keeps this kill because it brings 75 missiles; a win that brings no supply would still be lost.
+
+## Dec 22's races, each spot once: none of the four below is shown better (Dec 23; tag: suite, the stored duels counted anew, no new play; ~/metroid-work/suite/each_once.py)
+
+The summed duels said mostly what the undecided spots said, since those were raced longest. Here every spot counts once, by the share of its duels the change won, and the three red doors count as one.
+
+| race | spots | mean score (95%) | each door by itself |
+|---|---|---|---|
+| --borrow-habits --even-draw v main | 12 | 0.599 (0.416-0.782) | 14 spots: 0.629 (0.468-0.790) |
+| --lend-once v main | 7 | 0.685 (0.492-0.879) | the same |
+| --lend-even v --lend-once | 7 | 0.571 (0.487-0.656) | 9 spots: 0.578 (0.500-0.657) |
+| --lend-even v main | 15 | 0.571 (0.465-0.676) | 17 spots: 0.612 (0.503-0.721) |
+
+- **--lend-even's row adds up two setups:** the bosses and doors were raced with --refill-prior on both sides, the other 12 spots without, on another main. The suite now refuses such a sum. With Zelda's two mazes as one too: 0.563 (0.456-0.670).
+- **Ridley said nothing about --extra-saves and --item-age:** main passed 0 of 7 and 1 of 4 forks there, where it used to pass 7 in 10.
+- **An earlier race does come out better:** --borrow-habits alone (Dec 22 04:11), 0.633 (0.503-0.763) over its 10 deciding spots. It was played before the walls were set right, and tries could borrow only from saves at the wall.
+- **No decision changes.** All of these are off and stay off; --lend-even failed another of its rules, --extra-saves and --item-age weren't judged on Ridley alone.
+- Limits: spots stopped playing once they looked settled, which pulls such a spot's score outward.
+
+**The suite's new rule.** Every spot plays as many duels as the next, and is judged once, when the time is up. The mean score over the spots, each skill once, says better or worse if its 95% range leaves out 0.5. A spot is bad if
+the change won so few duels there that a harmless change would show any such spot, in the whole table, at most 1 time in 20.
+Simulated with the suite's own turns, 17 spots, four duels at a time:
+
+| | 15 min | 1 h | 2 h | 3 h | 4 h |
+|---|---|---|---|---|---|
+| duels a spot, usually | 4 | 16 | 32 | 48 | 64 |
+| harmless change: a bad spot in the table | 0.2% | 3% | | 6% | |
+| harmless change: called better or worse | 5% | 6% | | 5% | |
+| lost every time at one spot: caught | no | always* | | | |
+| half as fast at one spot: caught | | 11-21% | 41-51% | 71-76% | 85-91% |
+
+\* where main itself passes often enough; it takes 7 to 9 lost duels. Where it doesn't, the table says CAN'T SHOW HARM HERE.
+So one hour over 17 spots misses a change that is half as fast at one of them 4 times in 5. For that, race fewer spots: about 55 duels each catch it 8 times in 10.
+
+## --item-age's long fork: a pass, then a stall (Dec 23 ~02:10)
+
+One run against one: P1 forked at 6,669.5M frames with the option (P1-item-age) beside P1 without it.
+- **It passed:** a strong Ice holder (262 energy) stood below (14,6) after 199.8M frames; P1 has none on that road. Its Ridley-killers spread through Brinstar (1,486 saves at +456M; P1 had 43
+  at +990M). The second Zelda race came out 30 v 27, so the option isn't dropped.
+- **Then it stalled:** at +833M, 83 strong saves stand at (15,6), none lower, with 211 of 2.2M tries in eight chunks; aimed, a pass took 5,000-17,000. Weak Ice holders had stood there
+  since 5,100M, so for the item it's old ground again. The option brings strong saves to the front of new ground, not past ground that weak holders of the same item have used up.
+  What's missing is a sign that someone much STRONGER has come (Josh's debt idea; the tested IOU rules spread too thin). No rule yet; don't tune on this one run.
+- **No sign of harm** at +750-833M: rooms new to Ice lines 16 v 4, to other lines 3 v 3, live saves +14.8K v +14.3K, 41M v 37M frames a chunk. Rooms new to anyone 1 v 2, too few.
+- P1 without the option refilled its weak line at the Lair's own energy tank (2,413 holders with 200+), so strength can also come from in front.

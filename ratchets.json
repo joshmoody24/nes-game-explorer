@@ -1,0 +1,32 @@
+{
+ "metroid": {
+  "CPU seconds per million frames": {
+   "best": 48.01,
+   "wobble": 4.99
+  },
+  "two rooms in one place": {
+   "best": 0.0,
+   "wobble": 0.001
+  }
+ },
+ "zelda": {
+  "CPU seconds per million frames": {
+   "best": 34.64,
+   "wobble": 2.43
+  },
+  "two rooms in one place": {
+   "best": 0.0,
+   "wobble": 0.001
+  }
+ },
+ "smb": {
+  "CPU seconds per million frames": {
+   "best": 42.97,
+   "wobble": 3.89
+  },
+  "two rooms in one place": {
+   "best": 0.0,
+   "wobble": 0.001
+  }
+ }
+}

@@ -6,7 +6,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     already_past live saves of its crowd start known to be past it, with the reason beside; any other number is refused
     from         which saves at the spot an alone start takes, when some are nearly past it (default: at)
     no_habits    its run's saves have no inherited button odds: a change of skill isn't judged on its stored starts
-    group        cases held out together (suite.py --developed-on)
+    group        cases that take one skill: a verdict counts them as one spot, and --developed-on takes them out together
     start        the name of the start several cases may share; source: the run it is cut from (facts file, run, frames)
                  frames None: its live saves as the file is now, which can only start alone (start: whose supply
                  verdicts they take)
@@ -22,11 +22,11 @@ from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, 
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM, ICE_BEAM = 0x01, 0x04, 0x80
-OR3 = "~/pairs/OR3.sqlite"  # hands-off from power-on, Dec 19
-F1 = "~/pairs/F1.sqlite"  # hands-off from power-on, Dec 20
-F4 = "~/pairs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
-P1 = "~/games/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
-SCOUT = "~/scout/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
+OR3 = "~/explorer/runs/OR3.sqlite"  # hands-off from power-on, Dec 19
+F1 = "~/explorer/runs/F1.sqlite"  # hands-off from power-on, Dec 20
+F4 = "~/explorer/runs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
+P1 = "~/explorer/runs/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
+SCOUT = "~/explorer/runs/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
 
 
 def spot(memory):
@@ -78,23 +78,24 @@ CASES = [
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
     # Halfway from P1's first armed save in the door's room (972M) to its pass (1,000M): 115 saves, 5 missiles each. It takes
     # SELECT, then 5 hits: the one case that needs a rarely pressed button.
-    {"name": "bombs-door", "start": "p1-985M", "source": (P1, 1, 985_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
+    {"name": "bombs-door", "group": "red door", "start": "p1-985M", "source": (P1, 1, 985_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
      "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
     # The other door that takes 5 missiles, halfway from P1's first armed save beside it to its pass at 964M: 15 saves.
-    {"name": "beam-door", "start": "p1-961M", "source": (P1, 1, 961_236_184), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
+    {"name": "beam-door", "group": "red door", "start": "p1-961M", "source": (P1, 1, 961_236_184), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
      "at": lambda m: within(m, BRINSTAR, (5,), (8,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (7,))},
     # The Bombs' door in a third history, halfway from arrival to pass: 416 saves with 5 missiles, SELECT all but gone from
     # the habits of every one. Alone only: F1's places were 8 px wide, which today's code doesn't continue.
-    {"name": "bombs-door-f1", "start": "f1-204M", "source": (F1, 1, 204_840_788, (BRINSTAR, 5, 26)), "versions": ("alone",), "seconds": 120,
+    {"name": "bombs-door-f1", "group": "red door", "start": "f1-204M", "source": (F1, 1, 204_840_788, (BRINSTAR, 5, 26)), "versions": ("alone",), "seconds": 120,
      "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
     # Every kill traced comes from one safe spot (FINDINGS): it tests keeping up what works there, less fighting in general.
-    {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120,
+    # Rare aimed too, until main keeps his kills as it did with --refill-prior (FINDINGS Dec 23).
+    {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120, "rare": ("crowd", "alone"),
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
      "passed": ridley_dead},
-    {"name": "kraid", "group": "lair", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
+    {"name": "kraid", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
      "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
      "passed": kraid_dead},
     # P1's end: 281 Ice Beam holders with 200+ energy stand in row 14 and none below, where only weak ones went, 800M frames
@@ -103,12 +104,12 @@ CASES = [
      "at": lambda m: within(m, BRINSTAR, (14,), range(32)) and holds(m, ICE_BEAM) and energy(m) >= 200,
      "passed": lambda m: within(m, BRINSTAR, range(15, 21), range(5, 10)) and holds(m, ICE_BEAM) and energy(m) >= 200},
     # One live save has Kraid dead. The shaft is 72K tries on average even with every try on such saves (FINDINGS Dec 21).
-    {"name": "lair-shaft", "group": "lair", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
+    {"name": "lair-shaft", "group": "lair's shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
      "passed": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(24, 27), (11, 12))},
     # OR3 climbed the Lair's shaft once, from 2,695M to 2,715M: these are its saves there part-way, in the poses they had.
     # From the shaft's foot it is 72K tries on average (FINDINGS Dec 21), from here about 13K.
-    {"name": "lair-climb", "group": "lair", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
+    {"name": "lair-climb", "group": "lair's shaft", "start": "or3-1280M", "source": (OR3, 1, 2_706_300_000, (KRAIDS_LAIR, None, 12)), "versions": ("alone",), "seconds": 240,
      "from": lambda m: within(m, KRAIDS_LAIR, (28, 29), (12,)),
      "at": lambda m: within(m, KRAIDS_LAIR, (27, 28, 29), (12,)),
      "passed": lambda m: within(m, KRAIDS_LAIR, range(24, 27), (11, 12))},

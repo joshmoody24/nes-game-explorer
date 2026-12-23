@@ -5,7 +5,6 @@ race without the suite merged into it. Code that lacks a name it uses fails the 
 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
 """
-import collections
 import importlib.util
 import json
 import os
@@ -38,7 +37,6 @@ class Watch:
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
         self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
         self.made = 0  # saves the start's run had made
-        self.lent = None  # the button odds the next try borrows (lending)
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
         self.tries, self.wall_tries, self.frames = [0] * PARTS, [0] * PARTS, 0
@@ -137,13 +135,12 @@ def ended(pid_file):
 
 
 def judged_at(archive, made):
-    """What the archive has judged (supplies.Evidence; Verdicts before Dec 22) counts as judged when it had made this many saves, as its run had:
+    """What the archive has judged (supplies.Evidence) counts as judged when it had made this many saves, as its run had:
     they are judged again when the saves made double, which a few saves imported afresh do within a minute (--gear-items
     then spent 131 s of a fork's play judging)."""
-    where = {"Evidence": ("made",), "Verdicts": ("kept", "dropped", "unsure")}
-    for judgements in vars(archive).values():
-        for judged in (getattr(judgements, name) for name in where.get(type(judgements).__name__, ())):
-            judged.update({key: max(at, made) for key, at in judged.items()})
+    for judged in vars(archive).values():
+        if type(judged).__name__ == "Evidence":
+            judged.made.update({key: max(at, made) for key, at in judged.made.items()})
 
 
 def aimed(choice, watch, aim):
@@ -157,17 +154,6 @@ def aimed(choice, watch, aim):
     return Aimed
 
 
-def lending(choice, watch, habits):
-    """The code's Choice, lending from habits: an alone file holds only the wall's saves, where a run borrows the button
-    odds (--borrow-habits) of any live one."""
-    class Lending(choice):
-        def lender(self, index, rng):
-            if rng.random() >= 0.5:
-                watch.lent = habits[int(rng.integers(len(habits)))]
-            return index
-    return Lending
-
-
 def archive_live(archive):
     return [i for saves in archive.index.values() for i in saves]
 
@@ -179,17 +165,6 @@ def peak_gigabytes(pids):
 
 def is_alone_file(start):
     return start.endswith("-alone.sqlite")
-
-
-def with_styles(new_archive, styles):
-    """go_explore.new_archive, its archive giving each save it is first offered its button odds (styles, in order):
-    go_explore.imported leaves them out, and every line's habits with them."""
-    def made(*args):
-        archive, left = new_archive(*args), iter(styles)
-        offer = archive.offer
-        archive.offer = lambda *save, **facts: offer(*save, **facts | {"style": next(left)})
-        return archive
-    return made
 
 
 def begin(starts, start, facts_file):
@@ -219,25 +194,12 @@ def main(job_file, result_file):
     options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):
-        def saw(self, memory, *_):  # code from before Dec 22 says more
+        def saw(self, memory):
             return watch.saw(memory)
 
     class CaseExplorers(go_explore.Explorers):
-        borrowed = collections.defaultdict(collections.deque)  # worker -> (own, lent) odds of each try it holds, None if its own
-
-        def send(self, worker, start, state, path_length, place, position, style, *rest):
-            lent, watch.lent = watch.lent, None
-            if lent and "--lend-even" in job["flags"]:
-                lent = go_explore.lent_style(lent, args.steps_per_segment)
-            self.borrowed[worker].append(lent and (style, lent))
-            return super().send(worker, start, state, path_length, place, position, lent or style, *rest)
-
         def finished(self):
             found = super().finished()
-            for worker, segment in found:
-                borrowed = self.borrowed[worker].popleft()
-                if borrowed and "--lend-once" in job["flags"]:  # go_explore doesn't know what this driver lent
-                    segment.style = go_explore.own_style(*borrowed, segment.style)
             watch.frames += sum(segment.frames for _, segment in found)
             if watch.beaten() or watch.played() >= watch.seconds:
                 self.close()
@@ -259,16 +221,11 @@ def main(job_file, result_file):
     if archive is not None:
         assert callable(go_explore.resumed), "go_explore.resumed is how a run's archive is opened"
         go_explore.resumed = lambda connection, run, fork=None: archive
-    if is_alone_file(job["start"]):
-        if "--lend-near" not in job["flags"]:  # the file's own saves are the wall's: near enough
-            go_explore.Choice = lending(go_explore.Choice, watch, starts.habits_in(job["start"]))
-        go_explore.new_archive = with_styles(go_explore.new_archive, starts.styles_in(job["start"]))
     args, settings = go_explore.parse_arguments([
         "fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]),
         "--minutes", str(job["seconds"] / 60 + MINUTES_SPARE), *job["flags"]])
     explorer, run_dir = go_explore.started(args, settings)
     if is_alone_file(job["start"]):
-        del explorer.archive.offer  # the saves imported are in: tries' finds bring their own styles
         watch.made = starts.saves_made(job["start"])
     if archive is not None:  # alone, a change's own keep rule may take other saves of the same file
         watch.began_from = go_explore.fingerprint(archive)

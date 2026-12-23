@@ -28,28 +28,56 @@ def test_a_crash_of_the_change_is_a_loss_and_one_of_main_says_nothing():
         assert suite.wins(crashed) == counts
 
 
-def test_looking_after_every_duel_calls_an_even_version_settled_at_most_1_time_in_20():
+# Main's median seconds a pass and the seconds allowed at 17 spots, much as they were on Dec 22.
+SPOTS = [(9, 120), (30, 90), (67, 90), (40, 90), (50, 120), (18, 30), (104, 120), (68, 240), (46, 240), (332, 120), (72, 120), (156, 240), (110, 90), (139, 180), (16, 60), (30, 120), (600, 120)]
+
+
+def raced(rng, minutes, speeds):
+    """{version: (won, lost)} of a race by the suite's own turns, the change at a spot passing speeds[spot] times as fast as main."""
+    chosen = [suite.Version("game", f"spot {k}", "alone", "", allowed, rare=False) for k, (_, allowed) in enumerate(SPOTS)]
+    begun, lines = dict.fromkeys(chosen, 0), []
+    lanes = [0.0] * 4
+    while (now := min(lanes)) < minutes * 60:
+        version = suite.next_version(chosen, begun, [], 5, "skill", ())
+        begun[version] += 1
+        k = chosen.index(version)
+        change, main = (rng.gamma(2, SPOTS[k][0] / 2 / speed) if speed else np.inf for speed in (speeds.get(k, 1), 1))
+        lines.append((k, change < min(main, version.seconds), main < min(change, version.seconds)))
+        lanes[lanes.index(now)] += 5 + min(change, main, version.seconds)
+    return [tuple(sum(line[side] for line in lines if line[0] == k) for side in (1, 2)) for k in range(len(SPOTS))]
+
+
+def judged(won):
+    """(the bad spots, the good ones, what the mean says) of the wins and losses at each spot."""
+    bar = suite.bar_for([sum(its) for its in won])
+    bad, good = ([k for k, its in enumerate(won) if suite.as_few(its[side], sum(its)) <= bar] for side in (0, 1))
+    return bad, good, suite.said_mean({(f"spot {k}", "alone"): suite.score(*its) for k, its in enumerate(won)}).split(" mean")[0]
+
+
+def test_a_harmless_change_shows_a_bad_spot_in_1_table_of_20_and_a_better_or_worse_mean_no_more_often():
     rng = np.random.default_rng(0)
-    called = [any(suite.settled(won, duel + 1 - won) for duel, won in enumerate(np.cumsum(rng.random(60) < 0.5).tolist())) for _ in range(2000)]
-    assert np.mean(called) <= 0.05
+    said = [judged(raced(rng, 60, {})) for _ in range(400)]
+    assert np.mean([bool(bad) for bad, _, _ in said]) <= 0.07 and np.mean([bool(good) for _, good, _ in said]) <= 0.07
+    assert np.mean([mean != "NOT SHOWN" for *_, mean in said]) <= 0.07
 
 
-def called_overall(rng, chance, duels):
-    won = np.cumsum(rng.random(duels) < chance)
-    return any(abs(suite.tilt(int(won[at - 1]), at - int(won[at - 1]))) >= bar for at, bar in ((round(share * duels), bar) for share, bar in suite.LOOKS.items()))
-
-
-def test_the_four_looks_at_a_race_call_an_even_one_1_time_in_20_and_a_twice_as_fast_one_mostly():
+def test_a_spot_lost_every_time_is_called_bad_within_the_hour():
     rng = np.random.default_rng(0)
-    for duels in (20, 40, 80):
-        assert np.mean([called_overall(rng, 0.5, duels) for _ in range(4000)]) <= 0.06
-    assert np.mean([called_overall(rng, 2 / 3, 80) for _ in range(500)]) >= 0.8
+    assert all(spot in judged(raced(rng, 60, {spot: 0}))[0] for spot in (0, 7, 11) for _ in range(20))
 
 
-def test_the_range_of_times_faster_holds_the_truth_and_narrows():
-    low, best, high = suite.times_faster(20, 10, suite.settled)
-    assert low < 1 < best < high
-    assert suite.times_faster(200, 100, suite.settled)[0] > 1
+def test_how_often_half_as_fast_would_show_is_what_it_says():
+    rng = np.random.default_rng(0)
+    bar = suite.bar_for([60] * 17)
+    lost = rng.random((4000, 60)) >= suite.HALF_AS_FAST
+    assert np.mean([suite.as_few(60 - int(its), 60) <= bar for its in lost.sum(1)]) == pytest.approx(suite.seen_half_as_fast(60, bar), abs=0.03)
+
+
+def test_the_mean_counts_each_spot_once_and_the_red_doors_as_one():
+    even = {("kraid", "alone"): 0.5, ("ridley", "alone"): 0.5}
+    doors = {("bombs-door", "alone"): 0.9, ("beam-door", "alone"): 0.7, ("bombs-door-f1", "alone"): 0.8}
+    mean, _, _, counted = suite.mean_score(even | doors)
+    assert counted == 3 and mean == pytest.approx((0.5 + 0.5 + 0.8) / 3)
 
 
 def test_every_case_is_whole_and_named_once():
@@ -59,23 +87,36 @@ def test_every_case_is_whole_and_named_once():
     assert all("source" in case for case in found if "start" in case)
 
 
-def test_a_version_main_hardly_ever_passes_is_given_up_unless_the_change_passes_it():
+def test_main_fell_where_it_passes_5_times_rarer_than_it_did_and_not_by_luck():
+    ridley = suite.Pace(447, 314, 4640)
+    assert suite.Pace(18, 1, 1212).fell_from(ridley, 0.001) and not suite.Pace(2, 0, 40).fell_from(ridley, 0.001)
+    assert not suite.Pace(18, 30, 1212).fell_from(ridley, 0.001) and not suite.Pace(18, 0, 1212).fell_from(suite.pace([]), 0.001)
+
+
+def test_a_spot_says_when_it_cant_show_harm():
+    bar = suite.bar_for([24] * 17)
+    assert "CAN'T SHOW HARM" in suite.harm_shown(120, suite.Pace(18, 1, 1212), bar) and "CAN'T" in suite.harm_shown(120, suite.Pace(5, 5, 60), bar)
+    assert "half as fast would show" in suite.harm_shown(120, suite.Pace(24, 17, 249), bar)
+
+
+def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
+    fork = {"race": "old", "role": "main", "arm": "main", "case": "ridley", "kind": "alone", "allowed": 120, "began from": "a", "workers": 2}
+    others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90})]
+    then = fork | {"settings": ["--refill-prior"], "suite": "older", "arm": "6500754"}
+    assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, *others]) == [then]
+
+
+def test_a_version_main_hardly_ever_passes_is_given_up_unless_somebody_passes_it():
     version = suite.Version("game", "case", "crowd", "", 90, rare=True)
     nobody, idea = lines([(None, None)] * 2), lines([(None, None), (5, None)])
     assert suite.worth_a_duel(version, [], 0, 2) and not suite.worth_a_duel(version, nobody, 2, 2)
     assert suite.worth_a_duel(version, idea, 2, 2)
-    assert not suite.worth_a_duel(version, lines([(5, None)] * 7), 7, 2)  # settled
-
-
-def test_not_shown_says_what_harm_could_hide():
-    assert "TOO FEW TO SAY" in suite.verdict(3, 3, suite.settled) and "NOT SHOWN" in suite.verdict(100, 100, suite.settled) and "any harm could hide" in suite.verdict(3, 3, suite.settled)
-    assert "harm under x" in suite.verdict(20, 20, suite.settled)
 
 
 def test_a_race_without_all_its_starts_doesnt_begin(tmp_path):
     version = suite.Version("game", "case", "alone", str(tmp_path / "missing.sqlite"), 90, rare=False)
     with pytest.raises(SystemExit, match="no start for case alone"):
-        suite.race(None, None, [version], "smoke", "aim")
+        suite.race("name", None, None, [version], "smoke", "aim")
 
 
 def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
@@ -84,22 +125,59 @@ def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
         raise OSError("disk full")
     monkeypatch.setattr(suite, "duel", breaks)
     with pytest.raises(SystemExit, match="lanes died.*disk full"):
-        suite.race(None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
+        suite.race("name", None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
 
 
-def test_the_cases_a_change_was_developed_on_and_its_checks_decide_nothing(monkeypatch, tmp_path):
-    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
-    (tmp_path / "forks.jsonl").write_text("")
-    arm = suite.Arm("idea", "c", "x", ())
-    def played(case, outcomes, kind="crowd"):
-        more = {"case": case, "kind": kind, "live saves": 3, "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
-                "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
-        return [line | more for line in lines(outcomes)]
-    text = suite.table(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10) + played("new", [(5, None)] * 20, "alone"), arm, arm, 2.02, "aim", ("mine",))
-    overall, developed = (next(line for line in text.splitlines() if line.startswith(name)) for name in ("OVERALL", "developed on"))
-    assert " 0 v 10  WORSE" in overall and "30 v 0   BETTER" in developed
-    assert "20 v 0   BETTER" in next(line for line in text.splitlines() if line.startswith("checks"))  # aim: alone only checks
+def played(case, outcomes, kind="crowd", race="now"):
+    more = {"race": race, "allowed": 90, "case": case, "kind": kind, "arm": "idea", "live saves": 3, "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
+            "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
+    return [line | more for line in lines(outcomes)]
+
+
+@pytest.fixture
+def kept_here(monkeypatch, tmp_path):
+    """Keeps these forks' lines, and a record of each of these races {name: what is unusual about it}, as if raced on this machine."""
+    monkeypatch.setattr(suite, "suite_code", lambda: ("hash", tmp_path))
+    for name in ("FORKS", "RACES"):
+        monkeypatch.setattr(suite, name, tmp_path / name)
+    def keep(forks, races):
+        arm = suite.Arm("idea", "c", "x", ("--flag",))
+        spots = [suite.Version("game", case, kind, "", 90, rare=False) for case, kind in dict.fromkeys((line["case"], line["kind"]) for line in forks)]
+        (tmp_path / "FORKS").write_text("".join(json.dumps(line) + "\n" for line in forks))
+        (tmp_path / "RACES").write_text("".join(json.dumps(suite.record_of(name, arm, arm, spots, "aim", ("mine",)) | unusual) + "\n" for name, unusual in races.items()))
+    return keep
+
+
+def starting(text, *starts):
+    return [next(line for line in text.splitlines() if line.startswith(start)) for start in starts]
+
+
+def test_the_cases_a_change_was_developed_on_and_its_checks_decide_nothing(kept_here):
+    kept_here(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10) + played("new", [(5, None)] * 20, "alone"), {"now": {}})
+    text = suite.verdict(["now"])
+    overall, checks, developed, bad, good = starting(text, "OVERALL", "checks", "developed on", "BAD", "GOOD")
+    assert "score 0.045" in overall and "score 0.976" in checks and "score 0.984" in developed  # aim: alone only checks
+    assert "new crowd" in bad and "new alone" not in bad and "new alone" in good
     assert "front 40.00% v 40.00%" in text
+
+
+def test_races_add_up_only_when_code_flags_main_and_suite_are_the_same(kept_here):
+    forks = played("new", [(5, None)] * 3) + played("new", [(None, 5)] * 2, race="again")
+    kept_here(forks, {"now": {}, "again": {}})
+    assert "  3 v 2 " in suite.verdict(["now", "again"]) and "  3 v 0 " in suite.verdict(["now", "now"])
+    for unusual in ({"suite": "other"}, {"code": ["x", "other"]}, {"flags": [["--flag"], []]}, {"relearn counts": True}):
+        kept_here(forks, {"now": {}, "again": unusual})
+        with pytest.raises(SystemExit, match=f"now and again can't be added up, they differ in {next(iter(unusual))}"):
+            suite.verdict(["now", "again"])
+    with pytest.raises(SystemExit, match="no race here ended whole under the name stopped"):
+        suite.verdict(["now", "stopped"])
+
+
+def test_a_verdict_names_the_spots_without_duels_and_the_crashes(kept_here):
+    crashes = [line | {"crashed": 1} for line in played("broken", [(None, None)] * 2)]
+    kept_here(played("new", [(5, None)] * 3) + crashes, {"now": {"spots": [["new", "crowd"], ["broken", "crowd"], ["never", "crowd"]]}})
+    none, crashed, overall = starting(suite.verdict(["now"]), "NO DUELS", "CRASHED", "OVERALL")
+    assert "broken crowd, never crowd" in none and "change at broken crowd 2, main at broken crowd 2" in crashed and "over 1 spot" in overall
 
 
 def fork(folder, seconds):
@@ -131,13 +209,10 @@ def test_a_change_of_skill_isnt_judged_where_no_save_has_habits():
     assert suite.part_of("lost-woods", "crowd", "aim", ()) == "decides"
 
 
-def test_a_win_that_took_long_judging_counts_less_with_the_judging_on_the_clock():
-    found = lines([(10, None)] * 10 + [(None, 10)] * 10)
-    assert suite.wins_judging_counted(found) == (10, 10)
-    for line in found[::2]:
-        line["relearning"] = 1000
-    won, lost = suite.wins_judging_counted(found)
-    assert won < 0.1 and won + lost == pytest.approx(20)
+def test_a_change_of_aim_leaves_out_the_starts_without_history():
+    aim, skill = ({(v.case, v.kind) for v in suite.versions(full=True, changes=changes)} for changes in ("aim", "skill"))
+    assert skill - aim >= {("kraid", "alone"), ("bombs-door-f1", "alone"), ("zebetites", "alone")}
+    assert {("ridley", "alone"), ("strong-toward-kraid", "crowd"), ("world-1-2", "power-on"), ("name-screen", "power-on")} <= aim < skill
 
 
 def test_a_run_told_to_stop_at_a_hard_spot_stops_at_a_save_past_it():
