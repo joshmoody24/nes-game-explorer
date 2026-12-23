@@ -12240,3 +12240,28 @@ A save showing no sprite shares its look with every game-over screen, and its we
 - **Limits:** one state, its path length made up, the list as after chunk 15 and not as at the kill. In 13M frames of the fork's play the two rules never disagreed (0 of 16,811 contests), so that play says nothing about the rule.
 - **A fork of older facts re-judges its supplies:** P4's facts are from before the judges' evidence was kept, so its hoard list went from 95 entries to 115 in the first chunk. Missiles, energy and tanks stayed.
 - **The write budget's tests need a checkout on a disk:** in /dev/shm nothing written counts, and 6 of them fail.
+
+## Pressing old buttons again so strength catches up: every version fails its mark; NOT BUILT. Old buttons make known ground cheap and don't help at a hard spot (Dec 23 ~07:00; tag: offline counts and probes on copies, P1, its fork and OR3, marks first; ~/metroid-work/repress/REPORT.md)
+
+A stronger save presses the stored buttons that once led out of its place, where it should arrive stronger than what stands there. All rooms are true positions, still held after 180 frames with no buttons.
+
+- **Paying every owed move: killed.** 926,604 owed at once in P1 at 5,234M, 192,073 to 598,443 in OR3; the limit was 125,000. About 260,000 presses would pay all, since one passes 2.6 places. Only moves to touching places come under it (44,481), a rule thought of after the count.
+- **Only on the way to a front: cheap enough, then killed.** Front = for each listed item, the save that made its newest first in a room. A median 11,503 tries a chunk in P1, 10,029 in OR3 (limit 12,500). But from P1's 281 strong Ice holders in row 14 a known move improves 1.40x as many
+  places a try as an ordinary one (1.15-1.71; mark 3x), 1.54x as many as moves of other places.
+- **Waves, exploratory after that kill:** presses along the front's way, ordinary tries where nothing is owed. Control: ordinary tries always from the furthest room (perfect aim, by hand). Tries of both kinds, 5 seeds, median:
+
+| from, to | wave | control | mark (200+ energy, under 500 tries and a tenth of the control) |
+|---|---|---|---|
+| P1 row 14, below (14,6) | 21 | not in 20,000 (2 of 5 did) | not met: 184-207 energy, one seed of 5 had 200+ |
+| P1 row 14, the Lair's (27,1) | 274 | not reached (2 of 5 did) | no mark; 96-148 energy, the weak front had 74 |
+| OR3 Norfair row 14, new ground (17,24) | 5,287 | 8,421 | not met |
+| the same, its front (22,20) | 17,033 | 22,394 | no mark |
+| fork, Kraid dead, up the elevator | 2,342 | 3,655 | not met |
+| fork, Kraid dead, above the floor of (14,6) | 14,140 (3 of 5 did) | not reached (2 of 5 did, 22,254 and 33,215) | not met |
+
+- **The floor of (14,6) is no wall going down** for whoever gets tries there. P1's is (27,3) to (28,3) in the Lair: no wave passed it, nor 20,000 ordinary tries in each. OR3's was (17,25).
+- **Strong Kraid-dead saves can get above that floor, 361-389 energy and 60-79 missiles.** Kept with their buttons, all 15 proved by replay: unit ~/explorer/runs/kraid-dead-above-floor. All ten runs' saves come from one start, row 14004821: it held the most missiles (79), so its
+  descendants took the others' places.
+- **By hand in the Kraid-dead wave:** the goal above the floor (its front ends below it), and the way lengthened by the shortest chain of old moves, without which nothing was owed: 0 presses in 20,000 tries. A rule would need its own roads over old moves (travel, parked).
+- **For whoever goes on:** most tries went to hard spots, where only aim helps. Ordinary tries from the furthest room did both Kraid-dead marks too; P1's strong Ice holders got about 200 tries in 500M frames.
+- Limits: one moment each of two histories (the fork shares P1's); the archive stands still but for the wave's own saves; memory for a live rule not measured. Josh has allowed tries to press buttons from our own runs again.
