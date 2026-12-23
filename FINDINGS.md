@@ -11495,3 +11495,20 @@ The step from Brinstar to Kraid's Lair, bombing the floor of (14,6), for P1's Ic
 - Their buttons were right all along: from the 23 saves there at 4,914M, 49% of 645 sample tries bombed as a ball (P2's holders 2.4%). None of the 645 fell through, so it takes a chain of tries, not one.
 - Once through, attention followed: two chunks later Ice holders in the Lair had 11% of all tries, 4,958 live saves, eight rooms before Kraid.
 - **The habit that wins there survived the trip:** "hold left + mash fire" 14.5% of presses before, 15.0% in the Lair. **Energy didn't:** median 219 before, 63 in the Lair, 34 in the front rooms.
+
+## Audit (Dec 22 ~18:50) — acting on
+
+P1's push at Kraid is the right main effort; three things around it were weak. In order of worth:
+1. **Safety copies of the runs in memory** rewrite everything since the start, so they'd pass keeper.sh's 0.5 GB tonight. Acting: each proved copy
+   becomes the base of the next; the copy in unit's memory stays until one has worked by itself.
+2. **--lend-even needs its rule before its last race.** The 12-case race leaves out both bosses and all the doors; 506 of the earlier 533 duels were the
+   bosses, so x1.15 mostly describes two rooms; Ridley's 107 v 146 is likely a real loss (about 1 in 120 by luck). Acting: one verdict over all 17 spots,
+   each counted once, one look, nothing worse than half as fast, and no merge while the Ridley leak test is open.
+3. **The weak arm of the Kraid energy test** has a kill from a save reading 994 energy, the known wrap on a dying frame. Acting: its line is replayed first.
+4. **Nobody works on what follows Kraid.** Tourian's first Metroids stop saves with 6-30 energy (0 in 39.2K tries) and not those with 599 (267 s): the same
+   shape as Kraid's front (219 energy behind, 34 in front). Acting: the offline test of Josh's debt idea scores F4's road to Tourian too.
+5. **Attention at a new front:** Ice holders waited 327M frames at (14,6) for 46 tries. Acting: "a new item set's first saves in a room get a minimum of tries" is
+   scored beside the debt, against a random placebo; if neither beats it, both close.
+6. **Position work cut** to the wrong-byte fix, Zelda's table and the Metroid half of the long comparison (the Mario half couldn't have shown anything).
+7. **--extra-saves** had no case for the one place it helped. Acting: a row 7 case first, then its race; the night's queue runs without agents.
+8. **Clean-up:** --lend-near out before a merge; decided options and old branches; facts-in-memory with proved copies should become one tested tool.
