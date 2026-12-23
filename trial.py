@@ -207,9 +207,8 @@ def look(trial, case, code, folder, run):
     """What wall.py says stops the group in an arm's archive after its short piece; None where it couldn't look."""
     if not (HERE / "wall.py").exists():
         return None
-    steps = [word for name in case.get("rungs", {}) for word in ("--step", f"{name}=case_rung({trial.event!r}, {name!r})(m)")]
     asked = [str(code / "tools/dev"), "python", "-P", str(HERE / "wall.py"), str(folder / "living.sqlite"), str(run), "--code", str(code), "--group", trial.group or f"case_at({trial.event!r})(m)",
-             "--goal", f"case_passed({trial.event!r})(m)", *steps, "--seconds", str(WALL_SECONDS), "--cores", str(trial.workers + 1), "--json", str(folder / "wall.json")]
+             "--goal", f"case_passed({trial.event!r})(m)", "--seconds", str(WALL_SECONDS), "--cores", str(trial.workers + 1), "--json", str(folder / "wall.json")]
     with open(folder / "log", "a") as log:
         subprocess.run(asked, cwd=folder, env=environment(trial, code, TMPDIR=str(folder)), stdout=log, stderr=log)
     return json.loads((folder / "wall.json").read_text()) if (folder / "wall.json").exists() else None

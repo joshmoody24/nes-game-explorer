@@ -142,7 +142,7 @@ CASES = [
      "rungs": {"in Brinstar": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(32), range(32)),
                "under the blocks": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, (14,), (6,))},
      "passed": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(0, 14), range(32)),
-     "yes": ("16f5349a30ac", "7d8e4aebea4e"), "no": ("4c46095b1d38", "c185a6822713")},  # yes: true places, the energy lent; no: under the blocks
+     "yes": ("24a394a91b39", "780e8d0f7f98"), "no": ("4c46095b1d38", "c185a6822713")},  # no: under the blocks
     {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: bool(m[at(0x6883)])},
