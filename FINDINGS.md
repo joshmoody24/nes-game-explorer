@@ -11792,7 +11792,7 @@ P4 is worth starting, but the shortest path to the end of the game is P1's line 
 
 ## Code review (Dec 23 ~01:15; main 22e9230..854e0c8) — two reviewers
 
-**The largest: without --refill-prior, main hardly ever kills Ridley** (from stored races, same start, every try at him, recounted before filing: 1 of 18 forks passed against
+**The largest (CORRECTED: it kills him, and throws the kill away; next entry): without --refill-prior, main hardly ever kills Ridley** (from stored races, same start, every try at him, recounted before filing: 1 of 18 forks passed against
 314 of 447 with it, about 228,000 tries a kill against 2,900; Kraid 135 s a kill against 69). When the suite's settings dropped the option on Dec 22, no verdict showed it. P4 plays
 without it. Likely cause, untested: keep.health adds up every listed byte, 40-100 of them, of which 3-4 are proven supplies. An agent tests that and the cure (count only what's proven).
 **The suite** (nothing decided on Dec 22 changes): results at Ridley after 16:30 say nothing; spots.py never calls a spot bad that is lost 0 v 7; the summed OVERALL drifts to the undecided
@@ -11801,3 +11801,19 @@ spots, so three BETTERs become "not shown" with each spot counted once; --lend-e
 the daily sweep takes a file copied in today with its old date, and a worktree whose ignored runs/ holds facts (both reproduced here); --start-saves keeps the source's save table in memory;
 the write ledger can under-count; the write budget's day of grace is over.
 All are with agents: the judge's two with --proven-stays, the suite's with its new keeper, the rest on branch review-fixes-dec23.
+
+## Without --refill-prior main kills Ridley about as often, and throws the kill away: junk in the health sum (Dec 23 ~01:45; tag: the suite's stored logs, and forks with every offered save logged; ~/metroid-work/proven-sum)
+
+Corrects the review above. Every fork that tried only Ridley (both sides of each race): "made" counts the MILESTONE lines in its log, "kept" the forks that passed.
+
+| | forks | tries a kill made | kills made | kept |
+|---|---|---|---|---|
+| with --refill-prior | 1,013 | 3,750 | 571 | 568 |
+| without | 29 | 5,400 | 77 | 3 |
+
+- **The kill's save is turned away at its place.** keep.health adds up every counted byte, about 95 there, of which 2 are proven (energy 263, missiles 4217). One fork made 4 kills in 6,900 tries and lost all 4: one with
+  30 energy and 85 missiles (sum 1,457) to a save with 30 energy and 10 missiles (sum 1,958). In another fork five undecided bytes (4879 to 4943, 16 apart: probably enemy slots) added 100 a swap while energy fell 0.8.
+- **Nothing else saves it.** The byte that says he is dead (4220) is listed only once a save holding it is kept. The kill raises missile capacity from 10 to 85, a listed item counter, but the health order counts items, not how high one stands.
+- **Kraid isn't like this:** 16 of 16 kills kept without the flag, 13,500 tries a kill against 9,300 with it: too few to call a difference.
+- A pass in the suite means a kill was made AND kept: count both before saying a change can't fight.
+- Tried now, off by default: --proven-health, which puts proven supplies before the rest of the sum. It keeps this kill because it brings 75 missiles; a win that brings no supply would still be lost.
