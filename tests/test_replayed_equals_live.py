@@ -23,6 +23,7 @@ import numpy as np
 import pytest
 
 import facts
+import fork
 import go_explore
 import hoard
 import keep
@@ -412,6 +413,69 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
+    finally:
+        states.use(None)
+        connection.close()
+
+
+def ruled(rule, monkeypatch):
+    """The code's keep rule from here on."""
+    policy_of = go_explore.policy_of
+    monkeypatch.setattr(go_explore, "policy_of", lambda args: dataclasses.replace(policy_of(args), keep_rule=rule))
+
+
+def as_from_before_chunks_noted_rules(connection):
+    """chunk_codes as facts from before Dec 23 hold it."""
+    connection.execute("DROP TABLE chunk_codes")
+    connection.execute("CREATE TABLE chunk_codes (run INTEGER, chunk INTEGER, code TEXT, core TEXT, PRIMARY KEY (run, chunk))")
+    connection.commit()
+    replay_cache.remove(connection, 1)
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rule_it_ran_by(seed, tmp_path, monkeypatch):
+    """Chunks by an older rule, a fork (fork.py), then chunks, restarts and kills by today's: always the live archive."""
+    script, old_rule, files = Script(seed), (keep.NESTED_ITEMS, keep.HEALTHIEST)[seed % 2], (tmp_path / "source.sqlite", tmp_path / "fork.sqlite")
+    ruled(old_rule, monkeypatch)
+    explorer, source, order = begun(script, files[0], monkeypatch)
+    old_chunks = 1 + seed % 3
+    steps = ["restart", "chunk", *script.rng.choice(["chunk", "restart", "kill"], 4).tolist(), "kill", "chunk"]
+    try:
+        for chunk in range(old_chunks):
+            go_explore.take_order(explorer, order(chunk))
+        as_from_before_chunks_noted_rules(source)
+        before = files[0].read_bytes()
+        with contextlib.closing(facts.reader(files[0])) as only_read:
+            assert_same_archive(explorer.archive, replayed(only_read, 1))
+        ruled(keep.RULE, monkeypatch)
+        with pytest.raises(SystemExit, match="another rule"):
+            go_explore.take_order(explorer, order(old_chunks))
+        fork.fork(source, 1, files[1], "the fork", "test", order(0)[1:])
+        assert files[0].read_bytes() == before
+    finally:
+        states.use(None)
+        source.close()
+    connection = facts.connect(files[1])
+    states.use(connection)
+    try:
+        forked = None
+        for k, step in enumerate(steps):
+            if step == "restart":
+                forked = None
+                continue
+            script.tries_until_kill = int(script.rng.integers(0, 40)) if step == "kill" else None
+            forked = forked or go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
+            try:
+                go_explore.take_order(forked, order(facts.chunks_written(connection, 1)))
+            except Killed:
+                forked = None
+            else:
+                assert_replays(forked.archive, connection, np.random.default_rng([seed, k]))
+        chunks = facts.chunks_written(connection, 1)
+        assert facts.keep_rules(connection, 1) == {chunk: old_rule if chunk < old_chunks else keep.RULE for chunk in range(chunks)}
+        assert chunks > old_chunks + 1
+    except AssertionError as error:
+        raise AssertionError(f"seed {seed}, {old_chunks} old chunks, then {steps}: {error}") from error
     finally:
         states.use(None)
         connection.close()

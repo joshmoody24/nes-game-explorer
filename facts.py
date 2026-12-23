@@ -36,8 +36,9 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
               exactly that value (row) and the run's frames then.
-chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py) and the emulator core (its file, whose
-              nix store path names the build; journal.py).
+chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py), the emulator core (its file, whose
+              nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
+              in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -103,7 +104,7 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
-    "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT"},
+    "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
 }
@@ -461,6 +462,13 @@ def policy(connection, run):
     """The run's pinned policy (go_explore.Policy) as {option: value}; {} before its first chunk."""
     noted = run_row(connection, run)["policy"]
     return {} if noted is None else json.loads(noted)
+
+
+def keep_rules(connection, run):
+    """{chunk: the keep rule it ran by} of the run's chunks that noted theirs."""
+    if "keep_rule" not in {column[1] for column in connection.execute("PRAGMA table_info(chunk_codes)")}:
+        return {}
+    return dict(connection.execute("SELECT chunk, keep_rule FROM chunk_codes WHERE run = ? AND keep_rule IS NOT NULL", (run,)))
 
 
 def parent_run(connection, run):

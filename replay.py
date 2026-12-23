@@ -78,9 +78,7 @@ def _folded(connection, run):
         if facts.run_row(connection, run)["compacted"]:
             raise SystemExit(f"run {run}'s facts were compacted (replay.compact) and can't be folded again without its fold file: "
                              f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
-        # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
-        policy = facts.policy(connection, run)
-        fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy)))
+        fold = Fold(Archive(states=Store(connection), run=run))
         fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
     started = time.perf_counter()
     folded = fold.through(connection, run)
@@ -239,6 +237,14 @@ def _check_replayable(connection, run):
         raise SystemExit(f"run {run} has no saves to resume")
 
 
+def rules(connection, run):
+    """(the keep rule each chunk that noted one ran by, the one the run's policy holds: the other chunks'). Refuses a rule
+    this code no longer has."""
+    policy = facts.policy(connection, run)
+    return ({chunk: keep.rule_of(policy | {"keep_rule": rule}) for chunk, rule in facts.keep_rules(connection, run).items()},
+            keep.rule_of(policy))
+
+
 @dataclass
 class Fold:
     """The archive after the run's chunks up to one."""
@@ -253,6 +259,7 @@ class Fold:
         last = facts.chunks_written(connection, run) - 1
         policy = facts.policy(connection, run)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
+        noted_rules, policy_rule = rules(connection, run)
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
         before, chunk_began = None, None  # the last event; the run's frame count when its chunk began: its first event's (its first tries are chosen then)
@@ -266,6 +273,7 @@ class Fold:
                 if self.chunk >= 0:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
                     archive.forget_retired()
                 self.chunk, chunk_began = chunk, frames
+                archive.keep_rule = noted_rules.get(chunk, policy_rule)
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
                     raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {self.listed}")

@@ -61,7 +61,7 @@ class Archive:
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
-    keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
+    keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses each chunk's own (replay.rules)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
