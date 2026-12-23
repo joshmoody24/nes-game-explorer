@@ -417,7 +417,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     junk = proven = ()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
-        spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes))
+        spendables = {int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)
         if listed_before is not None:
             spendables |= listed_before | archive.supply_verdicts.made.keys()
         spendables -= set(items)
