@@ -126,8 +126,8 @@ def test_junk_leaves_the_learned_list_and_its_twin_with_it(together, listed, jun
             spent = base.copy()
             spent[fell] = 49 if room % 4 else 51
             hoard.count(tally, base, spent, ("room", room + step, 0))
-    assert hoard.learn(tally, (), False) == listed
-    assert hoard.learn(tally, (), False, junk=junk) == hoard.learn(tally, junk, False, junk=junk) == left  # junk outranks the run having acquired it
+    assert hoard.learn(tally, ()) == listed
+    assert hoard.learn(tally, (), junk=junk) == hoard.learn(tally, junk, junk=junk) == left  # junk outranks the run having acquired it
 
 
 @pytest.mark.parametrize("proven_stays, up, answered, left", [
@@ -165,39 +165,3 @@ def test_a_byte_tries_raise_as_readily_as_they_lower_is_no_supply(monkeypatch, m
     evidence = Evidence()
     evidence.judge(1, [5], supplies.supply_test(emulator, None, None, None, map, must_prove))
     assert evidence.verdict(5) == verdict
-
-
-def test_gear_probes_come_out_the_same_on_a_process_pool_as_in_this_process():
-    """They run on a pool (Explorers.spare); in the main process they ran amid the run's own worker globals, which alone() keeps out."""
-    import explorers
-    import workers
-    sites = [open(f"cache/{name}.state", "rb").read() for name in ("col11-bottom", "after-kraid-honest")]
-    ends = supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(ENERGY), map)
-    with workers.pool(2) as pool:
-        assert supplies.paired_outcomes(workers.emulator(), explorers.Settings(), sites, str(ENERGY), pool.map) == ends
-    assert any(held != without for held, without in ends)
-
-
-def test_a_probe_try_plays_the_same_though_nobody_reads_its_pickups(monkeypatch):
-    """A probe's steps are judged for pickups only when the game idles (explorers.PickupsUnread): its buttons, START
-    among them, and what it kept are those of a try judged step by step."""
-    import dataclasses
-    import explorers
-    import workers
-    from controls import actions
-    from shared_places import Known
-    emulator, settings, start = workers.emulator(), explorers.Settings(steps_per_segment=150), len(actions(True)) - 1
-    monkeypatch.setattr(explorers, "GAME", dataclasses.replace(explorers.GAME, idle_steps=2))  # these saves never idle for long
-    pressed_start = saved = 0
-    for name in ("after-kraid-honest", "col11-bottom"):
-        state = open(f"cache/{name}.state", "rb").read()
-        for seed in range(6):
-            def tried(**read):
-                return supplies.alone(explorers, lambda: explorers.explore(
-                    emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, explorers.place_of_state(emulator, state, settings),
-                    emulator.scroll(state), **read))
-            full, unread = tried(), tried(pickups=explorers.PickupsUnread)
-            assert unread.actions == full.actions and unread.candidates == full.candidates and unread.died == full.died
-            saved += full.frames - unread.frames
-            pressed_start += start in full.actions
-    assert pressed_start and saved > 0  # a game idled, and probes were skipped

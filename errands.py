@@ -26,7 +26,7 @@ class Errands:
     def forget_saves(self):
         """Every live save is read anew: a new hoard list says otherwise what keys and strength are."""
         self.hoard_list, self.supplies = self.archive.hoard_list, hoard.proven_entries(self.archive.hoard_list)
-        self.covers = lru_cache(maxsize=None)(covering(hoard.gear_entries_listed(self.hoard_list)))
+        self.covers = lru_cache(maxsize=None)(covering(hoard.item_entries_listed(self.hoard_list)))
         self.saves = Column()
         self.crews = {}  # keys -> {room number: the saves standing there with those keys}
         self.read = 0  # of the saves made, how many were read

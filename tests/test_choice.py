@@ -3,7 +3,7 @@ import numpy as np
 
 from archive import Archive
 from choice import Choice
-from finds import found_something
+from finds import Taken, found_something
 from states import Store
 
 A, B, C = ("scroll", 0, 0, 1, 1), ("scroll", 0, 0, 1, 0), ("scroll", 0, 0, 5, 5)
@@ -28,43 +28,8 @@ def test_a_pick_draws_live_saves_by_their_weights():
     assert {choice.pick(rng) for _ in range(20)} == {2}
 
 
-def test_half_the_tries_borrow_a_live_saves_button_odds():
-    choice = Choice(archive_of([A, B, C]))
-    rng = np.random.default_rng(0)
-    index = next(i for i in iter(lambda: choice.pick(rng), None) if i != 0)
-    choice.archive.retire(0)  # still among the cached rows
-    lenders = [choice.lender(index, rng) for _ in range(2000)]
-    assert set(lenders) == {1, 2}
-    assert 0.7 < lenders.count(index) / len(lenders) < 0.8  # its own half, and half of the borrowed half
-
-
-def test_a_save_no_try_may_start_from_still_lends_its_button_odds():
-    class OnlyTheFirst(Choice):
-        def weights(self, rows):
-            return super().weights(rows) * (rows == 0)
-    choice, rng = OnlyTheFirst(archive_of([A, B, C])), np.random.default_rng(0)
-    assert {choice.pick(rng) for _ in range(20)} == {0}
-    assert {choice.lender(0, rng) for _ in range(200)} == {0, 1, 2}
-
-
-def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
-    from explorers import habit_variety
-    presses = lambda action: np.where(np.arange(5) == action, 0, -50).astype(np.float16).tobytes()
-    rng = np.random.default_rng(0)
-    assert habit_variety([presses(1)] * 9, rng) == 0
-    assert habit_variety([presses(k) for k in range(5)], rng) > 0.99
-    assert habit_variety([None, presses(1)], rng) is None
-
-
-def test_habit_variety_reads_odds_of_another_length_as_a_try_would():
-    """A --plain-tries run started from a normal one's saves (--start-saves) died at its chunk's end, its facts written."""
-    from explorers import habit_variety
-    normal, plain = np.arange(40.0).astype(np.float16), np.arange(25.0).astype(np.float16)
-    assert habit_variety([normal.tobytes(), plain.tobytes()], np.random.default_rng(0)) == 0
-    assert habit_variety([plain.tobytes(), normal.tobytes()], np.random.default_rng(0)) > 0
-
-
 def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_found_something():
+    better = Taken(1, new=False, state=b"", memory=None, player=(None, None), step=0)
     from explorers import Settings
     from nes import holdings
     settings = Settings(hoard_list="4217")
@@ -81,11 +46,11 @@ def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_foun
     archive = archive_holding()
     assert archive.offer(A, b"state", missiles(5)) == "better"
     assert archive.attention.times_chosen[1] == 5
-    assert found_something(archive, 0, [1])
+    assert found_something(archive, [better])
     archive = archive_holding()
     shorter = archive.routes.add(-1, [0])  # the first save's path length is unknown: any route is shorter
     assert archive.offer(A, b"state", missiles(4), path=shorter) == "better"  # the same holdings, shorter: holds no more
-    assert archive.attention.times_chosen[1] == 5 and not found_something(archive, 0, [1])
+    assert archive.attention.times_chosen[1] == 5 and not found_something(archive, [better])
 
 
 def test_a_save_beaten_again_and_again_passes_its_tries_on():

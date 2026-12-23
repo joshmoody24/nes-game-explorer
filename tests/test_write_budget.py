@@ -280,6 +280,19 @@ def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):
 def test_jobs_started_inside_another_count_once_as_the_greater_of_its_limit_and_theirs():
     scopes = {"run": (12, None), "its video": (12, "run"), "suite": (1, None), "fork": (3, "suite"), "rival": (3, "suite"), "orphan": (2, "ended")}
     assert write_budget._memory_held(scopes) == 12 + 6 + 2
+    assert write_budget._memory_held({"tests": (4, None), "suite": (6, "tests"), "fork": (3, "suite"), "rival": (3, "suite")}) == 6
+
+
+def test_a_job_that_is_shutting_down_still_holds_its_memory():
+    unit = f"capped-{os.getpid()}-{time.time_ns()}.scope"
+    job = subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}", "-p", "MemoryMax=64M", "bash", "-c", "trap '' TERM; echo; for k in {1..50}; do sleep 0.1; done"],
+                           stdout=subprocess.PIPE)
+    job.stdout.readline()
+    subprocess.run(["systemctl", "--user", "stop", "--no-block", unit], check=True)
+    while subprocess.run(["systemctl", "--user", "is-active", unit], capture_output=True, text=True).stdout != "deactivating\n":
+        assert job.poll() is None
+    assert write_budget._scopes()[unit][0] == 64 * 2**20
+    job.wait()
 
 
 def test_a_job_whose_memory_limit_doesnt_fit_is_refused(ledger):
@@ -291,7 +304,8 @@ def test_a_job_whose_memory_limit_doesnt_fit_is_refused(ledger):
 def full(ledger, monkeypatch):
     """A machine of 10 GB with a job of 8 on it: emptied, it has room."""
     running = {"big": (8 * 2**30, None)}
-    monkeypatch.setenv("EXPLORER_MEMORY_GB", "10")
+    monkeypatch.delenv("EXPLORER_MEMORY_GB")
+    monkeypatch.setattr(write_budget, "MEMORY_GB", {"any": 10})
     monkeypatch.setattr(write_budget, "_scopes", running.copy)
     monkeypatch.setattr(write_budget, "scope_of", lambda pid: None)
     monkeypatch.setattr(write_budget, "MEMORY_WAIT_SECONDS", 0.01)
@@ -319,6 +333,53 @@ def test_a_job_may_wait_for_room_in_memory_and_nobody_goes_before_it(full):
 def test_a_job_that_can_never_fit_doesnt_wait(full):
     with write_budget.room_in_memory(11 * 2**30, pytest.fail) as refused:
         assert "no room" in refused
+
+
+@pytest.fixture
+def somebody_waits():
+    """A process that waits for memory, first in line."""
+    waiter = subprocess.Popen(["sleep", "50"])
+    ticket = write_budget.FOLDER / "waiting" / f"{write_budget._status(waiter.pid)[1]}-{waiter.pid}"
+    ticket.parent.mkdir(parents=True)
+    ticket.touch()
+    yield waiter
+    waiter.kill()
+    waiter.wait()
+
+
+def test_a_job_started_in_another_has_its_room_whoever_waits_or_is_soon_refused(full, somebody_waits, monkeypatch):
+    """The one ahead may wait for the outer job to end."""
+    monkeypatch.setattr(write_budget, "scope_of", lambda pid: "big")
+    full["sibling"] = (3 * 2**30, "big")
+    with write_budget.room_in_memory(5 * 2**30) as refused:
+        assert refused is None
+    monkeypatch.setattr(write_budget, "INSIDE_SECONDS", 0.4)
+    with write_budget.room_in_memory(6 * 2**30, pytest.fail) as refused:
+        assert "no room for 6.0 GB of memory in the 5.0 left" in refused
+    ending = [dict(full), dict(full), {"big": full["big"]}]
+    monkeypatch.setattr(write_budget, "_scopes", lambda: ending.pop(0))
+    with write_budget.room_in_memory(6 * 2**30) as refused:
+        assert refused is None
+
+
+def test_a_stopped_waiter_doesnt_hold_up_the_line(full, somebody_waits):
+    with write_budget.room_in_memory(2**30) as refused:
+        assert "1 already waiting" in refused
+    somebody_waits.send_signal(signal.SIGSTOP)
+    os.waitpid(somebody_waits.pid, os.WUNTRACED)
+    with write_budget.room_in_memory(2**30) as refused:
+        assert refused is None
+
+
+def test_a_waiter_goes_on_past_a_lock_held_for_long(full, monkeypatch):
+    monkeypatch.setattr(write_budget, "LOCK_SECONDS", 0.05)
+    other = write_budget._locked(name="memory.lock")
+    other.__enter__()
+    with pytest.raises(write_budget.Locked), write_budget.room_in_memory(2**30):
+        pass
+    told = []
+    with write_budget.room_in_memory(2**30, lambda why: (told.append(why), other.__exit__(None, None, None))) as refused:
+        assert refused is None and "stayed locked" in told[0] and len(told) == 1
 
 
 def ratchet():

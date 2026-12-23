@@ -5,13 +5,13 @@ import numpy as np
 
 import hoard
 from choice import Attention, Crowds, Looks
-from supplies import GEAR_QUESTIONS, Evidence
+from supplies import Evidence
 from column import Column
-from explorers import anchored
 from grading import Rooms
 from history import History
 import keep
-from keep import Kept, Visit, beats
+from keep import Kept, Visit
+from reckoning import anchored
 from room_map import RoomMap
 from routes import Routes
 from shared_places import WorkerLog
@@ -19,7 +19,7 @@ from states import Store, pack, unpack
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
 IN_ITS_LINE, IN_ITS_TRY = 1, 2  # where a save passed through a respawn: before the try that found it, or in it (facts from before Dec 23 say only 1)
-JUDGES = ("supply_verdicts", "gear_verdicts")  # Archive's fields that are supplies.Evidence
+JUDGES = ("supply_verdicts",)  # Archive's fields that are supplies.Evidence
 
 
 @dataclass
@@ -41,7 +41,6 @@ class Archive:
     copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
     supply_verdicts: Evidence = field(default_factory=Evidence)  # which spendables are supplies
-    gear_verdicts: Evidence = field(default_factory=lambda: Evidence(GEAR_QUESTIONS))  # which item entries are gear (--gear-items)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
@@ -54,9 +53,9 @@ class Archive:
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
+    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see reckoning.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
-    in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
+    in_play: dict = None  # byte -> when it was seen changing outside a pickup: not an item byte (hoard.item_bytes). None until the first chunk
     attention: Attention = field(default_factory=Attention)
     crowds: Crowds = field(default_factory=Crowds)
     looks: Looks = field(default_factory=Looks)
@@ -93,7 +92,7 @@ class Archive:
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
-        if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
+        if self.history.beats(place, visit):
             return None
         kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
         if kept_out:
@@ -166,7 +165,7 @@ class Archive:
     def prune(self, i):
         """Retires save i though nothing beats it: to keep the archive within a budget (go_explore.trim). Its visit stays
         known (History.remember): finding its place again isn't news unless better. A save already retired is left alone: its supplies
-        follow the hoard list of when it retired, and remembered they reached workers' snapshots (--gear-items, GC1)."""
+        follow the hoard list of when it retired, and remembered they reached workers' snapshots (GC1)."""
         if not self.active[i]:
             return
         visit = self.visit(i)
@@ -219,7 +218,7 @@ class Archive:
         if hoard.who_is_who(old_list) != hoard.who_is_who(hoard_list):
             for i in live:
                 self.room_map.visited(self.places[i], hoard.items_held(self.holdings[i], hoard_list), hoard.supplies_held(self.holdings[i], hoard_list))
-        if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
+        if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
             # Longest there first: an entry listed only now makes no ground young where a holder already stood (Crowds.item_first).
             for i in sorted(live, key=self.crowds.item_first_at.__getitem__):
                 items = hoard.items_held(self.holdings[i], hoard_list)

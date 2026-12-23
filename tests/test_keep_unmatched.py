@@ -9,7 +9,7 @@ from archive import Archive
 from states import Store
 
 SPOT = ("scroll", 1, 0, 20, 5)
-LIST = hoard.marked("263,4217,500,4218&255,4219&1", {"263", "4217"}, hoard.PROVEN)  # energy, missiles, junk, missile room, Kraid dead
+LIST = hoard.marked("263,4217,500,4218&255,4219&1", {"263", "4217"})  # energy, missiles, junk, missile room, Kraid dead
 
 
 def kept(*offers, hoard_list=LIST):

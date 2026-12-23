@@ -77,9 +77,11 @@ def rivals(rule, visit, visits, hoard_list):
 
 
 def contest(rule, visit, visits, hoard_list):
-    """visit joining visits (the saves at its place) under rule: (whether a rival keeps it out, the
-    positions of the rivals it retires: all of them). It must be healthier than each rival. UNMATCHED: those that unmatched
-    leaves out go."""
+    """visit joining visits (the saves at its place) under rule: (whether one of them keeps it out, the positions of those
+    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals. UNMATCHED: those that
+    unmatched leaves out go."""
+    if any(beats(old, visit) for old in visits):
+        return True, []
     if rule == UNMATCHED:
         stay = unmatched([*visits, visit], hoard_list)
         kept_out = len(visits) not in stay

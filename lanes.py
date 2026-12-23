@@ -55,8 +55,9 @@ def note(results, line):
         out.write(f"{line}\n")
 
 
-class NoWritesLeft(Exception):
-    """tools/capped refused the job (its line in the results says why): no later job of the bench would fit either."""
+class Refused(Exception):
+    """tools/capped refused the job (its line in the results says why): no later job of the bench would fit either. (For memory
+    the others hold it waits.)"""
 
 
 def next_job(jobs):
@@ -117,7 +118,7 @@ def run_job(bench, line):
                                                     "purpose": f"{bench['purpose']} (job {job})"}))
     budget = bench["frames"]
     environment = os.environ | {"EXPLORER_FACTS": str(database), "LONG": f"{folder.name} {job}",
-                                "LONG_MINUTES": str(bench["minutes"]), "REPORT_TO": str(results)}
+                                "LONG_MINUTES": str(bench["minutes"]), "WAIT_FOR_MEMORY": "1", "REPORT_TO": str(results)}
     if bench["write_gb"]:
         environment["WRITE_GB"] = str(bench["write_gb"])
     with open(log, "a") as out:
@@ -129,7 +130,7 @@ def run_job(bench, line):
             capped.send_signal(signal.SIGTERM)  # tools/capped passes it to the run
         status = capped.wait()
         if status == write_budget.REFUSED:
-            raise NoWritesLeft
+            raise Refused
         if (code := REPO / "runs" / name / "code").exists():  # run.py may die before making it
             subprocess.run(["tools/dev", "python", "-c", "import run, sys; run.kill_leftovers(sys.argv[1])", name],
                            cwd=code, env=environment, stdout=out, stderr=subprocess.STDOUT)
@@ -146,7 +147,7 @@ def lane(bench):
     while (line := next_job(bench["folder"] / "jobs.txt")) is not None:
         try:
             run_job(bench, line)
-        except NoWritesLeft:
+        except Refused:
             return put_back(bench["folder"] / "jobs.txt", line)
         except Exception as error:  # one broken job must not end the lane
             note(bench["folder"] / "results.txt", f"{line.split()[0]} FAILED: {error!r}")

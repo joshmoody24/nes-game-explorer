@@ -1,6 +1,10 @@
-"""Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), plain
-tries, and a run started from another run's stored saves (go_explore --start-saves)."""
+"""What the bare ward taught (FINDINGS Dec 18 "Bisect"): a place's healthiest save (keep.RULE), tries that drop their line's habits, and a
+run started from another run's stored saves (go_explore --start-saves)."""
+import dataclasses
+import itertools
 import os
+import pickle
+import zlib
 
 import numpy as np
 import pytest
@@ -9,12 +13,15 @@ import facts
 import hoard
 import keep
 import states
+import supplies
 from archive import Archive
 from controls import actions, pickable
 from emulator import Emulator
 import explorers
-from explorers import ROM, Settings, explore, place_of_state, travelled
+from explorers import ROM, Settings, explore, place_of_state
 from go_explore import imported
+from nes import position_of
+from reckoning import Reckoning
 from shared_places import Known
 from states import Store
 
@@ -38,7 +45,7 @@ def test_a_place_keeps_its_healthiest_save_items_first_and_a_replacement_takes_i
 
 def test_what_is_proven_comes_before_what_is_merely_counted_and_that_breaks_ties():
     a = Archive(states=Store(None))
-    a.hoard_list = hoard.marked(LIST, {hoard.entries(LIST)[0]}, hoard.PROVEN)
+    a.hoard_list = hoard.marked(LIST, {hoard.entries(LIST)[0]})
     assert a.offer(SPOT, b"", (5, 0, 0)) == "new"
     assert a.offer(SPOT, b"", (4, 200, 0)) is None  # less of what is proven, however much of the rest
     assert a.offer(SPOT, b"", (6, 0, 0)) == "better"
@@ -91,25 +98,6 @@ def tried(settings, seed=0, style=None):
     return explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
 
 
-def test_plain_tries_press_only_the_plain_buttons_for_one_length():
-    settings = Settings(plain_tries=True, steps_per_segment=100)
-    start = len(actions(True)) - 1
-    for seed in range(6):
-        segment = tried(settings, seed)
-        assert len(segment.actions) == 100
-        assert all(a < pickable(actions(False)) or a == start for a in segment.actions)
-
-
-def test_a_lost_button_is_pressed_again_with_even_draw_and_stays_lost_in_what_a_try_hands_on():
-    lost = 4  # SELECT alone
-    habits = np.zeros(pickable(actions(True)), np.float16)
-    habits[lost] = -20
-    for even_draw in (False, True):
-        tries = [tried(Settings(even_draw=even_draw), seed, habits.tobytes()) for seed in range(150)]
-        assert any(lost in segment.actions for segment in tries) == even_draw
-        assert all(np.frombuffer(segment.style, np.float16)[lost] < -15 for segment in tries)
-
-
 def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
     habit = 6
     habits = np.full(pickable(actions(True)), -20, np.float16)
@@ -122,10 +110,30 @@ def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
     assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in tries)
 
 
+def test_a_try_keeps_nothing_while_it_isnt_sure_where_it_is(monkeypatch):
+    class Unsure(Reckoning):
+        def step(self, state):
+            super().step(state)
+            self.sure = False
+    assert tried(Settings()).candidates
+    monkeypatch.setattr(explorers, "Reckoning", Unsure)
+    assert not tried(Settings()).candidates
+
+
+def test_a_try_is_lost_from_each_start_it_presses_because_the_game_waited(monkeypatch):
+    lost = []
+    monkeypatch.setattr(Reckoning, "lose", lambda self: lost.append(self.position))
+    asked = itertools.count(1)  # the game never waits here: every 20th step says it did
+    monkeypatch.setattr(explorers, "GAME", dataclasses.replace(explorers.GAME, idle_steps=0))
+    monkeypatch.setattr(explorers, "presses_start", lambda *_: next(asked) % 20 == 0)
+    pressed = tried(Settings()).actions.count(len(actions(True)) - 1)
+    assert pressed == len(lost) > 1
+
+
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
-    position = travelled(place_of_state(emulator, state, Settings()), emulator.scroll(state))
+    position = position_of(place_of_state(emulator, state, Settings()), emulator.scroll(state))
     for seed in range(3):
         tries = {}
         for grain in (0.5, 1.0):
@@ -147,11 +155,16 @@ def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_pa
         for row, x in enumerate((100, 400, None)):
             facts.append(connection, "saves", {"run": [source], "row": [row], "x": [x], "y": [None if x is None else 30], "place": ["('elsewhere',)"]})
             connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (source, row, states.pack(state)))
+        judged = supplies.Evidence(odds={0x10: np.zeros(len(supplies.QUESTIONS))}, made={0x10: 10_000_000})
+        packed = lambda kept: zlib.compress(pickle.dumps(kept))
+        connection.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 9, ?, ?)",
+                           (source, packed({}), packed({"supply_verdicts": (judged.questions, judged.odds, judged.made)})))
     run = facts.new_run(connection, "importer", parent_run=source)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     archive = imported(connection, emulator, Settings(), Archive(states=Store(connection), run=run), source, rows={0, 2})  # row 2 has no position: left out
     assert archive.hoard_list == "263" and len(archive.places) == 1 and archive.active[0]
     assert archive.positions[0] == (100, 30) and archive.places[0][0] == "scroll"  # placed anew, not the source's place
+    assert archive.supply_verdicts.made == {0x10: 1}  # asked again at 2 saves made: not at 20M, nor at once
     assert archive.attention.times_chosen[0] == 0 and archive.path_length(0) == 0 and archive.states[0]
     states.use(None)
 

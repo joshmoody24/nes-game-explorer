@@ -45,8 +45,8 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-# --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
-BARE_WARD = [[], ["--place-grain", "0.5"], ["--plain-tries"]]
+# --place-grain and --odd-tries change only real tries (explorers.explore), which the script stands in for.
+BARE_WARD = [[], ["--place-grain", "0.5"], ["--odd-tries"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
@@ -116,7 +116,6 @@ def assert_map_is_the_facts(room_map, connection):
 
 
 ALL_SAVES = ("active", "alive")  # whether each save made is live: kept for all of them
-PER_GROUP = ("room_of_group",)
 
 
 def assert_holds_live_saves_only(archive):
@@ -126,7 +125,7 @@ def assert_holds_live_saves_only(archive):
     live = np.flatnonzero(archive.active.view()).tolist()
     for owner in (archive, archive.states, *archive.watchers()):
         for name, value in vars(owner).items():
-            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ALL_SAVES + PER_GROUP:
+            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ALL_SAVES:
                 assert value.indices().tolist() == live, f"{type(owner).__name__}.{name} holds retired saves"
     paths = [archive.paths[i] for i in live if archive.paths[i] is not None]
     assert len(archive.routes.tail) == len(archive.routes.subtree(paths)[0].tail)
@@ -333,9 +332,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
     monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: judged.normal(size=(judged.integers(0, 4), len(supplies.QUESTIONS))) for byte in listed})  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies.Evidence, "proven", lambda self: {b for b in script.supply_bytes if judged.random() < 0.5})  # its counts make no supply of these
-    monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
-    monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
-    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(), proven=None:
+    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), junk=(), proven=None:
                         ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
@@ -343,7 +340,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + (["--proven-health", "--errands"][:1 + script.seed % 2] if script.seed % 3 == 1 else []) + (["--keep-unmatched", "--errands"][:1 + script.seed % 2] if script.seed % 3 == 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else []) + (["--proven-health", "--errands"][:1 + script.seed % 2] if script.seed % 3 == 1 else []) + (["--keep-unmatched", "--errands"][:1 + script.seed % 2] if script.seed % 3 == 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -432,8 +429,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         covered.update({"deaths in a try": connection.execute("SELECT count(*) FROM saves WHERE respawned = ?", (IN_ITS_TRY,)).fetchone()[0],
                         "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
-                        "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0],
-                        "lists with proven entries": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.PROVEN}%",)).fetchone()[0]})
+                        "lists with proven entries": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.PROVEN}%",)).fetchone()[0],
+                        "items marked again": connection.execute("SELECT count(*) - count(DISTINCT byte) FROM outside_pickups").fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
     finally:
@@ -504,9 +501,25 @@ def test_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rule_it_ran_by
         connection.close()
 
 
+def test_a_clock_first_found_by_a_later_chunk_never_counts_as_an_item(tmp_path, monkeypatch):
+    """It changes while nobody plays, which 0 says (hoard.returned): the facts said when the chunk began."""
+    script = Script(1)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
+    try:
+        go_explore.take_order(explorer, order(0))
+        connection.execute("DELETE FROM outside_pickups")  # a run from before they were noted
+        connection.commit()
+        resumed = go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
+        go_explore.take_order(resumed, order(1))
+        assert resumed.archive.in_play[CLOCK] == 0 and facts.outside_pickups(connection, 1)[CLOCK] == 0
+    finally:
+        states.use(None)
+        connection.close()
+
+
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
-    marked item entries not gear (--gear-items) and supplies proven (--proven-health), replaced a place's save with a healthier one it didn't beat (one of
+    marked supplies proven (--proven-health), replaced a place's save with a healthier one it didn't beat (one of
     them for a higher counter), kept saves at one place holding items neither holds all of the other's (keep.rivals), wrote checkpoints from the live archive,
     sent saves on errands (--errands) and kept saves a death had put elsewhere."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
@@ -519,33 +532,8 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries",
-                                                 "lists with entries not gear", "lists with proven entries", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
+                                                 "items marked again", "lists with proven entries", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
                                                  "forgot around a retired start", "errands sent", "deaths in a try")), total
-
-
-@pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark
-def test_a_resumed_run_keeps_its_gear_verdicts(seed, tmp_path, monkeypatch):
-    """Gear verdicts lived only in memory: after a resume an entry marked not gear, with too few holders to judge again,
-    silently rejoined item sets."""
-    monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(e for e, saves in held_by.items() if len(saves) >= 3))
-
-    def hoard_lists(restart_at):
-        script = Script(seed)
-        (tmp_path / str(restart_at)).mkdir()
-        explorer, connection, order = begun(script, tmp_path / str(restart_at) / "facts.sqlite", monkeypatch)
-        try:
-            for chunk in range(8):
-                if chunk == restart_at:
-                    explorer = go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start,
-                                                   go_explore.resumed(connection, 1))
-                go_explore.take_order(explorer, order(chunk))
-            return [row[0] for row in connection.execute("SELECT list FROM hoardings ORDER BY id")]
-        finally:
-            states.use(None)
-            connection.close()
-    unbroken = hoard_lists(None)
-    assert any(hoard.NOT_GEAR in listed for listed in unbroken)
-    assert hoard_lists(4) == unbroken
 
 
 @pytest.mark.parametrize("seed", range(6))

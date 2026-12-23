@@ -20,21 +20,22 @@ import numpy as np
 import game
 
 
-NOT_GEAR = "~"  # ends an item entry judged not gear (--gear-items, supplies.gear_test): hoarded, but in no item set
 PROVEN = "+"  # ends a spendable entry judged a supply beyond doubt (--proven-health, supplies.Evidence): it comes first in a save's health
+OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
+
+
+def refuse_older(run, hoard_list):
+    """Refuses to go on from run's saves when its hoard list means more than this code knows."""
+    if found := [option for mark, option in OLDER.items() if mark in hoard_list]:
+        raise SystemExit(f"run {run}'s hoard list is marked by {', '.join(found)}: go on from it with the commit it ran on")
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks."""
-    return [e.rstrip(NOT_GEAR + PROVEN) for e in hoard_list.split(",") if e and e != "none"]
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks. (An older run's may end in "~": OLDER.)"""
+    return [e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none"]
 
 
-def not_gear(hoard_list):
-    """The item entries a hoard list marks NOT_GEAR."""
-    return frozenset(e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e.endswith(NOT_GEAR))
-
-
-def marked(hoard_list, chosen, mark=NOT_GEAR):
+def marked(hoard_list, chosen, mark=PROVEN):
     """hoard_list with mark on the entries in chosen and on no others."""
     return ",".join((plain := e.removesuffix(mark)) + mark * (plain in chosen) for e in hoard_list.split(","))
 
@@ -96,19 +97,9 @@ def _item_entries(hoard_list):
 
 
 @functools.lru_cache(maxsize=8)
-def _gear_entries(hoard_list):
-    left_out = not_gear(hoard_list)
-    return tuple((k, e) for k, e in _item_entries(hoard_list) if e not in left_out)
-
-
-def gear_entries_listed(hoard_list):
-    """A hoard list's item entries that item sets are made of (items_held): those not marked NOT_GEAR."""
-    return tuple(e for _, e in _gear_entries(hoard_list))
-
-
 def who_is_who(hoard_list):
-    """What a hoard list says keys and strength are made of (room_map.py): its gear entries and its proven supplies."""
-    return gear_entries_listed(hoard_list), [e for _, e in proven_entries(hoard_list)]
+    """What a hoard list says keys and strength are made of (room_map.py): its item entries and its proven supplies."""
+    return item_entries_listed(hoard_list), [e for _, e in proven_entries(hoard_list)]
 
 
 @functools.lru_cache(maxsize=8)
@@ -140,9 +131,8 @@ _item_sets = {}
 
 
 def items_held(held, hoard_list):
-    """The items a save holds (its supplies under hoard_list): (entry, value) of its gear entries (gear_entries_listed)
-    that aren't 0."""
-    found = frozenset((e, held[k]) for k, e in _gear_entries(hoard_list) if held[k])
+    """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
+    found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
 
 
@@ -167,16 +157,11 @@ def count(tally, parent, child, room):
         for name, counted in (("up", up), ("down", ~up), ("small", small), ("cleared", up & ((now & was) != was))):
             tally[name][changed[counted]] += 1
         tally["steps"] += 1
-        tally.setdefault("refilled", {})  # tallies made before Dec 15 lack it
-        refilled = tally["refilled"].get(room)
-        topped_up = np.zeros(len(child), bool) if refilled is None else refilled.copy()
-        topped_up[changed[up & small]] = True
-        tally["refilled"][room] = topped_up
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def learn(tally, keep, refill, junk=(), spent_ratio=None):
+def learn(tally, keep, junk=(), spent_ratio=None):
     """hoard_list entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired).
@@ -184,16 +169,12 @@ def learn(tally, keep, refill, junk=(), spent_ratio=None):
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
     _, gained, spent = byte_roles(tally, spent_ratio=spent_ratio)
-    spent = spent & refilled(tally) if refill else spent
     up, down = tally["up"], tally["down"]
-    # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
-    # flags (doors opened, rooms cleared) go up and stay too, and blocked keep.beats in C1 (FINDINGS Dec 15).
-    qualifies = spent if refill else gained | spent
     # Bytes that changed the same number of times each way in the same rooms moved together (324 of 339 in a 3M-frame
     # run: the switch from title screen to play): one of them says what all do, and the rest only slow every compare.
     masks = np.array(list(tally["away"].values())) if tally["away"] else np.zeros((0, len(up)), bool)
     groups = {}
-    for b in np.flatnonzero(qualifies):
+    for b in np.flatnonzero(gained | spent):
         groups.setdefault((int(up[b]), int(down[b]), masks[:, b].tobytes()), []).append(int(b))
     # A junk byte's group goes whole: its twin would otherwise stand for it unjudged (audit Dec 16).
     chosen = {next((b for b in group if b in keep), group[0]) for group in groups.values() if not set(group) & set(junk)} | (set(keep) - set(junk))
@@ -254,11 +235,11 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, refill, junk=(), proven=None):
+def hoard_list(tally, freezes, items, junk=(), proven=None):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries). refill, junk: see learn. proven (--proven-stays): supplies whatever their counts; one neither
+    (items, see item_entries). junk: see learn. proven (--proven-stays): supplies whatever their counts; one neither
     proven nor junk is listed while it was spent more often than refilled."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()), refill, junk, None if proven is None else 1)
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()), junk, None if proven is None else 1)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 
@@ -296,6 +277,13 @@ def item_bytes(tally, freezes, in_play=()):
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
 
+def returned(in_play, byte):
+    """Whether a pickup that raised byte, to a value new to the run (explorers.brings), makes it an item byte again though it
+    once changed outside one (in_play: {byte: when}): dying on the pickup's step cuts its freeze short, which marked P4's
+    missile room for good. Not a byte that changed while nobody played (0: go_explore.changed_while_idle)."""
+    return in_play.get(byte, 0) > 0
+
+
 def why_not_listed(tally, byte):
     """Why learn leaves byte out, for the log: its counts against each test, and the bytes it moved together with."""
     up, down, small = int(tally["up"][byte]), int(tally["down"][byte]), int(tally["small"][byte])
@@ -306,11 +294,6 @@ def why_not_listed(tally, byte):
              if b != byte and np.array_equal(masks[:, b], masks[:, byte])]
     return {"byte": byte, "up": up, "down": down, "small share": round(small / max(up + down, 1), 4), "rate": float(rate[byte]),
             "rooms": rooms, "gained": bool(gained[byte]), "spent": bool(spent[byte]), "moved with": twins}
-
-
-# A resource is topped up in small steps in most rooms where saves hold it (late in R3/R4: energy, missiles 0.74-0.87;
-# every other spent byte at most 0.14, so any share from 0.2 to 0.5 lists the same; missiles were 0.32 an hour into R1).
-REFILLED_SHARE = 0.2
 
 
 def byte_roles(tally, min_rooms=None, spent_ratio=None):
@@ -330,15 +313,3 @@ def byte_roles(tally, min_rooms=None, spent_ratio=None):
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
     spent = seen & (down >= (profile.spent_ratio if spent_ratio is None else spent_ratio) * up) & (up >= 1) & (small >= profile.small_share)
     return rate, gained, spent
-
-
-def refilled(tally):
-    """The bytes topped up in small steps in REFILLED_SHARE of the rooms where saves held them (--refill-prior: a resource
-    is topped up wherever it's held; junk that passes kinds' tests rarely is)."""
-    if "refilled" not in tally:  # counted only since Dec 15: an older run's resources would all fail and leave the list
-        raise SystemExit("--refill-prior: this run's tally predates refill counting; run it without the flag")
-    rooms = np.sum(list(tally["away"].values()), axis=0) if tally["away"] else np.zeros(len(tally["up"]))
-    refilled = tally["refilled"]
-    held_and_refilled = (np.sum([refilled[r] & m for r, m in tally["away"].items() if r in refilled], axis=0)
-                         if refilled else np.zeros(len(tally["up"])))
-    return held_and_refilled >= REFILLED_SHARE * rooms  # counted only in rooms where it's held: a share, never > 1

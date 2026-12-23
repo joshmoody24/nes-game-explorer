@@ -34,10 +34,11 @@ def test_an_unknown_commit_is_named_not_called_one_lacking_fixes(tmp_path):
 def test_a_job_whose_run_died_before_its_code_folder_still_reports_its_result(tmp_path, monkeypatch):
     """kill_leftovers runs in runs/<name>/code; with no such folder its FileNotFoundError hid the result line."""
     monkeypatch.setattr(lanes, "REPO", tmp_path)
+    monkeypatch.delenv("WAIT_FOR_MEMORY", raising=False)
     monkeypatch.setattr(lanes, "unknown_commits", lambda refs: [])
     monkeypatch.setattr(lanes, "missing_fixes", lambda code: [])
-    popen = subprocess.Popen
-    monkeypatch.setattr(lanes.subprocess, "Popen", lambda *a, **k: popen(["false"]))
+    popen, waits = subprocess.Popen, []
+    monkeypatch.setattr(lanes.subprocess, "Popen", lambda *a, env, **k: waits.append(env["WAIT_FOR_MEMORY"]) or popen(["false"]))
     ran = []
     monkeypatch.setattr(lanes.subprocess, "run", lambda command, cwd, **k: ran.append(cwd) or subprocess.CompletedProcess(command, 0, "", ""))
     folder = tmp_path / "bench"
@@ -45,7 +46,7 @@ def test_a_job_whose_run_died_before_its_code_folder_still_reports_its_result(tm
     bench = {"folder": folder, "settings": {"code": "x", "flags": []}, "frames": 10, "memory": "1G", "minutes": 1, "write_gb": 1,
              "score_at": [10], "purpose": "test"}
     lanes.run_job(bench, "j1 7")
-    assert ran == [tmp_path]  # the score only
+    assert ran == [tmp_path] and waits == ["1"]  # the score only
     assert "j1 seed=7" in (folder / "results.txt").read_text()
 
 
@@ -101,7 +102,7 @@ def test_a_runs_milestones_are_the_screenshots_go_explore_saved_in_kept_and_move
 def test_a_job_refused_for_its_writes_goes_back_on_the_list_and_ends_its_lane(tmp_path, monkeypatch):
     (tmp_path / "jobs.txt").write_text("a 1\nb 2\n")
     def refused(bench, line):
-        raise lanes.NoWritesLeft
+        raise lanes.Refused
     monkeypatch.setattr(lanes, "run_job", refused)
     lanes.lane({"folder": tmp_path})
     assert (tmp_path / "jobs.txt").read_text() == "a 1\nb 2\n"

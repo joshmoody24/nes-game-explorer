@@ -10,7 +10,7 @@ from explorers import Explorers, Settings
 from states import Store
 
 HALL, DOOR, BEYOND, FAR = (("scroll", x, 0, 16 * x, 0) for x in range(4))
-LIST = hoard.marked("263,4216&1,4216&2", {"263"}, hoard.PROVEN)  # energy, two items
+LIST = hoard.marked("263,4216&1,4216&2", {"263"})  # energy, two items
 NOTHING, KEY, BOTH_KEYS = (0, 0), (1, 0), (1, 2)
 
 
@@ -81,7 +81,7 @@ def test_a_new_hoard_list_says_anew_who_is_strong():
     errands, rng = Errands(a), np.random.default_rng(0)
     pick = lambda: {errands.pick(rng) for _ in range(100)} - {None}
     assert pick() == {1, 3}
-    a.rehoard(hoard.marked(LIST, set(), hoard.PROVEN), [[]] * 3)
+    a.rehoard(hoard.marked(LIST, set()), [[]] * 3)
     assert pick() == set()  # nothing is proven: only keys count, and all hold the same
     a.rehoard(LIST, [[held] for held in (20, 10, 80)])
     assert pick() == {1, 3}
@@ -105,11 +105,6 @@ def test_a_deaf_save_is_not_sent_again():
     a.rehoard(LIST.replace("+", ""), [])
     a.rehoard(LIST, [[held] for held in (20, 10, 80)])  # a new list, all read anew
     assert 3 not in {errands.pick(rng) for _ in range(100)}
-
-
-def test_an_errand_can_borrow_habits_before_any_ordinary_try():
-    choice, rng = Choice(archive(*WEAK_AHEAD), errands=True), np.random.default_rng(0)
-    assert {choice.lender(3, rng) for _ in range(50)} == {1, 2, 3}
 
 
 def test_a_worker_makes_no_errand_try_from_a_save_that_ignores_the_buttons():

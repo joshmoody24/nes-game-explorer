@@ -13,7 +13,6 @@ import cProfile
 import os
 import queue
 import threading
-import zlib
 from dataclasses import dataclass
 from multiprocessing import get_context
 from multiprocessing.connection import wait
@@ -24,12 +23,13 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
-from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
+from nes import player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
 import workers
 
 import game
-from looks import screen_look
+from places import room_of
+from reckoning import Reckoning
 
 
 GAME = game.current()
@@ -46,87 +46,16 @@ class Settings:
     hoard_list: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
-    player_per_axis: int = 1  # how many controller-driven bytes per direction contingency picks (copies add places)
     player_y_screen: bool = False  # the height byte is a screen y even when the x byte counts on the background (go_explore checks)
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
-    # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
-    # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
-    player_world: bool = True
     # Places in blocks of this many BLOCKs (--place-grain; 64 px reached 15 rooms vs 42 at 16 px in 85M frames, Dec 15): R4 kept ~140 16-px places per map room and their
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
-    # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
-    plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
-    even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
 
-
-SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
-
-
-def travelled(start_place, scroll):
-    """Where dead reckoning starts a try: the exact position its start place stands for (see nes.BLOCK)."""
-    if start_place[0] != "scroll":
-        return scroll
-    return tuple(b * BLOCK + s % BLOCK for b, s in zip(start_place[3:5], scroll))
-
-
-def camera_move(previous_scroll, scroll):
-    """The camera's move between two scroll readings, each axis the short way round; a flip of exactly one name table
-    (half the scroll range) is no move."""
-    moves = (((s - q + r // 2) % r - r // 2, r) for q, s, r in zip(previous_scroll, scroll, SCROLL_RANGE))
-    return tuple(0 if abs(m) == r // 2 else m for m, r in moves)
-
-
-def room_load(previous_scroll, scroll):
-    """Whether the camera jumped (a room load) rather than moved."""
-    return any(abs(m) > GAME.cut for m in camera_move(previous_scroll, scroll))
-
-
-def moved(position, previous_scroll, scroll, block):
-    """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
-    (see GAME.cut) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
-    in step modulo block (travelled relies on that) and keeps position continuous across a room change."""
-    def step(p, q, s, r):
-        move = (s - q + r // 2) % r - r // 2
-        return p + (move if abs(move) <= GAME.cut else (move + block // 2) % block - block // 2)
-    return tuple(step(p, q, s, r) for p, q, s, r in zip(position, previous_scroll, scroll, SCROLL_RANGE))
-
-
-def within_a_screen(a, b):
-    return all(abs(p - q) <= size for p, q, size in zip(a, b, SCREEN_SIZE))
-
-
-def recognise(anchors, noted, look, position, scroll, settled, lost):
-    """Dead reckoning checked against looks, at a settle (GAME.settle_steps after a camera jump: a door, an elevator, a
-    respawn, any teleport) or a stop (the camera still GAME.settle_steps steps): (position, lost) after seeing look.
-    anchors maps each look to its first sighting's origin (position minus scroll), or None once seen more than a screen
-    from it (a look many rooms share: Brinstar's row 7 repeats every 4 screens); new entries also go into noted.
-    A settle within a screen of the first sighting snaps there. A lost try (the game waited, so dead reckoning has
-    nothing to say: a game over resumes at the area's entrance) notes nothing until a known, trusted look places it at
-    any distance. Snapping at any distance after every jump glued look-alike rooms (9% of a replay's Brinstar steps 4
-    screens off); placing respawns by the scroll filed gen9's Norfair respawns 19 screens off, a second copy of
-    Brinstar and Norfair (FINDINGS "Respawn copies")."""
-    here = tuple(p - s for p, s in zip(position, scroll))
-    origin = anchors.get(look, ())
-    if lost:
-        return (tuple(o + s for o, s in zip(origin, scroll)), False) if origin not in ((), None) else (position, True)
-    if origin == ():
-        noted[look] = anchors[look] = here
-    elif origin is not None and within_a_screen(origin, here):
-        return (tuple(o + s for o, s in zip(origin, scroll)) if settled else position), False
-    elif origin is not None:
-        noted[look] = anchors[look] = None
-    return position, False
-
-
-def place_width(emulator, state, settings):
-    """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
-    player part (so the run's start save has a place of its own length)."""
-    values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0)) + player_part(values))
+FOUND_IN_PLAY = ("hoard_list", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
@@ -196,19 +125,6 @@ def noted(seen, byte, value):
     new = brings(value, seen.get(byte, NOTHING_SEEN))
     seen[byte] = seeing(seen.get(byte, NOTHING_SEEN), value)
     return bool(new)
-
-
-def anchored(anchors, look, origin):
-    """Adopts a sighting of look at origin into anchors ({look: origin}): first sighting wins, and one more than a screen
-    from it (or found ambiguous elsewhere: None) makes the look ambiguous for good. Returns the entry to log, or None."""
-    if look not in anchors:
-        adopted = origin
-    elif anchors[look] is not None and (origin is None or not within_a_screen(anchors[look], origin)):
-        adopted = None
-    else:
-        return None
-    anchors[look] = adopted
-    return look, adopted
 
 
 def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidates, memory):
@@ -325,17 +241,6 @@ def odds_of(style):
     return odds / odds.sum()
 
 
-def habit_variety(styles, rng, pairs=1000):
-    """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
-    variation). None without two saves that have any. Watched because --borrow-habits could make every line alike."""
-    known = [style_values(style) for style in styles if style is not None]
-    if len(known) < 2:
-        return None
-    choices = len(known[-1])  # the newest save's: what this run's tries draw from (explore)
-    apart = lambda a, b: np.abs(odds_of(np.resize(a, choices)) - odds_of(np.resize(b, choices))).sum() / 2
-    return float(np.mean([apart(*(known[i] for i in rng.choice(len(known), 2, replace=False))) for _ in range(pairs)]))
-
-
 class Pickups:
     """
     A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (brings) while the game ignores
@@ -377,36 +282,6 @@ class Pickups:
             self.probe_frames += frames
             long = idled is not None and step + idled - self.frozen_since >= GAME.long_freeze
             self.acquired += [(b, v) for b, v in self.waiting if long and emulator.memory()[b] == v]
-
-
-class PickupsUnread(Pickups):
-    """The pickups of a try nobody asks for them (supplies.paired_outcome): only a game that idles does (presses_start), and
-    the steps so far are judged then. Such tries start with nothing seen, so nearly every quiet step had a probe: most of
-    their frames (Zelda relearned for minutes)."""
-
-    def __init__(self, memory):
-        self.unjudged = []
-        super().__init__(memory)
-
-    def step(self, *step):
-        self.unjudged.append(step)
-
-    @property
-    def waiting(self):
-        steps, self.unjudged = self.unjudged, []
-        for step in steps:
-            super().step(*step)
-        if steps:
-            emulator, state, *_ = steps[-1]
-            emulator.load(state)  # a probe leaves the emulator at the step it judged
-        return self._waiting
-
-    @waiting.setter
-    def waiting(self, bytes_waiting):
-        self._waiting = bytes_waiting
-
-    def end(self, emulator, state, step):
-        pass
 
 
 def among(indices, size):
@@ -473,15 +348,13 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups):
-    """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
-    try's acquisitions, nor its frames."""
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
+    """known: the archive's kept visits per place (shared_places.Known)."""
     died = False
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
-    pickups, items = pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
+    pickups, items = Pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
     refills = Refills(GAME.holdings(start_memory, settings), settings.hoard_list)
-    lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
     holding, blips = {}, {}  # milestone -> (the step since which it holds, the state then); -> most steps it held then broke
@@ -494,33 +367,19 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
-    if settings.plain_tries:
-        choices = pickable(actions(False))  # the plain buttons come first in actions(True)
-        style = np.zeros(choices)
-    else:
-        choices = pickable(buttons)
-        inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-        style = inherited + rng.normal(0, GAME.style_mutation, choices)
+    choices = pickable(buttons)
+    inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
+    style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = odds_of(style)
-    if settings.even_draw:
-        draws = 1 + settings.steps_per_segment * (1 - GAME.repeat_probability + GAME.repeat_spread / 2)  # a try makes on average
-        odds += (1 / choices - odds) / draws
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0
-    settling = still = 0
-    lost = False  # since the game waited, until a known look places the try (see recognise)
-    new_anchors = {}
-    anchors = {} if anchors is None else anchors
-    previous_scroll = emulator.scroll(start_state)
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
-    position = start_position if start_position is not None else travelled(start_place, previous_scroll)
+    position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
+    camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
-    if settings.plain_tries:
-        repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
-    else:
-        repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-        length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
+    length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     if settings.odd_tries and rng.random() < 0.5:
         odds = np.full(choices, 1 / choices)
         action = rng.choice(choices)
@@ -528,12 +387,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        idles = idle_steps >= GAME.idle_steps  # asked first: what waits costs PickupsUnread its probes
-        press = len(buttons) - 1 if idles and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
-        if press != action and not lost:
-            lost_at = position
+        press = len(buttons) - 1 if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
         if press != action:
-            lost, idle_steps, pickups.waiting = True, 0, []
+            camera.lose()
+            idle_steps, pickups.waiting = 0, []
         emulator.run(buttons[press], FRAMES_PER_STEP)
         pressed.append(press)
         state = emulator.save()
@@ -558,37 +415,17 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 blips[name] = max(blips.get(name, 0), step - holding.pop(name)[0])
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
-        scroll = emulator.scroll(state)
-        camera_moved = scroll != previous_scroll
-        position = moved(position, previous_scroll, scroll, BLOCK) if camera_moved else position
-        still = 0 if camera_moved else still + 1
-        settled = False
-        if camera_moved and room_load(previous_scroll, scroll):
-            settling = GAME.settle_steps
-        elif settling:
-            settling -= 1
-            settled = not settling
-        if settled or (still == GAME.settle_steps and not settling):
-            was_lost = lost
-            position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
-                                       position, scroll, settled, lost)
-            # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
-            # entrance). A door or an item's jingle is re-placed at or next to the same spot.
-            if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
-                respawned_at = step
-        unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
-        previous_scroll = scroll
+        camera.step(state)
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = GAME.place(position, scroll, memory, settings)
-        room = ("room",) + place[1:3]
+        place = GAME.place(camera.position, camera.scroll, memory, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
         # Judged already on an earlier step: what beat that visit, or that visit itself, beats this longer path to the same.
-        if not unsure and (place, alike, held) != judged and refills.hold(emulator, state, held, settings):
+        if camera.sure and (place, alike, held) != judged and refills.hold(emulator, state, held, settings):
             judged = place, alike, held
-            if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
+            if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(camera.position))):
                 found_places.add(place)
         if new:
             gaps.append(stale + 1)
@@ -596,15 +433,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
     pickups.end(emulator, state, step)
-    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
+    won, frames = beaten_at_end(emulator, state, room_of(place), changed, died)
     if won:
-        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
+        found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(camera.position))]
     probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
-    segment.anchors = new_anchors
+    segment.anchors = camera.new_anchors
     segment.acquired = pickups.acquired
-    segment.respawned_at = respawned_at
+    segment.respawned_at = camera.respawned_at
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)

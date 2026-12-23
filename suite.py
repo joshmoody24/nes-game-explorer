@@ -1,9 +1,9 @@
 """
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
-    python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...]
+    tools/capped <memory> python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
-        the flags come on top of SETTINGS
+        the flags come on top of SETTINGS; memory: what all its forks may take together, LANES times SUITE_FORK_MEMORY
     python suite.py verdict <race> [<race> ...]    the table of a race kept here, or of several added up: only races of the same code, flags,
                                                    main and suite. A second race run because of what the first said is a second look:
                                                    say beforehand how many
@@ -218,11 +218,12 @@ def code_of(commit):
 def duel(arms, version, seed, race):
     """The change and main (arms) from the same start at the same time, until one passes: their lines for forks.jsonl,
     the change's first. A coin says which is side a, and the sides take turns to be launched first."""
-    scratch = Path(tempfile.mkdtemp(prefix="suite-", dir="/dev/shm"))
+    scratch, forks = Path(tempfile.mkdtemp(prefix="suite-", dir="/dev/shm")), {}
     try:
         sides = random.sample("ab", 2)
         launch = [0, 1] if (sides[0] == "a") == bool(seed % 2) else [1, 0]
-        forks = {k: begin(arms[k], version, seed, race, scratch / sides[k], scratch / sides[1 - k] / "result.json") for k in launch}
+        for k in launch:
+            forks[k] = begin(arms[k], version, seed, race, scratch / sides[k], scratch / sides[1 - k] / "result.json")
         lines = []
         for k, (arm, side) in enumerate(zip(arms, sides)):
             fork, log = forks[k]
@@ -237,6 +238,9 @@ def duel(arms, version, seed, race):
                           "allowed": version.seconds, "relearn counts": RELEARN_COUNTS, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
     finally:
+        for fork, _ in forks.values():  # one still plays only where the duel broke off
+            fork.terminate()
+            fork.wait()
         shutil.rmtree(scratch, ignore_errors=True)
 
 
@@ -278,6 +282,15 @@ def begin(arm, version, seed, race, folder, rival):
     return fork, log
 
 
+def hold_memory():
+    """Refuses a race whose forks could be refused halfway: it runs in one tools/capped that holds all their limits from its start to its end."""
+    needed, left = LANES // 2 * 2 * write_budget.bytes_of(MEMORY), write_budget.left_inside()
+    if left is None or left < needed:
+        raise SystemExit(f"{LANES} lanes of {MEMORY} need {needed / 2**30:.1f} GB of memory for the whole race, "
+                         f"{'and it runs in no tools/capped' if left is None else f'and its tools/capped has {left / 2**30:.1f} left'}: run it in tools/capped with "
+                         f"{math.ceil(needed / 2**20)}M or more, or set SUITE_LANES or SUITE_FORK_MEMORY lower")
+
+
 def race(name, idea, against, chosen, tier, changes, developed_on=()):
     """Plays duels until the minutes are up, each at the playable version with the fewest so far, and keeps every fork's line in FORKS."""
     began = time.monotonic()
@@ -291,7 +304,7 @@ def race(name, idea, against, chosen, tier, changes, developed_on=()):
         while True:
             with lock:
                 version = next_version(chosen, begun, lines, TURNS_AT_RARE[tier], changes, developed_on)
-                if version is None or time.monotonic() - began >= minutes * 60:
+                if version is None or broken or time.monotonic() - began >= minutes * 60:
                     return
                 begun[version] += 1
                 seed = begun[version]
@@ -424,12 +437,18 @@ def pace(lines):
     return Pace(len(played), sum(line["passed"] for line in played), sum(line["seconds"] for line in played))
 
 
+@functools.cache
+def on_main(commit):
+    """Whether main holds commit, by whatever name this checkout knows main's repo."""
+    return bool(subprocess.run(["git", "-C", str(HERE), "for-each-ref", "--contains", commit, "refs/heads/main", "refs/remotes/*/main"], capture_output=True, text=True).stdout)
+
+
 def pasts(lines, every):
-    """Those of every fork kept that main played, with no option of its own, as the main of these lines did: the same spot, start and
+    """Those of every fork kept that main played (not a branch raced as main, --against), with no option of its own, as the main of these lines did: the same spot, start and
     seconds. Whatever main's code, the suite's settings or the driver were then: what a change to those did is what this is to show."""
     like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers")) + (bool(line.get("relearn counts")),)
     these, races = {like(line) for line in lines}, {line["race"] for line in lines}
-    return [line for line in every if line.get("role") == "main" and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races]
+    return [line for line in every if line.get("role") == "main" and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races and on_main(line["commit"])]
 
 
 def harm_shown(seconds, main_now, bar):
@@ -709,6 +728,8 @@ def main():
         return make_starts(only, args.by and arm_of(args.by))
     if args.command == "race" and not args.changes:
         parser.error("--changes aim, skill or keeping: say before the race what the change is to, which says what decides it")
+    if args.command == "race":
+        hold_memory()
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
     if args.command == "verdict":
