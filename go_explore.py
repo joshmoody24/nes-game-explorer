@@ -264,7 +264,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
-    parser.add_argument("--proven-stays", action="store_true", help="temporary: a byte the counts (hoard.byte_roles) ever listed as a supply is still judged once they drop it, and stays on the list while proven (supplies.Evidence)")
+    parser.add_argument("--proven-stays", action="store_true", help="temporary: a spendable is hoarded only while proven by trying it (supplies.Evidence), however often kept saves refill it, and one that tries raise too readily isn't proven")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
@@ -400,30 +400,24 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def once_listed(connection, *runs):
-    """The bytes these runs' hoard lists ever held as supplies."""
-    return {hoard.byte(entry) for run in runs for (listed,) in connection.execute("SELECT DISTINCT list FROM hoardings WHERE run = ?", (run,))
-            for _, entry in hoard.spendable_entries(listed)}
-
-
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, listed_before=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, proven_stays=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
-    gear_items which item entries are gear (supplies.gear_test). listed_before (--proven-stays): supplies of earlier lists
-    (once_listed), judged again whatever their counts say now. When the list changes, the archive adopts it and workers
+    gear_items which item entries are gear (supplies.gear_test). proven_stays: every byte that moves both ways in
+    small steps is judged, and the proven ones are the supplies. When the list changes, the archive adopts it and workers
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    junk = proven = ()
+    junk, proven = (), None
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
-        spendables = {int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)
-        if listed_before is not None:
-            spendables |= listed_before | archive.supply_verdicts.made.keys()
-        spendables -= set(items)
+        spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill, spent_ratio=0 if proven_stays else None)}
+                      | hoard.acquired(archive.tally, freezes)) - set(items)
+        gained = hoard.byte_roles(archive.tally)[1]
+        must_prove = {b for b in spendables if not gained[b]} if proven_stays else ()
         with explorers.spare() as pool:
-            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map))
-            proven = archive.supply_verdicts.proven() & spendables if listed_before is not None else ()
+            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_prove))
+            proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
             said = [f"supply rules: {line}" for line in said]
             if gear_items:
                 held_by = supplies.holders(archive)
@@ -740,7 +734,6 @@ def explore_chunk(explorer, args, run_dir):
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
     sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
-    listed_before = once_listed(connection, *sources) if policy.proven_stays else None
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
     with open(run_dir / "metrics.jsonl", "a") as metrics:
@@ -816,7 +809,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames), listed_before=listed_before)
+                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
