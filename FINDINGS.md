@@ -11481,3 +11481,17 @@ while no NEIGHBOURING place found later had as much of its supply, and takes no 
 - Today's rule does pass the armed front live (3 to 457 s), though a frozen archive let none of 23 through: score a keep rule live, not only against an archive that stands still.
 - **Lava corridor:** every try at the spot, 7 of 8 pass (main 7 and 8), median 15 s (17 and 13). Whole archive: 1 fork of 12 passed, so nothing learned. A loss under about 2x could hide.
 - Untested: Zelda live, power-on, long runs. F4's extra saves would take a quarter of the tries.
+
+## P1's floor at (14,6) was attention, not the shaft: 2-4 tries a chunk for five chunks, then through one chunk after it got 21 (Dec 22 18:35; tag: one run, live facts, true rooms; ~/metroid-work/kraid/lair-1835.txt)
+
+The step from Brinstar to Kraid's Lair, bombing the floor of (14,6), for P1's Ice Beam holders (resumed 16:13 on its own code, no switches). They first stood there at 4,773M and were through at 5,100M, in the Lair at 5,109M.
+
+| chunk (30-37M frames after 43) | 43 | 44 | 45 | 46 | 47 | 48 | 49, through |
+|---|---|---|---|---|---|---|---|
+| tries from (14,6) | 2 | 4 | 2 | 4 | 4 | 21 | 154 |
+| share of all tries | 0.0005% | 0.004% | 0.002% | 0.003% | 0.003% | 0.016% | 0.12% |
+
+- **46 tries were enough** (17, 24, 29 in F1, OR3, P1's first Bombs holder; 274 in P2). The wait was 327M frames for those 46.
+- Their buttons were right all along: from the 23 saves there at 4,914M, 49% of 645 sample tries bombed as a ball (P2's holders 2.4%). None of the 645 fell through, so it takes a chain of tries, not one.
+- Once through, attention followed: two chunks later Ice holders in the Lair had 11% of all tries, 4,958 live saves, eight rooms before Kraid.
+- **The habit that wins there survived the trip:** "hold left + mash fire" 14.5% of presses before, 15.0% in the Lair. **Energy didn't:** median 219 before, 63 in the Lair, 34 in the front rooms.
