@@ -163,6 +163,9 @@ class Evidence:
     def junk(self):
         return {key for key in self.odds if self.verdict(key) == "junk"}
 
+    def proven(self):
+        return {key for key in self.odds if self.verdict(key) == "proven"}
+
 
 def supply_test(emulator, settings, archive, rng, map_):
     """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries (paired_outcomes)."""

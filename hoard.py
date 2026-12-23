@@ -229,10 +229,10 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, refill, junk=()):
-    """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries). refill: see learn."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
+def hoard_list(tally, freezes, items, refill, junk=(), proven=()):
+    """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired), its item bytes (items,
+    see item_entries) and the supplies proven by trying them (--proven-stays). refill, junk: see learn."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven), refill, junk)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 

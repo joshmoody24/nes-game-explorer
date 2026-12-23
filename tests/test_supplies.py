@@ -1,10 +1,16 @@
 """Which bytes are supplies (supplies.Evidence): what the answers add up to, where moments come from, what real saves say, and
 hoard.learn leaving junk out."""
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+import facts
 import hoard
+import states
 import supplies
+from explorers import Settings
 from supplies import ALONE, LESS_IS, QUESTIONS, Evidence
 
 NOTHING = [*[ALONE[False]] * (len(QUESTIONS) - 1), LESS_IS["the same"]]
@@ -122,6 +128,27 @@ def test_junk_leaves_the_learned_list_and_its_twin_with_it(together, listed, jun
             hoard.count(tally, base, spent, ("room", room + step, 0))
     assert hoard.learn(tally, (), False) == listed
     assert hoard.learn(tally, (), False, junk=junk) == hoard.learn(tally, junk, False, junk=junk) == left  # junk outranks the run having acquired it
+
+
+@pytest.mark.parametrize("stays, listed_before, answered, left", [
+    (True, "1", [FIRED] * 24, "1"), (True, "1", [], ""), (True, "1", [NOTHING] * 24, ""),
+    (True, "", [FIRED] * 24, ""),  # the counts never listed it: not asked
+    (False, "1", [FIRED] * 24, "")])
+def test_a_supply_the_counts_drop_stays_only_while_proven(monkeypatch, stays, listed_before, answered, left):
+    import go_explore
+    import workers
+    from archive import Archive
+    emulator, connection = workers.emulator(), facts.connect(":memory:")
+    connection.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (1, 0, 0, ?)", (listed_before,))
+    size, rooms = len(emulator.memory()), [("room", x, 0) for x in range(3)]
+    archive = Archive(states=states.Store(connection), run=1)
+    archive.tally = hoard.new_tally(np.zeros(size, np.uint8)) | {"steps": 10_000, "away": dict.fromkeys(rooms, np.ones(size, bool))}
+    archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = 100, 199, 299  # just short of twice as many falls
+    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda asked: dict.fromkeys(asked, answered))
+    explorers = SimpleNamespace(spare=lambda: ThreadPoolExecutor(1), relearned=lambda *_: None)
+    go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), False,
+                            listed_before=go_explore.once_listed(connection, 1) if stays else None)
+    assert archive.hoard_list == left
 
 
 def test_gear_probes_come_out_the_same_on_a_process_pool_as_in_this_process():
