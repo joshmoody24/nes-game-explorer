@@ -64,9 +64,9 @@ class Journal:
             blob = None if added is None else zlib.compress(np.asarray(added, "<f8").tobytes())
             self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded, self.chunk, blob))
 
-    def looked_for_whereabouts(self, number, saves_made, model, found):
-        """The run looked for how the game keeps its position (go_explore.find_whereabouts) and goes by model from here on."""
-        self.rows["whereabouts"].append((self.run, number, self.frames(0), self.chunk, saves_made, model, found))
+    def looked_for_whereabouts(self, number, saves_made, model, found, frames):
+        """The run looked for how the game keeps its position (go_explore.look_for_whereabouts) and goes by model from its next chunk on."""
+        self.rows["whereabouts"].append((self.run, number, self.frames(frames), self.chunk, saves_made, model, found))
 
     def choose(self):
         """A try's number, when it is chosen."""

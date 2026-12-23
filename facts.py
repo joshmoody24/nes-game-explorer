@@ -32,7 +32,7 @@ hoardings     each list of hoarded bytes the run used (GAME.holdings), from when
               the entries the list added (read from its state), in row order, float64, zlib: a replay can't read
               those states (replay.py).
 whereabouts   each time the run looked for how the game keeps the camera's position (whereabouts.py): what it goes by
-              from then on (model; NULL: dead reckoning), and how many saves it had made. A new model files every live save
+              from the next chunk on (model; NULL: dead reckoning), and how many saves it had made. A new model files every live save
               again, as new saves rows.
 anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
@@ -582,10 +582,9 @@ def anchors(connection, run):
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
 
 
-def latest_whereabouts(connection, run):
-    """(looks so far, saves made at the last, the model the run goes by or None)."""
-    looks = connection.execute("SELECT saves_made, model FROM whereabouts WHERE run = ? ORDER BY id", (run,)).fetchall()
-    return (len(looks), *looks[-1]) if looks else (0, 0, None)
+def whereabouts_looks(connection, run):
+    """[(chunk, saves made, the model the run goes by from then on, or None)] of each look (go_explore.look_for_whereabouts), in order."""
+    return connection.execute("SELECT chunk, saves_made, model FROM whereabouts WHERE run = ? ORDER BY id", (run,)).fetchall()
 
 
 def latest_hoarding(connection, run):

@@ -20,8 +20,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions, pickable
-import game
 from looks import visible
 from nes import SCREEN_SIZE
 
@@ -30,14 +28,16 @@ TILE = 8
 RAM = 2048  # the console's own memory: cartridge memory isn't searched
 SPRITES = slice(0x200, 0x300)  # where most games keep the sprites to draw (nes.SPRITE_PAGE): drawn from the position, not it
 
-ASK_EVERY = 20
+COMPARE_EVERY = 10  # steps
+BUSY_NEAR = 5  # steps
 SETTLE = 3  # steps the camera stands before a stay counts
 FIRST_STAY = 40  # ... a try's first: it may begin in the middle of a door
 EMPTY = .04  # a screen drawing on less than this share of its tiles is empty: no place to compare
 ENOUGH_TURNS = 20  # crossed screens before an axis is judged
-CREDIBLE = .8  # share of crossed screens, and of stays, a page byte must account for
-DISAGREE_MOST = .5  # everything that doesn't add up, at most (right answers: 0.00-0.34; wrong ones: 0.54 and up)
+MISFIT_MOST = .15  # what a page byte leaves unexplained of crossed screens, stays and moves (right ones at most 0.09; Metroid's wrong row byte 0.23)
+MERGED_CREDIBLE = .05  # a position under which more pairs than this show two pictures is wrong (right ones at most 0.02; that byte's 0.13)
 MERGED_MOST = .003  # share of pairs of steps at one spot that may show two pictures (a door opened, a wall gone)
+NEAR_TIE = .02
 LAYER_PARTS = .2  # a layer byte tells apart at least this share of what's left
 AT_CUTS = .95  # share of a layer byte's changes that come with a new picture
 NEAR = 15  # steps from it
@@ -125,35 +125,60 @@ def read(text):
     return Model(tuple(map(axis, held["axes"])), tuple(held["layer"]))
 
 
-# Play to learn from
+# Play to learn from: the run's own tries
 
 
-def play(emulator, states, steps, rng, listens):
-    """steps steps of random play in tries from randomly drawn states (a function of rng), as a Play. listens(state): whether the game listens to the
-    buttons there (asked every ASK_EVERY steps, for the pictures compared: a menu is no place)."""
-    G = game.current()
-    buttons = actions(True)
-    memory, tiles = np.zeros((steps, RAM), np.uint8), np.zeros((steps, 30, 32), np.uint8)
-    scroll, tries, hears = np.zeros((steps, 2), int), np.zeros(steps, int), np.zeros(steps, bool)
-    n = 0
-    for number in itertools.count():
-        if n == steps:
-            return Play(memory, scroll, tiles, tries, hears)
-        state = states(rng)
-        emulator.load(state)
-        odds = np.exp(rng.normal(size=pickable(buttons)))
-        odds /= odds.sum()
-        hold = G.repeat_probability - rng.random() * G.repeat_spread
-        button = rng.choice(len(odds), p=odds)
-        for k in range(min(steps - n, 501 if rng.random() < G.long_try_share else 51)):
-            if k:
-                button = rng.choice(len(odds), p=odds) if rng.random() > hold else button
-                emulator.run(buttons[button], FRAMES_PER_STEP)
-                state = emulator.save()
-            scroll[n], tries[n] = emulator.scroll(state), number
-            memory[n], tiles[n] = emulator.memory(state)[:RAM], visible(emulator.nametable(state), emulator.scroll(state))
-            hears[n] = n % ASK_EVERY == 0 and listens(state)
-            n += 1
+class Recorder:
+    """A try's steps as they are played, for a Play."""
+
+    def __init__(self):
+        self.memory, self.scroll, self.tiles = [], [], []
+
+    def step(self, memory, scroll, nametable):
+        self.memory.append(memory[:RAM])
+        self.scroll.append(scroll)
+        self.tiles.append(visible(nametable, scroll))
+
+    def packed(self):
+        """(steps, blob): each row as its difference from the one before, about 100 bytes a step."""
+        rows = np.concatenate([np.array(self.memory, np.uint8), np.array(self.tiles, np.uint8).reshape(len(self.tiles), -1),
+                               np.array(self.scroll, "<i4").view(np.uint8).reshape(len(self.scroll), -1)], 1)
+        rows[1:] ^= rows[:-1].copy()
+        return len(rows), zlib.compress(rows.T.tobytes(), 1)
+
+
+class Recordings:
+    """An even draw of most tries out of all a chunk plays (a reservoir), as Recorders packed them."""
+
+    def __init__(self, most, rng):
+        self.most, self.rng, self.asked, self.kept = most, rng, 0, []
+
+    def wants_next(self):
+        """Whether to record the next try."""
+        self.asked += 1
+        return bool(self.rng.random() < self.most / self.asked)
+
+    def add(self, recording):
+        if len(self.kept) < self.most:
+            self.kept.append(recording)
+        else:
+            self.kept[self.rng.integers(self.most)] = recording
+
+    def steps(self):
+        return sum(steps for steps, _ in self.kept)
+
+    def play(self, most_steps, quiet):
+        """The first most_steps of them as a Play (quiet: see Play)."""
+        rows = np.zeros((min(self.steps(), most_steps), RAM + 960 + 8), np.uint8)
+        tries, at = np.zeros(len(rows), int), 0
+        for number, (steps, blob) in enumerate(self.kept):
+            some = min(steps, len(rows) - at)
+            rows[at:at + some] = np.bitwise_xor.accumulate(np.frombuffer(zlib.decompress(blob), np.uint8).reshape(-1, steps).T[:some], 0)
+            tries[at:at + some] = number
+            at += some
+            if at == len(rows):
+                break
+        return Play(rows[:, :RAM], rows[:, -8:].copy().view("<i4").astype(int), rows[:, RAM:-8].reshape(-1, 30, 32), tries, quiet)
 
 
 def wrap(d, size=256):
@@ -162,13 +187,23 @@ def wrap(d, size=256):
 
 
 class Play:
-    """Steps of play, a row each: memory, the hardware scroll, the tiles on screen, the try, and whether the game listens."""
+    """Steps of play, a row each: memory, the hardware scroll, the tiles on screen and the try. quiet: a step changing more
+    bytes than this is play, not a menu or a frozen game (GameProfile.quiet_changes)."""
 
-    def __init__(self, memory, scroll, tiles, tries, hears):
-        self.memory, self.tiles, self.tries, self.hears = memory, tiles, tries, hears  # hears: asked every ASK_EVERY steps, False between
+    def __init__(self, memory, scroll, tiles, tries, quiet):
+        self.memory, self.tiles, self.tries = memory, tiles, tries
         self.scroll = scroll % SIZE
         self.steps = n = len(tries)
         self.begins = np.r_[True, tries[1:] != tries[:-1]]
+        # Pictures are compared at some steps, all of them in play (a menu is no place): with a step that changed much shortly before and after.
+        busy = np.zeros(n, bool)
+        for some in np.array_split(np.arange(1, n), n // 20000 + 1):
+            busy[some] = (memory[some] != memory[some - 1]).sum(1) > quiet
+        so_far = np.r_[0, np.cumsum(busy & ~self.begins)]
+        steps = np.arange(n)
+        before = so_far[steps + 1] > so_far[np.maximum(steps - BUSY_NEAR, 0)]
+        after = so_far[np.minimum(steps + BUSY_NEAR + 1, n)] > so_far[steps + 1]
+        self.compared = (steps % COMPARE_EVERY == 0) & before & after
         moves = np.zeros((n, 2), int)
         moves[1:] = wrap(self.scroll[1:] - self.scroll[:-1], SIZE)
         moves[self.begins] = 0
@@ -206,8 +241,9 @@ def shared_ground(a, b, dx, dy):
 
 
 def better(play, old, rng, log=lambda line: None):
-    """The model to go by after play: a new one if there was none, if it reads an axis old doesn't, or if it merges under half
-    of the ground old does (a layer play had not reached when old was found) and splits no more."""
+    """The model to go by after play: a new one if there was none, if it reads an axis old doesn't, if it merges under half of
+    the ground old does (a layer play had not reached when old was found) and splits no more, or if it splits less and merges
+    no more (old took a counter for a layer: play has died since)."""
     new, _ = learned(play, rng, log)
     if old is None or new is None or new == old:
         return new or old
@@ -215,7 +251,8 @@ def better(play, old, rng, log=lambda line: None):
     log(f"merged {old_merged:.1%} by the old one, {merged:.1%} by the new; split {old_split:.1%}, {split:.1%}")
     reads = lambda model: sum(axis is not None for axis in model.axes)
     tidier = old_merged > MERGED_MOST and merged < old_merged / 2 and split <= old_split + .02
-    return new if reads(new) > reads(old) or tidier else old
+    whole = split < old_split - .02 and merged <= old_merged + MERGED_MOST
+    return new if reads(new) > reads(old) or tidier or whole else old
 
 
 @dataclass(frozen=True)
@@ -226,10 +263,7 @@ class Found:
     stays: float
     smooth: float
 
-    def worst(self):
-        return min(self.turns, self.stays, self.smooth)
-
-    def disagreement(self):
+    def misfit(self):
         return 3 - self.turns - self.stays - self.smooth
 
 
@@ -241,9 +275,10 @@ def learned(play, rng, log=lambda line: None):
         log(f"no byte follows the camera {' or '.join(name for name, f in zip(('across', 'up and down'), found) if f is None)}")
         return None, np.inf
     models = [fitted(play, pair, rng) for pair in itertools.product(*(f or [None] for f in found))]
-    disagreement, model = min(models, key=lambda m: m[0])
-    log(f"{'position bytes' if disagreement < DISAGREE_MOST else 'nothing adds up; the best'}: {model.text()} (disagreement {disagreement:.3f})")
-    return (model if disagreement < DISAGREE_MOST and any(model.axes) else None), disagreement
+    disagreement, merged, model = min(models, key=lambda m: m[0])
+    credible = merged < MERGED_CREDIBLE and any(model.axes)
+    log(f"{'position bytes' if credible else 'nothing adds up; the best'}: {model.text()} (disagreement {disagreement:.3f}, merged {merged:.1%})")
+    return model if credible else None, disagreement
 
 
 def fine_byte(play, axis):
@@ -279,8 +314,8 @@ def page_bytes(play, axis, fine, tried=12):
     stays = (changes[~turned] == 0).mean(0) if (~turned).any() else np.ones(RAM)
     candidates = np.argsort(-(turns + .5 * stays), kind="stable")[:tried].tolist()
     found = [_judged(play, axis, Axis(c, int(steps[c]), *fine), a, b, crossed, changes[:, c]) for c in candidates if steps[c]]
-    best = max(f.worst() for f in found)
-    return sorted((f for f in found if f.worst() >= max(CREDIBLE, best - .05)), key=lambda f: -f.worst())[:3] or None
+    best = min(f.misfit() for f in found)
+    return sorted((f for f in found if f.misfit() <= min(MISFIT_MOST, best + .05)), key=Found.misfit)[:3] or None
 
 
 def _step(changes, crossed):
@@ -334,21 +369,22 @@ def _lead(play, axis, step, off, a, b):
 
 
 def fitted(play, found, rng):
-    """(everything that disagrees, the Model) of an axis pair (Found or None each) with its layer bytes."""
+    """(everything that disagrees, the share merged, the Model) of an axis pair (Found or None each) with its layer bytes."""
     merged, twice, model = faults_of(play, Model(tuple(f and f.axis for f in found), None), rng)
-    return merged + twice + sum(f.disagreement() for f in found if f), model
+    return merged + twice + sum(f.misfit() for f in found if f), merged, model
 
 
 def faults_of(play, model, rng):
     """(share of pairs at one spot that show two pictures, share of equal pictures at two spots, model) over play; a model
     whose layer is None gets its layer bytes here."""
     camera, known = located(model, play)
-    at = np.flatnonzero(play.hears & known & ~play.empty)
+    at = np.flatnonzero(play.compared & known & ~play.empty)
     a, b, differ = pairs_at_one_spot(play, at, camera, rng)
     if model.layer is None:
         model = dataclasses.replace(model, layer=layers(play, a, b, differ, only_at_cuts(play, cuts(play, known))))
-    together = (play.memory[a][:, list(model.layer)] == play.memory[b][:, list(model.layer)]).all(1)
-    return float(((differ > .25) & together).sum() / max(len(a), 1)), twice(play, at, camera, rng), model
+    layer = play.memory[:, list(model.layer)]
+    together = (layer[a] == layer[b]).all(1)
+    return float(((differ > .25) & together).sum() / max(len(a), 1)), twice(play, at, camera, layer, rng), model
 
 
 def located(model, play):
@@ -381,13 +417,15 @@ def pairs_at_one_spot(play, at, camera, rng):
     return a, b, np.array([np.not_equal(*shared_ground(play.tiles[i], play.tiles[j], *shift)).mean() for i, j, shift in zip(a, b, shifts.tolist())])
 
 
-def twice(play, at, camera, rng):
-    """The share of equal pictures camera files at two spots: a game's real twins, and every split a wrong byte makes."""
+def twice(play, at, camera, layer, rng):
+    """The share of equal pictures camera and layer (a row a step) file at two spots: a game's real twins, and every split a
+    wrong byte makes."""
     pictures = collections.defaultdict(list)
     for step in at.tolist():
         pictures[play.tiles[step].tobytes()].append(step)
     a, b = _drawn_pairs(play, pictures.values(), rng)
-    return float((abs(camera[a] - camera[b]) > 16).any(1).mean()) if len(a) else 0.
+    apart = (abs(camera[a] - camera[b]) > 16).any(1) | (layer[a] != layer[b]).any(1)
+    return float(apart.mean()) if len(a) else 0.
 
 
 def cuts(play, known, over=8):
@@ -426,10 +464,14 @@ def layers(play, a, b, differ, eligible):
     apart = play.memory[a] != play.memory[b]
     apart[:, ~eligible] = False
     apart[:, SPRITES] = False
+    values = np.array([len(np.unique(play.memory[:, byte])) if eligible[byte] else 0 for byte in range(RAM)])
     chosen = []
     while another.sum() > MERGED_MOST * len(a):
         parts, splits = apart[another].mean(0), apart[same].mean(0) if same.any() else np.zeros(RAM)
-        byte = int((parts - splits).argmax())
+        gain = parts - splits
+        # Near ties go to the byte with the most values: a level's own number, not one that only some levels change. What this
+        # play can't tell apart, later play may.
+        byte = int(np.where(gain >= gain.max() - NEAR_TIE, values, -1).argmax())
         if parts[byte] < max(LAYER_PARTS, 5 * splits[byte]):
             break
         chosen.append(byte)

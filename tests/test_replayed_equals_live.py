@@ -272,7 +272,7 @@ class Script:
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
-            acquired=acquired, watched=None, milestones=None, blips=None,
+            recording=(1, b"") if task.record else None, acquired=acquired, watched=None, milestones=None, blips=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
 
@@ -289,10 +289,10 @@ class Tries:
     def spare(self):
         return ThreadPoolExecutor(1)
 
-    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=(), record=False):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
-        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))
+        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, record=record))
 
     def finished(self):
         script = self.script
@@ -332,8 +332,8 @@ def begun(script, database, monkeypatch):
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
                            "--keep-saves", KEEP, "--facts", str(database)] + (["--pair-fresh"] if script.seed % 4 in (0, 1) else []) + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + ["--keep-by", ("productive", "health")[script.seed % 2]] + BARE_WARD[script.seed % len(BARE_WARD)] + (["--game-position"] if script.seed % 3 == 0 else [])
-    monkeypatch.setattr(go_explore, "FEWEST_SAVES", 5)
-    monkeypatch.setattr(whereabouts, "play", lambda *_: None)
+    monkeypatch.setattr(go_explore, "LEARN_STEPS", 1)
+    monkeypatch.setattr(whereabouts.Recordings, "play", lambda *_: None)
     monkeypatch.setattr(whereabouts, "better", lambda play, old, rng, log: MODELS[int(rng.integers(len(MODELS)))] or old)
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()

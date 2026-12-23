@@ -1,4 +1,6 @@
 """whereabouts.py finds the bytes a made-up game keeps its position in, whatever way it keeps it, and says so when there are none."""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -31,7 +33,7 @@ def played(rng, flips=False, leads=False, scrambled=False, steps=40_000):
         scroll[n], tiles[n] = (x % 512, 0), world[layer, :, x // 8:x // 8 + 32]
     if scrambled:
         memory[:, [PAGE, LAYER]] = rng.permuted(memory[:, [PAGE, LAYER]], axis=0)
-    return Play(memory, scroll, tiles, tries, np.arange(steps) % whereabouts.ASK_EVERY == 0)
+    return Play(memory, scroll, tiles, tries, quiet=24)
 
 
 @pytest.mark.parametrize("how, axis", [
@@ -45,6 +47,19 @@ def test_finds_how_a_game_keeps_its_position(how, axis):
 
 def test_says_so_when_no_byte_holds_it():
     assert whereabouts.learned(played(np.random.default_rng(1), scrambled=True), np.random.default_rng(0))[0] is None
+
+
+def test_a_counter_taken_for_a_layer_is_dropped_once_play_shows_it_counts():
+    play = played(np.random.default_rng(1))  # LIVES changes only when the layer does, as a count of deaths would
+    page = Axis(PAGE, 1, FINE, 0)
+    fooled = Model((page, None), (LAYER, LIVES))
+    assert whereabouts.better(play, fooled, np.random.default_rng(0)) == Model((page, None), (LAYER,))
+
+
+def test_a_layer_reached_later_is_added():
+    play = played(np.random.default_rng(1))
+    page = Axis(PAGE, 1, FINE, 0)
+    assert whereabouts.better(play, Model((page, None), ()), np.random.default_rng(0)) == Model((page, None), (LAYER,))
 
 
 def test_a_model_reads_back_from_its_text():
@@ -72,3 +87,50 @@ def test_every_layer_and_every_model_has_a_map_of_its_own():
     places = {at(one, 0), at(one, 1), at(Model(axes, ()), 0)}
     assert len(places) == 3 and all(x > 256 * 256 and y == 7 for x, y in places)
     assert whereabouts._patch(one, (0,)) != whereabouts._patch(other, (0,))
+
+
+def test_a_recorded_try_plays_back_as_it_was():
+    rng = np.random.default_rng(0)
+    tries = [(rng.integers(0, 255, (n, whereabouts.RAM + 10)).astype(np.uint8), rng.integers(0, 480, (n, 2)), rng.integers(0, 255, (n, 2048)).astype(np.uint8)) for n in (30, 50)]
+    recordings = whereabouts.Recordings(5, rng)
+    for memory, scroll, nametable in tries:
+        recorder = whereabouts.Recorder()
+        for m, s, t in zip(memory, scroll.tolist(), nametable):
+            recorder.step(m, tuple(s), t.tobytes())
+        recordings.add(recorder.packed())
+    play = recordings.play(70, quiet=24)
+    assert (play.memory == np.concatenate([m for m, *_ in tries])[:70, :whereabouts.RAM]).all()
+    assert (play.scroll == np.concatenate([s for _, s, _ in tries])[:70] % whereabouts.SIZE).all()
+    assert (play.tiles[35] == whereabouts.visible(tries[1][2][5].tobytes(), tries[1][1][5])).all()
+    assert play.tries.tolist() == [0] * 30 + [1] * 40
+
+
+def test_recordings_are_an_even_draw_of_the_tries():
+    kept = []
+    for seed in range(200):
+        recordings = whereabouts.Recordings(10, np.random.default_rng(seed))
+        for number in range(100):
+            if recordings.wants_next():
+                recordings.add((1, number))
+        kept += [number for _, number in recordings.kept]
+        assert len(recordings.kept) == 10
+    early = np.mean(np.array(kept) < 50)
+    assert .45 < early < .55, early
+
+
+CORNERS = [Path("cache") / f"lair-corner-{seed}.npz" for seed in (0, 2, 3)]
+
+
+@pytest.mark.skipif(not CORNERS[0].exists(), reason="needs the play recorded in cache/ (Metroid's RAM, not in the repository)")
+@pytest.mark.parametrize("corner", CORNERS, ids=lambda path: path.stem)
+def test_play_from_one_corner_never_gets_a_wrong_row_byte(corner):
+    """A live run's first look, at play from 433 saves in one corner of Kraid's Lair, took byte 0x0b for the map's row and
+    filed by it for 2M frames (Dec 22). No answer is fine; a wrong one isn't, nor losing a right one."""
+    held = np.load(corner)
+    play = Play(held["memory"], held["scroll"], held["tiles"], held["tries"], quiet=24)
+    column = Axis(0x50, 1, 0xFD, 0, 0x49, ((0, 1), (1, 1), (3, 1)))
+    right = Model((column, Axis(0x4F, 1, 0xFC, 0, 0x49, ((1, 1), (2, 1), (3, 1)))), ())
+    found, _ = whereabouts.learned(play, np.random.default_rng(0))
+    assert found is None or [axis.page for axis in found.axes] == [0x50, 0x4F], found
+    kept = whereabouts.better(play, right, np.random.default_rng(0))
+    assert [axis.page for axis in kept.axes] == [0x50, 0x4F], kept
