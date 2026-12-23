@@ -40,6 +40,16 @@ def test_a_killed_main_process_takes_its_judging_helpers_with_it():
             os.kill(pid, signal.SIGKILL)
 
 
+@pytest.mark.parametrize("name", ["metroid", "zelda", "smb"])
+def test_a_game_starts_the_same_whatever_was_played_on_its_emulator_before(name):
+    """wall's look failed when an earlier test had left the shared emulator in the middle of the game (Dec 23)."""
+    profile = game.load(name)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], profile.rom)
+    start = profile.start_game(emulator)
+    emulator.run(frames=100)
+    assert profile.start_game(emulator) == start
+
+
 def test_an_emulator_whose_core_took_another_game_says_so_and_a_worker_opens_its_own_again():
     """A test once played Metroid's look on the game another test had left there (Dec 23)."""
     mine = workers.emulator()

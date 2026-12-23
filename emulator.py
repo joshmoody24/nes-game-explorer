@@ -130,7 +130,8 @@ class Emulator:
         # A live view: it always shows the current RAM, no copying.
         self.ram = np.ctypeslib.as_array(ctypes.cast(ram_pointer, ctypes.POINTER(ctypes.c_uint8)), (ram_size,))
         # The core doesn't expose cartridge RAM ($6000-$7FFF) directly, but save states include it.
-        blocks = state_blocks(self.save())
+        self.power_on = self.save()  # the game as switched on
+        blocks = state_blocks(self.power_on)
         if "SRAM" not in blocks:
             raise RuntimeError(f"Save states from {core_path} have no cartridge RAM block")
         # Every state from this core and game has the same layout, so the offsets are found once.
