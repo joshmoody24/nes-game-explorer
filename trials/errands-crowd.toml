@@ -1,0 +1,24 @@
+# Errands in the whole crowd: do they get a strong Kraid-dead save out of Kraid's Lair and up through Brinstar's floor?
+kind = "whole"
+question = "In the whole crowd, do errands bring a strong save since Kraid through the blocks of (14,6) sooner?"
+base = "558dad9"
+both = "--item-age --proven-stays --keep-unmatched --odd-tries --keep-saves 10000000"
+control = "plain"
+starts = ["/dev/shm/errands/two/start.sqlite:1"]
+event = "strong-through-the-blocks"
+frames = 500_000_000
+rounds = 6
+workers = 7
+memory = "6G"
+least = "3 times as fast"
+worlds = "played by hand: checks/pretend_check.py on this commit, 40 seeds a world (errands/MARKS2.md)"
+before = "one arm of it was stopped at 86M frames, with a keep rule that threw every strong arrival away"
+odds_from = "the small worlds' own tries: SE 11-13 on this history (4,953 / 8,885 / 15,679), PE-31 on F4's for plain, its only pass"
+
+[odds]
+errands = 8885
+plain = 292_999
+
+[arms]
+plain = ""
+errands = "--errands"
