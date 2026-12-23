@@ -43,9 +43,28 @@ def verdict(links):
 
 # --- from the file alone ---
 
-def of_the_file(trial, settings, record):
-    """settings: {arm: every setting its options come to}; record: {file name: its text}, of what was tried before."""
-    return [*fair(trial, settings), in_the_record(trial, record)]
+def of_the_file(trial, settings, record, pretended):
+    """settings: {arm: every setting its options come to}; record: {file name: its text}, of what was tried before; pretended: how the arms
+    did in the pretend games."""
+    return [*fair(trial, settings), in_the_record(trial, record), *pretend_games(trial, settings, pretended)]
+
+
+def pretend_games(trial, settings, pretended):
+    """Gate zero. A win there counts for nothing (one rule won there and was dead on the real archive the same day); a loss is a question."""
+    if not pretended:
+        return [Link("pretend games", True if trial.worlds else None, f"not played: {trial.worlds or 'name worlds, or say why the idea cannot be said there'}")]
+    from scipy.stats import mannwhitneyu
+    links, control = [], pretended[trial.control]
+    for arm, its in pretended.items():
+        if arm == trial.control:
+            continue
+        differs = [name for name, value in settings[arm].items() if value != settings[trial.control][name]]
+        if not set(differs) <= set(its["known"]):
+            links.append(Link(f"pretend: {arm}", None, f"a pretend game doesn't know {', '.join(differs)}: say in worlds why it can't be said there"))
+            continue
+        lost = [world for world, tries in its["tries"].items() if mannwhitneyu(tries, control["tries"][world], alternative="greater").pvalue < 0.05]
+        links.append(Link(f"pretend: {arm}", None if lost else True, f"slower to the goal in {', '.join(lost)}: why?" if lost else "nowhere slower to the goal"))
+    return links
 
 
 def fair(trial, settings):

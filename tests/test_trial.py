@@ -1,6 +1,7 @@
 """trial.py refuses the experiments that once came out void (/home/josh/metroid-work/trial/TABLE.md), and lets a good one through."""
 import copy
 import dataclasses
+import json
 
 import numpy as np
 import pytest
@@ -138,6 +139,14 @@ def test_arms_that_differ_in_two_things_or_in_nothing_say_why(asked):
     assert ok({}, same="why") and ok({"even_draw": True, "item_age": True}, together="why")
 
 
+def test_a_loss_in_a_pretend_game_is_a_question_and_a_win_says_nothing(asked):
+    settings = {"plain": {"even_draw": False}, "even": {"even_draw": True}}
+    games = lambda even, known=("even_draw",): {arm: {"known": list(known), "tries": {"FAR_KEY": tries}} for arm, tries in (("plain", list(range(100, 120))), ("even", even))}
+    ok = lambda *its: links.pretend_games(asked, settings, games(*its))[0].ok
+    assert ok(list(range(20))) and ok(list(range(100, 120))) and ok(list(range(200, 220))) is None and ok(list(range(20)), ()) is None
+    assert links.pretend_games(asked, settings, {})[0].ok is None and links.pretend_games(dataclasses.replace(asked, worlds="no habits there"), settings, {})[0].ok
+
+
 def test_an_option_in_the_record_needs_a_reason(asked):
     record = {"FINDINGS.md": "tried --even-draw: even\nand --even-drawn too"}
     assert not links.in_the_record(asked, record).ok and links.in_the_record(dataclasses.replace(asked, before="new start"), record).ok
@@ -202,3 +211,46 @@ def test_memory_that_falls_and_rises_is_forecast_by_its_trend():
     end, slope = links.memory_forecast(saw, 10_000)
     assert end < 1100 and np.isfinite(slope)
     assert links.memory_forecast([(5, None)] * 9, 100) is None
+
+
+@pytest.fixture
+def rehearsed(tmp_path, monkeypatch):
+    """A trial whose rehearsal passed; its forks are made up: even always passes, plain never."""
+    path, home = tmp_path / "fair.toml", tmp_path / "home"
+    path.write_text(FILE)
+    (home / "fair").mkdir(parents=True)
+    (home / "fair/rehearsal.json").write_text(json.dumps({"file": trial.file_hash(path), "holds": True, "minutes a fork": 5, "commit": "c" * 40, "says": "READY"}))
+    monkeypatch.setattr(trial, "HOME", home)
+    monkeypatch.setattr(trial, "start_of", lambda _, start: start)
+    monkeypatch.setattr(trial.write_budget, "left_inside", lambda: 7 * GIGA)
+    monkeypatch.setattr(trial, "side_by_side", lambda jobs, *_: {arm: ended(job, arm) for arm, job in jobs.items()})
+    return path
+
+
+def ended(job, arm):
+    passed = {"frames": 1000 + job["seed"], "seconds": 1, "tries": 5} if arm == "even" else None
+    return {"first": [passed], "frames": 1000 if passed else job["frames"], "seconds": 60, "live saves": 3, "peak": GIGA}
+
+
+def test_rounds_are_played_until_the_verdict_and_go_on_where_they_broke_off(rehearsed, monkeypatch):
+    whole = trial.side_by_side
+    monkeypatch.setattr(trial, "side_by_side", lambda jobs, *more: whole(jobs, *more) if jobs["even"]["seed"] < 6 else 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        trial.play(rehearsed)
+    kept = trial.HOME / "fair"
+    assert len((kept / "forks.jsonl").read_text().splitlines()) == 4 and not (kept / "verdict.txt").exists()
+    monkeypatch.setattr(trial, "side_by_side", whole)
+    trial.play(rehearsed)
+    assert "BETTER: even against plain: 4 v 0 of 4" in (kept / "verdict.txt").read_text() and len((kept / "forks.jsonl").read_text().splitlines()) == 8
+
+
+def test_marks_changed_after_the_rehearsal_are_a_new_trial(rehearsed):
+    rehearsed.write_text(FILE.replace("40_000_000", "80_000_000"))
+    with pytest.raises(trial.Refused, match="rehearse first"):
+        trial.play(rehearsed)
+
+
+def test_a_fork_that_ends_short_counts_as_crashed(rehearsed, monkeypatch):
+    monkeypatch.setattr(trial, "side_by_side", lambda jobs, *_: {arm: ended(job, arm) | {"first": [None], "frames": 9} for arm, job in jobs.items()})
+    trial.play(rehearsed)
+    assert "VOID" in (trial.HOME / "fair/verdict.txt").read_text()

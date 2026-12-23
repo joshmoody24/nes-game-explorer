@@ -81,7 +81,7 @@ class Trial:
     memory: str = "3G"  # each fork's limit
     minutes: float = 2  # each arm's short piece of the rehearsal
     tries_to_act: int = 1000  # tries within which an option must have changed something
-    worlds: list = dataclasses.field(default_factory=list)  # pretend worlds for gate zero
+    worlds: list | str = ""  # pretend worlds (pretend_worlds.py) to play first, or why the idea can't be said there
     before: str = ""  # an option already in the record: why again
     odds: dict = dataclasses.field(default_factory=dict)  # where nobody has seen a pass: arm -> tries from the group one takes, and...
     odds_from: str = ""  # ... who says so
@@ -144,6 +144,27 @@ def policies(trial, code):
             raise Refused(f"{arm}'s options don't work in {code.name}: {asked.stderr.strip().splitlines()[-1]}")
         found[arm] = json.loads(asked.stdout.splitlines()[-1])
     return found
+
+
+PRETEND = """import inspect, json, sys, pretend, pretend_worlds
+worlds, seeds, most, settings = json.loads(sys.argv[1])
+known = {name: settings[name] for name in inspect.signature(pretend.play).parameters if name in settings}
+print(json.dumps({"known": list(known), "tries": {world: [pretend.play(getattr(pretend_worlds, world), seed, most, **known).tries for seed in range(seeds)] for world in worlds}}))"""
+PRETEND_SEEDS, PRETEND_TRIES = 20, 4000  # as checks/pretend_check.py
+
+
+def pretended(trial, settings, code):
+    """{arm: {"known": the settings a pretend game knows, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
+    if not isinstance(trial.worlds, list):
+        return {}
+    def played(arm):
+        asked = json.dumps([trial.worlds, PRETEND_SEEDS, PRETEND_TRIES, settings[arm]])
+        told = subprocess.run([str(code / "tools/dev"), "python", "-c", PRETEND, asked], cwd=code, capture_output=True, text=True, env=playing(trial, code))
+        if told.returncode:
+            raise Refused(f"the pretend games {', '.join(trial.worlds)} can't be played by {code.name}: {told.stderr.strip().splitlines()[-1]}")
+        return json.loads(told.stdout.splitlines()[-1])
+    with ThreadPoolExecutor() as pool:
+        return dict(zip(trial.arms, pool.map(played, trial.arms)))
 
 
 def start_of(trial, start):
@@ -216,7 +237,8 @@ def rehearse(path):
     commit = commit_of(trial.base)
     known, starts = known_states(trial, case_of(trial)), [start_of(trial, start) for start in trial.starts]
     print(f"{trial.question}\n{trial.base} is {commit[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}\n", flush=True)
-    found = links.of_the_file(trial, policies(trial, suite.code_at(commit)), {name: (HERE / name).read_text() for name in RECORD})
+    settings = policies(trial, suite.code_at(commit))
+    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings, suite.code_at(commit)))
     print(links.said(found), flush=True)
     minutes = 0  # a fork takes, at the slowest arm's speed
     kept.mkdir(parents=True, exist_ok=True)

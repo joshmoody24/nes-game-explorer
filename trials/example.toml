@@ -10,6 +10,7 @@ aimed = true
 frames = 40_000_000
 rounds = 12
 least = "twice as fast"
+worlds = "pretend games have no inherited button habits"
 before = "an example: Ridley under --even-draw is known"
 
 [arms]
