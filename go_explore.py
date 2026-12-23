@@ -258,7 +258,7 @@ def parse_arguments(argv=None):
 
 
 def place_grain_of(file, run):
-    """What a run from run's saves plays by unless told otherwise: at another grain the ground run knew counts as new."""
+    """What a run from run's saves plays by unless told otherwise: at another grain none of its places is one of run's."""
     with closing(facts.reader(file)) as source:
         noted = (facts.run_row(source, run) or {}).get("policy")
     if not noted:

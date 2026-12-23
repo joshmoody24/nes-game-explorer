@@ -69,7 +69,7 @@ def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
 @pytest.mark.parametrize("policy, flags, grain", [
     ({"place_grain": 0.5}, [], 0.5), ({"place_grain": 0.5}, ["--place-grain", "1"], 1), ({"place_grain": 1}, [], 1), ({"keep_saves": 9}, [], 1), (None, ["--place-grain", "0.5"], 0.5)])
 def test_a_run_from_anothers_saves_keeps_the_size_of_its_places_unless_told(tmp_path, policy, flags, grain):
-    """F1's places are half a block wide: at the default nearly all the ground it knew counted as new, unseen for days (Dec 23)."""
+    """F1's places are half a block wide: a run given its known ground, at the default, knew almost none of it (Dec 23)."""
     file = tmp_path / "facts.sqlite"
     source = facts.new_run(facts.connect(file), "a run", policy=policy)
     args, settings = go_explore.parse_arguments(["new", "--facts", str(file), "--start-saves", str(source), *flags])

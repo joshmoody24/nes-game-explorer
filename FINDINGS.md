@@ -12754,3 +12754,14 @@ Seen by a trial's rehearsal at Kraid, which prints what each side's judge has pr
 - **Least mend, not built:** let the bar grow with the number of bytes asked, log(1,000 x asked): about 12.9 at 400. It would have stopped 812, 800, 255, 4487, 928, 1305 and the first 1004 and 1020, and passed both real supplies in the grown archives; missiles at the very first judging would wait for the second. 1004 (+17) and 1020 (+21) would still pass once in one seed.
 - Not shown: how much a false supply costs in kills or frames; that errands' or F4's trouble came from this option (both sides had it).
 - Scripts, logs, table: metroid-work/trial/junk (probe.py, four.sh, table.py). OR3's and P1's judgings are few: 1 in 2 with the option, 0 in 2 without.
+
+## Dec 23: saves of F1 were played with places twice as wide as F1's
+
+- F1's places are 8 px wide (`--place-grain 0.5`). A run from its saves (`--start-saves`) took the default, 16 px, and nothing said so. Now it takes the size its source noted, unless `--place-grain` is given; it prints the size and every other
+  option that differs from the source's, and refuses a source that noted none.
+- **The suite's `bombs-door-f1`** was played at 16 px in every fork kept so far: 162 lines of `forks.jsonl`, 7 races, all of Dec 22 (134002 to 203444). Both sides had the same fault, so who won stands; how fast F1's saves pass that door with F1's own places isn't known.
+  Results of it in this file: "7 v 0 (F1)", "17 v 0" and "7 v 0, a third history" of Dec 22. Forks from now on don't add up with those.
+- The suite's other stored starts are 16 px wide, by the policy in each file on the unit, except `f1-204M`, which is only the start `bombs-door-f1` is cut from.
+- Dreams on F1 had it worse: they also told the run which ground F1 knew, and 1,385 of 1,396 start places weren't on that list, so nearly all of it counted as new (reported by the dreams' builder).
+- **Brothers looked for:** the hoard list, tallies and judges' evidence come from the source; the player's bytes are found again from the game's start. The rest of a policy (`--proven-stays`, `--item-age`, `--odd-tries`, `--keep-saves`, the keep rule) is left at today's
+  defaults on purpose, and is now printed where it differs.
