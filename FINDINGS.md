@@ -11611,7 +11611,7 @@ Followers = Ice holders with 200+ energy in (14,9)-(14,11), four moments from 4,
 - Who pays: with age by item set, Ice holders go from 8-25% to 26-44% of all tries, the youngest tenth of places from 17-18% to 10-12%.
 - Limits: frozen moments; 17x is still only 0.1-0.3% of all tries; nothing here shows a faster run. Age by item set hasn't been raced. Near it: young SAVES tied twice in the suite; --item-rooms (Dec 7) gave no gain, before the age rank existed.
 
-## Why Zelda never lists an item: the rule wants Metroid's jingle. A test of "works wherever it's carried" finds them; NOT BUILT (Dec 22 ~21:00; tag: offline, Z1, Z2, S1, P1, F4, marks first; ~/metroid-work/zelda-items/REPORT.md)
+## Why Zelda never lists an item: the rule wants Metroid's jingle. A test of "works wherever it's carried" finds them; NOT BUILT (Dec 22 20:10; tag: offline, Z1, Z2, S1, P1, F4, marks first; ~/metroid-work/zelda-items/REPORT.md)
 
 The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 12,999 of Z2's 195,489 (from 447M). Also the letter, 51 bracelets, a few compasses and keys. No boomerang, bow, candle, raft, ladder or triforce piece.
 
