@@ -155,3 +155,13 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
 - Dec 22 ~09:32 MST: P1, the same run, takes the Ice Beam (Brinstar) at 3,445M frames, 7.8 h of exploring: the first
   with today's code, not the first ever (gen16 had it Dec 6). 796 live saves held it half an hour later. One run; OR3 took it at 1,223M and GA1 at 1,179M, both with the
   learned value, F1 never.
+- **Dec 22 21:34 MST: P1 kills KRAID from power-on, at 6,540M frames** (chunk 63, ~16 h of exploring; 31.1 minutes of play on the winning line). **What is first here: one unbroken run, one archive, one
+  code and one set of options, goes from power-on to Kraid's death.** Before it: F4 killed him (Dec 21), but as a second run on other code, from OR3's imported archive (~9.6B frames in all, OR3 with the learned
+  value since retired); and the hand-made run of Dec 1-2 (hand places, named bytes) killed both bosses from power-on. P1 has neither.
+  - Shown by: his flag ($01) held 88 steps to the try's end, his health 0, his empty room on screen, 104 live saves with him dead at the chunk's end, and the whole route played again from power-on (27,962 steps)
+    ending in the stored save. (metroid-work/kraid/p1-kill/)
+  - Close: she had **10 energy left**, one hit from death. Ball, Bombs, Ice Beam, 2 tanks. She stood and held fire: his last 84 health went in under 100 steps, one hit of 20 on her.
+  - Hands-off: main 7badcec, F4's switches, seed 79, never changed; no save picked, no option chosen for a wall. What people did: the profile presses START through the title; P1 was stopped at 4,914M (Dec 22 12:35)
+    as stalled, and resumed at 16:13 from the same archive because its Ice Beam holders had been found near the way to him; its workers went 10, 3, 4, 10 and its cores changed. That choice to resume, and the cores,
+    are people's; the way through his door and the fight are the run's.
+  - **Not both bosses in one save:** this line has Ridley alive. P1's Ridley-killers (2,212M) are another line. Tourian needs both. One run.
