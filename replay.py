@@ -137,9 +137,8 @@ def _copied(connection, run, path, chunk, live, blocks):
         target.execute("CREATE TEMP TABLE live (row INTEGER PRIMARY KEY)")
         target.executemany("INSERT INTO live VALUES (?)", ((r,) for r in live))
         def copy(table, where, args):
-            have = {r[1] for r in target.execute(f"PRAGMA source.table_info({table})")}
-            names = ", ".join(f'"{n}"' for n in facts.TABLES[table] if n in have)
-            target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
+            if names := ", ".join(f'"{n}"' for n in facts.columns_there(target, table, "source")):
+                target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
         copy("runs", f"id IN ({marks})", lineage)
         for table in SMALL_TABLES:
             copy(table, f"run IN ({marks})", lineage)

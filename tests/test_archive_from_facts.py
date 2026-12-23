@@ -111,6 +111,16 @@ def test_a_file_compacted_by_the_command_opens_elsewhere(tmp_path):
     states.use(None)
 
 
+def test_facts_from_before_a_table_are_compacted(tmp_path):
+    """The command only reads its source, so connect hasn't added today's tables to it."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    with connection:
+        connection.execute("DROP TABLE whereabouts")
+    subprocess.run([sys.executable, "replay.py", tmp_path / "facts.sqlite", str(run), tmp_path / "small.sqlite"], check=True, capture_output=True)
+    assert len(replayed(facts.connect(tmp_path / "small.sqlite"), run).places) == 2
+    states.use(None)
+
+
 @pytest.mark.parametrize("why, spoil", [("missing", lambda fold, patch: fold.unlink()), ("unreadable", lambda fold, patch: fold.write_bytes(b"not a fold")),
                                        ("other code", lambda fold, patch: patch.setattr(replay_cache, "_code", lambda: "other code"))])
 def test_a_compact_file_that_cannot_be_forked_says_why(tmp_path, monkeypatch, why, spoil):

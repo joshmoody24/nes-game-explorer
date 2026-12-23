@@ -609,6 +609,12 @@ def anchors(connection, run):
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
 
 
+def columns_there(connection, table, schema=None):
+    """The columns of table that a file has, of those this code knows: fewer in older facts, none where the file is from before the table."""
+    have = {r[1] for r in connection.execute(f"PRAGMA {f'{schema}.' if schema else ''}table_info({table})")}  # no schema: made readable by hand, it is in temp (starts.readable)
+    return [name for name in TABLES[table] if name in have]
+
+
 def whereabouts_looks(connection, run):
     """[(chunk, saves made, the model the run goes by from then on, or None)] of each look (filing.look), in order."""
     return connection.execute("SELECT chunk, saves_made, model FROM whereabouts WHERE run = ? ORDER BY id", (run,)).fetchall()
