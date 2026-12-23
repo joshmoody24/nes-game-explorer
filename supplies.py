@@ -34,9 +34,9 @@ QUESTIONS = (*(name for name in BUTTONS if name != "START"), "less of it")  # ea
 # moments or more and hardly ever better, less of junk is as often better.
 ALONE = {True: np.log(0.9 / 0.33), False: np.log(0.1 / 0.67)}
 LESS_IS = {"worse": np.log(0.5 / 0.08), "better": np.log(0.02 / 0.08), "the same": np.log(0.48 / 0.84)}
-# A supply rarely rises: of the tries at even odds that moved one, about 1 in 20 raised it. Junk (positions, flags, shots) rises
-# as readily as it falls; what goes up and stays rarely falls. Kept saves can't tell: the keep rule picks the refilled ones (P3's missiles fell 1.9 times as often as
-# they rose among kept saves, 178 times as often in tries; FINDINGS Dec 23).
+# A supply rarely rises, and what goes up and stays rarely falls: of the tries at even odds that moved one, about 1 in 20 moved
+# it back. Junk (positions, flags, shots) goes both ways as readily. Kept saves can't tell: they hold more refills than play
+# does (P3's missiles fell 1.9 times as often as they rose among kept saves, 178 times as often in tries; FINDINGS Dec 23).
 ITS_WAY, BACK = np.log(0.95 / 0.5), np.log(0.05 / 0.5)
 SURE = np.log(1000)
 MOST = 3 * SURE  # what a byte's past counts at most, so that it can change its mind
