@@ -46,12 +46,8 @@ class Settings:
     hoard_list: str = ""  # relearned from the archive as the run goes (go_explore.relearn_keep, hoard.py)
     # memory() indices of the player's position, comma-separated; go_explore fills it in (see contingency.py).
     player_bytes: str = ""
-    player_per_axis: int = 1  # how many controller-driven bytes per direction contingency picks (copies add places)
     player_y_screen: bool = False  # the height byte is a screen y even when the x byte counts on the background (go_explore checks)
     player_x_scrolled: bool = False  # the x byte counts on the background, so screen x = x byte - scroll x (go_explore checks)
-    # One measurement per axis: place position = the player's world position (dead-reckoned camera + the player's offset
-    # on screen), with no separate player part, so the camera and a player byte never count the same move twice.
-    player_world: bool = True
     # Places in blocks of this many BLOCKs (--place-grain; 64 px reached 15 rooms vs 42 at 16 px in 85M frames, Dec 15): R4 kept ~140 16-px places per map room and their
     # first sightings were most of its map finds; 64 px still gives ~4 steps per screen up a shaft (FINDINGS Dec 15).
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
@@ -62,12 +58,7 @@ class Settings:
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
 
-
-def place_width(emulator, state, settings):
-    """How long explore()'s scroll places are from state. Not place_of_state's: under player_world it still adds the
-    player part (so the run's start save has a place of its own length)."""
-    values = () if settings.player_world else player_values(emulator.view(state), settings)
-    return len(scroll_place((0, 0)) + player_part(values))
+FOUND_IN_PLAY = ("hoard_list", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):

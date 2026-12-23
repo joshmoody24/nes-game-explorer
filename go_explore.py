@@ -40,12 +40,12 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, Settings, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, FOUND_IN_PLAY, Settings, place_of_state
 import game
 import grading
 from archive import Archive
 import keep
-from nes import first_drift, sprite_look
+from nes import first_drift, scroll_place, sprite_look
 import states
 import supplies
 from states import Store
@@ -243,7 +243,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, suite_fork.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
-    for setting in dataclasses.fields(Settings):
+    options = [setting for setting in dataclasses.fields(Settings) if setting.name not in FOUND_IN_PLAY]
+    for setting in options:
         flag = "--" + setting.name.replace("_", "-")
         if isinstance(setting.default, bool):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
@@ -251,7 +252,7 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
-    settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
+    settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})
     return args, settings
 
 
@@ -418,23 +419,20 @@ class Explorer:
 
 def player_settings(emulator, game_start, settings):
     """settings with the game's player bytes and their conventions, as a run's chunks read them; and which conventions
-    the saves settled (None: not under player_world)."""
-    if not settings.player_bytes:
-        # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
-        found = player_bytes(emulator, game_start, np.random.default_rng(0), True, settings.player_per_axis)
-        settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
-        print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
+    the saves settled (None: no player bytes found)."""
+    # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
+    found = player_bytes(emulator, game_start, np.random.default_rng(0), True, per_axis=1)
+    settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
+    print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     conventions = None
-    if settings.player_world and settings.player_bytes:
-        # Detected for given bytes too: skipping it for --player-bytes left both conventions False (audit, Dec 3).
-        found = [int(b) for b in settings.player_bytes.split(",")]
+    if found:
         saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
         x_scrolled, x_decided = x_is_scrolled(emulator, saves, found[0])
         settings = dataclasses.replace(settings, player_x_scrolled=x_scrolled)
         y_decided = False
         if len(found) > 1:
             y_scrolled, y_decided = y_is_scrolled(emulator, saves, found[0], found[1], settings.player_x_scrolled)
-            settings = dataclasses.replace(settings, player_y_screen=settings.player_y_screen or not y_scrolled)
+            settings = dataclasses.replace(settings, player_y_screen=not y_scrolled)
         # Defaults decided results unseen before (audit, Dec 3): say which convention the saves settled.
         conventions = f"x {'measured' if x_decided else 'default'}, y {'measured' if y_decided else 'default'}"
         print(f"player x byte counts on the background: {settings.player_x_scrolled}; y byte on the screen: "
@@ -497,9 +495,9 @@ def started(args, settings):
         archive = resumed(connection, resumed_run, fork=run if run != resumed_run else None)
         resume_seconds = time.perf_counter() - load_started
         # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
-        # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place_of_state
-        # key is longer under player_world.
-        width = place_width(emulator, start, settings)
+        # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place (place_of_state)
+        # is longer.
+        width = len(scroll_place((0, 0)))
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
         assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"

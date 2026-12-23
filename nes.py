@@ -50,10 +50,9 @@ def scroll_place(position, grain=1):
 
 
 def place(position, scroll, memory, settings):
-    """The place of a save in play: its dead-reckoned camera position, the scroll and its memory."""
-    if settings.player_world:
-        return scroll_place(world_position(position, scroll, memory, settings), settings.place_grain)
-    return scroll_place(position) + player_part(player_values(memory, settings))
+    """The place of a save in play: where the player is in the world, from the camera's position, the scroll and the save's memory. One
+    measurement per axis: with a separate player part, the camera and a player byte counted the same move twice."""
+    return scroll_place(world_position(position, scroll, memory, settings), settings.place_grain)
 
 
 def holdings(memory, settings):
