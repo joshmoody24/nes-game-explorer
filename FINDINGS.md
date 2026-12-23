@@ -11667,7 +11667,7 @@ Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 
 - What stands: missiles + energy in one sum does turn away armed finds on row 7. Keeping those finds this way doesn't make the explorer faster.
 - Lesson: a gain on the one archive a change was made on needs a second history before it is called a win.
 
-## --item-age: old ground is young again for who brings an item there first (Dec 22 22:40; off by default; tag: offline P1 and OR3, live 12 forks from P1's end, power-on 14 pairs, marks first; SUITE PENDING; ~/metroid-work/item-age)
+## --item-age: old ground is young again for who brings an item there first (Dec 22 22:40; off by default; tag: offline P1 and OR3, live 12 forks from P1's end, power-on 14 pairs, marks first; SECOND ZELDA RACE PENDING; ~/metroid-work/item-age)
 
 Choice ranks saves by the age of their place, so whoever carries a new item back over old ground gets almost no tries (entry "Why strong saves behind a front"). With the option a save's place counts as found when an item it holds was
 first brought to that ROOM, if that was later. "Item" is an entry of the run's own list: one bit, or one counter.
@@ -11697,8 +11697,11 @@ first brought to that ROOM, if that was later. "Item" is an entry of the run's o
   worthless there: with one worker a fork repeats exactly.
 - **Cost:** none measurable per choice (13 ms a recomputing at 98,000 live saves, on or off), 3 us a kept save. The ages are kept whether it's on or off, so any fork can turn it on. A start or fold made by older code is refused.
 - **Checked:** refA and refB unchanged when off; live equals replayed with it on; P1 folded whole by the code gives the ages a separate script worked out, 98,087 of 98,087.
-- **First suite race** (6500754 with it against without, an hour, 19 versions): 28 v 27, no case settled. To the Lost Woods from power-on **2 v 8**: under a third, so that case is raced again, and a second such result drops the option. In 5 of
-  its 10 forks there an item was listed; it lost all 5. Lava corridor from the whole archive 8 v 1 (the best of 19 cases), first shaft 4 v 5 and 6 v 4 from power-on, Kraid 4 v 0, Ridley 1 v 1, missiles to the door 3 v 3 and 0 v 4 aimed.
-  SMB 4 v 6 is luck: nothing listed. The strong followers' own case crashed on a missing start and runs next.
+- **First suite race** (6500754 with it against without, an hour, 19 versions): 28 v 27, no case settled. To the Lost Woods from power-on **2 v 8**: under a third, so that case is raced again, and a second such result drops the option. In 6 of
+  its 10 forks there an item was listed; it lost all 6, and 2 of the other 4. Lava corridor from the whole archive 8 v 1 (the best of 19 cases), first shaft 4 v 5 and 6 v 4 from power-on, Kraid 4 v 0, Ridley 1 v 1, missiles to the door 3 v 3 and 0 v 4 aimed.
+  SMB 4 v 6 is luck: nothing listed. The strong followers' own case crashed on a missing start; raced again, 5 duels: **0.489% of
+  tries against 0.020%, 25x**, no passes, so its share rule (10x) is met.
+- **Is Zelda's 2 v 8 its doing? Not shown either way.** What young runs list is junk (none of it in Zelda's inventory). In 8 forks of my own something was listed in 5, and the option moved at most 0.2% of tries in 7 of 8, 6.6% in one; 7 of 8
+  reached the woods in 4 minutes. The forks that lost are gone, so what it moved there is unknown. The second race decides.
 - **After Kraid's death, P1 at chunk 66** (another agent's table, weights at one moment): saves with him dead get 2.7x their tries outside his room (2.45% to 6.55%), 0.9x in it.
 - **Would be dropped** if the suite calls a power-on case, the first shaft's crowd or a boss WORSE (or under a third of 8+ duels won, twice), or if the followers' share there stays under 10x.
