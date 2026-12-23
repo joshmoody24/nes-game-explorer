@@ -1,10 +1,13 @@
-# --proven-stays by itself against today's rules, at a spot main passes often: what the errands trial needs before both its arms may have it.
+# --proven-stays by itself against today's rules: what the errands trial needs before both its arms may have it.
+# Where it could do harm, written before any play: its list is longer by bytes kept on doubt, many of them enemy slots, and the keep rule
+# adds them all up. That costs most in a fight won over many saves, each a little ahead of the last: Kraid. There the judge also proved a
+# junk byte (4487, FINDINGS Dec 23). Ridley falls in one try, so it would hide this.
 kind = "part"
-question = "Does keeping proven supplies on the list for good do harm or good at Ridley?"
+question = "Does keeping proven supplies on the list for good cost kills of Kraid?"
 base = "558dad9"
 control = "plain"
-starts = ["or3-1280M"]
-event = "ridley"
+starts = ["kraid-alone"]
+event = "kraid"
 aimed = true
 frames = 40_000_000
 rounds = 12

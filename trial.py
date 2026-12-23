@@ -156,12 +156,12 @@ def played(job):
 jobs = [(arm, world, seed) for arm in settings for world in worlds for seed in range(seeds)]
 with multiprocessing.get_context("fork").Pool(len(os.sched_getaffinity(0))) as pool:
     tries = dict(zip(jobs, pool.map(played, jobs, chunksize=4)))
-print(json.dumps({arm: {"known": known, "tries": {world: [tries[arm, world, seed] for seed in range(seeds)] for world in worlds}} for arm in settings}))"""
+print(json.dumps({arm: {"known": known, "most": most + 1, "tries": {world: [tries[arm, world, seed] for seed in range(seeds)] for world in worlds}} for arm in settings}))"""
 PRETEND_SEEDS, PRETEND_TRIES = 40, 1000  # with 20 seeds a loss of 287 tries against 160 went unseen
 
 
 def pretended(trial, settings, code):
-    """{whose settings: {"known": those a pretend game knows, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
+    """{whose settings: {"known": those a pretend game knows, "most": the tries of a game never won, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
     told = subprocess.run([str(code / "tools/dev"), "python", "-c", PRETEND, json.dumps([PRETEND_SEEDS, PRETEND_TRIES, settings])], cwd=code, capture_output=True, text=True, env=playing(trial, code))
     if told.returncode:
         raise Refused(f"the pretend games can't be played by {code.name}: {told.stderr.strip().splitlines()[-1]}")

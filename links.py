@@ -7,6 +7,7 @@ import dataclasses
 import math
 import re
 import shlex
+from typing import NamedTuple
 
 import numpy as np
 
@@ -63,31 +64,50 @@ def in_both_arms(trial, settings, played, compared):
     """No verdict of this trial can show the harm of what every arm has, so something else must have compared it with today's rule."""
     links = []
     for name in shared_alone(trial, settings):
-        shown = [compared[name]] if name in compared else []
-        if name in played[name]["known"]:
-            lost = slower(played[name], played[TODAY])
-            shown.append(f"the pretend games{', slower alone in ' + ', '.join(lost) + ': why?' if lost else ', nowhere slower alone'}")
-        links.append(Link(f"shared: {name}", None if shown else False, "in every arm, so this trial can't show its harm; " + (
-            f"compared with today's rule by {' and by '.join(shown)}" if shown else "nothing has compared it with today's rule: a trial of its own first")))
+        games = in_the_games(played[name], played[TODAY], [name])
+        by = [said for said in (compared.get(name), games.changed and games.said) if said]
+        links.append(Link(f"shared: {name}", None if by else False, "in every arm, so this trial can't show its harm; " + (
+            f"compared with today's rule: {'; '.join(by)}" if by else f"{games.said}, and nothing else has compared it with today's rule: a trial of its own first")))
     return links
-
-
-def slower(its, today):
-    """The pretend games these settings take surely more tries in than today's."""
-    from scipy.stats import mannwhitneyu
-    return [f"{world} ({np.median(tries):.0f} tries v {np.median(today['tries'][world]):.0f})" for world, tries in its["tries"].items()
-            if mannwhitneyu(tries, today["tries"][world], alternative="greater").pvalue < 0.05 / len(its["tries"])]
 
 
 def pretend_games(trial, settings, played):
     """Gate zero, each arm against today's rules. A win counts for nothing: one rule won there and was dead on the real archive the same day."""
     links = []
     for arm in trial.arms:
-        unknown = {name for name, value in settings[arm].items() if value != settings[TODAY][name]} - set(played[arm]["known"])
-        lost = slower(played[arm], played[TODAY])
-        said = [f"slower to the goal than by today's rules in {', '.join(lost)}: why?"] * bool(lost) + [f"these games don't know {', '.join(sorted(unknown))}"] * bool(unknown)
-        links.append(Link(f"pretend: {arm}", None if said else True, "; ".join(said) or f"nowhere slower than today's rules in {len(played[arm]['tries'])} worlds"))
+        differs = [name for name, value in settings[arm].items() if value != settings[TODAY][name]]
+        games = in_the_games(played[arm], played[TODAY], differs)
+        links.append(Link(f"pretend: {arm}", games.changed and not games.doubts or not differs or None, games.said if differs else "it plays by today's rules"))
     return links
+
+
+class Games(NamedTuple):
+    """What the pretend games showed of some settings against today's."""
+    changed: bool  # another game than today's: without that nothing was compared
+    doubts: bool  # slower, or settings the games don't know
+    said: str
+
+
+def in_the_games(its, today, differs):
+    """differs: the names of the settings that aren't today's."""
+    unknown = [name for name in differs if name not in its["known"]]
+    changed, worlds = its["tries"] != today["tries"], today["tries"]
+    slower = [f"{world} ({np.median(tries):.0f} tries v {np.median(worlds[world]):.0f})" for world, tries in its["tries"].items() if is_slower(tries, worlds[world], len(worlds))]
+    least = {world: least_shown(tries, len(worlds), today["most"]) for world, tries in worlds.items()}
+    said = [f"the pretend games don't know {', '.join(unknown)}"] * bool(unknown)
+    said += [f"slower there in {', '.join(slower)}: why?" if slower else f"nowhere shown slower there; the least slowdown they'd show is {np.median(list(least.values())):.1f}x in the middle world and {max(least.values()):.1f}x in "
+             f"{max(least, key=least.get)}" if changed else "it does nothing in the pretend games"] * (changed or not unknown)
+    return Games(changed, bool(slower or unknown), "; ".join(said))
+
+
+def is_slower(tries, today, worlds):
+    from scipy.stats import mannwhitneyu
+    return bool(mannwhitneyu(tries, today, alternative="greater").pvalue < 0.05 / worlds)
+
+
+def least_shown(today, worlds, most):
+    """The least slowdown these seeds would call slower: every one of today's try counts that many times as large, none beyond the games' most. inf: none would show."""
+    return next((float(times) for times in np.arange(1.1, 10, 0.1) if is_slower(np.minimum(np.array(today) * times, most), today, worlds)), math.inf)
 
 
 def fair(trial, settings):
