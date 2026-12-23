@@ -45,8 +45,7 @@ import game
 import grading
 from archive import Archive
 import keep
-from keep import health
-from nes import first_drift, NO_SPRITES, scroll_neighbours, shown_look, world_position
+from nes import NO_SPRITES, first_drift, shown_look, world_position
 from places import room_of
 import states
 import supplies
@@ -93,53 +92,21 @@ def kept_within(places, budget, rank):
 
 
 def productive(times_chosen, children):
-    """Ranks (kept_within) for --keep-by productive: those tried most for the fewest new saves first, then the oldest."""
+    """Ranks (kept_within): those tried most for the fewest new saves first, then the oldest."""
     return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
-def healthiest(places, visits, hoard_list, rule):
-    """Ranks for --keep-by health: the least healthy among the saves at its place it competes with under keep rule rule
-    (keep.rivals, keep.health; one alone is the healthiest there) first, then the oldest. One save per place, the
-    healthiest, crossed the lava corridor 7/8 (FINDINGS Dec 19)."""
-    at = {}
-    for i, p in enumerate(places):
-        at.setdefault(p, []).append(i)
-    healths = [health(v, hoard_list) for v in visits]
-    outranked = [0] * len(places)
-    for here in (here for here in at.values() if len(here) > 1):
-        for i in here:
-            rivals = keep.rivals(rule, visits[i], [visits[j] for j in here], hoard_list)
-            outranked[i] = sum((healths[here[k]], here[k]) > (healths[i], i) for k in rivals)
-    return [(-outranked[i], i) for i in range(len(places))]
-
-
-def trim(archive, budget, keep_by):
-    """Prunes the live saves past budget, the lowest ranked by keep_by (Cap) first (kept_within). A policy, not the
+def trim(archive, budget):
+    """Prunes the live saves past budget, the least productive first (kept_within). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
-    if keep_by == "health":
-        rank = healthiest(places, [archive.visit(i) for i in live], archive.hoard_list, archive.keep_rule)
-    else:
-        attention = archive.attention
-        rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
+    attention = archive.attention
+    rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
     kept = kept_within(places, budget, rank)
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
-
-
-def thin_interior(archive, kept):
-    """--thin-interior: retires the live saves that sit between saves (Archive.interior) at the places of saves kept
-    (indices) and their grid neighbours, the only places whose saves a try can put between saves. Returns how many."""
-    grain = archive.thin_grain
-    places = dict.fromkeys(n for i in kept for p in [archive.places[i]] if p[0] == "scroll" for n in [p, *scroll_neighbours(p, grain)])
-    thinned = 0
-    for i in [i for p in places for i in list(archive.index.get(p, ()))]:
-        if archive.interior(i, grain):  # one at a time: a save retired here leaves its neighbours with a gap
-            archive.prune(i)
-            thinned += 1
-    return thinned
 
 
 class Cap:
@@ -148,7 +115,7 @@ class Cap:
     SLACK = 1 / 16
 
     def __init__(self, archive, policy):
-        self.archive, self.budget, self.keep_by = archive, policy.keep_saves, policy.keep_by
+        self.archive, self.budget = archive, policy.keep_saves
         self.bar = self.budget
         self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
@@ -158,23 +125,13 @@ class Cap:
             return
         self.count()
         if self.live > most:
-            trim(self.archive, self.budget, self.keep_by)
+            trim(self.archive, self.budget)
             self.count()
             self.bar = max(self.budget, self.live)
 
     def count(self):
         """Counts the live saves, a pass over every save ever made: after each try it took half a millisecond at F4's 10M."""
         self.live, self.made = np.count_nonzero(self.archive.active.view()), len(self.archive.places)
-
-
-FRESH_PAIR = 100  # tries: reported only (the chunk's last line)
-
-
-def count_pick(picks, crowds, index):
-    """Counts the pick just made of save index in the chunk's reported shares, whatever the options. The pair's tries
-    have this pick in them already: at FRESH_PAIR, it was under before."""
-    picks["all"] += 1
-    picks["fresh pair"] += crowds.least_pair_tries_of(index) <= FRESH_PAIR
 
 
 def resumed(connection, run, fork=None):
@@ -262,16 +219,12 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
-    parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
-    parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
+    parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
-    parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
-    parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
-    parser.add_argument("--keep-by", choices=("productive", "health"), default="productive", help="which saves --keep-saves prunes first (kept_within): the least productive (productive), or the least healthy at their place (healthiest)")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-when", help="a case of the game's cases.py: stop as soon as a new save passes it")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine); 0 = no limit")
@@ -292,8 +245,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
-    if args.thin_interior and not settings.player_world:
-        parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
     return args, settings
 
 
@@ -399,19 +350,24 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, proven_stays=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
-    gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
-    workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
+    gear_items which item entries are gear (supplies.gear_test). proven_stays: every byte that moves both ways in
+    small steps is judged, and what the judge says outranks its counts. When the list changes, the archive adopts it and workers
+    resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    junk = ()
+    junk, proven = (), None
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
-        spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill)} | hoard.acquired(archive.tally, freezes)) - set(items)
+        spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill, spent_ratio=0 if proven_stays else None)}
+                      | hoard.acquired(archive.tally, freezes)) - set(items)
+        gained = hoard.byte_roles(archive.tally)[1]
+        must_prove = {b for b in spendables if not gained[b]} if proven_stays else None
         with explorers.spare() as pool:
-            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map))
+            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_prove))
+            proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
             said = [f"supply rules: {line}" for line in said]
             if gear_items:
                 held_by = supplies.holders(archive)
@@ -419,13 +375,13 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
-    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk, proven=proven)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.junk())
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, (), refill)}:
-        print(f"hoarded only because the run acquired them: {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
+        print(f"hoarded whatever their counts (acquired, or proven supplies): {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
     changed = hoard_list != archive.hoard_list
     left = leaving(archive.hoard_list, hoard_list, archive.tally, acquired)
@@ -579,8 +535,7 @@ def relook(archive, emulator):
 def new_archive(connection, run, policy):
     """An empty archive that keeps saves by policy from its first offer: the run's replay keeps them by it
     (replay.replayed), and an import kept by another rule diverged from it (F2's saves, Dec 20)."""
-    return Archive(states=Store(connection), run=run, keep_rule=policy.keep_rule,
-                   thin_grain=policy.place_grain if policy.thin_interior else None)
+    return Archive(states=Store(connection), run=run, keep_rule=policy.keep_rule)
 
 
 def imported(connection, emulator, settings, archive, source, rows=None):
@@ -592,12 +547,12 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
-    facts.unpacked(connection, source, "saves", ("row", "x", "y", "style"))
-    query = "SELECT row, x, y, style, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
-    for row, x, y, style, packed in connection.execute(query, (source,)):
-        if rows is not None and row not in rows:
+    # Not facts.unpacked: its table of every save ever made stays in memory for the whole run (3.5 GB for OR3).
+    live = [row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (source,)) if rows is None or row in rows]
+    for row, (x, y, style) in sorted(facts.rows_at(connection, source, "saves", ("x", "y", "style"), live).items()):
+        if x is None:
             continue
-        state = states.unpack(packed)
+        state = states.unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (source, row)).fetchone()[0])
         memory = emulator.view(state)
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),
@@ -615,18 +570,14 @@ class Policy:
     another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
     refill_prior: bool
     place_grain: float
-    thin_interior: bool
-    pair_fresh: bool
-    pair_power: float | None
+    proven_stays: bool
     gear_items: bool
-    place_tries: bool
     item_age: bool
     borrow_habits: bool
     plain_tries: bool
     even_draw: bool
     blank_looks: bool
     keep_saves: int
-    keep_by: str
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
 
@@ -656,6 +607,7 @@ def check_policy(connection, run, policy):
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
     noted |= {name: True for name in BUILT_IN_UNNAMED if name not in noted}
+    noted["keep_by"] = noted.get("keep_by") == "health"  # its other value, "productive", is the behaviour
     changed = [name for name in sorted(noted.keys() | mine.keys())
                if (noted[name] != mine[name] if name in noted and name in mine else noted.get(name) or mine.get(name))]
     choosable = {f.name for f in dataclasses.fields(Policy)}
@@ -687,8 +639,7 @@ def explore_chunk(explorer, args, run_dir):
     policy = policy_of(args)
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
-    archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries, item_age=policy.item_age)
+    choice = Choice(archive, item_age=policy.item_age)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -699,7 +650,6 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     gaps = []
     tries_finished = 0
-    thinned = 0
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -707,11 +657,8 @@ def explore_chunk(explorer, args, run_dir):
     # (start, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
-    picks = {"all": 0, "fresh pair": 0}
-
     def assign(worker_index):
         index = choice.pick(rng)
-        count_pick(picks, archive.crowds, index)
         lender = choice.lender(index, rng) if policy.borrow_habits else index
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
@@ -796,8 +743,6 @@ def explore_chunk(explorer, args, run_dir):
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 found = found_something(archive, len(new_places), kept_indices)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
-                if policy.thin_interior:
-                    thinned += thin_interior(archive, kept_indices)
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 forgetting.after_a_try(start for queue in queued for start, *_ in queue)
@@ -811,7 +756,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames))
+                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
@@ -834,13 +779,10 @@ def explore_chunk(explorer, args, run_dir):
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["habit variety"] = habit_variety(archive.styles.at(np.flatnonzero(archive.active.view())), np.random.default_rng(0))
-    if policy.thin_interior:
-        final["saves thinned"] = thinned
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")
     final["memory"] = memory
-    final[f"share of tries from saves whose least tried (item entry, room) pair had under {FRESH_PAIR} tries"] = round(picks["fresh pair"] / max(picks["all"], 1), 3)
     if not args.fork:  # a fork writes no labels
         final |= {"rooms": len(grading.rooms(connection, run)), "furthest": furthest}
     with open(run_dir / "metrics.jsonl", "a") as metrics:

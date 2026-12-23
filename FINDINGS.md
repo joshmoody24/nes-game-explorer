@@ -11894,3 +11894,110 @@ P1's 12466586 0 tries in 800M frames, the fork's 12626639 0 in 253M.
 
 **In the same look, the fork at 7,633M (+963M):** Kraid-dead saves with 200-384 energy and up to 68 missiles, 3 tanks, all through the Lair: that line took the Lair's tank. 13.7% of all tries. P1's Kraid-dead line has 53 energy or less in nine
 of ten. No save with both bosses in either.
+
+## --proven-stays: the judge decides what a supply is, not the ratio of kept saves; armed saves come back to the Bombs' road (Dec 23 ~02:20; off by default; tag: offline archives, 10-minute live forks, marks first; ~/metroid-work/proven-stays)
+
+**The fault** (P3, above): hoard.byte_roles lists a spendable only if it fell at least twice as often as it rose (spent_ratio), counted over KEPT saves. P3's missiles stood at 1.92 and were off the list, though the judge proved them
+every time. In 1,800 random tries from P3's saves missiles fell in 356 and rose in 2. The likely cause of the gap, not tested by itself: the keep rule keeps refilled saves, so refills are overcounted.
+
+**The rule with the option on.** Every byte that moves both ways in small steps in several rooms is judged. Proven: listed, whatever its counts. Refuted: not listed. Can't tell: listed while it fell more often than it rose.
+New in the judge: its own 600 random tries say which way a byte goes. A supply mostly falls, a gain mostly rises; what goes both ways readily is refuted. spent_ratio isn't used, so it can go if this becomes the behaviour.
+
+**Live, from P3 at 944M, 10 minutes a fork, one worker** (final rule; two fresh main arms beside it, 12-13M frames each)
+| | main | main | on, 4 seeds |
+|---|---|---|---|
+| armed saves (5+ missiles) on the road from (7,13) to the door, 34 at the start | 32 | 33 | 496, 992, 1,049, 778 |
+| armed tries begun there | 67 | 52 | 600, 1,597, 1,477, 1,531 |
+| lists with missiles | none | none | all |
+
+- Nobody reached the door's room in these. In the first version's forks, 2 of 4 seeds had armed saves there (21, 17); nobody passed it. This shows armed saves come back, not that the Bombs fall sooner.
+- Live saves the same (16.6K). Saves made about 4x (27-31K v 7-8K), so more is written; I think much of it is a one-time catch-up, not checked. Counted list 82-86 bytes v 55.
+- **Zelda from power-on**, new seeds 4-6: places 17,893, 14,923, 15,146 on, 11,650, 18,090, 15,449 off; paused live saves 0% on, 4.2, 0, 0.7% off. Seed 2, where the flag had got in before: no paused saves (run
+  alone and on a busy core, so its places say nothing). SMB, one seed on the final rule: 10,368 places v 11,500; three seeds a version earlier: 11,602, 9,272, 8,440 v 10,841, 8,373, 7,569.
+
+**What failed on the way**
+1. **The first version (f885387, which P4 runs) lets Zelda's PAUSE FLAG in** (byte 224): 34% of live saves paused, 75% of tries (from saves still live) begun paused, finding a tenth as much. "Does one button alone make it fall?" is true of a
+   flag. Only Metroid may run that commit. main lists the flag now and then too (paused live saves up to 4.2%, seed 4).
+2. The same question passes positions (LEFT, RIGHT) and shots: put to every byte the ratio turns away, the judge "proved" 11 junk bytes in P3, 6 in OR3, 4 in Z1. That is what kept the typed number alive until the tries' two-way count.
+3. "Does a button raise it again right after it fell?" cleared only 2-3 of P3's 11. Counting tries that raise it cleared all but 0-2.
+4. Listing only the proven lost Zelda's bombs (nobody was seen to throw one at Z2). So doubt goes by the direction of the kept saves.
+5. The flag got in once more (c168c27: 8% of live saves in one seed of three): judged first when kept saves had only seen it set, it passed for "goes up and stays". Such a byte is now refuted too when tries move it both ways.
+
+**Marks missed:** false proofs in Zelda 5 a judging at Z1's end (limit 2; main 2), 2.25 over four archives; one judging of P1's end took 3.2x the frames (limit 3x; usually 1.0-2.9x). SMB's lives, which the first version gained, are off again, as on main.
+The first version's judging cost 4.3-4.6x (limit 4x): MISSED too. On the clock, by estimate from one-core times, about 100 s of a 24-hour run on 10 workers, 0.1%.
+**Price:** the list is longer, +17% in Metroid (P3 57 -> 84), +11% in Zelda, shorter in SMB. In P3 most of what was added is kept on doubt, and I think much of it is enemy slots (not checked byte by byte). keep.health adds them all up; branch proven-sum works on that.
+
+**How far to trust it.** Rules chosen on P3 944M, OR3 585M, Z1 1,361M, Z2, S1 18M. The version before last was scored on five archives held out until then (P1 961M and end, F1, F4 603M, Z1 end): no real supply lost in any of 3 seeds, no flag or
+position on any list. The last fix came after all had been read, so for it only the live runs are fresh. The forks start from one stalled run, P3. No race and no long run yet; P4 plays the first version.
+
+**Evidence lasts through a resume now, for every run, not only with the option:** what the judges were told is kept beside the tally (tallies.evidence); the special case that read the not-gear marks back is gone. A run from before has none: its
+evidence starts empty when it is resumed, as until now, and the log says so. An import's saves are asked again once its own saves double.
+
+**Checks:** refA and refB unchanged with it off. Live == replayed == rebuilt after a chunk, a kill -9 and a resume, in Metroid and Zelda, the evidence compared too in the made-up game's test. The full suite failed once on
+test_a_run_survives_kill_9_mid_chunk (a dead process's snapshot folder in /dev/shm, owner not found; that check counts any on the machine), passed alone 3 of 3 and then in full.
+
+## Every level of energy has its own arrival date (sparks 1, research 2): 1.6x where 10x was the mark; NOT BUILT. No rule about age can give (15,6) more than 2.7x (Dec 23 02:55; tag: offline, P1 and its fork P1-item-age to 7,090M, OR3, marks first; ~/metroid-work/debt/REPORT.md)
+
+Rule: per room and item, the date each level of energy first arrived; a save's youngness = the average over its levels, the item with the youngest answer. On top of --item-age.
+
+Checks: --item-age's ages rebuilt equal to the code's on 98,087 of 98,087 saves; expected tries match real ones (middle room 0.97-1.02 at every moment; strong saves at (15,6) 85 expected, 82 given).
+
+| share of tries, against --item-age | stairs | age by the first save with 3/4 of the energy |
+|---|---|---|
+| strong Ice holders at (15,6), fork (mark 10x) | **1.6x** | 2.2x |
+| (14,6)-(14,8), fork | 1.4x | 2.0x |
+| row 14, columns 9-11, P1 | 1.0x | 0.95x |
+| saves about to find a first-ever room, middle / lowest | 0.93x / 0.81x | 0.89x / 0.74x |
+
+- **Why:** those saves aren't held back by age any more: youngness 0.38, an ordinary save 0.50; 0.67 with the stairs. At 1.0 for them alone they'd get 2.7x. They are 108 of 160,000 live saves; an even split gives them 0.067% of tries, they get 0.016%.
+  Leaving out any other factor gives at most 1.8x. A pass of 5,000 tries within 500M frames needs about 0.3%, 21 times today's.
+- **It spreads:** the weight more than doubles for 11% of live saves, which then get 4% of tries. Energies shuffled among saves with the same items, and the same boosts dealt at random, give (15,6) 0.9x: beaten 1.8x, marks 3x and 5x.
+- **Fading isn't the trouble:** an arrival keeps 0.97 of its youngness for 100M frames, about half after 1,600M. The tries just don't come: 176M frames after the first strong save there, 82 given, 136 with the stairs, against 5,000.
+- Two supplies by "the youngest answer": 1.55x, no exchange rate needed. All 14 listed spendables, mostly junk: 1.45x, and room finders fall from 0.86x to 0.78x of today's rule: it would need proven supplies only.
+- **Dying saves would poison it:** energy wrapped to 99x in 242 saves had marked every level as arrived in 6% of the staircases. Any rule reading "the most energy ever here" has this fault until such saves are refused.
+- Memory: about 5.5 steps a staircase, 136,000-203,000 steps a supply after 11-12M saves: nothing.
+- Limits: one line of one run; a frozen archive doesn't show the saves extra tries would make. OR3 ran another choice rule, so there only "who would pay" counts: the same as --item-age.
+- So for (15,6) age is the wrong lever. What's left: aim that isn't a tilt of today's four factors, or cheaper crossings.
+
+## P1's Kraid-dead line first touches (14,6) from below, mid-jump, and falls back (NOT through: next entry); the fork's strong one spreads inside the Lair (Dec 23 03:20; tag: two live runs, one look each, true rooms; ~/metroid-work/kraid)
+
+- **P1 (hands-off), 8,355M:** two live saves with Kraid dead in (14,6), in play, 22 energy, 87 missiles, no death on the way up. It is the November wall. 1,560M frames after the line's first save in Brinstar (6,795M), ~600-2,200 tries a
+  chunk in the shaft, in row 15 from chunk 76. Seven saves were ever kept above the floor, five of them restarts at (14,3), none of those ever tried (entry of 02:20). No forecast was written for this.
+- **The --item-age fork, 8,137M (+1,467M):** its Kraid-dead line took the Lair's energy tank: 10,135 live saves with 200-399 energy and up to 83 missiles, 11-19% of all tries in the last five chunks. None has left the Lair: the option makes every
+  room there new to Kraid's flag, and they spread down it again, into his empty room (191 strong ones there), nearest to the elevator (21,7). Its weak ones reach row 16 of the shaft. So far P1 is ahead at the floor, the fork far ahead in strength.
+- **Ridley can be reached without High Jump:** 311 of P1's and 285 of the fork's Ice saves without it stand in (29,17), half of his room. Whether he can be beaten without it isn't known: every killer so far had it.
+- **Ridley-killers in Brinstar:** the fork's reach (7,13), up the first shaft (32 energy at most in the common ones); P1's column 18 of row 11.
+- No save with both bosses in either. One run against one run.
+
+## First touch of (14,6) from below by P1's Kraid-dead line, 8,355M: it falls back within a second; no Kraid-dead save stands there yet (Dec 23 03:50; tag: one live P1 file, the route replayed from power-on, 3 s of no buttons; ~/metroid-work/kraid/climb_proof.py)
+
+- Saves 14041660 and 14041661 (chunk 82, 22 energy, 2 tanks, 87/95 missiles, Ball, Bombs, Ice Beam, Kraid's flag $01, Ridley alive) are in (14,6) when stored. The route from power-on plays again to the same save (29,183 steps, 32.4 minutes of play, 2 deaths); the first 27,962 steps are the Kraid kill's own.
+- After 1 s with no buttons both are in (15,6): they were caught mid-jump. This is a touch of the room from below, not a pass. It was first written up as a milestone and taken out again.
+- **The test for any "got through", in both runs: a Kraid-dead save that stands in (14,6) or beyond after 3 s with no buttons.** None does yet. (The entry of 03:20 above says "climbs through"; read it with this one.)
+- 14041660 has had 1 try so far; its look is shared by 148 saves, ordinary crowding, not the empty-screen fault (that one is ~12,000 saves).
+- The fork's 10,135 saves with 200+ energy are all Kraid dead (the flag, counted by to_ridley.py: 17,627 Kraid-dead saves in the fork, 10,135 with 200+ energy, all in the Lair). P1 has 8,577 Kraid-dead saves, 0 with 200+ energy.
+
+## --carried-items, "an item works wherever it's carried", live: FAILS its marks, not merged (Dec 23 03:40; tag: live, young tallies, 3 Zelda + 3 Metroid + 1 SMB seeds of 60M, 2 Zelda of 15M begun beside the sword, marks first; branch carried-items b6186a1; ~/metroid-work/carried-items/REPORT.md)
+
+Follow-up of "Why Zelda never lists an item". A byte that goes up and stays is asked once a room whether putting it back changes what's drawn, with the evidence odds of supplies.py; it must first be proven to stay; until settled it is hoarded as an amount. Beside today's list, off by default.
+
+| | first kept holder | listed | junk by this rule |
+|---|---|---|---|
+| Zelda 10, 11, 12 | sword 5.8M; letter 22.2M; letter 24.6M | never; 27.1M; 52.9M | 0, 0, 0 |
+| Zelda 13, 14 (beside the sword) | at once | 0.1M; never in 15M | 0, 0 |
+| Metroid 10, 11, 12 | known items | as today | 2 (803, 814), 0, 0 |
+| SMB 10 | | nothing | 0 |
+
+- **The sword must be listed to be carried, and carried to be listed.** Hoarding it keeps its holders alive (66 in Zelda 10), but they stand on old ground and got 105 of 229,354 tries, so they never left the start screen.
+- **Finding it is as hard:** begun inside the sword's cave, one run made 19 of 55,982 tries from there; 9% of tries from there pick it up.
+- **Cost:** 3.2-7.8% of a Metroid run's time (mark: 2%), 0.2-1.2% in ordinary Zelda runs, 1.1% in SMB. Off: refA and refB unchanged. Live == replayed.
+- **It can't replace the jingle rule:** alone it calls Metroid's items byte junk in 2 of 3 runs and misses 4220. The jingle rule's own junk in young Zelda runs (91, 1308, ...) stays; this rule listed none of it.
+- Item sets didn't multiply Zelda's places: 6,656 live saves with the sword listed, 6,178 with the option off (one pair).
+- **First versions:** without proof that a byte stays, 3 junk bytes in 1.3M frames. Without the hoarding, a sword kept at 5.5M wasn't listed by 60M.
+- **Dropped:** a small search that carries each new byte to 4 rooms. It listed the sword at 0.08M frames, but map flags too, and took over half the run's time (one development seed).
+- Still unseen: compass (too few holders), keys, raft and triforce (they matter in few places), heart containers (they share a byte with the hearts).
+- Next, not built: a small share of tries for the holders of a byte on trial.
+
+## --pair-fresh, --pair-power, --thin-interior, --place-tries and --keep-by are deleted (Dec 23; Josh: yes)
+
+The suite never raced them. Earlier tests: --keep-by health crossed the lava corridor 2 of 12 against 0 of 28, before the keep rule went by health itself ("Which saves", Dec 19); --thin-interior lost by its own rule, on a batch not to be decided from ("Thinning and place size"); --pair-fresh showed no clear gain in forks. The default doesn't change: before and after, 12,000 tries each of Metroid (with --item-age --gear-items, 14,234 saves), Zelda (17,397) and SMB (23,745) made the same saves, tries and hoard lists. Gone too: the count of tries per (item, room) pair and its line in a chunk's report, which only --pair-fresh used. A run that had one on is refused by name, one that had it off goes on; stored starts still open (starts.GONE).

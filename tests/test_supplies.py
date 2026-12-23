@@ -1,10 +1,16 @@
 """Which bytes are supplies (supplies.Evidence): what the answers add up to, where moments come from, what real saves say, and
 hoard.learn leaving junk out."""
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+import facts
 import hoard
+import states
 import supplies
+from explorers import Settings
 from supplies import ALONE, LESS_IS, QUESTIONS, Evidence
 
 NOTHING = [*[ALONE[False]] * (len(QUESTIONS) - 1), LESS_IS["the same"]]
@@ -76,7 +82,7 @@ def armed(monkeypatch):
 
 def test_a_moment_is_the_step_before_the_byte_fell(armed):
     emulator, _, archive = armed
-    found, amounts = supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0), map)
+    found, amounts, _ = supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0), map)
     assert found[MISSILES]
     for moment in found[MISSILES]:
         after = played(emulator, moment.state, moment.buttons[:1])
@@ -122,6 +128,40 @@ def test_junk_leaves_the_learned_list_and_its_twin_with_it(together, listed, jun
             hoard.count(tally, base, spent, ("room", room + step, 0))
     assert hoard.learn(tally, (), False) == listed
     assert hoard.learn(tally, (), False, junk=junk) == hoard.learn(tally, junk, False, junk=junk) == left  # junk outranks the run having acquired it
+
+
+@pytest.mark.parametrize("proven_stays, up, answered, left", [
+    (True, 200, [FIRED] * 24, "1"), (True, 200, [], ""), (True, 200, [NOTHING] * 24, ""), (False, 200, [FIRED] * 24, ""),
+    (True, 198, [], "1"), (True, 198, [NOTHING] * 24, ""), (False, 198, [], "")])
+def test_what_trying_a_supply_says_outranks_its_counts_and_doubt_goes_by_them(monkeypatch, proven_stays, up, answered, left):
+    import go_explore
+    import workers
+    from archive import Archive
+    emulator, connection = workers.emulator(), facts.connect(":memory:")
+    size, rooms = len(emulator.memory()), [("room", x, 0) for x in range(3)]
+    archive = Archive(states=states.Store(connection), run=1)
+    archive.tally = hoard.new_tally(np.zeros(size, np.uint8)) | {"steps": 10_000, "away": dict.fromkeys(rooms, np.ones(size, bool))}
+    archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = up, 199, up + 199
+    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda asked: dict.fromkeys(asked, answered))
+    explorers = SimpleNamespace(spare=lambda: ThreadPoolExecutor(1), relearned=lambda *_: None)
+    go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), False, proven_stays=proven_stays)
+    assert archive.hoard_list == left
+
+
+@pytest.mark.parametrize("moved, must_prove, verdict", [
+    ((100, 2), {5}, "proven"),  # refilled now and then
+    ((100, 90), {5}, "junk"),  # a position, a flag, a shot: it comes back as readily as it goes
+    ((100, 90), None, "proven"),  # switched off
+    ((0, 90), (), "can't tell"),  # what goes up and stays isn't junk for rising
+    ((90, 0), (), "proven"),  # a supply that only refills were kept of so far
+    ((97, 306), (), "junk")])  # Zelda's pause flag, when kept saves had only seen it set
+def test_a_byte_tries_raise_as_readily_as_they_lower_is_no_supply(monkeypatch, moved, must_prove, verdict):
+    monkeypatch.setattr(supplies, "moments", lambda *_: ({5: [None] * (24 if moved[0] else 0)}, {5: (0, 9)}, {5: moved}))
+    monkeypatch.setattr(supplies, "answers", lambda settings, asked: FIRED)
+    emulator = SimpleNamespace(state_offsets=lambda _: [0])
+    evidence = Evidence()
+    evidence.judge(1, [5], supplies.supply_test(emulator, None, None, None, map, must_prove))
+    assert evidence.verdict(5) == verdict
 
 
 def test_gear_probes_come_out_the_same_on_a_process_pool_as_in_this_process():

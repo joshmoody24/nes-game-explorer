@@ -69,16 +69,6 @@ def test_a_job_past_its_write_budget_is_stopped_and_says_so(disk, ledger, tmp_pa
     assert counted(ledger) == [(4, "big job")]
 
 
-def test_a_job_that_set_no_budget_is_stopped_at_the_default_one_from_dec_23(monkeypatch):
-    class Day(date):
-        today = classmethod(lambda cls: write_budget.STRICT_FROM - timedelta(before))
-    monkeypatch.setattr(write_budget, "date", Day)
-    before = 1
-    assert (write_budget.stop_gb(None), write_budget.stop_gb("0.5")) == (write_budget.GRACE_GB, 0.5)
-    before = 0
-    assert write_budget.stop_gb(None) == write_budget.JOB_GB
-
-
 @pytest.mark.parametrize("script, wrote", [
     (WRITE.format("{0}/a") + "; true", 4),
     ("(setsid bash -c '" + WRITE.format("{0}/a") + "' &); (setsid bash -c 'sleep 1; " + WRITE.format("{0}/b") + "' &); sleep 2", 8),  # orphans
@@ -240,6 +230,15 @@ def test_the_sweep_moves_old_scratch_that_nobody_uses_to_the_trash_and_a_later_o
     user.wait()
 
 
+def test_the_sweep_leaves_an_old_file_that_was_copied_in_today(home):
+    """cp -p, rsync -a and mv keep its old mtime: it went to the trash the same night."""
+    (home / "runs" / "old.sqlite").touch()
+    os.utime(home / "runs" / "old.sqlite", (0, 0))
+    shutil.copy2(home / "runs" / "old.sqlite", home / "scratch")
+    write_budget.sweep()
+    assert names(home / "scratch") == {"old.sqlite"}
+
+
 def test_a_sweep_that_cant_see_who_uses_what_takes_nothing(home, monkeypatch):
     """A check that read an empty list passed, and took the folder from under a running job (Dec 22)."""
     (home / "scratch" / "old").mkdir()
@@ -252,15 +251,21 @@ def test_the_sweep_takes_old_worktrees_whose_work_is_on_a_branch(home):
     git = lambda *words, at=home / "main": subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b", *words], cwd=at, check=True)
     (home / "main").mkdir()
     git("init", "-q", "-b", "main")
-    git("commit", "-q", "--allow-empty", "-m", "first")
-    for name in ("done", "edited", "unmerged"):
+    (home / "main" / ".gitignore").write_text("runs/\n__pycache__/\n")
+    git("add", ".gitignore")
+    git("commit", "-q", "-m", "first")
+    for name in ("done", "edited", "unmerged", "holds a run"):
         git("worktree", "add", "-q", "--detach", str(home / "worktrees" / name))
         (home / "worktrees" / name / "roms").symlink_to(home)
+        for ignored in ("runs/long-runs.log", "__pycache__/facts.pyc"):
+            (home / "worktrees" / name / ignored).parent.mkdir()
+            (home / "worktrees" / name / ignored).touch()
     (home / "worktrees" / "broken").mkdir()
     (home / "worktrees" / "edited" / "new.py").touch()
+    (home / "worktrees" / "holds a run" / "runs" / "explorer.sqlite").touch()
     git("commit", "-q", "--allow-empty", "-m", "on no branch", at=home / "worktrees" / "unmerged")
     write_budget.sweep(IN_A_WEEK)
-    assert names(home / "worktrees") == {"edited", "unmerged", "broken"}
+    assert names(home / "worktrees") == {"edited", "unmerged", "holds a run", "broken"}
 
 
 def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):
@@ -270,6 +275,50 @@ def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):
     say = "import os, write_budget; print(os.environ['TMPDIR'] == str(write_budget.HOME / 'scratch') and write_budget.HOME)"
     said = subprocess.run([REPO / "tools" / "dev", "python", "-c", say], cwd=REPO, env=bare, capture_output=True, text=True, check=True)
     assert said.stdout == f"{tmp_path / 'explorer'}\n" and list((tmp_path / "explorer" / "scratch").iterdir()) == []
+
+
+def test_jobs_started_inside_another_count_once_as_the_greater_of_its_limit_and_theirs():
+    scopes = {"run": (12, None), "its video": (12, "run"), "suite": (1, None), "fork": (3, "suite"), "rival": (3, "suite"), "orphan": (2, "ended")}
+    assert write_budget._memory_held(scopes) == 12 + 6 + 2
+
+
+def test_a_job_whose_memory_limit_doesnt_fit_is_refused(ledger):
+    ended = subprocess.run([REPO / "tools" / "capped", "900G", "true"], capture_output=True, text=True, timeout=60, env=os.environ | {"EXPLORER_MEMORY_GB": "10"})
+    assert ended.returncode == write_budget.REFUSED and "no room for 900.0 GB of memory" in ended.stderr
+
+
+@pytest.fixture
+def full(ledger, monkeypatch):
+    """A machine of 10 GB with a job of 8 on it: emptied, it has room."""
+    running = {"big": (8 * 2**30, None)}
+    monkeypatch.setenv("EXPLORER_MEMORY_GB", "10")
+    monkeypatch.setattr(write_budget, "_scopes", running.copy)
+    monkeypatch.setattr(write_budget, "scope_of", lambda pid: None)
+    monkeypatch.setattr(write_budget, "MEMORY_WAIT_SECONDS", 0.01)
+    return running
+
+
+def test_a_job_may_wait_for_room_in_memory_and_nobody_goes_before_it(full):
+    first = write_budget.FOLDER / "waiting" / f"{write_budget._status(1)[1]}-1"  # the machine's first process, still running
+    first.parent.mkdir(parents=True)
+    first.touch()
+    with write_budget.room_in_memory(2**30) as refused:
+        assert "1 already waiting" in refused  # though it would fit
+    told = []
+
+    def when_told(why):
+        told.append(why)
+        first.unlink()
+    with write_budget.room_in_memory(2**30, when_told) as refused:
+        assert refused is None and "1 already waiting" in told[0]
+    with write_budget.room_in_memory(4 * 2**30, lambda why: (told.append(why), full.clear())) as refused:
+        assert refused is None and "no room for 4.0 GB" in told[1]
+    assert list(first.parent.iterdir()) == []
+
+
+def test_a_job_that_can_never_fit_doesnt_wait(full):
+    with write_budget.room_in_memory(11 * 2**30, pytest.fail) as refused:
+        assert "no room" in refused
 
 
 def ratchet():

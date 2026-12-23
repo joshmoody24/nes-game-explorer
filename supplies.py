@@ -34,6 +34,10 @@ QUESTIONS = (*(name for name in BUTTONS if name != "START"), "less of it")  # ea
 # moments or more and hardly ever better, less of junk is as often better.
 ALONE = {True: np.log(0.9 / 0.33), False: np.log(0.1 / 0.67)}
 LESS_IS = {"worse": np.log(0.5 / 0.08), "better": np.log(0.02 / 0.08), "the same": np.log(0.48 / 0.84)}
+# A supply rarely rises, and what goes up and stays rarely falls: of the tries at even odds that moved one, about 1 in 20 moved
+# it back. Junk (positions, flags, shots) goes both ways as readily. Kept saves can't tell: they hold more refills than play
+# does (P3's missiles fell 1.9 times as often as they rose among kept saves, 178 times as often in tries; FINDINGS Dec 23).
+ITS_WAY, BACK = np.log(0.95 / 0.5), np.log(0.05 / 0.5)
 SURE = np.log(1000)
 MOST = 3 * SURE  # what a byte's past counts at most, so that it can change its mind
 
@@ -53,21 +57,25 @@ class Moment(NamedTuple):
     held: int
 
 
-def falls(watched, play):
-    """{position in watched: the first Moment that byte fell} as play's buttons are pressed from its state."""
+def moves(watched, play):
+    """As play's buttons are pressed from its state: ({position in watched: the first Moment that byte fell}, the positions
+    of those that rose, but by a game over, which gives everything back)."""
     import workers
     emulator = workers.emulator()
     state, buttons = play
     emulator.load(state)
-    held, found = emulator.view(state).take(watched), {}
+    held, found, rose, over = emulator.view(state).take(watched), {}, set(), False
     for k, button in enumerate(buttons):
         emulator.run(PRESSES[button], FRAMES_PER_STEP)
         after = emulator.save()
         left = emulator.view(after).take(watched)
         for j in np.flatnonzero(left < held).tolist():
             found.setdefault(j, Moment(state, buttons[k:], int(held[j])))
+        over = over or game.current().game_over(emulator.view(after))
+        if not over:
+            rose.update(np.flatnonzero(left > held).tolist())
         state, held = after, left
-    return found
+    return found, rose
 
 
 def even_odds(rng, steps):
@@ -79,7 +87,8 @@ def even_odds(rng, steps):
 
 
 def moments(emulator, archive, listed, rng, map_):
-    """({byte: its Moments}, {byte: (the least of it, the most but for one save in 100) in the saves looked at}) for the bytes listed."""
+    """For the bytes listed: ({byte: its Moments}, {byte: (the least of it, the most but for one save in 100) in the saves looked at},
+    {byte: (how many tries it fell in, how many it rose in)})."""
     watched = np.array(listed)
     live = np.flatnonzero(archive.active.view())
     with_parent = (int(i) for i in rng.permutation(live) if archive.parents[i] >= 0 and archive.states.live(archive.parents[i]))
@@ -88,12 +97,13 @@ def moments(emulator, archive, listed, rng, map_):
     left, held = amounts(children), amounts(archive.parents[i] for i in children)
     fell = [[children[k] for k in np.flatnonzero(column)[:MOMENTS]] for column in (left < held).T]
     replayed = sorted({i for saves in fell for i in saves})
-    in_plays = functools.partial(map_, functools.partial(falls, watched))
+    in_plays = functools.partial(map_, functools.partial(moves, watched))
     replays = dict(zip(replayed, in_plays([(archive.state(archive.parents[i]), archive.pressed_since_parent(i)) for i in replayed])))
     tries = list(in_plays([(archive.state(i), even_odds(rng, TRY_STEPS)) for i in starts]))
     seen = np.concatenate([left, held, amounts(starts)])
-    return ({byte: [replays[i][j] for i in fell[j] if j in replays[i]] + [found[j] for found in tries if j in found][:MOMENTS] for j, byte in enumerate(listed)},
-            dict(zip(listed, zip(seen.min(0).tolist(), np.percentile(seen, 99, axis=0, method="nearest").tolist()))))
+    return ({byte: [replays[i][0][j] for i in fell[j] if j in replays[i][0]] + [found[j] for found, _ in tries if j in found][:MOMENTS] for j, byte in enumerate(listed)},
+            dict(zip(listed, zip(seen.min(0).tolist(), np.percentile(seen, 99, axis=0, method="nearest").tolist()))),
+            {byte: (sum(j in found for found, _ in tries), sum(j in rose for _, rose in tries)) for j, byte in enumerate(listed)})
 
 
 def answers(settings, asked):
@@ -163,13 +173,26 @@ class Evidence:
     def junk(self):
         return {key for key in self.odds if self.verdict(key) == "junk"}
 
+    def proven(self):
+        return {key for key in self.odds if self.verdict(key) == "proven"}
 
-def supply_test(emulator, settings, archive, rng, map_):
-    """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries (paired_outcomes)."""
+
+def against_one_way(its_way, back):
+    """The log odds, never for it, that a byte goes one way as a supply goes down: tries that moved it its way, and back."""
+    return min(0, its_way * ITS_WAY + back * BACK)
+
+
+def supply_test(emulator, settings, archive, rng, map_, must_prove=None):
+    """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries (paired_outcomes).
+    must_prove (--proven-stays; None: off): of these, one that tries raise too readily for a supply answers no to every question.
+    Of the others, kept for going up and staying, one that tries move too readily both ways (Zelda's pause flag)."""
     def test(listed):
-        found, amounts = moments(emulator, archive, listed, rng, map_)
-        asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed for k, moment in enumerate(found[byte])]
-        said = {byte: [] for byte in listed}
+        found, amounts, moved = moments(emulator, archive, listed, rng, map_)
+        against = {byte: 0 if must_prove is None else against_one_way(fell, rose) if byte in must_prove
+                   else max(against_one_way(fell, rose), against_one_way(rose, fell)) for byte, (fell, rose) in moved.items()}
+        said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}
+        asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed if against[byte] > -SURE
+                 for k, moment in enumerate(found[byte])]
         for (byte, *_), answer in zip(asked, map_(functools.partial(answers, settings), asked)):
             said[byte].append(answer)
         return said

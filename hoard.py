@@ -151,14 +151,14 @@ def count(tally, parent, child, room):
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def learn(tally, keep, refill, junk=()):
+def learn(tally, keep, refill, junk=(), spent_ratio=None):
     """hoard_list entries for the qualifying bytes, ascending: things gained (up and staying) and things spent (more
     is better for both; bytes that only go down, mostly object slots, aren't listed). keep (ints): bytes listed
     whatever the tally says, and preferred within a group that moved together (the run acquired them: see acquired).
-    junk (ints): spendables judged not worth hoarding (supplies.Evidence)."""
+    junk (ints): spendables judged not worth hoarding (supplies.Evidence). spent_ratio: overrides the game's."""
     if tally is None or not tally["steps"]:
         return tuple(str(b) for b in sorted(keep))
-    _, gained, spent = byte_roles(tally)
+    _, gained, spent = byte_roles(tally, spent_ratio=spent_ratio)
     spent = spent & refilled(tally) if refill else spent
     up, down = tally["up"], tally["down"]
     # With the refill prior, a byte that goes up and stays counts only if a pickup raised it (keep: acquired): history
@@ -229,10 +229,11 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, refill, junk=()):
+def hoard_list(tally, freezes, items, refill, junk=(), proven=None):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries). refill: see learn."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items), refill, junk)
+    (items, see item_entries). refill, junk: see learn. proven (--proven-stays): supplies whatever their counts; one neither
+    proven nor junk is listed while it was spent more often than refilled."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()), refill, junk, None if proven is None else 1)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 
@@ -287,8 +288,8 @@ def why_not_listed(tally, byte):
 REFILLED_SHARE = 0.2
 
 
-def byte_roles(tally, min_rooms=None):
-    """(how often each byte changes per step, the gained ones, the spent ones). min_rooms: overrides the game's."""
+def byte_roles(tally, min_rooms=None, spent_ratio=None):
+    """(how often each byte changes per step, the gained ones, the spent ones). min_rooms, spent_ratio: override the game's."""
     up, down = tally["up"], tally["down"]
     rate = (up + down) / tally["steps"]
     one_way = np.maximum(up, down) / np.maximum(up + down, 1)
@@ -302,7 +303,7 @@ def byte_roles(tally, min_rooms=None):
     small = tally["small"] / np.maximum(up + down, 1)
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
-    spent = seen & (down >= profile.spent_ratio * up) & (up >= 1) & (small >= profile.small_share)
+    spent = seen & (down >= (profile.spent_ratio if spent_ratio is None else spent_ratio) * up) & (up >= 1) & (small >= profile.small_share)
     return rate, gained, spent
 
 

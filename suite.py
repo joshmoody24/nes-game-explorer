@@ -228,7 +228,7 @@ def duel(arms, version, seed, race):
             fork, log = forks[k]
             status, result = fork.wait(), scratch / side / "result.json"
             if status == write_budget.REFUSED:
-                raise SystemExit(f"tools/capped refused a fork its disk writes: {log.read_text().strip()[-300:]}")
+                raise SystemExit(f"tools/capped refused a fork: {log.read_text().strip()[-300:]}")
             outcome = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": str(log)}
             if outcome.get("passed"):
                 shutil.copy(scratch / side / "passed.state", log.with_suffix(".state"))

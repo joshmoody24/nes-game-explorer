@@ -77,13 +77,6 @@ def contest(rule, visit, visits, hoard_list):
     return kept_out, [] if kept_out else competing
 
 
-def covers(a, b, hoard_list):
-    """Whether visit a, at a neighbouring place, makes b's save one between saves (--thin-interior): a holds every item b
-    holds and b isn't ahead of it in the keep order (healthier). Path lengths aside: two places' paths don't compare."""
-    a, b = a._replace(path_length=0), b._replace(path_length=0)
-    return holds_every_item(a.holdings, b.holdings, hoard_list) and (healthier(a, b, hoard_list) or not healthier(b, a, hoard_list))
-
-
 def kept(visits, visit):
     """The visits kept at a place when visit joins those: the ones it doesn't beat, and it."""
     return [old for old in visits if not beats(visit, old)] + [visit]

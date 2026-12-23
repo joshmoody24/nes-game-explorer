@@ -2,16 +2,8 @@
 takes its key from here, not from a raw place."""
 from places import room_of
 
-NO_ITEM = None  # stands for an item entry in the pairs of saves holding none
-
 
 def room_group(place, items):
     """The saves in one room holding one item set (hoard.items_held): a save bringing a new item set into a room starts
     a new group."""
     return room_of(place), items
-
-
-def pair_entries(items):
-    """The item entries of the (item entry, room) pairs a save holding items is of: the entries it holds, sorted, or
-    NO_ITEM, so a save holding none still has its room's pair."""
-    return tuple(sorted(entry for entry, _ in items)) or (NO_ITEM,)

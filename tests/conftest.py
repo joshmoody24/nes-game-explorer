@@ -11,6 +11,7 @@ import pytest
 os.environ["EXPLORER_IN_MEMORY"] = "/no such folder"  # tools/test keeps the tests' files in /dev/shm, where a run keeps no replay file
 os.environ["EXPLORER_WRITES"] = tempfile.mkdtemp()  # nor into the machine's ledger of writes: a capped test run counts them as its own
 os.environ["EXPLORER_HOME"] = tempfile.mkdtemp()  # nor may a test's job measure or sweep the machine's real folder
+os.environ["EXPLORER_MEMORY_GB"] = "1000"  # nor may other jobs' memory limits keep a test's job from starting
 os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite")  # never a value left in the shell
 
 # These play real chunks in subprocesses (or many real tries), most of the suite's time: tools/test leaves them out,

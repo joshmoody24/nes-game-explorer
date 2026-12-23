@@ -1,5 +1,5 @@
-"""Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), a place's own
-tries, plain tries, and a run started from another run's stored saves (go_explore --start-saves)."""
+"""Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), plain
+tries, and a run started from another run's stored saves (go_explore --start-saves)."""
 import os
 
 import numpy as np
@@ -9,7 +9,6 @@ import facts
 import keep
 import states
 from archive import Archive
-from choice import Choice
 from controls import actions, pickable
 from emulator import Emulator
 import explorers
@@ -20,7 +19,7 @@ from states import Store
 
 LIST = "263,4217,4216&1"  # two spendables and an item bit
 ITEMS = "263,4216&1,4216&32"  # a spendable and two item bits: Ice Beam, High Jump
-SPOT, ELSEWHERE = ("scroll", 1, 1, 10, 10), ("scroll", 2, 1, 40, 10)
+SPOT = ("scroll", 1, 1, 10, 10)
 STATE = "cache/col11-bottom.state"
 
 
@@ -64,17 +63,6 @@ def test_a_replay_keeps_saves_by_its_runs_rule():
     for older in ({}, {"one_per_place": True}, {"one_per_place": False, "records": False}):
         with pytest.raises(SystemExit):
             keep.rule_of(older)
-
-
-def test_place_tries_weigh_a_place_by_its_own_tries_split_among_its_saves():
-    a = Archive(states=Store(None))
-    a.hoard_list = ITEMS
-    a.offer(SPOT, b"", (5, 1, 0))
-    a.offer(SPOT, b"", (3, 0, 32))  # items neither way: both stay
-    a.offer(ELSEWHERE, b"", (1, 0, 0))
-    a.chosen(0, 8)
-    weights = Choice(a, place_tries=True).weights(np.arange(3))
-    assert np.allclose(weights, [1 / 3 / 2, 1 / 3 / 2, 1])  # the spot's 8 tries count for both its saves
 
 
 def tried(settings, seed=0, style=None):

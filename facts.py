@@ -46,7 +46,8 @@ blocks        the saves, tries, retirements and labels of runs since Dec 22, a c
               once a database gets blocks those tables are called saves_rows and so on, and SQL on the old names fails,
               naming unpacked: it would miss the blocks without a word (point_to_unpacked).
 tallies       the run's latest hoard tally (hoard.py): not a fact but a running count over every pair of states, which
-              can't be redone once retired states are gone; replaced at each write.
+              can't be redone once retired states are gone; replaced at each write. evidence: likewise what the run's judges
+              were told so far (supplies.Evidence).
 
 Who writes: go_explore (through journal.py) at the end of each chunk, in one transaction, so a crashed chunk leaves
 nothing behind; run.py and suite_fork.py create runs rows. Who reads: go_explore --resume <run id>
@@ -97,7 +98,7 @@ TABLES = {
     "states": {"run": "INTEGER", "row": "INTEGER", "state": "BLOB"},
     "hoardings": {"run": "INTEGER", "id": "INTEGER", "at_frames": "INTEGER", "list": "TEXT", "chunk": "INTEGER", "added": "BLOB"},
     "anchors": {"run": "INTEGER", "look": "INTEGER", "origin": "TEXT", "at_frames": "INTEGER"},
-    "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB"},
+    "tallies": {"run": "INTEGER PRIMARY KEY", "at_frames": "INTEGER", "tally": "BLOB", "evidence": "BLOB"},
     "dictionaries": {"id": "INTEGER PRIMARY KEY", "trained_at": "TEXT", "data": "BLOB"},
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
@@ -543,6 +544,16 @@ def tally(connection, run):
     import zlib
     found = connection.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
     return found and pickle.loads(zlib.decompress(found[0]))
+
+
+def evidence(connection, run):
+    """{Archive field: (its questions, odds, made)} of the run's judges (supplies.Evidence); {} of a run from before it was kept."""
+    import pickle
+    import zlib
+    if "evidence" not in {column[1] for column in connection.execute("PRAGMA table_info(tallies)")}:
+        return {}
+    found = connection.execute("SELECT evidence FROM tallies WHERE run = ?", (run,)).fetchone()
+    return pickle.loads(zlib.decompress(found[0])) if found and found[0] else {}
 
 
 def outside_pickups(connection, run):

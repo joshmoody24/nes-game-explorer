@@ -21,10 +21,7 @@ class Rule(NamedTuple):
 
 # Every Choice option must have a rule here (test_every_choice_option_has_a_rule).
 RULES = {
-    "pair fresh": Rule({"pair_fresh": True}, moves_between_groups=True),
-    "pair fresh, power 2": Rule({"pair_fresh": True, "pair_power": 2.0}, moves_between_groups=True),
     "item age": Rule({"item_age": True}, moves_between_groups=True),
-    "place tries": Rule({"place_tries": True}, moves_between_groups=True),  # test_bare_ward
 }
 
 
@@ -74,8 +71,8 @@ def test_the_world_has_what_the_rules_are_checked_on():
     a = world()
     crowds = a.crowds
     assert crowds.group_of[2] == crowds.group_of[3] and crowds.room_group_of[2] != crowds.room_group_of[3]
-    moved = weights_with(a, {"pair_fresh": True}) / weights_with(a)
-    assert len(set(moved.round(9).tolist())) > 1  # pair freshness moves weight here: its checks are not idle
+    moved = weights_with(a, {"item_age": True}) / weights_with(a)
+    assert len(set(moved.round(9).tolist())) > 1  # item age moves weight here: its checks are not idle
 
 
 def test_the_checks_catch_a_rule_that_gives_each_save_a_whole_groups_share():
