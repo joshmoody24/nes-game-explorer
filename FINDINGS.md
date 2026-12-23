@@ -11736,3 +11736,36 @@ step on which buttons do anything. Measured with the explorer's own probe (probe
   something was listed, 14 v 17 where nothing was.
 - Together, with Zelda's second race instead of its first: 56 v 46, x1.2, not shown. Harm up to about 1.8x in win odds could hide. Aimed checks 11 v 9.
 - Not merged: there was no rule for that, and what it is for takes hundreds of millions of frames. The long run P3 is the test.
+
+## P3 threw its missiles away: a supply that is refilled more than half as often as it is spent falls off the hoard list, proven or not (Dec 23 00:15; tag: read of a power-on run at 944M, a proved copy; ~/metroid-work/power-on/p3-stall)
+
+P3 (power-on, 6500754 `--item-age`, no `--refill-prior`, seed 82) got the Long Beam at 288M, sooner than any run before, then found no new room from 477M to 944M (106 rooms), before the Bombs' red door, which takes 5 missiles.
+
+- **Cause:** hoard.byte_roles lists a spendable only if it falls at least twice as often as it rises (spent_ratio 2). P3's missiles (4217) fell 15,786 times and rose 8,209: 1.92. P1's: 127,763 and 36,976, 3.5. The new supply judge called them "proven" at
+  every look, but a verdict can only take a byte off the list (junk), never keep one on.
+- **On and off the list:** P3's missiles left it 23 times or more and were off nearly all the time from 354M on, with 43-68 other counted bytes on it. P1's stayed on from 205M (4-16 counted bytes), P2's from 21M (5-21). Both had `--refill-prior`, which
+  only takes more bytes off, so it isn't what kept missiles on; whether it moved the ratio wasn't looked at.
+
+| the Bombs' door, room (5,26) | first armed save (5+ missiles) | armed tries there | passed |
+|---|---|---|---|
+| P1 | 972M | 1,037 to 1,007M | 1,000M |
+| P2 | 401M | 1,209 to 452M | 440M |
+| P3 | 330M | 784, all from 330M to 381M | not by 944M |
+
+- **Live at 944M:** 76 saves in the door's room, all with 2 missiles and most with 190 energy; 12 armed saves on the whole way there against some 3,840 unarmed ones. So the healthy unarmed saves had taken their places.
+- **SELECT is nearly forgotten there too:** median 0.15% of draws at the door (even odds: 12.5%), under 1% in all 76, missiles switched on in one. It would be the next wall; with 2 missiles the door can't open anyway.
+- **`--item-age` isn't the cause:** 97% of the Long Beam's holders find old ground young again, which is nearly every save, so the choice hardly changes: the door's room 0.57% -> 0.67%, armed saves 9.1% -> 9.5%.
+- Limits: one run. Armed tries are counted by the hoard list's own notes, so they run low while missiles are off it; the live counts don't. Why P3 refills more than P1 wasn't looked at.
+- A fix is being tried by another agent (default off): what the judge calls proven stays on the list whatever the ratio. Test bed: unit ~/explorer/runs/P3-missiles-off-list/P3-c03.sqlite.
+
+## --item-age brought a strong Ice Beam holder below (14,6) after 200M frames; P1 without it hadn't in 890M (Dec 23 00:15; tag: one long fork against its own source, marks first; ~/metroid-work/item-age/LONG-FORK-MARKS.md)
+
+P1-item-age is P1 copied after chunk 64 (6,669.5M frames) and played on with 6500754 `--item-age`; P1 itself (7badcec) played on beside it. The mark: the first save with the Ice Beam and 200+ energy in Brinstar rows 15-19, columns 5-8, that came down from
+row 14 and not up from the Lair.
+
+- **Met at 6,869.3M, 199.8M after the start:** save 11619080, room (15,6), 262 energy, 6 of 10 missiles. Its line stood strong in row 14 (262-292 energy) for 168M frames and never entered the Lair.
+- The forecast was +1,900M (500M to 5,500M), so sooner than its whole range: too gloomy a sum, or luck.
+- **P1 beside it: none by about 7,560M**, 890M after the same point.
+- One run against one, and the fork's code is newer (the supply judge) and its seed another: a lead that agrees with the suite's 25x more tries for these saves, not proof.
+- At 6,970M or so 47 live saves of that line stand in (15,6) with 246-262 energy and 6 missiles; none further down yet.
+- Its other marks said nothing: P1 had strong holders in the Lair before the copy (refilled there, 379-399 energy), and got Kraid's killers into Brinstar 1.5M after it.
