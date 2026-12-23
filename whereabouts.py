@@ -134,16 +134,16 @@ class Recorder:
     """A try's steps as they are played, for a Play."""
 
     def __init__(self):
-        self.memory, self.scroll, self.tiles = [], [], []
+        self.memory, self.scroll, self.nametable = [], [], []
 
     def step(self, memory, scroll, nametable):
         self.memory.append(memory[:RAM])
         self.scroll.append(scroll)
-        self.tiles.append(visible(nametable, scroll))
+        self.nametable.append(nametable)
 
     def packed(self):
-        """(steps, blob): each row as its difference from the one before, about 100 bytes a step."""
-        rows = np.concatenate([np.array(self.memory, np.uint8), np.array(self.tiles, np.uint8).reshape(len(self.tiles), -1),
+        """(steps, blob): each row as its difference from the one before, about 140 bytes a step."""
+        rows = np.concatenate([np.array(self.memory, np.uint8), np.frombuffer(b"".join(self.nametable), np.uint8).reshape(len(self.nametable), -1),
                                np.array(self.scroll, "<i4").view(np.uint8).reshape(len(self.scroll), -1)], 1)
         rows[1:] ^= rows[:-1].copy()
         return len(rows), zlib.compress(rows.T.tobytes(), 1)
@@ -171,16 +171,18 @@ class Recordings:
 
     def play(self, most_steps, player):
         """The first most_steps of them as a Play (player: see Play)."""
-        rows = np.zeros((min(self.steps(), most_steps), RAM + 960 + 8), np.uint8)
-        tries, at = np.zeros(len(rows), int), 0
+        total, at = min(self.steps(), most_steps), 0
+        memory, scroll = np.zeros((total, RAM), np.uint8), np.zeros((total, 2), int)
+        tiles, tries = np.zeros((total, 30, 32), np.uint8), np.zeros(total, int)
         for number, (steps, blob) in enumerate(self.kept):
-            some = min(steps, len(rows) - at)
-            rows[at:at + some] = np.bitwise_xor.accumulate(np.frombuffer(zlib.decompress(blob), np.uint8).reshape(-1, steps).T[:some], 0)
-            tries[at:at + some] = number
-            at += some
-            if at == len(rows):
+            rows = np.bitwise_xor.accumulate(np.frombuffer(zlib.decompress(blob), np.uint8).reshape(-1, steps).T[:total - at], 0)
+            these = slice(at, at + len(rows))
+            memory[these], scroll[these], tries[these] = rows[:, :RAM], rows[:, -8:].copy().view("<i4"), number
+            tiles[these] = [visible(nametable, seen) for nametable, seen in zip(rows[:, RAM:-8], scroll[these].tolist())]
+            at += len(rows)
+            if at == total:
                 break
-        return Play(rows[:, :RAM], rows[:, -8:].copy().view("<i4").astype(int), rows[:, RAM:-8].reshape(-1, 30, 32), tries, [b for b in player if b < RAM])
+        return Play(memory, scroll, tiles, tries, [b for b in player if b < RAM])
 
 
 def wrap(d, size=256):
