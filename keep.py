@@ -28,7 +28,8 @@ def beats(a, b):
 HEALTHIEST = "healthiest"  # OR3's: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # until Dec 23; one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
 HIGHER_COUNTERS = "healthiest of nested items, a higher counter being more"  # saves with Ridley dead, their missile room up from 10 to 85, tied on items and lost their places to junk
-RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for replaying older runs
+UNMATCHED = "whoever nobody there matches in some proven supply"  # --keep-unmatched: saves with 380 energy lost the lift out of Kraid's Lair to ones with 30, for 5 missiles of room (FINDINGS Dec 23)
+RULE = HIGHER_COUNTERS  # the one new saves are kept by, but for UNMATCHED; the others are only for replaying older runs
 
 
 def health(visit, hoard_list, rule):
@@ -36,7 +37,7 @@ def health(visit, hoard_list, rule):
     holding strictly more comes first (older rules only counted them), then the proven supplies all
     told (--proven-health), then every spendable all told (Josh, Dec 18)."""
     items = hoard.items_held(visit.holdings, hoard_list)
-    held = sum(value for _, value in items) if rule == HIGHER_COUNTERS else len(items)
+    held = len(items) if rule in (HEALTHIEST, NESTED_ITEMS) else sum(value for _, value in items)
     told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
     return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
 
@@ -52,7 +53,7 @@ def rule_of(policy):
     replayed by another it would lose saves the run kept. OR3 noted its rule as one_per_place without records."""
     one_healthiest = policy.get("one_per_place") and policy.get("records") is False
     rule = policy.get("keep_rule", HEALTHIEST if one_healthiest else "every save none beats")
-    if rule not in (HEALTHIEST, NESTED_ITEMS, HIGHER_COUNTERS):
+    if rule not in (HEALTHIEST, NESTED_ITEMS, HIGHER_COUNTERS, UNMATCHED):
         raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit its "
                          f"chunks ran (chunk_codes in its facts, or runs.code), whose dev shell it needs too. Code from before Dec 22 can't read packed "
                          f"facts: write them back first (python pack_facts.py --unpack). Or, unless it used --fight-progress, start a new run from "
@@ -77,10 +78,28 @@ def rivals(rule, visit, visits, hoard_list):
 
 def contest(rule, visit, visits, hoard_list):
     """visit joining visits (the saves at its place) under rule: (whether a rival keeps it out, the
-    positions of the rivals it retires: all of them). It must be healthier than each rival."""
+    positions of the rivals it retires: all of them). It must be healthier than each rival. UNMATCHED: those that unmatched
+    leaves out go."""
+    if rule == UNMATCHED:
+        stay = unmatched([*visits, visit], hoard_list)
+        kept_out = len(visits) not in stay
+        return kept_out, [] if kept_out else [k for k in range(len(visits)) if k not in stay]
     competing = rivals(rule, visit, visits, hoard_list)
     kept_out = not all(healthier(visit, visits[k], hoard_list, rule) for k in competing)
     return kept_out, [] if kept_out else competing
+
+
+def unmatched(visits, hoard_list):
+    """The positions of the visits that nobody else among them matches in every proven supply: nobody holding all their items has
+    as much of some supply. Errands (errands.py) asks the same of a room. A tie goes to the healthier, then to the one holding more
+    in all, the shorter path, the earlier. While no supply is proven, all tie."""
+    ranks = [(*health(visit, hoard_list, UNMATCHED), sum(visit.holdings), -visit.path_length, -k) for k, visit in enumerate(visits)]
+    amounts = [[visit.holdings[k] for visit in visits] for k, _ in hoard.proven_entries(hoard_list)] or [[0] * len(visits)]
+
+    def matched(k, amount):
+        return any((amount[j], ranks[j]) > (amount[k], ranks[k]) and holds_every_item(other.holdings, visits[k].holdings, hoard_list)
+                   for j, other in enumerate(visits))
+    return {k for amount in amounts for k in range(len(visits)) if not matched(k, amount)}
 
 
 def kept(visits, visit):

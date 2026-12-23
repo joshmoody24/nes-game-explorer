@@ -222,9 +222,10 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with as many items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it holds (explorers.Refills); everything else counted only breaks ties (keep.health)")
+    parser.add_argument("--keep-unmatched", action="store_true", help="temporary: instead of its healthiest save, a place keeps every save that nobody there holding all its items matches in some proven supply (keep.UNMATCHED); takes the place of --proven-health")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--errands", action="store_true", help="temporary: every other try, when the room drawn for it is one nobody with a random live save's items and strength has stood in, starts from the nearest save that could go there (errands.Errands); needs --proven-health, which says what strength is")
+    parser.add_argument("--errands", action="store_true", help="temporary: every other try, when the room drawn for it is one nobody with a random live save's items and strength has stood in, starts from the nearest save that could go there (errands.Errands); needs --keep-unmatched or --proven-health, which say what strength is")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -247,8 +248,10 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
-    if args.errands and not args.proven_health:
-        parser.error("--errands needs --proven-health: who is strong is read from the supplies it marks as proven")
+    if args.keep_unmatched and args.proven_health:
+        parser.error("--keep-unmatched or --proven-health: each says how proven supplies count in who is kept")
+    if args.errands and not (args.keep_unmatched or args.proven_health):
+        parser.error("--errands needs --keep-unmatched or --proven-health: who is strong is read from the supplies they mark as proven")
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
 
@@ -591,7 +594,8 @@ class Policy:
 
 
 def policy_of(args):
-    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"})
+    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"},
+                  keep_rule=keep.UNMATCHED if args.keep_unmatched else keep.RULE)
 
 
 def pin_policy(connection, run, policy):
@@ -623,7 +627,7 @@ def check_policy(connection, run, policy):
     if gone := [f"--{name.replace('_', '-')} {'on' if noted.get(name) else 'off'}" for name in changed if name not in choosable]:
         raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
     if noted["keep_rule"] != policy.keep_rule:
-        raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this code does ({policy.keep_rule}): go on with it "
+        raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this chunk asked ({policy.keep_rule}): go on with it "
                          f"with its pinned commit, or fork it (fork.py, or --fork for a throwaway one): a fork replays its saves by its rule and keeps new ones by this one")
     if changed:
         differences = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in changed)
@@ -769,7 +773,8 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays, proven_health=policy.proven_health)
+                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
+                                                      proven_health=policy.proven_health or policy.keep_rule == keep.UNMATCHED)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
