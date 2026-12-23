@@ -53,21 +53,29 @@ def of_the_file(trial, settings, record, played, compared):
     return [*fair(trial, settings), in_the_record(trial, record), *pretend_games(trial, settings, played), *in_both_arms(trial, settings, played, compared)]
 
 
-def shared_alone(trial, settings):
-    """{name: today's rules with this one setting that every arm has and they don't}: together one can hide what another costs
-    (--item-age hid --keep-unmatched's 369 tries against 194)."""
+def shared(trial, settings):
+    """The names of the settings every arm has and today's rules don't."""
     today, control = settings[TODAY], settings[trial.control]
-    return {name: today | {name: value} for name, value in control.items() if value != today[name] and all(settings[arm][name] == value for arm in trial.arms)}
+    return [name for name, value in control.items() if value != today[name] and all(settings[arm][name] == value for arm in trial.arms)]
+
+
+def to_play(trial, settings):
+    """{whose: the settings} the pretend games are played by: every arm's, today's, and for each shared one today's with only it and the
+    control's without it, as one that helps can hide one that harms (--item-age hid --keep-unmatched)."""
+    today, control = settings[TODAY], settings[trial.control]
+    return settings | {f"alone: {name}": today | {name: control[name]} for name in shared(trial, settings)} | {f"without: {name}": control | {name: today[name]} for name in shared(trial, settings)}
 
 
 def in_both_arms(trial, settings, played, compared):
-    """No verdict of this trial can show the harm of what every arm has, so something else must have compared it with today's rule."""
+    """No verdict of this trial can show the harm of what every arm has, so something else must have compared it with today's rule, and none have shown harm."""
     links = []
-    for name in shared_alone(trial, settings):
-        games = in_the_games(played[name], played[TODAY], [name])
-        by = [said for said in (compared.get(name), games.changed and games.said) if said]
-        links.append(Link(f"shared: {name}", None if by else False, "in every arm, so this trial can't show its harm; " + (
-            f"compared with today's rule: {'; '.join(by)}" if by else f"{games.said}, and nothing else has compared it with today's rule: a trial of its own first")))
+    for name in shared(trial, settings):
+        alone = in_the_games(played[f"alone: {name}"], played[TODAY], [name])
+        by = [said for said in (compared.get(name), alone.changed and alone.said) if said]
+        lost = slower(played[trial.control], played[f"without: {name}"])
+        beside = f"; beside the others, slower with it than without in {', '.join(lost)}" if lost else ""
+        links.append(Link(f"shared: {name}", None if by and not lost and not alone.slower else False, "in every arm, so this trial can't show its harm; " + (
+            f"compared with today's rule: {'; '.join(by)}" if by else f"{alone.said}, and nothing else has compared it with today's rule: a trial of its own first") + beside))
     return links
 
 
@@ -77,14 +85,15 @@ def pretend_games(trial, settings, played):
     for arm in trial.arms:
         differs = [name for name, value in settings[arm].items() if value != settings[TODAY][name]]
         games = in_the_games(played[arm], played[TODAY], differs)
-        links.append(Link(f"pretend: {arm}", games.changed and not games.doubts or not differs or None, games.said if differs else "it plays by today's rules"))
+        links.append(Link(f"pretend: {arm}", games.changed and not games.slower and not games.unknown or not differs or None, games.said if differs else "it plays by today's rules"))
     return links
 
 
 class Games(NamedTuple):
     """What the pretend games showed of some settings against today's."""
     changed: bool  # another game than today's: without that nothing was compared
-    doubts: bool  # slower, or settings the games don't know
+    slower: list  # the worlds that take surely more tries
+    unknown: list  # settings the games don't know
     said: str
 
 
@@ -92,13 +101,17 @@ def in_the_games(its, today, differs):
     """differs: the names of the settings that aren't today's."""
     unknown = [name for name in differs if name not in its["known"]]
     changed, worlds = its["tries"] != today["tries"], today["tries"]
-    slower = [f"{world} ({np.median(tries):.0f} tries v {np.median(worlds[world]):.0f})" for world, tries in its["tries"].items() if is_slower(tries, worlds[world], len(worlds))]
+    lost = slower(its, today)
     least = {world: least_shown(tries, len(worlds), today["most"]) for world, tries in worlds.items()}
     blind = [world for world, times in least.items() if times == math.inf]
     said = [f"the pretend games don't know {', '.join(unknown)}"] * bool(unknown)
-    said += [f"slower there in {', '.join(slower)}: why?" if slower else f"nowhere shown slower there; the least slowdown they'd show is {np.median(list(least.values())):.1f}x in the middle world"
+    said += [f"slower there in {', '.join(lost)}: why?" if lost else f"nowhere shown slower there; the least slowdown they'd show is {np.median(list(least.values())):.1f}x in the middle world"
              + (f", and in {', '.join(blind)} none would show" if blind else "") if changed else "it does nothing in the pretend games"] * (changed or not unknown)
-    return Games(changed, bool(slower or unknown), "; ".join(said))
+    return Games(changed, lost, unknown, "; ".join(said))
+
+
+def slower(its, other):
+    return [f"{world} ({np.median(tries):.0f} tries v {np.median(other['tries'][world]):.0f})" for world, tries in its["tries"].items() if is_slower(tries, other["tries"][world], len(other["tries"]))]
 
 
 def is_slower(tries, today, worlds):

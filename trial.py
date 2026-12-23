@@ -249,7 +249,7 @@ def rehearse(path):
     known, starts = known_states(trial, case_of(trial)), [start_of(trial, start) for start in trial.starts]
     print(f"{trial.question}\n{trial.base} is {commit[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}\n", flush=True)
     settings = policies(trial, suite.code_at(commit))
-    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings | links.shared_alone(trial, settings), suite.code_at(commit)), compared())
+    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, links.to_play(trial, settings), suite.code_at(commit)), compared())
     print(links.said(found), flush=True)
     minutes = 0  # a fork takes, at the slowest arm's speed
     kept.mkdir(parents=True, exist_ok=True)

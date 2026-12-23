@@ -169,18 +169,29 @@ def test_an_option_in_the_record_is_shown(asked):
     assert links.in_the_record(asked, {"FINDINGS.md": "--even-drawn"}).ok
 
 
-def test_an_option_in_both_arms_is_refused_until_something_compared_it_with_today(asked):
+def shared(asked, alone=range(101, 121), whole=range(101, 121), without=range(101, 121), known=("item_age",), **compared):
+    """What is said of --item-age where both arms have it."""
     settings = {links.TODAY: TODAY, "plain": TODAY | {"item_age": True}, "even": TODAY | {"item_age": True, "even_draw": True}}
-    def link(tries=range(101, 121), known=(), **compared):
-        its, = links.in_both_arms(asked, settings, games({"item_age": tries}, known), compared)
-        return its
-    assert link(range(100, 120)).ok is False and "don't know item_age" in link(range(100, 120)).said
-    idle = link(range(100, 120), ["item_age"])
+    its, = links.in_both_arms(asked, settings, games({"plain": whole, "alone: item_age": alone, "without: item_age": without}, known), compared)
+    return its
+
+
+def test_an_option_in_both_arms_is_refused_until_something_compared_it_with_today(asked):
+    unknown = shared(asked, range(100, 120), known=())
+    assert unknown.ok is False and "don't know item_age" in unknown.said
+    idle = shared(asked, range(100, 120))
     assert idle.ok is False and "does nothing" in idle.said  # known there, and compared nothing
-    assert link(item_age="suite race 1").ok is link(known=["item_age"]).ok is None and "the least slowdown they'd show is 1.1x" in link(known=["item_age"]).said
-    slow = link(range(200, 220), ["item_age"])
-    assert slow.ok is None and "slower there in FAR_KEY (210 tries v 110)" in slow.said
-    assert links.in_both_arms(asked, settings | {"plain": TODAY, "even": TODAY | {"even_draw": True}}, {}, {}) == []
+    assert shared(asked, range(100, 120), known=(), item_age="suite race 1").ok is shared(asked).ok is None and "the least slowdown they'd show is 1.1x" in shared(asked).said
+    settings = {links.TODAY: TODAY, "plain": TODAY, "even": TODAY | {"even_draw": True}}
+    assert links.in_both_arms(asked, settings, {}, {}) == []
+
+
+def test_a_harmful_option_is_refused_though_a_helpful_one_beside_it_hides_it(asked):
+    """--keep-unmatched with --item-age took 201 tries where today's rules take 194, and --item-age by itself 147."""
+    hidden = shared(asked, whole=range(101, 121), without=range(50, 70))  # the whole set is as fast as today, and faster without it
+    assert hidden.ok is False and "slower with it than without in FAR_KEY (110 tries v 60)" in hidden.said
+    alone = shared(asked, alone=range(200, 220))
+    assert alone.ok is False and "slower there in FAR_KEY (210 tries v 110)" in alone.said
 
 
 def test_what_races_and_trials_compared_is_read_from_what_they_wrote(tmp_path, monkeypatch):
