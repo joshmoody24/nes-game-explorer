@@ -11705,3 +11705,22 @@ first brought to that ROOM, if that was later. "Item" is an entry of the run's o
   reached the woods in 4 minutes. The forks that lost are gone, so what it moved there is unknown. The second race decides.
 - **After Kraid's death, P1 at chunk 66** (another agent's table, weights at one moment): saves with him dead get 2.7x their tries outside his room (2.45% to 6.55%), 0.9x in it.
 - **Would be dropped** if the suite calls a power-on case, the first shaft's crowd or a boss WORSE (or under a third of 8+ duels won, twice), or if the followers' share there stays under 10x.
+
+## Tries that begin while the game ignores the buttons cost 0.5% of steps in Metroid, 0.1% in Zelda: no fix worth it (Dec 23 ~00:05; tag: offline, P1 at 7,658M, Z1 at 5,596M, Z2 at 589M; ~/metroid-work/kraid/deaf.py)
+
+Asked because P1's only Kraid-dead save past the bombed floor of (14,6) was kept during the 7.2 s of "Samus appears" (105 steps; an ordinary try is 50), and had 0 tries in 216M frames. The idea: count a try's length from the first
+step on which buttons do anything. Measured with the explorer's own probe (probe_input: two different presses leave at most frozen_diff bytes apart), the save left alone and probed each step up to 160.
+
+| leaving out starts deaf for all 160 steps | live saves deaf at the start | tries deaf at the start | their middle wait | a whole ordinary try or more | steps lost, of all tried |
+|---|---|---|---|---|---|
+| Metroid P1 | 1.5% | 1.9% | 5 steps | 0.12% of tries | 0.52% |
+| Zelda Z1 | 28% | 0.7% | 4 steps | none | 0.10% |
+| Zelda Z2 | 33% | 0.6% | 6 steps | none | 0.14% |
+
+- **So the fix could give back about half a percent at best.** The case that raised it is real and rare: 1 try in 800 in Metroid, none in 5,000 sampled in Zelda.
+- Its save is starved by its place first (found at frame 0, the oldest there is); the music only comes after.
+- **Deaf for all 160 steps:** 8% of P1's live saves and 1.2% of its tries, 17% and 0.4% in Z1, 3% and 0.5% in Z2. In Metroid they are mostly game-over screens (226 of the 286 deaf saves sampled were in the game-over mode); they wait for START, which tries
+  press by themselves after 30 idle steps. Not looked at in Zelda. Another question from this one: 8% of P1's live saves standing on a game over.
+- A third of Zelda's live saves are deaf for a few steps (doors, stairs, poses: not told apart), yet they get under 1% of tries: why wasn't looked at.
+- Check: P1's known save reads 105 steps by the probe and 433 frames (108 steps) by the game's mode. Exact for all of P1's last 1.7M tries, by the game's mode: 0.40% began on a game over, 0.04% in a pickup's or a kill's freeze.
+- Limits: tries are sampled from starts still live (35% of P1's tries, 43-61% of Zelda's). The probe asks only right v left + A, so a spot where those do the same reads as deaf.
