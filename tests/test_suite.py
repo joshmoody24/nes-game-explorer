@@ -95,8 +95,8 @@ def test_main_fell_where_it_passes_5_times_rarer_than_it_did_and_not_by_luck():
 
 def test_a_spot_says_when_it_cant_show_harm():
     bar = suite.bar_for([24] * 17)
-    assert "CAN'T SHOW HARM" in suite.harm_shown(24, 120, suite.Pace(18, 1, 1212), bar) and "CAN'T" in suite.harm_shown(5, 120, suite.Pace(5, 5, 60), bar)
-    assert "half as fast would show" in suite.harm_shown(24, 120, suite.Pace(447, 314, 4640), bar)
+    assert "CAN'T SHOW HARM" in suite.harm_shown(120, suite.Pace(18, 1, 1212), bar) and "CAN'T" in suite.harm_shown(120, suite.Pace(5, 5, 60), bar)
+    assert "half as fast would show" in suite.harm_shown(120, suite.Pace(24, 17, 249), bar)
 
 
 def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():

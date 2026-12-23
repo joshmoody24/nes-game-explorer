@@ -91,7 +91,7 @@ CASES = [
      "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
     # Every kill traced comes from one safe spot (FINDINGS): it tests keeping up what works there, less fighting in general.
-    # Rare aimed too, until main kills him as often as it did with --refill-prior (FINDINGS, code review Dec 23).
+    # Rare aimed too, until main keeps his kills as it did with --refill-prior (FINDINGS Dec 23).
     {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120, "rare": ("crowd", "alone"),
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
      "passed": ridley_dead},

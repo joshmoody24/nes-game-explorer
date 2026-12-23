@@ -428,12 +428,13 @@ def pasts(lines, every):
     """Those of every fork kept that main played, with no option of its own, as the main of these lines did: the same spot, start and
     seconds. Whatever main's code, the suite's settings or the driver were then: what a change to those did is what this is to show."""
     like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers")) + (bool(line.get("relearn counts")),)
-    these, races = {like(line) for line in lines if "crashed" not in line}, {line["race"] for line in lines}
+    these, races = {like(line) for line in lines}, {line["race"] for line in lines}
     return [line for line in every if line.get("role") == "main" and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races]
 
 
-def harm_shown(duels, seconds, main_now, bar):
-    """What harm this many duels at a spot could show."""
+def harm_shown(seconds, main_now, bar):
+    """What harm main's duels at a spot, of up to this many seconds, could show."""
+    duels = main_now.forks
     fewest = next(n for n in itertools.count(1) if 0.5**n <= bar) if bar else math.inf
     if (would := duels * main_now.within(seconds)) < fewest:
         return f"CAN'T SHOW HARM HERE (main would pass in {would:.1f} of {duels} duels; it takes {fewest})"
@@ -484,7 +485,8 @@ def verdict(names):
 
 
 def table(record, lines, every):
-    """The result of a race (record) from its forks' lines, with every fork kept beside: the mean over the deciding spots, the bad ones, then each spot, the worst first."""
+    """The result of a race (record) from its forks' lines, and every fork kept: the mean over the deciding spots, the bad ones, then
+    each spot, the worst first."""
     changes, developed_on = record["changes"], record["developed on"]
     of = lambda spot: [line for line in lines if (line["case"], line["kind"]) == spot]
     played = lambda found, role: [line for line in found if "crashed" not in line and line["role"] == role]
@@ -503,16 +505,16 @@ def table(record, lines, every):
         if counted := {spot: scores[spot] for spot in scores if part(spot) == its}:
             out.append(f"{name:14}{said_mean(counted)} ({why})")
     out.append(f"{'BAD SPOTS':14}{names(filter(is_bad, won))} (a harmless change shows any 1 time in 20)")
-    now = {spot: pace([line for line in of(spot) if line["role"] == "main"]) for spot in won}
-    then = {spot: pace(pasts([line for line in of(spot) if line["role"] == "main"], every)) for spot in won}
+    out.append(f"{'GOOD SPOTS':14}{names(filter(is_good, won))} (likewise)")
+    mains = {spot: [line for line in of(spot) if line["role"] == "main" and "crashed" not in line] for spot in won}
+    now, then = {spot: pace(its) for spot, its in mains.items()}, {spot: pace(pasts(its, every)) for spot, its in mains.items()}
     if fell := [f"{' '.join(spot)} ({now[spot]}; it was {then[spot]})" for spot in won if now[spot].fell_from(then[spot], FALSE_ALARMS / len(won))]:
         out.append(f"{'MAIN FELL':14}{FELL}x or more: {'; '.join(fell)}")
-    out.append(f"{'GOOD SPOTS':14}{names(filter(is_good, won))} (likewise)")
     for spot in sorted(won, key=scores.get):
         found = of(spot)
         mine, theirs = (played(found, role) for role in ROLES)
         mark = "BAD " if is_bad(spot) else "GOOD" if is_good(spot) else "    "
-        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} main {now[spot]} (was {then[spot]}), {harm_shown(sum('crashed' not in line for line in found if line['role'] == 'main'), found[0]['allowed'], now[spot], bar)}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
+        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} main {now[spot]} (was {then[spot]}), {harm_shown(found[0]['allowed'], now[spot], bar)}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
         if mine and theirs:
             fronts = front(found + earlier(spot, every))
             row += f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}"
@@ -520,7 +522,7 @@ def table(record, lines, every):
     out.append("NOT SHOWN, and no bad spot, never mean no harm, or safe to delete: read how often half as fast would show.")
     if unplayed := [spot for spot in spots if spot not in won]:
         out.append(f"{'NO DUELS':14}{names(unplayed)}: nothing is known there, and the mean leaves them out")
-    if crashed := collections.Counter(f"{ROLES[line['role'] == 'main']} at {line['case']} {line['kind']}" for line in lines if "crashed" in line):
+    if crashed := collections.Counter(f"{line['role']} at {line['case']} {line['kind']}" for line in lines if "crashed" in line):
         out.append(f"{'CRASHED':14}{', '.join(f'{who} {times}' for who, times in crashed.items())} (the change's count as lost, main's as nothing)")
     return "\n".join(out)
 
