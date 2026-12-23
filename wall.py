@@ -610,6 +610,7 @@ def page(r):
                                       f"lent {r['amounts']['lent'][int(byte)]}, cut to {r['amounts']['cut'][int(byte)]}" for byte, s in r["supplies"].items()) or "none proven")
     yield "6. ALIVE     left alone for 3 s: " + ", ".join(f"{n} {what}" for what, n in sorted(r["left alone"].items(), key=lambda p: -p[1]))
     yield from (f"   {mark[l['ok']]} {l['link']:<9} {l['why']}" for l in r["links"])
+    yield "Read the counts above; don't act on the wall named below: it is named wrongly too often (review, Dec 23)."
     yield f"THE WALL: {r['wall'].upper()} ({r['how sure']})" + (f"; behind it {r['behind it']}" if r["behind it"] else "") + f". {r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
 
 
