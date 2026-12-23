@@ -11692,7 +11692,8 @@ first brought to that ROOM, if that was later. "Item" is an entry of the run's o
 - **It fades.** The age counts from when an item first came to a room. At 6,550M, after Kraid's death (another agent's table, not repeated by me), the same followers get 0.166% against 0.010%, and Ice holders together 24% against 22%. From
   there the sum for a pass is about 1,900M frames.
 - **A dead boss counts:** Kraid's flag was on P1's list 200 frames after the kill, Ridley's at once, so every room outside theirs is new to the kill's holders. While they stand in his room they get less than today (0.29% v 0.40%).
-- **From power-on to the first shaft:** the option is there first in 11 of 14 seeds (sign test p 0.06), median 2.3M frames against 3.5M. No harm seen; each arm had one run of about 10M frames. My two identical main arms were
+- **From power-on to the first shaft:** the option is there first in 11 of 14 seeds (1 in 17 by luck, both ways counted), median 2.3M frames against 3.5M. One seed never got there with it, in 10.0M frames, where main took
+  1.8M; main's own slowest took 10.0M. My two identical main arms were
   worthless there: with one worker a fork repeats exactly.
 - **Cost:** none measurable per choice (13 ms a recomputing at 98,000 live saves, on or off), 3 us a kept save. The ages are kept whether it's on or off, so any fork can turn it on. A start or fold made by older code is refused.
 - **Checked:** refA and refB unchanged when off; live equals replayed with it on; P1 folded whole by the code gives the ages a separate script worked out, 98,087 of 98,087.
