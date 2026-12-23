@@ -5,6 +5,12 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
+import game
+import workers
+from emulator import Emulator
+
 JUDGING = """
 import time
 from explorers import Explorers, Settings
@@ -32,3 +38,17 @@ def test_a_killed_main_process_takes_its_judging_helpers_with_it():
     finally:
         for pid in alive():
             os.kill(pid, signal.SIGKILL)
+
+
+def test_an_emulator_whose_core_took_another_game_says_so_and_a_worker_opens_its_own_again():
+    """A test once played Metroid's look on the game another test had left there (Dec 23)."""
+    mine = workers.emulator()
+    start = mine.save()
+    other = Emulator(os.environ["QUICKNES_CORE"], game.load("smb").rom)
+    for use in (mine.run, mine.save, lambda: mine.load(start)):
+        with pytest.raises(RuntimeError, match="smb"):
+            use()
+    assert workers.emulator() is not mine and workers.emulator() is workers.emulator()
+    workers.emulator().load(start)
+    with pytest.raises(RuntimeError, match="metroid"):
+        other.run()
