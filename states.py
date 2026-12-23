@@ -38,8 +38,10 @@ _decompressors = _Decompressors()
 
 
 def use(connection):
-    """The database dictionaries are kept in (default: facts.DATABASE, opened when first needed)."""
-    global _connection
+    """The database dictionaries are kept in (default: facts.DATABASE, opened when first needed). States are packed with its own."""
+    global _connection, _packer
+    if connection is not _connection:
+        _packer = _Packer()
     _connection = connection
 
 

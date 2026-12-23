@@ -59,10 +59,10 @@ def test_the_nearest_goes_until_its_tries_cost_more_than_the_way_of_the_next():
     assert {a.places[i] for i in (choice.errands.pick(rng) for _ in range(60)) if i is not None} >= {HALL}
 
 
-def test_a_way_costs_the_tries_begun_in_its_rooms_over_the_saves_they_brought_on():
-    a = archive((HALL, 30, NOTHING, -1), (DOOR, 30, NOTHING, 0), (DOOR, 40, NOTHING, 0), (BEYOND, 30, NOTHING, 2))
-    a.chosen(0, 10)
-    a.chosen(2, 7)
+def test_a_way_costs_the_tries_begun_in_its_rooms_over_those_that_arrived():
+    a = archive((HALL, 30, NOTHING, -1), (DOOR, 30, NOTHING, 0), (DOOR, 40, NOTHING, 0), (BEYOND, 30, NOTHING, 2), (DOOR, 50, NOTHING, 0))
+    a.chosen(0, 10)  # one try kept two saves in DOOR, another one
+    a.chosen(4, 7)
     assert costs(a.room_map).tolist() == [[0, 5, 12], [np.inf, 0, 7], [np.inf, np.inf, 0]]
 
 
@@ -93,3 +93,18 @@ def test_every_other_try_is_for_errands_and_a_retired_save_is_never_sent():
     assert choice.errands.turns == 25 and 0 < choice.errands.sent < 25
     a.offer(HALL, b"", (90, *NOTHING))
     assert 3 not in {choice.pick(rng) for _ in range(100)}
+
+
+def test_a_deaf_save_is_not_sent_again():
+    a = archive(*WEAK_AHEAD)
+    errands, rng = Errands(a), np.random.default_rng(0)
+    assert 3 in {errands.pick(rng) for _ in range(100)}
+    errands.deaf(3)
+    a.rehoard(LIST.replace("+", ""), [])
+    a.rehoard(LIST, [[held] for held in (20, 10, 80)])  # a new list, all read anew
+    assert 3 not in {errands.pick(rng) for _ in range(100)}
+
+
+def test_an_errand_can_borrow_habits_before_any_ordinary_try():
+    choice, rng = Choice(archive(*WEAK_AHEAD), errands=True), np.random.default_rng(0)
+    assert {choice.lender(3, rng) for _ in range(50)} == {1, 2, 3}

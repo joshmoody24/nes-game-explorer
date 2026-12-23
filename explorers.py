@@ -153,6 +153,7 @@ class Segment:
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
+    deaf: bool = False  # an errand's try that wasn't made: its start ignores the buttons (Explorers.send)
 
 
 def watching(ranges, values):
@@ -655,7 +656,7 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates, errand = task
         settings = dataclasses.replace(settings, hoard_list=hoard_list)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
@@ -663,6 +664,9 @@ def worker(connection, settings, seed, index):
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
+        if errand and frozen(emulator, start_state):
+            connection.send(Segment(start, [], PROBE_FRAMES, [], b"", hoard_list=hoard_list, deaf=True))
+            continue
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.hoard_list = settings.hoard_list
         segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
@@ -716,8 +720,9 @@ class Explorers:
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._shared_log = [True] * self.count, updates
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), errand=False):
         """
+        errand: no try is made from a start that ignores the buttons (frozen): a game over, a death under way.
         updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
         snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
         (Archive.restart_worker_log): it goes as a new snapshot.
@@ -733,7 +738,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.hoard_list, anchors))
+                                              self.hoard_list, anchors, errand))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

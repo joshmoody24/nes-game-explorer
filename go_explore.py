@@ -679,7 +679,7 @@ def explore_chunk(explorer, args, run_dir):
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log, errand=choice.on_errand)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -693,7 +693,7 @@ def explore_chunk(explorer, args, run_dir):
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
-                **({"errands (turns, sent)": [choice.errands.turns, choice.errands.sent]} if choice.errands else {}),
+                **({"errands (turns, sent, deaf)": [choice.errands.turns, choice.errands.sent, int(np.count_nonzero(~choice.errands.hears.view()))]} if choice.errands else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)]}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
@@ -710,6 +710,8 @@ def explore_chunk(explorer, args, run_dir):
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
+                if segment.deaf:
+                    choice.errands.deaf(segment.start)
                 start_path = archive.paths[segment.start]
                 outcomes = []  # what offer made of each find
                 if segment.watched or segment.milestones or segment.blips:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)

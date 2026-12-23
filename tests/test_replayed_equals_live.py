@@ -111,7 +111,8 @@ def assert_map_is_the_facts(room_map, connection):
     room, parent, respawned = {}, {}, {}
     for row, place, came_from, died in connection.execute("SELECT row, place, parent, respawned FROM saves WHERE run = 1 ORDER BY row"):
         room[row], parent[row], respawned[row] = room_of(read(place)), came_from, died
-    moves = Counter((room[parent[row]], room[row]) for row in room if parent[row] is not None and respawned[row] != IN_ITS_TRY and room[parent[row]] != room[row])
+    brought = [row for _, tried in itertools.groupby(room, parent.get) for row in {room[row]: row for row in reversed(list(tried))}.values()]  # each try's first save in each room
+    moves = Counter((room[parent[row]], room[row]) for row in brought if parent[row] is not None and respawned[row] != IN_ITS_TRY and room[parent[row]] != room[row])
     assert room_map.moves == moves
     tries = Counter(room[start] for _, (starts,) in facts.arrays(connection, 1, "tries", ("start",)) for start in starts.tolist())
     assert {at: count for at, count in room_map.tries.items() if count} == tries and set(room_map.visitors) == set(room.values())
@@ -298,7 +299,7 @@ class Tries:
     def spare(self):
         return ThreadPoolExecutor(1)
 
-    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=(), errand=False):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))

@@ -13,14 +13,26 @@ class RoomMap(Watcher):
     def __init__(self):
         self.visitors = {}  # room -> {keys: {proven supply: the most a visitor with these keys held of it}}
         self.tries = {}  # room -> the tries begun in it
-        self.moves = {}  # (room, room) -> the saves kept in the second by tries begun in the first
+        self.moves = {}  # (room, room) -> the tries begun in the first that brought a save to the second
+        self.arriving = None, set()  # (the start of the try whose saves are coming in, the rooms it has brought one to)
 
     def kept(self, save):
         self.visited(save.place, save.items, save.supplies)
-        if save.came_from is not None:
-            before, room = room_of(save.came_from), room_of(save.place)
+        room = room_of(save.place)
+        first = self.arrived(save.parent, room)
+        if first and save.came_from is not None:
+            before = room_of(save.came_from)
             if before != room:
                 self.moves[before, room] = self.moves.get((before, room), 0) + 1
+
+    def arrived(self, start, room):
+        """Whether the try from save start now brings its first save to room. A try's saves come one after another: the next save
+        with another start is another try's. (Two tries from one start that end one after the other count as one.)"""
+        if self.arriving[0] != start:
+            self.arriving = start, set()
+        first = room not in self.arriving[1]
+        self.arriving[1].add(room)
+        return first
 
     def visited(self, place, keys, supplies):
         room = room_of(place)
@@ -33,6 +45,6 @@ class RoomMap(Watcher):
         self.tries[room_of(place)] += times
 
     def prices(self):
-        """(from room, to room, the tries it took) of every move known: the tries begun in the first room for each save they brought
-        to the second. Tries that fail make every way out of their room dearer."""
-        return [(before, room, max(self.tries[before], saves) / saves) for (before, room), saves in self.moves.items()]
+        """(from room, to room, the tries it took) of every move known: the tries begun in the first room for each that
+        brought a save to the second. Tries that fail make every way out of their room dearer."""
+        return [(before, room, max(self.tries[before], arrived) / arrived) for (before, room), arrived in self.moves.items()]

@@ -23,13 +23,15 @@ class Choice:
         before (Crowds.item_first): doors, floors and bosses there may open to it. errands (--errands): every other try is for them."""
         self.archive, self.item_age = archive, item_age
         self.errands, self.errands_turn = Errands(archive) if errands else None, False
+        self.on_errand = False  # whether the last save picked was sent on one
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
-        self.lenders = None  # every live row, as of the same moment
+        self.lenders = np.flatnonzero(archive.active.view())  # every live row, as of the same moment
 
     def pick(self, rng):
         """The save to try next."""
         self.errands_turn = not self.errands_turn
         index = self.errands.pick(rng) if self.errands and self.errands_turn else None
+        self.on_errand = index is not None
         if index is None:
             index = self.pick_by_weight(rng)
         self.archive.chosen(index)

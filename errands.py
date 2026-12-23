@@ -19,6 +19,7 @@ class Errands:
     def __init__(self, archive):
         self.archive, self.map = archive, archive.room_map
         self.turns = self.sent = 0  # for the log
+        self.hears = Column.of(np.ones(len(archive.places), bool))  # False: a worker found the save deaf
         self.forget_saves()
         self.find_ways()
 
@@ -52,6 +53,8 @@ class Errands:
                 crews[room] = Crew(len(self.supplies))
             crews[room].add(i, [held[k] for k, _ in self.supplies])
         self.read = len(alive)
+        for _ in range(len(alive) - len(self.hears)):
+            self.hears.append(True)
 
     def pick(self, rng):
         """The save to send on an errand; None: the room drawn is none, or nobody knows a way to it."""
@@ -70,6 +73,10 @@ class Errands:
         self.sent += sent is not None
         return sent
 
+    def deaf(self, i):
+        """Save i, sent on an errand, ignores the buttons: a game over, or a death under way. It isn't sent again."""
+        self.hears[i] = False
+
     def opens(self, keys, target):
         """Whether keys open the room: somebody was there who held nothing they lack."""
         return any(self.covers(keys, theirs) for theirs in self.map.visitors[self.rooms[target]])
@@ -80,13 +87,13 @@ class Errands:
 
     def nearest(self, target, keys, supply, amount):
         """The live save with these keys and that much of the supply for which the way to the room costs least, counting the
-        tries it has had: each that fails puts the next save nearer."""
+        tries it has had, so that failing tries pass the turn on to the next."""
         ways, best, least = self.cost[:, target].tolist(), None, np.inf
         able_crews = ((ways[room], crew) for theirs, crews in self.crews.items() if self.covers(theirs, keys) for room, crew in crews.items())
         for way, crew in sorted(able_crews, key=itemgetter(0)):
             if way >= least:
                 break
-            able = self.archive.active.view()[crew.saves.view()]
+            able = self.archive.active.view()[crew.saves.view()] & self.hears.view()[crew.saves.view()]
             if supply is not None:
                 able = able & (crew.held[supply].view() >= amount)
             saves = crew.saves.view()[able]
