@@ -537,7 +537,6 @@ def imported(connection, emulator, settings, archive, source, rows=None):
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     if "@" in archive.hoard_list:
         raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
-    replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
     # Not facts.unpacked: its table of every save ever made stays in memory for the whole run (3.5 GB for OR3).
     live = [row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (source,)) if rows is None or row in rows]
@@ -549,6 +548,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),
                       path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+    replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again
     bare = sum(style is None for style in archive.styles.view())
     if bare:
         print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",
@@ -591,26 +591,39 @@ def as_noted(policy):
 def check_policy(connection, run, policy):
     """Refuses a chunk of run with another policy than the run's. An option either of them doesn't name is off there: newer
     than the run, whatever its default now, or deleted since (built in: named, as_noted)."""
-    mine, noted = as_noted(policy), facts.policy(connection, run)
+    mine, noted = as_noted(policy), policy_today(connection, run)
     if not noted:
         return
-    noted |= {"keep_rule": keep.rule_of(noted)}
-    if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
-        raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
-                         f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    noted |= {name: True for name in BUILT_IN_UNNAMED if name not in noted}
-    noted["keep_by"] = noted.get("keep_by") == "health"  # its other value, "productive", is the behaviour
     changed = [name for name in sorted(noted.keys() | mine.keys())
                if (noted[name] != mine[name] if name in noted and name in mine else noted.get(name) or mine.get(name))]
-    choosable = {f.name for f in dataclasses.fields(Policy)}
-    if gone := [f"--{name.replace('_', '-')} {'on' if noted.get(name) else 'off'}" for name in changed if name not in choosable]:
-        raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
+    refuse_deleted(run, noted, changed)
     if noted["keep_rule"] != policy.keep_rule:
         raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this code does ({policy.keep_rule}): go on with it "
                          f"with its pinned commit, or fork it (fork.py, or --fork for a throwaway one): a fork replays its saves by its rule and keeps new ones by this one")
     if changed:
         differences = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in changed)
         raise SystemExit(f"run {run} runs with {differences} as this chunk asked: a run's policy is fixed (fork to change it)")
+
+
+def policy_today(connection, run):
+    """The policy run noted, by today's names; {} before its first chunk."""
+    noted = facts.policy(connection, run)
+    if not noted:
+        return {}
+    noted |= {"keep_rule": keep.rule_of(noted)}
+    if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
+        raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
+                         f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
+    noted |= {name: True for name in BUILT_IN_UNNAMED if name not in noted}
+    noted["keep_by"] = noted.get("keep_by") == "health"  # its other value, "productive", is the behaviour
+    return noted
+
+
+def refuse_deleted(run, noted, names):
+    """Refuses run, of policy noted, if any of these options of it is one this code no longer has."""
+    choosable = {f.name for f in dataclasses.fields(Policy)}
+    if gone := [f"--{name.replace('_', '-')} {'on' if noted.get(name) else 'off'}" for name in names if name not in choosable]:
+        raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit")
 
 
 # Options deleted because they are now the behaviour, always on. value_off and prefer_young: the learned value was retired

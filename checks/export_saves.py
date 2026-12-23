@@ -1,7 +1,7 @@
 """
 Saves of a run worth keeping past its facts (read-only on the source): each source run's chosen saves as a run of their
 own in a new facts file, with their whole routes, stored states, labels, every hoard list (each save keeps its own),
-the run's tally, anchors and acquisitions (rows left out: they're the source's row numbers), and the state dictionaries.
+the run's tally and what its judges answered, anchors and acquisitions (rows left out: they're the source's row numbers), and the state dictionaries.
 
 Chosen: every save in the cells given with "all" (with or without a state), and in the cells given with "rich", the
 Pareto front in (missiles 4217, energy 263) of the live saves plus the next richest, up to RICH per cell.
@@ -66,9 +66,9 @@ def export(src, dst, run, rows):
             label = src.execute("SELECT area, map_y, map_x, energy, game_mode FROM labels WHERE run = ? AND row = ?", (run, row)).fetchone()
             if label:
                 facts.append(dst, "labels", {name: [value] for name, value in zip(facts.TABLES["labels"], (new, k, *label))})
-        tally = src.execute("SELECT tally FROM tallies WHERE run = ?", (run,)).fetchone()
-        if tally:
-            dst.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, 0, ?)", (new, tally[0]))
+        evidence = "evidence" if facts.evidence(src, run) else "NULL"  # older facts have no such column
+        for tally in src.execute(f"SELECT tally, {evidence} FROM tallies WHERE run = ?", (run,)).fetchall():
+            dst.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 0, ?, ?)", (new, *tally))
         dst.executemany("INSERT OR IGNORE INTO anchors (run, look, origin, at_frames) VALUES (?, ?, ?, 0)",
                         [(new, l, o) for l, o in src.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))])
         dst.executemany("INSERT INTO acquisitions (run, chunk, row, byte, value, at_frames) VALUES (?, 0, NULL, ?, ?, ?)",

@@ -26,6 +26,8 @@ def fork(source, run, target, name, why, flags):
     new = go_explore.as_noted(go_explore.policy_of(go_explore.parse_arguments([name, *flags])[0]))
     if row.get("compacted"):
         raise SystemExit(f"run {run}'s facts were compacted (replay.compact): fork the full ones")
+    ran_with = go_explore.policy_today(source, run)
+    go_explore.refuse_deleted(run, ran_with, [option for option, value in ran_with.items() if value and option not in go_explore.BUILT_IN])
     if fixed := {option: (old.get(option, unnamed), new[option]) for option, unnamed in REPLAYED.items() if old.get(option, unnamed) != new[option]}:
         raise SystemExit(f"a fork can't change how the saves so far were placed or pruned: {fixed}")
     noted_rules, policy_rule = replay.rules(source, run)

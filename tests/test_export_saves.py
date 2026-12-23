@@ -1,3 +1,6 @@
+import pickle
+import zlib
+
 import numpy as np
 
 import facts
@@ -12,6 +15,7 @@ def test_an_export_keeps_its_rows_and_fails_on_an_empty_cell(tmp_path, monkeypat
         src.execute("INSERT INTO hoardings (run, id, at_frames, list) VALUES (?, 0, 0, '4217')", (run,))
         facts.append(src, "saves", {"run": [run] * 3, "row": [0, 1, 2], "parent": [None, 0, 1], "hoarding": [0] * 3, "tail": [b"\x01"] * 3,
                                     "route_from": [None, 0, 1], "supplies": [blob(5), blob(0), blob(0)], "place": ["('scroll', 1, 0, 1, 0)"] * 3})
+        src.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 9, x'01', ?)", (run, zlib.compress(pickle.dumps({"supply_verdicts": "answers"}))))
         facts.create(src, "labels")
         src.executemany("INSERT INTO labels (run, row, area, map_y, map_x) VALUES (?, ?, 2, 29, 8)", [(run, r) for r in range(3)])
     out = tmp_path / "out.sqlite"
@@ -24,3 +28,4 @@ def test_an_export_keeps_its_rows_and_fails_on_an_empty_cell(tmp_path, monkeypat
     dst = facts.connect(out)
     new = dst.execute("SELECT max(run) FROM saves").fetchone()[0]
     assert dst.execute("SELECT row, place FROM saves WHERE run = ? ORDER BY row", (new,)).fetchall() == [(k, "('scroll', 1, 0, 1, 0)") for k in range(3)]
+    assert facts.evidence(dst, new) == {"supply_verdicts": "answers"}
