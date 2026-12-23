@@ -11860,3 +11860,21 @@ One run against one: P1 forked at 6,669.5M frames with the option (P1-item-age) 
   What's missing is a sign that someone much STRONGER has come (Josh's debt idea; the tested IOU rules spread too thin). No rule yet; don't tune on this one run.
 - **No sign of harm** at +750-833M: rooms new to Ice lines 16 v 4, to other lines 3 v 3, live saves +14.8K v +14.3K, 41M v 37M frames a chunk. Rooms new to anyone 1 v 2, too few.
 - P1 without the option refilled its weak line at the Lair's own energy tank (2,413 holders with 200+), so strength can also come from in front.
+
+## The keep rule's two halves disagree on item counters; --higher-counters mends it and kept 6 of 6 Ridley kills, not raced yet (Dec 23 ~02:20; tag: 26 live forks one after another, no race; marks first; ~/metroid-work/proven-sum/MARKS.md)
+
+Which saves compete reads how high a counter stands (keep.holds_every_item); which one wins counts the item entries held (keep.health). So missile room 85 against 10 is a tie, and the junk sum decides. The fix adds up the items' values.
+
+| Ridley alone, at most 120 s | passed | kills made | seconds a pass |
+|---|---|---|---|
+| today | 2 of 6 | 13 | 249 |
+| --refill-prior | 3 of 3 | 3 | 23 |
+| --proven-health's order (items, proven supplies, today's sum) | 5 of 6 | 5 | 78 |
+| the same without today's sum | 3 of 5 | 3 | 91 |
+| --higher-counters' order | 6 of 6 | 6 | 18 |
+
+- Shown: today's rule keeps 2 of 13 kills, both changes keep all they make. Not shown: which of the changes is faster.
+- **Junk counters (offline, swaps the runs made):** they decide 0.07% of P3's (4233 with 4234), 0.6% of Z2's (1737), under 0.05% of OR3's. Finds turned away aren't in the facts, so this is a low count. P4 lists 4233 and 4234 too. Z1 and S1 never listed a counter.
+- **Items that swap (Ice for Wave)** are held neither way, so such saves don't compete and both stay, as today.
+- **--proven-health's two old bars, live offers, one seed each:** P1 at 961M: places keeping a save plainly worse than one offered 25.9 -> 0.0% (met). Z1 at 840M: 9.7 -> 1.0%, hearts 1.89 -> 2.12, rupees 2.95 -> 1.55, -47% (bar -10%: missed again).
+- Branches, both off by default and not merged: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
