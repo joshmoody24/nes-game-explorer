@@ -39,8 +39,8 @@ MERGED_CREDIBLE = .05  # a position under which more pairs than this show two pi
 MERGED_MOST = .01  # share of pairs of steps at one spot that may show two pictures (a door opened, a wall gone); layers: 3% and up
 LAYER_SCREENS = 4  # a layer byte tells pictures apart on at least this many screens,
 LAYER_TRIES = 30  # in at least this many tries
-AT_CUTS = .95  # share of a layer byte's changes in play that come with a new picture
-NEAR = 30  # steps from it (Zelda's way down a stair is 24)
+AT_CUTS = .95  # share of a layer byte's changes that come with a new picture, or out of play
+NEAR = 15  # steps from it
 PATCHES = 1 << 20  # layers are laid out as patches of one map, this many side by side ...
 PATCH = 256  # ... each this many screens wide
 
@@ -447,13 +447,13 @@ def cuts(play, known, over=8):
 
 
 def only_at_cuts(play, cut):
-    """[bytes]: whether a byte changes in play only within some steps of a cut (one that never changes: no evidence against it)."""
+    """[bytes]: whether a byte changes in play only within a few steps of a cut (one that never changes: no evidence against it)."""
     so_far = np.r_[0, np.cumsum(cut)]
     steps = np.arange(play.steps)
     near = so_far[np.minimum(steps + NEAR, play.steps)] > so_far[np.maximum(steps - NEAR, 0)]
     def elsewhere(byte):
-        changed = np.flatnonzero((play.memory[1:, byte] != play.memory[:-1, byte]) & ~play.begins[1:] & play.in_play[1:]) + 1
-        return (~near[changed]).sum() / max(len(changed), 50)
+        changed = np.flatnonzero((play.memory[1:, byte] != play.memory[:-1, byte]) & ~play.begins[1:]) + 1
+        return (play.in_play & ~near)[changed].sum() / max(len(changed), 50)
     return np.array([elsewhere(byte) <= 1 - AT_CUTS for byte in range(RAM)])
 
 
