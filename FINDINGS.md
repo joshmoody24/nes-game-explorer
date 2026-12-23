@@ -12622,16 +12622,16 @@ Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run
 - Saves the cap pruned, and finds of these tries competing with each other.
 - A run that proved no supply (older ones): name them with --supplies.
 
-**Reviewed and mended the same day** (branch wall-review; the first version above could have let a void trial through or refused a good one):
-- `kept` said ok with 12 arrivals and none kept. Now each link is ok (shown to work), NO (shown broken) or ? (not shown), told by the 95% range.
-- `buttons` guessed which button was to blame, and refused runs with --odd-tries, which mends it. Now it tests: the same tries with only the lost buttons given back. That took the place of the arms "even odds" and "supplies cut".
-- "Keeping" was named where the goal was already won, and tries were counted for the saves alive now only. The line of saves before them counts too, as long as it was as strong: 80 at (21,7), 110 with a little less asked of them, against 31.
-- `alive` said NO at the Long Beam's door (P1, 961M; 92% of tries die, 10 of 11 saves under 10 energy), where the suite passed 10 times in 10. Now NO only when no try gets anywhere either.
+**Rebuilt the same day after two reviews** (branch wall-review; what stands above is the first version's, which could have let a void trial through or refused a good one):
+- Each link is now ok (shown to work), NO (shown broken) or ? (not shown), by the 95% range. The wall is the first link shown broken. Where none is, it says **can't tell**, and what would tell: more tries, or a step to ask about.
+- Only what tries do at the goal, or at a step that was asked about, shows anything. New ground reached or a block that changed is told as a hint. So on most of the cases above it now says "can't tell" with the right hint, where the first version named a wall.
+- To be at the goal means to be there 3 s later without buttons, and before any game over on the way.
+- Lost buttons are tested, not guessed: the same tries with only those given back. --odd-tries counts as mending them.
+- A group is dead only when nearly all its tries end and no arm gets anywhere. The first version said dead at the Long Beam's door, where the suite passed 10 times in 10.
+- Tries are counted along the line of saves before those alive now, while it was as strong: 80 at (21,7) instead of 31.
 
-**Tried on four spots nobody had tuned it on, answers written first** (~/metroid-work/wall/probes/UNSEEN.md): 2 right, 2 missed.
-- Ridley (OR3, 1,280M) and the Bombs' door (P1, 985M), both known to be passed: no link says NO, right; 2 kills in 12,000 tries, both kept (known: 1 in 5,400). The first look at Ridley also showed a kill left out, because the group itself stands where he dies: mended.
-- The Long Beam's door, known to be buttons: it says strength, and names SELECT as lost without being able to show it matters. A pass takes 17,700 tries, it plays 4,000. **A wall that takes more than about 1,000 tries to pass can be named wrongly.**
-- Tourian's first rooms, known to be health: it says buttons (RIGHT is lost: 9% reach new ground, 32% with it given back), and strength is NO as well. My case was unclean: the known deaths are at (7,4), these saves stand in rows 3 to 5.
+**Tried on four spots nobody had tuned it on, answers written first** (~/metroid-work/wall/probes/UNSEEN.md). The first version of the mend named a wrong wall at two of them, the Long Beam's door (known: buttons; it said strength) and Tourian's first rooms; at both it says "can't tell" now.
+At Ridley (known: 1 kill in 5,400 tries) it saw 2 in 12,000, both kept. **Its limit: with 4,000 tries it can't see a pass rarer than about 1 in 1,000,** and it says so on the page.
 
 ## Errands and --keep-unmatched: ready for their crowd test, and a warning from the pretend games (Dec 23 ~15:00; tag: pretend games 20 seeds a world, 40 for FEW_BEHIND_MANY; a rehearsal of 6M frames an arm on P1's fork; branch errands, 558dad9; ~/metroid-work/errands/MARKS2.md, rehearsal/)
 

@@ -12,7 +12,9 @@ Tries are explorers.explore's, from random saves of the group: as the run plays,
 thing given (ARMS). Each is then played again to see what it passed on the way: the goal, the steps, blocks of the background that
 changed, GAME.watch's numbers. The finds of those as the run plays are put to the keep rule against the saves that live there now.
 
-Each link from the group to its goal is ok (shown to work), NO (shown broken) or ? (not shown).
+Each link from the group to its goal is ok (shown to work), NO (shown broken) or ? (not shown). The wall is the first shown broken, and
+"can't tell" where none is. Only what the tries did at the goal or at a --step shows anything: new ground, or a block that changed,
+needn't lead to the goal and is told as a hint.
 
 A run made on a branch keeps saves by that branch's rule: --code <its checkout> plays and judges by it.
 
@@ -57,16 +59,17 @@ ARMS = {"own": "as the run plays", "back": "lost buttons given back", "lent": "s
 GOAL, GROUND = "the goal", "new ground"
 PRESSES = actions(True)
 SECONDS_ALONE = 3  # a save is left alone this long to see whether it lives
+FREEZE_FRAMES, STEP_FRAMES = 600, 20  # a freeze is waited out at most this long, in steps of this many
+STEPS_BETWEEN_LOOKS = 15  # at whether a try at the goal stands there: a second
 BATCH = 10  # tries a job plays
 SAME_HOLDINGS_PATH = 10**9  # a find's path and a resident's: of two holding the same the resident stays
 
-# Where a verdict starts. They read a table of tries, not a game.
+# Where an answer starts. They read a table of tries, not a game.
 LOST = 0.1  # a button is lost when pressed this many times less than at even odds
 BETTER = 3  # an arm helps when it gets there this many times as often...
 CHANCE = 0.01  # ... with this chance or less that it doesn't, over everything compared
-KEPT_TOO_FEW = 0.2  # keeping is the wall when surely fewer of the arrivals than this would be kept
-ENOUGH = 1  # arrivals the group's tries should have brought so far: below it, too few tries is a reason
-STEPS_ON = 10  # the same where the goal is more than one try away: kept steps onto new ground they should have made so far
+KEPT_TOO_FEW = 0.2  # keeping is broken when surely fewer of the arrivals than this would be kept
+NEARLY_ALL = 0.9  # a group is dead when surely more of its tries than this die or never leave their place
 
 
 @dataclasses.dataclass(frozen=True)
@@ -92,7 +95,7 @@ class Save(NamedTuple):
 
 class Given(NamedTuple):
     """What an arm's tries get that the run's don't."""
-    supplies: dict = {}  # byte -> amount at the start
+    supplies: dict = {}  # byte -> amount at the start, unless the save has more
     buttons: int = 0  # as a mask: pressed at even odds again
 
 
@@ -175,20 +178,39 @@ def anchors_of(path, run):
 
 
 def one_try(question, save, seed, given):
-    emulator, state, settings = workers.emulator(), bytearray(save.state), question.settings
-    for offset, amount in zip(emulator.state_offsets(list(given.supplies)), given.supplies.values()) if given.supplies else ():
-        state[offset] = amount
-    state, style = bytes(state), with_back(save.style, given.buttons) if given.buttons else save.style
+    emulator, settings = workers.emulator(), question.settings
+    state, style = with_at_least(emulator, save.state, given.supplies), with_back(save.style, given.buttons) if given.buttons else save.style
     segment = explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, save.place, save.position, style, dict(anchors_of(question.facts, question.run)))
-    passed, blocks = on_the_way(emulator, question, state, save.position, segment.actions)
+    alive = segment.respawned_at if segment.respawned_at is not None else len(segment.actions)  # steps until a game over: a restart can stand at the goal
+    passed, blocks = on_the_way(emulator, question, state, save.position, segment.actions[:alive])
     finds = [(place, hoard.holdings_blob(held, settings.hoard_list), kind, stands_at_goal(question, find), tuple(emulator.view(find).take(np.array(question.supplies, np.int64)).tolist()))
-             for (place, kind), found in segment.candidates.items() for find, _, held, _ in found]
+             for (place, kind), found in segment.candidates.items() for find, steps, held, _ in found if steps <= alive]
     return Try(passed, blocks, segment.died, not {place for place, *_ in finds} - {save.place}, finds)
 
 
 def stands_at_goal(question, state):
-    """At the goal, and not about to die there."""
-    return bool(question.goal) and says(question.goal, workers.emulator().memory(state)) and left_alone(state) != "dies"
+    """At the goal and still there 3 s later: 0 of 237 passes counted at one moment at Metroid's first shaft were (FINDINGS Dec 23)."""
+    emulator = workers.emulator()
+    if not question.goal or not says(question.goal, emulator.memory(state)):
+        return False
+    emulator.load(state)
+    playing = lambda: GAME.labels(emulator.memory())[-1] == GAME.playing_mode
+    for _ in range(FREEZE_FRAMES // STEP_FRAMES):  # a boss's death stops the game
+        if playing():
+            break
+        emulator.run(0, STEP_FRAMES)
+    there = lambda: playing() and says(question.goal, emulator.memory())
+    if not there():
+        return False
+    emulator.run(0, SECONDS_ALONE * 60)
+    return there()
+
+
+def with_at_least(emulator, state, supplies):
+    state = bytearray(state)
+    for offset, amount in zip(emulator.state_offsets(list(supplies)), supplies.values()) if supplies else ():
+        state[offset] = max(state[offset], amount)
+    return bytes(state)
 
 
 def with_back(style, buttons):
@@ -200,20 +222,25 @@ def with_back(style, buttons):
 
 def on_the_way(emulator, question, state, position, pressed):
     """Plays a try's buttons again: (what it passed, the background blocks that changed)."""
-    wanted = dict(question.steps) | ({GOAL: question.goal} if question.goal else {})
+    steps = dict(question.steps)
     emulator.load(state)
     memory, scroll = emulator.memory(state), emulator.scroll(state)
-    passed, background, lowest, first = {name for name in wanted if says(wanted[name], memory)}, Background(position), {}, GAME.watch(memory)
-    already = frozenset(passed)
+    past = bool(question.goal) and says(question.goal, memory)
+    already, background, lowest, first = {name for name in steps if says(steps[name], memory)}, Background(position), {}, GAME.watch(memory)
+    passed, looked = set(already), -STEPS_BETWEEN_LOOKS
     background.see(emulator.nametable(state), scroll, position)
-    for button in pressed:
+    for k, button in enumerate(pressed):
         emulator.run(PRESSES[button], FRAMES_PER_STEP)
         state = emulator.save()
         memory, before, scroll = emulator.memory(state), scroll, emulator.scroll(state)
         position = moved(position, before, scroll, BLOCK)
         background.see(emulator.nametable(state), scroll, position, loaded=room_load(before, scroll))
-        passed |= {name for name in wanted.keys() - passed if says(wanted[name], memory)}
+        passed |= {name for name in steps.keys() - passed if says(steps[name], memory)}
         lowest |= {name: min(value, lowest.get(name, value)) for name, value in GAME.watch(memory).items()}
+        if question.goal and not past and GOAL not in passed and k - looked >= STEPS_BETWEEN_LOOKS and says(question.goal, memory):
+            looked = k
+            passed |= {GOAL} if stands_at_goal(question, state) else set()
+            emulator.load(state)
     fell = {f"{name} fell" for name, value in lowest.items() if value < first.get(name, value)}
     return frozenset(passed - already | fell), frozenset(background.changed)
 
@@ -263,16 +290,16 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
         outcomes = play(pool, question, saves, {arm: what for arm, what in given.items() if arm == "own" or any(what)}, tries, seconds, cores, seed)
     told = {arm: [counted(t, live) for t in done] for arm, done in outcomes.items()}
     result = {"facts": path, "run": run, "group": group, "goal": goal or GROUND, "notes": notes, "keep rule": rule,
-              "live saves": len(rows), "saves": len(saves), "rooms": rooms_of(saves), "left alone": dict(alone),
+              "live saves": len(rows), "saves": len(saves), "still play": alone["plays"], "asked": [name for name, _ in question.steps],
               "share": share_of(connection, run, live.rows[live.group], live.least_held()), "buttons": buttons,
               "supplies": live.supplies_told(), "lent": given["lent"].supplies,
               "tries": {arm: len(done) for arm, done in told.items()},
               "passed": {arm: dict(Counter(name for t in done for name in t.passed)) for arm, done in told.items()},
               "died": {arm: sum(t.died for t in done) for arm, done in told.items()}, "nowhere": sum(t.died or t.stayed for t in told["own"]),
-              "helps": helps(told, GOAL if goal else GROUND), "kept": kept_of(told["own"], live, rule), "as good at the goal": int((live.as_good & live.past).sum()),
+              "helps": helps(told, GOAL if goal else GROUND, [name for name, _ in question.steps]), "kept": kept_of(told["own"], live, rule), "as good at the goal": int((live.as_good & live.past).sum()),
               "seconds": {"reading": round(read_in), "all": round(time.time() - began)}, "cores": cores}
     result["links"] = links(result)
-    return result | verdict(result)
+    return result | {"wall": wall_of(result["links"])}
 
 
 def as_the_run_plays(connection, run, options, supplies_named):
@@ -284,32 +311,27 @@ def as_the_run_plays(connection, run, options, supplies_named):
     flags = [f"--{name.replace('_', '-')}" for name, on in policy.items() if on is True and name in {f.name for f in dataclasses.fields(go_explore.Policy)}]
     args, settings = go_explore.parse_arguments(["wall", *flags, "--place-grain", str(policy.get("place_grain", 1)), *options])
     listed = facts.latest_hoarding(connection, run)[1]
-    here, before = proven_in(connection, run), proven_before(connection, run)
-    if before - here:
-        notes.append(f"proven in the run it comes from, not in this one: {', '.join(map(named, map(str, sorted(before - here))))}")
-    if not (here | before or supplies_named):
+    proven = proven_in(connection, run)
+    if not (proven or supplies_named):
         notes.append("no supply is proven: who is strong is told by items alone, and none is lent (--supplies names them)")
     if "+," in f"{listed}," and not hasattr(hoard, "PROVEN"):
         raise SystemExit("this run's hoard list marks its proven supplies, and this code can't read that: --code <the run's checkout>")
     if hasattr(hoard, "PROVEN") and options and policy_marks_proven(args):
-        listed = hoard.marked(listed, set(map(str, here)), hoard.PROVEN)
+        listed = hoard.marked(listed, set(map(str, proven)), hoard.PROVEN)
     settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
-    return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
+    return settings, rule, sorted(map(int, supplies_named)) or sorted(proven), notes
 
 
 def proven_in(connection, run):
-    """The bytes a run's judge proved to be supplies: marked so in its hoard list, or by its evidence."""
+    """The bytes proved to be supplies, marked so in a hoard list or by a judge's evidence: by the run or one it comes from, as its own
+    judge can take that back where every save is strong (F4's small worlds lost energy so, FINDINGS Dec 23)."""
+    if run is None:
+        return set()
     listed, evidence = facts.latest_hoarding(connection, run)[1], facts.evidence(connection, run).get("supply_verdicts")
     return ({int(entry[:-1]) for entry in listed.split(",") if entry.endswith("+")}
-            | {int(key) for key, odds in (evidence[1].items() if evidence else ()) if np.max(odds) >= supplies.SURE})
-
-
-def proven_before(connection, run):
-    """What the runs it comes from proved. Its own judge can take that back where every save is strong: F4's small worlds lost
-    energy so (FINDINGS Dec 23)."""
-    parent = facts.parent_run(connection, run)
-    return set() if parent is None else proven_in(connection, parent) | proven_before(connection, parent)
+            | {int(key) for key, odds in (evidence[1].items() if evidence else ()) if np.max(odds) >= supplies.SURE}
+            | proven_in(connection, facts.parent_run(connection, run)))
 
 
 def policy_marks_proven(args):
@@ -371,12 +393,6 @@ def saves_at(connection, run, rows):
     return [Save(row, state(row), read(place), (x, y), style) for row, (place, x, y, style) in sorted(told.items())]
 
 
-def rooms_of(saves):
-    """{the labels' room (area, map y, map x): how many of the saves}, the fullest first."""
-    rooms = Counter(str(tuple(map(int, GAME.labels(workers.emulator().memory(save.state))[:3]))) for save in saves)
-    return dict(rooms.most_common(5))
-
-
 def play(pool, question, saves, given, tries, seconds, cores, seed):
     """{arm: its Trys}: up to tries an arm, fewer when seconds are over. Every arm plays the same starts and seeds."""
     began, rng, outcomes = time.time(), np.random.default_rng(seed), {arm: [] for arm in given}
@@ -392,10 +408,13 @@ def play(pool, question, saves, given, tries, seconds, cores, seed):
 
 def counted(t, live):
     """The Try with only the finds that count: {the goal: [(place, visit)] where nobody as good as the group is there already,
-    new ground: those as good as the group where nobody as good lives}."""
+    new ground: those as good as the group where nobody as good lives}. It passed new ground with the group's items, whatever its supplies: an arm lent some must not count as further for holding them."""
     finds = [(place, keep.Visit(hoard.shared(hoard.stored_holdings(blob, live.hoard_list)), SAME_HOLDINGS_PATH, kind), at_goal, amounts) for place, blob, kind, at_goal, amounts in t.finds]
-    fresh = [(place, visit) for place, visit, _, amounts in finds if place not in live.ground and live.as_good_as_the_group(np.array(visit.holdings)[live.items], np.array(amounts))]
-    return t._replace(passed=t.passed | ({GROUND} if fresh else set()), finds={GOAL: [(place, visit) for place, visit, at_goal, _ in finds if at_goal and place not in live.won], GROUND: fresh})
+    items = lambda visit: np.array(visit.holdings)[live.items]
+    fresh = [(place, visit, amounts) for place, visit, _, amounts in finds if place not in live.ground and (items(visit) >= live.least[0]).all()]
+    return t._replace(passed=t.passed | ({GROUND} if fresh else set()), finds={
+        GOAL: [(place, visit) for place, visit, at_goal, _ in finds if at_goal and place not in live.won],
+        GROUND: [(place, visit) for place, visit, amounts in fresh if live.as_good_as_the_group(items(visit), np.array(amounts))]})
 
 
 def kept_of(tries, live, rule):
@@ -404,7 +423,7 @@ def kept_of(tries, live, rule):
     told = {}
     for name in (GOAL, GROUND):
         arrived = [[winner(place, visit) for place, visit in t.finds[name]] for t in tries if t.finds[name]]
-        told[name] = {"arrived": len(arrived), "kept": sum(None in whys for whys in arrived), "beaten by": Counter(why for whys in arrived for why in whys if why).most_common(4)}
+        told[name] = {"arrived": len(arrived), "kept": sum(None in whys for whys in arrived), "beaten by": Counter(why for whys in arrived for why in whys if why).most_common(1)}
     return told
 
 
@@ -417,17 +436,11 @@ def beaten_by(rule, visit, visits, hoard_list):
 
 
 def why_beaten(visit, winner, hoard_list):
-    mine, its = (dict(hoard.items_held(v.holdings, hoard_list)) for v in (visit, winner))
-    more = [f"{named(e)} {its.get(e, 0):g} v {mine.get(e, 0):g}" for e in sorted(its) if its[e] > mine.get(e, 0)]
-    marked = [k for k, _ in getattr(hoard, "proven_entries", lambda _: ())(hoard_list)]
-    if more:
-        return f"one holding more items ({', '.join(more[:3])})"
-    if keep.beats(winner, visit):
-        return "one with as much of everything"
-    if sum(winner.holdings[k] for k in marked) > sum(visit.holdings[k] for k in marked):
-        return "one with more proven supplies, added up"
-    apart = sorted(((winner.holdings[k] - visit.holdings[k], e) for k, e in hoard.spendable_entries(hoard_list)), reverse=True)
-    return f"one with a higher sum of everything counted (most by {named(apart[0][1])}, +{apart[0][0]:.0f})" if apart else "one holding other items"
+    """What the winner has more of: items if any, or else the most of what is added up."""
+    gaps = lambda entries: sorted(((winner.holdings[k] - visit.holdings[k], f"{named(e)} {winner.holdings[k]:g} v {visit.holdings[k]:g}") for k, e in entries if winner.holdings[k] > visit.holdings[k]), reverse=True)
+    gear = [(k, e) for k, e in enumerate(hoard.entries(hoard_list)) if e in hoard.gear_entries_listed(hoard_list)]
+    more = gaps(gear) or gaps(hoard.spendable_entries(hoard_list))
+    return f"one holding {', '.join(text for _, text in more[:2]) or 'the same'}"
 
 
 def named(entry):
@@ -475,29 +488,26 @@ def lost_of(buttons):
     return [b for b, chance in buttons.items() if chance["group"] < LOST * chance["even"]]
 
 
-def helps(told, goal):
-    """For lost buttons and for strength: the step the tries given them reach clearly more often, or None. Only the goal counts once the
-    run's own tries reach it; until then a step does, and blocks that change where no step tells. Each pays for all of its kind looked at."""
+def helps(told, goal, asked):
+    """{for lost buttons and for strength: what the tries given them reach clearly more often}: at "the goal" or an asked step, and as a
+    "hint" anything else they pass. Each pays for all of its kind looked at. Once the run's own tries reach the goal only that counts."""
     names, blocks = lambda tries: Counter(name for t in tries for name in t.passed), lambda tries: Counter(("block", *block) for t in tries for block in t.blocks)
-    kinds = [lambda tries: Counter({goal: names(tries)[goal]})] if names(told["own"])[goal] else [names, blocks]
-    best = {lever: next(filter(None, (clearest(arm, kind, told) for kind in kinds)), None) if arm in told else None for lever, arm in (("buttons", "back"), ("strength", "lent"))}
-    return best | ({"strength": outliving(told)} if "lent" in told and not best["strength"] and not names(told["own"])[goal] else {})
+    steps = [goal] if names(told["own"])[goal] else [goal, *asked]
+    def of(arm):
+        shown = clearest(arm, steps, names, told)
+        others = {name for t in told[arm] for name in t.passed} - set(steps)
+        hint = None if shown or names(told["own"])[goal] else clearest(arm, others, names, told) or clearest(arm, blocks(told[arm]), blocks, told)
+        return {"shown": shown, "hint": hint, "at the goal": gain(goal, arm, names, told)}
+    return {lever: of(arm) if arm in told else None for lever, arm in (("buttons", "back"), ("strength", "lent"))}
 
 
-def clearest(arm, kind, told):
-    own, theirs = kind(told["own"]), kind(told[arm])
-    gains = [gain(step, arm, did, own[step], told) for step, did in theirs.items()]
+def clearest(arm, steps, count, told):
+    gains = [gain(step, arm, count, told) for step in steps]
     return min((g for g in gains if g["chance"] * len(gains) <= CHANCE and g["times"] >= BETTER), key=lambda g: g["chance"], default=None)
 
 
-def outliving(told):
-    died = {arm: np.mean([t.died for t in told[arm]]) for arm in ("own", "lent")}
-    lived = gain("outliving the try", "lent", *(sum(not t.died for t in told[arm]) for arm in ("lent", "own")), told) | {"times": died["own"] / max(died["lent"], 0.01)}
-    return lived if lived["chance"] <= CHANCE and lived["times"] >= BETTER else None
-
-
-def gain(step, arm, did, own_did, told):
-    of, own_of = len(told[arm]), len(told["own"])
+def gain(step, arm, count, told):
+    did, of, own_did, own_of = count(told[arm])[step], len(told[arm]), count(told["own"])[step], len(told["own"])
     return {"step": step, "arm": arm, "did": did, "of": of, "own did": own_did, "own of": own_of, "times": did / of / max(own_did, 1) * own_of, "chance": is_better(did, of, own_did, own_of)}
 
 
@@ -516,53 +526,53 @@ def between(did, of, sure=0.95):
 
 # --- what it comes to ---
 
-def goal_of(r):
-    return GROUND if r["goal"] == GROUND else GOAL
+CANT_TELL, NONE = "can't tell", "none: they get there, and are kept"
 
 
 def links(r):
-    """The links of the chain from the group to its goal, in order: {link, ok (True: shown to work, False: shown broken, None: not shown), number, needed, why}."""
-    def link(name, ok, number, needed, why):
-        return {"link": name, "ok": ok, "number": number, "needed": needed, "why": why}
-    goal = goal_of(r)
+    """The links of the chain from the group to its goal, in order: {link, ok (True: shown to work, False: shown broken, None: not shown), why}."""
+    link = lambda name, ok, why: {"link": name, "ok": ok, "why": why}
+    goal = GROUND if r["goal"] == GROUND else GOAL
     did, of = r["passed"]["own"].get(goal, 0), r["tries"]["own"]
     low, high = between(did, of)
-    plays, nowhere = r["left alone"].get("plays", 0) / r["saves"], r["nowhere"] / of
-    strong_in = {byte: s for byte, s in r["supplies"].items() if s["group"]["middle"]}
-    unlisted = [byte for byte, s in strong_in.items() if not s["listed"]]
-    alike = [byte for byte, s in strong_in.items() if s["all live"]["least"] * 2 > s["all live"]["most"]]
-    lost, given_back, stronger = lost_of(r["buttons"]), r["helps"]["buttons"], r["helps"]["strength"]
-    had = r["share"] and r["share"]["group"]
+    got_somewhere = any(passed.get(name) for passed in r["passed"].values() for name in (goal, GROUND, *r["asked"]))
+    held = {byte: s for byte, s in r["supplies"].items() if s["group"]["middle"]}
+    unlisted = [named(byte) for byte, s in held.items() if not s["listed"]]
+    alike = [named(byte) for byte, s in held.items() if s["all live"]["least"] * 2 > s["all live"]["most"]]
+    lost, had = lost_of(r["buttons"]), r["share"] and r["share"]["group"]
+    least = min(r["buttons"], key=lambda b: r["buttons"][b]["group"] / r["buttons"][b]["even"])
     arrivals, on_ground = r["kept"][goal], r["kept"][GROUND]
     kept_low, kept_high = between(arrivals["kept"], arrivals["arrived"])
-    steps_on = on_ground["kept"] / of  # kept steps onto new ground, a try
+    kept = True if kept_low > KEPT_TOO_FEW else False if kept_high < KEPT_TOO_FEW else None
+    helped = lambda lever: False if (r["helps"][lever] or {}).get("shown") else True if did else None
     return [
-        link("group", True, r["saves"], 1, f"{r['saves']} live saves, most in {next(iter(r['rooms']))}"),
-        link("alive", True if plays >= 0.5 else False if nowhere >= 0.5 and not did and not on_ground["kept"] else None, round(plays, 3), 0.5,  # standing still can be death where playing on isn't, and a group nearly dead still wins at times
-             f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s; {r['died']['own'] / of:.0%} of their own tries die, {nowhere:.0%} die or never leave their place"),
-        link("listed", False if unlisted else True if strong_in and not alike else None, len(unlisted), 0,
-             f"not on the hoard list: {', '.join(map(named, unlisted))}" if unlisted else
-             f"every live save holds nearly as much of {', '.join(map(named, alike))}: a judge asked here sees no difference and may call it junk" if alike else "what the group is strong in is listed" if strong_in else "the group holds no proven supply"),
-        link("buttons", False if given_back else True if did or not lost else None, given_back and round(given_back["times"], 1), BETTER,
-             f"lost: {', '.join(lost) or 'none'}" + (f"; {told_gain(given_back)}" if given_back else "; given back, they get no further" if lost else "")),
-        link("share", None if had is None else had * did / of >= ENOUGH if did else False if 0 < had * steps_on < STEPS_ON or had == 0 else None, had,
-             round(ENOUGH * of / did) if did else round(STEPS_ON / steps_on) if steps_on else None,
-             "no tries in these facts" if had is None else f"at least {had:,} tries so far; " + (
-                 f"{goal} takes about {of / did:,.0f}" if did else f"{goal} is more than one try away, and a kept step onto new ground takes about {1 / steps_on:,.0f}" if steps_on else
-                 f"{goal} wasn't reached and takes more than {1 / high:,.0f}")),
-        link("passes", True if did else None, did, 1, f"{did} of {of:,} tries reached {goal} ({low:.2%} to {high:.2%})"),
-        link("kept", True if kept_low > KEPT_TOO_FEW else False if kept_high < KEPT_TOO_FEW else None, arrivals["kept"], arrivals["arrived"],
-             f"{arrivals['arrived']:,} tries arrived at {goal} alive where nobody as good is yet, {arrivals['kept']:,} with a save that would be kept" + (f"; the others lose to {arrivals['beaten by'][0][0]}" if arrivals["beaten by"] else "")
-             + (f"; {r['as good at the goal']:,} live saves as good stand there already" if r["as good at the goal"] else "") + (f"; on the way, on new ground, {on_ground['kept']:,} of {on_ground['arrived']:,}" if goal == GOAL else "")),
-        link("strength", False if stronger else True if did else None, stronger and round(stronger["times"], 1), BETTER, told_gain(stronger) if stronger else "no proven supply to lend" if "lent" not in r["tries"] else "with more of the proven supplies they get no further"),
+        link("alive", True if r["still play"] >= r["saves"] / 2 or did else False if between(r["nowhere"], of)[0] > NEARLY_ALL and not got_somewhere else None,
+             f"{r['still play']} of {r['saves']} still play when left alone for {SECONDS_ALONE} s; {r['nowhere']:,} of {of:,} tries die or never leave their place"),
+        link("listed", None if kept or alike or not held else not unlisted,
+             f"not on the hoard list: {', '.join(unlisted)}" if unlisted else f"every live save holds nearly as much of {', '.join(alike)}: a judge asked here sees no difference and may call it junk" if alike else
+             "what the group is strong in is listed" if held else "the group holds no proven supply"),
+        link("buttons", helped("buttons"), f"lost: {', '.join(lost)}; {told_help(r['helps']['buttons'])}" if lost else
+             f"none is pressed under {LOST:g} of even odds, so none was given back (least: {least}, {r['buttons'][least]['group'] / r['buttons'][least]['even']:.2f} of even)"),
+        link("strength", helped("strength"), told_help(r["helps"]["strength"]) if r["helps"]["strength"] else "no proven supply to lend"),
+        link("tries", None if had is None else True if had * low >= 1 else False if had * high < 1 else None,
+             "no tries in these facts" if had is None else f"at least {had:,} of the run's {r['share']['of']:,} tries; at the rates this look leaves possible they brought {had * low:,.1f} to {had * high:,.1f} arrivals"),
+        link("passes", True if did else None, f"{did} of {of:,} tries reached {goal} ({low:.2%} to {high:.2%})"),
+        link("kept", kept, f"{arrivals['arrived']:,} tries arrived at {goal} alive where nobody as good is yet, {arrivals['kept']:,} with a save that would be kept"
+             + (f"; the others lose to {arrivals['beaten by'][0][0]}" if arrivals["beaten by"] else "") + (f"; {r['as good at the goal']:,} live saves as good are there already" if r["as good at the goal"] else "")
+             + (f"; on the way, on new ground, {on_ground['kept']:,} of {on_ground['arrived']:,}" + (f", most lost to {on_ground['beaten by'][0][0]}" if on_ground["beaten by"] else "") if goal == GOAL else "")),
     ]
 
 
-def maybe_turned_away(r):
-    """Only a guess: too few arrivals to be sure, or turned away on new ground, which needn't lead to the goal."""
-    goal = goal_of(r)
-    arrivals, ground = r["kept"][goal], r["kept"][GROUND]
-    return arrivals["arrived"] and not arrivals["kept"] or not r["passed"]["own"].get(goal) and between(ground["kept"], ground["arrived"])[1] < KEPT_TOO_FEW
+def wall_of(chain):
+    ok = {link["link"]: link["ok"] for link in chain}
+    return next((name for name, holds in ok.items() if holds is False), NONE if ok["passes"] and ok["kept"] else CANT_TELL)
+
+
+def told_help(helped):
+    shown, hint, at_goal = helped["shown"], helped["hint"], helped["at the goal"]
+    if shown:
+        return told_gain(shown)
+    return f"{told_gain(at_goal)}: not clearly more often" + (f"; a hint, which needn't lead there: {told_gain(hint)}" if hint else "")
 
 
 def told_gain(g):
@@ -570,53 +580,21 @@ def told_gain(g):
     return f"{step}: {g['did']:,} of {g['of']:,} with {ARMS[g['arm']]}, {g['own did']:,} of {g['own of']:,} {ARMS['own']}"
 
 
-def verdict(r):
-    """The wall and the one behind it. In the order a save meets them: one that is dead gets nowhere; arrivals turned away stay so
-    whatever else is mended, if the group had the tries to arrive; so do those whose strength the hoard list leaves out; then what makes it arrive more often; then tries; then nothing did."""
-    link = {l["link"]: l for l in r["links"]}
-    reached, turned_away = link["passes"]["ok"], link["kept"]["ok"] is False
-    surely_away = between(link["kept"]["number"], link["kept"]["needed"])[1] < KEPT_TOO_FEW / 2
-    few_tries = link["share"]["ok"] is False
-    found = [
-        ("alive", "sure", link["alive"]["ok"] is False),
-        ("keeping", "sure" if surely_away else "likely", turned_away and not few_tries),
-        ("supplies", "likely", link["listed"]["ok"] is False),
-        ("strength", "likely" if not reached else "a guess", link["strength"]["ok"] is False and (r["helps"]["buttons"] is None or r["helps"]["strength"]["chance"] < r["helps"]["buttons"]["chance"])),
-        ("buttons", "sure" if r["helps"]["buttons"] and r["helps"]["buttons"]["step"] == goal_of(r) and not reached else "likely", link["buttons"]["ok"] is False),
-        ("keeping", "a guess", not turned_away and maybe_turned_away(r)),
-        ("tries", "likely", few_tries),
-        ("keeping", "likely", turned_away),
-        ("tries", "a guess", reached and link["share"]["ok"] is None),
-        ("skill", "likely" if r["share"] and r["share"]["group"] * between(0, r["tries"]["own"])[1] >= ENOUGH else "a guess", not reached),
-    ]
-    walls = [(name, sure) for name, sure, so in found if so]
-    others = [name for name, _ in walls if name != walls[0][0]]
-    return {"wall": walls[0][0] if walls else "none seen", "how sure": walls[0][1] if walls else "a guess", "behind it": others[0] if others else None}
-
-
 def page(r):
     """The look as one page of text."""
     percent = lambda did, of: f"{did:,} of {of:,} ({did / max(of, 1):.2%})"
-    mark = {True: "ok ", False: "NO ", None: " ? "}
-    yield f"{r['facts']} run {r['run']}: {r['saves']} of {r['live saves']:,} live saves: {r['group']}\n  rooms {r['rooms']}\n  goal: {r['goal']}"
+    mark = {True: "ok", False: "NO", None: "?"}
+    yield f"{r['facts']} run {r['run']}: {r['saves']} of {r['live saves']:,} live saves: {r['group']}\n  goal: {r['goal']}\n  kept by: {r['keep rule']}"
     yield from (f"  note: {note}" for note in r["notes"])
-    yield "1. TRIES     " + (percent(r["share"]["group"], r["share"]["of"]) if r["share"] else "none in these facts (a start or a compacted run): the group's share can't be told")
-    yield "2. BUTTONS   chance at a draw, group / even: " + "  ".join(f"{b} {p['group']:.2%} / {p['even']:.0%}" for b, p in r["buttons"].items())
-    yield "3. SKILL     tries that reached"
+    yield "BUTTONS   chance at a draw, group / even: " + "  ".join(f"{b} {p['group']:.2%} / {p['even']:.0%}" for b, p in r["buttons"].items())
+    yield "SUPPLIES  " + ("; ".join(f"{named(byte)}: group {'-'.join(map(str, s['group'].values()))}, all {'-'.join(map(str, s['all live'].values()))}, lent {r['lent'][int(byte)]}" for byte, s in r["supplies"].items()) or "none proven")
+    yield "TRIES THAT REACHED"
     for arm, of in r["tries"].items():
         yield f"   {ARMS[arm]:<25}" + "; ".join(f"{name} {percent(did, of)}" for name, did in sorted(r["passed"][arm].items())) + f"; died {percent(r['died'][arm], of)}"
-    for lever, g in r["helps"].items():
-        if g:
-            yield f"   {lever}: {told_gain(g)} (chance {g['chance']:.0e})"
-    yield f"4. KEEPING   by \"{r['keep rule']}\""
-    for name, k in r["kept"].items():
-        yield f"   {name}: {k['arrived']:,} tries arrived where nobody as good is yet, {k['kept']:,} with a save that would be kept"
-        yield from (f"      {n:,} lost to {why}" for why, n in k["beaten by"])
-    yield "5. SUPPLIES  " + ("; ".join(f"{named(byte)}: {'listed' if s['listed'] else 'NOT LISTED'}, group {s['group']['least']}-{s['group']['middle']}-{s['group']['most']}, all {s['all live']['least']}-{s['all live']['middle']}-{s['all live']['most']}, "
-                                      f"lent {r['lent'][int(byte)]}" for byte, s in r["supplies"].items()) or "none proven")
-    yield "6. ALIVE     left alone for 3 s: " + ", ".join(f"{n} {what}" for what, n in sorted(r["left alone"].items(), key=lambda p: -p[1]))
-    yield from (f"   {mark[l['ok']]} {l['link']:<9} {l['why']}" for l in r["links"])
-    yield f"THE WALL: {r['wall'].upper()} ({r['how sure']})" + (f"; behind it {r['behind it']}" if r["behind it"] else "") + f". {r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
+    yield from (f"   {mark[l['ok']]:>2}  {l['link']:<9} {l['why']}" for l in r["links"])
+    yield f"THE WALL: {r['wall'].upper()}. {r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
+    if r["wall"] == CANT_TELL:
+        yield f"   What would tell: more --tries (a pass rarer than 1 in {1 / between(0, r['tries']['own'])[1]:,.0f} can go unseen in these), or a --step on the way that leads to the goal."
 
 
 def main():
@@ -636,9 +614,9 @@ def main():
     args = parser.parse_args()
     if args.code and Path(facts.__file__).resolve().parent != Path(args.code).resolve():
         paths = {"facts": args.facts, "--json": args.json}
-        argv = [str(Path(a).resolve()) if a in paths.values() else a for a in sys.argv[1:]]
-        os.chdir(args.code)
-        os.execve(sys.executable, [sys.executable, "-P", str(Path(__file__).resolve()), *argv], os.environ | {"PYTHONPATH": str(Path(args.code).resolve())})
+        argv, code = [str(Path(a).resolve()) if a in paths.values() else a for a in sys.argv[1:]], Path(args.code).resolve()
+        os.chdir(code)
+        os.execve(sys.executable, [sys.executable, "-P", str(Path(__file__).resolve()), *argv, "--code", str(code)], os.environ | {"PYTHONPATH": str(code)})
     steps = dict(step.split("=", 1) for step in args.step)
     result = look(args.facts, args.run, args.group, args.goal, steps, args.options.split(), [s for s in args.supplies.split(",") if s], args.tries, args.seconds, args.cores)
     print("\n".join(page(result)))
